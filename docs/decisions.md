@@ -15,7 +15,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Count companies, not copies | Ten copies at one company can vanish together |
 | Pages stay WebP, AVIF, PNG or JPEG | Browsers already open them |
 | A CBZ can carry the seal inside | It still opens in ordinary comic apps |
-| Languages are a layer of words over one set of art | A few hundred bytes a page, not another picture |
+| A translation is a file of words | A few hundred bytes a page, not another picture |
 | Two groups can release the same comic | Both stay, and you pick |
 | Work out where pages came from, don’t record it | The fingerprints already say, so there’s nothing to keep in step |
 | Withdrawn work stays withdrawn | Repair never brings it back |

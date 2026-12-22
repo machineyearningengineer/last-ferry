@@ -11,7 +11,7 @@
 | Popular comics are expensive to host | People who keep a copy help send it |
 | Your collection is stuck in one app | Pages stay ordinary pictures, in ordinary folders |
 | Half your chapter is missing | Ferry sees which pages are missing and fetches those |
-| Each language needs a full copy | The art is stored once, with a small layer of words per language |
+| Each language needs a full copy | A translation is a small file of words |
 
 ## The steps
 

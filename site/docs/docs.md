@@ -99,7 +99,7 @@ A CBZ made by Ferry opens in any comic app. The publisher’s signed list travel
 
 ## Translate
 
-A words layer sits over somebody else’s art. It’s plain text with positions, signed by the translator, and it can’t carry HTML or links.
+A translation is plain text with positions, signed by the translator. It can’t carry HTML or links.
 
 {{example words}}
 

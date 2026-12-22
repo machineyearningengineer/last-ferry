@@ -21,6 +21,10 @@
 - **A library book with a wax seal.** It doesn’t matter whose shelf it came from.
 - **Git,** for programmers. Copy a whole library and make it yours.
 
+## Leave out what people expect
+
+If nobody would think otherwise, don’t say it. “Many languages” is enough. “The art is stored once” is our business, not theirs. Say what they can do, or what surprises them.
+
 ## Say what’s true
 
 Never say comics “can’t be lost”. If every copy of a page is gone, it’s gone. Never say it’s “uncensorable”. Publishers can take work back, and ferries that follow the rules respect that. Say “tested” only about something in `npm test`, and say where it was tested.
