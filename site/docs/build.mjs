@@ -53,7 +53,7 @@ function render(md, side) {
   }).join("\n")
 }
 
-export async function docs({ css, head, mark }) {
+export async function docs({ css, head, mark, code }) {
   const ran = await examples(), tmp = mkdtempSync(tmpdir() + "/ferry-live-"), key = newKey(), files = {}
   pack(tmp, key, { title: "The Last Ferry", number: 1, docks: [], pages: [1, 2, 3].map(n => ({ bytes: readFileSync(new URL(`../../prototype/page${n}.webp`, import.meta.url)), type: "image/webp", alt: `Page ${n} of The Last Ferry` })) })
   for (const d of ["by", "r", "f"]) for (const f of readdirSync(`${tmp}/${d}`)) files[`${d}/${f}`] = readFileSync(`${tmp}/${d}/${f}`).toString("base64"); rmSync(tmp, { recursive: true })
@@ -74,6 +74,6 @@ export async function docs({ css, head, mark }) {
   const idle = Object.keys(ran).filter(e => !used.has(e)); if (idle.length) throw Error("Examples nobody shows: " + idle)
   const local = f => plain(read("../../prototype/" + f)).replace(/^import .*$/gm, ""), mono = readFileSync(new URL("../mono.woff2", import.meta.url)).toString("base64")
   const js = `${read("docs.js")}\n{const FILES=${JSON.stringify(files)},FROM=${JSON.stringify(key.id)};${read("../pretend.js")}\n${read("live.js")}\n${plain(client)}\n${local("community.mjs")}\n${local("comments.js")}\n${read("live2.js")}\n${read("talk.js")}}`
-  const page = `${head("Last Ferry docs")}<style>${css}${read("docs.css").replace("MONO", mono)}</style></head><body><a class="skip" href="#main">Skip to the docs</a><header class="bar"><div><a class="brand" href="index.html" aria-label="Last Ferry, home">${mark}<b><span>Last Ferry</span></b></a><div class="search" role="search"><input id="find" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><kbd aria-hidden="true">/</kbd><ul id="found" hidden></ul></div><nav aria-label="Main"><a href="play.html">Play</a><a href="how.html">How it works</a></nav></div></header><div class="docs"><aside><details id="menu" open><summary>Contents</summary><nav class="route" aria-label="Contents">${nav.join("")}</nav></details></aside><main id="main" tabindex="-1">${out.join("\n")}</main></div><script type="module">${js.replaceAll("</script", "<\\/script")}</script></body></html>`
+  const page = `${head("Last Ferry docs")}<style>${css}${read("docs.css").replace("MONO", mono)}</style></head><body><a class="skip" href="#main">Skip to the docs</a><header class="bar"><div><a class="brand" href="index.html" aria-label="Last Ferry, home">${mark}<b><span>Last Ferry</span></b></a><div class="search" role="search"><input id="find" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><kbd aria-hidden="true">/</kbd><ul id="found" hidden></ul></div><nav aria-label="Main"><a href="play.html">Play</a><a href="how.html">How it works</a>${code}</nav></div></header><div class="docs"><aside><details id="menu" open><summary>Contents</summary><nav class="route" aria-label="Contents">${nav.join("")}</nav></details></aside><main id="main" tabindex="-1">${out.join("\n")}</main></div><script type="module">${js.replaceAll("</script", "<\\/script")}</script></body></html>`
   return { page, markdown: copy.join("\n\n") + "\n" }
 }

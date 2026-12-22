@@ -8,6 +8,7 @@
   const code = `#version 300 es
 precision highp float; uniform vec2 R, L, A; uniform float T, H, D, U, F; uniform sampler2D M; uniform vec2 J; uniform vec4 P[6], B[5], W; out vec4 o;
 const vec3 INK = vec3(.043, .086, .098), DEEP = vec3(.105, .184, .204), MID = vec3(.29, .43, .455), PALE = vec3(.933, .949, .949), AMBER = vec3(1., .784, .271), WOOD = vec3(.125, .208, .231);
+float room = 1.; // clear space round every ferry, so no line runs through or against one
 float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 vec3 mist(vec2 p) { vec2 m = texture(M, vec2(p.x / R.x, 1. - p.y / R.y)).rg; float l = m.r * F; return mix(vec3(.13, .34, .37), vec3(.33, .36, .52), m.g) * l * l * 1.5; }
 float side(vec2 p, vec2 a, vec2 b) { vec2 e = b - a; return ((p.x - a.x) * e.y - (p.y - a.y) * e.x) / length(e); }
@@ -18,20 +19,24 @@ float glow(vec2 p) { float l = 0.; for (int i = 0; i < 5; i++) { vec2 v = (p - B
 // Rings on the water. xy is where, z is how old, w is how strong. x lifts the water, y catches the light.
 vec2 rings(vec2 p) { vec2 a = vec2(0.); for (int i = 0; i < 6; i++) { if (P[i].z <= 0.) continue; float d = length((p - P[i].xy) * vec2(1., 2.6)) - P[i].z * 150., e = exp(-d * d / 1400. - P[i].z * 1.1) * P[i].w * smoothstep(0., .15, P[i].z), k = sin(d * .12); a += vec2(k * 5., max(k, 0.)) * e; } return a; }
 // The rings themselves: three thin ones, each a little behind the last, drawn in dashes.
-void hoops(inout vec3 c, vec2 p) { for (int i = 0; i < 6; i++) { if (P[i].z <= 0.) continue; vec2 v = p - P[i].xy, q = v * vec2(1., 2.6); float d = max(length(q), 1.), g = length(q * vec2(1., 2.6)) / d, a = atan(q.y, q.x) / 6.28318; for (float j = 0.; j < 3.; j++) { float t = P[i].z / 2.6 - j * .16; if (t <= 0. || t >= 1.) continue; float R = (14. + t * 190.) * P[i].w, n = 14. + j * 4.; if (abs(fract(a * n + j * .3) - .5) > .33) continue; c = mix(c, PALE, ink(abs(d - R) / g - .7) * (1. - t) * .75); } } }
+void hoops(inout vec3 c, vec2 p) { for (int i = 0; i < 6; i++) { if (P[i].z <= 0.) continue; vec2 v = p - P[i].xy, q = v * vec2(1., 2.6); float d = max(length(q), 1.), g = length(q * vec2(1., 2.6)) / d, a = atan(q.y, q.x) / 6.28318; for (float j = 0.; j < 3.; j++) { float t = P[i].z / 2.6 - j * .16; if (t <= 0. || t >= 1.) continue; float R = (14. + t * 190.) * P[i].w, n = 14. + j * 4.; if (abs(fract(a * n + j * .3) - .5) > .33) continue; c = mix(c, PALE, ink(abs(d - R) / g - .7) * (1. - t) * .75 * room); } } }
 // Streams of light rushing out of the beacon. They're the same dashes, stretched by speed. J.x is how fast, J.y is how far.
 void stream(inout vec3 c, vec2 p) {
   vec2 v = p - L, e = max(max(W.xy - p, p - W.zw), 0.); float d = length(v), turn = atan(v.y, v.x) / 6.28318 + .5;
   for (float j = 0.; j < 2.; j++) {
     float n = 70. + j * 50., a = turn * n, k = floor(a), h = rnd(vec2(k, j + 3.)), u = log(max(d, 1.)) * 1.5 - J.y * (.7 + h * .8) + h * 9., q = floor(u), g = rnd(vec2(k, q + j * 31.)); if (g > .2 + J.x * .5) continue;
     float wide = d * 6.28318 / n, thick = min(.5 + d * .0022, wide * .3), across = abs(fract(a) - .5) * wide, along = (abs(fract(u) - .5) - .46 * J.x) * d / 1.5;
-    c = mix(c, g < .16 ? AMBER : g < .4 ? PALE : MID, ink(length(max(vec2(along, across - thick * .4), 0.)) - thick * .6) * smoothstep(0., .25, J.x) * smoothstep(14., 90., d) * smoothstep(0., 90., length(e)) * smoothstep(70., 170., p.y));
+    c = mix(c, g < .16 ? AMBER : g < .4 ? PALE : MID, ink(length(max(vec2(along, across - thick * .4), 0.)) - thick * .6) * smoothstep(0., .25, J.x) * smoothstep(14., 90., d) * smoothstep(0., 90., length(e)) * smoothstep(70., 170., p.y) * room);
   }
 }
 vec3 tone(float l) { return l < .1 ? DEEP : l < .3 ? MID : l < .62 ? PALE : AMBER; }
-void dash(inout vec3 c, vec2 p, vec2 mid, float len, float thick, vec3 k) { vec2 q = abs(p - mid) - vec2(max(len - thick, 0.), 0.); c = mix(c, k, ink(length(max(q, 0.)) - thick)); }
+// A point in one ferry's own space, 64 wide. It bobs, and hops as it lights up.
+vec2 aboard(int i, vec2 p) { float s = U * B[i].z / 58., t = T * .8 + float(i) * 2., r = sin(t * .7) * .035; vec2 v = p - B[i].xy; v.y += sin(t) * 1.3 * s + sin(B[i].w * 3.1416) * 15. * s; return mat2(cos(r), sin(r), -sin(r), cos(r)) * v / s + vec2(32., 54.); }
+float crate(vec2 v) { return quad(v, vec2(10, 34), vec2(10, 6), vec2(36, 6), vec2(31.5, 34)); } float cabin(vec2 v) { return quad(v, vec2(37.5, 34), vec2(42, 6), vec2(54, 6), vec2(54, 34)); } float hull(vec2 v) { return quad(v, vec2(13, 58), vec2(3, 40), vec2(61, 40), vec2(51, 58)); }
+void dash(inout vec3 c, vec2 p, vec2 mid, float len, float thick, vec3 k) { vec2 q = abs(p - mid) - vec2(max(len - thick, 0.), 0.); c = mix(c, k, ink(length(max(q, 0.)) - thick) * room); }
 void main() {
   vec2 p = vec2(gl_FragCoord.x, R.y * D - gl_FragCoord.y) / D; vec3 c = INK;
+  for (int i = 0; i < 5; i++) { float s = U * B[i].z / 58.; vec2 v = p - B[i].xy; if (abs(v.x) > 48. * s || v.y > 20. * s || v.y < -86. * s) continue; v = aboard(i, p); room = min(room, 1. - ink((min(hull(v), min(crate(v), cabin(v))) - 7.) * s)); }
   if (F > 0.) { vec2 q = p.y < H ? p : vec2(p.x + (rnd(vec2(floor((p.y - H) / 5.), 7.)) - .5) * 14., H - (p.y - H) * 1.5); float keep = mix(.45, 1., smoothstep(0., 160., length(max(max(W.xy - p, p - W.zw), 0.)))); c += mist(q) * keep * (p.y < H ? 1. : .55); if (p.y < H) c += vec3(.5, .4, .17) * beam(p) * keep * (.35 + .9 * texture(M, vec2(p.x / R.x, 1. - p.y / R.y)).r) * F; }
   if (p.y < H) { // the air. Nothing but a few stars, until the beam crosses it
     vec2 g = floor(p / 74.), s = (g + .15 + .7 * vec2(rnd(g), rnd(g + 9.))) * 74.; float r = rnd(g + 3.); if (r > .45 && s.y < H - 30.) c = mix(c, MID, ink(length(p - s) - .5 - r * .7));
@@ -47,10 +52,9 @@ void main() {
     c = mix(c, WOOD, ink(quad(q, vec2(-1.5, .02), vec2(-.75, -.28), vec2(.75, -.28), vec2(1.6, .02)) * U)); c = mix(c, WOOD * 1.25, ink(quad(q, vec2(-.38, -.25), vec2(-.24, -2.), vec2(.24, -2.), vec2(.38, -.25)) * U));
     c = mix(c, PALE * .62, ink(quad(q, vec2(-.335, -.8), vec2(-.295, -1.3), vec2(.295, -1.3), vec2(.335, -.8)) * U)); c = mix(c, WOOD, ink(quad(q, vec2(-.36, -2.), vec2(-.36, -2.1), vec2(.36, -2.1), vec2(.36, -2.)) * U));
     c = mix(c, AMBER, ink(quad(q, vec2(-.2, -2.1), vec2(-.2, -2.48), vec2(.2, -2.48), vec2(.2, -2.1)) * U)); c = mix(c, WOOD * 1.25, ink(quad(q, vec2(-.32, -2.48), vec2(-.05, -2.78), vec2(.05, -2.78), vec2(.32, -2.48)) * U)); }
-  for (int i = 0; i < 5; i++) { float s = U * B[i].z / 58., t = T * .8 + float(i) * 2.; vec2 v = p - B[i].xy; if (abs(v.x) > 40. * s || v.y > 12. * s || v.y < -62. * s) continue; // each ferry is the logo
-    v.y += sin(t) * 1.3 * s; float r = sin(t * .7) * .035; v = mat2(cos(r), sin(r), -sin(r), cos(r)) * v; v = v / s + vec2(32., 54.);
-    vec3 body = mix(WOOD * .92, PALE, B[i].w), lamp = mix(WOOD * 1.2, AMBER, B[i].w); 
-    c = mix(c, body, ink(quad(v, vec2(10, 34), vec2(10, 6), vec2(36, 6), vec2(31.5, 34)) * s)); c = mix(c, lamp, ink(quad(v, vec2(37.5, 34), vec2(42, 6), vec2(54, 6), vec2(54, 34)) * s)); c = mix(c, body, ink(quad(v, vec2(13, 58), vec2(3, 40), vec2(61, 40), vec2(51, 58)) * s)); }
+  for (int i = 0; i < 5; i++) { float s = U * B[i].z / 58.; vec2 v = p - B[i].xy; if (abs(v.x) > 40. * s || v.y > 12. * s || v.y < -78. * s) continue; // each ferry is the logo
+    v = aboard(i, p); vec3 body = mix(WOOD * .92, PALE, B[i].w), lamp = mix(WOOD * 1.2, AMBER, B[i].w);
+    c = mix(c, body, ink(crate(v) * s)); c = mix(c, lamp, ink(cabin(v) * s)); c = mix(c, body, ink(hull(v) * s)); }
   if (F > 0.) c += (rnd(floor(gl_FragCoord.xy) + floor(T * 12.) * 3.7) - .5) * .035 * F; // film grain
   o = vec4(c, 1.);
 }`
@@ -71,20 +75,20 @@ void main() {
   // The small picture the fog is drawn into.
   const pool = () => { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 160, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return f }
   if (gl) try {
-    let at = build(code), soft = build(fog), small, tex, foggy = !/look=clear/.test(location.search), haze = +foggy, rings = [], rush = still.matches ? 0 : 1, trip = 0, hint = 4, W, H, D, horizon, unit, lamp, boats, seen = false, paused = still.matches, clock = 0, last = 0, angle = 2.6, hand = null, handAt = -1e9; const lit = [1, 0, 0, 0, 0], found = new Set([0])
+    let at = build(code), soft = build(fog), small, tex, rings = [], rush = still.matches ? 0 : 1, trip = 0, hint = 4, W, H, D, horizon, unit, lamp, boats, seen = false, paused = still.matches, clock = 0, last = 0, angle = 2.6, hand = null, handAt = -1e9; const lit = [1, 0, 0, 0, 0], found = new Set([0])
     const size = () => { const b = top.getBoundingClientRect(), t = words.getBoundingClientRect(); W = b.width; H = b.height; D = Math.min(devicePixelRatio || 1, W * H > 9e5 ? 1.5 : 2); canvas.width = W * D; canvas.height = H * D; at.on()
       const tall = W < 700; horizon = Math.max(t.bottom - b.top + (tall ? 142 : 40), H * .62); unit = tall ? 44 : Math.min(66, W / 20); lamp = [W * (tall ? .84 : .83), horizon - unit * 2.28]; boats = (tall ? TALL : WIDE).map(([x, y, s]) => [x * W, horizon + y * (H - horizon) + 8, s])
       gl.uniform2f(at("R"), W, H); gl.uniform1f(at("H"), horizon); gl.uniform1f(at("D"), D); gl.uniform1f(at("U"), unit); gl.uniform2f(at("L"), ...lamp); gl.uniform4f(at("W"), t.left - b.left - 10, t.top - b.top - 10, t.right - b.left, t.bottom - b.top + 6); draw() }
-    const draw = () => { const a = [Math.cos(angle), Math.sin(angle)]; small ??= pool(); if (haze > 0) { soft.on(); gl.bindFramebuffer(gl.FRAMEBUFFER, small); gl.viewport(0, 0, 256, 160); gl.uniform2f(soft("S"), 256, 160); gl.uniform1f(soft("T"), clock); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null) } at.on(); gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform1f(at("F"), haze); gl.uniform4fv(at("P"), Array.from({ length: 6 }, (_, i) => rings[i] ?? [0, 0, 0, 0]).flat()); gl.uniform2f(at("J"), rush * rush * (3 - 2 * rush), trip); gl.uniform1f(at("T"), clock); gl.uniform2f(at("A"), ...a); gl.uniform4fv(at("B"), boats.flatMap(([x, y, s], i) => [x, y, s, lit[i]])); gl.drawArrays(gl.TRIANGLES, 0, 3) }
+    const draw = () => { const a = [Math.cos(angle), Math.sin(angle)]; small ??= pool(); { soft.on(); gl.bindFramebuffer(gl.FRAMEBUFFER, small); gl.viewport(0, 0, 256, 160); gl.uniform2f(soft("S"), 256, 160); gl.uniform1f(soft("T"), clock); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null) } at.on(); gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform1f(at("F"), 1); gl.uniform4fv(at("P"), Array.from({ length: 6 }, (_, i) => rings[i] ?? [0, 0, 0, 0]).flat()); gl.uniform2f(at("J"), rush * rush * (3 - 2 * rush), trip); gl.uniform1f(at("T"), clock); gl.uniform2f(at("A"), ...a); gl.uniform4fv(at("B"), boats.flatMap(([x, y, s], i) => [x, y, s, lit[i]])); gl.drawArrays(gl.TRIANGLES, 0, 3) }
     const tell = () => { const n = found.size; note.textContent = n === 5 ? "All five found. Nobody’s lost." : n === 1 ? "Move the light. Someone’s out there." : `${n} of 5 ferries found` }
     const splash = (x, y, size) => { rings.push([x, y, .01, size]); if (rings.length > 6) rings.shift() }
-    const step = now => { if (paused || !seen || document.hidden) return; requestAnimationFrame(step); if (now - last < (rush ? 12 : 30)) return; const dt = Math.min((now - last) / 1000, .1); last = now; clock += dt; haze += (foggy - haze) * Math.min(1, dt * 2); if (haze < .004) haze = 0; for (const r of rings) r[2] += dt; rings = rings.filter(r => r[2] < 5); trip += dt * rush * 4; rush = Math.max(0, rush - dt / 2.2) // about 30 pictures a second is plenty for a slow sea
+    const step = now => { if (paused || !seen || document.hidden) return; requestAnimationFrame(step); if (now - last < (rush ? 12 : 30)) return; const dt = Math.min((now - last) / 1000, .1); last = now; clock += dt; for (const r of rings) r[2] += dt; rings = rings.filter(r => r[2] < 5); trip += dt * rush * 4; rush = Math.max(0, rush - dt / 2.2) // about 30 pictures a second is plenty for a slow sea
       const want = hand && now - handAt < 6000 ? Math.atan2(hand[1] - lamp[1], hand[0] - lamp[0]) : Math.PI * .84 + Math.sin(clock * .28) * .42, turn = Math.atan2(Math.sin(want - angle), Math.cos(want - angle)); angle += turn * Math.min(1, dt * (hand ? 5 : 1.5))
-      boats.forEach(([x, y, s], i) => { const d = [x - lamp[0], y - unit * s * .4 - lamp[1]], on = (d[0] * Math.cos(angle) + d[1] * Math.sin(angle)) / Math.hypot(...d) > .992; if (on && !found.has(i)) { found.add(i); tell(); splash(x, y, 1); if (found.size === 5) rush = 1 } if (found.has(i)) lit[i] = Math.min(1, lit[i] + dt * 2.2) })
+      boats.forEach(([x, y, s], i) => { const d = [x - lamp[0], y - unit * s * .4 - lamp[1]], on = (d[0] * Math.cos(angle) + d[1] * Math.sin(angle)) / Math.hypot(...d) > .992; if (on && !found.has(i)) { found.add(i); tell(); splash(x, y, 1); if (found.size === 5) rush = 1 } if (found.has(i)) lit[i] = Math.min(1, lit[i] + dt * 1.6) })
       if (clock > hint) { hint = clock + 3 + Math.random() * 4; const lost = boats.filter((_, i) => !found.has(i)), b = (lost.length ? lost : boats)[Math.random() * (lost.length || 5) | 0]; splash(b[0], b[1], .7) } // a lost ferry makes rings, so you can find it
       draw() }
-    const go = () => { hold.textContent = paused ? "Play" : "Pause"; last = performance.now(); requestAnimationFrame(step) }
-    hold.hidden = false; const mist = top.querySelector("#fog"); mist.hidden = false; mist.setAttribute("aria-pressed", foggy); mist.onclick = () => { foggy = !foggy; mist.setAttribute("aria-pressed", foggy); if (paused) { haze = +foggy; draw() } }; hold.onclick = () => { paused = !paused; go() }
+    const go = () => { hold.ariaLabel = hold.title = paused ? "Play the sea" : "Pause the sea"; hold.dataset.on = !paused; last = performance.now(); requestAnimationFrame(step) }
+    hold.hidden = false; hold.onclick = () => { paused = !paused; go() }
     top.addEventListener("pointermove", e => { const b = top.getBoundingClientRect(); hand = [e.clientX - b.left, e.clientY - b.top]; handAt = performance.now() }, { passive: true })
     top.addEventListener("pointerdown", e => { const b = top.getBoundingClientRect(), y = e.clientY - b.top; if (y > horizon && !e.target.closest("a, button")) splash(e.clientX - b.left, y, 1.2) }, { passive: true })
     if (still.matches) { lit.fill(1); note.textContent = "" } else tell()

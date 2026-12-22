@@ -2,7 +2,7 @@
 
 <h3 align="center">Sites go dark. You stay lit.</h3>
 
-**Your library is yours. No website can take it away.** When a site shuts down, readers can keep its comics going, and prove nobody has changed a page. We’re starting with comics. Books, music and film come later.
+**Your library is yours. Nobody can take it from you.** When a site shuts down, readers can keep its comics going, and prove nobody has changed a page. We’re starting with comics. Books, music and film come later.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="brand/crossing-dark.svg"><img src="brand/crossing.svg" width="100%" alt="A website sends pages to eight ferries. It goes offline, and the ferries finish by sharing with each other."></picture>
 

@@ -28,7 +28,11 @@ The pictures have their own colours: night `#1b2450`, coral `#f0604d`, sea green
 
 **Fonts.** Atkinson Hyperlegible Next for words and Atkinson Hyperlegible Mono for code, both from the Braille Institute. They’re made so that letters like I, l and 1 are hard to mix up.
 
-**The line people remember.** “Sites go dark. You stay lit.” Under it: “Your library is yours. No website can take it away.” Say what it’s for in plain words nearby, and name comics as the start, not the limit.
+**The line people remember.** “Sites go dark. You stay lit.” Under it: “Your library is yours. Nobody can take it from you.” Say what it’s for in plain words nearby, and name comics as the start, not the limit.
+
+**The hop.** Every half a minute or so the logo jumps, lands before its cargo does, and only just catches the yellow piece. It lives in `site/hop.js`. Keep it rare: it’s a surprise, not decoration. It never plays for people who turn motion off, or while the sea is paused.
+
+**One loud thing a screen.** One yellow button. Everything else in the corners is quiet words or an icon, on the same left and right edges as the page.
 
 **Leave out** gradients, glows and shadows everywhere else.
 

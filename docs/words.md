@@ -1,7 +1,7 @@
 # How we talk about it
 
 **In one breath:** Sites go dark. You stay lit.
-**In one sentence:** Your library is yours, and no website can take it away.
+**In one sentence:** Your library is yours. Nobody can take it from you.
 
 | Part | Say this | Not this |
 |---|---|---|
