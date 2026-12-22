@@ -124,6 +124,12 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_letter_left_over_is_refused() {
+        assert_eq!(from_letters("AAAA").map(|b| b.len()), Some(3));
+        assert_eq!(from_letters("AAAAA"), None);
+    }
 }
 
 #[cfg(kani)]

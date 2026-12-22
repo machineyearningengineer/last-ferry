@@ -136,6 +136,7 @@ fn pages_sort_the_way_people_count() {
     names.sort_by_key(|n| order::key(n));
     assert_eq!(names, ["9", "10", "cover", "Page 1", "page 2", "page 002b", "page 10", "page 1000"]);
     assert!(order::key("a\0b") != order::key("a") && order::key("Ab") != order::key("ab"));
+    assert!(order::key("a1") < order::key("a\0\0"), "a zero inside a name was taken for its end");
 }
 
 #[test]
@@ -153,6 +154,9 @@ fn names_are_cleaned_exactly() {
     ] {
         assert_eq!(name::clean(name), safe);
     }
+    // The last letter doesn't fit. A short word after it would, but the name has already been cut.
+    let long = "x".repeat(name::LONGEST - 3);
+    assert_eq!(name::clean(&format!("{long}😀 a")), long);
 }
 
 #[test]
