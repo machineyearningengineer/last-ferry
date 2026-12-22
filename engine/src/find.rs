@@ -60,7 +60,7 @@ pub(crate) fn needed(asked: &str) -> BTreeSet<String> {
 /// How well a name fits what was typed. More is better.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) enum Fit {
-    /// Only close. How many of every thousand pieces it shares.
+    /// Only close. Out of a thousand, how much of it is the same.
     Close(usize),
     /// Every word is in there somewhere.
     Inside,
@@ -88,10 +88,41 @@ pub(crate) fn fit(asked: &str, name: &str) -> Option<Fit> {
             .then_some(Fit::Inside)
     }
 }
-/// For when nothing fits: how much of what was typed is in this name. Under half isn't close.
+/// How many slips turn one word into another: a letter missing, added, wrong, or swapped with the next one.
+fn slips(a: &[char], b: &[char]) -> usize {
+    let (mut before, mut last): (Vec<usize>, Vec<usize>) = (Vec::new(), (0..=b.len()).collect());
+    for (i, x) in a.iter().enumerate() {
+        let mut row = vec![i + 1];
+        for (j, y) in b.iter().enumerate() {
+            let mut least = (last[j] + usize::from(x != y)).min(last[j + 1] + 1).min(row[j] + 1);
+            if i > 0 && j > 0 && a[i - 1] == *y && *x == b[j - 1] {
+                least = least.min(before[j - 1] + 1);
+            }
+            row.push(least);
+        }
+        before = std::mem::replace(&mut last, row);
+    }
+    last.last().copied().unwrap_or(0)
+}
+/// Out of a thousand, how well each word typed matches some word of the name. Nothing, if any of them matches none.
+fn alike(asked: &str, name: &str) -> usize {
+    let letters = |text: &str| text.split(' ').map(|w| w.chars().take(40).collect()).collect::<Vec<Vec<char>>>();
+    let (asked, name) = (letters(asked), letters(name));
+    let word = |w: &Vec<char>| {
+        let least = name.iter().map(|n| slips(w, n)).min().unwrap_or(w.len());
+        // One slip in a short word, two in a long one. Two letters are too few to say anything.
+        let fine = least <= if w.len() > 5 { 2 } else { usize::from(w.len() > 2) };
+        fine.then(|| 1000 - least * 1000 / w.len().max(1))
+    };
+    let scores: Option<Vec<usize>> = asked.iter().map(word).collect();
+    scores.map_or(0, |s| s.iter().sum::<usize>() / s.len().max(1))
+}
+/// For when nothing fits: how near this name is to what was typed.
 pub(crate) fn close(asked: &str, name: &str) -> Option<Fit> {
+    let words = alike(asked, name);
     let (asked, name) = (runs(&format!(" {asked} "), 2), runs(&format!(" {name} "), 2));
     let share = asked.intersection(&name).count() * 1000 / asked.len().max(1);
+    let share = share.max(words);
     (share >= 400).then_some(Fit::Close(share))
 }
 

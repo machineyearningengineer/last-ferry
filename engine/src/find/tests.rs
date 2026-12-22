@@ -9,6 +9,21 @@ fn name() -> impl Strategy<Value = String> {
 
 proptest! {
     #[test]
+    fn slips_are_counted_right(word in "[a-e]{1,7}", at in 0..7usize, letter in "[a-e]") {
+        let count = |a: &str, b: &str| slips(&a.chars().collect::<Vec<_>>(), &b.chars().collect::<Vec<_>>());
+        let at = at % word.len();
+        let missing = [&word[..at], &word[at + 1..]].concat();
+        let wrong = [&word[..at], &letter, &word[at + 1..]].concat();
+        prop_assert_eq!(count(&word, &word), 0);
+        prop_assert_eq!(count(&word, &missing), 1);
+        prop_assert_eq!(count(&missing, &word), 1);
+        prop_assert_eq!(count(&word, &wrong), usize::from(word != wrong));
+        if at > 0 {
+            let swapped = [&word[..at - 1], &word[at..=at], &word[at - 1..at], &word[at + 1..]].concat();
+            prop_assert_eq!(count(&word, &swapped), usize::from(word != swapped));
+        }
+    }
+    #[test]
     fn folding_twice_changes_nothing(name in name()) {
         let once = fold(&name);
         prop_assert_eq!(fold(&once), once);
@@ -78,5 +93,9 @@ fn a_slip_is_close_and_another_name_isnt() {
     for slip in ["nigt garden", "nihgt garden", "night gardn", "nught garden", "nightgarden"] {
         assert!(close(slip, "night garden").is_some(), "{slip}");
     }
+    for slip in ["wya hmoe", "lnog", "homr wat"] {
+        assert!(close(slip, "the long way home").is_some(), "{slip}");
+    }
     assert_eq!(close("paper fox", "night garden"), None);
+    assert_eq!(close("wya fox", "the long way home"), None);
 }
