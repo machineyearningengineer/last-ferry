@@ -13,26 +13,29 @@ const SEA = (() => {
   const sail = b => { const k = b.size / 64; return { x: b.x + (SAIL[0] - 32) * k, y: b.y + (SAIL[1] - 54) * k, w: SAIL[2] * k, h: SAIL[3] * k } }
   /** The logo as a boat. With a picture it carries that instead of its cargo. x and y are where it meets the water. */
   function boat(c, b, t) {
-    const k = b.size / 64; c.save(); c.globalAlpha = b.alpha ?? 1; c.translate(b.x, b.y + Math.sin(t * .9 + b.x) * 1.4 * k - (b.hop ?? 0) * 22 * k); c.rotate(Math.sin(t * .7 + b.x * 2) * .025 + (b.tilt ?? 0)); c.scale(k, k); c.translate(-32, -54)
+    const k = b.size / 64; c.save(); c.globalAlpha = b.alpha ?? 1; const own = b.own ?? 0; c.translate(b.x, b.y + Math.sin(t * .8 + own) * 1.4 * k - (b.hop ?? 0) * 22 * k); c.rotate(Math.sin(t * .55 + own * 2) * .018 + (b.tilt ?? 0)); c.scale(k, k); c.translate(-32, -54)
     const body = mix(b.night ?? WOOD, b.day ?? PALE, b.body)
     if (b.art) { if (!b.bare) c.drawImage(b.art, SAIL[0] - EDGE, SAIL[1] - EDGE, SAIL[2] + 2 * EDGE, SAIL[3] + 2 * EDGE) } else { if (b.body > .01 || !b.lampOnly) poly(c, body, CRATE); c.shadowColor = AMBER; c.shadowBlur = 26 * k * b.lamp; poly(c, mix(b.night ?? WOOD, AMBER, b.lamp), LAMP); c.shadowBlur = 0 }
     if (b.body > .01 || !b.lampOnly) poly(c, body, HULL); c.restore()
   }
-  /** Rows of dashes that spread out as they come closer. Light from every boat falls on them. */
+  /** The sea is grains of light in rows that spread out as they come closer. How bright a place is decides how many grains show there, like the dots in a printed picture. */
   function water(c, s) {
-    const a = 90, q = 17, rows = q * Math.log(1 + (s.H - s.horizon) / a), part = s.trip % 1, base = Math.floor(s.trip), far = Math.hypot(s.W, s.H) * s.spread, glow = [[s.ours.x, s.ours.y, s.ours.size, s.warm * 1.25], ...s.crew.filter(b => !b.bare).map(b => [b.x, b.y, b.size, (b.alpha ?? 1) * .42])]
+    const a = 80, q = 36, rows = q * Math.log(1 + (s.H - s.horizon) / a), part = s.trip % 1, base = Math.floor(s.trip), far = Math.hypot(s.W, s.H) * s.spread, e = s.quiet
+    const lamps = [[lampOf(s.ours).x, s.ours.y, s.ours.size, s.warm * 1.1], ...s.crew.filter(b => !b.bare).map(b => [b.x + b.size * .1, b.y, b.size, (b.alpha ?? 1) * .5])]
     for (let n = 0; n < rows + 1; n++) {
       const z = a * (Math.exp((n + part) / q) - 1), y = s.horizon + z; if (y > s.H + 4) break
-      const id = n - base, gap = (z + a) / q, w = gap * 6.5, drift = (rnd(id, 4) + s.t * .012 * (rnd(id, 5) - .3)) * 8, lines = [[], [], [], []], lift = Math.sin(s.t * .5 + id) * gap * .1
-      for (let k = Math.floor((-s.ours.x) / w - drift) - 1; ; k++) {
+      const id = n - base, gap = (z + a) / q, w = gap * 2.7, drift = (rnd(id, 4) + s.t * .012 * (rnd(id, 5) - .3)) * 8, lines = [[], [], [], []], lift = Math.sin(s.t * .5 + id * .6) * gap * .16
+      // Each lamp lays a narrow path of light that widens towards you.
+      const paths = []; for (const [x, top, size, power] of lamps) { const v = (y - top) / size; if (v > -.1) paths.push([x, size * (.2 + .17 * Math.max(v, 0)), power * Math.exp(-v * v * .34)]) }
+      for (let k = Math.floor(-s.ours.x / w - drift) - 1; ; k++) {
         const x = s.ours.x + (k + .5 + drift) * w; if (x - w > s.W) break
-        const h = rnd(k, id), away = Math.hypot(x - s.ours.x, (y - s.ours.y) * 1.6); if (away > far) continue
-        let l = 0; for (const [gx, gy, size, power] of glow) { const u = (x - gx) / size, v = (y - gy) / size; if (v > -.12 && Math.abs(u) < 1.6) l += power * Math.exp(-u * u * 5 - v * v * .7) }
-        const e = s.quiet, clear = e ? ease(4, 60, Math.hypot(Math.max(e.left - x, x - e.right, 0), Math.max(e.top - y, y - e.bottom, 0))) : 1; if (clear < .05) continue
-        l = l * (.75 + .5 * h) + ease(.16, 0, (far - away) / Math.max(far, 1)) * .5 * (s.spread < 1); const half = w * (.07 + .13 * h + .27 * Math.min(l, 1) + .32 * s.rush) * clear
-        lines[l < .1 ? 0 : l < .3 ? 1 : l < .62 ? 2 : 3].push(x - half, x + half)
+        const away = Math.hypot(x - s.ours.x, (y - s.ours.y) * 1.6); if (away > far) continue
+        let l = ease(.16, 0, (far - away) / Math.max(far, 1)) * .4 * (s.spread < 1); for (const [px, wide, power] of paths) { const u = (x - px) / wide; if (u * u < 16) l += power * (.8 * Math.exp(-u * u) + .24 * Math.exp(-u * u * .22)) }
+        const clear = e ? ease(4, 70, Math.hypot(Math.max(e.left - x, x - e.right, 0), Math.max(e.top - y, y - e.bottom, 0))) : 1, h = rnd(k, id), show = ease(0, .3, (.3 + l * .75 + s.rush * .1) * clear - h * .92 - Math.sin(s.t * 1.3 + h * 40) * .05); if (show < .04) continue
+        const half = w * (.44 * show + .22 * s.rush), tone = l + (rnd(k, id + .5) - .5) * .34 * Math.min(1, l * 4)
+        lines[tone < .07 ? 0 : tone < .24 ? 1 : tone < .46 ? 2 : 3].push(x - half, x + half)
       }
-      c.lineWidth = Math.max(gap * .17, 1.1); c.lineCap = "round"
+      c.lineWidth = Math.max(gap * .17, .9); c.lineCap = "round"
       lines.forEach((xs, tone) => { if (!xs.length) return; c.strokeStyle = [DEEP, MID, PALE, AMBER][tone]; c.beginPath(); for (let i = 0; i < xs.length; i += 2) { c.moveTo(xs[i], y + lift); c.lineTo(xs[i + 1], y + lift) } c.stroke() })
     }
   }
@@ -62,12 +65,12 @@ const SEA = (() => {
   /** Streams of light, rushing out of the lamp as you set off. */
   function streams(c, s, lamp) {
     if (s.rush <= 0) return; const far = Math.hypot(s.W, s.H); c.lineCap = "round"
-    for (let i = 0; i < 150; i++) { const h = rnd(i, 7), way = i / 150 * TAU + h * .04, at = (rnd(i, 8) + s.flow * (.45 + h * .5)) % 1, d = 26 * Math.exp(at * Math.log(far / 26)), long = d * .42 * s.rush, e = s.quiet, x = lamp.x + Math.cos(way) * d, y = lamp.y + Math.sin(way) * d; if (e && x > e.left - 30 && x < e.right + 30 && y > e.top - 30 && y < e.bottom + 30) continue
-      c.globalAlpha = Math.min(1, s.rush * 1.6) * ease(20, 90, d); c.strokeStyle = h < .3 ? AMBER : h < .62 ? PALE : MID; c.lineWidth = .8 + d * .0042; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(way) * long, y + Math.sin(way) * long); c.stroke() } c.globalAlpha = 1
+    for (let i = 0; i < 170; i++) { const h = rnd(i, 7), way = i / 170 * TAU + h * .04, at = (rnd(i, 8) + s.flow * (.45 + h * .5)) % 1, d = 26 * Math.exp(at * Math.log(far / 26)), long = d * .5 * s.rush, e = s.quiet, x = lamp.x + Math.cos(way) * d, y = lamp.y + Math.sin(way) * d; if (e && x > e.left - 30 && x < e.right + 30 && y > e.top - 30 && y < e.bottom + 30) continue
+      c.globalAlpha = s.rush * .8 * ease(24, 170, d) * ease(1, .8, at) * (.3 + .7 * ease(s.horizon + 90, s.horizon - 40, y)); c.strokeStyle = h < .3 ? AMBER : h < .62 ? PALE : MID; c.lineWidth = .7 + d * .0028; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(way) * long, y + Math.sin(way) * long); c.stroke() } c.globalAlpha = 1
   }
   /** Other people's ferries, far away. While you share, light goes back and forth. */
   function neighbours(c, s) {
-    s.others.forEach((o, i) => { if (o.there <= .01) return; const b = { x: o.x, y: s.horizon + 5, size: o.size, body: .25 + o.lit * .6, lamp: o.lit, alpha: o.there }; boat(c, b, s.t)
+    s.others.forEach((o, i) => { if (o.there <= .01) return; const b = { x: o.x, y: s.horizon + 5, size: o.size, body: .25 + o.lit * .6, lamp: o.lit, alpha: o.there, own: i * 1.7 }; boat(c, b, s.t)
       if (o.lit > .02) { const lamp = lampOf(s.ours), top = Math.min(lamp.y, b.y) - 40 - Math.abs(b.x - lamp.x) * .18; c.save(); c.globalAlpha = o.lit * o.there * .9; c.strokeStyle = AMBER; c.lineWidth = 2.2; c.lineCap = "round"; c.setLineDash([7, 34]); c.lineDashOffset = s.t * (i % 3 ? -46 : 46); c.beginPath(); c.moveTo(lamp.x, lamp.y); c.quadraticCurveTo((lamp.x + b.x) / 2, top, b.x + b.size * .22, b.y - b.size * .5); c.stroke(); c.restore() } })
   }
   const lampOf = b => ({ x: b.x + 15 / 64 * b.size, y: b.y - 34 / 64 * b.size })
