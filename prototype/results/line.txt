@@ -2,7 +2,7 @@ ok   no signal at all gives a clear answer (0.6 s)
 ok   a dock can't send more than the list says
 ok   half a page from a liar is found and thrown away
 ok   a dock that can't resume does no harm
-ok   one dock freezes halfway, another carries on from the same byte (the second sent 120 KB, 13.0 s)
-ok   a slow line is only slow (200 KB at 20 KB a second took 10.7 s. An 8 second limit never gets it)
-ok   a line that keeps dropping still finishes (4 connections, 200 KB sent for a 200 KB page, 11.9 s. Starting again each time used 250 KB and never finished)
+ok   one dock freezes halfway, another carries on from the same byte (the second sent 120 KB, 12.9 s)
+ok   a slow line is only slow (200 KB at 20 KB a second took 10.6 s. An 8 second limit never gets it)
+ok   a line that keeps dropping still finishes (4 connections, 200 KB sent for a 200 KB page, 11.8 s. Starting again each time used 250 KB and never finished)
 all passed

@@ -33,6 +33,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | A site can vouch for its own signed-in people | They keep their normal login, and we never see the user list |
 | The word is “library” or “work”. Comics are the example | Nothing we build should only fit comics |
 | “Sites go dark. You stay lit.” | It’s about the reader, and it doesn’t tie us to comics |
+| Only the visitor can find a lost ferry on the home page | If the light finds them by itself, there’s nothing to do. They stay lit for a week, then a new night starts |
+| The home page opens with streams of light once a week, not every time | A surprise wears out. The words are readable from the first moment, so it’s never a loading screen |
 | Every ferry serves OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |
 | Apache 2.0 | Free for anyone to use, change and build on |
@@ -61,6 +63,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 |---|---|
 | What do we call the things in a release? | `files`, each with a type, instead of `pages`. “Page” is then a word for the reader, not the format. Change it in step 1, before anyone depends on it |
 | How does someone keep one key on every device? | Pair a second device with a code, or a passkey |
+| How do we know two releases are the same work? | A community signs “these are the same”, and you choose whose word to take. Names and spellings won’t do it |
 | How do requests travel between communities? | Each shares signed totals, shown side by side. They’re never added up, because one person can be in many |
 | How do people say a publisher’s name? | A web address that points at their key, remembered after the first visit |
 | What if a dock hides a newer release? | Ask several places, and show when it was last checked |

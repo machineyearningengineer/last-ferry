@@ -12,6 +12,8 @@
 
 **The line.** A solid stop is done. A hollow stop is ahead. An amber stop is where you are. Use it for chapters, copies and progress. The line is solid where you’ve been and dashed where you’re going, the way maps draw ferry routes.
 
+**The other line.** “Libraries burn. Make copies.” It closes the launch page, over a library on fire and three ferries already at sea. Use it once, at the end of things.
+
 **Dashes** have three jobs. Everything else is solid, or they stop meaning anything.
 
 | Dashes | Where |
@@ -20,7 +22,7 @@
 | Water | Two staggered rows between the big parts of a page. Class `water` |
 | An empty place | A box waiting for something: a missing page, a drop area, a moderator’s empty list. Class `place` |
 
-**The night.** The home page is one scene made of dashes, in `site/launch/night.js`. The fog is adapted from a field made on [OpenShaders](https://openshaders.com). It’s the only place with soft light. The page opens with streams of light, the same dashes stretched by speed, and they come back when all five ferries are found. Rings on the water show where a lost ferry is.
+**The night.** The home page is one scene made of dashes, in `site/launch/night.js`. The fog is adapted from a field made on [OpenShaders](https://openshaders.com). It’s the only place with soft light. The page opens with streams of light, the same dashes stretched by speed, and they come back when all five ferries are found. Each ferry has its own name and cargo: comics, books, a record, a film and a letter. They drift, rock when a ripple reaches them, and slide when you push them. Rings on the water show where a lost ferry is.
 
 **Colours.** Ink `#0e1b1e`, pale `#eef2f2`, amber `#ffc845`. Amber means “now” or “the main button”, never decoration. Red, `#b3341f` on light and `#ff9b87` on dark, means something is wrong, and always comes with words. Links are underlined ink, not blue.
 

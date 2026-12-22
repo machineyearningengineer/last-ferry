@@ -31,6 +31,7 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 | Write code with it | Run `npm run site`, then open `site/dist/docs.html` |
 | Write my own version | [The format](spec/README.md) |
 | Know how it copes with bad signal | [One bar of signal](docs/weak-lines.md) |
+| See what comic readers ask for | [What readers ask for](docs/readers.md) |
 | Help | [Contributing](CONTRIBUTING.md) |
 
 ## Try the test programs
