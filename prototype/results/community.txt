@@ -8,6 +8,7 @@ ok   every way out of a wish leads to a known state
 ok   new members can't rate straight away
 ok   the story and the release are rated apart
 ok   fewer than five votes shows no score
+ok   two people reporting the same fault is enough to show it
 ok   changing your mind replaces your vote
 ok   a member can't ban, and a moderator can't ban the owner
 ok   a message signed before the ban is refused after it
@@ -16,7 +17,20 @@ ok   they can't be invited back by a member
 ok   banning a moderator leaves the people they invited
 ok   the same message can't be played twice
 ok   a message for another community is refused
+ok   anyone can comment with an open door, and the first one waits
+ok   once one is approved, the next shows at once
+ok   a stranger can't take yours back or hide it
+ok   taking a comment back deletes the words and keeps its place
+ok   posting too fast is slowed down
+ok   a ban hides all their comments
+ok   every way out of a comment leads to a known state
+ok   without a pass you can't get in
+ok   a pass from a website we don't know is refused
+ok   somebody else's pass, or an old one, is refused
+ok   the website's own members comment straight away
+ok   another website reads the same thread, and checks who wrote it
+ok   a comment changed by the server is left out
 ok   beacons share totals, side by side, from communities they trust
-ok   a ban works at once, and 1,000 listening apps hear about it (2 ms here, 75 ms for all 1000)
-rate: 1047 signed votes a second, one at a time, on one core. 294 bytes each
+ok   a ban works at once, and 1,000 listening apps hear about it (2 ms here, 37 ms for all 1000)
+rate: 3741 signed votes a second, one at a time, on one core. 303 bytes each
 all passed

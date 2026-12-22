@@ -13,7 +13,7 @@ const client = read("../../prototype/ferry.js"), id = s => s.toLowerCase().repla
 const ERRORS = [
   ["No copy can be reached", "Every dock was down, wrong or missing", "Add another dock, or try later"],
   ["This publisher signed two different versions. Its key may be stolen", "Two notices have the same number and point at different releases", "Stop, and ask the publisher another way"],
-  ["Not a comic Ferry can show", "The release lists something that isn’t a picture, or has bad sizes", "Ask the publisher to pack it again"],
+  ["Not something this reader can show", "The release lists something that isn’t a picture, or has bad sizes", "Ask the publisher to pack it again"],
   ["This browser only checks pages on a secure address", "The page was opened over plain HTTP", "Serve it over HTTPS"],
   ["not signed by this publisher", "The list was changed, or it’s somebody else’s", "Nothing. The next dock is tried"],
   ["changed page, thrown away", "A page didn’t match its fingerprint", "Nothing. The next dock is tried"],
@@ -34,7 +34,7 @@ const fill = {
   errors: () => table(["Message", "Why", "What to do"], ERRORS)
 }
 
-const NAMES = { read: "Read a comic", publish: "Publish", follow: "Follow a shelf", keep: "Keep a copy", cbz: "Make and open a CBZ", link: "Make and read a link", trace: "Trace and compare", words: "Sign a translation", wish: "Ask for a series", news: "Listen", weak: "Carry on after a drop", http: "With curl" }
+const NAMES = { read: "Read a comic", publish: "Publish", follow: "Follow a shelf", keep: "Keep a copy", cbz: "Make and open a CBZ", link: "Make and read a link", trace: "Trace and compare", words: "Sign a translation", comments: "One conversation, any website", vouch: "On your own server", wish: "Ask for a series", news: "Listen", weak: "Carry on after a drop", http: "With curl" }
 /** Colours for code. Comments, strings, keywords and numbers, and nothing cleverer. */
 const paint = (code, lang) => { const re = lang === "html" ? /(<!--[\s\S]*?-->)|("[^"]*")|(<\/?[\w-]+|\/?>)|(\b\B)/g : lang === "sh" ? /(^#.*$)|("[^"]*")|(\b(?:curl|shasum|wc|echo|tr)\b)|(\b\d+\b)/gm : /(\/\/.*$)|("(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)|(\b(?:import|from|const|let|await|for|of|new|process)\b)|(\b\d[\d_]*\b)/gm
   let out = "", at = 0; for (const m of code.matchAll(re)) { out += esc(code.slice(at, m.index)) + `<span class="${m[1] ? "c" : m[2] ? "s" : m[3] ? "k" : "n"}">${esc(m[0])}</span>`; at = m.index + m[0].length } return out + esc(code.slice(at)) }
@@ -59,20 +59,21 @@ export async function docs({ css, head, mark }) {
   for (const d of ["by", "r", "f"]) for (const f of readdirSync(`${tmp}/${d}`)) files[`${d}/${f}`] = readFileSync(`${tmp}/${d}/${f}`).toString("base64"); rmSync(tmp, { recursive: true })
   const live = `<div class="live"><div id="seat"></div><div><fieldset><legend>dock.example</legend><label><input type="checkbox" data-dock="dock" checked>Switched on</label><label><input type="checkbox" data-dock="dock" data-does="bend">Damage its pages</label></fieldset><fieldset><legend>spare.example</legend><label><input type="checkbox" data-dock="spare" checked>Switched on</label><label><input type="checkbox" data-dock="spare" data-does="bend">Damage its pages</label></fieldset><p id="livesay" role="status">Opening the comic.</p></div></div>`
 
+  const talk = `<div class="talk"><div class="sites"><div class="one"><b>big-comics.example</b><div id="talk1"></div></div><div class="two"><b>small-fan-site.example</b><div id="talk2"></div></div></div><div class="mod place"><b>The moderator’s list</b><div id="waiting"></div></div></div>`
   const used = new Set, md = read("docs.md").replace(/\{\{(\w+)\}\}/g, (all, k) => fill[k]?.() ?? all).replace(/\{\{results line\}\}/g, fill.results), nav = [], out = [], copy = []
   for (const part of md.split(/^# /m).slice(1)) {
-    const [title, ...rest] = part.split("\n"); nav.push(`<b>${title}</b>`); out.push(`<h1 class="part">${title === "Start" ? "Build with Last Ferry" : title}</h1>`); copy.push(`# ${title}`)
+    const [title, ...rest] = part.split("\n"); nav.push(`<b>${title}</b>`); out.push(`<h1 class="part${out.length ? " water" : ""}">${title === "Start" ? "Build with Last Ferry" : title}</h1>`); copy.push(`# ${title}`)
     for (const s of rest.join("\n").split(/^## /m).slice(1)) {
       const [name, ...text] = s.split("\n"), side = [], here = id(name); nav.push(`<a href="#${here}">${name}</a>`)
-      let raw = text.join("\n").trim(); copy.push(`## ${name}\n\n${raw.replace("{{live}}", "*The page has a live version of this here.*").replace(/\{\{example (\w+)\}\}/g, (_, e) => `\`\`\`${ran[e].lang}\n${ran[e].code}\n\`\`\`\n\nIt prints:\n\n\`\`\`\n${ran[e].out}\n\`\`\``)}`)
+      let raw = text.join("\n").trim(); copy.push(`## ${name}\n\n${raw.replace(/\{\{(live|talk)\}\}/, "*The page has a live version of this here.*").replace(/\{\{example (\w+)\}\}/g, (_, e) => `\`\`\`${ran[e].lang}\n${ran[e].code}\n\`\`\`\n\nIt prints:\n\n\`\`\`\n${ran[e].out}\n\`\`\``)}`)
       raw = raw.replace(/\{\{example (\w+)\}\}/g, (_, e) => { if (!ran[e]) throw Error("No example called " + e); used.add(e); side.push(block(NAMES[e], ran[e].code, ran[e].lang, ran[e].out)); return "" })
-      const html = render(raw.replace(/\n{3,}/g, "\n\n").replace("{{live}}", live), side); if (/\{\{/.test(html)) throw Error("Something in docs.md wasn't filled in: " + html.match(/\{\{.*?\}\}/)[0])
+      const html = render(raw.replace(/\n{3,}/g, "\n\n").replace("{{live}}", live).replace("{{talk}}", talk), side); if (/\{\{/.test(html)) throw Error("Something in docs.md wasn't filled in: " + html.match(/\{\{.*?\}\}/)[0])
       out.push(`<section id="${here}"${side.length ? "" : ' class="wide"'}><div><h2><a href="#${here}">${name}</a></h2>${html}</div>${side.length ? `<div class="side">${side.join("")}</div>` : ""}</section>`)
     }
   }
   const idle = Object.keys(ran).filter(e => !used.has(e)); if (idle.length) throw Error("Examples nobody shows: " + idle)
-  const mono = readFileSync(new URL("../mono.woff2", import.meta.url)).toString("base64")
-  const js = `${read("docs.js")}\n{const FILES=${JSON.stringify(files)},FROM=${JSON.stringify(key.id)};${read("../pretend.js")}\n${read("live.js")}\n${plain(client)}\n${read("live2.js")}}`
+  const local = f => plain(read("../../prototype/" + f)).replace(/^import .*$/gm, ""), mono = readFileSync(new URL("../mono.woff2", import.meta.url)).toString("base64")
+  const js = `${read("docs.js")}\n{const FILES=${JSON.stringify(files)},FROM=${JSON.stringify(key.id)};${read("../pretend.js")}\n${read("live.js")}\n${plain(client)}\n${local("community.mjs")}\n${local("comments.js")}\n${read("live2.js")}\n${read("talk.js")}}`
   const page = `${head("Last Ferry docs")}<style>${css}${read("docs.css").replace("MONO", mono)}</style></head><body><a class="skip" href="#main">Skip to the docs</a><header class="bar"><div><a class="brand" href="index.html" aria-label="Last Ferry, home">${mark}<b><span>Last Ferry</span></b></a><div class="search" role="search"><input id="find" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><kbd aria-hidden="true">/</kbd><ul id="found" hidden></ul></div><nav aria-label="Main"><a href="play.html">Play</a><a href="how.html">How it works</a></nav></div></header><div class="docs"><aside><details id="menu" open><summary>Contents</summary><nav class="route" aria-label="Contents">${nav.join("")}</nav></details></aside><main id="main" tabindex="-1">${out.join("\n")}</main></div><script type="module">${js.replaceAll("</script", "<\\/script")}</script></body></html>`
   return { page, markdown: copy.join("\n\n") + "\n" }
 }

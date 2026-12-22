@@ -1,7 +1,7 @@
 # How we talk about it
 
-**In one breath:** Comics that outlive the website.
-**In one sentence:** Last Ferry lets readers keep comics going after a website shuts down, and proves nobody has changed a page.
+**In one breath:** Sites go dark. You stay lit.
+**In one sentence:** Your library is yours, and no website can take it away.
 
 | Part | Say this | Not this |
 |---|---|---|

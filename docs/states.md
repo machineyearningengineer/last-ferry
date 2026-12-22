@@ -16,6 +16,17 @@ Hidden state is where bugs live. Anything that can be in more than one state get
 
 This one is in the code, as `WISH` in `prototype/community.mjs`.
 
+## A comment
+
+| State | Can become | When |
+|---|---|---|
+| Waiting | Shown, Hidden, Gone | A moderator decides, or the writer takes it back |
+| Shown | Hidden, Gone | The same |
+| Hidden | Shown, Gone | A moderator changes their mind, or the writer takes it back |
+| Gone | Nothing | The words are deleted. Its place stays, so replies still make sense |
+
+This one is `COMMENT` in the same file.
+
 ## A copy of a release
 
 Never stored as a word like “complete”. Count the pages on disk against the list.

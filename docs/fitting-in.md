@@ -44,8 +44,9 @@ Add `?at=https://my-dock.example` to say where to look first. If that dock has g
 |---|---|---|
 | Ask for a series | A signed wish. Members back it, and it expires after 90 days. **Tested** | 2 |
 | Bring back a series that’s running low | The same wish, for something that exists. Ferries with space can answer it | 2 |
+| Have comments on your own site | One tag, or plain data you draw yourself. Works with your existing login or with none. **Tested** | 2 |
 | Say “we’re working on this” | A signed claim. It frees itself after 30 days. **Tested** | 2 |
-| Rate things | Members rate the story and the release apart. The score is yours, such as “4.6 from 38 members here”. **Tested** | 2 |
+| Rate things | Three answers for a story: loved, liked, not for me. For a copy, people report faults instead. **Tested** | 2 |
 | Remove someone | Ban their key. It works on the next message, takes their votes with it, and leaves the people they invited alone. **Tested** | 2 |
 | Split the work | Each person signs their own part: words, clean-up, checking. Credits come from the signatures | 2 |
 | Set your own rules | Each community has its own moderators. Leaving takes your shelf with you | 2 |

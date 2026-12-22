@@ -18,6 +18,7 @@ share(dir, key, { name: "Shelf", number: 1, items: [{ from: key.id, release: pri
 const b = await claims(), f = await ferry({ dir, beacon: b.url })
 T("a notice matches the format", problems("latest", body(readFileSync(`${dir}/by/${key.id}.json`)))); T("a release matches", problems("release", release)); T("a shelf matches", problems("library", body(readFileSync(dir + "/library.json"))))
 T("a words layer matches", problems("words", JSON.parse(layer(key.id, print, "ja", "A translator", { [release.pages[0].print]: [] })))); T("a claim matches", problems("claim", body(f.say("claim", print))))
+T("a comment matches", problems("comment", body(speaker(key, key.id)("comment", { about: print, name: "Ana", say: "Hi", page: 1 })))); T("an answer matches", problems("rate", body(speaker(key, key.id)("rate", { about: "story", of: "x", answer: "loved" }))))
 const caught = problems("release", { ...release, colour: "red", pages: [{ ...release.pages[0], bytes: "12" }], title: undefined }); T("the checker notices a new, a wrong and a missing field", caught.length === 3 ? [] : caught.concat("expected 3"))
 T("every shape named in the format exists", Object.values(LISTS).flatMap(l => Object.values(l.fields)).map(([t]) => Array.isArray(t) ? t[0] : t.replace("?", "")).filter(t => !["text", "count", "key", "print", "web", "any"].includes(t) && !LISTS[t]))
 // Every documented request, sent to the real program that should answer it.

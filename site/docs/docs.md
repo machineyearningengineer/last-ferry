@@ -2,7 +2,9 @@
 
 ## Overview
 
-Last Ferry keeps comics readable after the website that published them is gone. This page shows how to read, publish and carry them from your own code.
+Last Ferry keeps a library readable after the website that published it is gone. This page shows how to read, publish and carry one from your own code.
+
+We’re starting with comics, so the examples are comics. The format only sees files in an order, so books, music and film can follow.
 
 You need two ideas. A **dock** is a set of plain files on any web host. A **signed list** says which pages belong to a release, in what order, and who published it. Because every page is named by its fingerprint, you can take it from anyone and still know it’s right.
 
@@ -107,13 +109,46 @@ A beacon passes on each publisher’s signed notice as it arrives. Listeners che
 
 {{example news}}
 
+## Comments on your site
+
+One tag puts a conversation on any page. Nobody needs an account. The first time someone comments, their browser makes a key for your site and signs with it.
+
+{{talk}}
+
+A comment belongs to the release, not to a web address. Two sites that use the same community show the same conversation, and it’s still there if one of them closes.
+
+```html
+<script type="module" src="comments.js"></script>
+<ferry-comments about="RELEASE" in="COMMUNITY KEY" at="https://community.example" live></ferry-comments>
+```
+
+**Make it look like yours.** Style the parts, such as `ferry-comments::part(comment)`. Or skip the tag: `thread()` gives you checked data and `say()` sends, and you draw the rest.
+
+**Choose who gets in.**
+
+| Door | Who can comment |
+|---|---|
+| `open` | Anyone. A newcomer’s first comment waits for a moderator |
+| `pass` | People signed in to your site. Your server vouches for them, and your user list never leaves it |
+| `invite` | People a member has asked in |
+
+**Stay in charge.** Your moderators can hide a comment or ban a key, and a ban hides everything that key wrote. Writers can take their own words back. Everything is plain text, so a comment can’t run code on your page.
+
+**What it can’t do yet.** A key lives in one browser, so clearing it means starting again as someone new. It has never met a real crowd or a real spammer.
+
+{{example comments}}
+
+{{example vouch}}
+
 ## Requests and ratings
 
 A community is one list of members with its own rules. Members sign requests, claims and ratings. A claimed request goes back to open if nothing arrives in 30 days.
 
 {{states}}
 
-Ratings belong to the community, such as “4.6 from 38 members here”. The story and the release are rated apart, and nothing shows until five members have voted.
+**Ratings are three answers, not five stars.** For a story: loved it, liked it, or not for me. Your page can then say “92% liked it, 40% loved it”. Nothing shows until five members have answered.
+
+**A copy gets a different question:** is anything wrong with it? Good, missing pages, wrong order, blurry, or bad words. Two people reporting the same fault is enough to show it, so the publisher can fix it.
 
 {{example wish}}
 

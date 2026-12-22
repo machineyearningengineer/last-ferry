@@ -41,7 +41,7 @@ export async function open(by, docks, why) {
   const heads = (await Promise.allSettled(docks.map(async d => signed(await get(`${d}/by/${by}.json`, 4096), by)))).flatMap(r => r.status === "fulfilled" && PRINT.test(r.value.release) ? [r.value] : []).sort((a, b) => b.number - a.number); if (!heads.length) throw Error("No copy can be reached")
   if (heads.some(h => h.number === heads[0].number && h.release !== heads[0].release)) throw Error("This publisher signed two different versions. Its key may be stolen")
   const [release] = await any(docks, "r/" + heads[0].release, 4 << 20, async b => { if (await sha(b) !== heads[0].release) throw Error("changed"); return signed(b, by) }, why)
-  if (!sound(release.pages) || !release.pages.every(p => PICTURES.has(p.type))) throw Error("Not a comic Ferry can show")
+  if (!sound(release.pages) || !release.pages.every(p => PICTURES.has(p.type))) throw Error("Not something this reader can show")
   return { ...release, docks: more(docks, release.docks) }
 }
 export const page = async (release, i, why) => { const p = release.pages[i], from = []; const b = await pull(release.docks.map(d => d), p.print, p.bytes, { why: { push: m => { why?.push(m); from.push(m) } } }); return [new Blob([b], { type: p.type }), release.docks.find(d => !from.some(m => m.startsWith(d + ":"))) ?? release.docks[0]] }

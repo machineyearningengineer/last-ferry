@@ -9,6 +9,8 @@
 | `prototype/cbz.mjs`, `mine.mjs`, `feeds.mjs`, `link.mjs` | CBZ with seal, tracing a mixed copy, RSS and OPDS, Ferry links |
 | `prototype/words.mjs`, `private.mjs`, `onefile.mjs`, `agent.mjs` | Languages, asking through a helper, `.ferry` files, MCP server |
 | `prototype/community.mjs`, `tree.mjs` | Members, requests, ratings, bans. Flat shelf against nested, as arithmetic |
+| `prototype/comments.js` | The comments tag, `thread()` and `say()` |
+| `site/launch/night.js` | The shader on the home page |
 | `prototype/format.mjs` | Every field and request. Tests and docs both read it |
 | `prototype/line.test.mjs`, `budget.test.mjs` | Bad signal, and limits on size and requests |
 | `site/docs`, `site/play`, `site/pretend.js` | Docs page, browser demo, and the pretend network both use |
@@ -31,4 +33,4 @@
 
 ## Not built or tested
 
-Real S3 or R2, phones, Safari, Firefox, a live network, Komga, KOReader, Mihon, working out a company from a network address, Withdraw in the fleet code, picture patches, books, comments, shelves of shelves, several sizes of a page. Communities run in one process and have never met a real crowd.
+Real S3 or R2, phones, Safari, Firefox, a live network, Komga, KOReader, Mihon, working out a company from a network address, Withdraw in the fleet code, picture patches, books, shelves of shelves, several sizes of a page. Communities run in one process and have never met a real crowd.

@@ -14,7 +14,11 @@ export const LISTS = {
   words: { name: "Words", path: "w/PRINT", what: "One language, laid over somebody else’s art", fields: {
     kind: ["text", "Always words"], by: ["key", "The translator"], release: ["print", "The release it belongs to"], lang: ["text", "A language tag, such as ja or pt-BR"], name: ["text", "Shown as the translator’s name"], pages: ["any", "Page fingerprint to a list of lines. Each has x, y, w, h as percentages, and say"] } },
   claim: { name: "Claim", post: "/claim/PRINT", what: "“I’m carrying this.” Sent to a beacon, and it runs out unless it’s renewed", fields: {
-    kind: ["text", "claim, or leave to stop"], by: ["key", "The ferry"], at: ["web", "Where the ferry answers. The beacon calls back to check"], release: ["print", "What it’s carrying"], number: ["count", "Goes up every time, so an old message can’t be played again"] } }
+    kind: ["text", "claim, or leave to stop"], by: ["key", "The ferry"], at: ["web", "Where the ferry answers. The beacon calls back to check"], release: ["print", "What it’s carrying"], number: ["count", "Goes up every time, so an old message can’t be played again"] } },
+  comment: { name: "Comment", post: "/", what: "One person’s words about a release, for one community", fields: {
+    kind: ["text", "Always comment"], by: ["key", "The writer"], to: ["key", "The community. Nobody can replay it somewhere else"], number: ["count", "Goes up every time"], about: ["print", "The release"], name: ["text", "Up to 40 characters. Names aren’t unique, so show part of the key too"], say: ["text", "Plain text, up to 2,000 characters"], page: ["count?", "Which page it’s about"], reply: ["print?", "The comment it answers"], pass: ["text?", "A signed note from a website that knows this person"] } },
+  rate: { name: "Answer", post: "/", what: "One person’s view of a story, or a fault in one copy", fields: {
+    kind: ["text", "Always rate"], by: ["key", "The member"], to: ["key", "The community"], number: ["count", "Goes up every time"], about: ["text", "story or release"], of: ["text", "The story’s name, or the release’s fingerprint"], answer: ["text", "loved, liked or no. For a release: good, missing, order, blurry or words"] } }
 }
 const is = {
   text: v => typeof v === "string", count: v => Number.isInteger(v) && v >= 0, key: v => /^[\w-]{43}$/.test(v), print: v => /^[0-9a-f]{64}$/.test(v),
@@ -37,5 +41,5 @@ export const REQUESTS = [
   ["GET", "/have/PRINT", "ferry", "Which pages of a release it has, one bit each, lowest bit first"], ["GET", "/who", "ferry", "The ferry’s own key"],
   ["GET", "/fleet/PRINT", "beacon", "Addresses carrying this release"], ["GET", "/spread/PRINT", "beacon", "How many copies there are, and at which companies"], ["POST", "/claim/PRINT", "beacon", "Accepts a signed claim"], ["POST", "/leave/PRINT", "beacon", "Accepts a signed goodbye"],
   ["GET", "/?follow=KEY,KEY", "news", "A live stream of new releases, as server-sent events"], ["POST", "/", "news", "Accepts a publisher’s signed notice"],
-  ["POST", "/", "community", "Accepts a member’s signed message"], ["GET", "/totals", "community", "Signed counts of wishes, with no names"], ["GET", "/", "community", "A live stream of what changed"]
+  ["POST", "/", "community", "Accepts a member’s signed message"], ["GET", "/about/PRINT", "community", "Comments, answers and faults for one release. Works from any website"], ["GET", "/wishes", "community", "Every request and its state"], ["GET", "/totals", "community", "Signed counts of wishes, with no names"], ["GET", "/", "community", "A live stream of what changed"]
 ]
