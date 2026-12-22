@@ -1,0 +1,25 @@
+kernel: 7.2.12-orbstack-00394-gbecdd6130068
+publish: 64 pages written unseen, made durable, then named
+seal: kernel fingerprint 2c57527b8315…
+write to a sealed page: refused, Operation not permitted (os error 1)
+SHA-256: 2.2 GB/s on one core
+round 1
+  read then write: 128 ms of processor per GB, 5.6 GB/s
+  sendfile: 26 ms of processor per GB, 11.5 GB/s
+  HTTPS in our program: 459 ms of processor per GB, 2.0 GB/s
+round 2
+  read then write: 167 ms of processor per GB, 4.5 GB/s
+  sendfile: 29 ms of processor per GB, 10.5 GB/s
+  HTTPS in our program: 388 ms of processor per GB, 2.4 GB/s
+round 3
+  read then write: 118 ms of processor per GB, 6.1 GB/s
+  sendfile: 24 ms of processor per GB, 12.5 GB/s
+  HTTPS in our program: 395 ms of processor per GB, 2.3 GB/s
+kernel TLS: FAILED No such file or directory (os error 2)
+QUIC socket: FAILED Protocol not supported (os error 93)
+io_uring: FAILED Operation not permitted (os error 1)
+before the lock, /etc/passwd: opens
+lock: on
+after the lock, /etc/passwd: refused, Permission denied (os error 13)
+after the lock, a page: opens
+after the lock, new file: refused, Permission denied (os error 13)

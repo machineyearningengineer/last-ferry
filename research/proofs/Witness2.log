@@ -1,0 +1,47 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 102 and seed 5526739325810165501 with 1 worker on 18 cores with 14564MB heap and 64MB offheap memory [pid: 33181] (Mac OS X 27.2.1 aarch64, Homebrew 17.0.21.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file Witness.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module Witness
+Starting... (2026-12-22 10:23:04)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-22 10:23:05.
+Error: Invariant OneTruth is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ shown = {}
+/\ signed = [w1 |-> {}, w2 |-> {}, w3 |-> {}, w4 |-> {}]
+
+State 2: <Sign line 12, col 15 to line 12, col 116 of module Witness>
+/\ shown = {}
+/\ signed = [w1 |-> {"real"}, w2 |-> {}, w3 |-> {}, w4 |-> {}]
+
+State 3: <Sign line 12, col 15 to line 12, col 116 of module Witness>
+/\ shown = {}
+/\ signed = [w1 |-> {"real"}, w2 |-> {"real"}, w3 |-> {}, w4 |-> {}]
+
+State 4: <Show line 13, col 12 to line 13, col 117 of module Witness>
+/\ shown = {"real"}
+/\ signed = [w1 |-> {"real"}, w2 |-> {"real"}, w3 |-> {}, w4 |-> {}]
+
+State 5: <Sign line 12, col 15 to line 12, col 116 of module Witness>
+/\ shown = {"real"}
+/\ signed = [w1 |-> {"real"}, w2 |-> {"real"}, w3 |-> {"fake"}, w4 |-> {}]
+
+State 6: <Sign line 12, col 15 to line 12, col 116 of module Witness>
+/\ shown = {"real"}
+/\ signed = [w1 |-> {"real"}, w2 |-> {"real"}, w3 |-> {"fake"}, w4 |-> {"fake"}]
+
+State 7: <Show line 13, col 12 to line 13, col 117 of module Witness>
+/\ shown = {"real", "fake"}
+/\ signed = [w1 |-> {"real"}, w2 |-> {"real"}, w3 |-> {"fake"}, w4 |-> {"fake"}]
+
+864 states generated, 201 distinct states found, 45 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 8 and the 95th percentile is 4).
+Finished in 00s at (2026-12-22 10:23:05)

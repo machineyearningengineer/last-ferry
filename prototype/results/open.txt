@@ -1,0 +1,19 @@
+ok   a release saves as an ordinary CBZ with pages in order
+ok   opening that CBZ gives back the same signed release
+ok   a CBZ with one changed page says so
+ok   a CBZ made by other software opens, 10 comes after 9
+ok   a mixed copy knows where each page came from (8 from one release, 4 from the other with 3 in both, 1 of your own)
+ok   it knows which pages are missing
+ok   a re-saved page is placed by its neighbours, with no picture matching
+ok   the missing pages arrive from any copy
+ok   a wrong page isn't accepted
+ok   a Ferry link survives the round trip (49 characters at its shortest)
+ok   the same link works as a web address, and the server never sees it
+ok   a damaged link, or one to a file on your disk, is refused
+ok   a site follows one address and gets the whole shelf
+ok   next time it learns only what's new
+ok   chapters keep the publisher's order, odd labels included
+ok   the site serves pages from its own dock first, then the library
+ok   the library goes offline and the site still opens what it kept
+ok   the shelf comes out as RSS and OPDS that parse
+all passed

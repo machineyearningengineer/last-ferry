@@ -1,0 +1,14 @@
+{
+  "name": "last-ferry",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Comics that outlive the website",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node prototype/check.mjs",
+    "site": "node site/build.mjs",
+    "crossing": "node site/crossing.mjs"
+  }
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <title>Last Ferry</title>
+  <rect width="16" height="16" rx="3" fill="#0e1b1e"/>
+  <path fill="#ffc845" fill-rule="evenodd" d="M2 6q0-1 1-1.4L5 4a3 3 0 0 1 6 0l2 .6Q14 5 14 6h-.5l-1 7 1 1v1h-11v-1l1-1-1-7Z M6.5 4a1.5 1.5 0 0 1 3 0Z M6 6h4q2 0 2 2v1q0 2-2 2H8.5l-3 2.25V11Q4 10.5 4 9V8q0-2 2-2Z"/>
+</svg>

@@ -1,0 +1,7 @@
+SQLite 3.55.0
+loaded 200000 works and 2000000 chapters in 1.4 s, file 109 MB
+1 per save: 435 places saved per second, while 230096 chapter lists were read per second, 99 in 100 within 445 microseconds
+100 per save: 17930 places saved per second, while 325932 chapter lists were read per second, 99 in 100 within 245 microseconds
+search as you type: half within 162 microseconds, 99 in 100 within 442
+search file alone, for a phone to download: 11.6 MB
+killed 40 times mid-write: 4124 saves kept, 0 times a confirmed save went missing, 0 damaged files

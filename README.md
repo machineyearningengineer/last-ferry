@@ -1,0 +1,41 @@
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/lockup-dark.svg"><img src="brand/lockup.svg" width="300" alt="Last Ferry"></picture></p>
+
+<h3 align="center">Comics that outlive the website</h3>
+
+When a comic site shuts down, its comics usually go with it. Last Ferry lets readers keep them going, and proves nobody has changed a page.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="brand/crossing-dark.svg"><img src="brand/crossing.svg" width="100%" alt="A website sends pages to eight ferries. It goes offline, and the ferries finish by sharing with each other."></picture>
+
+This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The website sends 12 pages and goes offline. The eight boats finish by sharing with each other.
+
+> **We’re building this in the open. There’s nothing to install yet.** The ideas work in small test programs. The first real program is next.
+
+## Three words
+
+| | |
+|---|---|
+| **Dock** | Where pages sit. A folder, a cloud bucket or a USB stick |
+| **Ferry** | Carries copies, checks them and replaces lost ones |
+| **Beacon** | Shows what exists. It holds no pages |
+
+## Where to go next
+
+| I want to | Read |
+|---|---|
+| See how every part works, with things to press | Run `npm run site`, then open `site/dist/how.html` |
+| Know what’s being built, and when | [The plan](docs/plan.md) |
+| Know what was chosen, and what was turned down | [Decisions](docs/decisions.md) |
+| Use it with my site, app or community | [Fitting in](docs/fitting-in.md) |
+| Write my own version | [The format](spec/README.md) |
+| Help | [Contributing](CONTRIBUTING.md) |
+
+## Try the test programs
+
+You need Node 22 or newer. There are no packages to install.
+
+```sh
+npm test        # over 80 checks, on your own computer
+npm run site    # builds the website into site/dist
+```
+
+Code is [Apache 2.0](LICENSE). The font is Atkinson Hyperlegible Next, under its [own open licence](site/font-LICENSE.txt).

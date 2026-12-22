@@ -1,0 +1,58 @@
+# The format, first draft
+
+This describes what the test programs do today. It will change until step 4. Anything marked **open** isn’t settled.
+
+A dock is a set of files you can fetch by path:
+
+| Path | What it is |
+|---|---|
+| `by/KEY.json` | Notice: this publisher’s newest release |
+| `r/PRINT` | Release: a signed list of pages |
+| `f/PRINT` | Page: an ordinary picture |
+| `library.json` | Shelf: a signed list of releases |
+
+`KEY` is an Ed25519 public key in base64url, 43 characters. `PRINT` is a SHA-256 in lower-case hex, 64 characters.
+
+## Signed lists
+
+```json
+{ "body": "{\"kind\":\"release\", ...}", "sig": "base64url" }
+```
+
+The signature covers the exact bytes of `body`. Check it before reading what’s inside. `by` inside must match the key you asked for.
+
+| Kind | Fields |
+|---|---|
+| `latest` | `by`, `number`, `release` |
+| `release` | `by`, `title`, `number`, `docks`, `pages` |
+| `library` | `by`, `name`, `number`, `items` |
+| `words` | `by`, `release`, `lang`, `name`, `pages` |
+
+Each entry in a release’s `pages` has `print`, `type`, `bytes` and `alt`. Each entry in `items` has `from` and `release`, and may have `title`, `series`, `label`, `date` and `docks`. Those extras are for display. The release itself is the authority.
+
+## Rules
+
+1. Check a page’s fingerprint before showing it, saving it or passing it on.
+2. Never read more bytes than the list said, and refuse a list with no sizes.
+3. The order of a list is the reading order. Never sort by `label`.
+4. `number` only goes up. Refuse a notice older than the newest one you’ve seen. Dates are for people, and decide nothing.
+5. An address suggested by a list must be HTTPS, and can’t point into somebody’s home network unless you started there.
+6. Skip a dock that is slow, wrong or missing, and try the next.
+7. Words are plain text. Never treat them as HTML.
+
+## Between ferries
+
+| Message | Request |
+|---|---|
+| Latest | `GET /by/KEY.json` |
+| Compare | `GET /have/RELEASE`, one bit per page |
+| Want | `GET /f/PAGE` |
+| Claim | `POST /claim/RELEASE` |
+| Prove | `GET /f/PAGE`, a random one |
+| Withdraw | **Open** |
+
+## Growing without breaking
+
+**Open, and proposed:** every list gets a `v`. Readers ignore fields they don’t know and refuse a kind or `v` they don’t know. A published release is never rewritten, so an old comic stays readable by an old app.
+
+**Also open:** several series per key, a shelf of shelves, several sizes of one page, the withdrawal notice, and what to do when a dock hides a newer notice.

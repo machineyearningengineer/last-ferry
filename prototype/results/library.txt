@@ -1,0 +1,33 @@
+ok   open someone's library
+ok   with the wrong key it doesn't open
+ok   before copying, it says what's missing (2 of 60 pages are repeats, 5800 KB to fetch)
+ok   finding out reads no pages
+ok   a space limit is kept
+ok   copy three works (58 pages fetched for 60 listed)
+ok   copying again fetches no pages
+ok   one lost page costs one page (100 KB)
+ok   a friend builds theirs from mine and the big one
+ok   the big library is gone and mine still opens
+ok   the seal is still the publisher's, not mine
+ok   I get a work from my friend that the big library can't give me now
+ok   shared pages are stored once (80 pages listed, 77 stored)
+ok   the beacon takes a signed note
+ok   people who follow hear about it (59 ms here)
+ok   others aren't told
+ok   a forged note is refused
+ok   an old note is refused
+ok   the fix downloads one page out of 20 (100 KB)
+ok   my copy now opens the fixed version
+ok   after a dropped connection it catches up (heard 2, 4)
+ok   a random check passes for an honest dock
+ok   and catches a dock that lost four pages but says it has them
+ok   a list can't send you to your own router
+ok   a page with no stated size is refused
+ok   an agent finds a work by name
+ok   it can see the cost first (5800 KB against a limit of 4883 KB)
+ok   it can't pass the limit a person set
+ok   within the limit it copies
+ok   no tool publishes, shares or deletes
+ok   a made-up tool or id is refused
+ok   an unknown MCP version is refused
+all passed

@@ -1,0 +1,14 @@
+[package]
+name="ferry-metal"
+version="0.1.0"
+edition="2021"
+[workspace]
+[dependencies]
+libc="0.2"
+rustls={version="0.23",default-features=false,features=["aws_lc_rs","std"]}
+aws-lc-rs={version="1",default-features=false,features=["aws-lc-sys","alloc"]}
+rusqlite={version="0.44",default-features=false,features=["bundled"]}
+miniz_oxide={version="*",features=["with-alloc"]}
+[profile.release]
+strip=true
+overflow-checks=true

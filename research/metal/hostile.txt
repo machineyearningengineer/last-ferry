@@ -1,0 +1,19 @@
+normal chapter | 1 KB | 2 kept, 0 ignored | 0 ms
+name is ../../etc/passwd | 1 KB | 1 kept, 0 ignored | 0 ms
+web page named 1.jpg | 1 KB | 0 kept, 1 ignored | 0 ms
+SVG with a script | 1 KB | 0 kept, 1 ignored | 0 ms
+300 MB page squeezed small | 1399 KB | refused: too big or broken | 11 ms
+picture claiming 100,000 x 100,000 | 1 KB | refused: too many pixels | 0 ms
+two files sharing the same bytes | 1 KB | refused: files overlap | 0 ms
+list points outside the file | 1 KB | refused: points outside the file | 0 ms
+50,000 files | 4325 KB | refused: too many files | 0 ms
+password-locked file | 1 KB | refused: locked file | 0 ms
+real picture with a script glued on | 1 KB | 1 kept, 0 ignored | 0 ms
+damaged archives tried: 8627666, crashes: 0, still opened as something: 675783
+before the lock | file true | network true
+opener still works: true
+read a file: refused, Operation not permitted (os error 1)
+write a file: refused, Operation not permitted (os error 1)
+reach the network: refused, Operation not permitted (os error 1)
+start a program: refused, Operation not permitted (os error 1)
+make memory runnable: refused, Operation not permitted (os error 1)

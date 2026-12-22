@@ -1,0 +1,10 @@
+colour jpg: 447 KB a page, quality settings [83, 85, 85, 80]
+colour webp: 364 KB a page, quality settings [90, 86, 88, 89]
+colour avif: 202 KB a page, quality settings [64, 59, 64, 58]
+colour jxl: 272 KB a page, quality settings [76, 77, 79, 74]
+colour lossless png: 3682 KB
+dots exact png: 86 KB a page
+dots exact webp: 80 KB a page
+dots exact jxl: 137 KB a page
+original jpg 2196 KB, stored as jxl 1811 KB (18% smaller), comes back byte for byte: True
+zipping the jpg saves 1.5%

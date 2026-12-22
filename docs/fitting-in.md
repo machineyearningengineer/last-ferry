@@ -1,0 +1,68 @@
+# Fitting in
+
+What already works in our tests is marked **tested**. The rest is a plan.
+
+## I run a comic site
+
+Follow one address, and show everything on it.
+
+1. **Follow a shelf.** It’s one signed list of series, chapters and releases. **Tested**
+2. **Ask again later.** You learn only what’s new. A beacon can tell you sooner. **Tested**
+3. **Choose where pictures come from.** List your own dock first, then theirs, then any ferry. If the first fails, the next one is used. **Tested**
+4. **Show it your way.** You get data, not a theme.
+
+You can follow ten shelves and merge them. Each chapter still carries its own publisher’s seal, so your visitors can check it without trusting you or the shelf.
+
+A shelf also comes out as RSS and as OPDS, the list format comic apps read. Both files pass an XML check. We haven’t opened them in the apps yet.
+
+## I have a folder of comics
+
+CBZ files stay CBZ files. If a release came from Ferry, the CBZ holds the publisher’s signed list, so opening it anywhere gives the proof back. **Tested**
+
+Files made by other software open too. They have no seal until you match them to a release.
+
+**My copy is a mix, or has gaps.** Ferry compares fingerprints with the releases it knows, then tells you “8 pages from this release, 1 from that one, 1 of your own, and 4 missing”. Nothing is recorded, because it can be worked out again at any time. **Tested**
+
+If somebody re-saved a page, its fingerprint is new. When the pages either side match, Ferry says which page it probably is and asks you. It doesn’t compare pictures. **Tested**
+
+## I want to send someone a link
+
+A Ferry link is like a magnet link that can stay up to date. **Tested**
+
+| Link | Opens |
+|---|---|
+| `ferry:KEY` | This publisher’s newest release |
+| `ferry:KEY/RELEASE` | Exactly this release, always |
+| `ferry:KEY/RELEASE?page=PRINT` | The same, at one page |
+| `https://any-reader.example/#ferry:KEY` | The same thing in a browser |
+
+Add `?at=https://my-dock.example` to say where to look first. If that dock has gone, any other copy will do.
+
+## I run a community or a translation group
+
+| You want to | How it would work | Step |
+|---|---|---|
+| Ask for a series | A signed wish. Beacons pass it on and count it, and it expires after a few months | 2 |
+| Bring back a series that’s running low | The same wish, for something that exists. Ferries with space can answer it | 2 |
+| Say “we’re working on this” | A signed claim with an end date, so an abandoned one frees itself | 2 |
+| Split the work | Each person signs their own part: words, clean-up, checking. Credits come from the signatures | 2 |
+| Set your own rules | Each community has its own moderators. Leaving takes your shelf with you | 2 |
+| Share a block list | Subscribe to somebody else’s list, and overrule it where you disagree | 2 |
+| Show a release schedule | Publisher’s dates on the shelf, plus RSS | 2 |
+
+A wish never fetches anything from a site by itself. A person or a publisher has to answer it.
+
+**Layers.** Ferry carries a clean page, a layer of words and small picture patches. Cutting art away from text is a job for a drawing tool or an AI model, and Studio will accept what they produce.
+
+## I make an app or a server
+
+You need three plain web requests to read Ferry: the publisher’s newest note, the release, and the pages. There’s no Ferry software on the other end, only files. See [the format](../spec/README.md).
+
+| You already use | How Ferry meets it |
+|---|---|
+| Any web host, S3 or R2 | It’s a dock. Tested with plain file servers, not yet with S3 or R2 |
+| CBZ | In and out. **Tested** |
+| RSS, OPDS | Out. **Tested as files** |
+| Komga, Kavita | Share the same folder. Step 2 |
+| Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2 |
+| BitTorrent | Export public work as a torrent. Step 3 |

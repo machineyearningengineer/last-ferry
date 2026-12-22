@@ -1,0 +1,4 @@
+compare: 1000000 releases each, 100 different, found 100. Sent 127 KB in 4 round trips. Sending the whole list: 31250 KB
+crowd: 10 ferries. Publisher sends 1.1 copies and it takes 42 turns. Alone: 10 copies, 100 turns
+crowd: 100 ferries. Publisher sends 4.3 copies and it takes 47 turns. Alone: 100 copies, 1000 turns
+crowd: 1000 ferries. Publisher sends 4.8 copies and it takes 55 turns. Alone: 1000 copies, 10000 turns

@@ -1,0 +1,11 @@
+ok   a site that knows one dock opens the chapter
+ok   the release told it about the second dock
+ok   page comes from the first dock
+ok   a changed page is thrown away and fetched elsewhere
+ok   a dock that sends too much is cut off
+ok   first dock switched off, reading goes on
+ok   a new visitor opens it from the second dock
+ok   someone else’s key is refused
+ok   a stranger’s higher number doesn’t win
+ok   a web page dressed as a comic is refused
+client size: 4.6 KB, dock files: 5
