@@ -284,6 +284,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferry-door"
+version = "0.1.0"
+dependencies = [
+ "ferry-engine",
+ "serde_json",
+]
+
+[[package]]
 name = "ferry-engine"
 version = "0.1.0"
 dependencies = [

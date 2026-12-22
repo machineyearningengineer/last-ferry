@@ -55,6 +55,7 @@ cargo build --release
 | [`core/`](core) | The rules, and nothing else. No files, network or clock. Proved |
 | [`engine/`](engine) | Files, disk and network around the core. Every program and app carries it |
 | [`ferry/`](ferry) | The command line, and MCP for agents |
+| [`app/`](app) | The phone app. Thin screens over the engine |
 | [`spec/`](spec) | The format. One file that the code and the docs are made from |
 | [`gate/`](gate) | The checks that keep all of this true |
 | [`prototype/`](prototype) | Small programs that try an idea before it’s built properly. Also the web client |

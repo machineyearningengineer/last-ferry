@@ -1,10 +1,21 @@
 -- What Ferry remembers about a folder. It can be thrown away and rebuilt, because the files are the truth.
 
+-- Works that share a folder are a series. A work on its own is a series of one, so nothing is left out.
+create table series(
+  id integer primary key,
+  place blob not null unique,
+  spot blob not null,
+  title text not null,
+  works integer not null default 0
+);
+create index series_spot on series(spot);
+
 -- A CBZ is one work. So is a folder of loose pictures, and its place ends with a slash.
 create table work(
   id integer primary key,
   place blob not null unique,
   spot blob not null,                  -- sorts in reading order. Made by ferry_core::order
+  part integer not null references series,
   title text not null,
   series text,
   pages integer not null default 0,
@@ -12,6 +23,7 @@ create table work(
   "by" text, release blob, raw blob    -- the signed list we hand out. Empty until it's signed
 );
 create index work_spot on work(spot);
+create index work_part on work(part, spot);
 create index work_release on work(release);
 create index work_unsigned on work(id) where "by" is null;
 
@@ -40,8 +52,15 @@ create index page_print on page(print);
 -- Counts are kept as things change, so nobody has to count a whole shelf to say how big it is.
 create table total(works integer not null, pages integer not null, bytes integer not null, twice integer not null);
 insert into total values(0, 0, 0, 0);
-create trigger work_in after insert on work begin update total set works = works + 1; end;
-create trigger work_out after delete on work begin update total set works = works - 1; end;
+create trigger work_in after insert on work begin
+  update total set works = works + 1;
+  update series set works = works + 1 where id = new.part;
+end;
+create trigger work_out after delete on work begin
+  update total set works = works - 1;
+  update series set works = works - 1 where id = old.part;
+  delete from series where id = old.part and works = 0;
+end;
 create trigger page_in after insert on page begin
   update total set pages = pages + 1, bytes = bytes + new.bytes, twice = twice +
     iif(exists(select 1 from page where print = new.print and (file <> new.file or spot <> new.spot)), new.bytes, 0);

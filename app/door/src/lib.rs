@@ -1,0 +1,120 @@
+//! The way from a phone app into the engine. Words go in, and JSON comes out: the answer, or `{"error": "why"}`.
+use ferry_engine::{
+    R,
+    private::{Private, ask},
+};
+use serde_json::{Value, json};
+use std::{
+    ffi::{CStr, CString, c_char},
+    panic::catch_unwind,
+    path::PathBuf,
+    sync::{Mutex, PoisonError},
+};
+
+/// The app has one folder open at a time.
+static OPEN: Mutex<Option<(PathBuf, PathBuf, Private)>> = Mutex::new(None);
+
+fn open(folder: &str, home: &str) -> R<Value> {
+    let (folder, home) = (PathBuf::from(folder), PathBuf::from(home));
+    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let same = open.take().filter(|(f, h, _)| (f, h) == (&folder, &home));
+    let mine = same.map_or_else(|| Private::new(folder.clone(), home.clone()), |(_, _, mine)| mine);
+    let (_, _, mine) = open.insert((folder, home, mine));
+    Ok(Value::String(mine.open()?))
+}
+fn act(name: &str, told: &str) -> R<Value> {
+    // The lock is let go first, so a long copy doesn't stop anybody reading.
+    let place = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|(f, h, _)| (f.clone(), h.clone()));
+    let (folder, home) = place.ok_or("Nothing is open")?;
+    let told = serde_json::from_str(told)?;
+    ask(&folder, &home, name, &told)
+}
+
+/// Nothing may crash through to the app, so a crash becomes an answer too.
+fn answer(f: impl FnOnce() -> R<Value> + std::panic::UnwindSafe) -> *mut c_char {
+    let said = match catch_unwind(f) {
+        Ok(Ok(value)) => value,
+        Ok(Err(why)) => json!({ "error": why.to_string() }),
+        Err(_) => json!({ "error": "Ferry crashed. Nothing in your folder was changed" }),
+    };
+    // JSON never holds a zero byte, so this can't be empty.
+    CString::new(said.to_string()).unwrap_or_default().into_raw()
+}
+/// # Safety
+/// `text` is null, or ends with a zero byte and outlives this call.
+unsafe fn words(text: *const c_char) -> R<String> {
+    if text.is_null() {
+        return Err("nothing was said".into());
+    }
+    // SAFETY: it isn't null, and whoever called promised the rest.
+    Ok(unsafe { CStr::from_ptr(text) }.to_str()?.to_string())
+}
+
+/// Opens a folder, and answers with where its pictures are. Do it again after adding files or waking up.
+///
+/// # Safety
+/// Both are null, or end with a zero byte and outlive this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ferry_open(folder: *const c_char, home: *const c_char) -> *mut c_char {
+    // SAFETY: the caller promised it for both.
+    let (folder, home) = (unsafe { words(folder) }, unsafe { words(home) });
+    answer(std::panic::AssertUnwindSafe(|| open(&folder?, &home?)))
+}
+/// Does one action. `told` is a JSON object, such as `{"most": 50}`.
+///
+/// # Safety
+/// Both are null, or end with a zero byte and outlive this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ferry_ask(name: *const c_char, told: *const c_char) -> *mut c_char {
+    // SAFETY: the caller promised it for both.
+    let (name, told) = (unsafe { words(name) }, unsafe { words(told) });
+    answer(std::panic::AssertUnwindSafe(|| act(&name?, &told?)))
+}
+/// Gives an answer back once it's been read.
+///
+/// # Safety
+/// `answer` came from one of the two above and hasn't been given back, or is null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ferry_free(answer: *mut c_char) {
+    if !answer.is_null() {
+        // SAFETY: it came from `into_raw`, once.
+        drop(unsafe { CString::from_raw(answer) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
+    use super::*;
+
+    fn say(open: bool, a: &str, b: &str) -> Value {
+        let (a, b) = (CString::new(a).unwrap(), CString::new(b).unwrap());
+        let ask = if open { ferry_open } else { ferry_ask };
+        // SAFETY: both live until the end of this function.
+        let got = unsafe { ask(a.as_ptr(), b.as_ptr()) };
+        // SAFETY: it's an answer that hasn't been given back.
+        let text = unsafe { words(got) }.unwrap();
+        // SAFETY: given back once.
+        unsafe { ferry_free(got) };
+        serde_json::from_str(&text).unwrap()
+    }
+
+    #[test]
+    fn an_app_can_open_a_folder_and_ask() {
+        assert_eq!(say(false, "works", "{}")["error"], "Nothing is open");
+        let dir = std::env::temp_dir().join(format!("ferry-door-{}", std::process::id()));
+        let (folder, home) = (dir.join("comics"), dir.join("data"));
+        let at = say(true, folder.to_str().unwrap(), home.to_str().unwrap());
+        assert!(at.as_str().unwrap().starts_with("http://127.0.0.1:"));
+        assert_eq!(say(true, folder.to_str().unwrap(), home.to_str().unwrap()), at, "the same door is still open");
+        assert_eq!(say(false, "works", "{}")["works"], json!([]));
+        assert!(say(false, "works", r#"{"folder": "/"}"#)["error"].is_string());
+        assert!(say(false, "delete", "{}")["error"].is_string());
+        assert!(say(false, "works", "nonsense")["error"].is_string());
+        // SAFETY: null is allowed, and says so.
+        let none = unsafe { ferry_ask(std::ptr::null(), std::ptr::null()) };
+        // SAFETY: an answer, given back once.
+        unsafe { ferry_free(none) };
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

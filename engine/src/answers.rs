@@ -5,7 +5,7 @@ use crate::{
     copy, disk,
     scan::{self, Look, Report},
     share,
-    shelf::{Found, Shelf, Total, Work},
+    shelf::{Found, Series, Shelf, Total, Work},
     size,
 };
 use ferry_core::{Print, spread};
@@ -115,24 +115,57 @@ pub(crate) fn check(a: &Asked) -> R<Answer> {
 fn most(a: &Asked) -> usize {
     a.number("most").map_or(50, |n| n.clamp(1, 500) as usize)
 }
+/// Where to carry on from, as it was written in an earlier answer.
+fn spot(after: &str) -> R<Vec<u8>> {
+    unhex(after).ok_or_else(|| "`after` isn't from an earlier answer".into())
+}
+/// Where the next screen starts. Nothing, if this one wasn't full.
+fn next<T>(all: &[T], most: usize, spot: fn(&T) -> &[u8]) -> Option<String> {
+    all.last().filter(|_| all.len() == most).map(|last| hex(spot(last)))
+}
+fn more(next: &Value, empty: bool) -> String {
+    match next.as_str() {
+        Some(next) => format!("More: add --after {next}"),
+        None if empty => "Nothing here. Run `ferry look` first".into(),
+        None => "That's everything".into(),
+    }
+}
+pub(crate) fn series(a: &Asked) -> R<Answer> {
+    let (shelf, most) = (a.shelf()?, most(a));
+    let all = shelf.series(&spot(a.text("after").unwrap_or(""))?, most)?;
+    let sending = shelf.series_with(&share::sending(&shelf)?.1)?;
+    let row = |s: &Series| {
+        json!({
+            "id": hex(&s.place), "title": s.title, "works": s.works, "cover": s.cover.map(|p| p.to_string()),
+            "first": s.first.map(|p| p.to_string()), "sending": sending.contains(&s.id)
+        })
+    };
+    let data = json!({ "series": all.iter().map(row).collect::<Vec<_>>(), "next": next(&all, most, |s| &s.spot) });
+    let line = |s: &Series| format!("{} ({})\n", s.title, many(s.works, "work"));
+    let text = all.iter().map(line).collect::<String>() + &more(&data["next"], all.is_empty());
+    Ok(Answer::new(data, text))
+}
 pub(crate) fn works(a: &Asked) -> R<Answer> {
-    let (data, all) = screen(&a.shelf()?, a.text("after").unwrap_or(""), most(a))?;
+    let (shelf, most) = (a.shelf()?, most(a));
+    let after = spot(a.text("after").unwrap_or(""))?;
+    let all = match a.text("series") {
+        Some(id) => shelf.works_in(&unhex(id).ok_or("`series` isn't from the list of series")?, &after, most)?,
+        None => shelf.works(&after, most)?,
+    };
+    let data = listed(&shelf, &all, most)?;
     let mut text = String::new();
     for w in &all {
         let series = w.series.as_deref().map(|s| format!("{s}, ")).unwrap_or_default();
         writeln!(text, "{series}{} ({}, {})", w.title, many(w.pages, "page"), size(w.bytes))?;
     }
-    text += &match data["next"].as_str() {
-        Some(next) => format!("More: add --after {next}"),
-        None if text.is_empty() => "Nothing here. Run `ferry look` first".into(),
-        None => "That's everything".into(),
-    };
+    text += &more(&data["next"], all.is_empty());
     Ok(Answer::new(data, text))
 }
 /// One screen of the shelf. An app asks for the next one as you get near the end.
-pub(crate) fn screen(shelf: &Shelf, after: &str, most: usize) -> R<(Value, Vec<Work>)> {
-    let all = shelf.works(&unhex(after).ok_or("`after` isn't from an earlier answer")?, most)?;
-    let next = all.last().filter(|_| all.len() == most).map(|w| hex(&w.spot));
+pub(crate) fn screen(shelf: &Shelf, after: &str, most: usize) -> R<Value> {
+    listed(shelf, &shelf.works(&spot(after)?, most)?, most)
+}
+fn listed(shelf: &Shelf, all: &[Work], most: usize) -> R<Value> {
     let print = |p: Option<Print>| p.map(|p| p.to_string());
     let (_, sending) = share::sending(shelf)?;
     let row = |w: &Work| {
@@ -143,7 +176,7 @@ pub(crate) fn screen(shelf: &Shelf, after: &str, most: usize) -> R<(Value, Vec<W
         })
     };
     let works: Vec<Value> = all.iter().map(row).collect();
-    Ok((json!({ "works": works, "next": next }), all))
+    Ok(json!({ "works": works, "next": next(all, most, |w| &w.spot) }))
 }
 pub(crate) fn pages(a: &Asked) -> R<Answer> {
     let release = a.text("release").and_then(Print::read).ok_or("`release` isn't from the list of works")?;

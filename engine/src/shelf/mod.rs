@@ -6,14 +6,22 @@ use crate::{R, scan};
 use db::Db;
 use ferry_core::{Print, PublicKey, format, order};
 pub use rows::News;
-use rows::{FOUND, WORK, bytes, path};
-pub(crate) use rows::{Found, Opened, Place, Sealed, Stamp, Total, Work};
+use rows::{FOUND, SERIES, WORK, bytes, path};
+pub(crate) use rows::{Found, Opened, Place, Sealed, Series, Stamp, Total, Work};
 use rusqlite::{Row, params};
 use serde_json::Value;
 use std::{
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
+
+/// The way from one folder to another, like `../Comics`. A phone moves an app's folders each time it's updated, but they
+/// move together, so this stays the same and nothing has to be read again.
+fn way(from: &Path, to: &Path) -> PathBuf {
+    let shared = from.components().zip(to.components()).take_while(|(a, b)| a == b).count();
+    let up = from.components().skip(shared).map(|_| "..");
+    up.map(PathBuf::from).chain(to.components().skip(shared).map(|c| PathBuf::from(c.as_os_str()))).collect()
+}
 
 /// How much news is kept.
 const NEWS: i64 = 10_000;
@@ -27,7 +35,8 @@ impl Shelf {
     /// Opens what we know about the folder at `root`. `home` is where Ferry keeps its index.
     pub fn open(home: &Path, root: &Path) -> R<Shelf> {
         std::fs::create_dir_all(home)?;
-        let name = Print::of(root.as_os_str().as_bytes()).to_string();
+        let home = &home.canonicalize()?;
+        let name = Print::of(way(home, root).as_os_str().as_bytes()).to_string();
         let db = Db::open(&home.join(format!("{}-{}.db", name.get(..16).unwrap_or("shelf"), db::shape())))?;
         Ok(Shelf { db, root: root.to_path_buf() })
     }
@@ -120,15 +129,23 @@ impl Shelf {
         let by = sealed.map(|s| s.list.by.to_string());
         let print = sealed.map(|s| *Print::of(&s.raw).as_bytes());
         let raw = sealed.map(|s| &s.raw);
+        let folder = if scan::archive(file) { up } else { up.and_then(Path::parent) };
+        let folder = folder.map(bytes).filter(|f| !f.is_empty()).map(|f| [f, b"/"].concat());
+        let (whole, called) = (folder.as_ref().unwrap_or(&place), series.as_ref().unwrap_or(&title));
         self.set("changed", "1")?;
         if let Some(id) = self.db.one("select id from work where place = ?", [&place], |r| r.get(0))? {
             let sql = "update work set title = ?, \"by\" = ?, release = ?, raw = ? where id = ?";
             self.db.run(sql, params![title, by, print, raw, id])?;
+            self.db.run("update series set title = ? where place = ?", params![called, whole])?;
             return Ok(id);
         }
-        let spot = order::key(&String::from_utf8_lossy(&place));
-        let sql = "insert into work(place, spot, title, series, \"by\", release, raw) values(?, ?, ?, ?, ?, ?, ?)";
-        self.db.run(sql, params![place, spot, title, series, by, print, raw])?;
+        let spot = |place: &[u8]| order::key(&String::from_utf8_lossy(place));
+        let sql = "insert into series(place, spot, title) values(?, ?, ?) on conflict do nothing";
+        self.db.run(sql, params![whole, spot(whole), called])?;
+        let part: Option<i64> = self.db.one("select id from series where place = ?", [whole], |r| r.get(0))?;
+        let sql =
+            "insert into work(place, spot, part, title, series, \"by\", release, raw) values(?, ?, ?, ?, ?, ?, ?, ?)";
+        self.db.run(sql, params![place, spot(&place), part, title, series, by, print, raw])?;
         let id = self.db.last_id();
         self.tell("work.added", &serde_json::json!({ "title": title, "series": series }))?;
         Ok(id)
@@ -195,6 +212,22 @@ impl Shelf {
         self.db
             .one("select works, pages, bytes, twice from total", [], read)?
             .ok_or_else(|| "the index is damaged".into())
+    }
+    /// One screen of series, in reading order, after the one at `spot`.
+    pub(crate) fn series(&self, spot: &[u8], most: usize) -> R<Vec<Series>> {
+        let sql = format!("{SERIES} where spot > ? order by spot limit ?");
+        self.db.all(&sql, params![spot, most as i64], Series::read)
+    }
+    /// One screen of the works in a series, the same way.
+    pub(crate) fn works_in(&self, series: &[u8], spot: &[u8], most: usize) -> R<Vec<Work>> {
+        let sql =
+            format!("{WORK} where part = (select id from series where place = ?) and spot > ? order by spot limit ?");
+        self.db.all(&sql, params![series, spot, most as i64], Work::read)
+    }
+    /// The series these works are in.
+    pub(crate) fn series_with(&self, works: &[i64]) -> R<Vec<i64>> {
+        let one = |id| self.db.one("select part from work where id = ?", [id], |r| r.get(0));
+        Ok(works.iter().map(one).collect::<R<Vec<_>>>()?.into_iter().flatten().collect())
     }
     /// One screen of the shelf, in reading order, after the one at `spot`.
     pub(crate) fn works(&self, spot: &[u8], most: usize) -> R<Vec<Work>> {

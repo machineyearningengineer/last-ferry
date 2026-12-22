@@ -1,0 +1,14 @@
+// Builds the engine for a phone, then the app around it. node app/build.mjs [simulator|device]
+// Exact is built from its own source, so say where that is: EXACT=~/dev/exact
+import { spawnSync } from "node:child_process"; import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+const here = new URL(".", import.meta.url).pathname, where = process.argv[2] ?? "simulator", exact = process.env.EXACT
+if (!exact) throw Error("Set EXACT to a checkout of github.com/expo/exact")
+const [target, sdk] = where === "device" ? ["aarch64-apple-ios", "iphoneos"] : ["aarch64-apple-ios-sim", "iphonesimulator"]
+const run = (cwd, cmd, ...args) => { const r = spawnSync(cmd, args, { cwd, stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, IPHONEOS_DEPLOYMENT_TARGET: "17.0" } }); if (r.status) process.exit(r.status) }
+
+run(here + "..", "cargo", "build", "--release", "-p", "ferry-door", "--target", target)
+const kit = `${here}modules/ferry/ios/Frameworks/${sdk}/FerryDoor.framework`
+rmSync(kit, { recursive: true, force: true }); for (const d of ["Headers", "Modules"]) mkdirSync(`${kit}/${d}`, { recursive: true })
+copyFileSync(`${here}../target/${target}/release/libferry_door.a`, `${kit}/FerryDoor`); copyFileSync(`${here}door/ferry.h`, `${kit}/Headers/FerryDoor.h`)
+writeFileSync(`${kit}/Modules/module.modulemap`, `framework module FerryDoor {\n  umbrella header "FerryDoor.h"\n  export *\n}\n`)
+run(exact, "cargo", "run", "--locked", "-q", "-p", "exact-apple-tool", "--", "build", where, "--app", here + "app.contract")

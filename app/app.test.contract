@@ -1,0 +1,85 @@
+answer call "home" with "http://127.0.0.1:5000/pass"
+answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","works":10,"cover":"aa","first":"r1","sending":false},{"id":"2","title":"Low Tide","works":1,"cover":"bb","first":"r2","sending":true},{"id":"3","title":"Moth Season","works":4,"cover":"cc","first":"r3","sending":false},{"id":"4","title":"Tin Whale","works":2,"cover":"dd","first":"r4","sending":false}],"next":null}
+answer call "works" with {"works":[{"title":"Chapter 1","series":"Blue Hour","pages":8,"release":"r1","cover":"aa","sending":false},{"title":"Chapter 2","series":"Blue Hour","pages":3,"release":"r9","cover":"ab","sending":true}],"next":null}
+answer call "chapter" with {"title":"Chapter 1","series":"Blue Hour","pages":[{"at":"1","row":"1","print":"p1","wide":1000,"tall":1467},{"at":"2","row":"2","print":"p2","wide":1000,"tall":1467},{"at":"3","row":"2","print":"p3","wide":1000,"tall":1467},{"at":"4","row":"4","print":"p4","wide":2000,"tall":1467},{"at":"5","row":"5","print":"p5","wide":1000,"tall":1467},{"at":"6","row":"5","print":"p6","wide":1000,"tall":1467},{"at":"7","row":"7","print":"p7","wide":1000,"tall":1467},{"at":"8","row":"7","print":"p8","wide":1000,"tall":1467}],"one":[{"id":"1","pages":[{"at":"1","row":"1","print":"p1","wide":1000,"tall":1467}]},{"id":"2","pages":[{"at":"2","row":"2","print":"p2","wide":1000,"tall":1467}]},{"id":"3","pages":[{"at":"3","row":"2","print":"p3","wide":1000,"tall":1467}]},{"id":"4","pages":[{"at":"4","row":"4","print":"p4","wide":2000,"tall":1467}]},{"id":"5","pages":[{"at":"5","row":"5","print":"p5","wide":1000,"tall":1467}]},{"id":"6","pages":[{"at":"6","row":"5","print":"p6","wide":1000,"tall":1467}]},{"id":"7","pages":[{"at":"7","row":"7","print":"p7","wide":1000,"tall":1467}]},{"id":"8","pages":[{"at":"8","row":"7","print":"p8","wide":1000,"tall":1467}]}],"book":[{"id":"1","pages":[{"at":"1","row":"1","print":"p1","wide":1000,"tall":1467}]},{"id":"2","pages":[{"at":"2","row":"2","print":"p2","wide":1000,"tall":1467},{"at":"3","row":"2","print":"p3","wide":1000,"tall":1467}]},{"id":"4","pages":[{"at":"4","row":"4","print":"p4","wide":2000,"tall":1467}]},{"id":"5","pages":[{"at":"5","row":"5","print":"p5","wide":1000,"tall":1467},{"at":"6","row":"5","print":"p6","wide":1000,"tall":1467}]},{"id":"7","pages":[{"at":"7","row":"7","print":"p7","wide":1000,"tall":1467},{"at":"8","row":"7","print":"p8","wide":1000,"tall":1467}]}]}
+
+test "the shelf shows every series":
+  size 466x678
+  clock data
+  expect state at == "http://127.0.0.1:5000/pass"
+  expect state each == 3
+  expect tree has "shelf"
+  expect tree missing "first"
+  expect tree has "series-4"
+  expect layout "series-4" width == layout "series-1" width
+
+test "on an open screen, nothing sits on the crease or under the buttons":
+  size 951x669
+  prefer safe-area "0 85 0 0"
+  clock data
+  expect state each == 6
+  expect state side == 85
+  expect layout "series-1" left == 85
+  expect layout "series-1" width >= 100
+  expect layout "series-3" right <= 475
+  expect layout "series-4" left >= 476
+
+test "from the shelf to a series to a page, and back":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect tree has "chapters"
+  tap "work-r1"
+  clock settle
+  clock data
+  expect tree has "page-1"
+  expect layout "page-1" width == 466
+  back
+  clock settle
+  expect tree has "chapters"
+
+test "a work on its own opens straight away":
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect tree has "page-1"
+
+test "an open screen shows two pages that meet at the crease":
+  answer call "chapter" with {"title":"Chapter 1","series":null,"pages":[{"at":"1","row":"1","print":"p1","wide":1000,"tall":1467},{"at":"2","row":"1","print":"p2","wide":1000,"tall":1467},{"at":"3","row":"3","print":"p3","wide":1000,"tall":1467},{"at":"4","row":"3","print":"p4","wide":1000,"tall":1467}],"one":[{"id":"1","pages":[{"at":"1","row":"1","print":"p1","wide":1000,"tall":1467}]},{"id":"2","pages":[{"at":"2","row":"1","print":"p2","wide":1000,"tall":1467}]},{"id":"3","pages":[{"at":"3","row":"3","print":"p3","wide":1000,"tall":1467}]},{"id":"4","pages":[{"at":"4","row":"3","print":"p4","wide":1000,"tall":1467}]}],"book":[{"id":"1","pages":[{"at":"1","row":"1","print":"p1","wide":1000,"tall":1467},{"at":"2","row":"1","print":"p2","wide":1000,"tall":1467}]},{"id":"3","pages":[{"at":"3","row":"3","print":"p3","wide":1000,"tall":1467},{"at":"4","row":"3","print":"p4","wide":1000,"tall":1467}]}]}
+  size 951x669
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect layout "page-1" right == 475.5 within 0.5
+  expect layout "page-2" left == 475.5 within 0.5
+  resize 466x678
+  clock settle
+  expect layout "page-1" width == 466
+
+test "a cover stands on the right of an open book":
+  size 951x669
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect layout "page-1" left == 475.5 within 0.5
+
+test "nothing to read yet":
+  answer call "shelf" with {"series":[],"next":null}
+  clock data
+  expect tree has "first"
+  tap "first-copy"
+  clock settle
+  expect disabled "copy-go"
+  type "link" "http://192.168.1.4:7077/#key"
+  expect enabled "copy-go"
+
+test "it says what went wrong":
+  fail call "home" as unavailable times 1
+  clock data
+  expect tree has "broken"

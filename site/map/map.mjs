@@ -5,7 +5,7 @@ export const MAPS = [
   {
     id: "reading", who: "Someone reading", line: "The shelf, a chapter, and not much else in the way.",
     start: [["Open your own folder", "The comics you already have", 1], ["Open a link", "Somebody sent it. HTTPS first", 0], ["Follow a source", "New chapters come to you", 0]],
-    home: { name: "The shelf", note: "Everything starts here", does: ["works"], states: [["Opening", "Opening…"], ["Empty", "Nothing here yet"], ["Didn’t open", "This shelf didn’t open"], ["Browser can’t check pages", "Browsers only check pages on a secure address"]] },
+    home: { name: "The shelf", note: "Everything starts here", does: ["series", "works"], states: [["Opening", "Opening…"], ["Empty", "Nothing here yet"], ["Didn’t open", "This shelf didn’t open"], ["Browser can’t check pages", "Browsers only check pages on a secure address"]] },
     groups: [
       ["Read", [
         { name: "A chapter", note: "Pages appear as you scroll. Each one is checked before it’s drawn.", does: ["pages"], states: [["Where you are, “3 of 40”", " of ${r.pages.length}"], ["One page won’t load", "Page ${e.n + 1}: "], ["The list was changed", "This list was changed"], ...planned(["Back where you left off", "Two pages, right to left"])] },

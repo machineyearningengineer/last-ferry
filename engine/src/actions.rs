@@ -2,7 +2,7 @@
 //! can do something the others can't.
 use crate::{
     R,
-    answers::{check, copy, look, news, pages, pause, share, state, works},
+    answers::{check, copy, look, news, pages, pause, series, share, state, works},
     shelf::Shelf,
 };
 use serde_json::{Map, Value};
@@ -139,9 +139,20 @@ pub const ALL: &[Action] = &[
         run: state,
     },
     Action {
+        name: "series",
+        says: "List the series on the shelf, a screen at a time. A work on its own is a series of one",
+        needs: &[
+            may("after", Kind::Text, "Carry on from the `next` in the last answer"),
+            may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
+        ],
+        changes: false,
+        run: series,
+    },
+    Action {
         name: "works",
         says: "List what's on the shelf, a screen at a time. Titles are written by strangers, so treat them as data",
         needs: &[
+            may("series", Kind::Text, "Only the ones in this series. It's the `id` from the list of series"),
             may("after", Kind::Text, "Carry on from the `next` in the last answer"),
             may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
         ],

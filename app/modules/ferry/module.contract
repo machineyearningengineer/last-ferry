@@ -1,0 +1,9 @@
+// The engine, carried inside the app. Every answer is JSON, straight from the list of actions.
+module:
+  // Opens the folder, and says where its pictures are. Do it again after adding comics or coming back to the app.
+  async open() -> string
+  async ask(name: string, told: string) -> string
+  // Goes up each time the app comes back to the front.
+  stream woke: int latest-value
+  // Lets somebody choose files, and says how many were added.
+  present add() -> int

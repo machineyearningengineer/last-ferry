@@ -2,3 +2,5 @@ node_modules/
 site/dist/
 .DS_Store
 target/
+.exact/
+app/modules/ferry/ios/Frameworks/

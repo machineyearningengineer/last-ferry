@@ -1,0 +1,28 @@
+{
+  "name": "Ferry",
+  "short_name": "Ferry",
+  "id": "page.lastferry.app",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "page.lastferry.app",
+    "name": "Ferry"
+  },
+  "packages": [
+    "local/ferry"
+  ],
+  "host": {
+    "ios": {
+      "minimumOS": "17.0",
+      "deviceFamily": [
+        "iphone",
+        "ipad"
+      ]
+    }
+  },
+  "apple": {
+    "permissions": {
+      "NSLocalNetworkUsageDescription": "Ferry copies comics from people near you."
+    }
+  }
+}

@@ -1,16 +1,17 @@
 # Clients, and sharing in the background
 
-A website is one client. So is a phone, a Mac, an e-reader or a script. **They all use the same core, and none of them is special.**
+A website is one client. So is a phone, a Mac, an e-reader or a script. **They all use the same engine, and none of them is special.**
 
 ## The shape
 
 | Layer | Made with | Job |
 |---|---|---|
-| Core | Rust, one library | Fingerprints, lists, the index, copying, deciding what to share. No screens |
-| Screens | Replaceable | Show things and ask the core |
+| [Core](../core/README.md) | Rust | Decides what things mean. No files or network |
+| [Engine](../engine) | Rust, around the core | Files, the index, copying, sharing. No screens |
+| [Screens](../app/README.md) | Replaceable | Show things and ask the engine |
 | Web | `ferry.js` | Stays small and separate |
 
-The screens will change every couple of years. The core shouldn’t.
+The screens will change every couple of years. The engine shouldn’t have to.
 
 ## Which one for the screens?
 
@@ -42,7 +43,9 @@ Both scrolled without a blank page. These are single runs on a simulator, so sma
 
 **Not tried yet:** Android, the Mac and Windows. Exact’s checker accepts these screens for Android and the Mac, but we’ve only run them on iPhone. It refused them for the web, so the web keeps `ferry.js`.
 
-**The risk** is that Exact is an early preview and has its own language. So the screens stay thin: which pages go side by side, and where you are, belong in the core. If Exact stops, we lose the screens and nothing else.
+**The checker can be wrong.** It passed widths written as `calc(… / 3)`, and iOS then refused them and showed nothing. So we look at every screen on a simulator as well.
+
+**The risk** is that Exact is an early preview and has its own language. So the screens stay thin: which pages go side by side, and where you are, belong in the engine. If Exact stops, we lose the screens and nothing else.
 
 ## Computers serve. Phones post
 

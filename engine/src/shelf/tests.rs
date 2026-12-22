@@ -37,6 +37,15 @@ fn holds(pages: &[u32]) -> Opened {
 }
 
 #[test]
+fn an_index_is_named_by_the_way_there() {
+    let to = |home, root| way(Path::new(home), Path::new(root));
+    assert_eq!(to("/a/1/lib/ferry", "/a/1/Comics"), Path::new("../../Comics"));
+    assert_eq!(to("/a/1/lib/ferry", "/a/1/Comics"), to("/b/2/lib/ferry", "/b/2/Comics"), "the app moved");
+    let all = ["/x", "/a/x", "/a/h/x", "/a/h", "/a", "/"].map(|root| to("/a/h", root));
+    assert_eq!(all.iter().collect::<std::collections::BTreeSet<_>>().len(), 6, "two folders share an index");
+}
+
+#[test]
 fn work_matches_what_it_returns_on_a_big_shelf() {
     let t = Temp::new();
     let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
@@ -56,6 +65,19 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     assert_eq!(shelf.works(&screen[19].spot, 1).unwrap()[0].title, "Chapter 19");
     let loose: Vec<Print> = shelf.pages_of(screen[0].id).unwrap().iter().map(|f| f.print).collect();
     assert_eq!(loose, (0..500u32).map(|n| Print::of(&n.to_le_bytes())).collect::<Vec<_>>());
+    let some = shelf.series(&[], 3).unwrap();
+    let says = |s: &Series| (s.title.clone(), s.works);
+    let want = [("Loose", 1), ("Series 0", 50), ("Series 1", 50)].map(|(t, n)| (t.to_string(), n));
+    assert_eq!(some.iter().map(says).collect::<Vec<_>>(), want);
+    assert_eq!(some[1].cover, Some(Print::of(&0u32.to_le_bytes())));
+    assert_eq!(shelf.series(&some[2].spot, 1).unwrap()[0].title, "Series 2");
+    let inside = shelf.works_in(&some[2].place, &[], 5).unwrap();
+    assert_eq!(
+        inside.iter().map(|w| w.title.as_str()).collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4].map(|n| format!("Chapter {n}"))
+    );
+    assert_eq!(shelf.works_in(&some[2].place, &inside[4].spot, 100).unwrap().len(), 45);
+    assert_eq!(shelf.series_with(&[inside[0].id]).unwrap(), [some[2].id]);
     assert_eq!(shelf.places(&Print::of(&7u32.to_le_bytes())).unwrap().len(), 2);
     assert_eq!(shelf.pages(Path::new("/comics/Series 0/Chapter 1.cbz")).unwrap().len(), 3);
 
@@ -90,7 +112,7 @@ proptest! {
         let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
         let mut real = std::collections::BTreeMap::new();
         for (file, pages, keep) in steps {
-            let path = PathBuf::from(if file < 3 { format!("/comics/{file}.cbz") } else { format!("/comics/loose/{file}.png") });
+            let path = PathBuf::from(if file < 2 { format!("/comics/{file}.cbz") } else if file == 2 { "/comics/A/2.cbz".into() } else { format!("/comics/loose/{file}.png") });
             if keep {
                 shelf.save(&path, stamp(1), &holds(&pages)).unwrap();
                 real.insert(path, pages);
@@ -105,6 +127,9 @@ proptest! {
             let want = Total { works: cbz as u64 + u64::from(loose), pages: all.len() as u64, bytes: all.len() as u64 * 100, twice: (all.len() - different) as u64 * 100 };
             prop_assert_eq!(shelf.total().unwrap(), want);
             let works = shelf.works(&[], 100).unwrap();
+            let series = shelf.series(&[], 100).unwrap();
+            prop_assert!(series.iter().all(|s| s.works > 0 && s.cover.is_some()), "a series with nothing in it");
+            prop_assert_eq!(series.iter().map(|s| s.works).sum::<u64>(), want.works);
             prop_assert_eq!(works.iter().map(|w| w.pages).sum::<u64>(), want.pages);
         }
     }

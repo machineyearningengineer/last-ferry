@@ -173,7 +173,7 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
         Thing::Who => text(&site.by.to_string(), "text/plain"),
         Thing::Library => text(&site.with(|s| s.own("library"))?.unwrap_or_default(), "application/json"),
         Thing::State => text(&site.with(answers::how)?.0.to_string(), "application/json"),
-        Thing::Works => text(&site.with(|s| answers::screen(s, after, 60))?.0.to_string(), "application/json"),
+        Thing::Works => text(&site.with(|s| answers::screen(s, after, 60))?.to_string(), "application/json"),
         Thing::Work(print) => match site.with(|s| answers::chapter(s, &print))? {
             Some(chapter) => text(&chapter.to_string(), "application/json"),
             None => Ok(None),
@@ -283,11 +283,18 @@ pub(crate) fn run(shelf: Shelf, home: PathBuf, by: PublicKey, listener: TcpListe
         guests: Mutex::default(),
         pass,
     });
+    let mut failed = 0;
     for s in listener.incoming() {
         let Ok(mut s) = s else {
+            // A phone takes the door away while an app sleeps, and it never comes back. Anything else gets better.
+            failed += 1;
+            if site.pass.is_some() && failed > 50 {
+                return;
+            }
             thread::sleep(Duration::from_millis(20));
             continue;
         };
+        failed = 0;
         let Ok(who) = s.peer_addr().map(|a| a.ip()) else { continue };
         if !lock(&site.door).enter(who) {
             let _ = s.set_write_timeout(Some(Duration::from_millis(200)));

@@ -1,0 +1,228 @@
+// The app. It asks the engine and draws the answers. Nothing about comics is decided here.
+use { add, woke } from "local/ferry"
+
+type Screen = { width: number, safeAreaRight: number }
+type Series = {
+  id: string,
+  title: string,
+  works: number,
+  cover: string?,
+  first: string?,
+  sending: bool,
+}
+type Shelf = { series: Series[60], next: string? }
+type Shelfful = { id: string, series: Series[] }
+type Work = {
+  title: string,
+  series: string?,
+  pages: number,
+  release: string?,
+  cover: string?,
+  sending: bool,
+}
+type Works = { works: Work[60], next: string? }
+type Page = {
+  at: string,
+  row: string,
+  print: string,
+  wide: number,
+  tall: number,
+}
+type Row = { id: string, pages: Page[] }
+type Chapter = {
+  title: string,
+  series: string?,
+  pages: Page[5000],
+  one: Row[5000],
+  book: Row[5000],
+}
+type Copied = { from: string, copied: number }
+
+fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
+
+// A wide screen may fold down the middle, so it always holds the same number on each side. Nothing sits on the crease.
+fn halves(width: number) -> bool = width >= 600
+// Each of these divides 60, so every screenful from the engine ends in a full row.
+fn across(width: number) -> number = halves(width) ? (width >= 1200 ? 10 : width >= 900 ? 6 : 4) : width >= 360 ? 3 : 2
+fn rowsOf(all: Series[60], n: number) -> Shelfful[30] = range(30).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
+
+// On an open book a page fills one side. The cover is on the right, a last page on the left, and a long strip in the middle.
+fn stand(r: Row) -> string = r.pages.some(p => p.tall >= p.wide * 2) ? "center" : r.id == "1" && r.pages.length == 1 ? "flex-end" : "flex-start"
+
+// How tall a page is drawn, and a row of one or two.
+fn tallness(p: Page, width: number) -> number = (halves(width) && p.wide < p.tall ? width / 2 : width) * p.tall / p.wide
+fn height(r: Row, width: number) -> number = max(first(r.pages.map(p => tallness(p, width))) ?? 0, first(r.pages.slice(1).map(p => tallness(p, width))) ?? 0)
+
+routes nav:
+  home "/"
+  series "/series/:id/:title"
+  read "/read/:release"
+  copy "/copy"
+
+component App:
+  resource screen = exactViewport() as shape Screen
+  derive beside = halves(screen.width)
+  derive edges = beside ? "left right" : "auto"
+  // The Duo keeps its buttons down one side. The same room on the other side keeps the crease in the middle.
+  derive side = beside ? max(16, screen.safeAreaRight) : 16
+  derive each = across(screen.width)
+
+  // Goes up whenever the folder may have changed, and everything that depends on it is asked again.
+  state changes = 0
+  resource wakes = woke() as shape number else empty()
+  derive visit = changes + wakes
+  resource at = home(visit) as shape string else empty()
+  derive ready = at != ""
+  resource shelves = shelf(after ?? "", visit)
+    pages after: string
+    next (page, prev) => page.next
+    limit 16
+    as shape Shelf when ready
+  derive rows = shelves.slice(0, 16).map(s => rowsOf(s.series.slice(0, 60), each)).flat()
+  derive broken = failed(at) || failed(shelves)
+  derive why = match failure(at) { case some(f) => f.message, case none => match failure(shelves) { case some(f) => f.message, case none => "" } }
+  derive empty = ready && !pending(shelves) && !failed(shelves) && rows.isEmpty()
+  action onward:
+    more shelves
+
+  derive inside = first(params(nav, "id")) ?? ""
+  derive called = first(params(nav, "title")) ?? ""
+  resource parts = works(inside, after ?? "", visit)
+    pages after: string
+    next (page, prev) => page.next
+    limit 16
+    as shape Works when inside != ""
+  derive chapters = parts.slice(0, 16).map(p => p.works.slice(0, 60)).flat()
+  action further:
+    more parts
+
+  derive release = first(params(nav, "release")) ?? ""
+  resource it = chapter(release) as shape Chapter else empty() when release != ""
+  derive leaves = beside ? it.book : it.one
+
+  // Where you are, so folding the screen never loses your page.
+  state near = ""
+  state gone = 0
+  state place = ""
+  task turn key=beside:
+    after(50, settle)
+  action moved(x: number, y: number, e: ScrollEvent):
+    match e.firstVisibleKey:
+      some(key):
+        near = key
+      none:
+        near = place
+    gone = e.firstVisibleOffset
+  // The page you're on is the first one with at least half of it still showing.
+  action rested:
+    let on = leaves.map(r => r.id).indexOf(near)
+    let half = first(leaves.slice(max(0, on)).map(r => height(r, screen.width) / 2)) ?? 0
+    place = first(leaves.slice(max(0, gone > half ? on + 1 : on)).map(r => r.id)) ?? near
+  action settle:
+    if place != "":
+      scrollIntoView("pages", beside ? first(it.pages.filter(p => p.at == place).map(p => p.row)) ?? place : place)
+
+  mutation added as shape number then looked
+  action choose:
+    send added = add()
+  action looked:
+    changes = changes + 1
+  state link = ""
+  mutation copied as shape Copied then landed
+  action typed(value: string):
+    link = value
+  action fetchAll:
+    send copied = copyFrom(link.trim())
+  action landed:
+    changes = changes + 1
+    link = ""
+    nav = back(nav)
+
+  action open(s: Series):
+    if s.works == 1:
+      place = ""
+      nav = push(nav, path("read", s.first ?? ""))
+    else:
+      nav = push(nav, path("series", s.id, s.title))
+  action read(release: string):
+    place = ""
+    nav = push(nav, path("read", release))
+  action toCopy:
+    nav = push(nav, path("copy"))
+  action back:
+    nav = back(nav)
+
+  view:
+    main(navigationKey=`${top(nav).id}`, navigationBack="back", width="100%", height="100%"):
+      for e in stack(nav) key=e.id:
+        if e.name == "home":
+          column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0):
+            header(padding="8px 16px"):
+              text("Shelf", role="heading", aria-level=1, flex=1)
+              if !empty:
+                button(press=toCopy, aria-label="Copy a shelf", testId="copy"):
+                  image("symbol:sf/arrow.down.circle")
+                button(press=choose, aria-label="Add comics", testId="add"):
+                  image("symbol:add")
+            if broken:
+              column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
+                text("Ferry couldn’t open your comics", font-size=20, font-weight=600, text-align="center")
+                text(why, color="-exact-secondary-label", text-align="center", testId="why")
+                button("Try again", press=looked)
+            elif empty:
+              column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
+                text("Your library is yours.", role="heading", aria-level=2, font-size=28, font-weight=700, text-align="center")
+                text("Nobody can take it from you.", font-size=17, color="-exact-secondary-label", text-align="center")
+                button("Add comics", press=choose, buttonStyle="prominent-glass", margin-top=16, testId="first-add")
+                button("Copy somebody’s shelf", press=toCopy, testId="first-copy")
+            else:
+              list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=232, reachend=onward, reach-margin="100%", testId="shelf"):
+                for r in rows key=r.id:
+                  row(gap=12, padding=`8px ${side}px`):
+                    for s in r.series key=s.id:
+                      button(flex=1, min-width=0, press=open(s), testId=`series-${s.id}`, aria-label=`${s.title}, ${many(s.works, "chapter")}`):
+                        column(gap=2, width="100%"):
+                          image(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`, width="100%", aspect-ratio="600 / 880", object-fit="cover", border-radius=8, aria-label="", margin-bottom=4)
+                          text(s.title, font-size=13, font-weight=600, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+                          text(many(s.works, "chapter"), font-size=12, color="-exact-secondary-label", text-align="left")
+                    // A short row keeps its covers the same size.
+                    for gap in range(min(12, each - r.series.length)) key=gap:
+                      column(flex=1, min-width=0)
+        elif e.name == "series":
+          column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(beside ? "left" : "auto"), position="absolute", inset=0):
+            header(padding="8px 16px"):
+              button("Back", id="back", press=back)
+              text(called, role="heading", aria-level=1)
+            row(flex=1, min-height=0):
+              if beside:
+                column(flex=1, min-width=0, align-items="center", justify-content="center", gap=12, padding=`24px 24px 24px ${side}px`, testId="about"):
+                  image(`${at}/f/${first(chapters.map(w => w.cover ?? "")) ?? ""}`, height="70%", aspect-ratio="600 / 880", object-fit="cover", border-radius=12, aria-label="")
+                  text(many(chapters.length, "chapter"), color="-exact-secondary-label")
+              list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=72, reachend=further, reach-margin="100%", testId="chapters"):
+                for w in chapters key=(w.release ?? w.title):
+                  button(press=read(w.release ?? ""), testId=`work-${w.release ?? ""}`, width="100%", aria-label=`${w.title}, ${many(w.pages, "page")}`):
+                    row(gap=12, padding="8px 16px", align-items="center", width="100%"):
+                      image(`${at}/f/${w.cover ?? ""}`, width=40, height=56, object-fit="cover", border-radius=4, aria-label="")
+                      column(flex=1, min-width=0, align-items="flex-start"):
+                        text(w.title, font-size=17, line-clamp=1)
+                        text(many(w.pages, "page"), font-size=13, color="-exact-secondary-label")
+        elif e.name == "copy":
+          column(navigationKey=`${e.id}`, navigationPresentation="modal", position="absolute", inset=0):
+            header(padding="8px 16px"):
+              text("Copy a shelf", role="heading", aria-level=1)
+            column(gap=16, padding=24):
+              text("Paste the link they gave you. Every page is checked before it’s kept.", color="-exact-secondary-label")
+              input(value=link, input=typed, placeholder="http://…", aria-label="Link", autocapitalize="none", autocorrect="off", testId="link")
+              if failed(copied):
+                text("That didn’t work. Check the link, and that they’re still sharing.", color="-exact-system-red", role="alert", testId="copy-failed")
+              button(pending(copied) ? "Copying…" : "Copy", press=fetchAll, disabled=(link.trim() == "" || pending(copied)), buttonStyle="prominent-glass", testId="copy-go")
+        else:
+          column(navigationKey=`${e.id}`, navigationScroll="pages", -exact-safe-area="left right bottom", position="absolute", inset=0):
+            header(padding="8px 16px"):
+              button("Back", id="back", press=back)
+              text(it.title, role="heading", aria-level=1)
+            list(id="pages", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=600, scroll=moved, scrollend=rested, testId="pages"):
+              for r in leaves key=r.id:
+                row(width="100%", align-items="flex-start", justify-content=stand(r)):
+                  for p in r.pages key=p.at:
+                    image(`${at}/f/${p.print}`, width=(beside && p.wide < p.tall ? "50%" : "100%"), aspect-ratio=(p.wide / p.tall), object-fit="contain", testId=`page-${p.at}`, aria-label=`Page ${p.at}`)

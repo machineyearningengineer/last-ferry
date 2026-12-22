@@ -123,6 +123,34 @@ pub struct News {
     /// What it happened to.
     pub about: Value,
 }
+/// Works that belong together, and what to show for them.
+pub(crate) struct Series {
+    pub(crate) id: i64,
+    pub(crate) place: Vec<u8>,
+    pub(crate) spot: Vec<u8>,
+    pub(crate) title: String,
+    pub(crate) works: u64,
+    pub(crate) cover: Option<Print>,
+    /// The first work, which is the only one if there's just one.
+    pub(crate) first: Option<Print>,
+}
+pub(super) const SERIES: &str = "select id, place, spot, title, works,
+    (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
+     order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
+    (select release from work where part = series.id order by spot limit 1) from series";
+impl Series {
+    pub(super) fn read(r: &Row) -> rusqlite::Result<Series> {
+        Ok(Series {
+            id: r.get(0)?,
+            place: r.get(1)?,
+            spot: r.get(2)?,
+            title: r.get(3)?,
+            works: r.get::<_, i64>(4)? as u64,
+            cover: r.get::<_, Option<_>>(5)?.map(Print::from_bytes),
+            first: r.get::<_, Option<_>>(6)?.map(Print::from_bytes),
+        })
+    }
+}
 pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1) from work";
 impl Work {
     pub(super) fn read(r: &Row) -> rusqlite::Result<Work> {

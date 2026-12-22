@@ -29,7 +29,7 @@ Each step ends with something you can see working. We don’t start the next one
 | | Part | State |
 |---|---|---|
 | 1 | **[The ferry program](../ferry/README.md).** Opens, checks, shares and copies a folder | First version works on one computer |
-| 2 | **[Split out the core](../core/README.md).** One library that the program and every app use | Done |
+| 2 | **[Split out the core](../core/README.md) and the engine.** One library that the program and every app use | Done. [The phone app](../app/README.md) carries it on an iPhone simulator |
 | 3 | **A pretend network.** Sixty ferries running the real core, with lost messages, full disks and dead companies. Every failure can be replayed | Next |
 | 4 | **HTTPS, many sources at once, repair, and a daily limit** | After that |
 | 5 | **Two real homes.** One switches off, and the other still opens everything | Finishes step 1 |

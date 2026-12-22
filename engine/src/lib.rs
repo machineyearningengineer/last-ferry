@@ -6,6 +6,7 @@ mod answers;
 mod copy;
 pub mod disk;
 mod line;
+pub mod private;
 mod scan;
 mod share;
 pub mod shelf;
