@@ -7,6 +7,12 @@ cargo build --release
 ./target/release/ferry help
 ```
 
+```sh
+ferry find "nihgt gardn" ~/Comics     # Night Garden (3 works)
+```
+
+`find` takes any part of a name, who made it or a tag, in any language.
+
 Add `--json` to any action for an answer a program can read.
 
 ## For AI agents

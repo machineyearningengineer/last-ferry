@@ -1,7 +1,10 @@
 //! A shelf with thousands of works answers as quickly as a small one. `db.rs` stops any question that reads more than it
 //! returns, so running each one here is the test.
 use super::*;
-use crate::scan;
+use crate::{
+    about::{About, Kind},
+    scan,
+};
 use ferry_core::{Picture, SecretKey, picture::Size};
 use proptest::prelude::*;
 
@@ -33,7 +36,7 @@ fn holds(pages: &[u32]) -> Opened {
         packed: 100,
         squeezed: false,
     };
-    Opened { pages: pages.iter().map(page).collect(), ..Opened::default() }
+    Opened { pages: pages.iter().map(page).collect(), about: Some(About::default()), ..Opened::default() }
 }
 
 #[test]
@@ -103,6 +106,46 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     assert_ne!(shelf.own("library").unwrap(), first);
 }
 
+#[test]
+fn anything_a_comic_says_about_itself_finds_it() {
+    let t = Temp::new();
+    let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
+    let says = |names: &[(Kind, &str)]| About {
+        names: names.iter().map(|(k, n)| (*k, n.to_string())).collect(),
+        leftward: true,
+    };
+    let put = |path: &str, n, names: &[(Kind, &str)]| {
+        shelf.save(Path::new(path), stamp(1), &Opened { about: Some(says(names)), ..holds(&[n]) }).unwrap()
+    };
+    put("/comics/Night Garden/Chapter 1.cbz", 1, &[(Kind::Also, "夜の庭"), (Kind::Person, "Ann Lee")]);
+    put("/comics/Night Garden/Chapter 2.cbz", 2, &[(Kind::Work, "The Lamplighter"), (Kind::Person, "Ann Lee")]);
+    put("/comics/Garden of Salt.cbz", 3, &[(Kind::Tag, "Garden")]);
+    let ask = |words: &str| {
+        let (hits, guess) = shelf.find(words, 10).unwrap();
+        (hits.into_iter().map(|h| (h.series.title, h.kind)).collect::<Vec<_>>(), guess)
+    };
+    let (night, salt) = (|k| ("Night Garden".to_string(), k), |k| ("Garden of Salt".to_string(), k));
+    assert_eq!(
+        ask("garden"),
+        (vec![salt(Kind::Tag), night(Kind::Series)], false),
+        "the whole of a tag beats part of a name"
+    );
+    assert_eq!(ask("庭"), (vec![night(Kind::Also)], false));
+    assert_eq!(ask("lee"), (vec![night(Kind::Person)], false));
+    assert_eq!(ask("lamp"), (vec![night(Kind::Work)], false));
+    assert_eq!(ask("nihgt gardn"), (vec![night(Kind::Series)], true));
+    assert_eq!(ask("zzzz"), (vec![], true));
+    assert_eq!(ask("?"), (vec![], false));
+    assert!(shelf.works(&[], 9).unwrap().iter().all(|w| w.leftward));
+
+    // The same pages, and somebody corrected the name.
+    put("/comics/Night Garden/Chapter 2.cbz", 2, &[(Kind::Work, "The Lighthouse")]);
+    assert_eq!(ask("lamplighter").0, []);
+    assert_eq!(ask("lighthouse"), (vec![night(Kind::Work)], false));
+    shelf.forget(Path::new("/comics/Night Garden/Chapter 1.cbz")).unwrap();
+    assert_eq!(ask("lee").0, [], "nobody says it any more");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(40))]
     /// The running counts always match counting everything from the start.
@@ -130,6 +173,12 @@ proptest! {
             let series = shelf.series(&[], 100).unwrap();
             prop_assert!(series.iter().all(|s| s.works > 0 && s.cover.is_some()), "a series with nothing in it");
             prop_assert_eq!(series.iter().map(|s| s.works).sum::<u64>(), want.works);
+            for s in &series {
+                let (hits, guess) = shelf.find(&s.title, 100).unwrap();
+                prop_assert!(!guess && hits.iter().any(|h| h.series.id == s.id), "{} can't be found", s.title);
+            }
+            let names: i64 = shelf.db.one("select count(distinct name) - (select count(*) from name) from said", [], |r| r.get(0)).unwrap().unwrap();
+            prop_assert_eq!(names, 0, "a name nobody says any more");
             prop_assert_eq!(works.iter().map(|w| w.pages).sum::<u64>(), want.pages);
         }
     }

@@ -2,7 +2,7 @@
 //! can do something the others can't.
 use crate::{
     R,
-    answers::{check, copy, look, news, pages, pause, series, share, state, works},
+    answers::{check, copy, find as search, look, news, pages, pause, series, share, state, works},
     shelf::Shelf,
 };
 use serde_json::{Map, Value};
@@ -147,6 +147,16 @@ pub const ALL: &[Action] = &[
         ],
         changes: false,
         run: series,
+    },
+    Action {
+        name: "find",
+        says: "Find something by any part of its name, who made it or its tags, in any language and spelt roughly",
+        needs: &[
+            Need { name: "words", kind: Kind::Text, must: true, says: "Any part of a name" },
+            may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
+        ],
+        changes: false,
+        run: search,
     },
     Action {
         name: "works",

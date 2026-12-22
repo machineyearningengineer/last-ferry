@@ -1,6 +1,7 @@
 //! Reads a folder. Several hands read and fingerprint at once, and one hand writes down what they found.
 use crate::{
     R,
+    about::{self, About},
     disk::{self, Bytes},
     shelf::{Found, Opened, Sealed, Shelf, Stamp},
 };
@@ -76,6 +77,7 @@ fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
         o.pages.push(page(&b, "", 0, len, false)?);
         return Ok(o);
     }
+    o.about = Some(About::default());
     let mut inside = archive::list(&from)?;
     inside.sort_by_cached_key(|e| order::key(&e.name));
     let mut seal = None;
@@ -90,6 +92,9 @@ fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
         if e.name == archive::SEAL {
             seal = Some(b);
             continue;
+        }
+        if about::is(&e.name) {
+            o.about = Some(about::read(&b));
         }
         if !e.intact(&b) {
             o.trouble.push(format!("{}: was already damaged when Ferry first read it", e.name));

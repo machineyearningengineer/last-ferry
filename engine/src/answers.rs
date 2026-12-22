@@ -1,6 +1,7 @@
 //! What each action finds. Every answer comes in two forms from the same facts.
 use crate::{
     R,
+    about::Kind,
     actions::{Answer, Asked},
     copy, disk,
     scan::{self, Look, Report},
@@ -85,6 +86,8 @@ fn hands(a: &Asked) -> Option<usize> {
 pub(crate) fn look(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let r = scan::scan(&shelf, if a.yes("again") { Look::Again } else { Look::New }, hands(a))?;
+    // Signed now, so every work has a name that `pages` understands, whether or not it's ever shared.
+    share::publish(&shelf, &disk::key(a.home)?, &shelf.own("name")?.unwrap_or("My shelf".into()))?;
     let (data, text) = found(&shelf, &r)?;
     Ok(Answer::new(data, text))
 }
@@ -130,16 +133,17 @@ fn more(next: &Value, empty: bool) -> String {
         None => "That's everything".into(),
     }
 }
+fn one_series(s: &Series, sending: &[i64]) -> Value {
+    json!({
+        "id": hex(&s.place), "title": s.title, "works": s.works, "cover": s.cover.map(|p| p.to_string()),
+        "first": s.first.map(|p| p.to_string()), "sending": sending.contains(&s.id)
+    })
+}
 pub(crate) fn series(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
     let all = shelf.series(&spot(a.text("after").unwrap_or(""))?, most)?;
     let sending = shelf.series_with(&share::sending(&shelf)?.1)?;
-    let row = |s: &Series| {
-        json!({
-            "id": hex(&s.place), "title": s.title, "works": s.works, "cover": s.cover.map(|p| p.to_string()),
-            "first": s.first.map(|p| p.to_string()), "sending": sending.contains(&s.id)
-        })
-    };
+    let row = |s: &Series| one_series(s, &sending);
     let data = json!({ "series": all.iter().map(row).collect::<Vec<_>>(), "next": next(&all, most, |s| &s.spot) });
     let line = |s: &Series| format!("{} ({})\n", s.title, many(s.works, "work"));
     let text = all.iter().map(line).collect::<String>() + &more(&data["next"], all.is_empty());
@@ -164,6 +168,28 @@ pub(crate) fn works(a: &Asked) -> R<Answer> {
 /// One screen of the shelf. An app asks for the next one as you get near the end.
 pub(crate) fn screen(shelf: &Shelf, after: &str, most: usize) -> R<Value> {
     listed(shelf, &shelf.works(&spot(after)?, most)?, most)
+}
+pub(crate) fn find(a: &Asked) -> R<Answer> {
+    let (shelf, most) = (a.shelf()?, most(a));
+    let (hits, guess) = shelf.find(a.text("words").unwrap_or(""), most)?;
+    let sending = shelf.series_with(&share::sending(&shelf)?.1)?;
+    let mut text = String::new();
+    if guess {
+        text += if hits.is_empty() { "Nothing is called that" } else { "Nothing is called that. The closest:\n" };
+    }
+    let mut found = Vec::new();
+    for h in &hits {
+        let why = match h.kind {
+            Kind::Series => String::new(),
+            Kind::Work | Kind::Person | Kind::Tag => format!(": {}", h.name),
+            Kind::Also => format!(", also called {}", h.name),
+        };
+        writeln!(text, "{}{why} ({})", h.series.title, many(h.series.works, "work"))?;
+        let mut row = one_series(&h.series, &sending);
+        row["matched"] = json!({ "kind": h.kind.name(), "name": h.name, "release": h.release.map(|p| p.to_string()) });
+        found.push(row);
+    }
+    Ok(Answer::new(json!({ "series": found, "guess": guess && !hits.is_empty() }), text.trim_end().into()))
 }
 fn listed(shelf: &Shelf, all: &[Work], most: usize) -> R<Value> {
     let print = |p: Option<Print>| p.map(|p| p.to_string());
@@ -192,7 +218,9 @@ pub(crate) fn chapter(shelf: &Shelf, release: &Print) -> R<Option<Value>> {
     let row = |f: &Found| json!({ "print": f.print.to_string(), "wide": f.size.wide, "tall": f.size.tall });
     let pages: Vec<Value> = found.iter().map(row).collect();
     let rows = spread::rows(&found.iter().map(|f| f.size).collect::<Vec<_>>());
-    Ok(Some(json!({ "title": work.title, "series": work.series, "pages": pages, "rows": rows })))
+    Ok(Some(
+        json!({ "title": work.title, "series": work.series, "pages": pages, "rows": rows, "leftward": work.leftward }),
+    ))
 }
 fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()

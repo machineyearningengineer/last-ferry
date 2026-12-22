@@ -57,6 +57,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | The app opens with a lamp, a boat and your own covers sailing in. Once | [It’s a welcome, so it’s for the first time](../site/first/first.js). After that the lamp takes its place in under a second |
 | Your own folder is private. Only things that were already shared get passed on | A folder can hold anything, so sharing it is always your choice |
 | Search looks in your own library, then the people you follow, then communities you joined | Their signed lists are already on your device, so nobody learns what you typed. Asking a community to look further is a button |
+| Search uses letters, not a model | Any part of a name, in any language, and slips of the finger. On 20,000 comics it takes [a few thousandths of a second](../research/search.txt), about the same as on 2,000. The same words always find the same things, with nothing to download |
 | No comics included, and no scrapers | You choose who to follow |
 
 ## No

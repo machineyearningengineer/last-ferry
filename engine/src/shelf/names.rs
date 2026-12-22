@@ -1,0 +1,149 @@
+//! What everything is called, and finding it again. The work done depends on what was typed, not on how big the shelf is.
+use super::{
+    Shelf,
+    rows::{SERIES, Series},
+};
+use crate::{
+    R,
+    about::{About, Kind},
+    find::{Fit, close, fit, fold, needed, pieces},
+};
+use ferry_core::Print;
+use rusqlite::{Row, params};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeSet, HashMap},
+};
+
+/// The most names worth looking at for one question.
+const FAR: usize = 1000;
+/// How many of those are compared letter by letter when nothing fits.
+const NEAR: usize = 200;
+
+/// A series that was found, and which of its names did it.
+pub(crate) struct Hit {
+    pub(crate) series: Series,
+    pub(crate) kind: Kind,
+    pub(crate) name: String,
+    /// The work, if that's what was found.
+    pub(crate) release: Option<Print>,
+}
+struct Name {
+    id: i64,
+    part: i64,
+    kind: Kind,
+    shown: String,
+    folded: String,
+}
+const NAME: &str = "select id, part, kind, shown, folded from name";
+impl Name {
+    fn read(r: &Row) -> rusqlite::Result<Name> {
+        let kind = Kind::ALL.get(usize::from(r.get::<_, u8>(2)?)).copied().unwrap_or(Kind::Tag);
+        Ok(Name { id: r.get(0)?, part: r.get(1)?, kind, shown: r.get(3)?, folded: r.get(4)? })
+    }
+}
+/// How a piece is written in the index. In plain letters, so SQLite can't have its own opinion about any language.
+fn filed(piece: &str) -> String {
+    piece.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
+impl Shelf {
+    /// Writes down everything a work is called, in place of what it was called before.
+    pub(super) fn call(&self, work: i64, about: Option<&About>) -> R<()> {
+        let sql = "select part, work.title, series.title, series.place = work.place from work join series on series.id = part where work.id = ?";
+        let read = |r: &Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?));
+        let Some((part, title, series, alone)): Option<(i64, String, String, bool)> = self.db.one(sql, [work], read)?
+        else {
+            return Ok(());
+        };
+        let mut names = about.map(|a| a.names.clone()).unwrap_or_default();
+        if !alone {
+            names.insert((Kind::Work, title));
+        }
+        names.insert((Kind::Series, series));
+        let folded: BTreeSet<(Kind, String, String)> =
+            names.into_iter().map(|(kind, name)| (kind, fold(&name), name)).filter(|(_, f, _)| !f.is_empty()).collect();
+        let mut old: BTreeSet<i64> =
+            self.db.all("select name from said where work = ?", [work], |r| r.get(0))?.into_iter().collect();
+        for (kind, folded, shown) in folded {
+            let find = "select id from name where part = ? and kind = ? and folded = ?";
+            let known = self.db.one(find, params![part, kind as i64, folded], |r| r.get(0))?;
+            let id: i64 = match known {
+                Some(id) => id,
+                None => {
+                    let sql = "insert into name(part, kind, shown, folded) values(?, ?, ?, ?)";
+                    self.db.run(sql, params![part, kind as i64, shown, folded])?;
+                    let id = self.db.last_id();
+                    let all = pieces(&folded).iter().map(|p| filed(p)).collect::<Vec<_>>().join(" ");
+                    self.db.run("insert into piece(rowid, text) values(?, ?)", params![id, all])?;
+                    id
+                }
+            };
+            old.remove(&id);
+            self.db.run("insert into said values(?, ?) on conflict do nothing", [work, id])?;
+        }
+        for id in old {
+            self.db.run("delete from said where work = ? and name = ?", [work, id])?;
+        }
+        Ok(())
+    }
+
+    fn with(&self, pieces: &str) -> R<Vec<i64>> {
+        let sql = "select rowid from piece where piece match ? limit ?";
+        self.db.all(sql, params![pieces, FAR as i64], |r| r.get(0))
+    }
+    fn names(&self, ids: impl IntoIterator<Item = i64>) -> R<Vec<Name>> {
+        let one = |id| self.db.one(&format!("{NAME} where id = ?"), [id], Name::read);
+        Ok(ids.into_iter().map(one).collect::<R<Vec<_>>>()?.into_iter().flatten().collect())
+    }
+    /// Names that fit what was typed. A name that begins with it is always among them, however many others there are.
+    fn fitting(&self, asked: &str) -> R<Vec<(Fit, Name)>> {
+        let sql = format!("{NAME} where folded >= ? and folded < ? order by folded limit ?");
+        let end = format!("{asked}\u{10ffff}");
+        let begins = self.db.all(&sql, params![asked, end, FAR as i64], Name::read)?;
+        let had: BTreeSet<i64> = begins.iter().map(|n| n.id).collect();
+        let all = needed(asked).iter().map(|p| filed(p)).collect::<Vec<_>>().join(" AND ");
+        let rest = self.names(self.with(&all)?.into_iter().filter(|id| !had.contains(id)))?;
+        Ok(begins.into_iter().chain(rest).filter_map(|n| Some((fit(asked, &n.folded)?, n))).collect())
+    }
+    /// The closest names, for when something was misspelt. The rarest pieces say the most, so those are followed.
+    fn guess(&self, asked: &str) -> R<Vec<(Fit, Name)>> {
+        let mut score: HashMap<i64, f64> = HashMap::new();
+        for piece in pieces(asked).iter().take(200) {
+            let ids = self.with(&filed(piece))?;
+            for id in &ids {
+                *score.entry(*id).or_default() += 1.0 / (ids.len() as f64).sqrt();
+            }
+        }
+        let mut best: Vec<(i64, f64)> = score.into_iter().collect();
+        best.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let names = self.names(best.into_iter().take(NEAR).map(|(id, _)| id))?;
+        Ok(names.into_iter().filter_map(|n| Some((close(asked, &n.folded)?, n))).collect())
+    }
+    /// The series that fit best, and whether that took a guess. Each one is listed once, for its best name.
+    pub(crate) fn find(&self, words: &str, most: usize) -> R<(Vec<Hit>, bool)> {
+        let asked = fold(&words.chars().take(200).collect::<String>());
+        if asked.is_empty() {
+            return Ok((Vec::new(), false));
+        }
+        let mut all = self.fitting(&asked)?;
+        let guess = all.is_empty();
+        if guess {
+            all = self.guess(&asked)?;
+        }
+        all.sort_by(|(a, x), (b, y)| {
+            let rank = |fit: &Fit, n: &Name| (Reverse(*fit), n.kind, n.folded.len());
+            rank(a, x).cmp(&rank(b, y)).then_with(|| (&x.folded, x.id).cmp(&(&y.folded, y.id)))
+        });
+        let mut seen = BTreeSet::new();
+        let mut hits = Vec::new();
+        for (_, name) in all.into_iter().filter(|(_, n)| seen.insert(n.part)).take(most) {
+            let series = self.db.one(&format!("{SERIES} where id = ?"), [name.part], Series::read)?;
+            let sql = "select release from said join work on work.id = said.work where said.name = ? limit 1";
+            let work = if name.kind == Kind::Work { self.db.one(sql, [name.id], |r| r.get(0))? } else { None };
+            let release = work.flatten().map(Print::from_bytes);
+            hits.extend(series.map(|series| Hit { series, kind: name.kind, name: name.shown, release }));
+        }
+        Ok((hits, guess))
+    }
+}

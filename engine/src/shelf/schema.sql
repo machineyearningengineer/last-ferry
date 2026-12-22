@@ -20,12 +20,36 @@ create table work(
   series text,
   pages integer not null default 0,
   bytes integer not null default 0,
+  leftward integer not null default 0, -- read from right to left
   "by" text, release blob, raw blob    -- the signed list we hand out. Empty until it's signed
 );
 create index work_spot on work(spot);
 create index work_part on work(part, spot);
 create index work_release on work(release);
 create index work_unsigned on work(id) where "by" is null;
+
+-- Everything a series or a work is called, and who made it. A name stays for as long as some work says it.
+create table name(
+  id integer primary key,
+  part integer not null references series,
+  kind integer not null,
+  shown text not null,
+  folded text not null,                -- made by find.rs
+  unique(part, kind, folded)
+);
+create index name_folded on name(folded);
+create table said(
+  work integer not null references work on delete cascade,
+  name integer not null references name,
+  primary key(work, name)
+) without rowid;
+create index said_name on said(name);
+-- Names cut into ones, twos and threes, so any part of one can be found in any language.
+create virtual table piece using fts5(text, content = '', contentless_delete = 1, detail = none, tokenize = 'ascii');
+create trigger said_out after delete on said begin
+  delete from name where id = old.name and not exists(select 1 from said where name = old.name);
+end;
+create trigger name_out after delete on name begin delete from piece where rowid = old.id; end;
 
 create table file(
   id integer primary key,

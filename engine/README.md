@@ -8,6 +8,8 @@ Everything Ferry does with files and other ferries, as a library. The command li
 | [`answers.rs`](src/answers.rs) | What each action finds, once for programs and once for people |
 | [`scan.rs`](src/scan.rs) | Reads a folder with several hands at once |
 | [`shelf/`](src/shelf) | The index. Throw it away and it’s rebuilt from your files |
+| [`find.rs`](src/find.rs), [`names.rs`](src/shelf/names.rs) | Finds a name in any language, even misspelt |
+| [`about.rs`](src/about.rs) | Who made it and which way it reads, from `ComicInfo.xml` |
 | [`share.rs`](src/share.rs) | Answers requests, and knows who it’s sending to |
 | [`copy.rs`](src/copy.rs), [`line.rs`](src/line.rs) | Fetch somebody’s shelf |
 | [`disk.rs`](src/disk.rs) | Asks the computer for bytes, a key and free space |

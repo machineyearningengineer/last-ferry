@@ -1,5 +1,6 @@
 //! What Ferry remembers about a folder. It can be thrown away and rebuilt, because the files are the truth.
 mod db;
+mod names;
 mod rows;
 
 use crate::{R, scan};
@@ -90,8 +91,15 @@ impl Shelf {
                 o.trouble.join("\n")
             ],
         )?;
+        let file = id.unwrap_or_else(|| self.db.last_id());
         if let Some(work) = work {
-            let file = id.unwrap_or_else(|| self.db.last_id());
+            if let Some(about) = &o.about {
+                self.db.run("update work set leftward = ? where id = ?", params![about.leftward, work])?;
+            }
+            // A folder of loose pictures is called the same however many it holds, so it's only named once.
+            if o.about.is_some() || old != Some(work) {
+                self.call(work, o.about.as_ref())?;
+            }
             for (i, f) in o.pages.iter().enumerate() {
                 self.db.run(
                     "insert into page values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

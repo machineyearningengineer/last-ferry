@@ -1,0 +1,99 @@
+//! Finding a name, however it was typed and in any language. Nothing here learns or guesses at meaning, so the same
+//! words always find the same things.
+use std::collections::BTreeSet;
+use unicode_normalization::UnicodeNormalization;
+
+/// The same name without capitals, accents, punctuation or fancy letters. Hangul comes apart into its strokes, so half a
+/// syllable already matches. Katakana becomes hiragana.
+pub(crate) fn fold(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.nfkd().flat_map(char::to_lowercase).flat_map(|c| c.nfkd()) {
+        match c {
+            // Accents, and the vowel points Arabic and Hebrew usually leave out.
+            '\u{300}'..='\u{36f}' | '\u{591}'..='\u{5c7}' | '\u{640}' | '\u{64b}'..='\u{65f}' | '\u{670}' => {}
+            'ß' => out.push_str("ss"),
+            'æ' => out.push_str("ae"),
+            'œ' => out.push_str("oe"),
+            'ø' => out.push('o'),
+            'đ' | 'ð' => out.push('d'),
+            'ł' => out.push('l'),
+            'ı' => out.push('i'),
+            'ς' => out.push('σ'),
+            'ァ'..='ヶ' => out.extend(char::from_u32(u32::from(c) - 0x60)),
+            c if c.is_alphanumeric() => out.push(c),
+            // Marks that sit on a letter, such as Thai tones. Dropped, because a space would cut the word in two.
+            c if unicode_normalization::char::is_combining_mark(c) || c == '\'' || c == '’' => {}
+            _ if out.ends_with(' ') || out.is_empty() => {}
+            _ => out.push(' '),
+        }
+    }
+    out.truncate(out.trim_end().len());
+    out
+}
+
+/// Every run of up to three letters. A letter alone counts only where it can be a whole word, as in Chinese.
+fn runs(text: &str, least: usize) -> BTreeSet<String> {
+    let letters: Vec<char> = text.chars().collect();
+    let run = |n: usize| letters.windows(n).map(|w| w.iter().collect::<String>());
+    let ones = letters.iter().filter(|c| !c.is_ascii()).map(char::to_string);
+    let mut out: BTreeSet<String> = if least < 2 { ones.collect() } else { BTreeSet::new() };
+    out.extend(run(2).chain(run(3)));
+    out
+}
+/// What a folded name is filed under. The spaces at the ends mark where words begin and stop.
+pub(crate) fn pieces(name: &str) -> BTreeSet<String> {
+    runs(&format!(" {name} "), 1)
+}
+/// The pieces a name must have if it holds every one of these words, whole or in part.
+pub(crate) fn needed(asked: &str) -> BTreeSet<String> {
+    let piece = |word: &str| -> BTreeSet<String> {
+        let letters: Vec<char> = word.chars().collect();
+        match letters.as_slice() {
+            [c] if c.is_ascii() => [format!(" {c}")].into(),
+            [_] | [_, _] => [word.to_string()].into(),
+            more => more.windows(3).map(|w| w.iter().collect()).collect(),
+        }
+    };
+    asked.split(' ').filter(|w| !w.is_empty()).flat_map(piece).collect()
+}
+
+/// How well a name fits what was typed. More is better.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum Fit {
+    /// Only close. How many of every thousand pieces it shares.
+    Close(usize),
+    /// Every word is in there somewhere.
+    Inside,
+    /// Every word begins a word of the name.
+    Words,
+    /// The name begins with it.
+    Begins,
+    /// It's the whole name.
+    Whole,
+}
+/// Both have to be folded already.
+pub(crate) fn fit(asked: &str, name: &str) -> Option<Fit> {
+    let mut words = asked.split(' ').filter(|w| !w.is_empty()).peekable();
+    words.peek()?;
+    if asked == name {
+        Some(Fit::Whole)
+    } else if name.starts_with(asked) {
+        Some(Fit::Begins)
+    } else if words.clone().all(|w| name.split(' ').any(|n| n.starts_with(w))) {
+        Some(Fit::Words)
+    } else {
+        // One plain letter in the middle of a word says nothing.
+        words
+            .all(|w| name.contains(w) && (w.len() > 1 || name.split(' ').any(|n| n.starts_with(w))))
+            .then_some(Fit::Inside)
+    }
+}
+/// For when nothing fits: how much of what was typed is in this name. Under half isn't close.
+pub(crate) fn close(asked: &str, name: &str) -> Option<Fit> {
+    let (asked, name) = (runs(&format!(" {asked} "), 2), runs(&format!(" {name} "), 2));
+    let share = asked.intersection(&name).count() * 1000 / asked.len().max(1);
+    (share >= 400).then_some(Fit::Close(share))
+}
+
+#[cfg(test)]
+mod tests;

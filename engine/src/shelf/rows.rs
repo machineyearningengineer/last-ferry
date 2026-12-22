@@ -1,4 +1,5 @@
 //! One row of each kind, and how it's read.
+use crate::about::About;
 use ferry_core::{Picture, Print, format, picture::Size};
 use rusqlite::{Row, types::Type};
 use serde_json::Value;
@@ -83,6 +84,8 @@ pub(crate) struct Sealed {
 pub(crate) struct Opened {
     pub(crate) pages: Vec<Found>,
     pub(crate) sealed: Option<Sealed>,
+    /// What it says about itself, which nobody checked. Loose pictures say nothing.
+    pub(crate) about: Option<About>,
     pub(crate) trouble: Vec<String>,
 }
 
@@ -97,6 +100,8 @@ pub(crate) struct Work {
     pub(crate) release: Option<Print>,
     /// The first page.
     pub(crate) cover: Option<Print>,
+    /// Read from right to left.
+    pub(crate) leftward: bool,
 }
 /// Somewhere on this disk that holds a page.
 pub(crate) struct Place {
@@ -151,7 +156,7 @@ impl Series {
         })
     }
 }
-pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1) from work";
+pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1), leftward from work";
 impl Work {
     pub(super) fn read(r: &Row) -> rusqlite::Result<Work> {
         Ok(Work {
@@ -163,6 +168,7 @@ impl Work {
             spot: r.get(5)?,
             release: r.get::<_, Option<_>>(6)?.map(Print::from_bytes),
             cover: r.get::<_, Option<_>>(7)?.map(Print::from_bytes),
+            leftward: r.get(8)?,
         })
     }
 }

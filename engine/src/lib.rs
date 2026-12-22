@@ -1,10 +1,12 @@
 //! Everything Ferry does with files and other ferries. The command line, MCP and the apps all carry this same library.
 //!
 //! What things mean is decided in `core/`. This does the reading, writing and sending. Start at [`actions::ALL`].
+mod about;
 pub mod actions;
 mod answers;
 mod copy;
 pub mod disk;
+mod find;
 mod line;
 pub mod private;
 mod scan;

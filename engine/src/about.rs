@@ -1,0 +1,73 @@
+//! What a comic says about itself, in the `ComicInfo.xml` that most comic programs write. A stranger wrote it, so it's
+//! only ever used to find and show things.
+use std::collections::BTreeSet;
+
+/// What a name is the name of.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum Kind {
+    Series,
+    Work,
+    /// Another name for the series.
+    Also,
+    Person,
+    Tag,
+}
+impl Kind {
+    pub(crate) const ALL: [Kind; 5] = [Kind::Series, Kind::Work, Kind::Also, Kind::Person, Kind::Tag];
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Kind::Series => "series",
+            Kind::Work => "work",
+            Kind::Also => "also",
+            Kind::Person => "person",
+            Kind::Tag => "tag",
+        }
+    }
+}
+#[derive(Clone, Default, Debug, PartialEq)]
+pub(crate) struct About {
+    pub(crate) names: BTreeSet<(Kind, String)>,
+    /// Read from right to left, like most manga.
+    pub(crate) leftward: bool,
+}
+
+/// Bigger than any real one.
+pub(crate) const MOST: usize = 1 << 20;
+/// Whether this file inside a CBZ is the one that says.
+pub(crate) fn is(name: &str) -> bool {
+    name.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case("comicinfo.xml"))
+}
+/// Anything that isn't understood is left out. A comic with a broken one still opens.
+pub(crate) fn read(raw: &[u8]) -> About {
+    let mut out = About::default();
+    let limits = roxmltree::ParsingOptions { nodes_limit: 2000, ..Default::default() };
+    let Some(text) = std::str::from_utf8(raw).ok().filter(|t| t.len() <= MOST) else { return out };
+    let Ok(page) = roxmltree::Document::parse_with_options(text, limits) else { return out };
+    for field in page.root_element().children().filter(roxmltree::Node::is_element) {
+        let said = field.text().unwrap_or("").trim();
+        let kind = match field.tag_name().name() {
+            "Title" => Kind::Work,
+            "Series" | "LocalizedSeries" | "AlternateSeries" => Kind::Also,
+            "Writer" | "Penciller" | "Inker" | "Colorist" | "Letterer" | "CoverArtist" | "Translator" | "Publisher" => {
+                Kind::Person
+            }
+            "Genre" | "Tags" | "Characters" => Kind::Tag,
+            "Manga" => {
+                out.leftward = said == "YesAndRightToLeft";
+                continue;
+            }
+            _ => continue,
+        };
+        // A title can have a comma in it. The others are lists.
+        let one = matches!(kind, Kind::Work | Kind::Also);
+        for name in said.split(|c| c == ',' && !one).map(str::trim) {
+            if !name.is_empty() && name.chars().count() <= 200 && out.names.len() < 64 {
+                out.names.insert((kind, name.to_string()));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;
