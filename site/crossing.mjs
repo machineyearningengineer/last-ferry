@@ -19,7 +19,7 @@ export function draw({ ink, hollow }) {
   const cells = (x, y, w, h, gap, cls) => Array.from({ length: P }, (_, p) => `<rect ${cls(p)} x="${x + p % 6 * (w + gap)}" y="${y + (p > 5) * (h + gap)}" width="${w}" height="${h}" rx="1.5"/>`).join("")
   const site = (cls, fill, dash) => `<g class="${cls}"><rect x="2" y="78" width="164" height="128" rx="10" fill="none" stroke="${dash ? hollow : ink}" stroke-width="3"${dash ? ' stroke-dasharray="7 7"' : ""}/>${dash ? "" : `<path d="M2 102H166" stroke="${ink}" stroke-width="3"/>`}${dash ? "" : cells(20, 118, 17, 30, 5, () => `fill="${fill}"`)}</g>`
   const boats = when.map((row, f) => { const x = 216 + f % 4 * 138, y = 44 + (f > 3) * 128; return cells(x + 11, y, 14, 26, 4, p => `class="p t${row[p]}" fill="transparent" stroke="${hollow}" stroke-width="1.5"`) + `<path fill="${ink}" d="M${x} ${y + 64}h126l-17 20h-92Z"/>` }).join("")
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img"><title>A website sends pages to eight ferries. It goes offline, and the ferries finish by sharing with each other.</title><style>${css}</style>${site("on", ink)}${site("off", ink, true)}${boats}</svg>\n`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img"><title>A source sends pages to eight ferries. It goes offline, and the ferries finish by sharing with each other.</title><style>${css}</style>${site("on", ink)}${site("off", ink, true)}${boats}</svg>\n`
 }
 if (process.argv[1]?.endsWith("crossing.mjs")) {
   const out = new URL("../brand/", import.meta.url).pathname

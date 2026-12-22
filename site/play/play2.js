@@ -1,5 +1,5 @@
 /* The page itself. `now` is worked out from the disk each time, so there's no second copy of the truth to go stale. */
-const LIMIT = 40 << 20, named = h => h === MINE ? "your copy" : h === WEB ? "the website" : "another tab", b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+const LIMIT = 40 << 20, named = h => h === MINE ? "your copy" : h === WEB ? "the source" : "another tab", b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 let at = 0, comic = null, now = {}, busy = false, stop = false, shown = ""
 const status = t => { $("#from").textContent = t }
 const seal = async (key, it) => { const body = JSON.stringify(it); return utf.encode(JSON.stringify({ body, sig: b64(await crypto.subtle.sign("Ed25519", key, utf.encode(body))) })) }
@@ -33,13 +33,13 @@ async function facts() {
 }
 function places() {
   const row = (name, on, note) => { const li = document.createElement("li"), i = document.createElement("i"), s = document.createElement("span"); li.className = on ? "on" : ""; s.textContent = note; li.append(i, name, s); return li }
-  $("#places").replaceChildren(...!now.by ? [] : [row("The website", !now.off, now.off ? "Off" : now.bent ? "One page damaged" : "On"), row("Your copy", now.have > 0, `${now.have} of ${now.of}`), ...[...crew.values()].map(c => row("Another tab", c.have > 0, `${c.have} of ${c.of}`))])
+  $("#places").replaceChildren(...!now.by ? [] : [row("The source", !now.off, now.off ? "Off" : now.bent ? "One page damaged" : "On"), row("Your copy", now.have > 0, `${now.have} of ${now.of}`), ...[...crew.values()].map(c => row("Another tab", c.have > 0, `${c.have} of ${c.of}`))])
 }
 function draw() {
   const done = [!!now.by, now.kept, now.kept && now.off, now.kept && crew.size > 0, now.number > 1 && now.kept], here = done.indexOf(false); done.forEach((d, i) => { const li = $("#act" + (i + 1)); li.classList.toggle("done", d && i !== here); li.classList.toggle("here", i === here) })
   $("#sample").textContent = now.by ? "Start again with the sample" : "Use the sample comic"; $("#carry").disabled = !now.by || now.kept && !busy; $("#carry").textContent = busy ? "Stop" : now.kept ? "You have every page" : now.had ? "Fetch what changed" : now.have ? "Carry on" : "Keep a copy"
-  $("#power").disabled = $("#bend").disabled = !now.by; $("#power").textContent = now.off ? "Switch it back on" : "Switch it off"; $("#bend").textContent = now.bent ? "Undo the damage" : "Damage a page on the website"
-  $("#fix").disabled = !now.by || now.off || busy || now.number > 1; $("#fix").textContent = now.number > 1 ? "The fix is published" : now.by && now.off ? "Switch the website on first" : "Publish the fix"
+  $("#power").disabled = $("#bend").disabled = !now.by; $("#power").textContent = now.off ? "Switch it back on" : "Switch it off"; $("#bend").textContent = now.bent ? "Undo the damage" : "Damage a page at the source"
+  $("#fix").disabled = !now.by || now.off || busy || now.number > 1; $("#fix").textContent = now.number > 1 ? "The fix is published" : now.by && now.off ? "Switch the source on first" : "Publish the fix"
   $("#back").disabled = $("#next").disabled = !comic; $("#count").textContent = comic ? `${at + 1} of ${comic.pages.length}` : ""; places()
 }
 /** The reader. It knows nothing the real reader wouldn't: a key and some places to look. */
@@ -50,7 +50,7 @@ async function show() {
     comic = await open(now.by, docks()); at = Math.min(at, comic.pages.length - 1); const p = comic.pages[at], why = [], places = docks(), b = await pull(places, p.print, p.bytes, { why, tries: 1 }); if (turn !== shown) return
     const from = new URL(places.find(d => !why.some(w => w.startsWith(d + ":"))) ?? places[0]).host; URL.revokeObjectURL($("#pic").src); $("#pic").src = URL.createObjectURL(new Blob([b], { type: p.type })); $("#pic").alt = p.alt || `Page ${at + 1}`; $("#pic").hidden = false; $("#empty").hidden = true
     status(why.some(w => w.includes("changed page")) ? `A damaged page was thrown away. This one came from ${named(from)}.` : `This page came from ${named(from)}.`)
-  } catch { if (turn !== shown) return; $("#pic").hidden = true; $("#empty").hidden = false; const bad = now.bent && now.bent === now.pages[at]?.print && !now.off; $("#empty").textContent = bad ? "This page was damaged, and there’s no good copy yet." : "Nobody who’s switched on has this page."; status(bad ? "Ferry never shows a page it can’t prove." : comic ? "Keep a copy first, then switch the website off." : "Every copy is out of reach.") }
+  } catch { if (turn !== shown) return; $("#pic").hidden = true; $("#empty").hidden = false; const bad = now.bent && now.bent === now.pages[at]?.print && !now.off; $("#empty").textContent = bad ? "This page was damaged, and there’s no good copy yet." : "Nobody who’s switched on has this page."; status(bad ? "Ferry never shows a page it can’t prove." : comic ? "Keep a copy first, then switch the source off." : "Every copy is out of reach.") }
   draw()
 }
 const hello = () => say({ kind: "here", have: now.have, of: now.of }), refresh = async () => { await facts(); draw(); hello(); if (!busy) await show(); const { usage } = await navigator.storage?.estimate?.() ?? {}; $("#room").textContent = usage ? `This demo is using about ${Math.max(1, Math.round(usage / 1048576))} MB of this browser’s storage.` : "" }

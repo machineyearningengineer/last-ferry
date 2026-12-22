@@ -4,6 +4,7 @@
 
 | Path | Holds |
 |---|---|
+| `ferry/` | The real program, in Rust. `cargo test --release`, then `node ferry/test.mjs` |
 | `prototype/ferry.js` | The whole web client |
 | `prototype/pack.mjs`, `library.mjs`, `news.mjs`, `swarm.mjs`, `fleet.mjs` | Publishing, shelves, beacon feed, real sharing, the turn model |
 | `prototype/cbz.mjs`, `mine.mjs`, `feeds.mjs`, `link.mjs` | CBZ with seal, tracing a mixed copy, RSS and OPDS, Ferry links |

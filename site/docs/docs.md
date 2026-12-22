@@ -2,7 +2,7 @@
 
 ## Overview
 
-Last Ferry keeps a library readable after the website that published it is gone. This page shows how to read, publish and carry one from your own code.
+Last Ferry keeps a library readable after whoever published it is gone. This page shows how to read, publish and carry one from your own code.
 
 The examples are comics. The format only sees files in an order.
 

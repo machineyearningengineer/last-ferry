@@ -4,13 +4,13 @@
 
 **Your library is yours. Nobody can take it from you.** When a site shuts down, readers can keep its comics going, and prove nobody has changed a page.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="brand/crossing-dark.svg"><img src="brand/crossing.svg" width="100%" alt="A website sends pages to eight ferries. It goes offline, and the ferries finish by sharing with each other."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="brand/crossing-dark.svg"><img src="brand/crossing.svg" width="100%" alt="A source sends pages to eight ferries. It goes offline, and the ferries finish by sharing with each other."></picture>
 
-This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The website sends 12 pages and goes offline. The eight boats finish by sharing with each other.
+This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The source sends 12 pages and goes offline. The eight boats finish by sharing with each other.
 
 > **We’re building this in the open. There’s nothing to install yet.** The ideas work in small test programs. The first real program is next.
 
-**Try it in a browser.** Run `npm run site`, then open `site/dist/play.html`. Publish a comic, keep a copy, switch the website off and carry on reading. Nothing leaves your browser.
+**Try it in a browser.** Run `npm run site`, then open `site/dist/play.html`. Publish a comic, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
 
 ## Three words
 
@@ -30,9 +30,22 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 | Use it with my site, app or community | [Fitting in](docs/fitting-in.md) |
 | Write code with it | Run `npm run site`, then open `site/dist/docs.html` |
 | Write my own version | [The format](spec/README.md) |
+| Know about phones and desktops | [Clients](docs/clients.md) |
+| Know how it copes with a crowd or an attack | [Overload and spam](docs/overload.md) |
 | Know how it copes with bad signal | [One bar of signal](docs/weak-lines.md) |
 | See what comic readers ask for | [What readers ask for](docs/readers.md) |
 | Help | [Contributing](CONTRIBUTING.md) |
+
+## Try the real program
+
+The first piece works on Mac and Linux. It opens, checks, shares and copies a folder of comics. You need [Rust](https://rustup.rs).
+
+```sh
+cd ferry && cargo build --release
+./target/release/ferry share ~/Comics    # then open the address it prints
+```
+
+It never changes your files. More in [ferry](ferry/README.md).
 
 ## Try the test programs
 
@@ -43,4 +56,4 @@ npm test        # over 120 checks, on your own computer
 npm run site    # builds the website into site/dist
 ```
 
-It’s free for anyone to use, change and build on. Code is [Apache 2.0](LICENSE). The fonts are Atkinson Hyperlegible Next and Mono, under their [own open licence](site/font-LICENSE.txt).
+It’s free for anyone to use, change and build on. Code is [Apache 2.0](LICENSE). The fonts are Atkinson Hyperlegible Next and Mono, under their [own open licence](site/font-LICENSE.txt). The letters in “lit” come from [twelve more](site/launch/lit/README.md).

@@ -1,0 +1,10 @@
+Apple M5 Max, darwin. 2.5 GB in 240 CBZ files, already in memory
+fingerprint every page, 1 at once: 1.31 s, 1.9 GB/s
+fingerprint every page, 2 at once: 0.61 s, 4.0 GB/s
+fingerprint every page, 4 at once: 0.29 s, 8.5 GB/s
+fingerprint every page, 8 at once: 0.15 s, 16.0 GB/s
+fingerprint every page, 16 at once: 0.11 s, 23.1 GB/s
+look again when nothing changed: 11 ms
+the usual way, unpacking to a new 2.5 GB (no checking): 14.79 s, 0.2 GB/s
+copy the whole shelf between two ferries, checked and saved: 5.91 s, 0.4 GB/s
+memory used while sharing it: 17 MB

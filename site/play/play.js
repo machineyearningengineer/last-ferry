@@ -1,6 +1,6 @@
 // A whole small network inside one browser. IndexedDB is the disk, and other tabs are other people's ferries.
 // The client is the real one. Only fetch is pretend: it answers from the disk, or asks another tab.
-const $ = s => document.querySelector(s), DAY = 864e5, WEB = "website.example", utf = new TextEncoder
+const $ = s => document.querySelector(s), DAY = 864e5, WEB = "source.example", utf = new TextEncoder
 const name = () => "tab-" + [...crypto.getRandomValues(new Uint8Array(4))].map(x => x.toString(16).padStart(2, "0")).join(""), born = Date.now() + Math.random()
 let me = sessionStorage.ferry ??= name(), MINE = me + ".example"
 

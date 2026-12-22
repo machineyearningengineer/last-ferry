@@ -1,0 +1,20 @@
+[package]
+name = "ferry"
+version = "0.1.0"
+edition = "2024"
+description = "Opens, checks, shares and copies a folder of comics"
+license = "Apache-2.0"
+repository = "https://github.com/machineyearningengineer/last-ferry"
+publish = false
+
+[dependencies]
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys", "alloc"] } # fingerprints and signatures
+crc32fast = "1"      # the checksum inside every ZIP
+miniz_oxide = { version = "0.9", features = ["with-alloc"] } # unpacking, in safe Rust
+rusqlite = { version = "0.44", features = ["bundled"] }
+rustix = { version = "1.1", features = ["fs"] } # free space, and asking the disk instead of its cache
+serde_json = "1"
+
+[profile.release]
+strip = true
+overflow-checks = true

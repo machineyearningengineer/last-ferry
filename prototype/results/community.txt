@@ -31,6 +31,6 @@ ok   the website's own members comment straight away
 ok   another website reads the same thread, and checks who wrote it
 ok   a comment changed by the server is left out
 ok   beacons share totals, side by side, from communities they trust
-ok   a ban works at once, and 1,000 listening apps hear about it (6 ms here, 107 ms for all 1000)
-rate: 955 signed votes a second, one at a time, on one core. 303 bytes each
+ok   a ban works at once, and 1,000 listening apps hear about it (4 ms here, 43 ms for all 1000)
+rate: 3525 signed votes a second, one at a time, on one core. 303 bytes each
 all passed

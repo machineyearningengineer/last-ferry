@@ -13,6 +13,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Newest means the publisher’s highest release number | Clocks are often wrong |
 | Pass each page on as soon as it’s checked, rarest first | BitTorrent proved it in 2001 |
 | Count companies, not copies | Ten copies at one company can vanish together |
+| Carrying and opening are separate | Ferry can carry any kind of file, because it only needs the fingerprint. It opens only kinds it has a safe viewer for, and it never runs one. Pictures and text today |
+| Every file says what it is, and the bytes have to agree | A program named `page-7.png` is refused |
 | Pages stay WebP, AVIF, PNG or JPEG | Browsers already open them |
 | A CBZ can carry the seal inside | It still opens in ordinary comic apps |
 | A translation is a file of words | A few hundred bytes a page, not another picture |
@@ -20,7 +22,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Work out where pages came from, don’t record it | The fingerprints already say, so there’s nothing to keep in step |
 | Withdrawn work stays withdrawn | Repair never brings it back |
 | SQLite on each machine | One file, no server. It can be rebuilt from the pages |
-| Rust for the server, TypeScript for the web, Swift and Kotlin for phones | Small, fast and safe with strangers’ files |
+| Rust for the core and the server, TypeScript for the web | Small, fast and safe with strangers’ files |
 | Ordinary HTTPS first | Works in every browser and on every host |
 | AI assistants can find, compare, copy and check | They can’t publish, share or delete |
 | Every claim is signed by the ferry that makes it | Without that, a stranger could take a live copy off the list |
@@ -38,6 +40,11 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Every ferry serves OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |
 | Apache 2.0 | Free for anyone to use, change and build on |
+| Read comics inside their CBZ | Unpacking 300 GB would need another 300 GB. Sharing and checking never change your files |
+| Leave 2 GB free, and refuse before starting | A full disk halfway through is the worst time to find out |
+| Sharing is on by default, for things you’ve kept | It’s what keeps everything alive. The first run says so, with a switch |
+| Computers serve, phones post | Phones aren’t allowed to wait in the background for strangers. They can send pages to something that’s always on |
+| A website is one client of many | Say “source” for where something comes from. Anything can be one |
 | No comics included, and no scrapers | You choose who to follow |
 
 ## No
@@ -69,4 +76,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | What if a dock hides a newer release? | Ask several places, and show when it was last checked |
 | `.ferry` or CBZ for one release in one file? | CBZ with the seal. Keep `.ferry` for moving a whole dock |
 | Which logo? | The lantern with the boat inside where there’s room, and the boat alone where it’s small. The boat is in use for now. [Every option is kept](../brand/README.md#still-choosing) |
-| Which web address? | One that works for any kind of work, since comics are only the start |
+| What are the phone and desktop apps made with? | Exact, on our Rust core. NitroUI is second. [Build two screens in both, then choose](clients.md) |
+| Should a source announce what it ships? | Yes, on its signed shelf, like an app asking for permissions. Ferry turns down anything else before fetching it, and asks you if the list grows. A comic source that suddenly ships programs has probably been taken over |
+| Can a source ask you to share first? | Yes, as a choice for each source, proved by receipts. [Never part of the format](clients.md#can-a-source-ask-you-to-share) |
+| Which web address? | `lastferry.page`. It fits every kind of work, where `.dev` says it’s only for developers |

@@ -1,0 +1,35 @@
+# Handling files
+
+The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](../ferry/bench.txt), with the files already in memory. A real disk will be slower.
+
+## What `ferry` does now
+
+| Practice | Why | State |
+|---|---|---|
+| Read pages where they sit inside the CBZ | No second copy, so 300 GB of comics needs 300 GB | **Tested** |
+| Skip a file if its size, times and id haven’t moved | Looking again at 240 chapters took 11 ms | **Tested** |
+| Several hands read, one hand writes the index | 1 hand read 1.9 GB/s, 8 read 16 GB/s | **Tested** |
+| A short queue between them | If writing falls behind, reading waits, so memory stays flat | **Tested** by the 17 MB it used sharing 2.5 GB |
+| Biggest file first | Nobody is left finishing a huge file alone | Built |
+| One hand on a spinning disk | It has one arm, and several readers make it jump about | Built, not tried on a real one |
+| On Linux, the disk hands a page straight to the network | Sending 600 MB used a quarter of a second of processor, in a container on the same Mac | Measured |
+| Check everything fits, and leave 2 GB free | Refuse before touching anything | **Tested** |
+| Write under a hidden name, save, check, then name it | Killed 29 times mid-copy, and no half-finished CBZ was ever visible | **Tested** |
+| Check past the computer’s own memory | Otherwise a check can miss a failing disk | Built |
+
+## Next, if measuring says so
+
+| Idea | Worth it when |
+|---|---|
+| Copy-on-write (`clonefile`, `FICLONE`) | Copying between two folders on one disk. It takes no space until something changes. Reading in place already beats it for everything else |
+| Line pages up with disk blocks inside our CBZs | Then a page can be lifted out with copy-on-write too, on Btrfs and XFS |
+| One long save for many chapters, [as Git can](https://git-scm.com/docs/git-config#Documentation/git-config.txt-corefsyncMethod) | Copying thousands of small chapters |
+| “Move” as well as copy | Check each page of a chapter, then delete that CBZ. Off by default |
+
+## Turned down
+
+| Idea | Why |
+|---|---|
+| Mapping files into memory | If the file shrinks while we read it, the whole program is killed. An ordinary read just says no |
+| io_uring | [Docker blocks it by default](https://docs.docker.com/engine/security/seccomp/), and a home connection is the slow part anyway |
+| An async library | A couple of hundred waiting threads used 7 MB. Look again at thousands of guests |

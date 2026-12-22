@@ -1,0 +1,22 @@
+# Overload and spam
+
+**The idea: no source has to be big.** A page never changes and its name is its fingerprint, so anyone can hold it, any cache can keep it for ever, and nobody has to be trusted.
+
+| What happens | What we do | State |
+|---|---|---|
+| Everyone wants a new chapter at once | Pages pass between ferries as they arrive. In a test with 40, the source sent about 3 copies | **Tested** on one computer |
+| A source is full | It says “busy” straight away, and the reader asks the next one | **Tested** |
+| One address opens hundreds of connections | It gets 32 places of 256. The rest are refused at the door | **Tested** |
+| Thousands of addresses do that | A home can’t absorb that alone. Put a cache in front | Not solved by us |
+| Slow or endless requests | 8 KB and 15 seconds to ask, then goodbye | **Tested** for size |
+| Someone drains your internet | A daily limit, and a fair share for each visitor | Next |
+| Fake pages | The fingerprint is wrong, so it’s thrown away and that ferry is dropped | **Tested** |
+| Fake ferries in a beacon | It calls back before believing one. It still needs a limit for each address | Half done |
+| Spam comments and requests | A community chooses who may post: anyone, people with a pass, or invited | **Tested**, never met a real spammer |
+
+## Sitting behind Cloudflare
+
+It works, because a dock is only files and `ferry` marks pages as never changing. Two things to know:
+
+- On ordinary plans, Cloudflare can limit you for [serving mostly pictures through its cache](https://www.cloudflare.com/service-specific-terms-application-services/). Keeping the pages in its own storage, R2, is the allowed way.
+- Readers who only use a browser don’t share, so a big crowd of them still lands on the source or its cache.

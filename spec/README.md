@@ -56,4 +56,6 @@ Each entry in a release’s `pages` has `print`, `type`, `bytes` and `alt`. Each
 
 **Open, and proposed:** every list gets a `v`. Readers ignore fields they don’t know and refuse a kind or `v` they don’t know. A published release is never rewritten, so an old comic stays readable by an old app.
 
+**Also proposed:** a shelf has `kinds`, such as `["image/webp", "text/plain"]`. It’s a promise, not proof. A release with a file outside its shelf’s `kinds` is refused, and a new kind needs the reader’s yes. The type of each file is already in the signed release, and its bytes have to match.
+
 **Also open:** several series per key, a shelf of shelves, several sizes of one page, the withdrawal notice, and what to do when a dock hides a newer notice.

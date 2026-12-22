@@ -26,10 +26,26 @@ Each step ends with something you can see working. We don’t start the next one
 
 ## Step 1, in order
 
-1. **A pretend network.** Sixty ferries in one program, with lost messages, full disks and dead companies. Every failure can be replayed.
-2. **Docks and shelves.** Folder and cloud bucket first.
-3. **The ferry program.** Serving, copying, checking and repair.
-4. **The reader.** One chapter, from publishing to a phone’s browser.
-5. **Switch the publisher off.** The chapter still opens.
+| | Part | State |
+|---|---|---|
+| 1 | **[The ferry program](../ferry/README.md).** Opens, checks, shares and copies a folder | First version works on one computer |
+| 2 | **Split out the core.** One library that the program and every app use | Next |
+| 3 | **A pretend network.** Sixty ferries running the real core, with lost messages, full disks and dead companies. Every failure can be replayed | Next |
+| 4 | **HTTPS, many sources at once, repair, and a daily limit** | After that |
+| 5 | **Two real homes.** One switches off, and the other still opens everything | Finishes step 1 |
+
+How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
+
+## How we’ll know it’s right
+
+| Kind of proof | Have | Missing |
+|---|---|---|
+| Formal models, in TLA+ | Repair, new versions, reading on several devices, and stolen keys | Sharing between ferries, and the real program checked against a model |
+| Random tests | The CBZ opener, signed lists and page order | Two ferries talking over a bad network |
+| Killed at any moment | Copying | The index, publishing and repair |
+| Speed | One Mac | A cheap server, a Raspberry Pi, a spinning disk, and a fixed set of tests run on every change |
+| Is sharing close to the best possible? | Compared with two simpler ways | Compared with the shortest time arithmetic allows |
+| A standard | A first draft, and two programs that understand each other | A version number, and a set of test files anyone can run |
+| Someone else’s eyes | Nothing | An outside security review before any public server |
 
 What people will download is in [Downloads](downloads.md).

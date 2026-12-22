@@ -56,3 +56,5 @@ Nothing gets thrown away. `options/` keeps every idea, each with a `-dark` versi
 | `boat-lamp` | The lit panel is a lamp |
 
 Astra’s own lantern, with a speech balloon, is in `astra/`. It was drawn by GPT‑6.3 Astra from the same brief.
+
+**The headline acts itself out.** “dark” flickers and goes out, then comes back dim. “lit” slips through twelve other kinds of lettering and lands in lamp yellow. It plays as the page opens and when you point at it. After that one letter slips now and then. With less motion asked for, both words just sit there, dim and lit.

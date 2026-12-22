@@ -28,3 +28,7 @@ If nobody would think otherwise, don’t say it. “Many languages” is enough.
 ## Say what’s true
 
 Never say comics “can’t be lost”. If every copy of a page is gone, it’s gone. Never say it’s “uncensorable”. Publishers can take work back, and ferries that follow the rules respect that. Say “tested” only about something in `npm test`, and say where it was tested.
+
+## Say “source”, not “website”
+
+A website is one client of many. What can go away is a **source**: a site, a bucket, a home computer or a phone. Say “website” only when you mean a page somebody opens in a browser.

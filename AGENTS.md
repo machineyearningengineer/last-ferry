@@ -2,9 +2,9 @@
 
 People read `README.md` and `docs/`. Keep those short and plain. Longer notes go in `docs/agents/`.
 
-- Check: `npm test`. Build the site: `npm run site`. Both must pass before you finish.
+- Check: `npm test`. Build the site: `npm run site`. Both must pass before you finish. For `ferry/`: `npm run ferry`, with `cargo fmt` and `cargo clippy` clean.
 - What was chosen and turned down: `docs/decisions.md`. Don’t reopen a “No” without new evidence. Add a row when a decision is made.
-- What to build next: `docs/plan.md`, step 1. `prototype/` shows the behaviour to match. It isn’t the product.
+- What to build next: `docs/plan.md`, step 1. `ferry/` is the product. `prototype/` shows the behaviour to match.
 - Adding a field or request? Add it to `prototype/format.mjs` first, or `npm test` fails. The docs page updates itself.
 - Docs text is `site/docs/docs.md`. Examples are real files in `site/docs/examples/`, and a broken one stops the build.
 - Anything with more than one state gets a table in `docs/states.md`.
