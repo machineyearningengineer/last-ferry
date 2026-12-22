@@ -4,7 +4,7 @@
   const $ = s => document.querySelector(s), canvas = $("#sea"), c = canvas.getContext("2d"), calm = matchMedia("(prefers-reduced-motion:reduce)").matches, light = matchMedia("(prefers-color-scheme:light)").matches
   const wait = s => new Promise(r => setTimeout(r, calm ? 0 : s * 1000)), out = t => 1 - (1 - t) ** 3, both = t => t * t * (3 - 2 * t)
   const s = { t: 0, W: 0, H: 0, D: 1, horizon: 0, warm: 0, body: 0, spread: 0, rush: 0, flow: 0, trip: 0, dawn: 0, ours: { x: 0, y: 0, size: 1, hop: 0, lampOnly: true }, crew: [], flying: [], others: [], quiet: null, shelf: "#0b1619" }
-  let act = "", room, moves = [], last = 0, going = false, run = 0, works = [], total = 0, pick = null
+  let act = "", room, moves = [], last = 0, going = false, run = 0, works = [], total = 0, own = false
 
   /* Moving things. Each move changes one number from where it is now to where it should be. */
   const move = (what, key, goal, long, curve = out, late = 0) => new Promise(done => { moves = moves.filter(m => m.what !== what || m.key !== key); if (calm || !long) { what[key] = goal; done(); wake() } else { moves.push({ what, key, from: null, goal, long, curve, late, t: 0, done }); wake() } })
@@ -37,7 +37,7 @@
 
   /** Shows one step's words, and tells a screen reader. */
   function show(name) { act = name; document.querySelectorAll("#words section").forEach(e => e.hidden = e.dataset.act !== name); $("#skip").hidden = name !== "" && name !== "hello"; hush(); if (name && name !== "hello") $(`[data-act=${name}] h1`).focus({ preventScroll: true }) }
-  const reset = () => { run++; moves = []; document.body.classList.remove("daily"); $("#shelf").hidden = true; $("#words").hidden = false; $(".tools").hidden = false; scrollTo(0, 0); Object.assign(s, { warm: 0, body: 0, spread: 0, rush: 0, dawn: 0, crew: [], flying: [] }); s.ours = { x: 0, y: 0, size: 1, hop: 0, lampOnly: true }; s.others.forEach(o => { o.there = o.lit = 0 }) }
+  const reset = () => { run++; moves = []; SHARING.stop(); document.body.classList.remove("daily"); $("#shelf").hidden = true; $("#words").hidden = false; $(".tools").hidden = false; scrollTo(0, 0); Object.assign(s, { warm: 0, body: 0, spread: 0, rush: 0, dawn: 0, crew: [], flying: [] }); s.ours = { x: 0, y: 0, size: 1, hop: 0, lampOnly: true }; s.others.forEach(o => { o.there = o.lit = 0 }) }
 
   async function hello() {
     reset(); const mine = run; show(""); act = "hello"; place(); $("#on").hidden = true
@@ -52,7 +52,7 @@
   /** Covers sail in from the horizon. Only the first twelve get a boat. The rest are on the shelf when you arrive. */
   function sailIn(w) { const i = works.push(w) - 1; if (i >= SLOTS.length) return; const goal = slot(i), b = { work: w, art: SEA.hoist(w.art), x: room.sea.x + room.sea.w * (.5 + SLOTS[i][0] * .35), y: s.horizon + 2, size: room.unit * .12, alpha: 0 }, late = i * .17; s.crew.push(b); for (const k of ["x", "y", "size"]) move(b, k, goal[k], 2.3, both, late); move(b, "alpha", 1, .5, out, late); wait(late + 1.9).then(() => SOUND.note(i)) }
   async function arrive(found) {
-    const mine = run; works = []; s.crew = []; total = found ? found.length : 12; $("#count").textContent = 0; $("#who").textContent = found ? "Reading the first page of each." : "These are ours, so you can look round."; $("#kind").textContent = "aboard"; $("#on").hidden = true; show("arrive"); const goal = ourPlace(); move(s.ours, "y", goal.y, 1, both); move(s.ours, "size", goal.size, 1, both)
+    const mine = run; own = !!found; works = []; s.crew = []; total = found ? found.length : 12; $("#count").textContent = 0; $("#who").textContent = found ? "Reading the first page of each." : "These are ours, so you can look round."; $("#kind").textContent = "aboard"; $("#on").hidden = true; show("arrive"); const goal = ourPlace(); move(s.ours, "y", goal.y, 1, both); move(s.ours, "size", goal.size, 1, both)
     const tally = { n: 0 }, counting = move(tally, "n", total, Math.min(3.8, 1 + total * .23), both), tick = setInterval(() => $("#count").textContent = Math.round(tally.n).toLocaleString(), 60)
     if (found) await FOLDER.covers(found, 60, w => { if (mine === run) sailIn(w) }); else COVERS.ours().forEach(sailIn)
     await counting; clearInterval(tick); if (mine !== run) return; $("#count").textContent = total.toLocaleString(); await wait(.2); if (mine !== run) return
@@ -66,15 +66,18 @@
     const mine = run, starts = s.crew.map(b => ({ ...SEA.sail(b), work: b.work })); works.sort((a, b) => (a.at ?? 0) - (b.at ?? 0)); fill(); $("#words").hidden = true; $(".tools").hidden = true; $("#shelf").hidden = false; $("#shelf header").style.visibility = ""; act = "shelf"; SOUND.end(); s.quiet = null; s.crew.forEach(b => b.bare = true); const cells = [...$("#grid").children]
     move(s, "dawn", 1, 1.1, both); s.flying = starts.map(({ work, ...from }, n) => ({ ...from, art: work.art, i: works.indexOf(work), n })); cells.forEach((e, i) => e.classList.toggle("in", !s.flying.some(f => f.i === i)))
     await Promise.all(s.flying.map(async f => { const r = cells[f.i].firstChild.getBoundingClientRect(), late = f.n * .055, long = 1.05; move(f, "x", r.x, long, both, late); move(f, "w", r.width, long, both, late); move(f, "h", r.height, long, both, late); await move(f, "y", Math.min(f.y, r.y) - 50, long * .42, out, late); await move(f, "y", r.y, long * .58, both); await wait(.03); f.done = true; cells[f.i].classList.add("in"); s.flying = s.flying.filter(x => !x.done) }))
-    if (mine === run) { s.crew = []; $("#shelf h1").focus({ preventScroll: true }); try { localStorage.setItem("ferry-first", "done") } catch { } wake() }
+    if (mine === run) { s.crew = []; $("#shelf h1").focus({ preventScroll: true }); try { localStorage.setItem("ferry-first", "done") } catch { } marks(); wake() }
   }
-  function fill() { $("#sum").textContent = `${total.toLocaleString()} ${total === 1 ? "work" : "works"}. ${$("#pass").checked ? "Passing on what’s shared" : "Not sharing"}`; $("#grid").replaceChildren(...works.map((w, i) => { const li = document.createElement("li"); li.style.setProperty("--i", i); li.append(w.art, w.name); return li })) }
+  function fill() { $("#sum").textContent = `${total.toLocaleString()} ${total === 1 ? "comic" : "comics"}${own ? ". Only you can see these" : $("#pass").checked ? "" : ". Not sharing"}`; $("#grid").replaceChildren(...works.map((w, i) => { const li = document.createElement("li"); li.style.setProperty("--i", i); const line = document.createElement("div"), name = document.createElement("span"), says = document.createElement("span"); name.textContent = w.name; says.className = "says"; line.innerHTML = SHARING.LAMP; line.prepend(name, says); li.append(w.art, line); return li })) }
+
+  /** Your own folder is private, so nothing in it is marked. Three of ours pretend to be shared. */
+  const marks = () => SHARING.show(own || !$("#pass").checked ? [] : [...$("#grid").children].filter((_, i) => [1, 4, 7].includes(i)))
 
   /** Every other time: the lamp warms, takes its place, and you're reading. Under a second. */
   async function daily() {
     reset(); if (!works.length) { works = COVERS.ours(); total = works.length } place(); act = "shelf"; $("#words").hidden = true; $(".tools").hidden = true; s.spread = 0; s.ours.lampOnly = false; Object.assign(s.ours, { x: s.W / 2, y: s.H / 2 + 20, size: 84, keep: true, night: "#0b1619", day: light ? "#eef2f2" : undefined }); fill(); move(s, "body", 1, .25); await move(s, "warm", 1, .32)
-    document.body.classList.add("daily"); $("#shelf").hidden = false; [...$("#grid").children].forEach(e => e.classList.add("in")); const mark = $("#shelf header svg"), r = mark.getBoundingClientRect(); mark.style.visibility = "hidden"; if (light) s.ours.day = "#0b1619"
-    move(s, "dawn", 1, .4, both); move(s.ours, "x", r.x + r.width / 2, .5, both); move(s.ours, "size", r.width, .5, both); await move(s.ours, "y", r.y + r.height * 54 / 64, .5, both); mark.style.visibility = ""; s.ours.keep = false; $("#shelf h1").focus({ preventScroll: true }); wake()
+    document.body.classList.add("daily"); $("#shelf").hidden = false; [...$("#grid").children].forEach(e => e.classList.add("in")); const mark = $("#shelf header>svg"), r = mark.getBoundingClientRect(); mark.style.visibility = "hidden"; if (light) s.ours.day = "#0b1619"
+    move(s, "dawn", 1, .4, both); move(s.ours, "x", r.x + r.width / 2, .5, both); move(s.ours, "size", r.width, .5, both); await move(s.ours, "y", r.y + r.height * 54 / 64, .5, both); mark.style.visibility = ""; s.ours.keep = false; $("#shelf h1").focus({ preventScroll: true }); marks(); wake()
   }
 
   $("#aboard").onclick = aboard; $("#skip").onclick = () => { SOUND.ready(); bring() }; $("#look").onclick = () => { SOUND.ready(); arrive(null) }; $("#on").onclick = share; $("#pass").onchange = e => light7(e.target.checked); $("#open").onclick = land; $("#again").onclick = hello; $("#daily").onclick = daily

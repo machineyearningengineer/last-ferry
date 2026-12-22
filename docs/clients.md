@@ -40,6 +40,17 @@ Sharing is on by default for things you’ve kept, and the first run says so wit
 
 Defaults: Wi-Fi only, charging only on phones, a daily limit, and never something you only glanced at. Sharing shows your internet address, and what you share, to whoever fetches from you. The first run has to say that.
 
+## Seeing it on your shelf
+
+| What’s true | On the cover | At the top |
+|---|---|---|
+| Private | Nothing. This is the usual case, so it stays quiet | Nothing |
+| Shared | The outline of a lamp | “3 shared” |
+| Being sent now | The lamp is lit, and dashes move under the cover | “Sending to 2 people” |
+| Paused | Nothing | “Sharing paused” |
+
+**Pause** sits beside it and stops everything at once. The marks differ in shape as well as colour, and a screen reader hears them after the title. `first.html` shows it with pretend sending. The engine has to count who it’s sending to before an app can show the real thing.
+
 ## Can a source ask you to share?
 
 **Yes, as an option for each source. Never a rule of the format.**

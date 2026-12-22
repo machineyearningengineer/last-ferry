@@ -36,8 +36,27 @@ const SEA = (() => {
       lines.forEach((xs, tone) => { if (!xs.length) return; c.strokeStyle = [DEEP, MID, PALE, AMBER][tone]; c.beginPath(); for (let i = 0; i < xs.length; i += 2) { c.moveTo(xs[i], y + lift); c.lineTo(xs[i + 1], y + lift) } c.stroke() })
     }
   }
+  /** Fog, curling round the lamp and lit by it. It's thickest where the sea meets the sky, and thins out behind the words. Far boats sit in it and near ones stand in front. */
+  function haze(c, s, lamp) {
+    const { W, H, horizon, quiet: e } = s, low = (H - horizon) * .5, band = c.createLinearGradient(0, horizon - low, 0, horizon + low); band.addColorStop(0, "rgba(74,110,116,0)"); band.addColorStop(.5, `rgba(74,110,116,${.2 * s.spread})`); band.addColorStop(1, "rgba(74,110,116,0)"); c.fillStyle = band; c.fillRect(0, horizon - low, W, low * 2)
+    const fog = FOG.round(s.t, W, H, lamp, m => {
+      const down = m.createLinearGradient(0, 0, 0, H); down.addColorStop(0, "#ccc"); down.addColorStop(horizon / H, "#fff"); down.addColorStop(1, "#333"); m.fillStyle = down; m.fillRect(0, 0, W, H)
+      const R = s.ours.size * (2.6 + s.rush * 3), warm = m.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, R); warm.addColorStop(0, `rgba(255,190,80,${s.warm})`); warm.addColorStop(1, "rgba(255,190,80,0)"); m.fillStyle = warm; m.fillRect(0, 0, W, H)
+      if (e) { const x = (e.left + e.right) / 2, y = (e.top + e.bottom) / 2, wide = (e.right - e.left) * .8, tall = (e.bottom - e.top) * .8; m.translate(x, y); m.scale(wide, tall); const dim = m.createRadialGradient(0, 0, .4, 0, 0, 1); dim.addColorStop(0, "rgba(0,0,0,.6)"); dim.addColorStop(1, "rgba(0,0,0,0)"); m.fillStyle = dim; m.fillRect(-1, -1, 2, 2) }
+    })
+    if (fog) { c.save(); c.globalAlpha = s.spread; c.globalCompositeOperation = "screen"; c.imageSmoothingQuality = "high"; c.drawImage(fog, 0, 0, W, H); c.restore() }
+  }
+  /** The lamp's own light, in the air and lying on the water. It swells as you set off. */
+  function shine(c, s, lamp) {
+    const z = s.ours.size, pool = (x, y, wide, tall, much, ...stops) => { c.save(); c.translate(x, y); c.scale(wide, tall); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); [much, ...stops, 0].forEach((a, i, all) => g.addColorStop(i === 1 && all.length > 2 ? .35 : i ? 1 : 0, `rgba(255,200,69,${a})`)); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore() }
+    const R = z * (2.1 + s.rush * 1.5); pool(lamp.x, lamp.y, R, R, .27 * s.warm, .09 * s.warm); pool(lamp.x, s.ours.y + z * 1.1, z * .9, z * 1.15, .15 * s.warm * s.spread)
+  }
+  /** Fine grain, so soft light doesn't show steps. */
+  let grain
+  function film(c, s) { if (!grain) { const n = 160, tile = Object.assign(document.createElement("canvas"), { width: n, height: n }), g = tile.getContext("2d"), d = g.createImageData(n, n); for (let i = 0; i < n * n; i++) { const v = rnd(i, 11); d.data.set([v > .5 ? 255 : 0, v > .5 ? 255 : 0, v > .5 ? 255 : 0, Math.abs(v - .5) * 19], i * 4) } g.putImageData(d, 0, 0); grain = c.createPattern(tile, "repeat") }
+    const n = Math.floor(s.t * 12), x = Math.floor(rnd(n, 1) * 160), y = Math.floor(rnd(n, 2) * 160); c.save(); c.globalAlpha = s.spread; c.setTransform(1, 0, 0, 1, -x, -y); c.fillStyle = grain; c.fillRect(0, 0, s.W * s.D + 160, s.H * s.D + 160); c.restore() }
   function air(c, s) {
-    for (const [fx, fy, r, rgb, sway] of [[.2, .1, .75, "33,87,95", .11], [.8, .3, .8, "74,80,120", .08], [.5, .65, .6, "33,87,95", .13]]) { const x = s.W * (fx + Math.sin(s.t * sway + r * 9) * .12), y = s.horizon * fy, R = Math.max(s.W, s.H) * r, g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgba(${rgb},${.3 * s.spread})`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.fillRect(0, 0, s.W, s.H) }
+    for (const [fx, fy, r, rgb, sway] of [[.2, .1, .75, "33,87,95", .11], [.8, .3, .8, "74,80,120", .08], [.5, .65, .6, "33,87,95", .13]]) { const x = s.W * (fx + Math.sin(s.t * sway + r * 9) * .12), y = s.horizon * fy, R = Math.max(s.W, s.H) * r, g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgba(${rgb},${.2 * s.spread})`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.fillRect(0, 0, s.W, s.H) }
     c.fillStyle = MID; for (let i = 0; i < 46; i++) { const x = rnd(i, 1) * s.W, y = rnd(i, 2) * (s.horizon - 40), e = s.quiet; if (rnd(i, 3) > s.spread || e && x > e.left - 20 && x < e.right + 20 && y > e.top - 20 && y < e.bottom + 20) continue; c.beginPath(); c.arc(x, y, .7 + rnd(i, 4) * .9, 0, TAU); c.fill() }
   }
   /** Streams of light, rushing out of the lamp as you set off. */
@@ -58,8 +77,7 @@ const SEA = (() => {
     if (s.dawn < 1) {
       c.fillStyle = mix("#060d0f", INK, s.spread); c.fillRect(0, 0, s.W, s.H)
       if (s.spread > 0) { air(c, s); water(c, s) }
-      const lamp = lampOf(s.ours), R = s.ours.size * 2.1, g = c.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, R); g.addColorStop(0, `rgba(255,200,69,${.3 * s.warm})`); g.addColorStop(.35, `rgba(255,200,69,${.1 * s.warm})`); g.addColorStop(1, "rgba(255,200,69,0)"); c.fillStyle = g; c.fillRect(0, 0, s.W, s.H)
-      streams(c, s, lamp); neighbours(c, s)
+      const lamp = lampOf(s.ours); neighbours(c, s); if (s.spread > 0) haze(c, s, lamp); shine(c, s, lamp); streams(c, s, lamp); if (s.spread > 0) film(c, s)
       if (s.dawn > 0) { c.globalAlpha = s.dawn; c.fillStyle = s.shelf; c.fillRect(0, 0, s.W, s.H); c.globalAlpha = 1 }
     }
     const fade = 1 - s.dawn; [...s.crew.map(b => ({ ...b, body: .92, lamp: 1, alpha: (b.alpha ?? 1) * fade })), { ...s.ours, body: s.body, lamp: s.warm, alpha: s.ours.keep ? 1 : fade }].sort((a, b) => a.y - b.y).forEach(b => b.alpha > .01 && boat(c, b, s.t))

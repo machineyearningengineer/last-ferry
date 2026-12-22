@@ -73,24 +73,10 @@ void main() {
   if (F > 0.) c += (rnd(floor(gl_FragCoord.xy) + floor(T * 12.) * 3.7) - .5) * .035 * F; // film grain
   o = vec4(c, 1.);
 }`
-  // The fog. Adapted from a field made on openshaders.com, in our colours. It's soft, so a small picture stretched up looks the same and costs far less.
-  const fog = `#version 300 es
-precision highp float; uniform vec2 S; uniform float T; out vec4 o;
-void main() {
-  vec2 pos = -(gl_FragCoord.xy - .5 * S) / S.y; float t = T * .3 + 59.417, b = (-sin(T * .5) + sin(T * .33 + 1.)) * .25 + .5, a = -2.473, h = 2.1434;
-  vec2 u = mat2(cos(a), sin(a), -sin(a), cos(a)) * (pos - vec2(-0.50878, -0.44907)) * (0.99229 - b * 0.10571); mat2 fold = mat2(cos(h), sin(h), -0.9712, cos(h)); float l = 0., k = 0.;
-  for (float i = 1.; i <= 78.; i++) {
-    u.x -= sin(u.y * 0.49568 + t + i * .007) * 0.1142; u.y -= sin(u.x * 2.418 - t + i * .02) * 0.027536; u = fold * u * 0.95715;
-    vec2 q = u - vec2(0.38422 + b * .1, -0.022352), s = q * vec2(2.5237, 0.20888), e = vec2((q.x - -0.12702) * 2.5237, s.y); float r = length(u);
-    float g = 0.0022977 * (1. / (dot(s, s) + 0.0021389) + 0.68117 / (dot(e, e) + 0.0021389)) * (.25 + b * .4) * exp2(-r * 0.31006); l += g; k += g * (sin(i * 0.17998 + t * 1.2 + r * 1.8334) * .5 + .5);
-  }
-  o = vec4(l / (l + 2.6), k / max(l, .001), 0, 1);
-}`
-  const build = code => { const g = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.,0,1);}"], [gl.FRAGMENT_SHADER, code]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(g, x) } gl.linkProgram(g); gl.useProgram(g); const seen = {}; return Object.assign(n => seen[n] ??= gl.getUniformLocation(g, n), { on: () => gl.useProgram(g) }) }
   // The small picture the fog is drawn into.
   const pool = () => { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 160, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return f }
   if (gl) try {
-    let at = build(code), soft = build(fog), small, tex, rings = [], rush = fresh && !still.matches ? 1 : 0, trip = 0, hint = 4, home, W, H, D, horizon, unit, lamp, boats, seen = false, paused = still.matches, clock = 0, last = 0, angle = 2.6, hand = null, handAt = -1e9; const found = new Set([0, ...night.found]), lit = [0, 1, 2, 3, 4].map(i => +found.has(i)), held = [0, 0, 0, 0, 0]
+    let at = FOG.build(gl, code), soft = FOG.build(gl, FOG.RAW), small, tex, rings = [], rush = fresh && !still.matches ? 1 : 0, trip = 0, hint = 4, home, W, H, D, horizon, unit, lamp, boats, seen = false, paused = still.matches, clock = 0, last = 0, angle = 2.6, hand = null, handAt = -1e9; const found = new Set([0, ...night.found]), lit = [0, 1, 2, 3, 4].map(i => +found.has(i)), held = [0, 0, 0, 0, 0]
     const afloat = lit.map(float) // how far each has drifted, how fast, and how much it's rocking
     const place = () => { boats = home.map(([x, y, s], i) => [x + afloat[i].x, y + afloat[i].y, s]) }
     const size = () => { const b = top.getBoundingClientRect(), t = words.getBoundingClientRect(); W = b.width; H = b.height; D = Math.min(devicePixelRatio || 1, W * H > 9e5 ? 1.5 : 2); canvas.width = W * D; canvas.height = H * D; at.on()
@@ -113,7 +99,7 @@ void main() {
     for (const kind of ["pointermove", "pointerdown"]) top.addEventListener(kind, e => { const b = top.getBoundingClientRect(); hand = [e.clientX - b.left, e.clientY - b.top]; handAt = performance.now() }, { passive: true })
     top.addEventListener("pointerdown", e => { const b = top.getBoundingClientRect(), y = e.clientY - b.top; if (y > horizon && !e.target.closest("a, button")) { const x = e.clientX - b.left; let near = -1; boats.forEach(([bx, by, s], i) => { if (Math.abs(x - bx) < 34 * unit * s / 58 && y - by < 8 && by - y < 56 * unit * s / 58) near = i }); if (near >= 0) { const [bx, by, s] = boats[near]; afloat[near].hop ||= 1; shove(afloat[near], bx - x || .1, 0, 90 + 60 * Math.random()); splash(bx, by, .8) } else splash(x, y, 1.2) } }, { passive: true }) // tap a ferry to push it
     if (still.matches) { lit.fill(1); note.textContent = "" } else tell()
-    canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); paused = true; canvas.style.opacity = 0 }); canvas.addEventListener("webglcontextrestored", () => { at = build(code); soft = build(fog); small = null; canvas.style.opacity = ""; size() })
+    canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); paused = true; canvas.style.opacity = 0 }); canvas.addEventListener("webglcontextrestored", () => { at = FOG.build(gl, code); soft = FOG.build(gl, FOG.RAW); small = null; canvas.style.opacity = ""; size() })
     new ResizeObserver(size).observe(top); new IntersectionObserver(([e]) => { const was = seen; seen = e.isIntersecting; if (seen && !was) go() }).observe(top); document.addEventListener("visibilitychange", () => { if (!document.hidden) go() }); document.fonts?.ready.then(size)
   } catch (e) { console.error(e); top.classList.add("nosea") } else top.classList.add("nosea") // no 3D here, so just the words
 }
