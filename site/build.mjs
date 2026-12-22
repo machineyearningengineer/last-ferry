@@ -4,7 +4,6 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs"
 import { defs } from "./art.mjs"
 import { how, art, languages } from "./how/build.mjs"
 import { docs } from "./docs/build.mjs"
-import { library } from "./launch/library.mjs"
 
 const read = f => readFileSync(new URL(f, import.meta.url), "utf8"), plain = s => s.replace(/^export /gm, "")
 const dist = process.argv[2] ?? new URL("dist", import.meta.url).pathname
@@ -27,7 +26,7 @@ const cat = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 
 const parts = s => { const [boat, lamp] = [`<path fill="currentColor" d="M10 6H36L31.5 34H10ZM3 40H61L51 58H13Z"/>`, `<path fill="#ffc845"`]; if (!s.includes(boat) || !s.includes(lamp)) throw Error("The logo changed, so hop.js needs new parts"); return s.replace(boat, `<path class="crate" fill="currentColor" d="M10 6H36L31.5 34H10Z"/><path class="hull" fill="currentColor" d="M3 40H61L51 58H13Z"/>`).replace(lamp, `<path class="lamp" fill="#ffc845"`) }
 const lockup = parts(read("../brand/lockup.svg").replace(/#0e1b1e/g, "currentColor").replace("<svg ", '<svg style="color:var(--ink);overflow:visible" '))
 const mark = read("../brand/mark.svg").replace(/#0e1b1e/g, "currentColor").replace('role="img"', 'aria-hidden="true"').replace(/<title>.*?<\/title>/, "").replace("<svg ", '<svg style="color:var(--ink)" ')
-const fill = { lockup, code, library, mark, fleet, lang, dock: art.dock, boat: art.boat, light: art.light, fleet40: forty[1], copies40: forty[2] }
+const fill = { lockup, code, seal: read("launch/seal.html"), mark, fleet, lang, dock: art.dock, boat: art.boat, light: art.light, fleet40: forty[1], copies40: forty[2] }
 const body = read("launch/page.html").replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in fill)) throw Error("Nothing for " + k); return fill[k] })
 
 const font = readFileSync(new URL("font.woff2", import.meta.url)).toString("base64"), icon = Buffer.from(read("../brand/favicon.svg")).toString("base64")
@@ -38,7 +37,7 @@ const start = `if (!matchMedia("(prefers-reduced-motion:reduce)").matches) { con
 const about = "Your library is yours. Nobody can take it from you."
 const head = title => `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="description" content="${about}"><title>${title}</title><link rel="icon" href="data:image/svg+xml;base64,${icon}">`
 
-const page = `${head("Last Ferry: sites go dark, you stay lit")}<style>${css}</style></head><body>${defs}<a class="skip" href="#main">Skip to the page</a>${body}<script>${js}</script><script>${start}</script><script>${read("launch/night.js")}</script><script>${read("launch/end.js")}</script><script>{${read("hop.js")}}</script></body></html>`
+const page = `${head("Last Ferry: sites go dark, you stay lit")}<style>@font-face{font-family:"LF Quote";font-style:italic;src:url(data:font/woff2;base64,${readFileSync(new URL("launch/quote.woff2", import.meta.url)).toString("base64")}) format("woff2")}${css}</style></head><body>${defs}<a class="skip" href="#main">Skip to the page</a>${body}<script>${js}</script><script>${start}</script><script>${read("launch/peek.js")}</script><script>${read("launch/afloat.js")}</script><script>${read("launch/night.js")}</script><script>${read("launch/end.js")}</script><script>{${read("hop.js")}}</script></body></html>`
 writeFileSync(`${dist}/index.html`, page)
 writeFileSync(`${dist}/how.html`, how.replace('<nav class="route"', '<a href="index.html" style="display:block;margin:0 0 14px">Back to the start</a><nav class="route"').replace("<style>", `<link rel="icon" href="data:image/svg+xml;base64,${icon}"><style>`))
 const sample = [1, 2, 3].map(n => readFileSync(new URL(`../prototype/page${n}.webp`, import.meta.url)).toString("base64")), differ = read("../prototype/mine.mjs").match(/export function diff[\s\S]*?\n}/)[0]

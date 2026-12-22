@@ -5,26 +5,27 @@
 <p class="try"><a class="go" href="play.html">Try it with a comic</a></p></div></div>
 <div class="sea"><span id="found" role="status"></span><button type="button" id="hold" class="hold" aria-label="Pause the sea" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M6 4h4v16H6zM14 4h4v16h-4z"/><path class="go-on" d="M7 4l13 8-13 8z"/></svg></button></div></div>
 <main id="main" tabindex="-1">
-<section id="crossing"><h2>Nobody waits for a finished copy</h2>
-<p>Last Ferry keeps things readable after their website closes. We’re starting with comics. Each boat here is a reader. Switch the website off near the end and they finish the chapter without it.</p>
+<section id="crossing"><h2>Every reader is a source</h2>
+<p>Each piece moves on the moment it arrives. Lose the website, and everyone finishes from each other.</p>
 <div class="fleet">{{fleet}}</div>
-<p>In a test with 40 of these programs on one computer, all of them had the whole chapter in {{fleet40}} seconds. The publisher sent {{copies40}} copies, not 40.</p></section>
+<p>In a real run, 40 ferries finished in {{fleet40}} seconds. The website sent {{copies40}} copies, not 40.</p></section>
 
-<section id="names" class="water"><h2>Three words, and you know the system</h2>
+<section id="names" class="water"><h2>Dock, ferry, beacon</h2>
 <div class="gallery three"><figure>{{dock}}<figcaption><b>A dock is where pages sit.</b> A folder, a cloud bucket or a USB stick.</figcaption></figure>
 <figure>{{boat}}<figcaption><b>A ferry carries copies.</b> It checks them, and replaces the ones that get lost.</figcaption></figure>
 <figure>{{light}}<figcaption><b>A beacon shows the way.</b> It tells you what exists. It holds no pages.</figcaption></figure></div>
-<p>Every release has a wax seal: anyone can deliver the letter, and nobody can change it without breaking the seal.</p></section>
+<p class="sealed">Every release has a <a class="peek" href="docs.html#signed-lists" aria-describedby="seal-card">wax seal</a>. Anyone can deliver the letter, and nobody can change it without breaking the seal.</p>
+{{seal}}</section>
 
 <section id="for" class="water"><h2>What you’d use it for</h2>
-<ol class="uses"><li><b>Read</b><span>Open a link. No account.</span></li><li><b>Keep a series alive</b><span>Tap “Carry this series” and say how much space it can have.</span></li><li><b>Publish your own</b><span>Drop your pages in and choose where they’re kept. You can move whenever you like.</span></li><li><b>Run a site</b><span>Show a whole library, with comments, from one address. If it goes offline, your site uses another copy.</span></li></ol></section>
+<ol class="uses"><li><b>Read</b><span>Open a link. No account.</span></li><li><b>Keep a series alive</b><span>Carry the torch, as much weight as you can bear.</span></li><li><b>Publish your own</b><span>Keep it wherever you like. If you move, your readers follow.</span></li><li><b>Run a site</b><span>Invite others to your library and run a moderated community. If it goes offline, use another copy.</span></li></ol></section>
 
 <section id="fits" class="water"><h2>It fits what you already have</h2>
 <table><thead><tr><th>You have</th><th>What happens</th><th>State</th></tr></thead><tbody>
-<tr><td>A folder of CBZ files</td><td>They stay ordinary CBZ files, and the seal travels inside</td><td><span class="ok">Works in tests</span></td></tr>
-<tr><td>A copy with missing pages</td><td>Ferry sees which pages you have, where they came from and which ones to fetch</td><td><span class="ok">Works in tests</span></td></tr>
-<tr><td>A website</td><td>One tag shows a comic. One address brings in a whole library</td><td><span class="ok">Works in tests</span></td></tr>
-<tr><td>A feed reader or KOReader</td><td>A library comes out as RSS, and as the OPDS lists comic apps read</td><td><span class="ok">Files checked, apps not tried</span></td></tr>
+<tr><td>A folder of CBZ files</td><td>They stay ordinary CBZ files, and the seal travels inside</td><td><span class="ok">Tested</span></td></tr>
+<tr><td>A copy with missing pages</td><td>Ferry sees which pages you have, where they came from and which ones to fetch</td><td><span class="ok">Tested</span></td></tr>
+<tr><td>A website</td><td>One tag shows a comic. One address brings in a whole library</td><td><span class="ok">Tested</span></td></tr>
+<tr><td>A feed reader or KOReader</td><td>A library comes out as RSS, and as the OPDS lists comic apps read</td><td><span class="part">Part tested</span></td></tr>
 <tr><td>Komga or Kavita</td><td>Point Ferry at the same folder</td><td><span class="no">Planned</span></td></tr>
 <tr><td>Mihon</td><td>An add-on that opens your library</td><td><span class="no">Planned</span></td></tr></tbody></table></section>
 
@@ -38,7 +39,7 @@
 <dt>Can a publisher take something down?</dt><dd>Yes. They sign a notice, and ferries that follow the rules stop sharing it. Nobody can erase a copy someone has already saved.</dd>
 <dt>Does it come with anything in it?</dt><dd>No. You choose whose libraries to follow.</dd>
 <dt>What does it cost?</dt><dd>Nothing. It’s free for anyone to use, change and build on, under Apache&nbsp;2.0.</dd>
-<dt>Is it only for comics?</dt><dd>No. We’re starting there, because comic sites vanish so often. Books, music and film come later.</dd>
+<dt>Is it only for comics?</dt><dd>Infinite universe. Infinite possibilities.</dd>
 <dt>Is it a blockchain?</dt><dd>No. There are no coins and there’s no shared ledger. Each publisher signs their own list.</dd>
 <dt>Is it safe to open?</dt><dd>Ferry only accepts pictures and text. A program hidden in a file has nowhere to go.</dd></dl></section>
 
@@ -46,6 +47,6 @@
 <ol class="line"><li class="done"><b>Ideas tested</b><small>Sharing, checking, copying and repair work in small test programs</small></li><li class="here"><b>The first real program</b><small>A command that opens, checks and shares a folder of comics</small></li><li><b>Two homes, one shelf</b><small>Switch one off. The other still opens everything</small></li><li><b>Reader and Studio</b><small>Read on a phone. Publish from a browser</small></li><li><b>Phone apps</b><small>iPhone and Android</small></li></ol>
 <p class="after">Want the detail? <a href="how.html">See how every part works</a>, or <a href="docs.html">build with it</a>.</p></section>
 </main>
-<footer id="end"><div><figure><blockquote>When they burned the library of Alexandria the crowd cheered in horrible joy. They understood that there was something older than wisdom, and it was fire, and something truer than words, and it was ashes.</blockquote>
-<figcaption><a href="https://x.com/yurirando/status/1514682739475169285">@yurirando, 2022</a></figcaption></figure>
-<h2>Libraries burn. Make copies.</h2></div>{{library}}<button type="button" class="hold hold-end" aria-label="Pause the picture" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M6 4h4v16H6zM14 4h4v16h-4z"/><path class="go-on" d="M7 4l13 8-13 8z"/></svg></button></footer>
+<footer id="end"><canvas role="img" aria-label="A library on fire at the water’s edge, its smoke rising. Ferries carry comics, books, a film, a record and a letter away from it"></canvas><div><figure><blockquote>“When they burned the library of Alexandria the crowd cheered in horrible joy. They understood that there was something older than wisdom, and it was fire, and something truer than words, and it was ashes.”</blockquote>
+<figcaption><a href="https://x.com/yurirando/status/1514682739475169285">some random twitter user</a></figcaption></figure>
+<h2>Libraries burn. Make copies.</h2></div><button type="button" class="hold hold-end" aria-label="Pause the fire" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M6 4h4v16H6zM14 4h4v16h-4z"/><path class="go-on" d="M7 4l13 8-13 8z"/></svg></button></footer>

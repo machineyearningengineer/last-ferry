@@ -4,7 +4,7 @@
 
 Last Ferry keeps a library readable after the website that published it is gone. This page shows how to read, publish and carry one from your own code.
 
-We’re starting with comics, so the examples are comics. The format only sees files in an order, so books, music and film can follow.
+The examples are comics. The format only sees files in an order.
 
 You need two ideas. A **dock** is a set of plain files on any web host. A **signed list** says which pages belong to a release, in what order, and who published it. Because every page is named by its fingerprint, you can take it from anyone and still know it’s right.
 

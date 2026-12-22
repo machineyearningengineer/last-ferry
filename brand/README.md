@@ -12,14 +12,15 @@
 
 **The line.** A solid stop is done. A hollow stop is ahead. An amber stop is where you are. Use it for chapters, copies and progress. The line is solid where you’ve been and dashed where you’re going, the way maps draw ferry routes.
 
-**The other line.** “Libraries burn. Make copies.” It closes the launch page. It answers the Alexandria quote above it, over a library on fire and ferries sailing out. Keep the quote word for word, with its credit. The [2022 post](https://x.com/yurirando/status/1514682739475169285) is the earliest we found. Use both once, at the end of things.
+**The other line.** “Libraries burn. Make copies.” It closes the launch page. It answers the Alexandria quote above it, over a library on fire and ferries sailing out. Keep the quote word for word, and keep its link to the post. The [2022 post](https://x.com/yurirando/status/1514682739475169285) is the earliest we found. Use both once, at the end of things.
 
-**Dashes** have three jobs. Everything else is solid, or they stop meaning anything.
+**Dashes** have four jobs. Everything else is solid, or they stop meaning anything.
 
 | Dashes | Where |
 |---|---|
 | The route ahead | The line after the amber stop |
 | Water | Two staggered rows between the big parts of a page. Class `water` |
+| Not built yet | The ring beside “Planned”. Tested is filled, part tested is half filled |
 | An empty place | A box waiting for something: a missing page, a drop area, a moderator’s empty list. Class `place` |
 
 **The night.** The home page is one scene made of dashes, in `site/launch/night.js`. The fog is adapted from a field made on [OpenShaders](https://openshaders.com). It’s the only place with soft light. The page opens with streams of light, the same dashes stretched by speed, and they come back when all five ferries are found. Each ferry has its own name and cargo: comics, books, a record, a film and a letter. They drift, rock when a ripple reaches them, and slide when you push them. Rings on the water show where a lost ferry is.

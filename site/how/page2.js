@@ -9,5 +9,5 @@ if (boats) { boats.innerHTML = Array(F).fill(`<div class="boat">${"<i></i>".repe
   const again = () => { stop(); sim = fleet(mode(), F, P); fresh = []; show() }
   at("#play").onclick = () => { if (timer) return stop(); if (sim.done()) again(); at("#play").textContent = "Pause"; turn(); if (!sim.done() && !sim.idle) timer = setInterval(turn, mode() === "parts" ? 550 : 200) }
   at("#step").onclick = () => { stop(); turn() }; at("#again").onclick = again; document.querySelectorAll("[name=mode]").forEach(r => r.onchange = again); at("#pubon").onchange = () => { sim.here = at("#pubon").checked; sim.idle = false; show() }; again() }
-const paint = () => { const l = at("[name=lang]:checked").value, size = new TextEncoder().encode(JSON.stringify(WORDS[l])).length; draw(at("#says"), WORDS[l], l); at("#langsay").textContent = `Same picture. These words are ${size} bytes. The next language adds about that much, not another set of pages.` }
+const paint = () => { const l = at("[name=lang]:checked").value, size = new TextEncoder().encode(JSON.stringify(WORDS[l])).length; draw(at("#says"), WORDS[l], l); at("#langsay").textContent = `This language is ${size} bytes.` }
 document.querySelectorAll("[name=lang]").forEach(r => r.onchange = paint); paint()
