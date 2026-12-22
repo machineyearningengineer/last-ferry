@@ -1,6 +1,6 @@
 :root{color-scheme:light dark;--bg:#eef2f2;--panel:#fff;--ink:#0e1b1e;--sub:#495a5f;--rule:#c5d0d2;--lamp:#ffc845;--on:#0e1b1e;--red:#b3341f;--font:"Atkinson Hyperlegible Next","Noto Sans CJK JP","Noto Sans CJK KR",system-ui,sans-serif}
 @media(prefers-color-scheme:dark){:root{--bg:#0e1b1e;--panel:#17282c;--ink:#e9eeed;--sub:#a6b6b9;--rule:#34494f;--red:#ff9b87}}
-*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+*,::before,::after{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 var(--font)}
 a{color:inherit;text-underline-offset:3px}button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 2px var(--lamp)}
 .skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:var(--lamp);color:var(--on);padding:8px 12px;z-index:9}
@@ -8,6 +8,9 @@ a{color:inherit;text-underline-offset:3px}button{font:inherit;color:inherit;curs
 aside{position:sticky;top:0;align-self:start;padding:44px 0;max-height:100vh;overflow:auto}summary{cursor:pointer;font-weight:700;margin-bottom:12px}
 nav.route a{display:block;position:relative;padding:5px 0 5px 28px;font-size:16px;text-decoration:none;color:var(--sub)}nav.route a:hover{text-decoration:underline}nav.route a.here{color:var(--ink);font-weight:700}
 nav.route a::after,.line li::after{content:"";position:absolute;left:7px;top:0;bottom:0;width:2px;background:var(--ink)}nav.route a:first-child::after,.line li:first-child::after{top:50%}nav.route a:last-child::after,.line li:last-child::after{bottom:50%}
+/* Dashes stretch to fit, so they always meet evenly between stops. */nav.route a,.line li,.steps li,.acts li{--ahead:linear-gradient(transparent 28%,var(--ink) 28% 72%,transparent 72%) 0 0/100% var(--dash,9px) round}
+/* Dashed means not here yet: the route ahead, or an empty place for a page. Nothing else is dashed. */nav.route .here~a::after,.line .here~li::after{background:var(--ahead)}nav.route a.here::after,.line li.here::after{background:linear-gradient(var(--ink),var(--ink)) top/100% 50% no-repeat,var(--ahead)}nav.route a.here:first-child::after,nav.route b+a.here::after,.line li.here:first-child::after{background:var(--ahead)}
+nav.route b+a::after{top:50%}nav.route a:has(+b)::after{bottom:50%}
 nav.route a::before,.line li::before{content:"";position:absolute;z-index:1;left:1px;top:50%;width:14px;height:14px;margin-top:-7px;border:2px solid var(--ink);border-radius:50%;background:var(--bg)}
 nav.route a.done::before,.line li.done::before,.dots .done{background:var(--ink)}nav.route a.here::before,.line li.here::before,.dots .here{background:var(--lamp)}
 main{padding:40px 0 96px;min-width:0}section{padding-top:72px}section:first-child{padding-top:0}

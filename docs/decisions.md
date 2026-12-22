@@ -23,6 +23,14 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Rust for the server, TypeScript for the web, Swift and Kotlin for phones | Small, fast and safe with strangers’ files |
 | Ordinary HTTPS first | Works in every browser and on every host |
 | AI assistants can find, compare, copy and check | They can’t publish, share or delete |
+| Every claim is signed by the ferry that makes it | Without that, a stranger could take a live copy off the list |
+| Shelves point at other shelves | One new chapter among 200,000 costs 83 KB, not 7.8 MB |
+| `number` is the version. `label` is the chapter | One word was doing two jobs |
+| Requests, ratings and bans belong to a community | Each one has its own members and rules. Nobody runs a global list |
+| The story and the release are rated apart | A great comic can have a poor scan. No score shows under five votes |
+| Every ferry serves OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof |
+| Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |
+| Apache 2.0 | Free for anyone to use, change and build on |
 | No comics included, and no scrapers | You choose who to follow |
 
 ## No
@@ -35,18 +43,20 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Our own encryption | Mistakes don’t show up in tests |
 | Picture matching or similarity search | Fingerprints find exact copies. A re-saved page is placed by its neighbours, and you confirm |
 | IPFS, libp2p, WebRTC | More to run than this needs |
-| React, Next.js, WebAssembly | The browser already does the work |
+| React, Next.js | The browser already does the work |
+| WebAssembly for checking pages | The browser’s own SHA-256 took 0.33 ms for a 500 KB page. A WebAssembly one took 2.17 ms, measured in Node on one Mac. We’d use it only for something browsers can’t do |
 | Points or payment for keeping copies | Keeping a shelf should be reason enough |
+| One score for a person or a comic across every community | Fake accounts are free, so the number would mean nothing |
+| A general backup tool | Copying to another dock already is a backup. Other tools do the rest well |
 | Splitting drawings into layers for you | That’s a drawing tool’s job. Ferry carries the finished layers |
 
 ## Still deciding
 
 | Question | Leaning towards |
 |---|---|
-| How do requests travel? | A signed wish, passed between beacons. It expires, and each beacon counts only people it has reason to trust |
+| How do requests travel between communities? | Each shares signed totals, shown side by side. They’re never added up, because one person can be in many |
 | How do people say a publisher’s name? | A web address that points at their key, remembered after the first visit |
 | What if a dock hides a newer release? | Ask several places, and show when it was last checked |
-| How do very large libraries fit? | A shelf that lists other shelves, one per series |
 | `.ferry` or CBZ for one release in one file? | CBZ with the seal. Keep `.ferry` for moving a whole dock |
-| Which logo? | The boat made of comic panels. The lantern is in [brand/astra](../brand/astra) |
-| Which licence? | Apache 2.0, so anyone can build on it. Settle it before the repo is public |
+| Which logo? | The lantern with the boat inside where there’s room, and the boat alone where it’s small. The boat is in use for now. [Every option is kept](../brand/README.md#still-choosing) |
+| Which web address? | One that works for any kind of work, since comics are only the start |

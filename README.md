@@ -10,6 +10,8 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 
 > **We’re building this in the open. There’s nothing to install yet.** The ideas work in small test programs. The first real program is next.
 
+**Try it in a browser.** Run `npm run site`, then open `site/dist/play.html`. Publish a comic, keep a copy, switch the website off and carry on reading. Nothing leaves your browser.
+
 ## Three words
 
 | | |
@@ -26,7 +28,9 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 | Know what’s being built, and when | [The plan](docs/plan.md) |
 | Know what was chosen, and what was turned down | [Decisions](docs/decisions.md) |
 | Use it with my site, app or community | [Fitting in](docs/fitting-in.md) |
+| Write code with it | Run `npm run site`, then open `site/dist/docs.html` |
 | Write my own version | [The format](spec/README.md) |
+| Know how it copes with bad signal | [One bar of signal](docs/weak-lines.md) |
 | Help | [Contributing](CONTRIBUTING.md) |
 
 ## Try the test programs
@@ -34,8 +38,8 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 You need Node 22 or newer. There are no packages to install.
 
 ```sh
-npm test        # over 80 checks, on your own computer
+npm test        # over 120 checks, on your own computer
 npm run site    # builds the website into site/dist
 ```
 
-Code is [Apache 2.0](LICENSE). The font is Atkinson Hyperlegible Next, under its [own open licence](site/font-LICENSE.txt).
+It’s free for anyone to use, change and build on. Code is [Apache 2.0](LICENSE). The fonts are Atkinson Hyperlegible Next and Mono, under their [own open licence](site/font-LICENSE.txt).

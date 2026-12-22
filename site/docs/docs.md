@@ -1,0 +1,149 @@
+# Start
+
+## Overview
+
+Last Ferry keeps comics readable after the website that published them is gone. This page shows how to read, publish and carry them from your own code.
+
+You need two ideas. A **dock** is a set of plain files on any web host. A **signed list** says which pages belong to a release, in what order, and who published it. Because every page is named by its fingerprint, you can take it from anyone and still know it’s right.
+
+> **These are test programs.** They run today on Node 22 or newer with no packages to install. The names will change before the first real release.
+
+<ul class="where"><li><b>Dock</b>Where pages sit. A folder, a cloud bucket or a USB stick</li><li><b>Ferry</b>Carries copies, checks them and replaces lost ones</li><li><b>Beacon</b>Shows what exists. It holds no pages</li></ul>
+
+## Try it
+
+This is the real web client, reading from two docks that live inside this page. Switch one off, or damage its pages, and keep reading.
+
+{{live}}
+
+One tag puts a comic on any website.
+
+```html
+<script type="module" src="ferry.js"></script>
+<ferry-reader from="KEY" at="https://dock.example https://spare.example"></ferry-reader>
+```
+
+`from` is the publisher’s key. `at` lists the docks to try, in order. The client is {{size}} KB before compression.
+
+## Publish a release
+
+`pack` turns pictures into a dock: a folder you can upload anywhere that serves files. It writes the pages, the signed release and the notice that says this one is newest.
+
+Keep the key safe. Whoever holds it can publish as you, and nobody can give you a new copy.
+
+{{example publish}}
+
+# Read
+
+## Read a release
+
+`open` asks every dock for the publisher’s notice and uses the one with the highest number. `page` gets one picture and checks it before you see it.
+
+If a dock is down, slow or wrong, the next one is used. You only get an error when none of them can help.
+
+{{example read}}
+
+## Use plain HTTP
+
+There’s nothing special on the other end. A dock is only files, so any language that can fetch a URL and check a signature can read one.
+
+{{example http}}
+
+## Weak connections
+
+`pull` gets one page over a bad line. It gives up only when nothing has arrived for a while, so slow is fine. If the connection drops, it asks for the rest from the next dock instead of starting again.
+
+{{results line}}
+
+{{example weak}}
+
+## Links
+
+A Ferry link can name a publisher, so it keeps leading to the newest release, or one exact release for ever. In a web link everything sits after the `#`, which browsers never send to the server.
+
+{{example link}}
+
+# Keep
+
+## Follow a shelf
+
+A shelf is one signed list of releases. Follow one and you can show a whole library. Compare it with the list you saved last time to find what’s new.
+
+Chapters stay in the owner’s order. Never sort by `label`, because “10.5” and “Extra” don’t sort.
+
+{{example follow}}
+
+## Keep a copy
+
+`compare` says what a copy would cost before you download anything. `copy` gets only the missing pages, and you can stop it and run it again. It’s also how a backup works: point it at a second disk or bucket.
+
+{{example keep}}
+
+## Find gaps and changes
+
+Give `trace` the fingerprints you have. It says which releases they came from and what’s missing. `diff` compares two releases, so a corrected chapter costs one page and not forty.
+
+Neither reads a picture or keeps a history. Fingerprints are enough.
+
+{{example trace}}
+
+## CBZ files
+
+A CBZ made by Ferry opens in any comic app. The publisher’s signed list travels inside, so the proof comes back when you open it here.
+
+{{example cbz}}
+
+# Take part
+
+## Translate
+
+A words layer sits over somebody else’s art. It’s plain text with positions, signed by the translator, and it can’t carry HTML or links.
+
+{{example words}}
+
+## Hear about new releases
+
+A beacon passes on each publisher’s signed notice as it arrives. Listeners check the seal themselves, so a beacon can’t invent a release.
+
+{{example news}}
+
+## Requests and ratings
+
+A community is one list of members with its own rules. Members sign requests, claims and ratings. A claimed request goes back to open if nothing arrives in 30 days.
+
+{{states}}
+
+Ratings belong to the community, such as “4.6 from 38 members here”. The story and the release are rated apart, and nothing shows until five members have voted.
+
+{{example wish}}
+
+# Reference
+
+## Signed lists
+
+Each list is stored as `{ "body": "…", "sig": "…" }`. The signature covers the exact text of `body`, so check it before you read what’s inside.
+
+These tables come from the same file our tests check the programs against. A field that isn’t here fails the build.
+
+{{lists}}
+
+## Requests
+
+{{requests}}
+
+## Errors
+
+{{errors}}
+
+## Rules for your own client
+
+1. Check a page’s fingerprint before you show it, save it or pass it on.
+2. Never read more bytes than the list said.
+3. Refuse a notice older than the newest one you’ve seen. Dates decide nothing.
+4. Refuse two different notices with the same number.
+5. Follow only HTTPS addresses found in a list, and never one that points into somebody’s home network.
+6. Treat words as plain text, never as HTML.
+
+## For AI agents
+
+This page also exists as [plain Markdown](docs.md), with the same examples and outputs. An assistant can use the MCP server in `prototype/agent.mjs` to find, compare, copy and check. It can’t publish, share or delete.

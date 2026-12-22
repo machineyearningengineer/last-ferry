@@ -8,4 +8,5 @@ ok   a new visitor opens it from the second dock
 ok   someone else’s key is refused
 ok   a stranger’s higher number doesn’t win
 ok   a web page dressed as a comic is refused
-client size: 4.6 KB, dock files: 5
+ok   two different versions with the same number raise the alarm
+client size: 7.2 KB, dock files: 5

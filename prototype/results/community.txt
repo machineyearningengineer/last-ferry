@@ -1,0 +1,22 @@
+ok   asking twice counts once
+ok   a claimed wish can't be claimed again
+ok   an abandoned claim frees itself
+ok   nobody else can finish it for them
+ok   a filled wish is finished for good
+ok   a wish nobody renews runs out
+ok   every way out of a wish leads to a known state
+ok   new members can't rate straight away
+ok   the story and the release are rated apart
+ok   fewer than five votes shows no score
+ok   changing your mind replaces your vote
+ok   a member can't ban, and a moderator can't ban the owner
+ok   a message signed before the ban is refused after it
+ok   their votes go with them
+ok   they can't be invited back by a member
+ok   banning a moderator leaves the people they invited
+ok   the same message can't be played twice
+ok   a message for another community is refused
+ok   beacons share totals, side by side, from communities they trust
+ok   a ban works at once, and 1,000 listening apps hear about it (2 ms here, 75 ms for all 1000)
+rate: 1047 signed votes a second, one at a time, on one core. 294 bytes each
+all passed

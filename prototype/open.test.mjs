@@ -8,7 +8,7 @@ import { pack, newKey } from "./pack.mjs"
 import { open } from "./ferry.js"
 import { share, visit, copy } from "./library.mjs"
 import { toCbz, fromCbz } from "./cbz.mjs"
-import { trace, finish } from "./mine.mjs"
+import { trace, finish, diff } from "./mine.mjs"
 import { catalogue, added, rss, opds } from "./feeds.mjs"
 import { link, webLink, read } from "./link.mjs"
 
@@ -45,6 +45,9 @@ T("a re-saved page is placed by its neighbours, with no picture matching", g.gue
 const h = await host(D), get = async p => Buffer.from(await (await fetch(`${h.url}/f/${p.print}`)).arrayBuffer()), extra = await finish(mix, known[0], get)
 T("the missing pages arrive from any copy", extra.length === 4 && trace([...mix, ...extra.map(p => p.print)], known).releases[0].missing.length === 0)
 T("a wrong page isn't accepted", (await refused(() => finish(mix, known[0], async () => randomBytes(50)))) === "That page has been changed")
+
+const v1 = rel(print), edit = (...ps) => ({ pages: ps }), P = v1.pages, X = { print: sha(randomBytes(9)), bytes: 700 }, d1 = diff(v1, edit(...P.slice(0, 6), X, ...P.slice(7))), d2 = diff(v1, edit(P[0], X, ...P.slice(1)))
+T("two releases can be compared without opening a page", d1.redrawn.join() === "7" && d1.same === 11 && !d1.added.length && !d1.removed.length && d1.bytes === 700 && d2.added.join() === "2" && d2.moved.length === 11, "page 7 redrawn, 700 bytes to fetch")
 
 // 3. Links
 const it = { key: pub.id, release: print, page: sha(pages[2].bytes), at: ["https://dock.example", "https://b.example/x?y=1&z=2"] }

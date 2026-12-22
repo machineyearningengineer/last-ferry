@@ -7,6 +7,7 @@ ok   it knows which pages are missing
 ok   a re-saved page is placed by its neighbours, with no picture matching
 ok   the missing pages arrive from any copy
 ok   a wrong page isn't accepted
+ok   two releases can be compared without opening a page (page 7 redrawn, 700 bytes to fetch)
 ok   a Ferry link survives the round trip (49 characters at its shortest)
 ok   the same link works as a web address, and the server never sees it
 ok   a damaged link, or one to a file on your disk, is refused

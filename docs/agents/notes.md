@@ -8,6 +8,10 @@
 | `prototype/pack.mjs`, `library.mjs`, `news.mjs`, `swarm.mjs`, `fleet.mjs` | Publishing, shelves, beacon feed, real sharing, the turn model |
 | `prototype/cbz.mjs`, `mine.mjs`, `feeds.mjs`, `link.mjs` | CBZ with seal, tracing a mixed copy, RSS and OPDS, Ferry links |
 | `prototype/words.mjs`, `private.mjs`, `onefile.mjs`, `agent.mjs` | Languages, asking through a helper, `.ferry` files, MCP server |
+| `prototype/community.mjs`, `tree.mjs` | Members, requests, ratings, bans. Flat shelf against nested, as arithmetic |
+| `prototype/format.mjs` | Every field and request. Tests and docs both read it |
+| `prototype/line.test.mjs`, `budget.test.mjs` | Bad signal, and limits on size and requests |
+| `site/docs`, `site/play`, `site/pretend.js` | Docs page, browser demo, and the pretend network both use |
 | `prototype/check.mjs` | Runs every test in order and writes `prototype/results/` |
 | `research/metal` | Linux tests in a container: sending, SQLite, attacks. `run.sh`, about 1.5 GB download |
 | `research/proofs` | TLA+ models. `Witness2` is meant to fail. Needs `tla2tools.jar` 1.7.4 and Java 17 |
@@ -17,7 +21,7 @@
 
 ## Traps
 
-- Run the sharing speed test alone. Anything else running changes the times, so `check.mjs` runs tests one at a time.
+- Run the sharing speed test alone. Anything else running changes the times, so `check.mjs` runs it by itself, after the others.
 - The prototype’s `number` is per publisher key, so one key means one series. Several series per key is an open question in the spec.
 - The first fleet test asked for page lists constantly and took 12.7 s. Lists now ride along with each page, giving about 3 s.
 - `unzip` in `cbz.mjs` checks sizes and counts only. The hardened opener is `research/metal/src/bin/hostile.rs`.
@@ -27,4 +31,4 @@
 
 ## Not built or tested
 
-Real S3 or R2, phones, Safari, Firefox, a live network, Komga, KOReader, Mihon, working out a company from a network address, Withdraw in the fleet code, picture patches, books, requests, comments, several sizes of a page.
+Real S3 or R2, phones, Safari, Firefox, a live network, Komga, KOReader, Mihon, working out a company from a network address, Withdraw in the fleet code, picture patches, books, comments, shelves of shelves, several sizes of a page. Communities run in one process and have never met a real crowd.

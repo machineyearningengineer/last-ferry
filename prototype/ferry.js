@@ -2,10 +2,32 @@
 const un64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), text = b => new TextDecoder("utf-8", { fatal: true }).decode(b)
 export const sha = async b => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map(x => x.toString(16).padStart(2, "0")).join("")
 const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]), PRINT = /^[0-9a-f]{64}$/
-export async function get(url, most, headers, seen) { // never read more than we agreed to
-  const r = await fetch(url, { signal: AbortSignal.timeout(8000), headers, credentials: "omit", referrerPolicy: "no-referrer" }); if (!r.ok) throw Error("missing"); seen?.(r.headers)
-  const parts = []; let n = 0; for (const s = r.body.getReader(); ;) { const { done, value } = await s.read(); if (done) break; if ((n += value.length) > most) { await s.cancel(); throw Error("too big") } parts.push(value) }
-  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length } return out
+/** Read a reply into `into`, starting at `at`. Gives up only when nothing has arrived for `quiet` ms, so a slow line is fine and a dead one isn't. */
+async function drink(url, { most, headers, quiet, whole, seen, start, chunk }) {
+  const stop = new AbortController, hush = () => stop.abort(Error("went quiet")), end = setTimeout(() => stop.abort(Error("too slow")), whole); let t = setTimeout(hush, quiet), n = 0
+  try {
+    const r = await fetch(url, { signal: stop.signal, headers, credentials: "omit", referrerPolicy: "no-referrer" }); if (!r.ok) throw Error("missing"); seen?.(r.headers); n = start?.(r.status) ?? 0
+    for (const s = r.body.getReader(); ;) { const { done, value } = await s.read(); if (done) return n; if (n + value.length > most) { await s.cancel(); throw Error("too big") } chunk(value, n); n += value.length; clearTimeout(t); t = setTimeout(hush, quiet) }
+  } finally { clearTimeout(t); clearTimeout(end) }
+}
+export async function get(url, most, headers, seen) { // for small lists. Never read more than we agreed to
+  const parts = [], n = await drink(url, { most, headers, seen, quiet: 8000, whole: 30000, chunk: v => parts.push(v) }), out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length } return out
+}
+const nap = ms => new Promise(r => setTimeout(r, ms))
+/** One page over a bad line. Every dock holds the same bytes under this name, so if one drops, the next carries on from the same byte. */
+export async function pull(docks, print, bytes, { why, quiet = 2000, tries = 6 } = {}) {
+  const fresh = () => ({ out: new Uint8Array(bytes), have: 0, from: new Set }), bad = new Set, own = new Map; let shared = fresh(), alone = false
+  for (let round = 0; round < tries && bad.size < docks.length; round++) {
+    let moved = false
+    for (const d of docks) { if (bad.has(d)) continue; if (alone && !own.has(d)) own.set(d, fresh()); const job = alone ? own.get(d) : shared, at = job.have
+      try { await drink(`${d}/f/${print}`, { most: bytes, headers: at ? { range: `bytes=${at}-` } : undefined, quiet: quiet * 2 ** round, whole: 15000 + bytes, start: s => { if (s !== 206) { job.have = 0; job.from.clear() } return job.have }, chunk: (v, n) => { job.out.set(v, n); job.have = n + v.length; job.from.add(d) } }) } catch (e) { why?.push(`${d}: ${e.message}`); if (e.message === "too big") { bad.add(d); shared = fresh(); continue } }
+      moved ||= job.have > at; if (job.have < bytes) continue
+      if (await sha(job.out) === print) return job.out
+      why?.push(`${d}: changed page, thrown away`); if (job.from.size === 1) { bad.add(d); shared = fresh() } else alone = true // two docks shared the job and one lied. From now on each does the whole page itself
+    }
+    if (moved) round = Math.max(-1, round - 2); else if (round < tries - 1) await nap(250 * 2 ** round * (.5 + Math.random() / 2)) // getting somewhere, so keep going. Otherwise wait a little longer each time
+  }
+  throw Error("No copy can be reached")
 }
 export async function signed(bytes, by) { const { body, sig } = JSON.parse(text(bytes)), key = await crypto.subtle.importKey("raw", un64(by), "Ed25519", false, ["verify"]); if (!await crypto.subtle.verify("Ed25519", key, un64(sig), new TextEncoder().encode(body))) throw Error("not signed by this publisher"); const it = JSON.parse(body); if (it.by !== by) throw Error("wrong publisher"); return it }
 // A signed list can suggest more addresses. It can't point you at your own router unless you started on that network.
@@ -17,11 +39,12 @@ export async function any(docks, path, most, ok, why) { for (const d of docks) t
 export async function open(by, docks, why) {
   if (!globalThis.crypto?.subtle) throw Error("This browser only checks pages on a secure address")
   const heads = (await Promise.allSettled(docks.map(async d => signed(await get(`${d}/by/${by}.json`, 4096), by)))).flatMap(r => r.status === "fulfilled" && PRINT.test(r.value.release) ? [r.value] : []).sort((a, b) => b.number - a.number); if (!heads.length) throw Error("No copy can be reached")
+  if (heads.some(h => h.number === heads[0].number && h.release !== heads[0].release)) throw Error("This publisher signed two different versions. Its key may be stolen")
   const [release] = await any(docks, "r/" + heads[0].release, 4 << 20, async b => { if (await sha(b) !== heads[0].release) throw Error("changed"); return signed(b, by) }, why)
   if (!sound(release.pages) || !release.pages.every(p => PICTURES.has(p.type))) throw Error("Not a comic Ferry can show")
   return { ...release, docks: more(docks, release.docks) }
 }
-export const page = (release, i, why) => { const p = release.pages[i]; return any(release.docks, "f/" + p.print, p.bytes, async b => { if (await sha(b) !== p.print) throw Error("changed page, thrown away"); return new Blob([b], { type: p.type }) }, why) }
+export const page = async (release, i, why) => { const p = release.pages[i], from = []; const b = await pull(release.docks.map(d => d), p.print, p.bytes, { why: { push: m => { why?.push(m); from.push(m) } } }); return [new Blob([b], { type: p.type }), release.docks.find(d => !from.some(m => m.startsWith(d + ":"))) ?? release.docks[0]] }
 if (globalThis.customElements) customElements.define("ferry-reader", class extends HTMLElement {
   async connectedCallback() { const root = this.attachShadow({ mode: "open" }), img = new Image(), bar = document.createElement("p"), next = document.createElement("button"); next.textContent = "Next page"; next.part = "next"; bar.setAttribute("role", "status"); img.style = "display:block;width:100%;height:auto"; root.append(img, bar, next); let at = 0, r
     const show = async () => { const [blob, from] = await page(r, at); URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(blob); await img.decode(); img.alt = r.pages[at].alt ?? ""; bar.textContent = `${r.title}, page ${at + 1} of ${r.pages.length}, from ${new URL(from).host}`; this.dispatchEvent(new CustomEvent("page", { detail: { page: at + 1, from } })) }

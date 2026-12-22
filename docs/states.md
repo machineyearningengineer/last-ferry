@@ -1,0 +1,50 @@
+# States and traps
+
+Hidden state is where bugs live. Anything that can be in more than one state gets a table here, and the code refuses every move that isn’t in it.
+
+## A request in a community
+
+| State | Can become | When |
+|---|---|---|
+| Open | Claimed | A member says they’re working on it |
+| Open | Filled | Somebody releases it |
+| Open | Expired | Nobody asks again for 90 days |
+| Claimed | Open | Nothing arrives in 30 days |
+| Claimed | Filled | The person who claimed it, or a moderator, names the release |
+| Claimed | Expired | Nobody asks again for 90 days |
+| Filled, Expired | Nothing | It’s finished. Asking again starts a new one |
+
+This one is in the code, as `WISH` in `prototype/community.mjs`.
+
+## A copy of a release
+
+Never stored as a word like “complete”. Count the pages on disk against the list.
+
+## Another ferry, as we see it
+
+The test code spreads this over four collections, and one bad page bans a ferry for good. Step 1 replaces that with one record:
+
+| State | Can become | When |
+|---|---|---|
+| New | Good | Its first page checks out |
+| New, Good | Resting | It’s busy or didn’t answer. The wait grows each time |
+| New, Good | Blocked for a day | It sent a page that doesn’t match |
+| Resting, Blocked | New | The wait is over |
+
+## Traps we found in our own code
+
+| Trap | State |
+|---|---|
+| A claim wasn’t signed, so a stranger could remove a ferry from the list, or keep a dead one on it | Fixed, tested |
+| A ferry that already held a release waited for somebody else’s list | Fixed, tested |
+| One 8-second limit for a whole page, so a slow line could never load it | Fixed, tested |
+| Two different notices with the same number were both accepted | Refused, tested |
+| `number` meant both the chapter and the version | Step 1. `number` is the version. `label` is the chapter |
+| A saved list meant “started” in one program and “finished” in another | Step 1. Count pages instead |
+| The web reader forgets the newest number it saw, so an old notice can be shown again | Step 1 |
+
+## Do we need the lists?
+
+Yes. A fingerprint says what a page is. Only a list says the order, what’s missing and who published it. A list is written once and never edited, and for 40 pages it’s 0.06% of the size of the pages.
+
+One long shelf would be the wasteful part, because it changes every day. A shelf that points at other shelves fixes that. With 200,000 works, one new chapter costs 83 KB, where the flat list costs 7.8 MB. That’s arithmetic from `prototype/tree.mjs`. The real shelf isn’t built yet.

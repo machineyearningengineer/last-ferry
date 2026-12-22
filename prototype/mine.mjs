@@ -36,3 +36,11 @@ export async function finish(mine, release, fetchPage) {
   }
   return added
 }
+
+/** What changed between two releases? The fingerprints already know, so no pages are read. */
+export function diff(before, after) {
+  const was = before.pages.map(p => p.print), now = after.pages.map(p => p.print), old = new Map(was.map((p, i) => [p, i])), fresh = new Set(now), out = { same: 0, moved: [], redrawn: [], added: [], removed: [] }
+  now.forEach((p, i) => { if (!old.has(p)) (i < was.length && !fresh.has(was[i]) ? out.redrawn : out.added).push(i + 1); else if (old.get(p) === i) out.same++; else out.moved.push({ from: old.get(p) + 1, to: i + 1 }) })
+  was.forEach((p, i) => { if (!fresh.has(p) && !out.redrawn.includes(i + 1)) out.removed.push(i + 1) })
+  out.bytes = after.pages.filter(p => !old.has(p.print)).reduce((n, p) => n + p.bytes, 0); return out
+}

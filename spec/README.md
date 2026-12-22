@@ -1,6 +1,6 @@
 # The format, first draft
 
-This describes what the test programs do today. It will change until step 4. Anything marked **open** isn’t settled.
+This describes what the test programs do today. Every field and request is also listed in [`prototype/format.mjs`](../prototype/format.mjs), which the tests check and the docs are printed from. It will change until step 4. Anything marked **open** isn’t settled.
 
 A dock is a set of files you can fetch by path:
 
@@ -27,6 +27,7 @@ The signature covers the exact bytes of `body`. Check it before reading what’s
 | `release` | `by`, `title`, `number`, `docks`, `pages` |
 | `library` | `by`, `name`, `number`, `items` |
 | `words` | `by`, `release`, `lang`, `name`, `pages` |
+| `claim`, `leave` | `by`, `at`, `release`, `number` |
 
 Each entry in a release’s `pages` has `print`, `type`, `bytes` and `alt`. Each entry in `items` has `from` and `release`, and may have `title`, `series`, `label`, `date` and `docks`. Those extras are for display. The release itself is the authority.
 
@@ -35,9 +36,9 @@ Each entry in a release’s `pages` has `print`, `type`, `bytes` and `alt`. Each
 1. Check a page’s fingerprint before showing it, saving it or passing it on.
 2. Never read more bytes than the list said, and refuse a list with no sizes.
 3. The order of a list is the reading order. Never sort by `label`.
-4. `number` only goes up. Refuse a notice older than the newest one you’ve seen. Dates are for people, and decide nothing.
+4. `number` only goes up. Refuse a notice older than the newest one you’ve seen, and refuse two different notices with the same number. Dates are for people, and decide nothing.
 5. An address suggested by a list must be HTTPS, and can’t point into somebody’s home network unless you started there.
-6. Skip a dock that is slow, wrong or missing, and try the next.
+6. Skip a dock that is silent, wrong or missing, and try the next. Slow isn’t silent. Ask the next one for the rest of the page with `Range`, and check the whole page at the end.
 7. Words are plain text. Never treat them as HTML.
 
 ## Between ferries
@@ -47,7 +48,7 @@ Each entry in a release’s `pages` has `print`, `type`, `bytes` and `alt`. Each
 | Latest | `GET /by/KEY.json` |
 | Compare | `GET /have/RELEASE`, one bit per page |
 | Want | `GET /f/PAGE` |
-| Claim | `POST /claim/RELEASE` |
+| Claim | `POST /claim/RELEASE`, signed by the ferry. `POST /leave/RELEASE` ends it. The beacon calls `GET /who` and `GET /have/RELEASE` before it believes a new one |
 | Prove | `GET /f/PAGE`, a random one |
 | Withdraw | **Open** |
 

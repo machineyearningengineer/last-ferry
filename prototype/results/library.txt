@@ -12,13 +12,13 @@ ok   the seal is still the publisher's, not mine
 ok   I get a work from my friend that the big library can't give me now
 ok   shared pages are stored once (80 pages listed, 77 stored)
 ok   the beacon takes a signed note
-ok   people who follow hear about it (59 ms here)
+ok   people who follow hear about it (37 ms here)
 ok   others aren't told
 ok   a forged note is refused
 ok   an old note is refused
 ok   the fix downloads one page out of 20 (100 KB)
 ok   my copy now opens the fixed version
-ok   after a dropped connection it catches up (heard 2, 4)
+ok   after a dropped connection it catches up (heard 2, 3, 4)
 ok   a random check passes for an honest dock
 ok   and catches a dock that lost four pages but says it has them
 ok   a list can't send you to your own router

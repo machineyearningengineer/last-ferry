@@ -13,7 +13,7 @@ Follow one address, and show everything on it.
 
 You can follow ten shelves and merge them. Each chapter still carries its own publisher’s seal, so your visitors can check it without trusting you or the shelf.
 
-A shelf also comes out as RSS and as OPDS, the list format comic apps read. Both files pass an XML check. We haven’t opened them in the apps yet.
+A shelf also comes out as RSS and as OPDS, the list format comic apps read. The OPDS file passes the official 1.2 checks. We haven’t opened them in the apps yet.
 
 ## I have a folder of comics
 
@@ -42,13 +42,17 @@ Add `?at=https://my-dock.example` to say where to look first. If that dock has g
 
 | You want to | How it would work | Step |
 |---|---|---|
-| Ask for a series | A signed wish. Beacons pass it on and count it, and it expires after a few months | 2 |
+| Ask for a series | A signed wish. Members back it, and it expires after 90 days. **Tested** | 2 |
 | Bring back a series that’s running low | The same wish, for something that exists. Ferries with space can answer it | 2 |
-| Say “we’re working on this” | A signed claim with an end date, so an abandoned one frees itself | 2 |
+| Say “we’re working on this” | A signed claim. It frees itself after 30 days. **Tested** | 2 |
+| Rate things | Members rate the story and the release apart. The score is yours, such as “4.6 from 38 members here”. **Tested** | 2 |
+| Remove someone | Ban their key. It works on the next message, takes their votes with it, and leaves the people they invited alone. **Tested** | 2 |
 | Split the work | Each person signs their own part: words, clean-up, checking. Credits come from the signatures | 2 |
 | Set your own rules | Each community has its own moderators. Leaving takes your shelf with you | 2 |
 | Share a block list | Subscribe to somebody else’s list, and overrule it where you disagree | 2 |
 | Show a release schedule | Publisher’s dates on the shelf, plus RSS | 2 |
+
+**What a ban can’t do.** It can’t delete what they already downloaded, and a new key is free. That’s why joining needs an invitation, and new members wait three days before they can rate.
 
 A wish never fetches anything from a site by itself. A person or a publisher has to answer it.
 

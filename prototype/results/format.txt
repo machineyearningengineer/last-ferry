@@ -1,0 +1,9 @@
+ok   a notice matches the format
+ok   a release matches
+ok   a shelf matches
+ok   a words layer matches
+ok   a claim matches
+ok   the checker notices a new, a wrong and a missing field
+ok   every shape named in the format exists
+ok   every documented request is answered by the real programs
+all passed
