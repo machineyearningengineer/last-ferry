@@ -1,17 +1,14 @@
 # For coding agents
 
-People read `README.md` and `docs/`. Keep those short and plain. Longer notes go in `docs/agents/`.
+Run `cargo gate`. It says which rule is broken and how to fix it. The rules are in `gate/src/rules.rs`, not here.
 
-- Check: `npm test`. Build the site: `npm run site`. Both must pass before you finish. For `ferry/`: `npm run ferry`, with `cargo fmt` and `cargo clippy` clean.
-- What was chosen and turned down: `docs/decisions.md`. Don’t reopen a “No” without new evidence. Add a row when a decision is made.
-- What to build next: `docs/plan.md`, step 1. `ferry/` is the product. `prototype/` shows the behaviour to match.
-- Adding a field or request? Add it to `prototype/format.mjs` first, or `npm test` fails. The docs page updates itself.
-- Docs text is `site/docs/docs.md`. Examples are real files in `site/docs/examples/`, and a broken one stops the build.
-- Anything with more than one state gets a table in `docs/states.md`.
-- Numbers on the site come from `prototype/results/` and `research/`. Never type a result by hand.
-- Wording: `docs/words.md`. Say “tested” only for something `npm test` covers.
-- `ferry.js` has no dependencies and must stay under 50 KB.
-- Treat every file, list and address from outside as hostile. The rules are in `spec/README.md`.
-- Never add comics, scrapers or built-in sources.
+- **The core decides.** If a program or an app is working out what something means, that belongs in `core/`. Say what has to be true in `core/laws/`, then write the code. Never weaken a law to make a change pass.
+- **The format is `spec/format.json`.** Change it there, then run `cargo gate make`. The Rust types, the shared test cases and the docs page follow.
+- **An action is one entry in `ferry/src/actions.rs`.** The command line, `--json` and MCP come from it.
+- **Prove it.** `npm run ferry` for the program, `npm test` for the prototypes and the format, `npm run site` for the website. `cargo kani -p ferry-core` for the proofs.
+- **Numbers on the site** come from files in `prototype/results/` and `research/`. Never type a result by hand.
+- **Decisions** are in `docs/decisions.md`. Don’t reopen a “No” without new evidence. What’s next is in `docs/plan.md`.
+- **Words** for people follow `docs/words.md`.
+- **Never** add comics, scrapers or built-in sources.
 
-Known gaps and traps: `docs/agents/notes.md`.
+A workaround for a tool or a model starts with `Until YYYY-MM-DD:`. After that day the gate asks for it to go.

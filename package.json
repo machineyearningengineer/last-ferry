@@ -12,6 +12,6 @@
     "test": "node prototype/check.mjs",
     "site": "node site/build.mjs",
     "crossing": "node site/crossing.mjs",
-    "ferry": "cd ferry && cargo test --release && cargo build --release && node test.mjs"
+    "ferry": "cargo test --workspace && cargo build --release -p ferry && node ferry/test.mjs"
   }
 }

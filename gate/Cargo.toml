@@ -1,0 +1,17 @@
+[package]
+name = "gate"
+description = "The checks that keep the rest true"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Not the core. The cases have to be able to prove the core wrong, and the gate has to run when the core is broken.
+ed25519-dalek = "3"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[lints]
+workspace = true

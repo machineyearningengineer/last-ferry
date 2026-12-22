@@ -1,0 +1,2 @@
+# The proofs are checks too, so there's nothing to learn from breaking them.
+exclude_re = ["proofs::"]

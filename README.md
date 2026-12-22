@@ -8,7 +8,7 @@
 
 This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The source sends 12 pages and goes offline. The eight boats finish by sharing with each other.
 
-> **We’re building this in the open. There’s nothing to install yet.** The ideas work in small test programs. The first real program is next.
+> **We’re building this in the open, and it’s early.** The first real program works on Mac and Linux. You build it yourself for now.
 
 **Try it in a browser.** Run `npm run site`, then open `site/dist/play.html`. Publish a comic, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
 
@@ -36,24 +36,36 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 | See what comic readers ask for | [What readers ask for](docs/readers.md) |
 | Help | [Contributing](CONTRIBUTING.md) |
 
-## Try the real program
+## Try it
 
-The first piece works on Mac and Linux. It opens, checks, shares and copies a folder of comics. You need [Rust](https://rustup.rs).
+The first piece opens, checks, shares and copies a folder of comics, and never changes your files. You need [Rust](https://rustup.rs).
 
 ```sh
-cd ferry && cargo build --release
+cargo build --release
 ./target/release/ferry share ~/Comics    # then open the address it prints
+./target/release/ferry help              # everything it can do
+./target/release/ferry mcp ~/Comics      # the same, for an AI agent
 ```
 
-It never changes your files. More in [ferry](ferry/README.md).
+## The map
 
-## Try the test programs
-
-You need Node 22 or newer. There are no packages to install.
+| Folder | What it’s for |
+|---|---|
+| [`core/`](core) | The rules, and nothing else. No files, network or clock. Proved |
+| [`ferry/`](ferry) | The program. Files, disk and network around the core |
+| [`spec/`](spec) | The format. One file that the code and the docs are made from |
+| [`gate/`](gate) | The checks that keep all of this true |
+| [`prototype/`](prototype) | Small programs that try an idea before it’s built properly. Also the web client |
+| [`research/`](research) | Measurements, and models of the network |
+| [`site/`](site) | The website and its docs |
+| [`brand/`](brand) | The logo, and how to use it |
+| [`docs/`](docs) | What was decided, and what’s next |
 
 ```sh
-npm test        # over 120 checks, on your own computer
-npm run site    # builds the website into site/dist
+cargo gate      # does the repository keep its own rules?
+npm run ferry   # test the real program
+npm test        # test the small programs. Node 22 or newer, no packages
+npm run site    # build the website into site/dist
 ```
 
 It’s free for anyone to use, change and build on. Code is [Apache 2.0](LICENSE). The fonts are Atkinson Hyperlegible Next and Mono, under their [own open licence](site/font-LICENSE.txt). The letters in “lit” come from [twelve more](site/launch/lit/README.md).

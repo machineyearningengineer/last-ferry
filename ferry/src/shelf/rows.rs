@@ -1,0 +1,141 @@
+//! One row of each kind, and how it's read.
+use ferry_core::{Picture, Print, format, picture::Size};
+use rusqlite::{Row, types::Type};
+use serde_json::Value;
+use std::{
+    ffi::OsStr,
+    fs::Metadata,
+    os::unix::{ffi::OsStrExt, fs::MetadataExt},
+    path::{Path, PathBuf},
+};
+
+/// If none of these moved, the file hasn't been touched, so there's no need to read it again.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Stamp {
+    pub(crate) size: i64,
+    pub(crate) changed: i64,
+    pub(crate) touched: i64,
+    pub(crate) inode: i64,
+}
+impl Stamp {
+    pub(crate) fn of(m: &Metadata) -> Stamp {
+        let nanos = |s: i64, n: i64| s.saturating_mul(1_000_000_000).saturating_add(n);
+        Stamp {
+            size: m.size() as i64,
+            changed: nanos(m.mtime(), m.mtime_nsec()),
+            touched: nanos(m.ctime(), m.ctime_nsec()),
+            inode: m.ino() as i64,
+        }
+    }
+    pub(super) fn read(r: &Row, at: usize) -> rusqlite::Result<Stamp> {
+        Ok(Stamp { size: r.get(at)?, changed: r.get(at + 1)?, touched: r.get(at + 2)?, inode: r.get(at + 3)? })
+    }
+}
+
+/// One picture, and where its bytes are in its file.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Found {
+    pub(crate) name: String,
+    pub(crate) print: Print,
+    pub(crate) picture: Picture,
+    pub(crate) size: Size,
+    pub(crate) bytes: u64,
+    pub(crate) start: u64,
+    pub(crate) packed: u64,
+    pub(crate) squeezed: bool,
+}
+pub(super) const FOUND: &str =
+    "page.name, page.print, page.kind, page.bytes, page.wide, page.tall, page.start, page.packed, page.squeezed";
+impl Found {
+    pub(super) fn read(r: &Row, at: usize) -> rusqlite::Result<Found> {
+        let kind: String = r.get(at + 2)?;
+        let odd = || rusqlite::Error::InvalidColumnType(at + 2, "kind".into(), Type::Text);
+        Ok(Found {
+            name: r.get(at)?,
+            print: Print::from_bytes(r.get(at + 1)?),
+            picture: Picture::ALL.into_iter().find(|p| p.mime() == kind).ok_or_else(odd)?,
+            bytes: r.get::<_, i64>(at + 3)? as u64,
+            size: Size { wide: r.get(at + 4)?, tall: r.get(at + 5)? },
+            start: r.get::<_, i64>(at + 6)? as u64,
+            packed: r.get::<_, i64>(at + 7)? as u64,
+            squeezed: r.get(at + 8)?,
+        })
+    }
+    pub(crate) fn page(&self) -> format::Page {
+        format::Page {
+            print: self.print,
+            picture: self.picture,
+            bytes: self.bytes,
+            wide: Some(self.size.wide.into()),
+            tall: Some(self.size.tall.into()),
+            alt: None,
+        }
+    }
+}
+
+/// A publisher's own signed list, found inside a CBZ and already checked.
+pub(crate) struct Sealed {
+    pub(crate) raw: Vec<u8>,
+    pub(crate) list: format::Release,
+}
+/// Everything one file turned out to hold.
+#[derive(Default)]
+pub(crate) struct Opened {
+    pub(crate) pages: Vec<Found>,
+    pub(crate) sealed: Option<Sealed>,
+    pub(crate) trouble: Vec<String>,
+}
+
+/// One work on the shelf. `spot` is where to carry on from.
+pub(crate) struct Work {
+    pub(crate) id: i64,
+    pub(crate) title: String,
+    pub(crate) series: Option<String>,
+    pub(crate) pages: u64,
+    pub(crate) bytes: u64,
+    pub(crate) spot: Vec<u8>,
+    pub(crate) release: Option<Print>,
+    /// The first page.
+    pub(crate) cover: Option<Print>,
+}
+/// Somewhere on this disk that holds a page.
+pub(crate) struct Place {
+    pub(crate) path: PathBuf,
+    pub(crate) stamp: Stamp,
+    pub(crate) found: Found,
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Total {
+    pub(crate) works: u64,
+    pub(crate) pages: u64,
+    pub(crate) bytes: u64,
+    /// Bytes that are repeats of a page that's already here.
+    pub(crate) twice: u64,
+}
+pub(crate) struct News {
+    pub(crate) id: i64,
+    pub(crate) at: String,
+    pub(crate) kind: String,
+    pub(crate) about: Value,
+}
+pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1) from work";
+impl Work {
+    pub(super) fn read(r: &Row) -> rusqlite::Result<Work> {
+        Ok(Work {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            series: r.get(2)?,
+            pages: r.get::<_, i64>(3)? as u64,
+            bytes: r.get::<_, i64>(4)? as u64,
+            spot: r.get(5)?,
+            release: r.get::<_, Option<_>>(6)?.map(Print::from_bytes),
+            cover: r.get::<_, Option<_>>(7)?.map(Print::from_bytes),
+        })
+    }
+}
+pub(super) fn bytes(path: &Path) -> &[u8] {
+    path.as_os_str().as_bytes()
+}
+pub(super) fn path<'a>(r: &'a Row, at: usize) -> rusqlite::Result<&'a Path> {
+    Ok(Path::new(OsStr::from_bytes(r.get_ref(at)?.as_blob()?)))
+}

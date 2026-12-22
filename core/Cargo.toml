@@ -1,0 +1,53 @@
+[package]
+name = "ferry-core"
+description = "The rules. No files, no network, no clock"
+autotests = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+crc32fast = { version = "1", default-features = false }    # the checksum inside every ZIP
+ed25519-dalek = { version = "3", default-features = false, features = ["alloc", "fast", "zeroize"] }
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+sha2 = { version = "0.11", default-features = false }
+
+# What has to be true, kept apart from the code that makes it true.
+[[test]]
+name = "archive"
+path = "laws/archive.rs"
+[[test]]
+name = "cases"
+path = "laws/cases.rs"
+[[test]]
+name = "rules"
+path = "laws/rules.rs"
+
+[dev-dependencies]
+proptest = "1"
+
+# Stricter than the rest. Nothing here may crash, wrap round or cut a number short.
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unreachable_pub = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(kani)"] }
+
+[lints.clippy]
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+dbg_macro = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+mem_forget = "deny"
+panic = "deny"
+string_slice = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+unwrap_used = "deny"

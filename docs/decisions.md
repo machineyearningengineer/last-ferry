@@ -23,6 +23,13 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Withdrawn work stays withdrawn | Repair never brings it back |
 | SQLite on each machine | One file, no server. It can be rebuilt from the pages |
 | Rust for the core and the server, TypeScript for the web | Small, fast and safe with strangers’ files |
+| The core can’t reach files, the network or a clock | The compiler refuses, so nobody has to remember. The same input always gives the same answer |
+| RustCrypto for signatures and fingerprints | They work in a core with no operating system, and we don’t write our own |
+| One list of actions makes the command line, `--json` and MCP | An agent can do exactly what you can, and neither can fall behind |
+| An agent gets one folder, chosen by you | It can’t be talked into another one |
+| MCP Events, by asking | The program that’s started for one agent has nowhere to push to. Pushing can come with an always-on ferry |
+| One small home screen for whoever shares | It says if anything needs you. Only that computer can see it. There’s no dashboard |
+| [Maps of every screen](../site/map/map.mjs) are checked against the program | A new action with no place on a map stops the build |
 | Ordinary HTTPS first | Works in every browser and on every host |
 | AI assistants can find, compare, copy and check | They can’t publish, share or delete |
 | Every claim is signed by the ferry that makes it | Without that, a stranger could take a live copy off the list |
@@ -61,6 +68,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | WebAssembly for checking pages | The browser’s own SHA-256 took 0.33 ms for a 500 KB page. A WebAssembly one took 2.17 ms, measured in Node on one Mac. We’d use it only for something browsers can’t do |
 | Points or payment for keeping copies | Keeping a shelf should be reason enough |
 | One score for a person or a comic across every community | Fake accounts are free, so the number would mean nothing |
+| ACP, the protocol between editors and agents | It’s for programs that are agents. Ferry is something agents use, and that’s MCP |
 | A general backup tool | Copying to another dock already is a backup. Other tools do the rest well |
 | Splitting drawings into layers for you | That’s a drawing tool’s job. Ferry carries the finished layers |
 

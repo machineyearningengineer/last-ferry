@@ -1,0 +1,207 @@
+//! The few words of HTTP that ferries speak: read one thing, or part of it.
+use crate::{Fault, Print, Sure, door};
+use alloc::{format, string::String};
+
+/// The most bytes a request or the top of a reply may take.
+pub const HEAD: usize = 8 << 10;
+
+/// Everything a ferry can be asked for. Adding one here makes the compiler ask every program for an answer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Thing {
+    /// The page for reading in a browser.
+    Home,
+    /// The part of that page that draws the shelf.
+    Shelf,
+    /// The web client, which checks every page itself.
+    Client,
+    /// This ferry's key.
+    Who,
+    /// The signed shelf.
+    Library,
+    /// What's kept and what's wrong, for the owner.
+    State,
+    /// One screen of the shelf, for an app on this computer to draw.
+    Works,
+    /// One work's title and pages, for an app on this computer to draw.
+    Work(Print),
+    /// One signed release.
+    Release(Print),
+    /// One page.
+    Page(Print),
+}
+impl Thing {
+    /// From the path in a request. Anything that isn't exactly one of ours is nothing.
+    pub fn read(path: &str) -> Option<Thing> {
+        Some(match path {
+            "/" => Thing::Home,
+            "/shelf.js" => Thing::Shelf,
+            "/ferry.js" => Thing::Client,
+            "/who" => Thing::Who,
+            "/library.json" => Thing::Library,
+            "/state" => Thing::State,
+            "/works" => Thing::Works,
+            _ => {
+                let (kind, print) = path.strip_prefix('/')?.split_once('/')?;
+                match (kind, Print::read(print)?) {
+                    ("r", print) => Thing::Release(print),
+                    ("f", print) => Thing::Page(print),
+                    ("work", print) => Thing::Work(print),
+                    _ => return None,
+                }
+            }
+        })
+    }
+    /// The path to ask for it.
+    pub fn path(self) -> String {
+        match self {
+            Thing::Home => "/".into(),
+            Thing::Shelf => "/shelf.js".into(),
+            Thing::Client => "/ferry.js".into(),
+            Thing::Who => "/who".into(),
+            Thing::Library => "/library.json".into(),
+            Thing::State => "/state".into(),
+            Thing::Works => "/works".into(),
+            Thing::Work(print) => format!("/work/{print}"),
+            Thing::Release(print) => format!("/r/{print}"),
+            Thing::Page(print) => format!("/f/{print}"),
+        }
+    }
+    /// Only for people on this computer. Everybody else gets signed lists they can check.
+    pub const fn owners(self) -> bool {
+        matches!(self, Thing::State | Thing::Works | Thing::Work(_))
+    }
+    /// Named after its own bytes, so it can be kept for ever.
+    pub const fn forever(self) -> bool {
+        matches!(self, Thing::Release(_) | Thing::Page(_))
+    }
+}
+
+/// One request that made sense.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Request {
+    /// What they want, if it's something we could have.
+    pub thing: Option<Thing>,
+    /// Where to carry on from, in a long list.
+    pub after: String,
+    /// Skip this many bytes, because they already have them.
+    pub from: u64,
+    /// They want to know about it, not have it.
+    pub only_head: bool,
+    /// They'll ask for something else afterwards.
+    pub stay: bool,
+}
+/// Why a request was turned away. The text is the first line of the reply.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Refusal {
+    /// It isn't HTTP.
+    Nonsense,
+    /// It came through a name that isn't ours.
+    WrongName,
+    /// It tried to send us something.
+    OnlyReading,
+    /// It went on too long.
+    TooMuch,
+    /// We don't have it.
+    NotHere,
+    /// Every place is taken.
+    Busy,
+}
+impl Refusal {
+    /// A whole reply.
+    pub fn reply(self) -> String {
+        let (code, end) = match self {
+            Refusal::Nonsense => ("400 Bad Request", "connection: close\r\n"),
+            Refusal::WrongName => ("403 Wrong Name", "connection: close\r\n"),
+            Refusal::OnlyReading => ("405 Only Reading", "connection: close\r\n"),
+            Refusal::TooMuch => ("431 Too Much", "connection: close\r\n"),
+            Refusal::NotHere => ("404 Not Here", ""),
+            Refusal::Busy => ("503 Busy", "retry-after: 1\r\nconnection: close\r\n"),
+        };
+        format!("HTTP/1.1 {code}\r\ncontent-length: 0\r\n{end}\r\n")
+    }
+}
+
+/// Where the top of a message ends. `seen` bytes were already looked at, so a slow sender can't make us start again.
+pub fn end(so_far: &[u8], seen: usize) -> Option<usize> {
+    let from = seen.saturating_sub(3);
+    let found = so_far.get(from..)?.array_windows().position(|w| w == b"\r\n\r\n")?;
+    from.checked_add(found)?.checked_add(4)
+}
+fn field<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    let mut fields = head.split("\r\n").skip(1).filter_map(|line| line.split_once(':'));
+    fields.find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, value)| value.trim())
+}
+
+/// Reads the top of a request. The host is checked here, so no program can forget to.
+pub fn request(head: &[u8]) -> Result<Request, Refusal> {
+    let head = core::str::from_utf8(head).map_err(|_| Refusal::Nonsense)?;
+    let mut first = head.split("\r\n").next().unwrap_or("").split(' ');
+    let (Some(method), Some(path), Some(version), None) = (first.next(), first.next(), first.next(), first.next())
+    else {
+        return Err(Refusal::Nonsense);
+    };
+    let has_body =
+        field(head, "content-length").is_some_and(|n| n != "0") || field(head, "transfer-encoding").is_some();
+    if !matches!(method, "GET" | "HEAD") || has_body {
+        return Err(Refusal::OnlyReading);
+    }
+    if !field(head, "host").is_some_and(door::welcome) {
+        return Err(Refusal::WrongName);
+    }
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    let after = query.split('&').find_map(|pair| pair.strip_prefix("after=")).unwrap_or("");
+    let from = field(head, "range").and_then(|r| r.strip_prefix("bytes=")?.strip_suffix('-')?.parse().ok());
+    let close = field(head, "connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
+    Ok(Request {
+        thing: Thing::read(path),
+        after: after.into(),
+        from: from.unwrap_or(0),
+        only_head: method == "HEAD",
+        stay: version == "HTTP/1.1" && !close,
+    })
+}
+
+/// The top of a good reply, and the first byte to send.
+pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64) -> (String, u64) {
+    let from = if asked.from < size { asked.from } else { 0 };
+    let long = size.saturating_sub(from);
+    let (code, part) = if from > 0 {
+        ("206 Partial Content", format!("content-range: bytes {from}-{}/{size}\r\n", size.saturating_sub(1)))
+    } else {
+        ("200 OK", String::new())
+    };
+    let keep = if thing.forever() { "public, max-age=31536000, immutable" } else { "no-cache" };
+    // Our own page may run our own code and talk to this ferry. Nothing else may do anything.
+    let policy = if thing == Thing::Home {
+        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    } else {
+        "default-src 'none'; sandbox"
+    };
+    let head = format!(
+        "HTTP/1.1 {code}\r\n\
+         content-type: {kind}\r\n\
+         content-length: {long}\r\n\
+         accept-ranges: bytes\r\n\
+         x-content-type-options: nosniff\r\n\
+         referrer-policy: no-referrer\r\n\
+         cross-origin-resource-policy: same-origin\r\n\
+         cache-control: {keep}\r\n\
+         content-security-policy: {policy}\r\n\
+         {part}\r\n"
+    );
+    (head, from)
+}
+
+/// The words to ask another ferry for something.
+pub fn ask(thing: Thing, host: &str) -> String {
+    format!("GET {} HTTP/1.1\r\nhost: {host}\r\n\r\n", thing.path())
+}
+/// How many bytes are coming, from the top of another ferry's reply. Never more than `most`.
+pub fn answer(head: &[u8], most: u64) -> Sure<Option<u64>> {
+    let head = core::str::from_utf8(head).map_err(|_| Fault::Damaged)?;
+    let long = field(head, "content-length").and_then(|n| n.parse().ok()).ok_or(Fault::Damaged)?;
+    if long > most {
+        return Err(Fault::TooBig);
+    }
+    Ok((head.split(' ').nth(1) == Some("200")).then_some(long))
+}

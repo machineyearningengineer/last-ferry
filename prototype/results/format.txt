@@ -7,5 +7,7 @@ ok   a comment matches
 ok   an answer matches
 ok   the checker notices a new, a wrong and a missing field
 ok   every shape named in the format exists
+ok   the web client agrees with the core on every list to accept
+ok   the web client agrees with the core on every list to refuse
 ok   every documented request is answered by the real programs
 all passed

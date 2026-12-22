@@ -1,9 +1,17 @@
 //! Reads a folder. Several hands read and fingerprint at once, and one hand writes down what they found.
 use crate::{
-    R, cbz, no, seal,
-    shelf::{Found, Opened, Shelf, Stamp},
+    R,
+    disk::{self, Bytes},
+    shelf::{Found, Opened, Sealed, Shelf, Stamp},
+};
+use ferry_core::{
+    Fault, Print, archive,
+    format::Release,
+    list, order, picture,
+    verdict::{Verdict, judge},
 };
 use std::{
+    collections::BTreeSet,
     fs::{self, File},
     panic,
     path::{Path, PathBuf},
@@ -15,11 +23,13 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+const PICTURES: [&str; 5] = ["jpg", "jpeg", "png", "webp", "avif"];
 const LATER: [&str; 6] = ["cbr", "cb7", "cbt", "rar", "pdf", "epub"];
+
 fn is(p: &Path, any: &[&str]) -> bool {
     p.extension().is_some_and(|e| any.iter().any(|a| e.eq_ignore_ascii_case(a)))
 }
-pub fn archive(p: &Path) -> bool {
+pub(crate) fn archive(p: &Path) -> bool {
     is(p, &["cbz", "zip"])
 }
 
@@ -39,173 +49,136 @@ fn walk(root: &Path) -> R<(Vec<(PathBuf, Stamp)>, usize)> {
             }
             let Ok(m) = e.metadata() else { continue };
             if m.is_dir() {
-                todo.push(path)
-            } else if m.is_file() {
-                if archive(&path) || is(&path, &["jpg", "jpeg", "png", "webp", "avif"]) {
-                    out.push((path, Stamp::of(&m)))
-                } else if is(&path, &LATER) {
-                    later += 1
-                }
+                todo.push(path);
+            } else if m.is_file() && (archive(&path) || is(&path, &PICTURES)) {
+                out.push((path, Stamp::of(&m)));
+            } else if m.is_file() && is(&path, &LATER) {
+                later += 1;
             }
         }
     }
     Ok((out, later))
 }
 
-fn page(b: &[u8], name: &str, start: u64, packed: u64, squeezed: bool, o: &mut Opened) {
-    let Some(kind) = cbz::kind(b) else { return };
-    if cbz::too_big_to_show(kind, b) {
-        o.trouble.push(if name.is_empty() {
-            "too many pixels, left out".into()
-        } else {
-            format!("{name}: too many pixels, left out")
-        });
-        return;
-    }
-    o.pages.push(Found {
-        name: name.into(),
-        page: seal::Page { print: seal::sha(b), kind: kind.into(), bytes: b.len() as u64 },
-        start,
-        packed,
-        squeezed,
-    })
+/// What one picture is, or why it can't be shown.
+fn page(b: &[u8], name: &str, start: u64, packed: u64, squeezed: bool) -> Result<Found, Fault> {
+    let (picture, size) = picture::look(b)?;
+    let (name, bytes) = (name.to_string(), b.len() as u64);
+    Ok(Found { name, print: Print::of(b), picture, size, bytes, start, packed, squeezed })
 }
 fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
-    let mut o = Opened::default();
+    let (mut o, from) = (Opened::default(), Bytes(f, len));
     if !archive(path) {
-        if len > cbz::PAGE {
-            return Err(no("too big for a page"));
+        if len > archive::PAGE {
+            return Err("too big for a page".into());
         }
-        let b = cbz::read_at(f, 0, len)?;
-        page(&b, "", 0, len, false, &mut o);
-        if o.pages.is_empty() && o.trouble.is_empty() {
-            o.trouble.push("not a picture this version can read".into())
-        }
+        let b = archive::Source::read(&from, 0, len).ok_or(Fault::Damaged)?;
+        o.pages.push(page(&b, "", 0, len, false)?);
         return Ok(o);
     }
-    let mut inside = cbz::list(f, len)?;
-    inside.sort_by(|a, b| cbz::in_order(&a.name, &b.name));
+    let mut inside = archive::list(&from)?;
+    inside.sort_by_cached_key(|e| order::key(&e.name));
+    let mut seal = None;
     for e in &inside {
-        let b = match cbz::bytes(f, e.start, e.packed, e.size, e.squeezed) {
+        let b = match e.bytes(&from) {
             Ok(b) => b,
             Err(x) => {
                 o.trouble.push(format!("{}: {x}", e.name));
                 continue;
             }
         };
-        if e.name == cbz::SEAL {
-            o.sealed = Some(b);
+        if e.name == archive::SEAL {
+            seal = Some(b);
             continue;
         }
-        if crc32fast::hash(&b) != e.crc {
-            o.trouble.push(format!("{}: was already damaged when Ferry first read it", e.name))
+        if !e.intact(&b) {
+            o.trouble.push(format!("{}: was already damaged when Ferry first read it", e.name));
         }
-        page(&b, &e.name, e.start, e.packed, e.squeezed, &mut o);
+        match page(&b, &e.name, e.start, e.packed, e.squeezed) {
+            Ok(found) => o.pages.push(found),
+            Err(Fault::NotAPicture) => {} // notes and lists sit next to the pages, and that's fine
+            Err(x) => o.trouble.push(format!("{}: {x}", e.name)),
+        }
     }
-    // A seal only counts if it's real, and every page it lists is here.
-    if let Some(raw) = &o.sealed {
-        let real = seal::claimed(raw)
-            .ok_or_else(|| no(""))
-            .and_then(|by| seal::signed(raw, &by))
-            .and_then(|r| seal::pages(&r));
-        let missing = match &real {
-            Ok(p) => p.iter().filter(|p| !o.pages.iter().any(|f| f.page.print == p.print)).count(),
-            Err(_) => 0,
-        };
-        if real.is_err() {
-            o.trouble.push("the seal inside is broken, so nobody can say who published this".into())
-        } else if missing > 0 {
-            o.trouble.push(format!("{missing} of the publisher's pages are missing or changed"))
-        }
-        if real.is_err() || missing > 0 {
-            o.sealed = None
+    if let Some(raw) = seal {
+        match sealed(raw, &o.pages) {
+            Ok(s) => o.sealed = Some(s),
+            Err(why) => o.trouble.push(why),
         }
     }
     if o.pages.is_empty() && o.trouble.is_empty() {
-        o.trouble.push("no pictures inside".into())
+        o.trouble.push("no pictures inside".into());
     }
     Ok(o)
 }
-
-/// Ask the disk itself, not the copy the computer keeps in memory. Otherwise a check could miss real damage.
-fn past_the_cache(f: &File) {
-    #[cfg(target_vendor = "apple")]
-    let _ = rustix::fs::fcntl_nocache(f, true);
-    #[cfg(target_os = "linux")]
-    let _ = rustix::fs::fadvise(f, 0, None, rustix::fs::Advice::DontNeed);
-    #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
-    let _ = f;
-}
-/// A spinning disk has one arm, so several readers make it slower. Linux says which kind it is.
-fn spins(root: &Path) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::linux::fs::MetadataExt;
-        let Ok(m) = fs::metadata(root) else { return false };
-        let (a, b) = (rustix::fs::major(m.st_dev()), rustix::fs::minor(m.st_dev()));
-        return ["queue", "../queue"].iter().any(|q| {
-            fs::read_to_string(format!("/sys/dev/block/{a}:{b}/{q}/rotational")).is_ok_and(|s| s.trim() == "1")
-        });
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = root;
-        false
+/// A seal only counts if it's real, and every page it lists is here.
+fn sealed(raw: Vec<u8>, pages: &[Found]) -> Result<Sealed, String> {
+    let list: Release = list::open_claimed(&raw)
+        .map_err(|_| "the seal inside is broken, so nobody can say who published this".to_string())?;
+    let here: BTreeSet<Print> = pages.iter().map(|f| f.print).collect();
+    match list.pages.iter().filter(|p| !here.contains(&p.print)).count() {
+        0 => Ok(Sealed { raw, list }),
+        n => Err(format!("{n} of the publisher's pages are missing or changed")),
     }
 }
 
-/// Read one file that was just written.
-pub fn add(shelf: &Shelf, path: &Path) -> R<()> {
+/// Reads one file that was just written.
+pub(crate) fn add(shelf: &Shelf, path: &Path) -> R<()> {
     let f = File::open(path)?;
     let mut s = Stamp::of(&f.metadata()?);
     let o = open(path, &f, s.size as u64)?;
     if o.sealed.is_none() {
-        return Err(no("what was saved isn't what was sent"));
+        return Err("what was saved isn't what was sent".into());
     }
     s.changed = -1;
-    shelf.save(path, s, &o)
+    shelf.begin()?;
+    shelf.save(path, s, &o)?;
+    shelf.commit()
 }
 
 #[derive(Default)]
-pub struct Report {
-    pub files: usize,
-    pub read: usize,
-    pub bytes: u64,
-    pub later: usize,
-    pub gone: usize,
-    pub hands: usize,
-    pub took: Duration,
-    pub edited: Vec<PathBuf>,
-    pub rotten: Vec<(PathBuf, String)>,
+pub(crate) struct Report {
+    pub(crate) files: usize,
+    pub(crate) read: usize,
+    pub(crate) bytes: u64,
+    pub(crate) later: usize,
+    pub(crate) gone: usize,
+    pub(crate) hands: usize,
+    pub(crate) took: Duration,
+    pub(crate) edited: Vec<PathBuf>,
+    pub(crate) damaged: Vec<(PathBuf, Vec<String>)>,
 }
 #[derive(Clone, Copy, PartialEq)]
-pub enum Look {
+pub(crate) enum Look {
+    /// Only files that changed.
     New,
+    /// Every file.
     Again,
+    /// Every file, from the disk itself, and compare.
     Check,
 }
+struct Job {
+    path: PathBuf,
+    now: Stamp,
+    before: Option<Stamp>,
+}
 
-pub fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report> {
+pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report> {
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
     let (files, later) = walk(&shelf.root)?;
     let mut known = shelf.stamps()?;
-    let slow = spins(&shelf.root);
-    let hands =
-        hands.unwrap_or(if slow { 1 } else { thread::available_parallelism().map_or(4, |n| n.get()).min(8) }).max(1);
+    let slow = disk::spins(&shelf.root);
+    let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);
+    let hands = hands.unwrap_or_else(|| if slow { 1 } else { cores() }).max(1);
     let mut r = Report { files: files.len(), later, hands, ..Report::default() };
-    let mut todo: Vec<_> = files
+    let mut todo: Vec<Job> = files
         .into_iter()
-        .filter_map(|(p, s)| {
-            let old = known.remove(&p);
-            (look != Look::New || old != Some(s)).then_some((p, s, old))
-        })
+        .map(|(path, now)| Job { before: known.remove(&path), path, now })
+        .filter(|j| look != Look::New || j.before != Some(j.now))
         .collect();
     // Biggest first, so nobody is left with a huge file at the end. On a spinning disk, in the order they sit.
-    if slow {
-        todo.sort_by_key(|t| t.1.inode)
-    } else {
-        todo.sort_by_key(|t| -t.1.size)
-    }
+    todo.sort_by_key(|j| if slow { j.now.inode } else { -j.now.size });
+
     let next = AtomicUsize::new(0);
     thread::scope(|s| -> R<()> {
         // The channel is short on purpose. If writing falls behind, reading waits, so memory stays flat.
@@ -213,17 +186,16 @@ pub fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report> {
         for _ in 0..hands {
             let (tell, todo, next) = (tell.clone(), &todo, &next);
             s.spawn(move || {
-                while let Some((path, old, _)) = todo.get(next.fetch_add(1, Relaxed)) {
-                    let got = panic::catch_unwind(|| -> R<(Opened, Stamp)> {
-                        let f = File::open(path)?;
+                while let Some(job) = todo.get(next.fetch_add(1, Relaxed)) {
+                    let read = || -> R<(Opened, Stamp)> {
+                        let f = File::open(&job.path)?;
                         if look == Look::Check {
-                            past_the_cache(&f)
+                            disk::past_the_cache(&f);
                         }
-                        let o = open(path, &f, old.size as u64)?;
-                        Ok((o, Stamp::of(&f.metadata()?)))
-                    })
-                    .unwrap_or_else(|_| Err(no("this file confused the opener")));
-                    if tell.send((path, got.map_err(|e| e.to_string()))).is_err() {
+                        Ok((open(&job.path, &f, job.now.size as u64)?, Stamp::of(&f.metadata()?)))
+                    };
+                    let got = panic::catch_unwind(read).unwrap_or_else(|_| Err("this file confused the opener".into()));
+                    if tell.send((job, got.map_err(|e| e.to_string()))).is_err() {
                         break;
                     }
                 }
@@ -232,49 +204,55 @@ pub fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report> {
         drop(tell);
         shelf.begin()?;
         let mut saved = Instant::now();
-        for (path, got) in hear {
-            let (_, was, old) = todo.iter().find(|t| &t.0 == path).expect("from this list");
-            let (mut o, mut stamp) = got.unwrap_or_else(|e| (Opened { trouble: vec![e], ..Opened::default() }, *was));
+        for (job, got) in hear {
+            let (mut o, mut stamp) =
+                got.unwrap_or_else(|e| (Opened { trouble: vec![e], ..Opened::default() }, job.now));
             r.read += 1;
-            r.bytes += was.size as u64;
-            if look == Look::Check
-                && let Some(old) = old
-            {
-                let before = shelf.pages(path)?;
-                if *old != stamp {
-                    if before != o.pages {
-                        r.edited.push(path.clone())
-                    }
-                } else if before != o.pages {
-                    // Nobody touched this file, but its bytes changed. Keep the old fingerprints, so we know what to fetch.
-                    let bad: Vec<_> = before
-                        .iter()
-                        .filter(|b| !o.pages.contains(b))
-                        .map(|b| b.name.clone())
-                        .filter(|n| !n.is_empty())
-                        .collect();
-                    r.rotten.push((path.clone(), bad.join(", ")));
-                    continue;
-                }
+            r.bytes += job.now.size as u64;
+            if look == Look::Check && job.before.is_some() && !same(shelf, job, stamp, &o, &mut r)? {
+                continue;
             }
-            // Written while we were reading, or so recently that a second change could hide behind the same time. Look again next time.
-            if stamp != *was || now - stamp.changed < 2_000_000_000 {
-                stamp.changed = -1
+            // Written while we were reading, or so recently that a second change could hide behind the same time.
+            // Look again next time.
+            if stamp != job.now || now - stamp.changed < 2_000_000_000 {
+                stamp.changed = -1;
             }
             o.trouble.dedup();
-            shelf.save(path, stamp, &o)?;
+            shelf.save(&job.path, stamp, &o)?;
             if saved.elapsed() > Duration::from_secs(1) {
                 shelf.commit()?;
                 shelf.begin()?;
-                saved = Instant::now()
+                saved = Instant::now();
             }
         }
         for path in known.keys() {
             shelf.forget(path)?;
-            r.gone += 1
+            r.gone += 1;
         }
+        shelf.set("known", "1")?;
         shelf.commit()
     })?;
     r.took = began.elapsed();
     Ok(r)
+}
+/// Compares a file with what was known about it. False means it's damaged, so the old fingerprints are kept. They say
+/// what to fetch.
+fn same(shelf: &Shelf, job: &Job, stamp: Stamp, now: &Opened, r: &mut Report) -> R<bool> {
+    let before = shelf.pages(&job.path)?;
+    let prints = |pages: &[Found]| pages.iter().map(|f| f.print).collect::<Vec<_>>();
+    match judge(job.before != Some(stamp), &prints(&before), &prints(&now.pages)) {
+        Verdict::Same => {}
+        Verdict::Edited => r.edited.push(job.path.clone()),
+        Verdict::Damaged(which) => {
+            let names: Vec<String> = which.iter().filter_map(|i| before.get(*i)).map(|f| f.name.clone()).collect();
+            let file = job.path.strip_prefix(&shelf.root).unwrap_or(&job.path).to_string_lossy();
+            let which = names.iter().filter(|n| !n.is_empty()).cloned().collect::<Vec<_>>().join(", ");
+            let which = if which.is_empty() { which } else { format!(" ({which})") };
+            shelf.hurt(&job.path, &format!("damaged on the disk{which}. Nobody edited it, but its bytes changed"))?;
+            shelf.tell("page.damaged", &serde_json::json!({ "file": file, "pages": names }))?;
+            r.damaged.push((job.path.clone(), names));
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }

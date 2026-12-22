@@ -1,0 +1,100 @@
+//! Turns `spec/format.json` into the types the core uses.
+use crate::Any;
+use serde_json::{Map, Value};
+
+/// The lists the core opens and signs, and what's inside them.
+const SHAPES: [&str; 5] = ["latest", "release", "page", "library", "item"];
+
+pub(crate) fn rust(format: &str) -> Any<String> {
+    let format: Value = serde_json::from_str(format)?;
+    let mut out = String::from(
+        "//! Every list a key can sign. Made from `spec/format.json` by `cargo gate make`. Don't edit it here.\n\
+         use crate::{Picture, Print, PublicKey, list::List};\n\
+         use alloc::{string::String, vec::Vec};\n\
+         use serde::{Deserialize, Serialize};\n",
+    );
+    for shape in SHAPES {
+        let fields = format["lists"][shape]["fields"].as_object().ok_or_else(|| format!("{shape} has no fields"))?;
+        out += &type_of(shape, &format, fields)?;
+    }
+    Ok(out)
+}
+
+fn type_of(shape: &str, format: &Value, fields: &Map<String, Value>) -> Any<String> {
+    let list = &format["lists"][shape];
+    let name = title(shape);
+    let mut out = format!(
+        "\n/// {}.\n#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]\npub struct {name} {{\n",
+        text(list, "what")?
+    );
+    for (field, about) in fields.iter().filter(|(field, _)| *field != "kind") {
+        out += &format!("    /// {}.\n", text(about, "what")?);
+        if field == "type" {
+            out += "    #[serde(rename = \"type\")]\n";
+        }
+        let optional = about["optional"] == true;
+        if optional {
+            out += "    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n";
+        }
+        let kind = kind(about)?;
+        let kind = if optional { format!("Option<{kind}>") } else { kind };
+        out += &format!("    pub {}: {kind},\n", safe(field));
+    }
+    out += "}\n";
+    let sound = sound(shape, &format["lists"])
+        .map(|sound| format!("    fn sound(&self) -> bool {{\n        {sound}\n    }}\n"));
+    if let Some(most) = list["most"].as_u64() {
+        out += &format!(
+            "impl List for {name} {{\n    \
+             const KIND: &'static str = \"{shape}\";\n    \
+             const MOST: u64 = {most};\n    \
+             fn by(&self) -> PublicKey {{\n        self.by\n    }}\n{}}}\n",
+            sound.unwrap_or_default()
+        );
+    } else if let Some(sound) = sound {
+        out += &format!("impl {name} {{\n{sound}}}\n");
+    }
+    Ok(out)
+}
+
+/// Every limit on this shape, as one Rust expression, or nothing if it has none.
+fn sound(shape: &str, lists: &Value) -> Option<String> {
+    let mut all = vec![];
+    for (field, about) in lists[shape]["fields"].as_object()? {
+        let (own, list) = (safe(field), about.get("list"));
+        let (least, most) = (about["least"].as_u64(), about["most"].as_u64());
+        if let (Some(least), Some(most)) = (least, most) {
+            let what = if list.is_some() { format!("{own}.len()") } else { own.to_string() };
+            all.push(format!("({least}..={most}).contains(&self.{what})"));
+        }
+        let inside = list.and_then(Value::as_str).filter(|l| SHAPES.contains(l));
+        if let Some(inside) = inside.filter(|inside| sound(inside, lists).is_some()) {
+            all.push(format!("self.{own}.iter().all({}::sound)", title(inside)));
+        }
+    }
+    (!all.is_empty()).then(|| all.join(" && "))
+}
+
+fn kind(about: &Value) -> Any<String> {
+    let rust = |word: &str| match word {
+        "text" | "web" => Some("String".to_string()),
+        "count" => Some("u64".into()),
+        "key" => Some("PublicKey".into()),
+        "print" => Some("Print".into()),
+        "picture" => Some("Picture".into()),
+        shape if SHAPES.contains(&shape) => Some(title(shape)),
+        _ => None,
+    };
+    let list = about["list"].as_str().and_then(rust).map(|inside| format!("Vec<{inside}>"));
+    list.or_else(|| about["type"].as_str().and_then(rust)).ok_or_else(|| format!("no Rust type for {about}").into())
+}
+fn safe(field: &str) -> &str {
+    if field == "type" { "picture" } else { field }
+}
+fn title(word: &str) -> String {
+    let (first, rest) = word.split_at(1);
+    first.to_uppercase() + rest
+}
+fn text<'a>(of: &'a Value, field: &str) -> Any<&'a str> {
+    of[field].as_str().map(|s| s.trim_end_matches('.')).ok_or_else(|| format!("{field} is missing in {of}").into())
+}

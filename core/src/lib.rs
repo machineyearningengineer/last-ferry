@@ -1,0 +1,27 @@
+//! The rules of Ferry, and nothing else.
+//!
+//! There are no files, network, clock or threads in here. `no_std` means the compiler refuses them, so nobody has to
+//! remember. Everything that comes in was written by a stranger, and everything that goes out has been checked.
+//!
+//! A program or an app reads the bytes and draws the screen. What the bytes mean is decided here.
+#![no_std]
+extern crate alloc;
+
+pub mod archive;
+mod bytes;
+pub mod door;
+mod fault;
+pub mod format;
+pub mod http;
+pub mod key;
+pub mod list;
+pub mod name;
+pub mod order;
+pub mod picture;
+pub mod print;
+pub mod verdict;
+
+pub use fault::{Fault, Sure};
+pub use key::{PublicKey, SecretKey};
+pub use picture::Picture;
+pub use print::Print;

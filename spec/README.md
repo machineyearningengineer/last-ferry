@@ -1,6 +1,11 @@
 # The format, first draft
 
-This describes what the test programs do today. Every field and request is also listed in [`prototype/format.mjs`](../prototype/format.mjs), which the tests check and the docs are printed from. It will change until step 4. Anything marked **open** isn’t settled.
+This describes what works today. It will change until step 4. Anything marked **open** isn’t settled.
+
+| File | What it is |
+|---|---|
+| [`format.json`](format.json) | Every list, field, limit and request. The Rust types and the docs page are made from it |
+| [`cases.json`](cases.json) | Lists to accept and lists to refuse. Every program has to agree on all of them |
 
 A dock is a set of files you can fetch by path:
 
@@ -21,15 +26,7 @@ A dock is a set of files you can fetch by path:
 
 The signature covers the exact bytes of `body`. Check it before reading what’s inside. `by` inside must match the key you asked for.
 
-| Kind | Fields |
-|---|---|
-| `latest` | `by`, `number`, `release` |
-| `release` | `by`, `title`, `number`, `docks`, `pages` |
-| `library` | `by`, `name`, `number`, `items` |
-| `words` | `by`, `release`, `lang`, `name`, `pages` |
-| `claim`, `leave` | `by`, `at`, `release`, `number` |
-
-Each entry in a release’s `pages` has `print`, `type`, `bytes` and `alt`. Each entry in `items` has `from` and `release`, and may have `title`, `series`, `label`, `date` and `docks`. Those extras are for display. The release itself is the authority.
+The fields of each kind are in [`format.json`](format.json). On a shelf, only `from` and `release` are proof. The rest is for display, and the release itself is the authority.
 
 ## Rules
 

@@ -1,0 +1,135 @@
+//! The rules, and what to do when one is broken. A rule that isn't here isn't a rule.
+use crate::Any;
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+/// The core stays small enough to read in one sitting.
+const CORE_LINES: usize = 1500;
+/// Any other Rust file.
+const FILE_LINES: usize = 350;
+/// What agents have to read before they start.
+const AGENTS_LINES: usize = 30;
+/// Each one is something we have to trust. Adding to this list is a decision, so it goes in docs/decisions.md.
+const CORE_TRUSTS: [&str; 6] = ["crc32fast", "ed25519-dalek", "miniz_oxide", "serde", "serde_json", "sha2"];
+/// What GitHub has to run on every change. A check nobody runs isn't a check.
+const RUN_EVERYWHERE: [&str; 6] =
+    ["cargo gate", "cargo clippy", "cargo kani", "wasm32v1-none", "npm test", "npm run ferry"];
+
+pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
+    let files = tracked(root)?;
+    let read = |path: &str| fs::read_to_string(root.join(path));
+    let mut wrong = map(&read("README.md")?, &files);
+
+    let mut core = 0;
+    for path in files.iter().filter(|p| p.ends_with(".rs") && !p.starts_with("research/")) {
+        let text = read(path)?;
+        let lines =
+            text.lines().take_while(|l| !l.starts_with("#[cfg(test)]") && !l.starts_with("#[cfg(kani)]")).count();
+        if path.starts_with("core/src/") {
+            core += lines;
+        }
+        if lines > FILE_LINES {
+            wrong.push(format!("{path} has {lines} lines. Split it by meaning. The most is {FILE_LINES}"));
+        }
+        if text.contains("rusqlite") && !path.starts_with("ferry/src/shelf") && !path.starts_with("gate/") {
+            wrong.push(format!("{path} talks to the database. Only ferry/src/shelf does that. Add a method there"));
+        }
+    }
+    if core > CORE_LINES {
+        wrong.push(format!("The core has {core} lines and the most is {CORE_LINES}. Does this belong in a program?"));
+    }
+    wrong.extend(trusts(&read("core/Cargo.toml")?));
+
+    let agents = read("AGENTS.md")?.lines().count();
+    if agents > AGENTS_LINES {
+        wrong.push(format!("AGENTS.md has {agents} lines and the most is {AGENTS_LINES}. Turn a line into a check"));
+    }
+    let github = read(".github/workflows/test.yml")?;
+    let missing = RUN_EVERYWHERE.iter().filter(|c| !github.contains(**c));
+    wrong.extend(missing.map(|c| format!("GitHub doesn't run `{c}`. Add it to .github/workflows/test.yml")));
+
+    let today = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() / 86_400;
+    for path in files.iter().filter(|p| p.ends_with(".md")) {
+        let text = read(path)?;
+        wrong.extend(dead_links(root, path, &text));
+        wrong.extend(expired(path, &text, today));
+    }
+    Ok(wrong)
+}
+
+fn tracked(root: &Path) -> Any<Vec<String>> {
+    let git = Command::new("git").args(["ls-files", "-co", "--exclude-standard"]).current_dir(root).output()?;
+    let all = String::from_utf8(git.stdout)?;
+    Ok(all.lines().filter(|p| root.join(p).exists()).map(str::to_string).collect())
+}
+
+/// The map in the README names every folder, and only folders that exist.
+fn map(readme: &str, files: &[String]) -> Vec<String> {
+    let real: BTreeSet<&str> =
+        files.iter().filter_map(|p| p.split_once('/')).map(|(dir, _)| dir).filter(|d| !d.starts_with('.')).collect();
+    let drawn: BTreeSet<&str> =
+        readme.lines().filter_map(|l| l.strip_prefix("| [`")?.split_once("/`]")).map(|x| x.0).collect();
+    let lost = real.difference(&drawn).map(|d| format!("{d}/ isn't on the map in README.md. Say what it's for"));
+    lost.chain(drawn.difference(&real).map(|d| format!("README.md's map shows {d}/, which is gone"))).collect()
+}
+
+fn trusts(manifest: &str) -> Vec<String> {
+    let own = manifest.split("[dependencies]").nth(1).and_then(|s| s.split("\n[").next()).unwrap_or("");
+    let names = own.lines().filter_map(|l| l.split_once('=')).map(|(name, _)| name.trim());
+    names
+        .filter(|name| !CORE_TRUSTS.contains(name))
+        .map(|name| format!("core trusts something new: {name}. Do without it, or argue for it in docs/decisions.md"))
+        .collect()
+}
+
+fn dead_links(root: &Path, path: &str, text: &str) -> Vec<String> {
+    let here = root.join(path).parent().map(PathBuf::from).unwrap_or_default();
+    let links = text.split("](").skip(1).filter_map(|rest| rest.split_once(')')).map(|(link, _)| link);
+    links
+        .filter(|l| !l.contains("://") && !l.starts_with(['#', '/']) && !l.contains(char::is_whitespace))
+        .filter_map(|l| l.split('#').next())
+        .filter(|l| !here.join(l).exists() && !l.ends_with(".html"))
+        .map(|l| format!("{path} links to {l}, which doesn't exist"))
+        .collect()
+}
+
+/// A workaround says when to look at it again: `Until 2027-03-01: …`. After that day it has to be removed or renewed.
+fn expired(path: &str, text: &str, today: u64) -> Vec<String> {
+    let dates = text.lines().filter_map(|l| l.split_once("Until ")?.1.get(..11)?.strip_suffix(':'));
+    dates
+        .filter(|date| days(date).is_some_and(|d| d < today))
+        .map(|date| format!("{path} has a workaround that ran out on {date}. Try without it"))
+        .collect()
+}
+/// Days since 1970, by Howard Hinnant's method.
+fn days(date: &str) -> Option<u64> {
+    let [y, m, d] = *date.splitn(3, '-').map(|n| n.parse::<u64>().ok()).collect::<Option<Vec<_>>>()?.as_slice() else {
+        return None;
+    };
+    let (y, m) = if m > 2 { (y, m - 3) } else { (y.checked_sub(1)?, m + 9) };
+    (y * 365 + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d).checked_sub(719_469)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_rule_notices_when_it_is_broken() {
+        let files = ["core/a.rs".to_string(), ".github/x".into()];
+        assert!(map("| [`core/`](core) | x |", &files).is_empty());
+        assert_eq!(map("| [`gone/`](gone) | x |", &files).len(), 2);
+        assert!(trusts("[dependencies]\nserde = 1\n\n[dev-dependencies]\nproptest = 1").is_empty());
+        assert_eq!(trusts("[dependencies]\ntokio = 1").len(), 1);
+        assert_eq!(dead_links(Path::new("/"), "a.md", "[x](nowhere.md) [y](https://a.b)").len(), 1);
+        assert_eq!(days("1970-01-01"), Some(0));
+        assert_eq!(days("2026-12-22"), Some(20_809));
+        assert_eq!(expired("a.md", "Until 2026-12-01: split long jobs", 20_809).len(), 1);
+        assert!(expired("a.md", "Until 2027-01-01: split long jobs", 20_809).is_empty());
+    }
+}

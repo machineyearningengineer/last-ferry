@@ -1,0 +1,35 @@
+[workspace]
+resolver = "3"
+members = ["core", "ferry", "gate"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+repository = "https://github.com/machineyearningengineer/last-ferry"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unreachable_pub = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(kani)"] }
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+expect_used = "deny"
+mem_forget = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+unwrap_used = "deny"
+
+[profile.release]
+strip = true
+overflow-checks = true
+
+# Everyday builds check our code quickly, and run other people's at full speed.
+[profile.dev.package."*"]
+opt-level = 2

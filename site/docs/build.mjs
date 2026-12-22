@@ -21,7 +21,7 @@ const ERRORS = [
 ]
 const source = ["ferry.js", "link.mjs"].map(f => read("../../prototype/" + f)).join(); for (const [m] of ERRORS) if (!source.includes(m)) throw Error(`The docs explain an error the code no longer has: ${m}`)
 
-const TYPE = { text: "text", count: "whole number", key: "key", print: "fingerprint", web: "address", any: "object" }
+const TYPE = { text: "text", count: "whole number", key: "key", print: "fingerprint", web: "address", any: "object", picture: "picture type" }
 const typeOf = t => Array.isArray(t) ? `list of ${{ page: "page entries", item: "shelf entries", web: "addresses" }[t[0]]}` : TYPE[t.replace("?", "")]
 const table = (heads, rows) => `| ${heads.join(" | ")} |\n|${heads.map(() => "---").join("|")}|\n${rows.map(r => `| ${r.join(" | ")} |`).join("\n")}`
 const line = read("../../prototype/results/line.txt"), slow = line.match(/took ([\d.]+) s\. An 8/)[1], drops = line.match(/(\d+) connections, (\d+) KB sent[^,]*, ([\d.]+) s/)

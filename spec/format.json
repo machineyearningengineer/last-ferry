@@ -1,0 +1,145 @@
+{
+  "lists": {
+    "latest": {
+      "name": "Notice",
+      "path": "by/KEY.json",
+      "what": "Says which release is newest",
+      "most": 4096,
+      "fields": {
+        "kind": { "type": "text", "what": "Always latest" },
+        "by": { "type": "key", "what": "The publisher" },
+        "number": { "type": "count", "what": "Only goes up. A lower one is ignored" },
+        "release": { "type": "print", "what": "Fingerprint of the newest release" }
+      }
+    },
+    "release": {
+      "name": "Release",
+      "path": "r/PRINT",
+      "what": "The pages of one release, in reading order",
+      "most": 4194304,
+      "fields": {
+        "kind": { "type": "text", "what": "Always release" },
+        "by": { "type": "key", "what": "The publisher" },
+        "title": { "type": "text", "what": "What people see" },
+        "number": { "type": "count", "what": "Matches the notice" },
+        "docks": { "list": "web", "what": "Other places to look. Only HTTPS addresses are followed" },
+        "pages": { "list": "page", "what": "In reading order", "least": 1, "most": 5000 }
+      }
+    },
+    "page": {
+      "name": "Page entry",
+      "inside": "release",
+      "what": "One picture in a release",
+      "fields": {
+        "print": { "type": "print", "what": "The picture’s SHA-256, and its file name under f/" },
+        "type": { "type": "picture", "what": "image/avif, image/webp, image/png or image/jpeg" },
+        "bytes": { "type": "count", "what": "Exact size. A dock that sends more is cut off", "least": 1, "most": 67108864 },
+        "wide": { "type": "count", "optional": true, "what": "Pixels across, so a reader can leave the right space before the page arrives" },
+        "tall": { "type": "count", "optional": true, "what": "Pixels down" },
+        "alt": { "type": "text", "optional": true, "what": "Description for people who can’t see it" }
+      }
+    },
+    "library": {
+      "name": "Shelf",
+      "path": "library.json",
+      "what": "A list of works somebody keeps or publishes",
+      "most": 16777216,
+      "fields": {
+        "kind": { "type": "text", "what": "Always library" },
+        "by": { "type": "key", "what": "Whoever owns the shelf" },
+        "name": { "type": "text", "what": "What people see" },
+        "number": { "type": "count", "what": "Goes up with every change" },
+        "items": { "list": "item", "what": "In the owner’s order. Never sorted by label" }
+      }
+    },
+    "item": {
+      "name": "Shelf entry",
+      "inside": "library",
+      "what": "One release on a shelf. Only from and release are proof. The rest is for display",
+      "fields": {
+        "from": { "type": "key", "what": "The original publisher, not the shelf’s owner" },
+        "release": { "type": "print", "what": "Which release" },
+        "title": { "type": "text", "optional": true, "what": "Shown before the release is fetched" },
+        "series": { "type": "text", "optional": true, "what": "Groups chapters together" },
+        "label": { "type": "text", "optional": true, "what": "“10.5” or “Extra”" },
+        "date": { "type": "text", "optional": true, "what": "For people. Decides nothing" },
+        "docks": { "list": "web", "optional": true, "what": "Other places to look" }
+      }
+    },
+    "words": {
+      "name": "Words",
+      "path": "w/PRINT",
+      "what": "One language, laid over somebody else’s art",
+      "fields": {
+        "kind": { "type": "text", "what": "Always words" },
+        "by": { "type": "key", "what": "The translator" },
+        "release": { "type": "print", "what": "The release it belongs to" },
+        "lang": { "type": "text", "what": "A language tag, such as ja or pt-BR" },
+        "name": { "type": "text", "what": "Shown as the translator’s name" },
+        "pages": { "type": "any", "what": "Page fingerprint to a list of lines. Each has x, y, w, h as percentages, and say" }
+      }
+    },
+    "claim": {
+      "name": "Claim",
+      "post": "/claim/PRINT",
+      "what": "“I’m carrying this.” Sent to a beacon, and it runs out unless it’s renewed",
+      "fields": {
+        "kind": { "type": "text", "what": "claim, or leave to stop" },
+        "by": { "type": "key", "what": "The ferry" },
+        "at": { "type": "web", "what": "Where the ferry answers. The beacon calls back to check" },
+        "release": { "type": "print", "what": "What it’s carrying" },
+        "number": { "type": "count", "what": "Goes up every time, so an old message can’t be played again" }
+      }
+    },
+    "comment": {
+      "name": "Comment",
+      "post": "/",
+      "what": "One person’s words about a release, for one community",
+      "fields": {
+        "kind": { "type": "text", "what": "Always comment" },
+        "by": { "type": "key", "what": "The writer" },
+        "to": { "type": "key", "what": "The community. Nobody can replay it somewhere else" },
+        "number": { "type": "count", "what": "Goes up every time" },
+        "about": { "type": "print", "what": "The release" },
+        "name": { "type": "text", "what": "Up to 40 characters. Names aren’t unique, so show part of the key too" },
+        "say": { "type": "text", "what": "Plain text, up to 2,000 characters" },
+        "page": { "type": "count", "optional": true, "what": "Which page it’s about" },
+        "reply": { "type": "print", "optional": true, "what": "The comment it answers" },
+        "pass": { "type": "text", "optional": true, "what": "A signed note from a website that knows this person" }
+      }
+    },
+    "rate": {
+      "name": "Answer",
+      "post": "/",
+      "what": "One person’s view of a story, or a fault in one copy",
+      "fields": {
+        "kind": { "type": "text", "what": "Always rate" },
+        "by": { "type": "key", "what": "The member" },
+        "to": { "type": "key", "what": "The community" },
+        "number": { "type": "count", "what": "Goes up every time" },
+        "about": { "type": "text", "what": "story or release" },
+        "of": { "type": "text", "what": "The story’s name, or the release’s fingerprint" },
+        "answer": { "type": "text", "what": "loved, liked or no. For a release: good, missing, order, blurry or words" }
+      }
+    }
+  },
+  "requests": [
+    { "method": "GET", "path": "/by/KEY.json", "who": "dock", "what": "The publisher’s notice" },
+    { "method": "GET", "path": "/r/PRINT", "who": "dock, ferry", "what": "One release" },
+    { "method": "GET", "path": "/f/PRINT", "who": "dock, ferry", "what": "One page. Ask for part of it with Range, if the server allows that" },
+    { "method": "GET", "path": "/library.json", "who": "dock", "what": "The shelf, if this dock has one" },
+    { "method": "GET", "path": "/have/PRINT", "who": "ferry", "what": "Which pages of a release it has, one bit each, lowest bit first" },
+    { "method": "GET", "path": "/who", "who": "ferry", "what": "The ferry’s own key" },
+    { "method": "GET", "path": "/fleet/PRINT", "who": "beacon", "what": "Addresses carrying this release" },
+    { "method": "GET", "path": "/spread/PRINT", "who": "beacon", "what": "How many copies there are, and at which companies" },
+    { "method": "POST", "path": "/claim/PRINT", "who": "beacon", "what": "Accepts a signed claim" },
+    { "method": "POST", "path": "/leave/PRINT", "who": "beacon", "what": "Accepts a signed goodbye" },
+    { "method": "GET", "path": "/?follow=KEY,KEY", "who": "news", "what": "A live stream of new releases, as server-sent events" },
+    { "method": "POST", "path": "/", "who": "news", "what": "Accepts a publisher’s signed notice" },
+    { "method": "POST", "path": "/", "who": "community", "what": "Accepts a member’s signed message" },
+    { "method": "GET", "path": "/about/PRINT", "who": "community", "what": "Comments, answers and faults for one release. Works from any website" },
+    { "method": "GET", "path": "/wishes", "who": "community", "what": "Every request and its state" },
+    { "method": "GET", "path": "/totals", "who": "community", "what": "Signed counts of wishes, with no names" },
+    { "method": "GET", "path": "/", "who": "community", "what": "A live stream of what changed" }
+  ]
+}
