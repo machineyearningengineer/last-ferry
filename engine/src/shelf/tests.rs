@@ -275,3 +275,36 @@ proptest! {
         }
     }
 }
+
+/// Mihon and others put the note beside the pictures, not inside a CBZ.
+#[test]
+fn a_folder_of_pictures_can_say_what_it_is() {
+    let t = Temp::new();
+    let (root, one) = (t.0.join("Comics"), t.0.join("Comics/Blue Hour/Chapter 1"));
+    std::fs::create_dir_all(&one).unwrap();
+    let picture = |n: u8| {
+        let size = [0, 0, 3, 32, 0, 0, 4, 176];
+        [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &size, &[8, 2, 0, 0, 0, 0, 0, 0, n]].concat()
+    };
+    let note = |name: &str| {
+        format!("<ComicInfo><Title>{name}</Title><Translator>Moth</Translator><Summary>A lamp.</Summary></ComicInfo>")
+    };
+    let shelf = Shelf::open(&t.0.join("home"), &root).unwrap();
+    let look = || {
+        scan::scan(&shelf, scan::Look::New, None).unwrap();
+        let sql = "select name || '/' || maker || '/' || blurb from work order by spot";
+        shelf.db.all(sql, [], |r| r.get::<_, String>(0)).unwrap()
+    };
+    // A note on its own isn't a comic.
+    std::fs::write(one.join("ComicInfo.xml"), note("Fog")).unwrap();
+    assert!(look().is_empty());
+    std::fs::write(one.join("1.png"), picture(1)).unwrap();
+    assert_eq!(look(), ["Fog/Moth/A lamp."], "the note came first");
+    std::fs::write(one.join("ComicInfo.xml"), note("Thick fog")).unwrap();
+    std::fs::write(one.join("2.png"), picture(2)).unwrap();
+    assert_eq!(look(), ["Thick fog/Moth/A lamp."], "the note changed");
+    std::fs::remove_file(one.join("ComicInfo.xml")).unwrap();
+    assert_eq!(look(), ["//"], "the note went");
+    std::fs::write(one.join("ComicInfo.xml"), note("Back")).unwrap();
+    assert_eq!(look(), ["Back/Moth/A lamp."], "the pictures came first");
+}

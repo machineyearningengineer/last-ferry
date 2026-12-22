@@ -1,7 +1,7 @@
 //! What a comic says about itself, in the `ComicInfo.xml` that most comic programs write. A stranger wrote it, so it's
 //! only ever used to find and show things.
 use crate::chapter::tongue;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, path::Path};
 
 /// What a name is the name of.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -51,6 +51,10 @@ pub(crate) const MOST: usize = 1 << 20;
 /// Whether this file inside a CBZ is the one that says.
 pub(crate) fn is(name: &str) -> bool {
     name.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case("comicinfo.xml"))
+}
+/// Whether it's the one beside a folder of loose pictures. Only spelled the way the programs that write it do.
+pub(crate) fn beside(path: &Path) -> bool {
+    path.file_name().is_some_and(|n| n == "ComicInfo.xml")
 }
 /// Anything that isn't understood is left out. A comic with a broken one still opens.
 pub(crate) fn read(raw: &[u8]) -> About {

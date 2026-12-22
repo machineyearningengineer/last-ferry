@@ -98,16 +98,14 @@ impl Shelf {
         )?;
         let file = id.unwrap_or_else(|| self.db.last_id());
         if let Some(work) = work {
-            if let Some(about) = &o.about {
-                let sql = "update work set leftward = ?, blurb = ?, date = ? where id = ?";
-                self.db.run(sql, params![about.leftward, about.blurb, about.date, work])?;
-            }
             if let Some(s) = &o.sealed {
                 self.recall(work, &yours::same(s.list.pages.iter().map(|p| p.print)))?;
             }
             // A folder of loose pictures is called the same however many it holds, so it's only named once.
-            if o.about.is_some() || old != Some(work) {
-                self.call(work, o.about.as_ref())?;
+            if o.about.is_some() {
+                self.describe(work, o.about.as_ref())?;
+            } else if old != Some(work) {
+                self.describe(work, self.said_beside(at).as_ref())?;
             }
             for (i, f) in o.pages.iter().enumerate() {
                 self.db.run(
@@ -128,6 +126,9 @@ impl Shelf {
                     ],
                 )?;
             }
+        }
+        if let Some(beside) = self.described_by(short)? {
+            self.describe(beside, o.about.as_ref())?;
         }
         self.tidy(old.filter(|old| Some(*old) != work))
     }
@@ -196,6 +197,9 @@ impl Shelf {
             return Ok(());
         };
         self.db.run("delete from file where path = ?", [key])?;
+        if let Some(beside) = self.described_by(self.short(at))? {
+            self.describe(beside, None)?;
+        }
         self.tidy(work)
     }
 

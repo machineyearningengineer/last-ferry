@@ -51,7 +51,7 @@ fn walk(root: &Path) -> R<(Vec<(PathBuf, Stamp)>, usize)> {
             let Ok(m) = e.metadata() else { continue };
             if m.is_dir() {
                 todo.push(path);
-            } else if m.is_file() && (archive(&path) || is(&path, &PICTURES)) {
+            } else if m.is_file() && (archive(&path) || is(&path, &PICTURES) || about::beside(&path)) {
                 out.push((path, Stamp::of(&m)));
             } else if m.is_file() && is(&path, &LATER) {
                 later += 1;
@@ -69,6 +69,11 @@ fn page(b: &[u8], name: &str, start: u64, packed: u64, squeezed: bool) -> Result
 }
 pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
     let (mut o, from) = (Opened::default(), Bytes(f, len));
+    if about::beside(path) {
+        let raw = archive::Source::read(&from, 0, len.min(about::MOST as u64 + 1)).ok_or(Fault::Damaged)?;
+        o.about = Some(about::read(&raw));
+        return Ok(o);
+    }
     if !archive(path) {
         if len > archive::PAGE {
             return Err("too big for a page".into());

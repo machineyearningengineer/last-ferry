@@ -9,7 +9,7 @@ Everything Ferry does with files and other ferries, as a library. The command li
 | [`scan.rs`](src/scan.rs) | Reads a folder with several hands at once |
 | [`shelf/`](src/shelf) | The index. Throw it away and it’s rebuilt from your files |
 | [`find.rs`](src/find.rs), [`names.rs`](src/shelf/names.rs) | Finds a name in any language, even misspelt |
-| [`about.rs`](src/about.rs) | Who made it and which way it reads, from `ComicInfo.xml` |
+| [`about.rs`](src/about.rs) | Who made it, its language and which way it reads, from the `ComicInfo.xml` in a CBZ or beside loose pictures |
 | [`chapter.rs`](src/chapter.rs), [`chapters.rs`](src/shelf/chapters.rs) | Which chapter a file is, and which edition of it to open |
 | [`reading.rs`](src/reading.rs), [`yours.rs`](src/shelf/yours.rs) | Where you are, what you marked, and what’s next |
 | [`share.rs`](src/share.rs) | Answers requests, and knows who it’s sending to |

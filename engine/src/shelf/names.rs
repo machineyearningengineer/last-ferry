@@ -1,12 +1,12 @@
 //! What everything is called, and finding it again. The work done depends on what was typed, not on how big the shelf is.
 use super::{
-    Shelf,
+    Shelf, bytes,
     chapters::Chapter,
     rows::{SERIES, Series},
 };
 use crate::{
     R,
-    about::{About, Kind},
+    about::{self, About, Kind},
     chapter,
     find::{Fit, close, fit, fold, needed, pieces},
 };
@@ -15,6 +15,8 @@ use rusqlite::{Row, params};
 use std::{
     cmp::Reverse,
     collections::{BTreeSet, HashMap},
+    fs,
+    path::Path,
 };
 
 /// The most names worth looking at for one question.
@@ -50,8 +52,26 @@ fn filed(piece: &str) -> String {
 }
 
 impl Shelf {
+    /// Writes down what a work says about itself, in place of what it said before.
+    pub(super) fn describe(&self, work: i64, about: Option<&About>) -> R<()> {
+        let told = about.cloned().unwrap_or_default();
+        let sql = "update work set leftward = ?, blurb = ?, date = ? where id = ?";
+        self.db.run(sql, params![told.leftward, told.blurb, told.date, work])?;
+        self.call(work, about)
+    }
+    /// The loose pictures that this file describes, if that's what it does and they're here.
+    pub(super) fn described_by(&self, file: &Path) -> R<Option<i64>> {
+        let Some(folder) = file.parent().filter(|_| about::beside(file)) else { return Ok(None) };
+        self.db.one("select id from work where place = ?", [[bytes(folder), b"/"].concat()], |r| r.get(0))
+    }
+    /// What the folder a picture is in says about itself. It may have been read before the first picture was.
+    pub(super) fn said_beside(&self, picture: &Path) -> Option<About> {
+        let file = fs::symlink_metadata(picture.with_file_name("ComicInfo.xml")).ok()?;
+        let small = file.is_file() && file.len() <= about::MOST as u64;
+        small.then(|| fs::read(picture.with_file_name("ComicInfo.xml")).ok())?.map(|raw| about::read(&raw))
+    }
     /// Writes down everything a work is called, in place of what it was called before.
-    pub(super) fn call(&self, work: i64, about: Option<&About>) -> R<()> {
+    fn call(&self, work: i64, about: Option<&About>) -> R<()> {
         let sql = "select part, work.title, series.title, series.place = work.place from work join series on series.id = part where work.id = ?";
         let read = |r: &Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?));
         let Some((part, title, series, alone)): Option<(i64, String, String, bool)> = self.db.one(sql, [work], read)?
