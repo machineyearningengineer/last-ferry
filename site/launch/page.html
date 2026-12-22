@@ -1,25 +1,25 @@
+<div id="night"><canvas aria-hidden="true"></canvas>
 <header class="top"><a href="index.html" class="brand">{{lockup}}</a><nav aria-label="Main"><a href="play.html">Play</a><a href="how.html">How it works</a><a href="docs.html">Docs</a></nav></header>
+<div class="hero"><div class="words"><h1>Sites go dark. You stay lit.</h1>
+<p class="lead">Your library is yours. No website can take it away.</p>
+<p class="try"><a class="go" href="play.html">Try it in this browser</a><span>Starting with comics. Nothing to install yet.</span></p></div></div>
+<div class="sea"><span id="found" role="status"></span><span class="keys"><button type="button" id="fog" hidden>Fog</button><button type="button" id="hold" hidden>Pause</button></span></div></div>
 <main id="main" tabindex="-1">
-<section class="hero"><div><h1>Comics that outlive the website</h1>
-<p class="lead">When a comic site shuts down, its comics usually go with it. Last Ferry lets readers keep them going, and proves nobody has changed a page.</p>
-<p class="state">We’re building it in the open. There’s nothing to install yet.</p>
-<p class="try"><a class="go" href="play.html">Try it in this browser</a></p></div>{{mark}}</section>
-
 <section id="crossing"><h2>Nobody waits for a finished copy</h2>
 <p>Each boat is someone keeping a copy, and each page gets passed on the moment it arrives. Switch the website off near the end and they still finish. Do it too early and some pages never got out.</p>
 <div class="fleet">{{fleet}}</div>
 <p>In a test with 40 of these programs on one computer, all of them had the whole chapter in {{fleet40}} seconds. The publisher sent {{copies40}} copies, not 40.</p></section>
 
-<section id="names"><h2>Three words, and you know the system</h2>
+<section id="names" class="water"><h2>Three words, and you know the system</h2>
 <div class="gallery three"><figure>{{dock}}<figcaption><b>A dock is where pages sit.</b> A folder, a cloud bucket or a USB stick.</figcaption></figure>
 <figure>{{boat}}<figcaption><b>A ferry carries copies.</b> It checks them, and replaces the ones that get lost.</figcaption></figure>
 <figure>{{light}}<figcaption><b>A beacon shows the way.</b> It tells you what exists. It holds no pages.</figcaption></figure></div>
 <p>Every release has a wax seal: anyone can deliver the letter, and nobody can change it without breaking the seal.</p></section>
 
-<section id="for"><h2>What you’d use it for</h2>
-<ol class="uses"><li><b>Read</b><span>Open a link. No account.</span></li><li><b>Keep a series alive</b><span>Tap “Carry this series” and say how much space it can have.</span></li><li><b>Publish your own</b><span>Drop your pages in and choose where they’re kept. You can move whenever you like.</span></li><li><b>Run a comic site</b><span>Follow one library and show everything in it. If that library goes offline, your site can use another copy.</span></li></ol></section>
+<section id="for" class="water"><h2>What you’d use it for</h2>
+<ol class="uses"><li><b>Read</b><span>Open a link. No account.</span></li><li><b>Keep a series alive</b><span>Tap “Carry this series” and say how much space it can have.</span></li><li><b>Publish your own</b><span>Drop your pages in and choose where they’re kept. You can move whenever you like.</span></li><li><b>Run a site</b><span>Show a whole library, with comments, from one address. If it goes offline, your site uses another copy.</span></li></ol></section>
 
-<section id="fits"><h2>It fits what you already have</h2>
+<section id="fits" class="water"><h2>It fits what you already have</h2>
 <table><thead><tr><th>You have</th><th>What happens</th><th>State</th></tr></thead><tbody>
 <tr><td>A folder of CBZ files</td><td>They stay ordinary CBZ files, and the seal travels inside</td><td><span class="ok">Works in tests</span></td></tr>
 <tr><td>A copy with missing pages</td><td>Ferry sees which pages you have, where they came from and which ones to fetch</td><td><span class="ok">Works in tests</span></td></tr>
@@ -28,20 +28,21 @@
 <tr><td>Komga or Kavita</td><td>Point Ferry at the same folder</td><td><span class="no">Planned</span></td></tr>
 <tr><td>Mihon</td><td>An add-on that opens your library</td><td><span class="no">Planned</span></td></tr></tbody></table></section>
 
-<section id="languages"><h2>One set of art, many languages</h2>
+<section id="languages" class="water"><h2>One set of art, many languages</h2>
 <p>The art is stored once. Each language is a small layer of words on top, signed by whoever translated it.</p>
 {{lang}}</section>
 
-<section id="questions"><h2>Fair questions</h2>
+<section id="questions" class="water"><h2>Fair questions</h2>
 <dl class="qa"><dt>Who runs it?</dt><dd>Nobody has to. If this project disappears, the copies and the instructions for reading them are still there.</dd>
-<dt>Can a comic still be lost?</dt><dd>Yes. If every copy of a page is gone, nothing brings it back. That’s why Ferry counts copies and warns you when a work is running low.</dd>
+<dt>Can something still be lost?</dt><dd>Yes. If every copy of a page is gone, nothing brings it back. That’s why Ferry counts copies and warns you when a work is running low.</dd>
 <dt>Can a publisher take something down?</dt><dd>Yes. They sign a notice, and ferries that follow the rules stop sharing it. Nobody can erase a copy someone has already saved.</dd>
-<dt>Does it come with comics?</dt><dd>No. You choose whose libraries to follow.</dd>
+<dt>Does it come with anything in it?</dt><dd>No. You choose whose libraries to follow.</dd>
 <dt>What does it cost?</dt><dd>Nothing. It’s free for anyone to use, change and build on, under Apache&nbsp;2.0.</dd>
+<dt>Is it only for comics?</dt><dd>No. We’re starting there, because comic sites vanish so often. Books, music and film come later.</dd>
 <dt>Is it a blockchain?</dt><dd>No. There are no coins and there’s no shared ledger. Each publisher signs their own list.</dd>
-<dt>Is it safe to open?</dt><dd>Ferry only accepts pictures and text. A program hidden in a comic has nowhere to go.</dd></dl></section>
+<dt>Is it safe to open?</dt><dd>Ferry only accepts pictures and text. A program hidden in a file has nowhere to go.</dd></dl></section>
 
-<section id="now"><h2>Where we are</h2>
+<section id="now" class="water"><h2>Where we are</h2>
 <ol class="line"><li class="done"><b>Ideas tested</b><small>Sharing, checking, copying and repair work in small test programs</small></li><li class="here"><b>The first real program</b><small>A command that opens, checks and shares a folder of comics</small></li><li><b>Two homes, one shelf</b><small>Switch one off. The other still opens everything</small></li><li><b>Reader and Studio</b><small>Read on a phone. Publish from a browser</small></li><li><b>Phone apps</b><small>iPhone and Android</small></li></ol>
 <p class="after">Want the detail? <a href="how.html">See how every part works</a>, or <a href="docs.html">build with it</a>.</p></section>
 </main>

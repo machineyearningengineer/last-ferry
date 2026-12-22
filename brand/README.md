@@ -12,7 +12,15 @@
 
 **The line.** A solid stop is done. A hollow stop is ahead. An amber stop is where you are. Use it for chapters, copies and progress. The line is solid where you’ve been and dashed where you’re going, the way maps draw ferry routes.
 
-**Dashes** mean “not here yet”: the route ahead, or an empty place where a page will go. Nothing else is dashed. Boxes, tables and dividers stay solid, or the dashes stop meaning anything.
+**Dashes** have three jobs. Everything else is solid, or they stop meaning anything.
+
+| Dashes | Where |
+|---|---|
+| The route ahead | The line after the amber stop |
+| Water | Two staggered rows between the big parts of a page. Class `water` |
+| An empty place | A box waiting for something: a missing page, a drop area, a moderator’s empty list. Class `place` |
+
+**The night.** The home page is one scene made of dashes, in `site/launch/night.js`. The fog is adapted from a field made on [OpenShaders](https://openshaders.com). It’s the only place with soft light. The page opens with streams of light, the same dashes stretched by speed, and they come back when all five ferries are found. Rings on the water show where a lost ferry is.
 
 **Colours.** Ink `#0e1b1e`, pale `#eef2f2`, amber `#ffc845`. Amber means “now” or “the main button”, never decoration. Red, `#b3341f` on light and `#ff9b87` on dark, means something is wrong, and always comes with words. Links are underlined ink, not blue.
 
@@ -20,9 +28,9 @@ The pictures have their own colours: night `#1b2450`, coral `#f0604d`, sea green
 
 **Fonts.** Atkinson Hyperlegible Next for words and Atkinson Hyperlegible Mono for code, both from the Braille Institute. They’re made so that letters like I, l and 1 are hard to mix up.
 
-**The line people remember.** “Comics that outlive the website.”
+**The line people remember.** “Sites go dark. You stay lit.” Under it: “Your library is yours. No website can take it away.” Say what it’s for in plain words nearby, and name comics as the start, not the limit.
 
-**Leave out** gradients, glows and shadows.
+**Leave out** gradients, glows and shadows everywhere else.
 
 To redraw the mark: `uv run --with fonttools --with brotli python brand/make.py site/font.woff2`. To redraw the moving picture: `npm run crossing`.
 

@@ -29,10 +29,10 @@ const base = `/* Atkinson Hyperlegible Next, Braille Institute, SIL Open Font Li
 const js = `{const WORDS=${JSON.stringify(languages.WORDS)};${plain(read("../prototype/fleet.mjs"))}\n${plain(read("../prototype/words.mjs"))}\n${read("how/page2.js").replaceAll("The publisher sent", "The website sent").replaceAll("Switch the publisher back on", "Switch the website back on").replaceAll("stops with the publisher", "stops with the website").replaceAll("never left the publisher", "never left the website")}}`
 // Start the demo the first time someone scrolls to it. With reduced motion on, it waits for Play.
 const start = `if (!matchMedia("(prefers-reduced-motion:reduce)").matches) { const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { seen.disconnect(); if (document.querySelector("#fleetsay").textContent.startsWith("Nobody")) document.querySelector("#play").click() } }, { threshold: .6 }); seen.observe(document.querySelector("#boats")) }`
-const about = "Last Ferry lets readers keep comics going after a website shuts down, and proves nobody has changed a page."
+const about = "Your library is yours. No website can take it away."
 const head = title => `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="description" content="${about}"><title>${title}</title><link rel="icon" href="data:image/svg+xml;base64,${icon}">`
 
-const page = `${head("Last Ferry: comics that outlive the website")}<style>${css}</style></head><body>${defs}<a class="skip" href="#main">Skip to the page</a>${body}<script>${js}</script><script>${start}</script></body></html>`
+const page = `${head("Last Ferry: sites go dark, you stay lit")}<style>${css}</style></head><body>${defs}<a class="skip" href="#main">Skip to the page</a>${body}<script>${js}</script><script>${start}</script><script>${read("launch/night.js")}</script></body></html>`
 writeFileSync(`${dist}/index.html`, page)
 writeFileSync(`${dist}/how.html`, how.replace('<nav class="route"', '<a href="index.html" style="display:block;margin:0 0 14px">Back to the start</a><nav class="route"').replace("<style>", `<link rel="icon" href="data:image/svg+xml;base64,${icon}"><style>`))
 const sample = [1, 2, 3].map(n => readFileSync(new URL(`../prototype/page${n}.webp`, import.meta.url)).toString("base64")), differ = read("../prototype/mine.mjs").match(/export function diff[\s\S]*?\n}/)[0]
