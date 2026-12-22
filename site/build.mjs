@@ -38,7 +38,7 @@ const start = `if (!matchMedia("(prefers-reduced-motion:reduce)").matches) { con
 const about = "Your library is yours. Nobody can take it from you."
 const head = title => `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="description" content="${about}"><title>${title}</title><link rel="icon" href="data:image/svg+xml;base64,${icon}">`
 
-const page = `${head("Last Ferry: sites go dark, you stay lit")}<style>${css}</style></head><body>${defs}<a class="skip" href="#main">Skip to the page</a>${body}<script>${js}</script><script>${start}</script><script>${read("launch/night.js")}</script><script>{${read("hop.js")}}</script></body></html>`
+const page = `${head("Last Ferry: sites go dark, you stay lit")}<style>${css}</style></head><body>${defs}<a class="skip" href="#main">Skip to the page</a>${body}<script>${js}</script><script>${start}</script><script>${read("launch/night.js")}</script><script>${read("launch/end.js")}</script><script>{${read("hop.js")}}</script></body></html>`
 writeFileSync(`${dist}/index.html`, page)
 writeFileSync(`${dist}/how.html`, how.replace('<nav class="route"', '<a href="index.html" style="display:block;margin:0 0 14px">Back to the start</a><nav class="route"').replace("<style>", `<link rel="icon" href="data:image/svg+xml;base64,${icon}"><style>`))
 const sample = [1, 2, 3].map(n => readFileSync(new URL(`../prototype/page${n}.webp`, import.meta.url)).toString("base64")), differ = read("../prototype/mine.mjs").match(/export function diff[\s\S]*?\n}/)[0]

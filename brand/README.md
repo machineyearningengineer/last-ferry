@@ -12,7 +12,7 @@
 
 **The line.** A solid stop is done. A hollow stop is ahead. An amber stop is where you are. Use it for chapters, copies and progress. The line is solid where you’ve been and dashed where you’re going, the way maps draw ferry routes.
 
-**The other line.** “Libraries burn. Make copies.” It closes the launch page, over a library on fire and three ferries already at sea. Use it once, at the end of things.
+**The other line.** “Libraries burn. Make copies.” It closes the launch page. It answers the Alexandria quote above it, over a library on fire and ferries sailing out. Keep the quote word for word, with its credit. The [2022 post](https://x.com/yurirando/status/1514682739475169285) is the earliest we found. Use both once, at the end of things.
 
 **Dashes** have three jobs. Everything else is solid, or they stop meaning anything.
 
