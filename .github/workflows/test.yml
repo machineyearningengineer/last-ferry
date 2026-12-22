@@ -23,7 +23,8 @@ jobs:
       - run: cargo kani -p ferry-core
   ferry:
     strategy:
-      matrix: { os: [ubuntu-latest, macos-latest] }
+      # GitHub often has no Apple-chip Mac to spare. Those are kept for ship.yml, which tests the finished program on one.
+      matrix: { os: [ubuntu-latest, macos-15-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
