@@ -1,3 +1,6 @@
+// The pages you can see: the first and the last.
+type Spot = { at: number, last: number }
+
 // The engine, carried inside the app. Every answer is JSON, straight from the list of actions.
 module:
   // Opens the folder, and says where its pictures are. Do it again after adding comics or coming back to the app.
@@ -7,3 +10,21 @@ module:
   stream woke: int latest-value
   // Lets somebody choose files, and says how many were added.
   present add() -> int
+  // Turns pages, one at a time or two on an open book. `turn` is curl, slide, fade or none. `jump` goes up to go to `page`.
+  view book-pages:
+    prop rows: string
+    prop base: string
+    prop page: number
+    prop jump: number
+    prop rtl: bool
+    prop wide: bool
+    prop turn: string
+    prop taps: bool
+    prop paper: string
+    prop end: string
+    prop before: bool
+    prop after: bool
+    event turned(spot: Spot)
+    // Past the end is 1, and before the start is -1.
+    event beyond(way: number)
+    event middle(nothing: string)

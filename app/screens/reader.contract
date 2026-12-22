@@ -1,0 +1,244 @@
+use Chapter, Edition, Open, Page, Strip, many, where, who from "./shapes.contract"
+use book-pages, Spot from "local/ferry"
+
+// What the last leaf says.
+fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
+
+// Where you are, and everything you can do about it.
+members App:
+  state style = "curl" persist
+  state taps = true persist
+  state paper = "black" persist
+  state pair = true persist
+
+  derive release = first(params(nav, "release")) ?? ""
+  resource it = chapter(release) as shape Open else empty() when release != ""
+  derive ready = it.release == some(release)
+  derive strip = it.way == "down"
+  derive rtl = it.way == "rtl"
+  derive total = it.all.length
+
+  // `target` is a page somebody asked for. `here` and `last` are what they can see.
+  state target = 0
+  state jumps = 0
+  state here = 0
+  state last = 0
+  state skipped = false
+  state bars = true
+  state drag = 0
+  state back_to = 0
+  derive page = target > 0 ? min(target, max(1, total)) : it.start
+  derive on = here > 0 ? here : page
+  derive marked = marksNow.includes(on)
+  state marksFor = ""
+  state marksNew: number[500] = []
+  derive marksNow = marksFor == release ? marksNew : it.marks.slice(0, 500)
+
+  mutation place as shape bool queue
+  mutation marking as shape number[] then remark
+  mutation chosen as shape bool refreshes it, story
+  action fresh(from: number):
+    target = from
+    jumps = jumps + 1
+    here = 0
+    last = 0
+    skipped = false
+    back_to = 0
+    drag = 0
+  action turned(s: Spot):
+    if here > 0 && s.at != here:
+      bars = false
+      if !skipped:
+        back_to = 0
+    here = s.at
+    last = s.last
+    send place = readTo(release, s.last >= total ? s.last : s.at, skipped)
+    skipped = false
+  action goTo(n: number):
+    if (n - on) * (n - on) > 4:
+      back_to = on
+    drag = 0
+    target = n
+    jumps = jumps + 1
+    here = n
+    skipped = true
+    if strip:
+      send place = readTo(release, n, true)
+      scrollIntoView("strip", `${n}`)
+  action goBack:
+    let n = back_to
+    goTo(n)
+    back_to = 0
+  action beyond(way: number):
+    if way > 0:
+      next()
+    else:
+      previous(5000)
+  action next:
+    match it.after:
+      some(e):
+        fresh(0)
+        nav = replace(nav, path("read", e.release ?? ""))
+      none:
+        bars = true
+  action previous(from: number):
+    match it.before:
+      some(e):
+        fresh(from)
+        nav = replace(nav, path("read", e.release ?? ""))
+      none:
+        bars = true
+  action middle(nothing: string):
+    bars = !bars
+  action dragged(n: number):
+    if n != drag:
+      drag = n
+      haptic("selection")
+  action dropped(n: number):
+    goTo(n)
+  action bookmark:
+    send marking = mark(release, on, marked)
+    haptic("impact-light")
+  action remark:
+    marksFor = release
+    marksNew = (marking ?? []).slice(0, 500)
+  action way(name: string):
+    send chosen = turn(it.id ?? "", name)
+
+  // A long strip scrolls, so where you are is the first page with at least half of it showing.
+  state top_page = 0
+  state gone = 0
+  action moved(x: number, y: number, e: ScrollEvent):
+    top_page = parseNumber(e.firstVisibleKey ?? "") ?? top_page
+    gone = e.firstVisibleOffset
+  action rested:
+    let half = first(it.all.filter(p => p.at == top_page).map(p => p.tall / p.wide * screen.width / 2)) ?? 0
+    let n = min(total, max(1, gone > half ? top_page + 1 : top_page))
+    if n != here:
+      turned(Spot(at=n, last=n))
+  action ended:
+    if ready && here > 0:
+      send place = readTo(release, total, false)
+  // A tap at the side moves most of a screen, so the last lines you read are still there.
+  action touched(way: number):
+    if taps && way != 0:
+      scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + way * screen.height * 0.85))
+    else:
+      bars = !bars
+  task settle key=(strip && ready ? `${release} ${beside}` : ""):
+    after(50, settled)
+  action settled:
+    if strip && ready:
+      scrollIntoView("strip", `${on}`)
+
+component Reader:
+  props:
+    it: Open
+    at: string
+    wide: bool
+    pair: bool
+    page: number
+    jumps: number
+    on: number
+    style: string
+    paper: string
+    taps: bool
+    turned: action
+    beyond: action
+    middle: action
+    moved: action
+    rested: action
+    ended: action
+    touched: action
+    next: action
+  view:
+    if it.way == "down":
+      list(id="strip", virtualized=true, listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId="strip"):
+        for s in it.all.map(p => Strip(id=`${p.at}`, page=some(p))).concat([Strip(id="end", page=none)]) key=s.id:
+          column(width="100%"):
+            match s.page:
+              some(p):
+                column(width="100%", position="relative"):
+                  image(`${at}/f/${p.print}`, width=(wide ? "70%" : "100%"), margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
+                  // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
+                  row(position="absolute", inset=0, align-items="stretch"):
+                    button(press=touched(-1), appearance="none", width="30%", aria-hidden=true)
+                    button(press=touched(0), appearance="none", flex=1, aria-label=`Page ${p.at}`, testId=`page-${p.at}`)
+                    button(press=touched(1), appearance="none", width="30%", aria-hidden=true, testId=`on-${p.at}`)
+              none:
+                column(gap=20, align-items="center", padding="64px 32px 140px"):
+                  text(ending(it), text-align="center", white-space="pre-line", font-size=20)
+                  if it.after != none:
+                    button("Go on", press=next, buttonStyle="prominent-glass", testId="go-on")
+    else:
+      book-pages(rows=it.book, base=at, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), turned=turned, beyond=beyond, middle=middle, position="absolute", inset=0, testId="book")
+
+// They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
+component Bars:
+  props:
+    it: Open
+    at: string
+    screen_top: number
+    screen_right: number
+    screen_bottom: number
+    wide: bool
+    on: number
+    last: number
+    drag: number
+    back_to: number
+    marked: bool
+    back: action
+    contents: action
+    options: action
+    editions: action
+    bookmark: action
+    dragged: action
+    dropped: action
+    previous: action
+    next: action
+    go_back: action
+  derive total = it.all.length
+  derive rtl = it.way == "rtl"
+  derive n = drag > 0 ? drag : on
+  view:
+    column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${screen_top + 4}px ${max(12, screen_right)}px ${max(12, screen_bottom)}px 12px`):
+      row(gap=8, align-items="center", pointer-events="none"):
+        button(press=back, id="back", buttonStyle="glass", aria-label="Back", pointer-events="auto", testId="back"):
+          image("symbol:sf/chevron.left")
+        row(flex=1, min-width=0):
+          // Only as wide as its words, and never over the crease.
+          column(min-width=0, max-width=(wide ? "46%" : "100%"), box-sizing="border-box", align-items="flex-start", padding="6px 14px", border-radius=22, backgroundMaterial="glass"):
+            text(it.series ?? it.title, font-size=13, font-weight=600, line-clamp=1, testId="reading")
+            text([it.label, it.name].filter(s => s != "" && s != (it.series ?? it.title)).join(": "), font-size=13, line-clamp=1)
+        button(press=bookmark, buttonStyle="glass", aria-label=(marked ? "Remove bookmark" : "Bookmark this page"), aria-pressed=marked, pointer-events="auto", testId="bookmark"):
+          image(marked ? "symbol:bookmark-fill" : "symbol:bookmark")
+        button(press=options, buttonStyle="glass", aria-label="How it reads", pointer-events="auto", testId="options"):
+          image("symbol:sf/textformat.size")
+      column(gap=10, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
+        if drag > 0:
+          column(width=(wide ? "46%" : "100%"), align-items="center"):
+            image(`${at}/f/${first(it.all.slice(drag - 1).slice(0, 1).map(p => p.print)) ?? ""}`, height=180, aspect-ratio="600 / 880", object-fit="contain", border-radius=8, aria-label="", testId="peek")
+        elif back_to > 0:
+          button(`Back to page ${back_to}`, press=go_back, buttonStyle="glass", pointer-events="auto", testId="go-back")
+        column(gap=4, width=(wide ? "46%" : "100%"), box-sizing="border-box", padding="10px 14px", border-radius=24, backgroundMaterial="glass", pointer-events="auto"):
+          row(gap=8, align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
+            button(press=previous(0), appearance="none", display="flex", align-items="center", min-width=44, min-height=44, justify-content="center", disabled=(it.before == none), aria-label="Previous chapter", testId="previous"):
+              image(rtl ? "symbol:sf/forward.end.fill" : "symbol:sf/backward.end.fill")
+            // iOS always fills a slider from the left, so right to left it’s turned around.
+            if rtl:
+              input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), rotate="180deg", flex=1, min-width=0, aria-label="Page", testId="slider")
+            else:
+              input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), flex=1, min-width=0, aria-label="Page", testId="slider")
+            button(press=next, appearance="none", display="flex", align-items="center", min-width=44, min-height=44, justify-content="center", disabled=(it.after == none), aria-label="Next chapter", testId="next"):
+              image(rtl ? "symbol:sf/backward.end.fill" : "symbol:sf/forward.end.fill")
+          row(align-items="center", justify-content="space-between", width="100%"):
+            button(press=contents, appearance="none", min-height=36, testId="contents"):
+              row(gap=6, align-items="center"):
+                image("symbol:list", font-size=15)
+                text("Chapters", font-size=15)
+            text(drag == 0 && last > on ? `${on}–${last} / ${total}` : `${n} / ${total}`, font-size=15, font-variant-numeric="tabular-nums", testId="count")
+            if it.others.isEmpty():
+              text(it.maker, font-size=13, color="-exact-secondary-label", line-clamp=1)
+            else:
+              button(press=editions, appearance="none", min-height=36, testId="editions-here"):
+                text(`${it.maker == "" ? "Editions" : it.maker} +${it.others.length}`, font-size=15, line-clamp=1)

@@ -1,0 +1,46 @@
+use Series, count, partly, under, where from "./shapes.contract"
+
+// How much of something you've read, as a line. It says nothing until you've started, and nothing once you're done.
+component Bar:
+  props:
+    part: number
+    whole: number
+  view:
+    column(width="100%", height=3, border-radius=2, background-color="-exact-quaternary-label", overflow="hidden", aria-hidden=true):
+      column(width=`${round(100 * part / max(1, whole))}%`, height=3, border-radius=2, background-color="AccentColor")
+
+component Cover:
+  props:
+    s: Series
+    at: string
+    open: action
+  view:
+    button(flex=1, min-width=0, press=open(s), testId=`series-${s.id}`, aria-label=`${s.title}, ${under(s)}`):
+      column(gap=2, width="100%"):
+        image(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`, width="100%", aspect-ratio="600 / 880", object-fit="cover", border-radius=8, aria-label="", margin-bottom=2)
+        // The line has its own room, so covers and names stay level whether or not you've started.
+        column(width="100%", height=3):
+          if partly(s):
+            Bar(part=s.read, whole=s.chapters)
+        text(s.title, font-size=13, font-weight=600, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+        text(under(s), font-size=12, color="-exact-secondary-label", white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+
+// What you were in the middle of. One tap and you're back on the page.
+component Carry:
+  props:
+    s: Series
+    at: string
+    open: action
+  view:
+    match s.now:
+      some(now):
+        button(press=open(now.release ?? ""), width=220, testId=`carry-${s.id}`, aria-label=`Carry on with ${s.title}, ${where(now)}`):
+          row(gap=10, width="100%", box-sizing="border-box", padding=8, border-radius=12, background-color="-exact-secondary-background", align-items="center"):
+            image(`${at}/f/${s.cover ?? ""}`, width=44, height=64, object-fit="cover", border-radius=6, aria-label="")
+            column(flex=1, min-width=0, gap=3, align-items="flex-start"):
+              text(s.title, font-size=13, font-weight=600, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%")
+              text(where(now), font-size=12, color="-exact-secondary-label", white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%")
+              if now.page != none:
+                Bar(part=(now.page ?? 0), whole=now.pages)
+      none:
+        column(width=0)

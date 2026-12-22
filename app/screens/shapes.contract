@@ -1,0 +1,115 @@
+// What the engine's answers look like, and how to say them.
+type Screen = { width: number, height: number, safeAreaTop: number, safeAreaRight: number, safeAreaBottom: number }
+// One telling of a chapter: who made it, in which language, and which try.
+type Edition = {
+  title: string,
+  label: string,
+  name: string,
+  date: string,
+  maker: string,
+  lang: string,
+  revision: number,
+  volume: string?,
+  number: string?,
+  release: string?,
+  page: number?,
+  pages: number,
+  done: bool,
+}
+// Which of its names was found: the series, a work, another name, a person or a tag.
+type Matched = { kind: string, name: string, release: string? }
+type Series = {
+  id: string,
+  title: string,
+  chapters: number,
+  read: number,
+  cover: string?,
+  first: string?,
+  sending: bool,
+  matched: Matched?,
+  now: Edition?,
+}
+type Found = { series: Series[60], guess: bool }
+type Shelf = { series: Series[60], next: string? }
+type Shelfful = { id: string, series: Series[] }
+type About = {
+  id: string,
+  title: string,
+  chapters: number,
+  read: number,
+  cover: string?,
+  first: string?,
+  sending: bool,
+  now: Edition?,
+  blurb: string,
+  also: string[40],
+  people: string[40],
+  tags: string[40],
+  makers: string[50],
+  maker: string?,
+  way: string?,
+}
+type Chapter = {
+  title: string,
+  label: string,
+  name: string,
+  date: string,
+  maker: string,
+  lang: string,
+  revision: number,
+  volume: string?,
+  number: string?,
+  release: string?,
+  page: number?,
+  pages: number,
+  done: bool,
+  cover: string?,
+  sending: bool,
+  missing: number,
+  others: Edition[200],
+  heading: string,
+}
+type Page = { at: number, print: string, wide: number, tall: number }
+// One chapter, ready to read.
+type Open = {
+  release: string?,
+  id: string?,
+  title: string,
+  label: string,
+  name: string,
+  maker: string,
+  lang: string,
+  series: string?,
+  all: Page[5000],
+  book: string,
+  way: string,
+  chosen: bool,
+  start: number,
+  marks: number[5000],
+  others: Edition[200],
+  before: Edition?,
+  after: Edition?,
+  missing: number,
+}
+// Rows of a long list, where a few of them aren't chapters.
+type Line = { id: string, chapter: Chapter?, mark: number }
+type Strip = { id: string, page: Page? }
+type Mark = { title: string, series: string?, release: string?, page: number, print: string }
+type Copied = { from: string, copied: number }
+
+fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
+
+// A wide screen may fold down the middle, so it always holds the same number on each side. Nothing sits on the crease.
+fn halves(width: number) -> bool = width >= 600
+// Each of these divides 60, so every screenful from the engine ends in a full row.
+fn across(width: number) -> number = halves(width) ? (width >= 1200 ? 10 : width >= 900 ? 6 : 4) : width >= 360 ? 3 : 2
+fn rowsOf(all: Series[60], n: number) -> Shelfful[30] = range(30).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
+
+fn partly(s: Series) -> bool = s.read > 0 && s.read < s.chapters
+// Under a cover: how far you are, how many there are, or why it was found.
+fn count(s: Series) -> string = partly(s) ? `${s.read} of ${s.chapters} read` : s.read > 0 && s.read == s.chapters ? "Read" : many(s.chapters, "chapter")
+fn under(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }
+
+// Who made it and in what language, as much as anybody said.
+fn who(maker: string, lang: string) -> string = [maker, lang].filter(s => s != "").join(" · ")
+fn where(e: Edition) -> string = match e.page { case some(p) => p < e.pages ? `${e.label} · page ${p}` : e.label, case none => e.label }
