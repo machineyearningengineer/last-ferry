@@ -25,7 +25,7 @@ impl Shelf {
     pub(crate) fn open(home: &Path, root: &Path) -> R<Shelf> {
         std::fs::create_dir_all(home)?;
         let name = Print::of(root.as_os_str().as_bytes()).to_string();
-        let db = Db::open(&home.join(format!("{}-2.db", name.get(..16).unwrap_or("shelf"))))?;
+        let db = Db::open(&home.join(format!("{}-{}.db", name.get(..16).unwrap_or("shelf"), db::shape())))?;
         Ok(Shelf { db, root: root.to_path_buf() })
     }
     /// Another way into the same shelf, for another thread.

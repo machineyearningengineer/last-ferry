@@ -1,7 +1,17 @@
 //! The only way to the database. Every question has to do work in proportion to its answer, and this is where that's checked.
 use crate::R;
+use ferry_core::Print;
 use rusqlite::{Connection, Params, Row, Statement, StatementStatus};
 use std::path::Path;
+
+const SCHEMA: &str = include_str!("schema.sql");
+
+/// Names the shape of the index, so two versions of Ferry never open each other's. Change the schema and this changes.
+pub(super) fn shape() -> String {
+    let words = SCHEMA.lines().filter_map(|l| l.split("--").next()).flat_map(str::split_whitespace);
+    let print = Print::of(words.collect::<Vec<_>>().join(" ").as_bytes()).to_string();
+    print.chars().take(8).collect()
+}
 
 pub(super) struct Db(Connection);
 
@@ -15,7 +25,7 @@ impl Db {
         db.set_prepared_statement_cache_capacity(64);
         let new: bool = db.query_row("select count(*) = 0 from sqlite_schema", [], |r| r.get(0))?;
         if new {
-            db.execute_batch(&format!("begin immediate; {} commit", include_str!("schema.sql")))?;
+            db.execute_batch(&format!("begin immediate; {} commit", SCHEMA))?;
         }
         Ok(Db(db))
     }

@@ -1,0 +1,7 @@
+20000 titles, 8 languages, 40 searches each with one letter missing, found in top 10
+SQLite's own threes  {'English': 40, 'Vietnamese': 40, 'Arabic': 40, 'Russian': 40, 'Japanese': 30, 'Chinese': 39, 'Korean': 35, 'Thai': 40} median ms 0.4 p95 14.0
+   short words that find something: 1 of 7
+our folded pairs+threes {'English': 40, 'Vietnamese': 40, 'Arabic': 40, 'Russian': 40, 'Japanese': 40, 'Chinese': 40, 'Korean': 40, 'Thai': 40} median ms 3.0 p95 35.3
+   short words that find something: 7 of 7
+threes swapped neighbours 151 of 160; two thirds typed 160 of 160
+pairs+threes swapped neighbours 160 of 160; two thirds typed 160 of 160

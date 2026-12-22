@@ -1,0 +1,67 @@
+// Draws one picture of the sea from plain numbers. It keeps nothing between pictures, so the same numbers always look the same.
+const SEA = (() => {
+  const INK = "#0b1619", DEEP = "#1b2f34", MID = "#4a6e74", PALE = "#eef2f2", AMBER = "#ffc845", WOOD = "#203539", TAU = Math.PI * 2
+  const mix = (a, b, t) => { const n = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), [x, y] = [n(a), n(b)]; return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join()})` }
+  const rnd = (a, b = 0) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x) }
+  const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+  const poly = (c, colour, points) => { c.fillStyle = colour; c.beginPath(); for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]); c.fill() }
+  const CRATE = [10, 6, 36, 6, 31.5, 34, 10, 34], HULL = [3, 40, 61, 40, 51, 58, 13, 58], LAMP = [42, 6, 54, 6, 54, 34, 37.5, 34], SAIL = [14, -17, 36, 54]
+
+  /** Where a boat's cover is on the screen, so it can lift off from there. */
+  const sail = b => { const k = b.size / 64; return { x: b.x + (SAIL[0] - 32) * k, y: b.y + (SAIL[1] - 54) * k, w: SAIL[2] * k, h: SAIL[3] * k } }
+  /** The logo as a boat. With a picture it carries that instead of its cargo. x and y are where it meets the water. */
+  function boat(c, b, t) {
+    const k = b.size / 64; c.save(); c.globalAlpha = b.alpha ?? 1; c.translate(b.x, b.y + Math.sin(t * .9 + b.x) * 1.4 * k - (b.hop ?? 0) * 22 * k); c.rotate(Math.sin(t * .7 + b.x * 2) * .025 + (b.tilt ?? 0)); c.scale(k, k); c.translate(-32, -54)
+    const body = mix(b.night ?? WOOD, b.day ?? PALE, b.body)
+    if (b.art) { if (!b.bare) c.drawImage(b.art, ...SAIL) } else { if (b.body > .01 || !b.lampOnly) poly(c, body, CRATE); c.shadowColor = AMBER; c.shadowBlur = 26 * k * b.lamp; poly(c, mix(b.night ?? WOOD, AMBER, b.lamp), LAMP); c.shadowBlur = 0 }
+    if (b.body > .01 || !b.lampOnly) poly(c, body, HULL); c.restore()
+  }
+  /** Rows of dashes that spread out as they come closer. Light from every boat falls on them. */
+  function water(c, s) {
+    const a = 90, q = 17, rows = q * Math.log(1 + (s.H - s.horizon) / a), part = s.trip % 1, base = Math.floor(s.trip), far = Math.hypot(s.W, s.H) * s.spread, glow = [[s.ours.x, s.ours.y, s.ours.size, s.warm * 1.25], ...s.crew.filter(b => !b.bare).map(b => [b.x, b.y, b.size, (b.alpha ?? 1) * .42])]
+    for (let n = 0; n < rows + 1; n++) {
+      const z = a * (Math.exp((n + part) / q) - 1), y = s.horizon + z; if (y > s.H + 4) break
+      const id = n - base, gap = (z + a) / q, w = gap * 6.5, drift = (rnd(id, 4) + s.t * .012 * (rnd(id, 5) - .3)) * 8, lines = [[], [], [], []], lift = Math.sin(s.t * .5 + id) * gap * .1
+      for (let k = Math.floor((-s.ours.x) / w - drift) - 1; ; k++) {
+        const x = s.ours.x + (k + .5 + drift) * w; if (x - w > s.W) break
+        const h = rnd(k, id), away = Math.hypot(x - s.ours.x, (y - s.ours.y) * 1.6); if (away > far) continue
+        let l = 0; for (const [gx, gy, size, power] of glow) { const u = (x - gx) / size, v = (y - gy) / size; if (v > -.12 && Math.abs(u) < 1.6) l += power * Math.exp(-u * u * 5 - v * v * .7) }
+        const e = s.quiet, clear = e ? ease(4, 60, Math.hypot(Math.max(e.left - x, x - e.right, 0), Math.max(e.top - y, y - e.bottom, 0))) : 1; if (clear < .05) continue
+        l = l * (.75 + .5 * h) + ease(.16, 0, (far - away) / Math.max(far, 1)) * .5 * (s.spread < 1); const half = w * (.07 + .13 * h + .27 * Math.min(l, 1) + .32 * s.rush) * clear
+        lines[l < .1 ? 0 : l < .3 ? 1 : l < .62 ? 2 : 3].push(x - half, x + half)
+      }
+      c.lineWidth = Math.max(gap * .17, 1.1); c.lineCap = "round"
+      lines.forEach((xs, tone) => { if (!xs.length) return; c.strokeStyle = [DEEP, MID, PALE, AMBER][tone]; c.beginPath(); for (let i = 0; i < xs.length; i += 2) { c.moveTo(xs[i], y + lift); c.lineTo(xs[i + 1], y + lift) } c.stroke() })
+    }
+  }
+  function air(c, s) {
+    for (const [fx, fy, r, rgb, sway] of [[.2, .1, .75, "33,87,95", .11], [.8, .3, .8, "74,80,120", .08], [.5, .65, .6, "33,87,95", .13]]) { const x = s.W * (fx + Math.sin(s.t * sway + r * 9) * .12), y = s.horizon * fy, R = Math.max(s.W, s.H) * r, g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgba(${rgb},${.3 * s.spread})`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.fillRect(0, 0, s.W, s.H) }
+    c.fillStyle = MID; for (let i = 0; i < 46; i++) { const x = rnd(i, 1) * s.W, y = rnd(i, 2) * (s.horizon - 40), e = s.quiet; if (rnd(i, 3) > s.spread || e && x > e.left - 20 && x < e.right + 20 && y > e.top - 20 && y < e.bottom + 20) continue; c.beginPath(); c.arc(x, y, .7 + rnd(i, 4) * .9, 0, TAU); c.fill() }
+  }
+  /** Streams of light, rushing out of the lamp as you set off. */
+  function streams(c, s, lamp) {
+    if (s.rush <= 0) return; const far = Math.hypot(s.W, s.H); c.lineCap = "round"
+    for (let i = 0; i < 150; i++) { const h = rnd(i, 7), way = i / 150 * TAU + h * .04, at = (rnd(i, 8) + s.flow * (.45 + h * .5)) % 1, d = 26 * Math.exp(at * Math.log(far / 26)), long = d * .42 * s.rush, e = s.quiet, x = lamp.x + Math.cos(way) * d, y = lamp.y + Math.sin(way) * d; if (e && x > e.left - 30 && x < e.right + 30 && y > e.top - 30 && y < e.bottom + 30) continue
+      c.globalAlpha = Math.min(1, s.rush * 1.6) * ease(20, 90, d); c.strokeStyle = h < .3 ? AMBER : h < .62 ? PALE : MID; c.lineWidth = .8 + d * .0042; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(way) * long, y + Math.sin(way) * long); c.stroke() } c.globalAlpha = 1
+  }
+  /** Other people's ferries, far away. While you share, light goes back and forth. */
+  function neighbours(c, s) {
+    s.others.forEach((o, i) => { if (o.there <= .01) return; const b = { x: o.x, y: s.horizon + 5, size: o.size, body: .25 + o.lit * .6, lamp: o.lit, alpha: o.there }; boat(c, b, s.t)
+      if (o.lit > .02) { const lamp = lampOf(s.ours), top = Math.min(lamp.y, b.y) - 40 - Math.abs(b.x - lamp.x) * .18; c.save(); c.globalAlpha = o.lit * o.there * .9; c.strokeStyle = AMBER; c.lineWidth = 2.2; c.lineCap = "round"; c.setLineDash([7, 34]); c.lineDashOffset = s.t * (i % 3 ? -46 : 46); c.beginPath(); c.moveTo(lamp.x, lamp.y); c.quadraticCurveTo((lamp.x + b.x) / 2, top, b.x + b.size * .22, b.y - b.size * .5); c.stroke(); c.restore() } })
+  }
+  const lampOf = b => ({ x: b.x + 15 / 64 * b.size, y: b.y - 34 / 64 * b.size })
+  /** The whole picture. `dawn` hides the sea behind the shelf's own colour, and the covers fly over it. */
+  function draw(c, s) {
+    c.setTransform(s.D, 0, 0, s.D, 0, 0); c.clearRect(0, 0, s.W, s.H)
+    if (s.dawn < 1) {
+      c.fillStyle = mix("#060d0f", INK, s.spread); c.fillRect(0, 0, s.W, s.H)
+      if (s.spread > 0) { air(c, s); water(c, s) }
+      const lamp = lampOf(s.ours), R = s.ours.size * 2.1, g = c.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, R); g.addColorStop(0, `rgba(255,200,69,${.3 * s.warm})`); g.addColorStop(.35, `rgba(255,200,69,${.1 * s.warm})`); g.addColorStop(1, "rgba(255,200,69,0)"); c.fillStyle = g; c.fillRect(0, 0, s.W, s.H)
+      streams(c, s, lamp); neighbours(c, s)
+      if (s.dawn > 0) { c.globalAlpha = s.dawn; c.fillStyle = s.shelf; c.fillRect(0, 0, s.W, s.H); c.globalAlpha = 1 }
+    }
+    const fade = 1 - s.dawn; [...s.crew.map(b => ({ ...b, body: .92, lamp: 1, alpha: (b.alpha ?? 1) * fade })), { ...s.ours, body: s.body, lamp: s.warm, alpha: s.ours.keep ? 1 : fade }].sort((a, b) => a.y - b.y).forEach(b => b.alpha > .01 && boat(c, b, s.t))
+    for (const f of s.flying) { c.save(); c.beginPath(); c.roundRect(f.x, f.y, f.w, f.h, 6 * f.w / 180 + 1); c.clip(); c.drawImage(f.art, f.x, f.y, f.w, f.h); c.restore() }
+  }
+  return { draw, sail, ease, mix }
+})()

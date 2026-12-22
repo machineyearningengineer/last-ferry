@@ -50,6 +50,9 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
         wrong.push(format!("AGENTS.md has {agents} lines and the most is {AGENTS_LINES}. Turn a line into a check"));
     }
     let github = read(".github/workflows/test.yml")?;
+    for path in files.iter().filter(|p| p.starts_with(".github/workflows/")) {
+        wrong.extend(loose(path, &read(path)?));
+    }
     let missing = RUN_EVERYWHERE.iter().filter(|c| !github.contains(**c));
     wrong.extend(missing.map(|c| format!("GitHub doesn't run `{c}`. Add it to .github/workflows/test.yml")));
 
@@ -85,6 +88,15 @@ fn trusts(manifest: &str) -> Vec<String> {
         .filter(|name| !CORE_TRUSTS.contains(name))
         .map(|name| format!("core trusts something new: {name}. Do without it, or argue for it in docs/decisions.md"))
         .collect()
+}
+
+/// Other people's steps run with our keys, so each is named by its exact commit. A tag can be moved to something else.
+fn loose(path: &str, text: &str) -> Vec<String> {
+    let uses = text.lines().filter_map(|l| l.split_once("uses: ")).map(|(_, step)| step.trim());
+    let exact = |s: &str| {
+        s.split_once('@').and_then(|(_, at)| at.get(..40)).is_some_and(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    uses.filter(|s| !exact(s)).map(|s| format!("{path} uses {s}. Name the exact commit, then `# v1.2.3`")).collect()
 }
 
 fn dead_links(root: &Path, path: &str, text: &str) -> Vec<String> {
@@ -127,6 +139,8 @@ mod tests {
         assert!(trusts("[dependencies]\nserde = 1\n\n[dev-dependencies]\nproptest = 1").is_empty());
         assert_eq!(trusts("[dependencies]\ntokio = 1").len(), 1);
         assert_eq!(dead_links(Path::new("/"), "a.md", "[x](nowhere.md) [y](https://a.b)").len(), 1);
+        assert_eq!(loose("a.yml", "- uses: actions/checkout@v7").len(), 1);
+        assert!(loose("a.yml", &format!("- uses: a/b@{} # v7", "0a".repeat(20))).is_empty());
         assert_eq!(days("1970-01-01"), Some(0));
         assert_eq!(days("2026-12-22"), Some(20_809));
         assert_eq!(expired("a.md", "Until 2026-12-01: split long jobs", 20_809).len(), 1);

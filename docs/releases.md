@@ -1,0 +1,46 @@
+# Edge and releases
+
+There are two channels, and both come from `main`.
+
+| | Edge | Release |
+|---|---|---|
+| For | Anyone who wants today’s work | Everyone else |
+| When | Each night, if `main` changed and every test passed | When somebody pushes a tag such as `v0.2.0` |
+| Looks like | `0.2.0-edge.20261222.g4730700` | `0.2.0` |
+| Kept | The last 14 | For ever |
+
+**A release is an edge build that people have already used.** A commit that never went to edge can’t become one. It’s built again from the same commit with the same compiler, because the version is part of the program.
+
+`ferry version` says which one you have. A build you made yourself ends in `-dev`.
+
+## Making a release
+
+1. Use the edge build for a few days.
+2. Tag that same commit and push the tag: `git tag v0.2.0 COMMIT && git push origin v0.2.0`.
+3. Raise the version in `Cargo.toml`. Edge stops until you do, so it can never look older than the release.
+
+To fix a release after `main` has moved on, branch from its tag, raise the version, make the fix, and run **Ship** by hand on that branch. That makes the edge build to tag. Then bring the fix to `main`.
+
+## Checking a download
+
+```sh
+gh attestation verify ferry-*.tar.gz --repo machineyearningengineer/last-ferry
+```
+
+That proves GitHub built the file from this repository. `SHA256SUMS` only proves it arrived whole.
+
+## Rules, and what keeps each one
+
+| Rule | Kept by |
+|---|---|
+| Nothing ships untested, twice, or with the wrong version | [`gate/src/ship.rs`](../gate/src/ship.rs), which has its own tests |
+| The file you download passed the tests, not just the code | [`ship.yml`](../.github/workflows/ship.yml) runs them on that file, on each kind of computer |
+| Nobody can swap a file afterwards, including us | GitHub’s immutable releases. Everything is attached to a draft first |
+| A borrowed step can’t change under us | `cargo gate` refuses one that isn’t named by its exact commit |
+| Everyone uses the same compiler | [`rust-toolchain.toml`](../rust-toolchain.toml) |
+| Edge can’t harm what a release remembers | The index is named after its own shape, so different shapes are different files. The first look after a change reads everything again, and damage found earlier is forgotten until the next check |
+| Half-finished work doesn’t show | An action isn’t in [`actions.rs`](../ferry/src/actions.rs) until it works |
+
+There’s one long-lived branch, `main`, and it always works. Ferry never updates itself or calls home.
+
+**Not yet:** Windows, Homebrew, a Mac build signed with Apple, and channels for the phone apps. TestFlight and Google Play’s testing tracks will be edge there.

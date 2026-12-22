@@ -1,5 +1,5 @@
 // Builds the site into site/dist (or a folder you name). Each page is one file that also works offline.
-//   index.html  the launch page     how.html  every part explained     docs.html (and docs.md)  for people writing code     play.html  a demo that runs in the browser     map.html  every screen, checked against the program
+//   index.html  the launch page     how.html  every part explained     docs.html (and docs.md)  for people writing code     play.html  a demo that runs in the browser     map.html  every screen, checked against the program     first.html  the first time you open it
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs"
 import { defs } from "./art.mjs"
 import { how, art, languages } from "./how/build.mjs"
@@ -44,6 +44,8 @@ writeFileSync(`${dist}/how.html`, how.replace('<nav class="route"', '<a href="in
 const sample = [1, 2, 3].map(n => readFileSync(new URL(`../prototype/page${n}.webp`, import.meta.url)).toString("base64")), differ = read("../prototype/mine.mjs").match(/export function diff[\s\S]*?\n}/)[0]
 const playJs = `const SAMPLE=${JSON.stringify(sample)};${read("pretend.js")}\n${read("play/play.js")}\n${plain(read("../prototype/ferry.js"))}\n${plain(differ)}\n${read("play/play2.js")}`
 writeFileSync(`${dist}/play.html`, `${head("Play: lose the source, keep the comic")}<style>${base}${read("play/play.css")}</style></head><body><a class="skip" href="#main">Skip to the demo</a>${read("play/page.html").replace("{{lockup}}", lockup).replace("{{code}}", code)}<script type="module">${playJs}</script><script>{${read("hop.js")}}</script></body></html>`)
+const firstJs = ["sea", "covers", "folder", "sound", "first"].map(f => read(`first/${f}.js`)).join("\n")
+writeFileSync(`${dist}/first.html`, `${head("Ferry: the first time you open it")}<style>${base}${read("first/first.css")}</style></head><body>${read("first/page.html").replace("{{mark}}", mark)}<script>${firstJs}</script></body></html>`)
 writeFileSync(`${dist}/map.html`, maps({ css: base, head, lockup, code }))
 const d = await docs({ css: base, head, mark, code }); writeFileSync(`${dist}/docs.html`, d.page); writeFileSync(`${dist}/docs.md`, d.markdown)
 console.log(`${dist}: docs.html ${Math.round(d.page.length / 1024)} KB, index.html ${Math.round(page.length / 1024)} KB, how.html ${Math.round(how.length / 1024)} KB`)

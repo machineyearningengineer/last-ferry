@@ -7,6 +7,7 @@ Run `cargo gate`. It says which rule is broken and how to fix it. The rules are 
 - **An action is one entry in `ferry/src/actions.rs`.** The command line, `--json` and MCP come from it.
 - **Prove it.** `npm run ferry` for the program, `npm test` for the prototypes and the format, `npm run site` for the website. `cargo kani -p ferry-core` for the proofs.
 - **Numbers on the site** come from files in `prototype/results/` and `research/`. Never type a result by hand.
+- **Shipping** is in `docs/releases.md`. `main` always works. Never move or reuse a tag.
 - **Decisions** are in `docs/decisions.md`. Don’t reopen a “No” without new evidence. What’s next is in `docs/plan.md`.
 - **Words** for people follow `docs/words.md`.
 - **Never** add comics, scrapers or built-in sources.

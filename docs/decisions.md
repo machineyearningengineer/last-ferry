@@ -52,6 +52,10 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Sharing is on by default, for things you’ve kept | It’s what keeps everything alive. The first run says so, with a switch |
 | Computers serve, phones post | Phones aren’t allowed to wait in the background for strangers. They can send pages to something that’s always on |
 | A website is one client of many | Say “source” for where something comes from. Anything can be one |
+| Two channels, edge and release, both from `main` | [A release is an edge build people have already used](releases.md) |
+| The app opens with a lamp, a boat and your own covers sailing in. Once | [It’s a welcome, so it’s for the first time](../site/first/first.js). After that the lamp takes its place in under a second |
+| Your own folder is private. Only things that were already shared get passed on | A folder can hold anything, so sharing it is always your choice |
+| Search looks in your own library, then the people you follow, then communities you joined | Their signed lists are already on your device, so nobody learns what you typed. Asking a community to look further is a button |
 | No comics included, and no scrapers | You choose who to follow |
 
 ## No

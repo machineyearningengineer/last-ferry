@@ -10,7 +10,7 @@
   },
   "scripts": {
     "test": "node prototype/check.mjs",
-    "site": "node site/build.mjs",
+    "site": "node site/first/test.mjs && node site/build.mjs",
     "crossing": "node site/crossing.mjs",
     "ferry": "cargo test --workspace && cargo build --release -p ferry && node ferry/test.mjs"
   }

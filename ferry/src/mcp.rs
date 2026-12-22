@@ -57,7 +57,7 @@ pub(crate) fn run(folder: &Path, home: &Path) -> R<()> {
 }
 
 fn about() -> Value {
-    json!({ "name": "ferry", "version": env!("CARGO_PKG_VERSION") })
+    json!({ "name": "ferry", "version": crate::VERSION })
 }
 fn can() -> Value {
     json!({ "tools": {}, "extensions": { EVENTS: {} } })

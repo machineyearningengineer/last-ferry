@@ -1,0 +1,5 @@
+# Everyone builds with the same compiler, so an edge build and the release made from it can't differ.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32v1-none"]

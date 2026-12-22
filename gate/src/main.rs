@@ -1,8 +1,10 @@
 //! `cargo gate` says whether the repository keeps its own rules, and how to fix it if not.
 //! `cargo gate make` writes every generated file again.
+//! `cargo gate ship` says whether this commit can go to edge or be a release.
 mod cases;
 mod format;
 mod rules;
+mod ship;
 
 use std::{env, error::Error, fs, path::Path, process::ExitCode};
 
@@ -19,7 +21,15 @@ fn run() -> Any<Vec<String>> {
     let make = match env::args().nth(1).as_deref() {
         None => false,
         Some("make") => true,
-        Some(other) => return Err(format!("I don't know “{other}”. Use `cargo gate` or `cargo gate make`").into()),
+        Some("ship") => {
+            println!("{}", ship::ship(root)?);
+            return Ok(vec![]);
+        }
+        Some(other) => {
+            return Err(
+                format!("I don't know “{other}”. Use `cargo gate`, `cargo gate make` or `cargo gate ship`").into()
+            );
+        }
     };
     let mut wrong = vec![];
     for (path, text) in made(root)? {
@@ -37,7 +47,7 @@ fn run() -> Any<Vec<String>> {
 fn main() -> ExitCode {
     match run() {
         Ok(wrong) if wrong.is_empty() => {
-            println!("Every rule is kept");
+            eprintln!("Every rule is kept");
             ExitCode::SUCCESS
         }
         Ok(wrong) => {

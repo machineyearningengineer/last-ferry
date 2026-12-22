@@ -26,6 +26,7 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 |---|---|
 | See how every part works, with things to press | Run `npm run site`, then open `site/dist/how.html` |
 | Know what’s being built, and when | [The plan](docs/plan.md) |
+| Get today’s build, or a steady one | [Edge and releases](docs/releases.md) |
 | Know what was chosen, and what was turned down | [Decisions](docs/decisions.md) |
 | Use it with my site, app or community | [Fitting in](docs/fitting-in.md) |
 | Write code with it | Run `npm run site`, then open `site/dist/docs.html` |

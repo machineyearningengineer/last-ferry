@@ -1,0 +1,18 @@
+# Plants hundreds of small bugs in the core, one at a time, and fails if the tests miss any. Weekly, because it's slow.
+name: Planted bugs
+on:
+  schedule: [{ cron: "0 4 * * 1" }]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plant:
+    strategy:
+      fail-fast: false
+      matrix: { part: [0, 1, 2, 3] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo install --locked cargo-mutants --version 27.1.0
+      - run: cargo mutants -p ferry-core --timeout 60 --shard "${{ matrix.part }}/4"

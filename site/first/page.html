@@ -1,0 +1,9 @@
+<canvas id="sea" aria-hidden="true"></canvas>
+<div class="tools"><button id="sound" type="button" aria-pressed="true">Sound</button><button id="skip" type="button">Skip</button></div>
+<main id="words" tabindex="-1">
+<section data-act="hello"><h1>Your library is yours.</h1><p>Nobody can take it from you.</p><button class="go" id="aboard" type="button">Come aboard</button></section>
+<section data-act="bring" hidden><h1 tabindex="-1">Bring your comics aboard</h1><p>Your files stay where they are. Nothing is changed or sent.</p><label class="go file">Choose a folder<input type="file" id="folder" webkitdirectory multiple></label><button class="plain" id="look" type="button">Look round first</button><p id="trouble" role="alert" hidden></p></section>
+<section data-act="arrive" hidden><h1 tabindex="-1"><output id="count">0</output> <span id="kind">aboard</span></h1><p id="who">Coming in now.</p><button class="go" id="on" type="button" hidden>Carry on</button></section>
+<section data-act="share" hidden><h1 tabindex="-1">Keep others lit</h1><p>When you read something shared, you pass it on. Your own folder stays private.</p><label class="switch"><input type="checkbox" role="switch" id="pass" checked><i></i><span><b>Pass it on</b><small>On Wi‑Fi, while charging</small></span></label><p class="note">People you send to can see your internet address.</p><button class="go" id="open" type="button">Open my shelf</button></section>
+</main>
+<div id="shelf" hidden><header>{{mark}}<div><h1 tabindex="-1">Your shelf</h1><p id="sum"></p></div></header><ul id="grid"></ul><footer><button class="plain" id="again" type="button">Watch it again</button><button class="plain" id="daily" type="button">See an everyday start</button></footer></div>

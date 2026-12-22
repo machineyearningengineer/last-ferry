@@ -15,6 +15,12 @@ use actions::{ALL, Asked, Kind};
 use serde_json::{Map, Value};
 use std::{env, error::Error, path::PathBuf, process::ExitCode, thread};
 
+/// Edge and release builds are told what they are by `ship.yml`. Anything else was built by hand.
+pub(crate) const VERSION: &str = match option_env!("FERRY_VERSION") {
+    Some(v) => v,
+    None => concat!(env!("CARGO_PKG_VERSION"), "-dev"),
+};
+
 pub(crate) type R<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
 pub(crate) fn size(n: u64) -> String {
@@ -37,7 +43,7 @@ fn help() -> String {
             out += &format!("    --{:<14}{}\n", n.name, n.says);
         }
     }
-    out + "\n  mcp               Let an AI agent do all of this in one folder, over MCP\n\n  \
+    out + "\n  mcp               Let an AI agent do all of this in one folder, over MCP\n  version           Which build this is\n\n  \
            --json            Answer with JSON\n  --data FOLDER     Where Ferry keeps its key and index\n"
 }
 
@@ -47,6 +53,10 @@ fn run() -> R<ExitCode> {
         print!("{}", help());
         return Ok(ExitCode::SUCCESS);
     };
+    if matches!(name.as_str(), "version" | "--version" | "-V") {
+        println!("ferry {VERSION}");
+        return Ok(ExitCode::SUCCESS);
+    }
     let unknown = || format!("I don't know “{name}”\n\n{}", help());
     let needs = match actions::find(&name) {
         Some(a) => a.needs,
