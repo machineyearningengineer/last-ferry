@@ -11,6 +11,7 @@ mod known;
 mod line;
 mod page;
 pub mod private;
+mod reading;
 mod repair;
 mod scan;
 mod share;

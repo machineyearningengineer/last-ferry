@@ -2,6 +2,7 @@
 use crate::{
     R, answers,
     disk::Bytes,
+    reading,
     shelf::{Shelf, Stamp},
 };
 use ferry_core::{
@@ -40,10 +41,11 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
             break;
         }
         for w in some {
-            let pages = shelf.pages_of(w.id)?.iter().map(|f| f.page()).collect();
+            let found = shelf.pages_of(w.id)?;
+            let pages = found.iter().map(|f| f.page()).collect();
             let release = Release { by, title: w.title, number: 1, docks: vec![], pages };
             // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
-            shelf.sign(w.id, by, list::seal(&release, key).ok().as_deref())?;
+            shelf.sign(w.id, &found, by, list::seal(&release, key).ok().as_deref())?;
         }
     }
     if shelf.own("changed")?.as_deref() != Some("0") || shelf.own("name")?.as_deref() != Some(name) {
@@ -84,6 +86,9 @@ pub(crate) fn sending(shelf: &Shelf) -> R<(usize, Vec<i64>)> {
     let Some(said) = shelf.own("sending")? else { return Ok((0, vec![])) };
     let (at, people, works): (u64, usize, Vec<i64>) = serde_json::from_str(&said)?;
     Ok(if answers::now().saturating_sub(at) > LINGER.as_secs() { (0, vec![]) } else { (people, works) })
+}
+fn one_work(shelf: &Shelf, print: &Print) -> R<Option<serde_json::Value>> {
+    shelf.work_of(print)?.map(|w| reading::chapter(shelf, &w)).transpose()
 }
 fn write_down(shelf: &Shelf, pages: &[Print]) -> R<()> {
     let mut works = vec![];
@@ -174,7 +179,7 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
         Thing::Library => text(&site.with(|s| s.own("library"))?.unwrap_or_default(), "application/json"),
         Thing::State => text(&site.with(answers::how)?.0.to_string(), "application/json"),
         Thing::Works => text(&site.with(|s| answers::screen(s, after, 60))?.to_string(), "application/json"),
-        Thing::Work(print) => match site.with(|s| answers::chapter(s, &print))? {
+        Thing::Work(print) => match site.with(|s| one_work(s, &print))? {
             Some(chapter) => text(&chapter.to_string(), "application/json"),
             None => Ok(None),
         },

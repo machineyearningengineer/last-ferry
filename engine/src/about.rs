@@ -29,6 +29,12 @@ pub(crate) struct About {
     pub(crate) names: BTreeSet<(Kind, String)>,
     /// Read from right to left, like most manga.
     pub(crate) leftward: bool,
+    /// What it's about.
+    pub(crate) blurb: String,
+    /// A chapter's own name, such as “The Lamplighter”.
+    pub(crate) title: String,
+    /// When it came out, as much as is known: `2026`, `2026-12` or `2026-12-22`.
+    pub(crate) date: String,
 }
 
 /// Bigger than any real one.
@@ -40,6 +46,7 @@ pub(crate) fn is(name: &str) -> bool {
 /// Anything that isn't understood is left out. A comic with a broken one still opens.
 pub(crate) fn read(raw: &[u8]) -> About {
     let mut out = About::default();
+    let (mut year, mut month, mut day): (Option<u16>, Option<u8>, Option<u8>) = (None, None, None);
     let limits = roxmltree::ParsingOptions { nodes_limit: 2000, ..Default::default() };
     let Some(text) = std::str::from_utf8(raw).ok().filter(|t| t.len() <= MOST) else { return out };
     let Ok(page) = roxmltree::Document::parse_with_options(text, limits) else { return out };
@@ -47,11 +54,27 @@ pub(crate) fn read(raw: &[u8]) -> About {
         let said = field.text().unwrap_or("").trim();
         let kind = match field.tag_name().name() {
             "Title" => Kind::Work,
-            "Series" | "LocalizedSeries" | "AlternateSeries" => Kind::Also,
+            "Series" | "LocalizedSeries" => Kind::Also,
             "Writer" | "Penciller" | "Inker" | "Colorist" | "Letterer" | "CoverArtist" | "Translator" | "Publisher" => {
                 Kind::Person
             }
             "Genre" | "Tags" | "Characters" => Kind::Tag,
+            "Year" => {
+                year = said.parse().ok().filter(|y| (1000..=9999).contains(y));
+                continue;
+            }
+            "Month" => {
+                month = said.parse().ok().filter(|m| (1..=12).contains(m));
+                continue;
+            }
+            "Day" => {
+                day = said.parse().ok().filter(|d| (1..=31).contains(d));
+                continue;
+            }
+            "Summary" => {
+                out.blurb = said.chars().take(5000).collect();
+                continue;
+            }
             "Manga" => {
                 out.leftward = said == "YesAndRightToLeft";
                 continue;
@@ -62,10 +85,19 @@ pub(crate) fn read(raw: &[u8]) -> About {
         let one = matches!(kind, Kind::Work | Kind::Also);
         for name in said.split(|c| c == ',' && !one).map(str::trim) {
             if !name.is_empty() && name.chars().count() <= 200 && out.names.len() < 64 {
+                if kind == Kind::Work {
+                    out.title = name.to_string();
+                }
                 out.names.insert((kind, name.to_string()));
             }
         }
     }
+    out.date = match (year, month, day) {
+        (Some(y), Some(m), Some(d)) => format!("{y}-{m:02}-{d:02}"),
+        (Some(y), Some(m), None) => format!("{y}-{m:02}"),
+        (Some(y), ..) => y.to_string(),
+        _ => String::new(),
+    };
     out
 }
 

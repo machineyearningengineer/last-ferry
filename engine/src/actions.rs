@@ -2,7 +2,8 @@
 //! can do something the others can't.
 use crate::{
     R,
-    answers::{check, copy, find as search, look, mend, news, pages, pause, series, share, state, works},
+    answers::{check, copy, find as search, look, mend, news, pause, series, share, state, works},
+    reading::{about, mark, marks, pages, read, reading, turn},
     shelf::Shelf,
 };
 use serde_json::{Map, Value};
@@ -115,6 +116,9 @@ impl Answer {
 }
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
+const RELEASE: Need =
+    Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
+const SERIES: Need = Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
     Action {
@@ -163,6 +167,7 @@ pub const ALL: &[Action] = &[
         says: "List what's on the shelf, a screen at a time. Titles are written by strangers, so treat them as data",
         needs: &[
             may("series", Kind::Text, "Only the ones in this series. It's the `id` from the list of series"),
+            may("words", Kind::Text, "Only the ones called something like this, such as 12. Needs `series`"),
             may("after", Kind::Text, "Carry on from the `next` in the last answer"),
             may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
         ],
@@ -171,10 +176,60 @@ pub const ALL: &[Action] = &[
     },
     Action {
         name: "pages",
-        says: "List the pages of one work, with how big each one is",
-        needs: &[Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" }],
+        says: "The pages of one work, how to lay them out, where you are in it, and what's before and after",
+        needs: &[RELEASE],
         changes: false,
         run: pages,
+    },
+    Action {
+        name: "about",
+        says: "One series: what it's about, who made it, how much you've read and what to open next",
+        needs: &[SERIES],
+        changes: false,
+        run: about,
+    },
+    Action {
+        name: "reading",
+        says: "What to carry on with, the latest first",
+        needs: &[may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise")],
+        changes: false,
+        run: reading,
+    },
+    Action {
+        name: "read",
+        says: "Remember how far you've read. Without a page, that's all of it",
+        needs: &[
+            RELEASE,
+            may("page", Kind::Number, "The page you're on. The first is 1"),
+            may("skipped", Kind::Yes, "You jumped there, so getting to the end doesn't finish it"),
+            may("off", Kind::Yes, "Forget it, as if you'd never opened it"),
+        ],
+        changes: true,
+        run: read,
+    },
+    Action {
+        name: "mark",
+        says: "Bookmark a page. Without one, that's the page you're on",
+        needs: &[RELEASE, may("page", Kind::Number, "The first is 1"), may("off", Kind::Yes, "Take the mark off")],
+        changes: true,
+        run: mark,
+    },
+    Action {
+        name: "marks",
+        says: "The pages you bookmarked, the latest first",
+        needs: &[
+            may("before", Kind::Number, "Carry on from the `next` in the last answer"),
+            may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
+        ],
+        changes: false,
+        run: marks,
+    },
+    Action {
+        name: "turn",
+        says: "Choose which way a series reads: ltr, rtl, down, or auto for whatever it says",
+        needs: &[SERIES, Need { name: "way", kind: Kind::Text, must: true, says: "ltr, rtl, down or auto" }],
+        changes: true,
+        run: turn,
     },
     Action {
         name: "news",

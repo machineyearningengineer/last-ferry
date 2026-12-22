@@ -5,6 +5,7 @@ use rusqlite::{Connection, Params, Row, Statement, StatementStatus};
 use std::path::Path;
 
 const SCHEMA: &str = include_str!("schema.sql");
+const YOURS: &str = include_str!("yours.sql");
 
 /// Names the shape of the index, so two versions of Ferry never open each other's. Change the schema and this changes.
 pub(super) fn shape() -> String {
@@ -26,6 +27,15 @@ impl Db {
         let new: bool = db.query_row("select count(*) = 0 from sqlite_schema", [], |r| r.get(0))?;
         if new {
             db.execute_batch(&format!("begin immediate; {} commit", SCHEMA))?;
+        }
+        db.execute("attach ? as yours", [at.with_file_name("yours.db").to_string_lossy()])?;
+        db.pragma_update(Some("yours"), "journal_mode", "wal")?;
+        // Somebody's place in a book can't be fetched again, so this waits for the disk.
+        db.pragma_update(Some("yours"), "synchronous", "full")?;
+        let new: bool =
+            db.query_row("select not exists(select 1 from yours.sqlite_schema where name = 'way')", [], |r| r.get(0))?;
+        if new {
+            db.execute_batch(&format!("begin immediate; {YOURS} commit"))?;
         }
         Ok(Db(db))
     }

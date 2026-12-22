@@ -6,10 +6,10 @@ use crate::{
     copy, disk, repair,
     scan::{self, Look, Report},
     share,
-    shelf::{Found, Series, Shelf, Total, Work},
+    shelf::{Series, Shelf, Total, Work},
     size,
 };
-use ferry_core::{Print, spread};
+use ferry_core::Print;
 use serde_json::{Value, json};
 use std::{
     fmt::Write,
@@ -19,7 +19,7 @@ use std::{
     time::SystemTime,
 };
 
-fn many(n: u64, one: &str) -> String {
+pub(crate) fn many(n: u64, one: &str) -> String {
     format!("{n} {one}{}", if n == 1 { "" } else { "s" })
 }
 /// How the shelf is, from the index alone.
@@ -115,7 +115,7 @@ pub(crate) fn check(a: &Asked) -> R<Answer> {
     Ok(Answer { well, ..Answer::new(data, text) })
 }
 
-fn most(a: &Asked) -> usize {
+pub(crate) fn most(a: &Asked) -> usize {
     a.number("most").map_or(50, |n| n.clamp(1, 500) as usize)
 }
 /// Where to carry on from, as it was written in an earlier answer.
@@ -133,16 +133,20 @@ fn more(next: &Value, empty: bool) -> String {
         None => "That's everything".into(),
     }
 }
-fn one_series(s: &Series, sending: &[i64]) -> Value {
+/// The series somebody is being sent something from.
+pub(crate) fn sending(shelf: &Shelf) -> R<Vec<i64>> {
+    shelf.series_with(&share::sending(shelf)?.1)
+}
+pub(crate) fn one_series(s: &Series, sending: &[i64]) -> Value {
     json!({
         "id": hex(&s.place), "title": s.title, "works": s.works, "cover": s.cover.map(|p| p.to_string()),
-        "first": s.first.map(|p| p.to_string()), "sending": sending.contains(&s.id)
+        "first": s.first.map(|p| p.to_string()), "read": s.done, "sending": sending.contains(&s.id)
     })
 }
 pub(crate) fn series(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
     let all = shelf.series(&spot(a.text("after").unwrap_or(""))?, most)?;
-    let sending = shelf.series_with(&share::sending(&shelf)?.1)?;
+    let sending = sending(&shelf)?;
     let row = |s: &Series| one_series(s, &sending);
     let data = json!({ "series": all.iter().map(row).collect::<Vec<_>>(), "next": next(&all, most, |s| &s.spot) });
     let line = |s: &Series| format!("{} ({})\n", s.title, many(s.works, "work"));
@@ -152,11 +156,21 @@ pub(crate) fn series(a: &Asked) -> R<Answer> {
 pub(crate) fn works(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
     let after = spot(a.text("after").unwrap_or(""))?;
+    let place = |id| unhex(id).ok_or("`series` isn't from the list of series");
     let all = match a.text("series") {
-        Some(id) => shelf.works_in(&unhex(id).ok_or("`series` isn't from the list of series")?, &after, most)?,
+        Some(id) if a.text("words").is_some() => {
+            shelf.works_called(&place(id)?, a.text("words").unwrap_or(""), most)?
+        }
+        Some(id) => shelf.works_in(&place(id)?, &after, most)?,
+        None if a.text("words").is_some() => {
+            return Err("`words` looks in one `series`. `find` looks everywhere".into());
+        }
         None => shelf.works(&after, most)?,
     };
-    let data = listed(&shelf, &all, most)?;
+    let mut data = listed(&shelf, &all, most)?;
+    if a.text("words").is_some() {
+        data["next"] = Value::Null; // these are the best ones, not the next ones
+    }
     let mut text = String::new();
     for w in &all {
         let series = w.series.as_deref().map(|s| format!("{s}, ")).unwrap_or_default();
@@ -172,7 +186,7 @@ pub(crate) fn screen(shelf: &Shelf, after: &str, most: usize) -> R<Value> {
 pub(crate) fn find(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
     let (hits, guess) = shelf.find(a.text("words").unwrap_or(""), most)?;
-    let sending = shelf.series_with(&share::sending(&shelf)?.1)?;
+    let sending = sending(&shelf)?;
     let mut text = String::new();
     if guess {
         text += if hits.is_empty() { "Nothing is called that" } else { "Nothing is called that. The closest:\n" };
@@ -196,36 +210,18 @@ fn listed(shelf: &Shelf, all: &[Work], most: usize) -> R<Value> {
     let (_, sending) = share::sending(shelf)?;
     let row = |w: &Work| {
         json!({
-            "title": w.title, "series": w.series, "pages": w.pages, "bytes": w.bytes,
-            "release": print(w.release), "cover": print(w.cover),
+            "title": w.title, "name": w.name, "date": w.date, "series": w.series, "pages": w.pages, "bytes": w.bytes,
+            "release": print(w.release), "cover": print(w.cover), "page": w.at.page, "done": w.at.done,
             "sending": sending.contains(&w.id)
         })
     };
     let works: Vec<Value> = all.iter().map(row).collect();
     Ok(json!({ "works": works, "next": next(all, most, |w| &w.spot) }))
 }
-pub(crate) fn pages(a: &Asked) -> R<Answer> {
-    let release = a.text("release").and_then(Print::read).ok_or("`release` isn't from the list of works")?;
-    let data = chapter(&a.shelf()?, &release)?.ok_or("There's no such work on this shelf")?;
-    let text = format!("{}, {}", data["title"], many(data["pages"].as_array().map_or(0, |p| p.len() as u64), "page"));
-    Ok(Answer::new(data, text))
-}
-/// Everything a reader needs to lay out a whole work before any page arrives. `rows` says how many pages sit side by side
-/// on a wide screen.
-pub(crate) fn chapter(shelf: &Shelf, release: &Print) -> R<Option<Value>> {
-    let Some(work) = shelf.work_of(release)? else { return Ok(None) };
-    let found = shelf.pages_of(work.id)?;
-    let row = |f: &Found| json!({ "print": f.print.to_string(), "wide": f.size.wide, "tall": f.size.tall });
-    let pages: Vec<Value> = found.iter().map(row).collect();
-    let rows = spread::rows(&found.iter().map(|f| f.size).collect::<Vec<_>>());
-    Ok(Some(
-        json!({ "title": work.title, "series": work.series, "pages": pages, "rows": rows, "leftward": work.leftward }),
-    ))
-}
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn unhex(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
     let (pairs, rest) = s.as_bytes().as_chunks::<2>();
     let pair = |p: &[u8; 2]| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok();
     if rest.is_empty() { pairs.iter().map(pair).collect() } else { None }

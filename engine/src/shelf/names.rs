@@ -1,7 +1,7 @@
 //! What everything is called, and finding it again. The work done depends on what was typed, not on how big the shelf is.
 use super::{
     Shelf,
-    rows::{SERIES, Series},
+    rows::{SERIES, Series, WORK, Work},
 };
 use crate::{
     R,
@@ -86,6 +86,36 @@ impl Shelf {
             self.db.run("delete from said where work = ? and name = ?", [work, id])?;
         }
         Ok(())
+    }
+
+    /// What else a series is called, who made it and what it's tagged with.
+    pub(crate) fn called(&self, series: &Series) -> R<Vec<(Kind, String)>> {
+        let sql = format!("{NAME} where part = ? and kind = ? limit 40");
+        let one = |kind: Kind| self.db.all(&sql, params![series.id, kind as i64], Name::read);
+        let all = [Kind::Also, Kind::Person, Kind::Tag].map(one).into_iter().collect::<R<Vec<_>>>()?;
+        Ok(all.into_iter().flatten().filter(|n| n.shown != series.title).map(|n| (n.kind, n.shown)).collect())
+    }
+    /// The works in one series that fit these words, best first. "12" finds chapter 12 before chapter 120.
+    pub(crate) fn works_called(&self, series: &[u8], words: &str, most: usize) -> R<Vec<Work>> {
+        let (asked, sql) =
+            (fold(words), format!("{NAME} where part = (select id from series where place = ?) and kind = ?"));
+        let all = self.db.all(&sql, params![series, Kind::Work as i64], Name::read)?;
+        let whole = |n: &Name| n.folded.split(' ').any(|w| w == asked);
+        let mut all: Vec<_> =
+            all.into_iter().filter_map(|n| Some((Reverse((whole(&n), fit(&asked, &n.folded)?)), n))).collect();
+        all.sort_by(|(a, x), (b, y)| {
+            a.cmp(b).then_with(|| (x.folded.len(), &x.folded).cmp(&(y.folded.len(), &y.folded)))
+        });
+        let mut out = vec![];
+        for (_, name) in all.into_iter().take(most) {
+            let ids: Vec<i64> =
+                self.db.all("select work from said where name = ? limit 20", [name.id], |r| r.get(0))?;
+            for id in ids {
+                out.extend(self.db.one(&format!("{WORK} where id = ?"), [id], Work::read)?);
+            }
+        }
+        out.truncate(most);
+        Ok(out)
     }
 
     fn with(&self, pieces: &str) -> R<Vec<i64>> {

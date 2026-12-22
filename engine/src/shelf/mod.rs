@@ -2,6 +2,7 @@
 mod db;
 mod names;
 mod rows;
+mod yours;
 
 use crate::{R, scan};
 use db::Db;
@@ -15,6 +16,7 @@ use std::{
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
+pub(crate) use yours::{Mark, Way};
 
 /// The way from one folder to another, like `../Comics`. A phone moves an app's folders each time it's updated, but they
 /// move together, so this stays the same and nothing has to be read again.
@@ -94,7 +96,11 @@ impl Shelf {
         let file = id.unwrap_or_else(|| self.db.last_id());
         if let Some(work) = work {
             if let Some(about) = &o.about {
-                self.db.run("update work set leftward = ? where id = ?", params![about.leftward, work])?;
+                let sql = "update work set leftward = ?1, blurb = ?2, name = iif(title = ?3, '', ?3), date = ?4 where id = ?5";
+                self.db.run(sql, params![about.leftward, about.blurb, about.title, about.date, work])?;
+            }
+            if let Some(s) = &o.sealed {
+                self.recall(work, &yours::same(s.list.pages.iter().map(|p| p.print)))?;
             }
             // A folder of loose pictures is called the same however many it holds, so it's only named once.
             if o.about.is_some() || old != Some(work) {
@@ -266,7 +272,8 @@ impl Shelf {
         self.db.all(&format!("{WORK} where \"by\" is null order by id limit ?"), [most as i64], Work::read)
     }
     /// The signed list for a work. With nothing in it, the work isn't shared.
-    pub(crate) fn sign(&self, work: i64, by: PublicKey, raw: Option<&[u8]>) -> R<()> {
+    pub(crate) fn sign(&self, work: i64, pages: &[Found], by: PublicKey, raw: Option<&[u8]>) -> R<()> {
+        self.recall(work, &yours::same(pages.iter().map(|f| f.print)))?;
         let print = raw.map(|raw| *Print::of(raw).as_bytes());
         let sql = "update work set \"by\" = ?, release = ?, raw = ? where id = ?";
         self.db.run(sql, params![by.to_string(), print, raw, work]).map(drop)

@@ -6,9 +6,12 @@ create table series(
   place blob not null unique,
   spot blob not null,
   title text not null,
-  works integer not null default 0
+  works integer not null default 0,
+  done integer not null default 0,     -- how many of them you've finished
+  seen integer                         -- when you last opened one
 );
 create index series_spot on series(spot);
+create index series_seen on series(seen);
 
 -- A CBZ is one work. So is a folder of loose pictures, and its place ends with a slash.
 create table work(
@@ -21,12 +24,19 @@ create table work(
   pages integer not null default 0,
   bytes integer not null default 0,
   leftward integer not null default 0, -- read from right to left
+  blurb text not null default '',      -- what it's about, in the publisher's words
+  name text not null default '',       -- a chapter's own name, if it has one besides its title
+  date text not null default '',
+  same blob,                           -- its pages, whatever it's called. How yours.db knows it
+  page integer, done integer not null default 0, seen integer, -- where you are. Copied from yours.db
   sealed integer not null default 0,   -- the publisher's own seal came with it
   "by" text, release blob, raw blob    -- the signed list we hand out. Empty until it's signed
 );
 create index work_spot on work(spot);
 create index work_part on work(part, spot);
 create index work_release on work(release);
+create index work_same on work(same);
+create index work_seen on work(part, seen);
 create index work_unsigned on work(id) where "by" is null;
 
 -- Everything a series or a work is called, and who made it. A name stays for as long as some work says it.
@@ -85,8 +95,11 @@ create trigger work_in after insert on work begin
 end;
 create trigger work_out after delete on work begin
   update total set works = works - 1;
-  update series set works = works - 1 where id = old.part;
+  update series set works = works - 1, done = done - old.done where id = old.part;
   delete from series where id = old.part and works = 0;
+end;
+create trigger work_read after update of done, seen on work begin
+  update series set done = done - old.done + new.done, seen = nullif(max(coalesce(seen, 0), coalesce(new.seen, 0)), 0) where id = new.part;
 end;
 create trigger page_in after insert on page begin
   update total set pages = pages + 1, bytes = bytes + new.bytes, twice = twice +

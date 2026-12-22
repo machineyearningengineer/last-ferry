@@ -113,6 +113,7 @@ fn anything_a_comic_says_about_itself_finds_it() {
     let says = |names: &[(Kind, &str)]| About {
         names: names.iter().map(|(k, n)| (*k, n.to_string())).collect(),
         leftward: true,
+        ..About::default()
     };
     let put = |path: &str, n, names: &[(Kind, &str)]| {
         shelf.save(Path::new(path), stamp(1), &Opened { about: Some(says(names)), ..holds(&[n]) }).unwrap()
@@ -144,6 +145,96 @@ fn anything_a_comic_says_about_itself_finds_it() {
     assert_eq!(ask("lighthouse"), (vec![night(Kind::Work)], false));
     shelf.forget(Path::new("/comics/Night Garden/Chapter 1.cbz")).unwrap();
     assert_eq!(ask("lee").0, [], "nobody says it any more");
+}
+
+#[test]
+fn your_place_survives_everything_but_a_new_book() {
+    let t = Temp::new();
+    let (home, root) = (t.0.join("home"), Path::new("/comics"));
+    let shelf = Shelf::open(&home, root).unwrap();
+    let put = |path: &str, pages: &[u32]| shelf.save(Path::new(path), stamp(1), &holds(pages)).unwrap();
+    let sign = |shelf: &Shelf| crate::share::publish(shelf, &SecretKey::from_bytes(&[1; 32]), "Mine").unwrap();
+    for n in 1..=3 {
+        put(&format!("/comics/Low Tide/{n}.cbz"), &[n * 10, n * 10 + 1, n * 10 + 2]);
+    }
+    sign(&shelf);
+    let work =
+        |shelf: &Shelf, title: &str| shelf.works(&[], 99).unwrap().into_iter().find(|w| w.title == title).unwrap();
+    let now = |shelf: &Shelf| {
+        shelf.reading(9).unwrap().into_iter().map(|(s, w)| (s.done, w.title, w.at.page)).collect::<Vec<_>>()
+    };
+    assert_eq!(now(&shelf), []);
+    let at = |page, done| crate::shelf::yours::At { page: Some(page), done };
+    assert_eq!(shelf.read_to(&work(&shelf, "1"), 2, false).unwrap(), at(2, false));
+    assert_eq!(now(&shelf), [(0, "1".into(), Some(2))]);
+    assert_eq!(
+        shelf.read_to(&work(&shelf, "1"), 3, true).unwrap(),
+        at(3, false),
+        "skipping to the end isn't reading it"
+    );
+    assert_eq!(shelf.read_to(&work(&shelf, "1"), 99, false).unwrap(), at(3, true));
+    assert_eq!(now(&shelf), [(1, "2".into(), None)], "finished, so the next one");
+    assert_eq!(shelf.read_to(&work(&shelf, "1"), 1, false).unwrap(), at(1, true), "reading it again doesn't undo that");
+    assert_eq!(now(&shelf), [(1, "1".into(), Some(1))]);
+    shelf.mark(&work(&shelf, "1"), 2, false).unwrap();
+    shelf.mark(&work(&shelf, "1"), 2, false).unwrap();
+
+    // Renamed, and another copy of the same pages.
+    shelf.forget(Path::new("/comics/Low Tide/1.cbz")).unwrap();
+    assert!(shelf.marks(i64::MAX, 9).unwrap().is_empty() && now(&shelf).is_empty());
+    put("/comics/Low Tide/One.cbz", &[10, 11, 12]);
+    put("/comics/Copy.cbz", &[10, 11, 12]);
+    sign(&shelf);
+    assert_eq!((work(&shelf, "One").at, work(&shelf, "Copy").at), (at(1, true), at(1, true)));
+    assert_eq!(shelf.marks(i64::MAX, 9).unwrap().iter().map(|m| m.page).collect::<Vec<_>>(), [2]);
+    // The index is thrown away.
+    let copy = Shelf::open(&home, Path::new("/comics/")).unwrap();
+    drop(copy);
+    for f in
+        std::fs::read_dir(&home).unwrap().flatten().filter(|f| !f.file_name().to_string_lossy().starts_with("yours"))
+    {
+        std::fs::remove_file(f.path()).unwrap();
+    }
+    let shelf = Shelf::open(&home, root).unwrap();
+    shelf.save(Path::new("/comics/Low Tide/One.cbz"), stamp(1), &holds(&[10, 11, 12])).unwrap();
+    sign(&shelf);
+    assert_eq!(work(&shelf, "One").at, at(1, true));
+    // Different pages are a different book.
+    shelf.save(Path::new("/comics/Low Tide/One.cbz"), stamp(2), &holds(&[10, 11, 13])).unwrap();
+    sign(&shelf);
+    assert_eq!(work(&shelf, "One").at, Default::default());
+    let series = shelf.series(&[], 9).unwrap();
+    shelf.turn(&series[0], Some(Way::Rtl)).unwrap();
+    assert_eq!(shelf.way(&series[0]).unwrap(), Some(Way::Rtl));
+    shelf.turn(&series[0], None).unwrap();
+    assert_eq!(shelf.way(&series[0]).unwrap(), None);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(40))]
+    /// How many you've read is kept as you go, and it's always what counting would say.
+    #[test]
+    fn read_counts_are_right(steps in prop::collection::vec((0..4u32, 0..5u8, 1..5u32), 1..40)) {
+        let t = Temp::new();
+        let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
+        let path = |n: u32| PathBuf::from(format!("/comics/{}/{n}.cbz", n / 2));
+        for (n, what, page) in steps {
+            let work = shelf.works(&[], 99).unwrap().into_iter().find(|w| w.title == n.to_string());
+            match (what, work) {
+                (0, _) => shelf.forget(&path(n)).unwrap(),
+                // Two of them have the same pages, so reading one reads the other.
+                (1, _) | (_, None) => shelf.save(&path(n), stamp(1), &holds(&[n % 3, 50, 51])).unwrap(),
+                (2, Some(w)) => drop(shelf.unread(&w).unwrap()),
+                (_, Some(w)) => drop(shelf.read_to(&w, page, what == 3).unwrap()),
+            }
+            crate::share::publish(&shelf, &SecretKey::from_bytes(&[1; 32]), "Mine").unwrap();
+            for s in shelf.series(&[], 99).unwrap() {
+                let works = shelf.works_in(&s.place, &[], 99).unwrap();
+                prop_assert_eq!(s.done, works.iter().filter(|w| w.at.done).count() as u64);
+                prop_assert_eq!(s.works, works.len() as u64);
+            }
+        }
+    }
 }
 
 proptest! {
