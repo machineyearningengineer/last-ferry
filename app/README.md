@@ -14,11 +14,11 @@ The screens ask the same actions as the [command line and MCP](../ferry/README.m
 
 | Screen | Closed | Open |
 |---|---|---|
-| Shelf | Three covers across | Six, three each side of the crease |
+| Shelf, and search | Three covers across | Six, three each side of the crease |
 | Series | Cover above the chapters | Cover on the left, chapters on the right |
 | Reader | One page | Two pages that meet at the crease, like a book |
 
-Folding or unfolding keeps your page.
+Folding or unfolding keeps your page, and what you were searching for. A comic that reads from right to left opens from the right.
 
 ## Build it
 
@@ -32,4 +32,4 @@ cd app && exact test      # every screen, without a phone, in under a second
 
 ## Not done yet
 
-Tried on an iPhone Duo simulator only. Not on a real phone, an iPad or Android. It can’t show when it’s sharing yet, or read right to left.
+Tried on an iPhone Duo simulator only. Not on a real phone, an iPad or Android. It can’t share its own shelf yet. iOS will ask to use your local network in its own words, because Exact can’t carry ours.
