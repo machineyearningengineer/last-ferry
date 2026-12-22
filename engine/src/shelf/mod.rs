@@ -79,7 +79,7 @@ impl Shelf {
         self.db.run(
             "insert into file(path, spot, work, size, changed, touched, inode, trouble) values(?, ?, ?, ?, ?, ?, ?, ?)
              on conflict(path) do update set work = excluded.work, size = excluded.size, changed = excluded.changed,
-             touched = excluded.touched, inode = excluded.inode, trouble = excluded.trouble",
+             touched = excluded.touched, inode = excluded.inode, trouble = excluded.trouble, hurt = 0",
             params![
                 bytes(short),
                 order::key(&short.to_string_lossy()),
@@ -142,8 +142,8 @@ impl Shelf {
         let (whole, called) = (folder.as_ref().unwrap_or(&place), series.as_ref().unwrap_or(&title));
         self.set("changed", "1")?;
         if let Some(id) = self.db.one("select id from work where place = ?", [&place], |r| r.get(0))? {
-            let sql = "update work set title = ?, \"by\" = ?, release = ?, raw = ? where id = ?";
-            self.db.run(sql, params![title, by, print, raw, id])?;
+            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ? where id = ?";
+            self.db.run(sql, params![title, raw.is_some(), by, print, raw, id])?;
             self.db.run("update series set title = ? where place = ?", params![called, whole])?;
             return Ok(id);
         }
@@ -151,9 +151,8 @@ impl Shelf {
         let sql = "insert into series(place, spot, title) values(?, ?, ?) on conflict do nothing";
         self.db.run(sql, params![whole, spot(whole), called])?;
         let part: Option<i64> = self.db.one("select id from series where place = ?", [whole], |r| r.get(0))?;
-        let sql =
-            "insert into work(place, spot, part, title, series, \"by\", release, raw) values(?, ?, ?, ?, ?, ?, ?, ?)";
-        self.db.run(sql, params![place, spot(&place), part, title, series, by, print, raw])?;
+        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, raw) values(?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        self.db.run(sql, params![place, spot(&place), part, title, series, raw.is_some(), by, print, raw])?;
         let id = self.db.last_id();
         self.tell("work.added", &serde_json::json!({ "title": title, "series": series }))?;
         Ok(id)
@@ -162,7 +161,7 @@ impl Shelf {
     fn tidy(&self, work: Option<i64>) -> R<()> {
         let Some(id) = work else { return Ok(()) };
         self.set("changed", "1")?;
-        self.db.run("update work set \"by\" = null, release = null, raw = null where id = ?", [id])?;
+        self.db.run("update work set sealed = 0, \"by\" = null, release = null, raw = null where id = ?", [id])?;
         let sql =
             "delete from work where id = ?1 and not exists(select 1 from file where work = ?1) returning title, series";
         let gone = self.db.one(sql, [id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
@@ -207,8 +206,21 @@ impl Shelf {
     }
     /// Something is wrong with this file. It's forgotten when the file is next saved, or gone.
     pub(crate) fn hurt(&self, at: &Path, why: &str) -> R<()> {
-        self.db.run("update file set trouble = ? where path = ?", params![why, bytes(self.short(at))])?;
+        self.db.run("update file set trouble = ?, hurt = 1 where path = ?", params![why, bytes(self.short(at))])?;
         Ok(())
+    }
+    /// Files that went bad and can be mended.
+    pub(crate) fn hurts(&self) -> R<Vec<PathBuf>> {
+        self.db.all("select path from file where hurt = 1 order by path", [], |r| Ok(self.root.join(path(r, 0)?)))
+    }
+    pub(crate) fn stamp(&self, at: &Path) -> R<Option<Stamp>> {
+        let sql = "select size, changed, touched, inode from file where path = ?";
+        self.db.one(sql, [bytes(self.short(at))], |r| Stamp::read(r, 0))
+    }
+    /// The publisher's own seal, if this file came with one.
+    pub(crate) fn seal_in(&self, at: &Path) -> R<Option<Vec<u8>>> {
+        let sql = "select raw from work join file on file.work = work.id where path = ? and sealed = 1";
+        self.db.one(sql, [bytes(self.short(at))], |r| r.get(0))
     }
     pub(crate) fn troubles(&self) -> R<Vec<(PathBuf, String)>> {
         let sql = "select path, trouble from file where trouble <> '' order by path";

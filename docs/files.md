@@ -15,6 +15,7 @@ The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](
 | On Linux, the disk hands a page straight to the network | Sending 600 MB used a quarter of a second of processor, in a container on the same Mac | Measured |
 | Check everything fits, and leave 2 GB free | Refuse before touching anything | **Tested** |
 | Write under a hidden name, save, check, then name it | Killed 29 times mid-copy, and no half-finished CBZ was ever visible | **Tested** |
+| Mend a damaged file by writing a whole new one beside it, proving every page, then swapping them in one step | It’s the only time Ferry replaces a file of yours. Killed again and again halfway, and the file was always the old one or a whole new one | **Tested** |
 | Check past the computer’s own memory | Otherwise a check can miss a failing disk | Built |
 
 ## Next, if measuring says so

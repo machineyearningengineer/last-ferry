@@ -1,21 +1,20 @@
 //! Copies somebody's shelf into a folder. It checks everything will fit first, and every page before it's saved. Stop it
 //! at any moment and run it again.
 use crate::{
-    R,
-    disk::{self, Bytes},
+    R, disk, known,
     line::Line,
+    page::{People, local},
     scan::{self, Look},
     shelf::Shelf,
     size,
 };
 use ferry_core::{
     Fault, Print, PublicKey,
-    archive::{self, Entry, Writer},
+    archive::{self, Writer},
     format::{Library, Page, Release},
     http::Thing,
     list::{self, List},
     name,
-    picture::Picture,
     verdict::fits,
 };
 use std::{
@@ -30,6 +29,8 @@ use std::{
 };
 
 const HANDS: usize = 4;
+/// How every half-finished file's name begins.
+pub(crate) const PART: &str = ".ferry-";
 
 struct Job {
     raw: Vec<u8>,
@@ -54,7 +55,7 @@ pub(crate) struct Done {
 }
 
 /// `http://HOST/#KEY`. The key is the part that matters: it's how every list is checked.
-fn link(text: &str) -> R<(String, PublicKey)> {
+pub(crate) fn link(text: &str) -> R<(String, PublicKey)> {
     let rest = text.strip_prefix("http://").ok_or("Links start with http:// for now. HTTPS comes next")?;
     let (host, key) = rest
         .split_once('#')
@@ -62,7 +63,7 @@ fn link(text: &str) -> R<(String, PublicKey)> {
         .ok_or("That link is missing its key. Copy the whole line that `ferry share` printed")?;
     Ok((if host.contains(':') { host.to_string() } else { format!("{host}:80") }, key))
 }
-fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
+pub(crate) fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
     let free = disk::free(dir)?;
     if fits(need, keep, free) {
         return Ok(());
@@ -95,6 +96,10 @@ pub(crate) fn copy(from: &str, root: &Path, home: &Path, keep: u64, say: &dyn Fn
         let dir = item.series.map_or_else(|| root.clone(), |s| root.join(name::clean(&s)));
         jobs.push(Job { title: name::clean(&list.title), list, raw, dir });
     }
+    // Signed with the key in the link, so it's really them. Others are only asked if they can't give us a page.
+    let others = known::all(home).into_iter().filter_map(|l| Some(link(&l).ok()?.0)).filter(|h| *h != host);
+    let hosts: Vec<String> = std::iter::once(host.clone()).chain(others).collect();
+    known::remember(home, from)?;
     let need = jobs.iter().map(Job::weight).fold(0, u64::saturating_add);
     room(&root, need, keep)?;
     if !jobs.is_empty() {
@@ -103,13 +108,16 @@ pub(crate) fn copy(from: &str, root: &Path, home: &Path, keep: u64, say: &dyn Fn
     for j in &jobs {
         room(&root, j.weight(), keep)?; // something else may be filling the disk too
         fs::create_dir_all(&j.dir)?;
-        let part = j.dir.join(format!(".ferry-{}.part", std::process::id()));
-        let (fetched, reused) = one(j, &part, &shelf, home, &host).inspect_err(|_| {
+        let part = j.dir.join(format!("{PART}{}.part", std::process::id()));
+        let (fetched, reused) = one(j, &part, &shelf, home, &hosts).inspect_err(|_| {
             let _ = fs::remove_file(&part);
         })?;
         let to = settle(&part, &j.dir, &j.title)?;
         File::open(&j.dir)?.sync_all()?; // the name survives a power cut too
-        scan::add(&shelf, &to)?; // read back from the disk, so its pages can be reused by the next chapter
+        if !scan::add(&shelf, &to)? {
+            return Err("what was saved isn't what was sent".into());
+        }
+        // read back from the disk, so its pages can be reused by the next chapter
         done.copied += 1;
         done.fetched += fetched;
         done.reused += reused;
@@ -119,7 +127,7 @@ pub(crate) fn copy(from: &str, root: &Path, home: &Path, keep: u64, say: &dyn Fn
 }
 
 /// Pages arrive in any order, from a few lines at once. One hand saves them.
-fn one(j: &Job, part: &Path, shelf: &Shelf, home: &Path, host: &str) -> R<(u64, u64)> {
+fn one(j: &Job, part: &Path, shelf: &Shelf, home: &Path, hosts: &[String]) -> R<(u64, u64)> {
     let (mut out, mut writer) = (BufWriter::with_capacity(1 << 20, File::create(part)?), Writer::default());
     let mut add = |name: &str, data: &[u8]| -> R<()> {
         out.write_all(&writer.add(name, data)?)?;
@@ -132,13 +140,13 @@ fn one(j: &Job, part: &Path, shelf: &Shelf, home: &Path, host: &str) -> R<(u64, 
         for _ in 0..HANDS.min(pages.len()) {
             let (tell, next, stop, mine) = (tell.clone(), &next, &stop, shelf.again(home)?);
             s.spawn(move || {
-                let mut line = Line::new(host);
+                let mut people = People::new(hosts.iter().map(String::as_str));
                 while !stop.load(Relaxed) {
                     let i = next.fetch_add(1, Relaxed);
                     let Some(p) = pages.get(i) else { break };
-                    let got = match local(&mine, p) {
+                    let got = match local(&mine, &p.print) {
                         Some(b) => Ok((i, p, b, true)),
-                        None => fetch(&mut line, p).map(|b| (i, p, b, false)),
+                        None => people.fetch(p).map(|b| (i, p, b, false)),
                     };
                     if tell.send(got.map_err(|e| format!("{}, page {}: {e}", j.title, i + 1))).is_err() {
                         break;
@@ -171,25 +179,6 @@ fn one(j: &Job, part: &Path, shelf: &Shelf, home: &Path, host: &str) -> R<(u64, 
     out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
     Ok((fetched, reused))
 }
-fn fetch(line: &mut Line, p: &Page) -> R<Vec<u8>> {
-    let b = line.get(Thing::Page(p.print), p.bytes)?;
-    if Print::of(&b) != p.print {
-        return Err("a page was changed on the way".into());
-    }
-    if Picture::of(&b) != Some(p.picture) {
-        return Err("it says it's a picture and it isn't".into());
-    }
-    Ok(b)
-}
-/// Already on this disk, in any chapter? Then don't fetch it, but do check it.
-fn local(shelf: &Shelf, p: &Page) -> Option<Vec<u8>> {
-    shelf.places(&p.print).ok()?.into_iter().find_map(|x| {
-        let (f, found) = (File::open(&x.path).ok()?, x.found);
-        let (start, packed, squeezed) = (found.start, found.packed, found.squeezed);
-        let entry = Entry { name: found.name, start, packed, size: found.bytes, squeezed, crc: 0 };
-        entry.bytes(&Bytes(&f, f.metadata().ok()?.len())).ok().filter(|b| Print::of(b) == p.print)
-    })
-}
 /// Gives a finished file its name in one step, without ever replacing something that's already there.
 fn settle(part: &Path, dir: &Path, title: &str) -> R<PathBuf> {
     for n in 1..10_000 {
@@ -211,12 +200,12 @@ fn settle(part: &Path, dir: &Path, title: &str) -> R<PathBuf> {
     Err("too many files with that name".into())
 }
 /// Half-finished files left by a copy that was cut off. Only names this program makes.
-fn sweep(dir: &Path) {
+pub(crate) fn sweep(dir: &Path) {
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
         let n = e.file_name().to_string_lossy().into_owned();
         match e.file_type() {
             Ok(t) if t.is_dir() => sweep(&e.path()),
-            Ok(t) if t.is_file() && n.starts_with(".ferry-") && n.ends_with(".part") => {
+            Ok(t) if t.is_file() && n.starts_with(PART) && n.ends_with(".part") => {
                 let _ = fs::remove_file(e.path());
             }
             _ => {}

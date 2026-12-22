@@ -21,6 +21,7 @@ create table work(
   pages integer not null default 0,
   bytes integer not null default 0,
   leftward integer not null default 0, -- read from right to left
+  sealed integer not null default 0,   -- the publisher's own seal came with it
   "by" text, release blob, raw blob    -- the signed list we hand out. Empty until it's signed
 );
 create index work_spot on work(spot);
@@ -57,9 +58,11 @@ create table file(
   spot blob not null,
   work integer references work,
   size integer not null, changed integer not null, touched integer not null, inode integer not null,
-  trouble text not null default ''
+  trouble text not null default '',
+  hurt integer not null default 0      -- it went bad on the disk, and what it held is still written down here
 );
 create index file_work on file(work, spot);
+create index file_hurt on file(path) where hurt = 1;
 create index file_trouble on file(path) where trouble <> '';
 
 create table page(

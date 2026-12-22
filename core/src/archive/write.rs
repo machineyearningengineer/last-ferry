@@ -15,8 +15,8 @@ impl Writer {
     pub fn add(&mut self, name: &str, data: &[u8]) -> Sure<Vec<u8>> {
         let size = u32::try_from(data.len()).ok().filter(|n| u64::from(*n) <= PAGE).ok_or(Fault::TooBig)?;
         let long = u16::try_from(name.len()).map_err(|_| Fault::TooBig)?;
-        // Version, flags, not squeezed, no time, and the first date a ZIP can hold.
-        let mut about = Vec::from([20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0]);
+        // Version, whether the name needs more than plain letters, not squeezed, no time, and the first date a ZIP can hold.
+        let mut about = Vec::from([20, 0, 0, if name.is_ascii() { 0 } else { 8 }, 0, 0, 0, 0, 0x21, 0]);
         for n in [crc32fast::hash(data), size, size] {
             about.extend(n.to_le_bytes());
         }

@@ -31,8 +31,9 @@ Each step ends with something you can see working. We don’t start the next one
 | 1 | **[The ferry program](../ferry/README.md).** Opens, checks, shares and copies a folder | First version works on one computer |
 | 2 | **[Split out the core](../core/README.md) and the engine.** One library that the program and every app use | Done. [The phone app](../app/README.md) carries it on an iPhone simulator |
 | 3 | **A pretend network.** Sixty ferries running the real core, with lost messages, full disks and dead companies. Every failure can be replayed | Next |
-| 4 | **HTTPS, many sources at once, repair, and a daily limit** | After that |
-| 5 | **Two real homes.** One switches off, and the other still opens everything | Finishes step 1 |
+| 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people you’ve copied from | Done, when you ask. Doing it by itself is next |
+| 5 | **HTTPS, many sources at once, and a daily limit** | After that |
+| 6 | **Two real homes.** One switches off, and the other still opens everything | Finishes step 1 |
 
 How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
 

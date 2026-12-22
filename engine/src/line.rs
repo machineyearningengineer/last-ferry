@@ -3,19 +3,23 @@ use crate::R;
 use ferry_core::http::{self, Thing};
 use std::{
     io::{BufRead, BufReader, Read, Write},
-    net::TcpStream,
+    net::{TcpStream, ToSocketAddrs},
     time::Duration,
 };
 
 const PATIENCE: Duration = Duration::from_secs(20);
+/// Somebody who's gone shouldn't hold up everybody else.
+const RING: Duration = Duration::from_secs(5);
 
 pub(crate) struct Line {
     host: String,
     on: Option<BufReader<TcpStream>>,
+    /// Whether they picked up last time, even if they said no.
+    picked_up: bool,
 }
 impl Line {
     pub(crate) fn new(host: &str) -> Line {
-        Line { host: host.into(), on: None }
+        Line { host: host.into(), on: None, picked_up: true }
     }
     /// Asks for something, and never takes more than `most` bytes. A line that dropped is opened again, once.
     pub(crate) fn get(&mut self, thing: Thing, most: u64) -> R<Vec<u8>> {
@@ -48,8 +52,18 @@ impl Line {
         self.on = Some(s);
         Ok(b)
     }
-    fn open(&self) -> R<BufReader<TcpStream>> {
-        let s = TcpStream::connect(&self.host)?;
+    pub(crate) fn answers(&self) -> bool {
+        self.picked_up
+    }
+    fn open(&mut self) -> R<BufReader<TcpStream>> {
+        self.picked_up = false;
+        let mut last = None;
+        let reach = |at| TcpStream::connect_timeout(&at, RING).map_err(|e| last = Some(e)).ok();
+        let s = self.host.to_socket_addrs()?.find_map(reach);
+        let s = s.ok_or_else(|| {
+            last.map_or("that address doesn't lead anywhere".into(), |e| format!("can't reach {}: {e}", self.host))
+        })?;
+        self.picked_up = true;
         s.set_read_timeout(Some(PATIENCE))?;
         s.set_write_timeout(Some(PATIENCE))?;
         s.set_nodelay(true)?;

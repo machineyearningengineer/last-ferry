@@ -67,7 +67,7 @@ fn page(b: &[u8], name: &str, start: u64, packed: u64, squeezed: bool) -> Result
     let (name, bytes) = (name.to_string(), b.len() as u64);
     Ok(Found { name, print: Print::of(b), picture, size, bytes, start, packed, squeezed })
 }
-fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
+pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
     let (mut o, from) = (Opened::default(), Bytes(f, len));
     if !archive(path) {
         if len > archive::PAGE {
@@ -127,18 +127,16 @@ fn sealed(raw: Vec<u8>, pages: &[Found]) -> Result<Sealed, String> {
     }
 }
 
-/// Reads one file that was just written.
-pub(crate) fn add(shelf: &Shelf, path: &Path) -> R<()> {
+/// Reads one file that was just written, and says if it has a real seal.
+pub(crate) fn add(shelf: &Shelf, path: &Path) -> R<bool> {
     let f = File::open(path)?;
     let mut s = Stamp::of(&f.metadata()?);
     let o = open(path, &f, s.size as u64)?;
-    if o.sealed.is_none() {
-        return Err("what was saved isn't what was sent".into());
-    }
     s.changed = -1;
     shelf.begin()?;
     shelf.save(path, s, &o)?;
-    shelf.commit()
+    shelf.commit()?;
+    Ok(o.sealed.is_some())
 }
 
 #[derive(Default)]
@@ -251,8 +249,13 @@ fn same(shelf: &Shelf, job: &Job, stamp: Stamp, now: &Opened, r: &mut Report) ->
         Verdict::Damaged(which) => {
             let names: Vec<String> = which.iter().filter_map(|i| before.get(*i)).map(|f| f.name.clone()).collect();
             let file = job.path.strip_prefix(&shelf.root).unwrap_or(&job.path).to_string_lossy();
-            let which = names.iter().filter(|n| !n.is_empty()).cloned().collect::<Vec<_>>().join(", ");
-            let which = if which.is_empty() { which } else { format!(" ({which})") };
+            let some: Vec<&str> = names.iter().map(String::as_str).filter(|n| !n.is_empty()).take(5).collect();
+            let more = if names.len() > some.len() && !some.is_empty() {
+                format!(" and {} more", names.len() - some.len())
+            } else {
+                String::new()
+            };
+            let which = if some.is_empty() { more } else { format!(" ({}{more})", some.join(", ")) };
             shelf.hurt(&job.path, &format!("damaged on the disk{which}. Nobody edited it, but its bytes changed"))?;
             shelf.tell("page.damaged", &serde_json::json!({ "file": file, "pages": names }))?;
             r.damaged.push((job.path.clone(), names));

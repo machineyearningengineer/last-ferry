@@ -3,7 +3,7 @@ use crate::{
     R,
     about::Kind,
     actions::{Answer, Asked},
-    copy, disk,
+    copy, disk, repair,
     scan::{self, Look, Report},
     share,
     shelf::{Found, Series, Shelf, Total, Work},
@@ -284,10 +284,35 @@ fn my_address() -> String {
     ask().map_or("YOUR-ADDRESS".into(), |x: std::net::SocketAddr| x.ip().to_string())
 }
 
+pub(crate) fn mend(a: &Asked) -> R<Answer> {
+    let shelf = a.shelf()?;
+    let done = repair::repair(&shelf, a.home, a.text("from"), keep_free(a), a.say)?;
+    let shown = |p: &PathBuf| p.display().to_string();
+    let mut text = match (done.files.len(), done.left.len()) {
+        (0, 0) => "Nothing is damaged, as far as the last check knows".into(),
+        (n, _) => {
+            format!("Mended {}. {} came from somebody else", many(n as u64, "file"), many(done.fetched as u64, "page"))
+        }
+    };
+    for (file, why) in &done.left {
+        write!(text, "\n  ! {} wasn't touched. {why}", file.display())?;
+    }
+    for note in &done.lost {
+        write!(text, "\n  ~ {note} was damaged too, and nobody can say what was in it, so it's left out")?;
+    }
+    let left = |(file, why): &(PathBuf, String)| json!({ "file": shown(file), "why": why });
+    let data = json!({
+        "mended": done.files.iter().map(shown).collect::<Vec<_>>(), "pages_fetched": done.fetched,
+        "left": done.left.iter().map(left).collect::<Vec<_>>(), "notes_lost": done.lost
+    });
+    Ok(Answer { well: done.left.is_empty(), ..Answer::new(data, text) })
+}
+fn keep_free(a: &Asked) -> u64 {
+    a.number("keep-free").unwrap_or(2).saturating_mul(1_000_000_000)
+}
 pub(crate) fn copy(a: &Asked) -> R<Answer> {
     let link = a.text("link").ok_or("Copy what? It needs a link")?;
-    let keep = a.number("keep-free").unwrap_or(2).saturating_mul(1_000_000_000);
-    let d = copy::copy(link, a.folder, a.home, keep, a.say)?;
+    let d = copy::copy(link, a.folder, a.home, keep_free(a), a.say)?;
     let mut text = format!(
         "Copied {} from {}. {} fetched, {} already here",
         many(d.copied as u64, "work"),

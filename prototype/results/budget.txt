@@ -1,5 +1,5 @@
 ok   requests before the first page shows: 3 requests, limit 3
 ok   lists for a 40-page chapter: 6141 bytes, limit 8000
-ok   the web client, compressed: 3381 bytes, limit 4096
+ok   the web client, compressed: 3392 bytes, limit 4096
 ok   nothing is asked for twice: 0 repeats, limit 0
 all passed

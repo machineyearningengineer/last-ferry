@@ -11,7 +11,8 @@ Everything Ferry does with files and other ferries, as a library. The command li
 | [`find.rs`](src/find.rs), [`names.rs`](src/shelf/names.rs) | Finds a name in any language, even misspelt |
 | [`about.rs`](src/about.rs) | Who made it and which way it reads, from `ComicInfo.xml` |
 | [`share.rs`](src/share.rs) | Answers requests, and knows who it’s sending to |
-| [`copy.rs`](src/copy.rs), [`line.rs`](src/line.rs) | Fetch somebody’s shelf |
+| [`copy.rs`](src/copy.rs), [`page.rs`](src/page.rs), [`line.rs`](src/line.rs) | Fetch somebody’s shelf |
+| [`repair.rs`](src/repair.rs), [`known.rs`](src/known.rs) | Mend damaged files, and remember who to ask |
 | [`disk.rs`](src/disk.rs) | Asks the computer for bytes, a key and free space |
 
 **Work matches the answer.** Every question to the index goes through [`db.rs`](src/shelf/db.rs). In tests, it stops any question that reads far more rows than it returns, or sorts by hand.

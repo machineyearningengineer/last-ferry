@@ -2,7 +2,7 @@
 //! can do something the others can't.
 use crate::{
     R,
-    answers::{check, copy, find as search, look, news, pages, pause, series, share, state, works},
+    answers::{check, copy, find as search, look, mend, news, pages, pause, series, share, state, works},
     shelf::Shelf,
 };
 use serde_json::{Map, Value};
@@ -203,6 +203,16 @@ pub const ALL: &[Action] = &[
         needs: &[may("off", Kind::Yes, "Start sending again")],
         changes: true,
         run: pause,
+    },
+    Action {
+        name: "repair",
+        says: "Mend files that went bad, with good pages from this disk or from people you've copied from",
+        needs: &[
+            may("from", Kind::Text, "A link to somebody else who might have them"),
+            may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise"),
+        ],
+        changes: true,
+        run: mend,
     },
     Action {
         name: "copy",

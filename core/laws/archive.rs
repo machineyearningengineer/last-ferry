@@ -42,6 +42,15 @@ proptest! {
         prop_assert_eq!(unpack(&make(&files)).unwrap(), files);
     }
 
+    /// Bit 11 says a name is UTF-8. Without it, other readers show 第1話 as nonsense.
+    #[test]
+    fn names_in_any_language_say_so(name in "\\PC{1,20}[^/]") {
+        let cbz = make(&[(name.clone(), vec![1])]);
+        prop_assert_eq!(&list(&cbz[..]).unwrap()[0].name, &name);
+        let end = cbz.windows(4).rposition(|w| w == b"PK\x01\x02").unwrap();
+        prop_assert_eq!([cbz[7] & 8 == 0, cbz[end + 9] & 8 == 0], [name.is_ascii(); 2]);
+    }
+
     /// Listing never touches a page, and reading one page touches only that page.
     #[test]
     fn work_matches_what_it_returns(files in files()) {

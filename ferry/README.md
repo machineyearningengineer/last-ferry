@@ -1,6 +1,6 @@
 # ferry
 
-The program. It opens, checks, shares and copies a folder of comics on Mac and Linux. Looking, checking and sharing never change your files. Copying only adds new ones.
+The program. It opens, checks, mends, shares and copies a folder of comics on Mac and Linux. Looking, checking and sharing never change your files. Copying only adds new ones. Mending replaces a damaged file, once every page in the new one has been proved.
 
 ```sh
 cargo build --release
