@@ -24,6 +24,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | SQLite on each machine | One file, no server. It can be rebuilt from the pages |
 | Rust for the core and the server, TypeScript for the web | Small, fast and safe with strangers’ files |
 | The core can’t reach files, the network or a clock | The compiler refuses, so nobody has to remember. The same input always gives the same answer |
+| [Exact for the phone and desktop apps](clients.md#what-we-saw) | One set of screens for phones and computers, on our Rust core. It beat NitroUI on size, memory and screen readers |
 | RustCrypto for signatures and fingerprints | They work in a core with no operating system, and we don’t write our own |
 | One list of actions makes the command line, `--json` and MCP | An agent can do exactly what you can, and neither can fall behind |
 | An agent gets one folder, chosen by you | It can’t be talked into another one |
@@ -88,7 +89,6 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | What if a dock hides a newer release? | Ask several places, and show when it was last checked |
 | `.ferry` or CBZ for one release in one file? | CBZ with the seal. Keep `.ferry` for moving a whole dock |
 | Which logo? | The lantern with the boat inside where there’s room, and the boat alone where it’s small. The boat is in use for now. [Every option is kept](../brand/README.md#still-choosing) |
-| What are the phone and desktop apps made with? | Exact, on our Rust core. NitroUI is second. [Build two screens in both, then choose](clients.md) |
 | Should a source announce what it ships? | Yes, on its signed shelf, like an app asking for permissions. Ferry turns down anything else before fetching it, and asks you if the list grows. A comic source that suddenly ships programs has probably been taken over |
 | Can a source ask you to share first? | Yes, as a choice for each source, proved by receipts. [Never part of the format](clients.md#can-a-source-ask-you-to-share) |
 | Which web address? | `lastferry.page`. It fits every kind of work, where `.dev` says it’s only for developers |

@@ -14,18 +14,35 @@ The screens will change every couple of years. The core shouldn’t.
 
 ## Which one for the screens?
 
-Read in December 2026. All of these are new, and none has been tried here.
+**Exact.** We built the same shelf and the same 300-page chapter in Exact and NitroUI, on the same ferry, and tried both on an iPhone Duo simulator in December 2026.
 
 | | Runs on | Written in | For us |
 |---|---|---|---|
-| [Exact](https://github.com/expo/exact), from Expo | Web, iPhone, Mac, Android, Windows. Linux in progress | Its own language, TypeScript and Rust | **First choice.** Our core is Rust, it covers desktop and phone, and it’s built for agents to drive. “Early preview” |
-| [NitroUI](https://github.com/margelo/nitro-ui), from Margelo | iPhone and Android | React and TypeScript | **Second choice.** Familiar, but the desktop would need something else |
+| [Exact](https://github.com/expo/exact), from Expo | Web, iPhone, Mac, Android, Windows. Linux in progress | Its own language, TypeScript and Rust | **Chosen.** Our core is Rust, it covers desktop and phone, and it’s built for agents to drive. “Early preview” |
+| [NitroUI](https://github.com/margelo/nitro-ui), from Margelo | iPhone and Android | React and TypeScript | **Second.** It works well, but the desktop would need something else |
 | [Native Shell](https://github.com/longbridge/nsh) | All of them | TypeScript or Rust | Close to Exact. Check its licence first |
 | [Rune](https://github.com/anomalyco/rune) | All of them | Rust | Draws everything itself, so it won’t feel like the phone it’s on |
 
 **Folding phones.** Tried on an iPhone Duo simulator, iOS 27.3. An app is told where the fold is and how far it’s bent. A web page in Safari isn’t told anything, and `screen` always gives the size of the small outer display. So our web pages keep the middle clear at that size, and the apps should ask.
 
-**How we choose:** build the same two screens, a shelf and a long chapter, in Exact and NitroUI on the same core. Compare scrolling, size, memory, a screen reader, and how well an agent could build and check it.
+### What we saw
+
+| | Exact | NitroUI |
+|---|---|---|
+| Size of the app | **8 MB** | 23 MB |
+| Memory, 300-page chapter | **340 MB** | 389 MB |
+| Processor time, ten fast scrolls of it | 0.64 s | **0.49 s** |
+| Screen readers and agents | **Each cover is a button that says its name** | Covers were loose words until you add more |
+| The Duo’s camera corner | **Kept clear unless you say otherwise** | Yours to work out |
+| Checks before it runs | **Warns when a list could cost too much, and tests can fold the phone** | TypeScript’s own |
+
+Both scrolled without a blank page. These are single runs on a simulator, so small differences mean little, and a real phone could differ.
+
+**On an open Duo,** the Exact shelf has three covers each side of the crease. The chapter shows two pages, like a book. Folding it keeps your page.
+
+**Not tried yet:** Android, the Mac and Windows. Exact’s checker accepts these screens for Android and the Mac, but we’ve only run them on iPhone. It refused them for the web, so the web keeps `ferry.js`.
+
+**The risk** is that Exact is an early preview and has its own language. So the screens stay thin: which pages go side by side, and where you are, belong in the core. If Exact stops, we lose the screens and nothing else.
 
 ## Computers serve. Phones post
 
