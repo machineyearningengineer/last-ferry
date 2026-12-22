@@ -70,8 +70,12 @@ impl Shelf {
             on conflict(work) do update set page = excluded.page, pages = excluded.pages, done = done or excluded.done, seen = excluded.seen";
         self.changed(work, |same| self.db.run(sql, params![same, page, pages, done]))
     }
-    /// As if you'd never opened it.
+    /// As if you'd never opened it, whichever edition you read.
     pub(crate) fn unread(&self, work: &Work) -> R<At> {
+        let all = self.editions(work)?;
+        for other in all.iter().filter(|w| w.id != work.id) {
+            self.changed(other, |same| self.db.run("delete from yours.place where work = ?", [same]))?;
+        }
         self.changed(work, |same| self.db.run("delete from yours.place where work = ?", [same]))
     }
     /// Your own file is written first. The copy in the index follows, for every work with the same pages.
@@ -134,18 +138,8 @@ impl Shelf {
         let Some(last) = self.db.one(&sql, [series.id], Work::read)? else { return Ok(None) };
         // Finished, but going through it again.
         let again = last.at.page.is_some_and(|p| u64::from(p) < last.pages);
-        Ok(if last.at.done && !again { self.beside(&last)?.1 } else { Some(last) })
+        Ok(if last.at.done && !again { self.beside(&last)?.1.map(|(work, _)| work) } else { Some(last) })
     }
-    /// The works before and after this one in its series.
-    pub(crate) fn beside(&self, work: &Work) -> R<(Option<Work>, Option<Work>)> {
-        let to = |sign, way| {
-            let part = "part = (select part from work where id = ?)";
-            let sql = format!("{WORK} where {part} and spot {sign} ? order by part {way}, spot {way} limit 1");
-            self.db.one(&sql, params![work.id, work.spot], Work::read)
-        };
-        Ok((to("<", "desc")?, to(">", "asc")?))
-    }
-
     /// The series a work is in.
     pub(crate) fn series_of(&self, work: i64) -> R<Option<Series>> {
         self.db.one(&format!("{SERIES} where id = (select part from work where id = ?)"), [work], Series::read)
@@ -154,7 +148,7 @@ impl Shelf {
         self.db.one(&format!("{SERIES} where place = ?"), [place], Series::read)
     }
     /// A folder's name, so your choice still holds if everything above it moves.
-    fn chosen(series: &Series) -> String {
+    pub(super) fn chosen(series: &Series) -> String {
         String::from_utf8_lossy(&series.place).into_owned()
     }
     pub(crate) fn turn(&self, series: &Series, way: Option<Way>) -> R<()> {

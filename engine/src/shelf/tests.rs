@@ -8,9 +8,9 @@ use crate::{
 use ferry_core::{Picture, SecretKey, picture::Size};
 use proptest::prelude::*;
 
-struct Temp(PathBuf);
+pub(super) struct Temp(pub(super) PathBuf);
 impl Temp {
-    fn new() -> Temp {
+    pub(super) fn new() -> Temp {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Temp(std::env::temp_dir().join(format!("ferry-shelf-{}-{n}", std::process::id())))
@@ -21,10 +21,10 @@ impl Drop for Temp {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
-fn stamp(n: i64) -> Stamp {
+pub(super) fn stamp(n: i64) -> Stamp {
     Stamp { size: n, changed: n, touched: n, inode: n }
 }
-fn holds(pages: &[u32]) -> Opened {
+pub(super) fn holds(pages: &[u32]) -> Opened {
     let size = Size { wide: 800, tall: 1200 };
     let page = |n: &u32| Found {
         name: format!("{n}.png"),
@@ -74,13 +74,13 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     assert_eq!(some.iter().map(says).collect::<Vec<_>>(), want);
     assert_eq!(some[1].cover, Some(Print::of(&0u32.to_le_bytes())));
     assert_eq!(shelf.series(&some[2].spot, 1).unwrap()[0].title, "Series 2");
-    let inside = shelf.works_in(&some[2].place, &[], 5).unwrap();
+    let inside = shelf.chapters_in(&some[2].place, &[], 5).unwrap();
     assert_eq!(
-        inside.iter().map(|w| w.title.as_str()).collect::<Vec<_>>(),
+        inside.iter().map(|c| c.work.title.as_str()).collect::<Vec<_>>(),
         [0, 1, 2, 3, 4].map(|n| format!("Chapter {n}"))
     );
-    assert_eq!(shelf.works_in(&some[2].place, &inside[4].spot, 100).unwrap().len(), 45);
-    assert_eq!(shelf.series_with(&[inside[0].id]).unwrap(), [some[2].id]);
+    assert_eq!(shelf.chapters_in(&some[2].place, &inside[4].spot, 100).unwrap().len(), 45);
+    assert_eq!(shelf.series_with(&[inside[0].work.id]).unwrap(), [some[2].id]);
     assert_eq!(shelf.places(&Print::of(&7u32.to_le_bytes())).unwrap().len(), 2);
     assert_eq!(shelf.pages(Path::new("/comics/Series 0/Chapter 1.cbz")).unwrap().len(), 3);
 
@@ -229,9 +229,10 @@ proptest! {
             }
             crate::share::publish(&shelf, &SecretKey::from_bytes(&[1; 32]), "Mine").unwrap();
             for s in shelf.series(&[], 99).unwrap() {
-                let works = shelf.works_in(&s.place, &[], 99).unwrap();
-                prop_assert_eq!(s.done, works.iter().filter(|w| w.at.done).count() as u64);
-                prop_assert_eq!(s.works, works.len() as u64);
+                let all = shelf.chapters_in(&s.place, &[], 99).unwrap();
+                prop_assert!(all.iter().all(|c| c.done == c.work.at.done || c.others.iter().any(|w| w.at.done)));
+                prop_assert_eq!(s.done, all.iter().filter(|c| c.done).count() as u64);
+                prop_assert_eq!(s.chapters, all.len() as u64);
             }
         }
     }

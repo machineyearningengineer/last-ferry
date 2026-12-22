@@ -105,9 +105,23 @@ pub(crate) struct Work {
     pub(crate) leftward: bool,
     /// Where you are in it.
     pub(crate) at: At,
-    /// Its own name, if it has one besides its title.
+    /// Its own name, if it has one besides its number.
     pub(crate) name: String,
     pub(crate) date: String,
+    /// What to show, such as "Chapter 10.5".
+    pub(crate) label: String,
+    pub(crate) front: String,
+    pub(crate) volume: Option<u32>,
+    pub(crate) number: Option<u32>,
+    pub(crate) revision: u32,
+    /// Who translated it.
+    pub(crate) maker: String,
+    pub(crate) lang: String,
+    pub(super) chapter: Option<i64>,
+    /// What its pages are, together.
+    pub(super) same: Option<Vec<u8>>,
+    /// When you last opened it.
+    pub(super) seen: Option<i64>,
 }
 /// Somewhere on this disk that holds a page.
 pub(crate) struct Place {
@@ -141,10 +155,11 @@ pub(crate) struct Series {
     pub(crate) spot: Vec<u8>,
     pub(crate) title: String,
     pub(crate) works: u64,
+    pub(crate) chapters: u64,
     pub(crate) cover: Option<Print>,
     /// The first work, which is the only one if there's just one.
     pub(crate) first: Option<Print>,
-    /// How many you've finished.
+    /// How many chapters you've finished.
     pub(crate) done: u64,
     /// What it's about, from the first work that says.
     pub(crate) blurb: String,
@@ -153,7 +168,7 @@ pub(super) const SERIES: &str = "select id, place, spot, title, works,
     (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
      order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
     (select release from work where part = series.id order by spot limit 1), done,
-    coalesce((select blurb from work where part = series.id order by spot limit 1), '') from series";
+    coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters from series";
 impl Series {
     pub(super) fn read(r: &Row) -> rusqlite::Result<Series> {
         Ok(Series {
@@ -166,10 +181,11 @@ impl Series {
             first: r.get::<_, Option<_>>(6)?.map(Print::from_bytes),
             done: r.get::<_, i64>(7)? as u64,
             blurb: r.get(8)?,
+            chapters: r.get::<_, i64>(9)? as u64,
         })
     }
 }
-pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date from work";
+pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen from work";
 impl Work {
     pub(super) fn read(r: &Row) -> rusqlite::Result<Work> {
         Ok(Work {
@@ -185,6 +201,16 @@ impl Work {
             at: At { page: r.get(9)?, done: r.get(10)? },
             name: r.get(11)?,
             date: r.get(12)?,
+            label: r.get(13)?,
+            front: r.get(14)?,
+            volume: r.get(15)?,
+            number: r.get(16)?,
+            revision: r.get(17)?,
+            maker: r.get(18)?,
+            lang: r.get(19)?,
+            chapter: r.get(20)?,
+            same: r.get(21)?,
+            seen: r.get(22)?,
         })
     }
 }

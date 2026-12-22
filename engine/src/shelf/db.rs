@@ -33,7 +33,9 @@ impl Db {
         // Somebody's place in a book can't be fetched again, so this waits for the disk.
         db.pragma_update(Some("yours"), "synchronous", "full")?;
         let new: bool =
-            db.query_row("select not exists(select 1 from yours.sqlite_schema where name = 'way')", [], |r| r.get(0))?;
+            db.query_row("select not exists(select 1 from yours.sqlite_schema where name = 'maker')", [], |r| {
+                r.get(0)
+            })?;
         if new {
             db.execute_batch(&format!("begin immediate; {YOURS} commit"))?;
         }

@@ -7,11 +7,24 @@ create table series(
   spot blob not null,
   title text not null,
   works integer not null default 0,
-  done integer not null default 0,     -- how many of them you've finished
+  chapters integer not null default 0, -- fewer than works, if some have several editions
+  done integer not null default 0,     -- how many chapters you've finished
+  stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
   seen integer                         -- when you last opened one
 );
 create index series_spot on series(spot);
 create index series_seen on series(seen);
+create index series_stale on series(id) where stale = 1;
+
+-- One chapter, however many editions it has. chapter.rs decides what goes together.
+create table chapter(
+  id integer primary key,
+  part integer not null references series,
+  spot blob not null unique,           -- sorts in reading order
+  missing integer not null,            -- how many chapters aren't here, just before this one
+  done integer not null default 0      -- you've finished one of its editions
+);
+create index chapter_part on chapter(part, spot);
 
 -- A CBZ is one work. So is a folder of loose pictures, and its place ends with a slash.
 create table work(
@@ -25,7 +38,13 @@ create table work(
   bytes integer not null default 0,
   leftward integer not null default 0, -- read from right to left
   blurb text not null default '',      -- what it's about, in the publisher's words
-  name text not null default '',       -- a chapter's own name, if it has one besides its title
+  name text not null default '',       -- a chapter's own name, if it has one besides its number
+  label text not null default '',      -- what to show, such as "Chapter 10.5"
+  front text not null default '', solely text not null default '', volume integer, number integer, -- from chapter.rs
+  revision integer not null default 1,
+  maker text not null default '',       -- who translated it
+  lang text not null default '',
+  chapter integer references chapter,
   date text not null default '',
   same blob,                           -- its pages, whatever it's called. How yours.db knows it
   page integer, done integer not null default 0, seen integer, -- where you are. Copied from yours.db
@@ -34,6 +53,10 @@ create table work(
 );
 create index work_spot on work(spot);
 create index work_part on work(part, spot);
+create index work_chapter on work(chapter, spot);
+create index work_maker on work(part, maker);
+create index work_lang on work(part, lang, spot);
+create index work_tongue on work(seen) where lang <> '';
 create index work_release on work(release);
 create index work_same on work(same);
 create index work_seen on work(part, seen);
@@ -91,15 +114,31 @@ create table total(works integer not null, pages integer not null, bytes integer
 insert into total values(0, 0, 0, 0);
 create trigger work_in after insert on work begin
   update total set works = works + 1;
-  update series set works = works + 1 where id = new.part;
+  update series set works = works + 1, stale = 1 where id = new.part;
 end;
 create trigger work_out after delete on work begin
   update total set works = works - 1;
-  update series set works = works - 1, done = done - old.done where id = old.part;
+  update series set works = works - 1, stale = 1 where id = old.part;
+  update chapter set done = exists(select 1 from work where chapter = old.chapter and done = 1) where id = old.chapter;
+  delete from chapter where id = old.chapter and not exists(select 1 from work where chapter = old.chapter);
   delete from series where id = old.part and works = 0;
 end;
-create trigger work_read after update of done, seen on work begin
-  update series set done = done - old.done + new.done, seen = nullif(max(coalesce(seen, 0), coalesce(new.seen, 0)), 0) where id = new.part;
+create trigger work_told after update of front, solely, volume, number on work
+when (old.front, old.solely, old.volume, old.number) is not (new.front, new.solely, new.volume, new.number) begin
+  update series set stale = 1 where id = new.part;
+end;
+create trigger work_moved after update of chapter, done on work begin
+  update chapter set done = exists(select 1 from work where chapter = chapter.id and done = 1) where id in (old.chapter, new.chapter);
+end;
+create trigger work_seen_now after update of seen on work begin
+  update series set seen = nullif(max(coalesce(seen, 0), coalesce(new.seen, 0)), 0) where id = new.part;
+end;
+create trigger chapter_in after insert on chapter begin update series set chapters = chapters + 1 where id = new.part; end;
+create trigger chapter_read after update of done on chapter begin
+  update series set done = done - old.done + new.done where id = new.part;
+end;
+create trigger chapter_out after delete on chapter begin
+  update series set chapters = chapters - 1, done = done - old.done where id = old.part;
 end;
 create trigger page_in after insert on page begin
   update total set pages = pages + 1, bytes = bytes + new.bytes, twice = twice +

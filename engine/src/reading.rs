@@ -3,11 +3,13 @@ use crate::{
     R,
     about::Kind,
     actions::{Answer, Asked},
-    answers::{hex, many, most, one_series, sending, unhex},
-    shelf::{Found, Series, Shelf, Way, Work},
+    answers::{hex, many, more, most, one_series, sending, unhex},
+    chapter,
+    shelf::{Chapter, Found, Series, Shelf, Way, Work},
 };
 use ferry_core::{Print, spread};
 use serde_json::{Value, json};
+use std::fmt::Write;
 
 fn work(a: &Asked, shelf: &Shelf) -> R<Work> {
     let release = a.text("release").and_then(Print::read).ok_or("`release` isn't from the list of works")?;
@@ -29,9 +31,49 @@ fn way(chosen: Option<Way>, leftward: bool, pages: &[Found]) -> Way {
         None => Way::Ltr,
     }
 }
+/// Enough to open one edition, and to tell it from the others.
 fn link(work: &Work) -> Value {
-    let release = work.release.map(|p| p.to_string());
-    json!({ "title": work.title, "name": work.name, "release": release, "page": work.at.page, "pages": work.pages, "done": work.at.done })
+    let number = |n: Option<u32>| n.map(chapter::shown);
+    json!({
+        "title": work.title, "label": work.label, "name": work.name, "date": work.date, "maker": work.maker,
+        "lang": work.lang, "revision": work.revision, "volume": number(work.volume), "number": number(work.number),
+        "release": work.release.map(|p| p.to_string()), "page": work.at.page, "pages": work.pages, "done": work.at.done
+    })
+}
+pub(crate) fn one_work(w: &Work, sending: &[i64]) -> Value {
+    let mut row = link(w);
+    row["series"] = w.series.as_deref().into();
+    row["bytes"] = w.bytes.into();
+    row["cover"] = w.cover.map(|p| p.to_string()).into();
+    row["sending"] = sending.contains(&w.id).into();
+    row
+}
+/// Each chapter once, as the edition to open, with the `others` beside it.
+pub(crate) fn chapters(all: &[Chapter], next: Option<String>, sending: &[i64]) -> R<Answer> {
+    let row = |c: &Chapter| {
+        let mut row = one_work(&c.work, sending);
+        row["done"] = c.done.into();
+        row["missing"] = c.missing.into();
+        row["others"] = c.others.iter().map(link).collect();
+        row
+    };
+    let mut text = String::new();
+    for c in all {
+        if c.missing > 0 {
+            writeln!(text, "  {} missing here", many(c.missing.into(), "chapter"))?;
+        }
+        let name = if c.work.name.is_empty() { String::new() } else { format!(": {}", c.work.name) };
+        let by = if c.work.maker.is_empty() { String::new() } else { format!(", by {}", c.work.maker) };
+        let more = if c.others.is_empty() {
+            String::new()
+        } else {
+            format!(", {} more", many(c.others.len() as u64, "edition"))
+        };
+        writeln!(text, "{}{name} ({}{by}{more})", c.work.label, many(c.work.pages, "page"))?;
+    }
+    let data = json!({ "works": all.iter().map(row).collect::<Vec<_>>(), "next": next });
+    text += &more(&data["next"], all.is_empty());
+    Ok(Answer::new(data, text))
 }
 
 pub(crate) fn pages(a: &Asked) -> R<Answer> {
@@ -53,13 +95,23 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     let series = shelf.series_of(work.id)?;
     let chosen = series.as_ref().map(|s| shelf.way(s)).transpose()?.flatten();
     let (before, after) = shelf.beside(work)?;
-    Ok(json!({
-        "title": work.title, "series": work.series, "series_id": series.map(|s| hex(&s.place)),
+    let others: Vec<Work> = shelf.editions(work)?.into_iter().filter(|w| w.id != work.id).collect();
+    let after = after.map(|(next, missing)| {
+        let mut row = link(&next);
+        row["missing"] = missing.into();
+        row
+    });
+    let mut out = link(work);
+    let more = json!({
+        "series": work.series, "series_id": series.map(|s| hex(&s.place)), "others": others.iter().map(link).collect::<Vec<_>>(),
         "pages": found.iter().map(row).collect::<Vec<_>>(), "rows": rows,
         "way": way(chosen, work.leftward, &found).name(), "way_chosen": chosen.is_some(),
-        "page": work.at.page, "done": work.at.done, "marks": shelf.marks_in(work)?,
-        "before": before.as_ref().map(link), "after": after.as_ref().map(link)
-    }))
+        "marks": shelf.marks_in(work)?, "before": before.as_ref().map(link), "after": after
+    });
+    if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
+        out.extend(more);
+    }
+    Ok(out)
 }
 
 pub(crate) fn read(a: &Asked) -> R<Answer> {
@@ -134,9 +186,11 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
     data["also"] = of(Kind::Also).into();
     data["people"] = of(Kind::Person).into();
     data["tags"] = of(Kind::Tag).into();
+    data["makers"] = shelf.makers(&series)?.into();
+    data["maker"] = shelf.maker(&series)?.into();
     data["way"] = shelf.way(&series)?.map(Way::name).into();
     data["now"] = now.as_ref().map(link).into();
-    let mut text = format!("{}, {}, {} read", series.title, many(series.works, "work"), series.done);
+    let mut text = format!("{}, {}, {} read", series.title, many(series.chapters, "chapter"), series.done);
     for (name, list) in [("Also called", of(Kind::Also)), ("By", of(Kind::Person)), ("Tags:", of(Kind::Tag))] {
         if !list.is_empty() {
             text += &format!("\n{name} {}", list.join(", "));
@@ -146,6 +200,22 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
         text += &format!("\n\n{}", series.blurb);
     }
     Ok(Answer::new(data, text))
+}
+pub(crate) fn stay(a: &Asked) -> R<Answer> {
+    let shelf = a.shelf()?;
+    let series = series(a, &shelf)?;
+    let maker = a.text("maker").filter(|m| !m.is_empty());
+    if let Some(maker) = maker
+        && !shelf.makers(&series)?.iter().any(|m| m == maker)
+    {
+        return Err(format!("Nothing in {} says it's by {maker}", series.title).into());
+    }
+    shelf.stay(&series, maker)?;
+    let text = match maker {
+        Some(maker) => format!("{} opens {maker}'s edition when there is one", series.title),
+        None => format!("{} opens the edition most like the last one you read", series.title),
+    };
+    Ok(Answer::new(json!({ "maker": maker }), text))
 }
 pub(crate) fn turn(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;

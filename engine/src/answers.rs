@@ -3,13 +3,14 @@ use crate::{
     R,
     about::Kind,
     actions::{Answer, Asked},
-    copy, disk, repair,
+    copy, disk,
+    reading::{chapters, one_work},
+    repair,
     scan::{self, Look, Report},
     share,
     shelf::{Series, Shelf, Total, Work},
     size,
 };
-use ferry_core::Print;
 use serde_json::{Value, json};
 use std::{
     fmt::Write,
@@ -126,7 +127,7 @@ fn spot(after: &str) -> R<Vec<u8>> {
 fn next<T>(all: &[T], most: usize, spot: fn(&T) -> &[u8]) -> Option<String> {
     all.last().filter(|_| all.len() == most).map(|last| hex(spot(last)))
 }
-fn more(next: &Value, empty: bool) -> String {
+pub(crate) fn more(next: &Value, empty: bool) -> String {
     match next.as_str() {
         Some(next) => format!("More: add --after {next}"),
         None if empty => "Nothing here. Run `ferry look` first".into(),
@@ -139,7 +140,7 @@ pub(crate) fn sending(shelf: &Shelf) -> R<Vec<i64>> {
 }
 pub(crate) fn one_series(s: &Series, sending: &[i64]) -> Value {
     json!({
-        "id": hex(&s.place), "title": s.title, "works": s.works, "cover": s.cover.map(|p| p.to_string()),
+        "id": hex(&s.place), "title": s.title, "works": s.works, "chapters": s.chapters, "cover": s.cover.map(|p| p.to_string()),
         "first": s.first.map(|p| p.to_string()), "read": s.done, "sending": sending.contains(&s.id)
     })
 }
@@ -149,28 +150,31 @@ pub(crate) fn series(a: &Asked) -> R<Answer> {
     let sending = sending(&shelf)?;
     let row = |s: &Series| one_series(s, &sending);
     let data = json!({ "series": all.iter().map(row).collect::<Vec<_>>(), "next": next(&all, most, |s| &s.spot) });
-    let line = |s: &Series| format!("{} ({})\n", s.title, many(s.works, "work"));
+    let line = |s: &Series| format!("{} ({})\n", s.title, many(s.chapters, "chapter"));
     let text = all.iter().map(line).collect::<String>() + &more(&data["next"], all.is_empty());
     Ok(Answer::new(data, text))
 }
 pub(crate) fn works(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
     let after = spot(a.text("after").unwrap_or(""))?;
-    let place = |id| unhex(id).ok_or("`series` isn't from the list of series");
-    let all = match a.text("series") {
-        Some(id) if a.text("words").is_some() => {
-            shelf.works_called(&place(id)?, a.text("words").unwrap_or(""), most)?
-        }
-        Some(id) => shelf.works_in(&place(id)?, &after, most)?,
-        None if a.text("words").is_some() => {
-            return Err("`words` looks in one `series`. `find` looks everywhere".into());
-        }
-        None => shelf.works(&after, most)?,
-    };
-    let mut data = listed(&shelf, &all, most)?;
-    if a.text("words").is_some() {
-        data["next"] = Value::Null; // these are the best ones, not the next ones
+    if let Some(id) = a.text("series") {
+        let series = unhex(id).ok_or("`series` isn't from the list of series")?;
+        // These are the best ones, not the next ones, so there's nowhere to carry on from.
+        let (all, next) = match a.text("words") {
+            Some(words) => (shelf.works_called(&series, words, most)?, None),
+            None => {
+                let all = shelf.chapters_in(&series, &after, most)?;
+                let next = next(&all, most, |c| &c.spot);
+                (all, next)
+            }
+        };
+        return chapters(&all, next, &share::sending(&shelf)?.1);
     }
+    if a.text("words").is_some() {
+        return Err("`words` looks in one `series`. `find` looks everywhere".into());
+    }
+    let all = shelf.works(&after, most)?;
+    let data = listed(&shelf, &all, most)?;
     let mut text = String::new();
     for w in &all {
         let series = w.series.as_deref().map(|s| format!("{s}, ")).unwrap_or_default();
@@ -198,7 +202,7 @@ pub(crate) fn find(a: &Asked) -> R<Answer> {
             Kind::Work | Kind::Person | Kind::Tag => format!(": {}", h.name),
             Kind::Also => format!(", also called {}", h.name),
         };
-        writeln!(text, "{}{why} ({})", h.series.title, many(h.series.works, "work"))?;
+        writeln!(text, "{}{why} ({})", h.series.title, many(h.series.chapters, "chapter"))?;
         let mut row = one_series(&h.series, &sending);
         row["matched"] = json!({ "kind": h.kind.name(), "name": h.name, "release": h.release.map(|p| p.to_string()) });
         found.push(row);
@@ -206,16 +210,8 @@ pub(crate) fn find(a: &Asked) -> R<Answer> {
     Ok(Answer::new(json!({ "series": found, "guess": guess && !hits.is_empty() }), text.trim_end().into()))
 }
 fn listed(shelf: &Shelf, all: &[Work], most: usize) -> R<Value> {
-    let print = |p: Option<Print>| p.map(|p| p.to_string());
     let (_, sending) = share::sending(shelf)?;
-    let row = |w: &Work| {
-        json!({
-            "title": w.title, "name": w.name, "date": w.date, "series": w.series, "pages": w.pages, "bytes": w.bytes,
-            "release": print(w.release), "cover": print(w.cover), "page": w.at.page, "done": w.at.done,
-            "sending": sending.contains(&w.id)
-        })
-    };
-    let works: Vec<Value> = all.iter().map(row).collect();
+    let works: Vec<Value> = all.iter().map(|w| one_work(w, &sending)).collect();
     Ok(json!({ "works": works, "next": next(all, most, |w| &w.spot) }))
 }
 pub(crate) fn hex(b: &[u8]) -> String {

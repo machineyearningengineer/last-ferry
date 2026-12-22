@@ -1,5 +1,6 @@
 //! What a comic says about itself, in the `ComicInfo.xml` that most comic programs write. A stranger wrote it, so it's
 //! only ever used to find and show things.
+use crate::chapter::tongue;
 use std::collections::BTreeSet;
 
 /// What a name is the name of.
@@ -33,6 +34,14 @@ pub(crate) struct About {
     pub(crate) blurb: String,
     /// A chapter's own name, such as “The Lamplighter”.
     pub(crate) title: String,
+    /// Which chapter it is, as it was written: `10.5`.
+    pub(crate) number: String,
+    pub(crate) volume: Option<u32>,
+    /// Who translated it.
+    pub(crate) maker: String,
+    pub(crate) lang: String,
+    /// The series it says it's in.
+    pub(crate) series: Vec<String>,
     /// When it came out, as much as is known: `2026`, `2026-12` or `2026-12-22`.
     pub(crate) date: String,
 }
@@ -59,6 +68,19 @@ pub(crate) fn read(raw: &[u8]) -> About {
                 Kind::Person
             }
             "Genre" | "Tags" | "Characters" => Kind::Tag,
+            "Number" => {
+                out.number = said.chars().take(12).collect();
+                continue;
+            }
+            // Some programs put a year here.
+            "Volume" => {
+                out.volume = said.parse().ok().filter(|v| (1..1000).contains(v));
+                continue;
+            }
+            "LanguageISO" => {
+                out.lang = tongue(said).unwrap_or_default();
+                continue;
+            }
             "Year" => {
                 year = said.parse().ok().filter(|y| (1000..=9999).contains(y));
                 continue;
@@ -81,12 +103,17 @@ pub(crate) fn read(raw: &[u8]) -> About {
             }
             _ => continue,
         };
+        if field.tag_name().name() == "Translator" && said.chars().count() <= 200 {
+            out.maker = said.to_string();
+        }
         // A title can have a comma in it. The others are lists.
         let one = matches!(kind, Kind::Work | Kind::Also);
         for name in said.split(|c| c == ',' && !one).map(str::trim) {
             if !name.is_empty() && name.chars().count() <= 200 && out.names.len() < 64 {
-                if kind == Kind::Work {
-                    out.title = name.to_string();
+                match kind {
+                    Kind::Work => out.title = name.to_string(),
+                    Kind::Also => out.series.push(name.to_string()),
+                    _ => {}
                 }
                 out.names.insert((kind, name.to_string()));
             }

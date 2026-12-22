@@ -14,3 +14,5 @@ create table if not exists yours.mark(
 create index if not exists yours.mark_seen on mark(seen);
 -- Which way you like to read a series, when that isn't what it says.
 create table if not exists yours.way(series text primary key, way text not null) without rowid;
+-- Whose edition you'd rather read.
+create table if not exists yours.maker(series text primary key, maker text not null) without rowid;

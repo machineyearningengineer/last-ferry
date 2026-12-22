@@ -28,7 +28,8 @@ pub(crate) fn fold(name: &str) -> String {
         }
     }
     out.truncate(out.trim_end().len());
-    out
+    // Two marks that had something between them may now sit side by side, and those have an order of their own.
+    out.nfkd().collect()
 }
 
 /// Every run of up to three letters. A letter alone counts only where it can be a whole word, as in Chinese.

@@ -1,11 +1,13 @@
 //! What everything is called, and finding it again. The work done depends on what was typed, not on how big the shelf is.
 use super::{
     Shelf,
-    rows::{SERIES, Series, WORK, Work},
+    chapters::Chapter,
+    rows::{SERIES, Series},
 };
 use crate::{
     R,
     about::{About, Kind},
+    chapter,
     find::{Fit, close, fit, fold, needed, pieces},
 };
 use ferry_core::Print;
@@ -57,6 +59,11 @@ impl Shelf {
             return Ok(());
         };
         let mut names = about.map(|a| a.names.clone()).unwrap_or_default();
+        let told = chapter::read(&title, (!alone).then_some(series.as_str()), about);
+        self.told(work, &told)?;
+        if told.number.is_some_and(|n| !title.contains(&chapter::shown(n))) {
+            names.insert((Kind::Work, told.label));
+        }
         if !alone {
             names.insert((Kind::Work, title));
         }
@@ -95,8 +102,8 @@ impl Shelf {
         let all = [Kind::Also, Kind::Person, Kind::Tag].map(one).into_iter().collect::<R<Vec<_>>>()?;
         Ok(all.into_iter().flatten().filter(|n| n.shown != series.title).map(|n| (n.kind, n.shown)).collect())
     }
-    /// The works in one series that fit these words, best first. "12" finds chapter 12 before chapter 120.
-    pub(crate) fn works_called(&self, series: &[u8], words: &str, most: usize) -> R<Vec<Work>> {
+    /// The chapters of one series that fit these words, best first. "12" finds chapter 12 before chapter 120.
+    pub(crate) fn works_called(&self, series: &[u8], words: &str, most: usize) -> R<Vec<Chapter>> {
         let (asked, sql) =
             (fold(words), format!("{NAME} where part = (select id from series where place = ?) and kind = ?"));
         let all = self.db.all(&sql, params![series, Kind::Work as i64], Name::read)?;
@@ -106,16 +113,13 @@ impl Shelf {
         all.sort_by(|(a, x), (b, y)| {
             a.cmp(b).then_with(|| (x.folded.len(), &x.folded).cmp(&(y.folded.len(), &y.folded)))
         });
-        let mut out = vec![];
+        let (mut seen, mut out) = (BTreeSet::new(), vec![]);
         for (_, name) in all.into_iter().take(most) {
-            let ids: Vec<i64> =
-                self.db.all("select work from said where name = ? limit 20", [name.id], |r| r.get(0))?;
-            for id in ids {
-                out.extend(self.db.one(&format!("{WORK} where id = ?"), [id], Work::read)?);
-            }
+            let sql = "select chapter from said join work on work.id = said.work where said.name = ? and chapter is not null limit 20";
+            out.extend(self.db.all(sql, [name.id], |r| r.get(0))?.into_iter().filter(|id: &i64| seen.insert(*id)));
         }
         out.truncate(most);
-        Ok(out)
+        self.chapters(series, out)
     }
 
     fn with(&self, pieces: &str) -> R<Vec<i64>> {

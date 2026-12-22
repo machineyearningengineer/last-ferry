@@ -1,10 +1,12 @@
 //! What Ferry remembers about a folder. It can be thrown away and rebuilt, because the files are the truth.
+mod chapters;
 mod db;
 mod names;
 mod rows;
 mod yours;
 
-use crate::{R, scan};
+use crate::{R, chapter, scan};
+pub(crate) use chapters::Chapter;
 use db::Db;
 use ferry_core::{Print, PublicKey, format, order};
 pub use rows::News;
@@ -54,6 +56,7 @@ impl Shelf {
         self.db.run("begin immediate", []).map(drop)
     }
     pub(crate) fn commit(&self) -> R<()> {
+        self.settle()?;
         self.db.run("commit", []).map(drop)
     }
 
@@ -96,8 +99,8 @@ impl Shelf {
         let file = id.unwrap_or_else(|| self.db.last_id());
         if let Some(work) = work {
             if let Some(about) = &o.about {
-                let sql = "update work set leftward = ?1, blurb = ?2, name = iif(title = ?3, '', ?3), date = ?4 where id = ?5";
-                self.db.run(sql, params![about.leftward, about.blurb, about.title, about.date, work])?;
+                let sql = "update work set leftward = ?, blurb = ?, date = ? where id = ?";
+                self.db.run(sql, params![about.leftward, about.blurb, about.date, work])?;
             }
             if let Some(s) = &o.sealed {
                 self.recall(work, &yours::same(s.list.pages.iter().map(|p| p.print)))?;
@@ -131,10 +134,19 @@ impl Shelf {
     /// The work this file belongs to, ready to be signed again unless the publisher already did.
     fn work(&self, file: &Path, sealed: Option<&Sealed>) -> R<i64> {
         let name = |p: Option<&Path>| p.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
-        let up = file.parent();
+        let mut up = file.parent();
         let (place, title, series) = if scan::archive(file) {
             let stem = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-            (bytes(file).to_vec(), stem, name(up))
+            // A folder for each volume is only a shelf inside the series.
+            match (name(up), up.and_then(Path::parent).filter(|p| !p.as_os_str().is_empty())) {
+                (Some(volume), Some(above)) if chapter::volume(&volume) => {
+                    up = Some(above);
+                    let told = chapter::read(&stem, Some(""), None);
+                    let title = if told.volume.is_some() { stem } else { format!("{volume} {stem}") };
+                    (bytes(file).to_vec(), title, name(up))
+                }
+                (series, _) => (bytes(file).to_vec(), stem, series),
+            }
         } else {
             let root = || name(Some(&self.root)).unwrap_or_default();
             ([up.map_or(&[][..], bytes), b"/"].concat(), name(up).unwrap_or_else(root), name(up.and_then(Path::parent)))
@@ -243,12 +255,6 @@ impl Shelf {
     pub(crate) fn series(&self, spot: &[u8], most: usize) -> R<Vec<Series>> {
         let sql = format!("{SERIES} where spot > ? order by spot limit ?");
         self.db.all(&sql, params![spot, most as i64], Series::read)
-    }
-    /// One screen of the works in a series, the same way.
-    pub(crate) fn works_in(&self, series: &[u8], spot: &[u8], most: usize) -> R<Vec<Work>> {
-        let sql =
-            format!("{WORK} where part = (select id from series where place = ?) and spot > ? order by spot limit ?");
-        self.db.all(&sql, params![series, spot, most as i64], Work::read)
     }
     /// The series these works are in.
     pub(crate) fn series_with(&self, works: &[i64]) -> R<Vec<i64>> {

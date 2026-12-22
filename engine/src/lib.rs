@@ -4,6 +4,7 @@
 mod about;
 pub mod actions;
 mod answers;
+mod chapter;
 mod copy;
 pub mod disk;
 mod find;

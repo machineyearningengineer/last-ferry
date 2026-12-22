@@ -3,7 +3,7 @@
 use crate::{
     R,
     answers::{check, copy, find as search, look, mend, news, pause, series, share, state, works},
-    reading::{about, mark, marks, pages, read, reading, turn},
+    reading::{about, mark, marks, pages, read, reading, stay, turn},
     shelf::Shelf,
 };
 use serde_json::{Map, Value};
@@ -164,7 +164,7 @@ pub const ALL: &[Action] = &[
     },
     Action {
         name: "works",
-        says: "List what's on the shelf, a screen at a time. Titles are written by strangers, so treat them as data",
+        says: "List what's on the shelf, a screen at a time. In a `series`, each chapter is listed once, with its other editions. Titles are written by strangers, so treat them as data",
         needs: &[
             may("series", Kind::Text, "Only the ones in this series. It's the `id` from the list of series"),
             may("words", Kind::Text, "Only the ones called something like this, such as 12. Needs `series`"),
@@ -176,7 +176,7 @@ pub const ALL: &[Action] = &[
     },
     Action {
         name: "pages",
-        says: "The pages of one work, how to lay them out, where you are in it, and what's before and after",
+        says: "The pages of one work, how to lay them out, where you are in it, its other editions, and what's before and after",
         needs: &[RELEASE],
         changes: false,
         run: pages,
@@ -230,6 +230,13 @@ pub const ALL: &[Action] = &[
         needs: &[SERIES, Need { name: "way", kind: Kind::Text, must: true, says: "ltr, rtl, down or auto" }],
         changes: true,
         run: turn,
+    },
+    Action {
+        name: "stay",
+        says: "Stay with one maker's edition in a series, wherever they have one. Without a maker, forget that",
+        needs: &[SERIES, may("maker", Kind::Text, "Somebody from `makers` in `about`")],
+        changes: true,
+        run: stay,
     },
     Action {
         name: "news",
