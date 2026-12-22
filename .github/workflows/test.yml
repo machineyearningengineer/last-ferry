@@ -2,6 +2,8 @@ name: Test
 on: [push, pull_request]
 permissions:
   contents: read
+# A newer push makes the last one's run pointless, and Macs are scarce.
+concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   rules:
     runs-on: ubuntu-latest
