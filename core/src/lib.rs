@@ -19,6 +19,7 @@ pub mod name;
 pub mod order;
 pub mod picture;
 pub mod print;
+pub mod spread;
 pub mod verdict;
 
 pub use fault::{Fault, Sure};

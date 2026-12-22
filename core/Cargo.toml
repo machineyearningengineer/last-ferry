@@ -27,6 +27,9 @@ path = "laws/cases.rs"
 [[test]]
 name = "rules"
 path = "laws/rules.rs"
+[[test]]
+name = "spread"
+path = "laws/spread.rs"
 
 [dev-dependencies]
 proptest = "1"

@@ -1,10 +1,10 @@
 //! Ferry for AI agents, over MCP. The person who starts it chooses one folder, and an agent can't reach any other.
 //!
 //! It speaks 2026-07-28, answers apps on older versions, and has the Events extension (SEP-3415) for what's new.
-use crate::{
+use ferry_engine::{
     R,
     actions::{self, Action, Asked, Kind},
-    shelf::Shelf,
+    shelf::{News, Shelf},
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -94,8 +94,8 @@ fn answer(m: &Value, folder: &Path, home: &Path) -> Said {
             let name = p["name"].as_str().unwrap_or("");
             let action = actions::find(name).ok_or_else(|| Wrong::told(format!("Unknown tool: {name}")))?;
             let told = p["arguments"].as_object().cloned().unwrap_or_default();
-            allowed(action, &told).map_err(Wrong::told)?;
-            let (data, wrong) = match (action.run)(&Asked { folder, home, told: &told, say: &|_| {} }) {
+            action.fits(&told).map_err(Wrong::told)?;
+            let (data, wrong) = match action.run(&Asked { folder, home, told: &told, say: &|_| {} }) {
                 Ok(a) => (a.data, false),
                 Err(e) => (json!({ "error": e.to_string() }), true),
             };
@@ -130,23 +130,6 @@ fn tool(a: &Action) -> Value {
         "annotations": { "readOnlyHint": !a.changes, "destructiveHint": false, "openWorldHint": a.name == "copy" }
     })
 }
-/// Whether an action was told what it needs, and nothing it doesn't understand.
-fn allowed(a: &Action, told: &Map<String, Value>) -> Result<(), String> {
-    for (name, value) in told {
-        let need = a.needs.iter().find(|n| n.name == name).ok_or_else(|| format!("{} doesn't take {name}", a.name))?;
-        let fits = match need.kind {
-            Kind::Text => value.is_string(),
-            Kind::Number => value.is_u64(),
-            Kind::Yes => value.is_boolean(),
-        };
-        if !fits {
-            return Err(format!("{name} is the wrong kind of thing"));
-        }
-    }
-    let missing = a.needs.iter().find(|n| n.must && !told.contains_key(n.name));
-    missing.map_or(Ok(()), |n| Err(format!("{} needs {}", a.name, n.name)))
-}
-
 /// News of one kind since a cursor. The cursor is the number of the last news seen, so nothing is remembered here.
 fn poll(p: &Value, shelf: &Shelf) -> Said {
     let failed = |e: Box<dyn std::error::Error + Send + Sync>| Wrong(-32603, e.to_string(), Value::Null);
@@ -165,7 +148,7 @@ fn poll(p: &Value, shelf: &Shelf) -> Said {
     let most = p["maxEvents"].as_u64().map_or(50, |n| n.clamp(1, 500) as usize);
     let all = shelf.news(after, most).map_err(failed)?;
     let cursor = all.last().map_or(after, |n| n.id);
-    let event = |n: &crate::shelf::News| json!({ "eventId": n.id.to_string(), "name": n.kind, "timestamp": n.at, "data": n.about });
+    let event = |n: &News| json!({ "eventId": n.id.to_string(), "name": n.kind, "timestamp": n.at, "data": n.about });
     let events: Vec<Value> = all.iter().filter(|n| n.kind == name).map(event).collect();
     done(json!({
         "events": events, "cursor": cursor.to_string(), "truncated": truncated, "hasMore": cursor < last, "nextPollMs": 30_000

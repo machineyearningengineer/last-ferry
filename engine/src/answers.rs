@@ -8,7 +8,7 @@ use crate::{
     shelf::{Found, Shelf, Total, Work},
     size,
 };
-use ferry_core::Print;
+use ferry_core::{Print, spread};
 use serde_json::{Value, json};
 use std::{
     fmt::Write,
@@ -33,16 +33,22 @@ pub(crate) fn how(shelf: &Shelf) -> R<(Value, String)> {
     for (file, why) in &troubles {
         write!(text, "\n  ! {}: {}", file.display(), why.replace('\n', "; "))?;
     }
+    let ((people, _), paused) = (share::sending(shelf)?, shelf.own("paused")?.is_some_and(|p| p == "1"));
     let row = |(file, why): &(PathBuf, String)| json!({ "file": file.display().to_string(), "why": why });
     let data = json!({
         "works": works, "pages": pages, "bytes": bytes, "repeated_bytes": twice, "bytes_free": free,
-        "last_check": checked, "troubles": troubles.iter().map(row).collect::<Vec<_>>()
+        "last_check": checked, "sending_to": people, "paused": paused, "troubles": troubles.iter().map(row).collect::<Vec<_>>()
     });
     Ok((data, text))
 }
 pub(crate) fn state(a: &Asked) -> R<Answer> {
     let (data, mut text) = how(&a.shelf()?)?;
     write!(text, "\n{} free", size(data["bytes_free"].as_u64().unwrap_or(0)))?;
+    if data["paused"] == true {
+        text += "\nSharing is paused. `ferry pause --off` starts it again";
+    } else if let Some(n @ 1..) = data["sending_to"].as_u64() {
+        write!(text, "\nSending to {n} {}", if n == 1 { "person" } else { "people" })?;
+    }
     let days = data["last_check"].as_u64().map(|at| now().saturating_sub(at) / 86_400);
     text += &match days {
         None => "\nNever checked. Run `ferry check`".into(),
@@ -51,7 +57,7 @@ pub(crate) fn state(a: &Asked) -> R<Answer> {
     };
     Ok(Answer { well: data["troubles"] == json!([]), ..Answer::new(data, text) })
 }
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
@@ -128,10 +134,12 @@ pub(crate) fn screen(shelf: &Shelf, after: &str, most: usize) -> R<(Value, Vec<W
     let all = shelf.works(&unhex(after).ok_or("`after` isn't from an earlier answer")?, most)?;
     let next = all.last().filter(|_| all.len() == most).map(|w| hex(&w.spot));
     let print = |p: Option<Print>| p.map(|p| p.to_string());
+    let (_, sending) = share::sending(shelf)?;
     let row = |w: &Work| {
         json!({
             "title": w.title, "series": w.series, "pages": w.pages, "bytes": w.bytes,
-            "release": print(w.release), "cover": print(w.cover)
+            "release": print(w.release), "cover": print(w.cover),
+            "sending": sending.contains(&w.id)
         })
     };
     let works: Vec<Value> = all.iter().map(row).collect();
@@ -143,12 +151,15 @@ pub(crate) fn pages(a: &Asked) -> R<Answer> {
     let text = format!("{}, {}", data["title"], many(data["pages"].as_array().map_or(0, |p| p.len() as u64), "page"));
     Ok(Answer::new(data, text))
 }
-/// Everything a reader needs to lay out a whole work before any page arrives.
+/// Everything a reader needs to lay out a whole work before any page arrives. `rows` says how many pages sit side by side
+/// on a wide screen.
 pub(crate) fn chapter(shelf: &Shelf, release: &Print) -> R<Option<Value>> {
     let Some(work) = shelf.work_of(release)? else { return Ok(None) };
+    let found = shelf.pages_of(work.id)?;
     let row = |f: &Found| json!({ "print": f.print.to_string(), "wide": f.size.wide, "tall": f.size.tall });
-    let pages: Vec<Value> = shelf.pages_of(work.id)?.iter().map(row).collect();
-    Ok(Some(json!({ "title": work.title, "series": work.series, "pages": pages })))
+    let pages: Vec<Value> = found.iter().map(row).collect();
+    let rows = spread::rows(&found.iter().map(|f| f.size).collect::<Vec<_>>());
+    Ok(Some(json!({ "title": work.title, "series": work.series, "pages": pages, "rows": rows })))
 }
 fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
@@ -157,6 +168,14 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     let (pairs, rest) = s.as_bytes().as_chunks::<2>();
     let pair = |p: &[u8; 2]| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok();
     if rest.is_empty() { pairs.iter().map(pair).collect() } else { None }
+}
+
+pub(crate) fn pause(a: &Asked) -> R<Answer> {
+    let off = a.yes("off");
+    a.shelf()?.set("paused", if off { "0" } else { "1" })?;
+    let text =
+        if off { "Sharing again" } else { "Nothing is being sent to anybody. `ferry pause --off` starts it again" };
+    Ok(Answer::new(json!({ "paused": !off }), text.into()))
 }
 
 pub(crate) fn news(a: &Asked) -> R<Answer> {
@@ -190,7 +209,7 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     };
     let text = format!("{found}\n\nRead it here:\n  {page}\n\n{who}:\n  ferry copy '{link}' FOLDER");
     let (home, by) = (a.home.to_path_buf(), key.public());
-    thread::spawn(move || share::run(shelf, home, by, door));
+    thread::spawn(move || share::run(shelf, home, by, door, None));
     let data = json!({ "page": page, "link": link, "network": open, "works": data["works"], "pages": data["pages"] });
     Ok(Answer { stay: true, ..Answer::new(data, text) })
 }

@@ -1,5 +1,5 @@
 // Every screen, for the two kinds of people who use Ferry. The build stops if this and the program disagree.
-//   does: actions from ferry/src/actions.rs.   states: [what you see, the words in the code]. No words means it's planned.
+//   does: actions from engine/src/actions.rs.   states: [what you see, the words in the code]. No words means it's planned.
 const planned = names => names.map(n => [n])
 export const MAPS = [
   {
@@ -27,7 +27,7 @@ export const MAPS = [
         { name: "Look again", note: "Only files that changed are read.", does: ["look", "works"], states: [["Couldn’t be read, and why", "was already damaged when Ferry first read it"], ["Kinds it can’t read yet", "this version can't read yet"]] },
         { name: "Check every page", note: "Reads from the disk itself, not from memory.", does: ["check"], states: [["Every page is what it was", "Every page is what it was"], ["Damaged on the disk", "damaged on the disk"], ["Edited since last time", "edited since last time"], ...planned(["Mended from another copy"])] }]],
       ["Sharing", [
-        { name: "Share", note: "This computer, or everyone on your network.", does: ["share"], states: [["Only this computer", "Only this computer can see it"], ["Your network", "Anyone on your network can copy it"], ...planned(["Everybody, over HTTPS", "A daily limit"])] },
+        { name: "Share", note: "This computer, or everyone on your network.", does: ["share", "pause"], states: [["Only this computer", "Only this computer can see it"], ["Your network", "Anyone on your network can copy it"], ["Paused", "Nothing is being sent to anybody"], ...planned(["Everybody, over HTTPS", "A daily limit"])] },
         { name: "Copy a shelf", note: "Take in somebody else’s, page by checked page.", does: ["copy"], states: [["Stopped halfway, carries on next time", "already here"], ["Not enough room, so nothing changed", "Nothing was changed"]] }]],
       ["Keep up", [
         { name: "News", note: "What arrived, left or broke since you last looked.", does: ["news"], states: [["Nothing new", "Nothing new"], ["Work added", "work.added"], ["Work removed", "work.removed"], ["Page damaged", "page.damaged"]] },

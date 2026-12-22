@@ -1,43 +1,82 @@
-//! Everything Ferry can do, in one list. The command line and MCP are both made from it, so neither can do something the
-//! other can't.
+//! Everything Ferry can do, in one list. The command line, MCP and the apps are all made from it, so none of them
+//! can do something the others can't.
 use crate::{
     R,
-    answers::{check, copy, look, news, pages, share, state, works},
+    answers::{check, copy, look, news, pages, pause, share, state, works},
     shelf::Shelf,
 };
 use serde_json::{Map, Value};
 use std::path::Path;
 
+/// What kind of thing a [`Need`] is.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Kind {
+pub enum Kind {
+    /// Words.
     Text,
+    /// A whole number.
     Number,
+    /// Said, or not said.
     Yes,
 }
 /// Something an action needs to be told.
-pub(crate) struct Need {
-    pub(crate) name: &'static str,
-    pub(crate) kind: Kind,
-    pub(crate) must: bool,
-    pub(crate) says: &'static str,
+pub struct Need {
+    /// What to call it.
+    pub name: &'static str,
+    /// What kind of thing it is.
+    pub kind: Kind,
+    /// Whether the action can't start without it.
+    pub must: bool,
+    /// What it's for.
+    pub says: &'static str,
 }
 const fn may(name: &'static str, kind: Kind, says: &'static str) -> Need {
     Need { name, kind, must: false, says }
 }
-pub(crate) struct Action {
-    pub(crate) name: &'static str,
-    pub(crate) says: &'static str,
-    pub(crate) needs: &'static [Need],
-    /// Whether it adds files or opens a door. The rest only look.
-    pub(crate) changes: bool,
-    pub(crate) run: fn(&Asked) -> R<Answer>,
+/// One thing Ferry can do.
+pub struct Action {
+    /// What to call it.
+    pub name: &'static str,
+    /// What it does.
+    pub says: &'static str,
+    /// What to tell it.
+    pub needs: &'static [Need],
+    /// Whether it adds files, opens a door or shuts one. The rest only look.
+    pub changes: bool,
+    run: fn(&Asked) -> R<Answer>,
 }
-pub(crate) struct Asked<'a> {
-    pub(crate) folder: &'a Path,
-    pub(crate) home: &'a Path,
-    pub(crate) told: &'a Map<String, Value>,
+impl Action {
+    /// Does it, if it was told what it needs and nothing it doesn't understand.
+    pub fn run(&self, asked: &Asked) -> R<Answer> {
+        self.fits(asked.told)?;
+        (self.run)(asked)
+    }
+    /// Whether these are things this action understands.
+    pub fn fits(&self, told: &Map<String, Value>) -> Result<(), String> {
+        for (name, value) in told {
+            let need = self.needs.iter().find(|n| n.name == name);
+            let fits = match need.ok_or_else(|| format!("{} doesn't take {name}", self.name))?.kind {
+                Kind::Text => value.is_string(),
+                Kind::Number => value.is_u64(),
+                Kind::Yes => value.is_boolean(),
+            };
+            if !fits {
+                return Err(format!("{name} is the wrong kind of thing"));
+            }
+        }
+        let missing = self.needs.iter().find(|n| n.must && !told.contains_key(n.name));
+        missing.map_or(Ok(()), |n| Err(format!("{} needs {}", self.name, n.name)))
+    }
+}
+/// What somebody asked for.
+pub struct Asked<'a> {
+    /// The folder of comics.
+    pub folder: &'a Path,
+    /// Where Ferry keeps its key and index.
+    pub home: &'a Path,
+    /// What the action was told.
+    pub told: &'a Map<String, Value>,
     /// Shows progress to whoever is waiting.
-    pub(crate) say: &'a dyn Fn(&str),
+    pub say: &'a dyn Fn(&str),
 }
 impl Asked<'_> {
     pub(crate) fn text(&self, name: &str) -> Option<&str> {
@@ -59,13 +98,15 @@ impl Asked<'_> {
     }
 }
 /// The same answer twice: once for a program, and once for a person.
-pub(crate) struct Answer {
-    pub(crate) data: Value,
-    pub(crate) text: String,
+pub struct Answer {
+    /// For a program.
+    pub data: Value,
+    /// For a person.
+    pub text: String,
     /// False when it worked, but what it found needs somebody's attention.
-    pub(crate) well: bool,
+    pub well: bool,
     /// Keep the program open, because it's still doing something.
-    pub(crate) stay: bool,
+    pub stay: bool,
 }
 impl Answer {
     pub(crate) fn new(data: Value, text: String) -> Answer {
@@ -74,7 +115,8 @@ impl Answer {
 }
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
-pub(crate) const ALL: &[Action] = &[
+/// Everything Ferry can do.
+pub const ALL: &[Action] = &[
     Action {
         name: "look",
         says: "What's in the folder, without unpacking anything",
@@ -135,6 +177,13 @@ pub(crate) const ALL: &[Action] = &[
         run: share,
     },
     Action {
+        name: "pause",
+        says: "Stop sending to other people at once. You can still read everything yourself",
+        needs: &[may("off", Kind::Yes, "Start sending again")],
+        changes: true,
+        run: pause,
+    },
+    Action {
         name: "copy",
         says: "Copy a shelf somebody is sharing. It only adds files",
         needs: &[
@@ -145,6 +194,7 @@ pub(crate) const ALL: &[Action] = &[
         run: copy,
     },
 ];
-pub(crate) fn find(name: &str) -> Option<&'static Action> {
+/// The action with this name.
+pub fn find(name: &str) -> Option<&'static Action> {
     ALL.iter().find(|a| a.name == name)
 }

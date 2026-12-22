@@ -36,8 +36,8 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
         if lines > FILE_LINES {
             wrong.push(format!("{path} has {lines} lines. Split it by meaning. The most is {FILE_LINES}"));
         }
-        if text.contains("rusqlite") && !path.starts_with("ferry/src/shelf") && !path.starts_with("gate/") {
-            wrong.push(format!("{path} talks to the database. Only ferry/src/shelf does that. Add a method there"));
+        if text.contains("rusqlite") && !path.starts_with("engine/src/shelf") && !path.starts_with("gate/") {
+            wrong.push(format!("{path} talks to the database. Only engine/src/shelf does that. Add a method there"));
         }
     }
     if core > CORE_LINES {

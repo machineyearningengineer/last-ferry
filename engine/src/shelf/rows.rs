@@ -112,11 +112,16 @@ pub(crate) struct Total {
     /// Bytes that are repeats of a page that's already here.
     pub(crate) twice: u64,
 }
-pub(crate) struct News {
-    pub(crate) id: i64,
-    pub(crate) at: String,
-    pub(crate) kind: String,
-    pub(crate) about: Value,
+/// Something that happened to the shelf.
+pub struct News {
+    /// They only go up.
+    pub id: i64,
+    /// When, in UTC.
+    pub at: String,
+    /// What kind of thing, such as `work.added`.
+    pub kind: String,
+    /// What it happened to.
+    pub about: Value,
 }
 pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1) from work";
 impl Work {

@@ -1,0 +1,15 @@
+# engine
+
+Everything Ferry does with files and other ferries, as a library. The command line, MCP and the apps carry the same one. What things mean is decided in [`core/`](../core).
+
+| File | Job |
+|---|---|
+| [`actions.rs`](src/actions.rs) | Everything it can do, in one list |
+| [`answers.rs`](src/answers.rs) | What each action finds, once for programs and once for people |
+| [`scan.rs`](src/scan.rs) | Reads a folder with several hands at once |
+| [`shelf/`](src/shelf) | The index. Throw it away and it’s rebuilt from your files |
+| [`share.rs`](src/share.rs) | Answers requests, and knows who it’s sending to |
+| [`copy.rs`](src/copy.rs), [`line.rs`](src/line.rs) | Fetch somebody’s shelf |
+| [`disk.rs`](src/disk.rs) | Asks the computer for bytes, a key and free space |
+
+**Work matches the answer.** Every question to the index goes through [`db.rs`](src/shelf/db.rs). In tests, it stops any question that reads far more rows than it returns, or sorts by hand.

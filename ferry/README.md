@@ -19,18 +19,7 @@ It offers the same actions as the command line, because both come from one list.
 
 ## How it’s put together
 
-| File | Job |
-|---|---|
-| [`actions.rs`](src/actions.rs) | Everything it can do, in one list |
-| [`answers.rs`](src/answers.rs) | What each action finds, once for programs and once for people |
-| [`main.rs`](src/main.rs), [`mcp.rs`](src/mcp.rs) | The two ways to ask |
-| [`scan.rs`](src/scan.rs) | Reads a folder with several hands at once |
-| [`shelf/`](src/shelf) | The index. Throw it away and it’s rebuilt from your files |
-| [`share.rs`](src/share.rs) | Answers requests |
-| [`copy.rs`](src/copy.rs), [`line.rs`](src/line.rs) | Fetch somebody’s shelf |
-| [`disk.rs`](src/disk.rs) | Asks the computer for bytes, a key and free space |
-
-**Work matches the answer.** Every question to the index goes through [`db.rs`](src/shelf/db.rs). In tests, it stops any question that reads far more rows than it returns, or sorts by hand.
+[`main.rs`](src/main.rs) turns words into an action, and [`mcp.rs`](src/mcp.rs) does the same for agents. Everything they can do is in [`engine/`](../engine), which the apps carry too.
 
 `npm run ferry` runs the whole program: two homes, and one goes away. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
 

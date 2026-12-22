@@ -5,7 +5,7 @@ use crate::{
     shelf::{Shelf, Stamp},
 };
 use ferry_core::{
-    PublicKey, SecretKey,
+    Print, PublicKey, SecretKey,
     archive::Entry,
     door::Door,
     format::{Library, Release},
@@ -14,9 +14,10 @@ use ferry_core::{
     verdict::next_number,
 };
 use std::{
+    collections::HashMap,
     fs::File,
     io::{self, Read, Seek, SeekFrom, Write},
-    net::{TcpListener, TcpStream},
+    net::{IpAddr, TcpListener, TcpStream},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
@@ -57,6 +58,43 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
     shelf.commit()
 }
 
+/// How long after the last page we still say we're sending to somebody.
+const LINGER: Duration = Duration::from_secs(5);
+/// Who had a page from us lately, and which one.
+#[derive(Default)]
+struct Guests {
+    last: HashMap<IpAddr, (Instant, Print)>,
+    told: Option<Instant>,
+}
+impl Guests {
+    /// Remembers it. About once a second it also says who to write down, so the index isn't written for every page.
+    fn gave(&mut self, who: IpAddr, page: Print) -> Option<Vec<Print>> {
+        let now = Instant::now();
+        self.last.insert(who, (now, page));
+        if self.told.is_some_and(|at| now - at < Duration::from_secs(1)) {
+            return None;
+        }
+        self.told = Some(now);
+        self.last.retain(|_, (at, _)| now - *at < LINGER);
+        Some(self.last.values().map(|(_, page)| *page).collect())
+    }
+}
+/// Who we're sending to, and which works. Any program with this shelf open can ask, and it goes stale by itself.
+pub(crate) fn sending(shelf: &Shelf) -> R<(usize, Vec<i64>)> {
+    let Some(said) = shelf.own("sending")? else { return Ok((0, vec![])) };
+    let (at, people, works): (u64, usize, Vec<i64>) = serde_json::from_str(&said)?;
+    Ok(if answers::now().saturating_sub(at) > LINGER.as_secs() { (0, vec![]) } else { (people, works) })
+}
+fn write_down(shelf: &Shelf, pages: &[Print]) -> R<()> {
+    let mut works = vec![];
+    for page in pages {
+        works.extend(shelf.work_with(page)?);
+    }
+    works.sort_unstable();
+    works.dedup();
+    shelf.set("sending", &serde_json::to_string(&(answers::now(), pages.len(), works))?)
+}
+
 /// A thread that crashed can't leave anything half done in these, so carry on with what's inside.
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -67,6 +105,8 @@ struct Site {
     home: PathBuf,
     by: PublicKey,
     door: Mutex<Door>,
+    guests: Mutex<Guests>,
+    pass: Option<String>,
 }
 impl Site {
     /// Each guest borrows a way into the index and gives it back, so nobody waits for anybody else.
@@ -165,7 +205,7 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
 }
 
 /// Reads one request, up to 8 KB and 15 seconds. Nothing means they left.
-fn listen(s: &mut TcpStream, kept: &mut Vec<u8>) -> Result<Option<Request>, Refusal> {
+fn listen(s: &mut TcpStream, kept: &mut Vec<u8>, pass: Option<&str>) -> Result<Option<Request>, Refusal> {
     let (began, mut b, mut seen) = (Instant::now(), [0; 2048], 0);
     let end = loop {
         if let Some(end) = http::end(kept, seen) {
@@ -184,20 +224,24 @@ fn listen(s: &mut TcpStream, kept: &mut Vec<u8>) -> Result<Option<Request>, Refu
         }
     };
     let head: Vec<u8> = kept.drain(..end).collect();
-    http::request(&head).map(Some)
+    http::request(&head, pass).map(Some)
 }
 fn serve(site: &Site, s: &mut TcpStream) -> io::Result<()> {
-    let owner = s.peer_addr()?.ip().is_loopback();
+    let who = s.peer_addr()?.ip();
+    let owner = who.is_loopback();
     s.set_read_timeout(Some(PATIENCE))?;
     s.set_write_timeout(Some(PATIENCE * 2))?;
     s.set_nodelay(true)?;
     let mut kept = vec![];
     loop {
-        let asked = match listen(s, &mut kept) {
+        let asked = match listen(s, &mut kept, site.pass.as_deref()) {
             Ok(Some(asked)) => asked,
             Ok(None) => return Ok(()),
             Err(no) => return s.write_all(no.reply().as_bytes()),
         };
+        if !owner && site.with(|s| s.own("paused")).ok().flatten().is_some_and(|p| p == "1") {
+            return s.write_all(Refusal::Busy.reply().as_bytes());
+        }
         let found = asked.thing.filter(|thing| owner || !thing.owners()).and_then(|thing| {
             let found = answer(site, thing, &asked.after).inspect_err(|e| eprintln!("ferry: {e}")).ok()??;
             Some((thing, found))
@@ -207,6 +251,13 @@ fn serve(site: &Site, s: &mut TcpStream) -> io::Result<()> {
             s.write_all(head.as_bytes())?;
             if !asked.only_head {
                 body.send(from, s)?;
+                if let (Thing::Page(page), false) = (thing, owner) {
+                    // Bound to a name, so the lock is let go before the index is written.
+                    let news = lock(&site.guests).gave(who, page);
+                    if let Some(pages) = news {
+                        let _ = site.with(|s| write_down(s, &pages)).inspect_err(|e| eprintln!("ferry: {e}"));
+                    }
+                }
             }
         } else {
             s.write_all(Refusal::NotHere.reply().as_bytes())?;
@@ -217,11 +268,21 @@ fn serve(site: &Site, s: &mut TcpStream) -> io::Result<()> {
     }
 }
 
+/// Lets guests in for ever. With a `pass`, only for whoever knows it.
+///
 /// One thread for each guest. They mostly wait for the network, so a couple of hundred is fine, and past that we say
 /// we're busy.
-pub(crate) fn run(shelf: Shelf, home: PathBuf, by: PublicKey, listener: TcpListener) {
+pub(crate) fn run(shelf: Shelf, home: PathBuf, by: PublicKey, listener: TcpListener, pass: Option<String>) {
     let door = Mutex::new(Door::new(GUESTS, EACH));
-    let site = Arc::new(Site { first: Mutex::new(shelf), spare: Mutex::default(), home, by, door });
+    let site = Arc::new(Site {
+        first: Mutex::new(shelf),
+        spare: Mutex::default(),
+        home,
+        by,
+        door,
+        guests: Mutex::default(),
+        pass,
+    });
     for s in listener.incoming() {
         let Ok(mut s) = s else {
             thread::sleep(Duration::from_millis(20));

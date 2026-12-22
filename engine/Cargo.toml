@@ -1,0 +1,22 @@
+[package]
+name = "ferry-engine"
+description = "Opens, checks, shares and copies a folder of comics, for any program or app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ferry-core = { path = "../core" }
+getrandom = "0.4"                                      # a new key
+rusqlite = { version = "0.44", features = ["bundled"] }
+rustix = { version = "1.1", features = ["fs"] }        # free space, and asking the disk instead of its cache
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+proptest = "1"
+
+[lints]
+workspace = true

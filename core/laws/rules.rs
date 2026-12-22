@@ -78,7 +78,7 @@ proptest! {
         if let Ok((_, size)) = look(&all) {
             prop_assert!(u64::from(size.wide) * u64::from(size.tall) <= ferry_core::picture::PIXELS);
         }
-        let _ = (http::request(&all), http::answer(&all, 10), http::end(&all, start));
+        let _ = (http::request(&all, None), http::answer(&all, 10), http::end(&all, start));
     }
 
     /// The door agrees with the simplest possible count, whatever order people come and go in.
@@ -248,12 +248,12 @@ fn requests_are_read_exactly() {
         Thing::Release(print),
         Thing::Page(print),
     ] {
-        let asked = http::request(http::ask(thing, "localhost").as_bytes()).unwrap();
+        let asked = http::request(http::ask(thing, "localhost").as_bytes(), None).unwrap();
         assert_eq!((asked.thing, asked.from, asked.stay), (Some(thing), 0, true));
     }
     assert!(Thing::State.owners() && Thing::Works.owners() && Thing::Work(print).owners());
     assert!(!Thing::Library.owners() && !Thing::Page(print).owners());
-    let get = |line: &str, rest: &str| http::request(format!("{line}\r\n{rest}\r\n").as_bytes());
+    let get = |line: &str, rest: &str| http::request(format!("{line}\r\n{rest}\r\n").as_bytes(), None);
     assert_eq!(get("GET /../../etc/passwd HTTP/1.1", "host: localhost\r\n").unwrap().thing, None);
     let more = get("GET /works?x=1&after=ab12 HTTP/1.1", "host: localhost\r\n").unwrap();
     assert_eq!((more.thing, more.after.as_str()), (Some(Thing::Works), "ab12"));
@@ -286,6 +286,17 @@ fn requests_are_read_exactly() {
     let (head, from) = http::reply(&asked, Thing::Page(print), "image/webp", 100);
     assert_eq!((from, http::answer(head.as_bytes(), 100)), (0, Ok(Some(100))));
     assert_eq!(http::answer(Refusal::NotHere.reply().as_bytes(), 100), Ok(None));
+}
+
+#[test]
+fn a_private_door_only_opens_with_its_pass() {
+    let page = Thing::Page(Print::of(b"a"));
+    let through =
+        |path: &str| http::request(format!("GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n").as_bytes(), Some("abc"));
+    assert_eq!(through(&format!("/abc{}", page.path())).unwrap().thing, Some(page));
+    for wrong in [page.path(), "/works".into(), "/abc".into(), "/abcworks".into(), format!("/abd{}", page.path())] {
+        assert_eq!(through(&wrong).unwrap().thing, None, "{wrong}");
+    }
 }
 
 #[test]

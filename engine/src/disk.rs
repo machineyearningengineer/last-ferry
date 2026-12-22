@@ -22,7 +22,7 @@ impl Source for Bytes<'_> {
 }
 
 /// Where Ferry keeps its key and index, unless you say otherwise.
-pub(crate) fn home() -> R<PathBuf> {
+pub fn home() -> R<PathBuf> {
     let home = std::env::home_dir().ok_or("I can't find your home folder. Use --data")?;
     Ok(if cfg!(target_os = "macos") {
         home.join("Library/Application Support/ferry")

@@ -133,7 +133,10 @@ fn field<'a>(head: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// Reads the top of a request. The host is checked here, so no program can forget to.
-pub fn request(head: &[u8]) -> Result<Request, Refusal> {
+///
+/// An app opens a door only for itself, and every path through it starts with a secret `pass`. Other apps on the phone
+/// find nothing there. With no pass, anybody may ask.
+pub fn request(head: &[u8], pass: Option<&str>) -> Result<Request, Refusal> {
     let head = core::str::from_utf8(head).map_err(|_| Refusal::Nonsense)?;
     let mut first = head.split("\r\n").next().unwrap_or("").split(' ');
     let (Some(method), Some(path), Some(version), None) = (first.next(), first.next(), first.next(), first.next())
@@ -153,7 +156,10 @@ pub fn request(head: &[u8]) -> Result<Request, Refusal> {
     let from = field(head, "range").and_then(|r| r.strip_prefix("bytes=")?.strip_suffix('-')?.parse().ok());
     let close = field(head, "connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
     Ok(Request {
-        thing: Thing::read(path),
+        thing: match pass {
+            Some(pass) => path.strip_prefix('/').and_then(|p| p.strip_prefix(pass)).and_then(Thing::read),
+            None => Thing::read(path),
+        },
         after: after.into(),
         from: from.unwrap_or(0),
         only_head: method == "HEAD",

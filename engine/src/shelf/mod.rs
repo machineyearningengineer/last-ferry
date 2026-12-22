@@ -5,8 +5,9 @@ mod rows;
 use crate::{R, scan};
 use db::Db;
 use ferry_core::{Print, PublicKey, format, order};
+pub use rows::News;
 use rows::{FOUND, WORK, bytes, path};
-pub(crate) use rows::{Found, News, Opened, Place, Sealed, Stamp, Total, Work};
+pub(crate) use rows::{Found, Opened, Place, Sealed, Stamp, Total, Work};
 use rusqlite::{Row, params};
 use serde_json::Value;
 use std::{
@@ -17,12 +18,14 @@ use std::{
 /// How much news is kept.
 const NEWS: i64 = 10_000;
 
-pub(crate) struct Shelf {
+/// One folder of comics, and what we know about it.
+pub struct Shelf {
     db: Db,
     pub(crate) root: PathBuf,
 }
 impl Shelf {
-    pub(crate) fn open(home: &Path, root: &Path) -> R<Shelf> {
+    /// Opens what we know about the folder at `root`. `home` is where Ferry keeps its index.
+    pub fn open(home: &Path, root: &Path) -> R<Shelf> {
         std::fs::create_dir_all(home)?;
         let name = Print::of(root.as_os_str().as_bytes()).to_string();
         let db = Db::open(&home.join(format!("{}-{}.db", name.get(..16).unwrap_or("shelf"), db::shape())))?;
@@ -197,6 +200,10 @@ impl Shelf {
     pub(crate) fn works(&self, spot: &[u8], most: usize) -> R<Vec<Work>> {
         self.db.all(&format!("{WORK} where spot > ? order by spot limit ?"), params![spot, most as i64], Work::read)
     }
+    /// The work this page is in. If it's in several, any of them.
+    pub(crate) fn work_with(&self, page: &Print) -> R<Option<i64>> {
+        self.db.one("select work from page where print = ? limit 1", [page.as_bytes()], |r| r.get(0))
+    }
     /// The work with this signed list.
     pub(crate) fn work_of(&self, release: &Print) -> R<Option<Work>> {
         self.db.one(&format!("{WORK} where release = ? limit 1"), [release.as_bytes()], Work::read)
@@ -242,7 +249,7 @@ impl Shelf {
         self.db.run("delete from news where id <= ?", [self.db.last_id() - NEWS]).map(drop)
     }
     /// What happened after `after`, oldest first.
-    pub(crate) fn news(&self, after: i64, most: usize) -> R<Vec<News>> {
+    pub fn news(&self, after: i64, most: usize) -> R<Vec<News>> {
         let sql = "select id, strftime('%Y-%m-%dT%H:%M:%SZ', at, 'unixepoch'), kind, about from news where id > ? order by id limit ?";
         let rows = self
             .db
@@ -252,7 +259,7 @@ impl Shelf {
             .collect()
     }
     /// The first and last news we still have.
-    pub(crate) fn news_ends(&self) -> R<(i64, i64)> {
+    pub fn news_ends(&self) -> R<(i64, i64)> {
         let end = |way| self.db.one(&format!("select id from news order by id {way} limit 1"), [], |r| r.get(0));
         Ok((end("asc")?.unwrap_or(0), end("desc")?.unwrap_or(0)))
     }

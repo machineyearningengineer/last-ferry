@@ -39,7 +39,7 @@ That proves GitHub built the file from this repository. `SHA256SUMS` only proves
 | A borrowed step can’t change under us | `cargo gate` refuses one that isn’t named by its exact commit |
 | Everyone uses the same compiler | [`rust-toolchain.toml`](../rust-toolchain.toml) |
 | Edge can’t harm what a release remembers | The index is named after its own shape, so different shapes are different files. The first look after a change reads everything again, and damage found earlier is forgotten until the next check |
-| Half-finished work doesn’t show | An action isn’t in [`actions.rs`](../ferry/src/actions.rs) until it works |
+| Half-finished work doesn’t show | An action isn’t in [`actions.rs`](../engine/src/actions.rs) until it works |
 
 There’s one long-lived branch, `main`, and it always works. Ferry never updates itself or calls home.
 

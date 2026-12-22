@@ -1,38 +1,21 @@
 //! ferry: opens, checks, shares and copies a folder of comics. Looking, checking and sharing never change your files.
 //!
 //! This file turns words into one of the actions in `actions.rs` and prints the answer.
-mod actions;
-mod answers;
-mod copy;
-mod disk;
-mod line;
 mod mcp;
-mod scan;
-mod share;
-mod shelf;
 
-use actions::{ALL, Asked, Kind};
+use ferry_engine::{
+    R,
+    actions::{self, ALL, Asked, Kind},
+    disk,
+};
 use serde_json::{Map, Value};
-use std::{env, error::Error, path::PathBuf, process::ExitCode, thread};
+use std::{env, path::PathBuf, process::ExitCode, thread};
 
 /// Edge and release builds are told what they are by `ship.yml`. Anything else was built by hand.
 pub(crate) const VERSION: &str = match option_env!("FERRY_VERSION") {
     Some(v) => v,
     None => concat!(env!("CARGO_PKG_VERSION"), "-dev"),
 };
-
-pub(crate) type R<T> = Result<T, Box<dyn Error + Send + Sync>>;
-
-pub(crate) fn size(n: u64) -> String {
-    let n = n as f64;
-    if n >= 1e9 {
-        format!("{:.1} GB", n / 1e9)
-    } else if n >= 1e6 {
-        format!("{:.0} MB", n / 1e6)
-    } else {
-        format!("{:.0} KB", n / 1e3)
-    }
-}
 
 fn help() -> String {
     let mut out = String::from("ferry ACTION FOLDER\n");
@@ -97,7 +80,7 @@ fn run() -> R<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     };
     let say = |line: &str| if json { eprintln!("{line}") } else { println!("{line}") };
-    let answer = (action.run)(&Asked { folder: &folder, home: &home, told: &told, say: &say })?;
+    let answer = action.run(&Asked { folder: &folder, home: &home, told: &told, say: &say })?;
     if json {
         println!("{}", answer.data)
     } else {
