@@ -23,6 +23,8 @@ Read in December 2026. All of these are new, and none has been tried here.
 | [Native Shell](https://github.com/longbridge/nsh) | All of them | TypeScript or Rust | Close to Exact. Check its licence first |
 | [Rune](https://github.com/anomalyco/rune) | All of them | Rust | Draws everything itself, so it won’t feel like the phone it’s on |
 
+**Folding phones.** Tried on an iPhone Duo simulator, iOS 27.3. An app is told where the fold is and how far it’s bent. A web page in Safari isn’t told anything, and `screen` always gives the size of the small outer display. So our web pages keep the middle clear at that size, and the apps should ask.
+
 **How we choose:** build the same two screens, a shelf and a long chapter, in Exact and NitroUI on the same core. Compare scrolling, size, memory, a screen reader, and how well an agent could build and check it.
 
 ## Computers serve. Phones post

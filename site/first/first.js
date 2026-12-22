@@ -15,8 +15,11 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) SOUND.rest(); else { SOUND.wake(); wake() } })
 
   /* Where everything goes. The words and the sea each get one side of a fold, and nothing is drawn across it. */
-  const fold = () => { const asked = new URLSearchParams(location.search).get("fold"), W = innerWidth, H = innerHeight; if (asked === "beside") return { way: "beside", a: { x: 0, y: 0, w: W / 2 - 12, h: H }, b: { x: W / 2 + 12, y: 0, w: W / 2 - 12, h: H } }; if (asked === "above") return { way: "above", a: { x: 0, y: 0, w: W, h: H / 2 - 12 }, b: { x: 0, y: H / 2 + 12, w: W, h: H / 2 - 12 } }
-    const parts = window.viewport?.segments ?? window.visualViewport?.segments; if (parts?.length !== 2) return null; const [a, b] = [...parts].map(r => ({ x: r.left, y: r.top, w: r.width, h: r.height })); return { way: b.x > a.x ? "beside" : "above", a, b } }
+  // Safari on an iPhone Duo doesn't say it folds (checked on iOS 27.3), and `screen` is always the small outer one. So any touch window of that size keeps its middle clear.
+  const creased = () => matchMedia("(pointer:coarse)").matches && Math.min(outerWidth, outerHeight) >= 600 && Math.max(outerWidth, outerHeight) <= 1000
+  const halves = (W, H) => ({ way: "beside", a: { x: 0, y: 0, w: W / 2 - 12, h: H }, b: { x: W / 2 + 12, y: 0, w: W / 2 - 12, h: H } })
+  const fold = () => { const asked = new URLSearchParams(location.search).get("fold"), W = innerWidth, H = innerHeight; if (asked === "beside") return halves(W, H); if (asked === "above") return { way: "above", a: { x: 0, y: 0, w: W, h: H / 2 - 12 }, b: { x: 0, y: H / 2 + 12, w: W, h: H / 2 - 12 } }
+    const parts = window.viewport?.segments ?? window.visualViewport?.segments; if (parts?.length !== 2) return creased() && W > H ? halves(W, H) : null; const [a, b] = [...parts].map(r => ({ x: r.left, y: r.top, w: r.width, h: r.height })); return { way: b.x > a.x ? "beside" : "above", a, b } }
   function place() {
     const W = s.W = innerWidth, H = s.H = innerHeight, f = fold(), wide = f ? f.way === "beside" : W >= 720 && W / H > .95; s.D = Math.min(devicePixelRatio || 1, 2); canvas.width = W * s.D; canvas.height = H * s.D
     const edge = Math.max(24, (W - 1240) / 2), tall = Math.max(H * .46, Math.min(H * .68, 440)), text = f ? f.way === "beside" ? f.a : f.b : wide ? { x: edge, y: 0, w: Math.min(500, W * .42), h: H } : { x: 0, y: H - tall, w: W, h: tall }, sea = f ? f.way === "beside" ? f.b : f.a : wide ? { x: edge + text.w, y: 0, w: W - 2 * edge - text.w, h: H } : { x: 0, y: 0, w: W, h: H - tall }
@@ -47,7 +50,7 @@
   const bring = () => { moves = []; s.rush = 0; s.warm = s.body = s.spread = 1; $("#trouble").hidden = true; show("bring"); wake() }
 
   /** Covers sail in from the horizon. Only the first twelve get a boat. The rest are on the shelf when you arrive. */
-  function sailIn(w) { const i = works.push(w) - 1; if (i >= SLOTS.length) return; const goal = slot(i), b = { work: w, art: w.art, x: room.sea.x + room.sea.w * (.5 + SLOTS[i][0] * .35), y: s.horizon + 2, size: room.unit * .12, alpha: 0 }, late = i * .17; s.crew.push(b); for (const k of ["x", "y", "size"]) move(b, k, goal[k], 2.3, both, late); move(b, "alpha", 1, .5, out, late); wait(late + 1.9).then(() => SOUND.note(i)) }
+  function sailIn(w) { const i = works.push(w) - 1; if (i >= SLOTS.length) return; const goal = slot(i), b = { work: w, art: SEA.hoist(w.art), x: room.sea.x + room.sea.w * (.5 + SLOTS[i][0] * .35), y: s.horizon + 2, size: room.unit * .12, alpha: 0 }, late = i * .17; s.crew.push(b); for (const k of ["x", "y", "size"]) move(b, k, goal[k], 2.3, both, late); move(b, "alpha", 1, .5, out, late); wait(late + 1.9).then(() => SOUND.note(i)) }
   async function arrive(found) {
     const mine = run; works = []; s.crew = []; total = found ? found.length : 12; $("#count").textContent = 0; $("#who").textContent = found ? "Reading the first page of each." : "These are ours, so you can look round."; $("#kind").textContent = "aboard"; $("#on").hidden = true; show("arrive"); const goal = ourPlace(); move(s.ours, "y", goal.y, 1, both); move(s.ours, "size", goal.size, 1, both)
     const tally = { n: 0 }, counting = move(tally, "n", total, Math.min(3.8, 1 + total * .23), both), tick = setInterval(() => $("#count").textContent = Math.round(tally.n).toLocaleString(), 60)
@@ -60,7 +63,7 @@
 
   /** Every cover lifts off its boat and lands in its own place on the shelf. */
   async function land() {
-    const mine = run, starts = s.crew.map(b => ({ ...SEA.sail(b), work: b.work })); works.sort((a, b) => (a.at ?? 0) - (b.at ?? 0)); fill(); $("#words").hidden = true; $(".tools").hidden = true; $("#shelf").hidden = false; $("#shelf header").style.visibility = ""; act = "shelf"; s.quiet = null; s.crew.forEach(b => b.bare = true); const cells = [...$("#grid").children]
+    const mine = run, starts = s.crew.map(b => ({ ...SEA.sail(b), work: b.work })); works.sort((a, b) => (a.at ?? 0) - (b.at ?? 0)); fill(); $("#words").hidden = true; $(".tools").hidden = true; $("#shelf").hidden = false; $("#shelf header").style.visibility = ""; act = "shelf"; SOUND.end(); s.quiet = null; s.crew.forEach(b => b.bare = true); const cells = [...$("#grid").children]
     move(s, "dawn", 1, 1.1, both); s.flying = starts.map(({ work, ...from }, n) => ({ ...from, art: work.art, i: works.indexOf(work), n })); cells.forEach((e, i) => e.classList.toggle("in", !s.flying.some(f => f.i === i)))
     await Promise.all(s.flying.map(async f => { const r = cells[f.i].firstChild.getBoundingClientRect(), late = f.n * .055, long = 1.05; move(f, "x", r.x, long, both, late); move(f, "w", r.width, long, both, late); move(f, "h", r.height, long, both, late); await move(f, "y", Math.min(f.y, r.y) - 50, long * .42, out, late); await move(f, "y", r.y, long * .58, both); await wait(.03); f.done = true; cells[f.i].classList.add("in"); s.flying = s.flying.filter(x => !x.done) }))
     if (mine === run) { s.crew = []; $("#shelf h1").focus({ preventScroll: true }); try { localStorage.setItem("ferry-first", "done") } catch { } wake() }

@@ -5,15 +5,17 @@ const SEA = (() => {
   const rnd = (a, b = 0) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x) }
   const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
   const poly = (c, colour, points) => { c.fillStyle = colour; c.beginPath(); for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]); c.fill() }
-  const CRATE = [10, 6, 36, 6, 31.5, 34, 10, 34], HULL = [3, 40, 61, 40, 51, 58, 13, 58], LAMP = [42, 6, 54, 6, 54, 34, 37.5, 34], SAIL = [14, -17, 36, 54]
+  const CRATE = [10, 6, 36, 6, 31.5, 34, 10, 34], HULL = [3, 40, 61, 40, 51, 58, 13, 58], LAMP = [42, 6, 54, 6, 54, 34, 37.5, 34], SAIL = [14, -17, 36, 54], EDGE = .6
 
+  /** A cover with a clear edge round it. Safari leaves steps on a tilted picture that goes right to its own edge. */
+  const hoist = art => { const k = art.width / SAIL[2], out = Object.assign(document.createElement("canvas"), { width: art.width + 2 * EDGE * k, height: art.height + 2 * EDGE * k }); out.getContext("2d").drawImage(art, EDGE * k, EDGE * k); return out }
   /** Where a boat's cover is on the screen, so it can lift off from there. */
   const sail = b => { const k = b.size / 64; return { x: b.x + (SAIL[0] - 32) * k, y: b.y + (SAIL[1] - 54) * k, w: SAIL[2] * k, h: SAIL[3] * k } }
   /** The logo as a boat. With a picture it carries that instead of its cargo. x and y are where it meets the water. */
   function boat(c, b, t) {
     const k = b.size / 64; c.save(); c.globalAlpha = b.alpha ?? 1; c.translate(b.x, b.y + Math.sin(t * .9 + b.x) * 1.4 * k - (b.hop ?? 0) * 22 * k); c.rotate(Math.sin(t * .7 + b.x * 2) * .025 + (b.tilt ?? 0)); c.scale(k, k); c.translate(-32, -54)
     const body = mix(b.night ?? WOOD, b.day ?? PALE, b.body)
-    if (b.art) { if (!b.bare) c.drawImage(b.art, ...SAIL) } else { if (b.body > .01 || !b.lampOnly) poly(c, body, CRATE); c.shadowColor = AMBER; c.shadowBlur = 26 * k * b.lamp; poly(c, mix(b.night ?? WOOD, AMBER, b.lamp), LAMP); c.shadowBlur = 0 }
+    if (b.art) { if (!b.bare) c.drawImage(b.art, SAIL[0] - EDGE, SAIL[1] - EDGE, SAIL[2] + 2 * EDGE, SAIL[3] + 2 * EDGE) } else { if (b.body > .01 || !b.lampOnly) poly(c, body, CRATE); c.shadowColor = AMBER; c.shadowBlur = 26 * k * b.lamp; poly(c, mix(b.night ?? WOOD, AMBER, b.lamp), LAMP); c.shadowBlur = 0 }
     if (b.body > .01 || !b.lampOnly) poly(c, body, HULL); c.restore()
   }
   /** Rows of dashes that spread out as they come closer. Light from every boat falls on them. */
@@ -63,5 +65,5 @@ const SEA = (() => {
     const fade = 1 - s.dawn; [...s.crew.map(b => ({ ...b, body: .92, lamp: 1, alpha: (b.alpha ?? 1) * fade })), { ...s.ours, body: s.body, lamp: s.warm, alpha: s.ours.keep ? 1 : fade }].sort((a, b) => a.y - b.y).forEach(b => b.alpha > .01 && boat(c, b, s.t))
     for (const f of s.flying) { c.save(); c.beginPath(); c.roundRect(f.x, f.y, f.w, f.h, 6 * f.w / 180 + 1); c.clip(); c.drawImage(f.art, f.x, f.y, f.w, f.h); c.restore() }
   }
-  return { draw, sail, ease, mix }
+  return { draw, sail, hoist }
 })()
