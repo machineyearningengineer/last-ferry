@@ -57,6 +57,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | [One row for each chapter, with editions inside it](readers.md#when-several-people-make-the-same-chapter) | Two groups making the same chapter is normal. Listing both as chapters makes a series look twice as long and loses your place |
 | [Files, signed lists and what’s here make everything](../spec/README.md#three-things-make-everything). Series and chapters are only names | Nobody owns “Chapter 5”, so nobody signs it. New kinds of work need new file types, not new lists |
 | [Stop at any byte, and carry on from any copy](../spec/README.md#stopping-and-carrying-on) | Ordinary `Range` requests do it, so the format needs nothing new. Pausing is a choice on your own device, and nobody else is told |
+| Copy from everybody at once | Each is asked for different pages, and whoever is quickest sends the most. It means the people you copy from can see which chapters you’re copying |
 | [Our look, your device’s habits](../DESIGN.md) | Colours, lettering and marks are the same everywhere. Going back, scrolling and sharing work the way your device does |
 | [The line is you. The lamp is other people. The picture is your copy](../DESIGN.md#three-marks) | Each mark has one job, so they can sit on the same cover and never be confused |
 | [A cover always opens. Pause is its own button](../DESIGN.md#what-a-tap-does) | You can read what’s already here while the rest arrives. If a tap could mean two things, people would be afraid to press |

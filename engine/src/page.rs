@@ -42,21 +42,37 @@ impl Piece for Vec<u8> {
 
 /// How often to go round everybody again when nothing new arrives. Each wait is longer than the last.
 const ROUNDS: u32 = 3;
-/// People who might have it, in the order to ask them.
+/// People who might have it, in the order to ask them. False is somebody who can't be reached.
 pub(crate) struct People(Vec<(Line, bool)>);
 impl People {
     pub(crate) fn new<'a>(hosts: impl IntoIterator<Item = &'a str>) -> People {
         People(hosts.into_iter().map(|h| (Line::new(h), true)).collect())
     }
-    /// The first right answer. If one of them stops halfway, the next carries on from the same byte. Somebody who can't
+    /// Somebody else who might have it, unless they're here already.
+    pub(crate) fn join(&mut self, host: &str) {
+        if !self.0.iter().any(|(line, _)| line.host() == host) {
+            self.0.push((Line::new(host), true));
+        }
+    }
+    /// The page, and whether `who` sent it. They're asked first, then anybody.
+    pub(crate) fn fetch(&mut self, who: &str, p: &Page, to: &mut dyn Piece) -> R<(Vec<u8>, bool)> {
+        if let Some(n) = self.0.iter().position(|(line, _)| line.host() == who) {
+            // They've answered since, or they wouldn't have been chosen.
+            let (line, _) = self.0.remove(n);
+            self.0.insert(0, (line, true));
+        }
+        let b = self.any(p, to)?;
+        Ok((b.0, b.1 == who))
+    }
+    /// The first right answer, and who gave it. If one of them stops halfway, the next carries on from the same byte. Somebody who can't
     /// be reached isn't asked again. The first person's reason is the one worth hearing, because they're who you chose.
-    pub(crate) fn fetch(&mut self, p: &Page, to: &mut dyn Piece) -> R<Vec<u8>> {
+    pub(crate) fn any(&mut self, p: &Page, to: &mut dyn Piece) -> R<(Vec<u8>, String)> {
         let (mut why, mut round) = (None, 0);
         loop {
             let before = to.size();
             for (line, there) in self.0.iter_mut().filter(|(_, there)| *there) {
                 match one(line, p, to) {
-                    Ok(b) => return Ok(b),
+                    Ok(b) => return Ok((b, line.host().into())),
                     Err(e) if e.is::<Lie>() || e.is::<Held>() => return Err(e),
                     Err(e) => {
                         *there = line.answers();

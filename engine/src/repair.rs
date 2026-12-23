@@ -112,7 +112,8 @@ fn write(
         }
         fetched += 1;
         people
-            .fetch(&p.page(), &mut vec![])
+            .any(&p.page(), &mut vec![])
+            .map(|(b, _)| b)
             .map_err(|e| format!("{}: {e}", if p.name.is_empty() { "the picture" } else { &p.name }).into())
     };
     if scan::archive(path) {

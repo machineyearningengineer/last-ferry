@@ -8,6 +8,7 @@ mod arriving;
 mod chapter;
 mod coming;
 mod copy;
+mod crowd;
 pub mod disk;
 mod find;
 mod known;

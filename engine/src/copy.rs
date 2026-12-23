@@ -2,10 +2,10 @@
 //! at any moment, even halfway through a page, and it carries on from the same byte.
 use crate::{
     R,
-    coming::{self, Note, Part},
+    coming::{self, Note},
     disk, known,
-    line::{Held, Line},
-    page::{Lie, People, local},
+    line::Line,
+    page::Lie,
     scan::{self, Look},
     shelf::Shelf,
     size,
@@ -24,11 +24,8 @@ use std::{
     fs::{self, File},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
-    thread,
 };
 
-const HANDS: usize = 4;
 /// Bytes of disk left alone, unless somebody says otherwise.
 pub(crate) const KEEP: u64 = 2_000_000_000;
 /// How every half-finished file's name begins.
@@ -159,14 +156,10 @@ impl Copier<'_> {
         let (shelf, root) = (self.shelf, &self.shelf.root);
         let (raw, list) = note.list(root)?;
         if shelf.release(&note.release)?.is_none() {
-            // Signed with the key in the link, so it's really them. Others are only asked if they can't give us a page.
-            let others = known::all(self.home).into_iter().filter(|l| *l != note.from);
-            let hosts: Vec<String> =
-                std::iter::once(note.from.clone()).chain(others).filter_map(|l| Some(link(&l).ok()?.0)).collect();
             let dir = note.series.as_ref().map_or_else(|| root.clone(), |s| root.join(s));
             let to = loop {
                 room(root, weight(&raw, &list).saturating_mul(2), self.keep)?; // something else may be filling the disk too
-                if !self.gather(note, &list, &hosts, done)? {
+                if !self.gather(note, &list, done)? {
                     return Ok(());
                 }
                 fs::create_dir_all(&dir)?;
@@ -188,72 +181,6 @@ impl Copier<'_> {
             (self.say)(&format!("  {}", to.strip_prefix(root).unwrap_or(&to).display()));
         }
         coming::drop(root, note, &list)
-    }
-
-    /// Pages arrive over a few lines at once, the one being read first. False means somebody paused it.
-    fn gather(&self, note: &Note, list: &Release, hosts: &[String], done: &mut Done) -> R<bool> {
-        let (root, pages) = (&self.shelf.root, &list.pages);
-        let mut asked = ferry_core::Have::none(pages.len());
-        let mut seen = HashSet::new();
-        for (n, p) in pages.iter().enumerate() {
-            if !seen.insert(p.print) || coming::waiting(root, &p.print) {
-                asked.add(n);
-            }
-        }
-        let (asked, told) = (Mutex::new(asked), Mutex::new((Ok(true), 0, 0)));
-        let next = || {
-            let mut asked = asked.lock().unwrap_or_else(PoisonError::into_inner);
-            let n = asked.next(note.reading(root).unwrap_or(0))?;
-            asked.add(n);
-            Some((n, pages.get(n)?))
-        };
-        let tell = |what: R<(bool, u64)>| {
-            let mut told = told.lock().unwrap_or_else(PoisonError::into_inner);
-            match what {
-                Ok((true, n)) => told.2 += n,
-                Ok((false, n)) => told.1 += n,
-                Err(_) if told.0.is_err() => {}
-                Err(e) if e.is::<Held>() => told.0 = Ok(false),
-                Err(e) => told.0 = Err(e),
-            }
-        };
-        let fine = || matches!(told.lock().unwrap_or_else(PoisonError::into_inner).0, Ok(true));
-        thread::scope(|s| -> R<()> {
-            for _ in 0..HANDS.min(pages.len()) {
-                let mine = self.shelf.again(self.home)?;
-                s.spawn(|| {
-                    let (mine, mut people) = (mine, People::new(hosts.iter().map(String::as_str)));
-                    while fine() {
-                        if note.held(root) {
-                            told.lock().unwrap_or_else(PoisonError::into_inner).0 = Ok(false);
-                            break;
-                        }
-                        let Some((n, p)) = next() else { break };
-                        let mut one = || -> R<(bool, u64)> {
-                            let mut part = Part::open(root, note, &p.print)?;
-                            let here = local(&mine, &p.print);
-                            if here.is_none() {
-                                people.fetch(p, &mut part)?;
-                            }
-                            part.finish(here.as_deref())?;
-                            Ok((here.is_some(), p.bytes))
-                        };
-                        tell(one().map_err(|e| {
-                            if e.is::<Lie>() || e.is::<Held>() {
-                                e
-                            } else {
-                                format!("{}, page {}: {e}", note.title, n + 1).into()
-                            }
-                        }));
-                    }
-                });
-            }
-            Ok(())
-        })?;
-        let (well, fetched, reused) = told.into_inner().unwrap_or_else(PoisonError::into_inner);
-        done.fetched += fetched;
-        done.reused += reused;
-        well
     }
 }
 

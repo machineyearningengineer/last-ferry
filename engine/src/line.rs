@@ -63,6 +63,9 @@ impl Line {
     pub(crate) fn new(host: &str) -> Line {
         Line { host: host.into(), on: None, picked_up: true }
     }
+    pub(crate) fn host(&self) -> &str {
+        &self.host
+    }
     /// Asks for something small, and never takes more than `most` bytes.
     pub(crate) fn get(&mut self, thing: Thing, most: u64) -> R<Vec<u8>> {
         let mut all = vec![];

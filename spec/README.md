@@ -68,6 +68,10 @@ You can stop at any byte and carry on from there: after a lost line, a crash or 
 
 Bytes are kept as they arrive, and only count once the whole file’s fingerprint is right. If it’s wrong, that one file is fetched again. A page can be 64 MB at most, so that’s the most one bad byte can cost.
 
+**It doesn’t matter who sends a page, in what order, or how often.** The list says which pieces there are and where each one goes, and a piece from anywhere either fits or it doesn’t. So a copy can come from everybody at once, and nothing has to remember how it was put together: compare what’s here with the list, and get the rest from whoever has it.
+
+A chapter is always finite, because its list is signed and never changes. A series can go on for ever, because each new chapter is one more list.
+
 **Open:** a film is one very big file. A wrong byte would only show at the end, and nobody could watch the start safely before then. Those files need fingerprints for pieces inside them, written in the signed list. Pictures don’t.
 
 ## Rules

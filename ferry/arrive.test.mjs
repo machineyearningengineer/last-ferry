@@ -24,9 +24,10 @@ const chapters = [1, 2].map(n => {
 shelf(dock, key, { name: "Ann", number: 1, items: chapters.map(c => ({ from: key.id, title: c.title, series: "Blue Hour", release: c.release })) })
 
 /** Serves the dock. `line` decides what happens to each page: how many bytes to send before hanging up, and how fast. */
-async function serve(line = () => ({})) {
+async function serve(line = () => ({}), at = dock, have) {
   const asked = [], s = createServer(async (q, a) => {
-    let b; try { b = readFileSync(dock + q.url) } catch { return a.writeHead(404, { "content-length": 0 }).end() }
+    if (have && q.url.startsWith("/have/")) return a.writeHead(200, { "content-length": have.length }).end(have)
+    let b; try { b = readFileSync(at + q.url) } catch { return a.writeHead(404, { "content-length": 0 }).end() }
     const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? "")?.[1] ?? 0), page = q.url.startsWith("/f/")
     const { cut = Infinity, slow = 0, whole = false, lie = false } = page ? s.line(q.url.slice(3), from) : {}
     if (page) asked.push({ print: q.url.slice(3), from })
@@ -112,5 +113,22 @@ const home = name => {
   await h.run("copy", dying.link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify([{ link: dying.link }, { link: good.link }]))
   const r = await h.run("resume", "--keep-free", "0"); T("when one source stops, another carries on from the same byte", r.code === 0 && await h.right() && good.asked.some(a => a.from > 0), `${good.asked.filter(a => a.from > 0).length} pages taken over`)
   good.off(); dying.off() }
+
+// Everybody at once. One long chapter, so there's enough for all of them.
+{ const wide = tmp + "/wide", pages = Array.from({ length: 40 }, () => picture().subarray(0, 100_000)), prints = pages.map(p => createHash("sha256").update(p).digest("hex"))
+  const release = pack(wide, key, { title: "Long", number: 9, pages: pages.map(bytes => ({ bytes, type: "image/png", alt: "" })), docks: [] }); shelf(wide, key, { name: "Ann", number: 2, items: [{ from: key.id, title: "Long", release }] })
+  const bits = has => { const b = Buffer.alloc(5); prints.forEach((_, n) => { if (has(n)) b[n >> 3] |= 1 << (n & 7) }); return b }, speed = ms => () => ({ slow: ms })
+  const go = async (name, ...all) => { const h = home(name); mkdirSync(h.data); await h.run("copy", all[0].link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify(all.map(s => ({ link: s.link })))); const from = Date.now(), r = await h.run("resume", "--keep-free", "0"); return { r, ms: Date.now() - from, right: r.code === 0 && (await fromCbz(readFileSync(`${h.folder}/Long.cbz`))).release?.print === release } }
+  const once = (...all) => { const asked = all.flatMap(s => s.asked.map(a => a.print)); return asked.length === 40 && new Set(asked).size === 40 }
+  { const a = await serve(speed(20), wide), b = await serve(speed(20), wide, bits(() => true)), x = await go("both", a, b)
+    T("two sources send different pages at the same time", x.right && a.asked.length > 10 && b.asked.length > 10 && once(a, b), `${a.asked.length} and ${b.asked.length}`); a.off(); b.off() }
+  { const a = await serve(speed(60), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("quick", a, b)
+    T("whoever is quickest sends the most", x.right && b.asked.length > a.asked.length * 2, `${b.asked.length} and ${a.asked.length}`); a.off(); b.off() }
+  { const a = await serve(speed(20), wide), b = await serve(speed(3), wide, bits(n => n % 2)), x = await go("part", a, b)
+    T("somebody with half of it is only asked for that half", x.right && b.asked.length > 5 && b.asked.every(q => prints.indexOf(q.print) % 2), `${b.asked.length} pages`); a.off(); b.off() }
+  { const a = await serve(speed(20), wide), b = await serve(() => ({ lie: true }), wide, bits(() => true)), x = await go("mixed", a, b)
+    T("one liar in the crowd changes nothing, and is soon left alone", x.right && b.asked.length > 0 && b.asked.length <= 12, `${b.asked.length} wrong pages`); a.off(); b.off() }
+  { const a = await serve(speed(200), wide), b = await serve(speed(3), wide, bits(() => true)), h = home("late"), p = h.start("copy", a.link, "--keep-free", "0"); await until(() => a.asked.length > 3)
+    await h.run("copy", b.link, "--later", "--keep-free", "0"); const r = await p.done; T("a source you add halfway through helps with the rest", r.code === 0 && r.copied === 1 && b.asked.length > 10, `${b.asked.length} of 40 pages`); a.off(); b.off() } }
 
 rmSync(tmp, { recursive: true }); console.log(bad ? `${bad} failed` : "Every copy came back"); process.exit(bad ? 1 : 0)
