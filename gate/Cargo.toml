@@ -11,8 +11,10 @@ publish.workspace = true
 [dependencies]
 # Not the core. The cases have to be able to prove the core wrong, and the gate has to run when the core is broken.
 ed25519-dalek = "3"
+ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
 
 [lints]
 workspace = true

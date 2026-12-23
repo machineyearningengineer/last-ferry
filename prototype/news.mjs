@@ -6,7 +6,7 @@ export function beacon() {
   const hear = async raw => { const by = JSON.parse(JSON.parse(raw).body).by, it = await signed(Buffer.from(raw), by); if (it.kind !== "latest" || it.number <= (newest.get(by)?.number ?? 0)) return 409
     const e = { at: ++at, by, number: it.number, raw }; newest.set(by, e); for (const x of ears) if (!x.want || x.want.has(by)) x.res.write(line(e)); return 202 }
   const server = createServer((q, a) => { const u = new URL(q.url, "http://x")
-    if (q.method === "POST") { let b = ""; q.on("data", d => { if ((b += d).length > 4096) q.destroy() }).on("end", () => hear(b).then(c => a.writeHead(c).end(), () => a.writeHead(400).end())); return }
+    if (q.method === "POST") { let b = ""; q.on("data", d => { if ((b += d).length > 8192) q.destroy() }).on("end", () => hear(b).then(c => a.writeHead(c).end(), () => a.writeHead(400).end())); return }
     const want = u.searchParams.has("follow") ? new Set(u.searchParams.get("follow").split(",")) : null, since = +(q.headers["last-event-id"] ?? 0), x = { res: a, want }
     a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "access-control-allow-origin": "*" }); a.flushHeaders()
     for (const e of [...newest.values()].sort((m, n) => m.at - n.at)) if (e.at > since && (!want || want.has(e.by))) a.write(line(e)) // only the newest per publisher, so catching up is short

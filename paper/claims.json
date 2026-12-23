@@ -40,5 +40,10 @@
     { "kind": "Kani", "file": "core/src/verdict.rs", "name": "the_space_left_alone_is_left_alone" } ] },
   { "id": "hostile", "claim": "A stranger’s bytes can’t crash the reader or name a file outside your folder", "proofs": [
     { "kind": "Kani", "file": "core/src/bytes.rs", "name": "reading_never_leaves_the_bytes" },
-    { "kind": "Core", "file": "core/laws/rules.rs", "name": "a_strangers_name_cant_go_anywhere" } ] }
+    { "kind": "Core", "file": "core/laws/rules.rs", "name": "a_strangers_name_cant_go_anywhere" } ] },
+  { "id": "quantum", "claim": "A forger has to break ML-DSA and Ed25519, not just one of them", "proofs": [
+    { "kind": "Core", "file": "core/laws/cases.rs", "name": "both_halves_have_to_agree" },
+    { "kind": "Core", "file": "core/laws/cases.rs", "name": "agrees_with_the_standard" },
+    { "kind": "Core", "file": "gate/src/cases.rs", "name": "only the Ed25519 half is theirs" },
+    { "kind": "Program", "file": "prototype/format.test.mjs", "name": "the web client agrees with the core on every list to" } ] }
 ]

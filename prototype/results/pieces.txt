@@ -6,4 +6,4 @@ p=0.2  3 copies 0.800%  4 of 12 pieces 0.00622%  ratio 128.6
 p=0.3  3 copies 2.70%  4 of 12 pieces 0.169%  ratio 16.0
 p=0.4  3 copies 6.40%  4 of 12 pieces 1.53%  ratio 4.2
 p=0.5  3 copies 12.5%  4 of 12 pieces 7.30%  ratio 1.7
-worst-case rebuild of a 500 KB page in plain JavaScript: 46.4 ms
+worst-case rebuild of a 500 KB page in plain JavaScript: 53.0 ms

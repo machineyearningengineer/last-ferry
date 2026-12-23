@@ -179,8 +179,16 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
     let text = |s: &str, kind| Ok(Some((Body::Bytes(s.as_bytes().to_vec()), kind)));
     match thing {
         Thing::Home => text(include_str!("web/page.html"), "text/html; charset=utf-8"),
-        Thing::Shelf => text(include_str!("web/shelf.js"), "text/javascript"),
-        Thing::Client => text(include_str!("../../prototype/ferry.js"), "text/javascript"),
+        Thing::Script(path) => {
+            let script = match path {
+                "/shelf.js" => include_str!("web/shelf.js"),
+                "/ferry.js" => include_str!("../../prototype/ferry.js"),
+                "/keys.js" => include_str!("../../prototype/keys.js"),
+                "/mldsa.js" => include_str!("../../prototype/mldsa.js"),
+                _ => return Ok(None),
+            };
+            text(script, "text/javascript")
+        }
         Thing::Who => text(&site.by.to_string(), "text/plain"),
         Thing::Newest(key) if key == site.by => text(&site.with(|s| s.own("newest"))?.unwrap_or_default(), JSON),
         // Other people's notices are theirs to give out. We only have their lists.

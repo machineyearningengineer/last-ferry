@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=24.8"
   },
   "scripts": {
     "test": "node prototype/check.mjs",

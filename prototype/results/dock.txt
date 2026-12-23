@@ -9,4 +9,4 @@ ok   someone else’s key is refused
 ok   a stranger’s higher number doesn’t win
 ok   a web page dressed as a comic is refused
 ok   two different versions with the same number raise the alarm
-client size: 7.5 KB, dock files: 6
+client size: 7.2 KB, dock files: 6

@@ -30,10 +30,11 @@ Each step ends with something you can see working. We don’t start the next one
 |---|---|---|
 | 1 | **[The ferry program](../ferry/README.md).** Opens, checks, shares and copies a folder | First version works on one computer |
 | 2 | **[Split out the core](../core/README.md) and the engine.** One library that the program and every app use | Done. [The phone app](../app/README.md) carries it on an iPhone simulator |
-| 3 | **A pretend network.** Sixty ferries running the real core, with lost messages, full disks and dead companies. Every failure can be replayed | Next |
+| 3 | **A pretend network.** Sixty ferries running the real core, with lost messages, full disks and dead companies. Every failure can be replayed | [Done](../core/laws/crowd.rs) for copying. Full disks and whole companies going dark are next |
 | 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people you’ve copied from | Done, when you ask. Doing it by itself is next |
-| 5 | **HTTPS, many sources at once, and a daily limit** | After that |
-| 6 | **Two real homes.** One switches off, and the other still opens everything | Finishes step 1 |
+| 5 | **Many sources at once.** Different pages from everybody who has them | Done |
+| 6 | **Encryption between ferries, and a daily limit.** Post-quantum from the first day (X25519 with ML-KEM-768), because what’s recorded today could be opened later. Signatures already are | Next |
+| 7 | **Two real homes.** One switches off, and the other still opens everything | Finishes step 1 |
 
 How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
 
@@ -41,14 +42,15 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 
 | Kind of proof | Have | Missing |
 |---|---|---|
-| Formal models, in TLA+ | Repair, new versions, reading on several devices, and stolen keys | Sharing between ferries, and the real program checked against a model |
-| Proofs about the real code | The core’s reading of ZIPs, picture sizes, letters and numbers, for every input up to a set size | Inputs of any length, with Lean |
+| Formal models, in TLA+ | Copying from several ferries, repair, new versions, reading on several devices, and stolen keys | The real program checked against a model |
+| Proofs about the idea, for any size, in Lean | A copy is only what was published, one honest ferry is enough, and order doesn’t matter | The same for overlap and repair |
+| Proofs about the real code | The core’s reading of ZIPs, picture sizes, letters and numbers, for every input up to a set size | Inputs of any length |
 | Planted bugs | The core | The program |
-| Random tests | Every rule in the core, and the index | Two ferries talking over a bad network |
+| Random tests | Every rule in the core, the index, and thousands of made-up networks | The finished program on a bad line, for days |
 | Killed at any moment | Copying | The index, publishing and repair |
 | Speed | One Mac, and a check that every question to the index does work in proportion to its answer | A cheap server, a Raspberry Pi, a spinning disk, and a fixed set of tests run on every change |
 | Is sharing close to the best possible? | Compared with two simpler ways | Compared with the shortest time arithmetic allows |
-| A standard | A first draft, two programs that understand each other, and [test cases](../spec/cases.json) both must pass | A version number, and cases for every kind of list |
+| A standard | [A paper](../paper/last-ferry.pdf) where every claim names its proof, a first draft, two programs that understand each other, and [test cases](../spec/cases.json) both must pass | A version number, and cases for every kind of list |
 | Someone else’s eyes | Nothing | An outside security review before any public server |
 
 ## Smaller things we want
@@ -62,6 +64,7 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 | Send only what changed in a big shelf | One new chapter shouldn’t send the whole list |
 | Small covers | The apps draw a shelf from full-size first pages |
 | Carry on in a terminal after a dropped line | [Rex’s draft for resuming](https://rex.dev) does this. Copying already carries on by itself |
-| Lean proofs for order, overlap and newest version | Kani covers a set size. Lean covers every size |
+| The web reader remembers the newest number it saw | The program does. A web page forgets, so it could be shown an old shelf |
+| ML-DSA from the browser itself | Then web pages can drop the 15 KB they carry for it |
 
 What people will download is in [Downloads](downloads.md).

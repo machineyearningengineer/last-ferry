@@ -4,7 +4,7 @@
       "name": "Notice",
       "path": "by/KEY.json",
       "what": "The newest thing this key has signed. The only file in Ferry that ever changes",
-      "most": 4096,
+      "most": 8192,
       "fields": {
         "kind": { "type": "text", "what": "Always latest" },
         "by": { "type": "key", "what": "Whoever signed it" },

@@ -1,5 +1,6 @@
 // The whole client. <ferry-reader from="PUBLISHER KEY" at="https://any.dock https://another.dock"></ferry-reader>
-const un64 = s => { if (!/^[\w-]+$/.test(s)) throw Error("not signed by this publisher"); return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)) }, text = b => new TextDecoder("utf-8", { fatal: true }).decode(b)
+import { check } from "./keys.js"
+const text = b => new TextDecoder("utf-8", { fatal: true }).decode(b)
 export const sha = async b => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map(x => x.toString(16).padStart(2, "0")).join("")
 const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]), PRINT = /^[0-9a-f]{64}$/
 /** Read a reply into `into`, starting at `at`. Gives up only when nothing has arrived for `quiet` ms, so a slow line is fine and a dead one isn't. */
@@ -29,7 +30,7 @@ export async function pull(docks, print, bytes, { why, quiet = 2000, tries = 6 }
   }
   throw Error("No copy can be reached")
 }
-export async function signed(bytes, by) { const { body, sig } = JSON.parse(text(bytes)), key = await crypto.subtle.importKey("raw", un64(by), "Ed25519", false, ["verify"]); if (!await crypto.subtle.verify("Ed25519", key, un64(sig), new TextEncoder().encode(body))) throw Error("not signed by this publisher"); const it = JSON.parse(body); if (it.by !== by) throw Error("wrong publisher"); return it }
+export async function signed(bytes, by) { const { body, key, sig } = JSON.parse(text(bytes)); await check(by, body, key, sig); const it = JSON.parse(body); if (it.by !== by) throw Error("wrong publisher"); return it }
 // A signed list can suggest more addresses. It can't point you at your own router unless you started on that network.
 const inside = u => /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)|\.(local|internal|home\.arpa)$|^[^.]+$/.test(new URL(u).hostname)
 export const more = (typed, told = []) => [...new Set([...typed, ...told.filter(u => { try { return new URL(u).protocol === "https:" && !inside(u) || /^https?:/.test(u) && typed.some(inside) } catch { return false } })])]
@@ -39,7 +40,7 @@ export async function any(docks, path, most, ok, why) { for (const d of docks) t
 /** The newest thing a key has signed, as raw bytes and as a list. It's a shelf or one release, whatever `by/KEY.json` points at. */
 export async function newest(by, docks, why) {
   if (!globalThis.crypto?.subtle) throw Error("This browser only checks pages on a secure address")
-  const heads = (await Promise.allSettled(docks.map(async d => signed(await get(`${d}/by/${by}.json`, 4096), by)))).flatMap(r => r.status === "fulfilled" && PRINT.test(r.value.list) ? [r.value] : []).sort((a, b) => b.number - a.number); if (!heads.length) throw Error("No copy can be reached")
+  const heads = (await Promise.allSettled(docks.map(async d => signed(await get(`${d}/by/${by}.json`, 8192), by)))).flatMap(r => r.status === "fulfilled" && PRINT.test(r.value.list) ? [r.value] : []).sort((a, b) => b.number - a.number); if (!heads.length) throw Error("No copy can be reached")
   const { list, number } = heads[0]; if (heads.some(h => h.number === number && h.list !== list)) throw Error("This publisher signed two different versions. Its key may be stolen")
   const [[raw, it]] = await any(docks, "f/" + list, 16 << 20, async b => { if (await sha(b) !== list) throw Error("changed"); return [b, await signed(b, by)] }, why); return { ...it, print: list, raw }
 }

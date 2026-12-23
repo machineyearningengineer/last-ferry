@@ -3,11 +3,11 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { LISTS, REQUESTS } from "../../prototype/format.mjs"
 import { WISH } from "../../prototype/community.mjs"
-import { newKey, pack } from "../../prototype/pack.mjs"
+import { newKey, pack } from "../../prototype/pack.mjs"; import { client } from "../client.mjs"
 import { examples } from "./run.mjs"
 
 const read = f => readFileSync(new URL(f, import.meta.url), "utf8"), plain = s => s.replace(/^export /gm, ""), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
-const client = read("../../prototype/ferry.js"), id = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+const id = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 
 // What people can run into. The build stops if a message here is no longer in the code.
 const ERRORS = [
@@ -19,17 +19,17 @@ const ERRORS = [
   ["changed page, thrown away", "A page didn’t match its fingerprint", "Nothing. The next dock is tried"],
   ["Damaged Ferry link", "Part of the link is missing", "Copy the whole link again"]
 ]
-const source = ["ferry.js", "link.mjs"].map(f => read("../../prototype/" + f)).join(); for (const [m] of ERRORS) if (!source.includes(m)) throw Error(`The docs explain an error the code no longer has: ${m}`)
+const source = ["ferry.js", "keys.js", "link.mjs"].map(f => read("../../prototype/" + f)).join(); for (const [m] of ERRORS) if (!source.includes(m)) throw Error(`The docs explain an error the code no longer has: ${m}`)
 
 const TYPE = { text: "text", count: "whole number", key: "key", print: "fingerprint", web: "address", any: "object", picture: "picture type" }
 const typeOf = t => Array.isArray(t) ? `list of ${{ page: "page entries", item: "shelf entries", web: "addresses" }[t[0]]}` : TYPE[t.replace("?", "")]
 const table = (heads, rows) => `| ${heads.join(" | ")} |\n|${heads.map(() => "---").join("|")}|\n${rows.map(r => `| ${r.join(" | ")} |`).join("\n")}`
 const line = read("../../prototype/results/line.txt"), slow = line.match(/took ([\d.]+) s\. An 8/)[1], drops = line.match(/(\d+) connections, (\d+) KB sent[^,]*, ([\d.]+) s/)
 const fill = {
-  size: () => (client.length / 1024).toFixed(1),
+  size: () => Math.round(client.length / 1024),
   results: () => `In our tests, a 200 KB page arrived in ${slow} seconds at 20 KB a second. On a line that dropped every 50 KB it took ${drops[1]} connections, and ${drops[2]} KB was sent in all.`,
   lists: () => Object.values(LISTS).map(l => `### ${l.name}\n\n${l.what}. ${l.path ? `Stored at \`${l.path}\`.` : l.post ? `Sent to \`${l.post}\`.` : `Found inside a ${LISTS[l.inside].name.toLowerCase()}.`}\n\n${table(["Field", "Type", "Meaning"], Object.entries(l.fields).map(([k, [t, what, may]]) => [`\`${k}\``, typeOf(t), what + (may || String(t).endsWith("?") ? ". Optional" : "")]))}`).join("\n\n"),
-  requests: () => table(["Request", "Answered by", "What you get"], REQUESTS.map(([m, p, who, what]) => [`\`${m} ${p}\``, who, what])) + "\n\n`KEY` is an Ed25519 public key, 43 characters of base64url. `PRINT` is a SHA-256 fingerprint, 64 lower-case hex characters.",
+  requests: () => table(["Request", "Answered by", "What you get"], REQUESTS.map(([m, p, who, what]) => [`\`${m} ${p}\``, who, what])) + "\n\n`KEY` is the SHA-256 of a public key, 43 characters of base64url. `PRINT` is a SHA-256 fingerprint, 64 lower-case hex characters.",
   states: () => table(["A request that is", "Can become"], Object.entries(WISH).map(([s, ways]) => [s, Object.values(ways).filter((v, i, a) => a.indexOf(v) === i).join(", ") || "Nothing. It’s finished"])),
   errors: () => table(["Message", "Why", "What to do"], ERRORS)
 }
@@ -73,7 +73,7 @@ export async function docs({ css, head, mark, code }) {
   }
   const idle = Object.keys(ran).filter(e => !used.has(e)); if (idle.length) throw Error("Examples nobody shows: " + idle)
   const local = f => plain(read("../../prototype/" + f)).replace(/^import .*$/gm, ""), mono = readFileSync(new URL("../mono.woff2", import.meta.url)).toString("base64")
-  const js = `${read("docs.js")}\n{const FILES=${JSON.stringify(files)},FROM=${JSON.stringify(key.id)};${read("../pretend.js")}\n${read("live.js")}\n${plain(client)}\n${local("community.mjs")}\n${local("comments.js")}\n${read("live2.js")}\n${read("talk.js")}}`
+  const js = `${read("docs.js")}\n{const FILES=${JSON.stringify(files)},FROM=${JSON.stringify(key.id)};${read("../pretend.js")}\n${read("live.js")}\n${client}\n${local("community.mjs")}\n${local("comments.js")}\n${read("live2.js")}\n${read("talk.js")}}`
   const page = `${head("Last Ferry docs")}<style>${css}${read("docs.css").replace("MONO", mono)}</style></head><body><a class="skip" href="#main">Skip to the docs</a><header class="bar"><div><a class="brand" href="index.html" aria-label="Last Ferry, home">${mark}<b><span>Last Ferry</span></b></a><div class="search" role="search"><input id="find" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><kbd aria-hidden="true">/</kbd><ul id="found" hidden></ul></div><nav aria-label="Main"><a href="play.html">Play</a><a href="how.html">How it works</a>${code}</nav></div></header><div class="docs"><aside><details id="menu" open><summary>Contents</summary><nav class="route" aria-label="Contents">${nav.join("")}</nav></details></aside><main id="main" tabindex="-1">${out.join("\n")}</main></div><script type="module">${js.replaceAll("</script", "<\\/script")}</script></body></html>`
   return { page, markdown: copy.join("\n\n") + "\n" }
 }

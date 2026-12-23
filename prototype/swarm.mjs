@@ -11,7 +11,7 @@ export async function claims({ lease = 1000, company = at => new URL(at).host } 
     const [, what, r] = q.url.split("/"); if (!PRINT.test(r)) return a.writeHead(400).end()
     if (what === "fleet") return json(a, [...rowFor(r).keys()])
     if (what === "spread") { const row = rowFor(r); return json(a, { copies: row.size, companies: [...new Set([...row.keys()].map(company))] }) }
-    let raw = "", c; for await (const d of q) if ((raw += d).length > 1000) return q.destroy()
+    let raw = "", c; for await (const d of q) if ((raw += d).length > 8192) return q.destroy()
     try { c = await signed(Buffer.from(raw), JSON.parse(JSON.parse(raw).body).by); if (c.kind !== what || c.release !== r || !Number.isInteger(c.number)) throw 0 } catch { return a.writeHead(400).end() }
     const row = rowFor(r), old = row.get(c.at), same = old?.by === c.by
     if (same && c.number <= old.number) return a.writeHead(409).end() // an old message played again

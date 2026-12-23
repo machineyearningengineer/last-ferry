@@ -29,7 +29,7 @@ export async function copy(dir, items, limit = Infinity) {
     put(`${dir}/f/${item.release}`, r.raw)
     // Pass on the publisher's own note, so other apps can open this work from here. Never go backwards.
     const note = `by/${item.from}.json`, mine = existsSync(`${dir}/${note}`) ? (await signed(readFileSync(`${dir}/${note}`), item.from)).number : 0
-    await any(item.docks, note, 4096, async b => { const n = await signed(b, item.from); if (n.list === item.release && n.number > mine) put(`${dir}/${note}`, b) }).catch(() => {})
+    await any(item.docks, note, 8192, async b => { const n = await signed(b, item.from); if (n.list === item.release && n.number > mine) put(`${dir}/${note}`, b) }).catch(() => {})
   }
   return plan
 }

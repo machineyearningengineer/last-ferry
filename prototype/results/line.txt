@@ -1,4 +1,4 @@
-ok   no signal at all gives a clear answer (0.7 s)
+ok   no signal at all gives a clear answer (0.6 s)
 ok   a dock can't send more than the list says
 ok   half a page from a liar is found and thrown away
 ok   a dock that can't resume does no harm

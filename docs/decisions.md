@@ -67,6 +67,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Your own folder is private. Only things that were already shared get passed on | A folder can hold anything, so sharing it is always your choice |
 | Search looks in your own library, then the people you follow, then communities you joined | Their signed lists are already on your device, so nobody learns what you typed. Asking a community to look further is a button |
 | Search uses letters, not a model | Any part of a name, in any language, and slips of the finger. On 20,000 comics it takes [a few thousandths of a second](../research/search.txt), about the same as on 2,000. The same words always find the same things, with nothing to download |
+| Every key is two: ML-DSA-65 and Ed25519, and both have to agree | A library should outlive the maths it was signed with. [RFC 10073 joins them](../spec/README.md#signed-lists), so we didn’t invent that. It adds 7 KB to each list. It also makes `ml-dsa` the seventh library the core trusts |
+| Browsers check ML-DSA with [15 KB of our own Rust](../prototype/mldsa/src/lib.rs) | Chrome 153 and Safari on macOS 27 don’t have it. Node does, from OpenSSL, so our tests sign with one and check with the other |
 | Two names make the whole protocol: a print for bytes that never change, and a key for the newest thing somebody signed | [It was four kinds of address and three kinds of thing](../spec/README.md#two-names). A shelf had its own address and could be any size, so asking “anything new?” meant fetching all of it. Now that’s one small notice |
 | Who to ask for what is decided in the core, with no clock and no network in it | So the exact code that runs on a phone also runs against thousands of made-up networks. The first run found a dock being given up on that had pages nobody else had |
 | No comics included, and no scrapers | You choose who to follow |
@@ -75,6 +77,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 
 | Turned down | Why |
 |---|---|
+| ML-DSA alone | It’s new, and both libraries we looked at had bugs in it this year. Ed25519 costs 96 more bytes |
 | Blockchain or coins | A signed list already shows who published what |
 | Postgres or a data warehouse | Nothing here needs a shared database |
 | Our own picture format | Nobody else could open it |

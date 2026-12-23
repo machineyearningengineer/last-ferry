@@ -5,15 +5,16 @@ use alloc::{format, string::String};
 /// The most bytes a request or the top of a reply may take.
 pub const HEAD: usize = 8 << 10;
 
+/// What our own page is made of: the shelf, the web client that checks every page itself, and its signatures.
+pub const SCRIPTS: [&str; 4] = ["/shelf.js", "/ferry.js", "/keys.js", "/mldsa.js"];
+
 /// Everything a ferry can be asked for. Adding one here makes the compiler ask every program for an answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Thing {
     /// The page for reading in a browser.
     Home,
-    /// The part of that page that draws the shelf.
-    Shelf,
-    /// The web client, which checks every page itself.
-    Client,
+    /// A part of that page. One of [`SCRIPTS`].
+    Script(&'static str),
     /// This ferry's key.
     Who,
     /// The newest thing this key has signed. The only file that ever changes.
@@ -34,12 +35,13 @@ impl Thing {
     pub fn read(path: &str) -> Option<Thing> {
         Some(match path {
             "/" => Thing::Home,
-            "/shelf.js" => Thing::Shelf,
-            "/ferry.js" => Thing::Client,
             "/who" => Thing::Who,
             "/state" => Thing::State,
             "/works" => Thing::Works,
             _ => {
+                if let Some(script) = SCRIPTS.iter().find(|s| **s == path) {
+                    return Some(Thing::Script(script));
+                }
                 let (kind, name) = path.strip_prefix('/')?.split_once('/')?;
                 if kind == "by" {
                     return PublicKey::read(name.strip_suffix(".json")?).map(Thing::Newest);
@@ -57,8 +59,7 @@ impl Thing {
     pub fn path(self) -> String {
         match self {
             Thing::Home => "/".into(),
-            Thing::Shelf => "/shelf.js".into(),
-            Thing::Client => "/ferry.js".into(),
+            Thing::Script(path) => path.into(),
             Thing::Who => "/who".into(),
             Thing::Newest(key) => format!("/by/{key}.json"),
             Thing::State => "/state".into(),
@@ -179,9 +180,9 @@ pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64) -> (String, u
         ("200 OK", String::new())
     };
     let keep = if thing.forever() { "public, max-age=31536000, immutable" } else { "no-cache" };
-    // Our own page may run our own code and talk to this ferry. Nothing else may do anything.
+    // Our own page may run our own code, WebAssembly included, and talk to this ferry. Nothing else may do anything.
     let policy = if thing == Thing::Home {
-        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     } else {
         "default-src 'none'; sandbox"
     };

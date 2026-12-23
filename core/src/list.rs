@@ -20,6 +20,7 @@ pub trait List: Serialize + DeserializeOwned {
 #[derive(Serialize, Deserialize)]
 struct Envelope {
     body: String,
+    key: String,
     sig: String,
 }
 #[derive(Deserialize)]
@@ -40,7 +41,7 @@ pub fn open<L: List>(raw: &[u8], by: PublicKey) -> Sure<L> {
         return Err(Fault::TooBig);
     }
     let envelope: Envelope = serde_json::from_slice(raw).map_err(|_| Fault::NotSigned)?;
-    by.check(envelope.body.as_bytes(), &envelope.sig)?;
+    by.check(envelope.body.as_bytes(), &envelope.key, &envelope.sig)?;
     let label: Label = serde_json::from_str(&envelope.body).map_err(|_| Fault::BadList)?;
     if label.by != by {
         return Err(Fault::NotSigned);
@@ -65,7 +66,7 @@ pub fn seal<L: List>(list: &L, key: &SecretKey) -> Sure<Vec<u8>> {
         return Err(Fault::BadList);
     }
     let body = serde_json::to_string(&Named { kind: L::KIND, list }).map_err(|_| Fault::BadList)?;
-    let sig = key.sign(body.as_bytes());
-    let raw = serde_json::to_vec(&Envelope { body, sig }).map_err(|_| Fault::BadList)?;
+    let (key, sig) = (key.full(), key.sign(body.as_bytes())?);
+    let raw = serde_json::to_vec(&Envelope { body, key, sig }).map_err(|_| Fault::BadList)?;
     if small::<L>(&raw) { Ok(raw) } else { Err(Fault::TooBig) }
 }

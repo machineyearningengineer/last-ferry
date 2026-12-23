@@ -1,6 +1,6 @@
 # The paper
 
-[Last Ferry: a library anybody can carry](last-ferry.pdf) is the whole idea in nine pages, in plain words.
+[Last Ferry: a library anybody can carry](last-ferry.pdf) is the whole idea in ten pages, in plain words.
 
 | File | What it is |
 |---|---|

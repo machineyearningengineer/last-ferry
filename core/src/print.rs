@@ -1,7 +1,5 @@
 //! Fingerprints. A page is named after its own bytes, so a changed page has a different name.
-use alloc::string::String;
 use core::fmt;
-use serde::{Deserialize, Serialize, de};
 use sha2::{Digest, Sha256};
 
 /// The SHA-256 of some bytes. Written as 64 lower-case hex letters.
@@ -46,21 +44,29 @@ impl fmt::Display for Print {
         self.0.iter().try_for_each(|b| write!(f, "{b:02x}"))
     }
 }
-impl fmt::Debug for Print {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(self, f)
-    }
+/// Prints it, saves it and reads it back as the text people see, so there's only ever one way to write it.
+macro_rules! as_text {
+    ($name:ident, $wrong:literal) => {
+        impl core::fmt::Debug for $name {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                core::fmt::Display::fmt(self, f)
+            }
+        }
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.collect_str(self)
+            }
+        }
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<$name, D::Error> {
+                let text = <alloc::string::String as serde::Deserialize>::deserialize(d)?;
+                $name::read(&text).ok_or_else(|| serde::de::Error::custom($wrong))
+            }
+        }
+    };
 }
-impl Serialize for Print {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_str(self)
-    }
-}
-impl<'de> Deserialize<'de> for Print {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Print, D::Error> {
-        Print::read(&String::deserialize(d)?).ok_or_else(|| de::Error::custom("not a fingerprint"))
-    }
-}
+pub(crate) use as_text;
+as_text!(Print, "not a fingerprint");
 
 #[cfg(kani)]
 mod proofs {

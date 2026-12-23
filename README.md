@@ -59,7 +59,7 @@ cargo build --release
 | [`spec/`](spec) | The format. One file that the code and the docs are made from |
 | [`gate/`](gate) | The checks that keep all of this true |
 | [`prototype/`](prototype) | Small programs that try an idea before it’s built properly. Also the web client |
-| [`paper/`](paper) | [The whole idea in nine pages](paper/last-ferry.pdf), with the proof behind each claim |
+| [`paper/`](paper) | [The whole idea in ten pages](paper/last-ferry.pdf), with the proof behind each claim |
 | [`research/`](research) | Measurements, and models of the network |
 | [`site/`](site) | The website and its docs |
 | [`brand/`](brand) | The logo, and how to use it |
@@ -68,7 +68,7 @@ cargo build --release
 ```sh
 cargo gate      # does the repository keep its own rules?
 npm run ferry   # test the real program
-npm test        # test the small programs. Node 22 or newer, no packages
+npm test        # test the small programs. Node 24.8 or newer, no packages
 npm run site    # build the website into site/dist
 ```
 

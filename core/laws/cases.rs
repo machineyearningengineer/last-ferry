@@ -1,5 +1,5 @@
 //! The same files every other program has to agree on.
-use ferry_core::{PublicKey, format::Release, list};
+use ferry_core::{Print, PublicKey, SecretKey, format::Release, list};
 
 #[test]
 fn agrees_with_every_case() {
@@ -12,4 +12,41 @@ fn agrees_with_every_case() {
             assert_eq!(got.is_ok(), good, "{why}: {got:?}");
         }
     }
+}
+
+/// The worked example from the standard itself, so our idea of it isn't only checked against our own.
+#[test]
+fn agrees_with_the_standard() {
+    let example: serde_json::Value = serde_json::from_str(include_str!("rfc10073.json")).unwrap();
+    let [name, secret, key, said, sig] = ["name", "secret", "key", "said", "sig"].map(|f| example[f].as_str().unwrap());
+    let name = PublicKey::read(name).unwrap();
+    assert_eq!(name.check(said.as_bytes(), key, sig), Ok(()));
+    let half = |hex: &str| *Print::read(hex).unwrap().as_bytes();
+    let (first, second) = secret.split_at(64);
+    let mine = SecretKey::from_bytes([half(first), half(second)]);
+    assert_eq!((mine.public(), mine.full().as_str()), (name, key), "the same secret makes the same key");
+    assert_eq!(name.check(said.as_bytes(), key, &mine.sign(said.as_bytes()).unwrap()), Ok(()));
+}
+
+/// Half a signature isn't one. Each half is spoiled on its own, and then swapped for somebody else's good one.
+#[test]
+fn both_halves_have_to_agree() {
+    let (mine, other) = (SecretKey::from_bytes([[1; 32]; 2]), SecretKey::from_bytes([[2; 32]; 2]));
+    let (key, sig, theirs) = (mine.full(), mine.sign(b"hello").unwrap(), other.sign(b"hello").unwrap());
+    let check = |sig: &str| mine.public().check(b"hello", &key, sig);
+    assert_eq!(check(&sig), Ok(()));
+    // The ML-DSA half ends exactly between two letters.
+    let ((first, second), (their_first, their_second)) = (sig.split_at(3309 * 4 / 3), theirs.split_at(3309 * 4 / 3));
+    for wrong in [
+        format!("{their_first}{second}"),
+        format!("{first}{their_second}"),
+        first.into(),
+        second.into(),
+        format!("{sig}AAAA"),
+        String::new(),
+    ] {
+        assert!(check(&wrong).is_err(), "{} letters", wrong.len());
+    }
+    assert!(mine.public().check(b"hello", &other.full(), &theirs).is_err(), "a good signature from another key");
+    assert!(mine.public().check(b"hullo", &key, &sig).is_err());
 }

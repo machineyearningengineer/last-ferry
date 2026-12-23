@@ -156,7 +156,9 @@ A community is one list of members with its own rules. Members sign requests, cl
 
 ## Signed lists
 
-Each list is stored as `{ "body": "…", "sig": "…" }`. The signature covers the exact text of `body`, so check it before you read what’s inside.
+Each list is stored as `{ "body": "…", "key": "…", "sig": "…" }`. The signature covers the exact text of `body`, so check it before you read what’s inside.
+
+`key` and `sig` are each two in one: ML-DSA-65, which a quantum computer can’t forge, then Ed25519. Both have to be right. They’re joined the way [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) says, as `MLDSA65-Ed25519-SHA512`. The SHA-256 of `key` is the publisher’s name.
 
 These tables come from the same file our tests check the programs against. A field that isn’t here fails the build.
 

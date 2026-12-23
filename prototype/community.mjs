@@ -75,7 +75,7 @@ export function community(key, { door = "invite", sites = new Set, perMinute = 6
   const waiting = () => [...talk.values()].filter(c => c.state === "waiting").map(({ id, about, at, raw }) => ({ id, about, at, raw }))
   const serve = () => createServer((q, a) => {
     a.setHeader("access-control-allow-origin", "*"); const u = new URL(q.url, "http://x"), json = x => { a.setHeader("content-type", "application/json"); a.end(JSON.stringify(x)) }
-    if (q.method === "POST") { let b = ""; q.on("data", d => { if ((b += d).length > 4096) q.destroy() }).on("end", () => hear(b).then(id => a.writeHead(202).end(id), e => a.writeHead(403).end(e.message))); return }
+    if (q.method === "POST") { let b = ""; q.on("data", d => { if ((b += d).length > 8192) q.destroy() }).on("end", () => hear(b).then(id => a.writeHead(202).end(id), e => a.writeHead(403).end(e.message))); return }
     if (q.url === "/totals") return a.end(totals()); if (u.pathname.startsWith("/about/")) return json(about(u.pathname.slice(7), u.searchParams.get("story"))); if (u.pathname === "/wishes") return json(wanted())
     if (u.pathname !== "/") return a.writeHead(404).end()
     a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.flushHeaders(); for (let i = +(q.headers["last-event-id"] ?? log.length); i < log.length; i++) a.write(`id: ${i + 1}\ndata: ${log[i]}\n\n`); ears.add(a); q.on("close", () => ears.delete(a))

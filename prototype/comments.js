@@ -1,13 +1,13 @@
 // Comments on any website, with no account. <ferry-comments about="RELEASE" in="COMMUNITY KEY" at="https://community.example"></ferry-comments>
 // Want your own design? Use thread() and say() and draw it yourself. This tag is only one way to show them.
-import { signed, sha } from "./ferry.js"
-const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), enc = new TextEncoder
+import { signed, sha } from "./ferry.js"; import { make, seal } from "./keys.js"
+const enc = new TextEncoder
 const until = q => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) })
-/** This browser's key for this website. It's made the first time you comment, it can't be copied out, and other websites get a different one. */
+/** This browser's key for this website. It's made the first time you comment, half of it can't be copied out, nobody can sign without that half, and other websites get a different one. */
 export async function me(where = "ferry-me") {
   const o = indexedDB.open(where, 1); o.onupgradeneeded = () => o.result.createObjectStore("me"); const db = await until(o), box = how => db.transaction("me", how).objectStore("me")
-  let pair = await until(box("readonly").get("pair")); if (!pair) { const made = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]); await until(box("readwrite").add(made, "pair")).catch(() => {}); pair = await until(box("readonly").get("pair")) }
-  db.close(); return { id: b64(await crypto.subtle.exportKey("raw", pair.publicKey)), pair }
+  let who = await until(box("readonly").get("who")); if (!who) { const made = await make(); await until(box("readwrite").add(made, "who")).catch(() => {}); who = await until(box("readonly").get("who")) }
+  db.close(); return who
 }
 /** Read a thread. Each comment is checked against its writer's key, and a changed one is left out. */
 export async function thread(at, about, story) {
@@ -17,8 +17,7 @@ export async function thread(at, about, story) {
 }
 /** Sign one message and send it. `kind` is comment, takeback, rate, wish and so on. `pass` comes from your own server, if your community asks for one. */
 export async function say(who, at, to, kind, it) {
-  const body = JSON.stringify({ kind, by: who.id, to, number: Date.now(), ...it }), sig = b64(await crypto.subtle.sign("Ed25519", who.pair.privateKey, enc.encode(body)))
-  const r = await fetch(at, { method: "POST", body: JSON.stringify({ body, sig }), credentials: "omit" }); if (!r.ok) throw Error(await r.text() || "That didn't send"); return r.text()
+  const r = await fetch(at, { method: "POST", body: await seal(who, JSON.stringify({ kind, by: who.id, to, number: Date.now(), ...it })), credentials: "omit" }); if (!r.ok) throw Error(await r.text() || "That didn't send"); return r.text()
 }
 if (globalThis.customElements) customElements.define("ferry-comments", class extends HTMLElement {
   async connectedCallback() {

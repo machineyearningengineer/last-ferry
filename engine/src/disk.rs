@@ -35,14 +35,20 @@ pub(crate) fn key(home: &Path) -> R<SecretKey> {
     let at = home.join("key");
     if !at.exists() {
         fs::create_dir_all(home)?;
-        let mut new = [0; 32];
+        let mut new = [0; 64];
         getrandom::fill(&mut new).map_err(|_| "couldn't make a key")?;
         let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&at)?;
         f.write_all(&new)?;
         f.sync_all()?;
     }
-    let raw = fs::read(&at)?.try_into().map_err(|_| "the key file is damaged")?;
-    Ok(SecretKey::from_bytes(&raw))
+    let raw = fs::read(&at)?;
+    match raw.as_chunks() {
+        ([quantum, today], []) => Ok(SecretKey::from_bytes([*quantum, *today])),
+        ([_], []) => {
+            Err(format!("{} is from a test version of Ferry. Move it away to get a new key", at.display()).into())
+        }
+        _ => Err("the key file is damaged".into()),
+    }
 }
 pub(crate) fn free(dir: &Path) -> R<u64> {
     let v = rustix::fs::statvfs(dir)?;

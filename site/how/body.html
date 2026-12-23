@@ -230,7 +230,7 @@
 <p>This is page 2 of a chapter, from the publisher’s desk, through someone’s ferry, to a stranger’s phone. Each stop is one low-level part doing one job.</p>
 <ol class="line route">
 <li class="done"><em>Studio</em><b>Fingerprint</b><small>The page becomes a 32-byte SHA-256 number. Change one bit and the number changes.</small></li>
-<li class="done"><em>Studio</em><b>Sign</b><small>One Ed25519 signature covers the list of every page in the chapter.</small></li>
+<li class="done"><em>Studio</em><b>Sign</b><small>One signature covers the list of every page in the chapter. It’s made to survive quantum computers.</small></li>
 <li class="done"><em>Ferry</em><b>Arrive unseen</b><small><code>O_TMPFILE</code> creates a file with no name, so a half-copied page can’t be served.</small></li>
 <li class="done"><em>Ferry</em><b>Check, then name</b><small>If the fingerprint matches, <code>fsync</code> makes it survive a power cut and <code>linkat</code> gives it its name in one step.</small></li>
 <li class="done"><em>Ferry</em><b>Seal</b><small><code>fs-verity</code> stops anyone editing the file. The kernel checks every later read.</small></li>

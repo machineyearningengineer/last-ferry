@@ -15,7 +15,7 @@ pub struct Latest {
 }
 impl List for Latest {
     const KIND: &'static str = "latest";
-    const MOST: u64 = 4096;
+    const MOST: u64 = 8192;
     fn by(&self) -> PublicKey {
         self.by
     }

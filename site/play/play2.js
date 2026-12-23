@@ -1,22 +1,22 @@
 /* The page itself. `now` is worked out from the disk each time, so there's no second copy of the truth to go stale. */
-const LIMIT = 40 << 20, named = h => h === MINE ? "your copy" : h === WEB ? "the source" : "another tab", b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+const LIMIT = 40 << 20, named = h => h === MINE ? "your copy" : h === WEB ? "the source" : "another tab"
 let at = 0, comic = null, now = {}, busy = false, stop = false, shown = ""
 const status = t => { $("#from").textContent = t }
-const seal = async (key, it) => { const body = JSON.stringify(it); return utf.encode(JSON.stringify({ body, sig: b64(await crypto.subtle.sign("Ed25519", key, utf.encode(body))) })) }
+const stamp = async (who, it) => utf.encode(await seal(who, JSON.stringify(it)))
 
 async function publish(title, pages, keep) {
-  const pair = keep ? await take("about", "pair") : await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]), by = b64(await crypto.subtle.exportKey("raw", pair.publicKey)), number = keep ? now.number + 1 : 1, list = [] // this key can never leave the browser
-  if (!keep) { await wipe(); await put("about", "made", Date.now()); await put("about", "pair", pair) }
+  const who = keep ? await take("about", "who") : await make(), by = who.id, number = keep ? now.number + 1 : 1, list = [] // half of this key can never leave the browser, and it takes both halves to sign
+  if (!keep) { await wipe(); await put("about", "made", Date.now()); await put("about", "who", who) }
   for (const p of pages) { if (p.b) { p.print = await sha(p.b); await put(WEB, "f/" + p.print, p.b) } list.push({ print: p.print, type: p.type, bytes: p.b?.length ?? p.bytes, alt: p.alt }) }
-  const release = await seal(pair.privateKey, { kind: "release", by, title, number, docks: [], pages: list }), print = await sha(release)
-  await put(WEB, "f/" + print, release); await put(WEB, `by/${by}.json`, await seal(pair.privateKey, { kind: "latest", by, number, list: print })); await put("about", "by", by); say({ kind: "changed" })
+  const release = await stamp(who, { kind: "release", by, title, number, docks: [], pages: list }), print = await sha(release)
+  await put(WEB, "f/" + print, release); await put(WEB, `by/${by}.json`, await stamp(who, { kind: "latest", by, number, list: print })); await put("about", "by", by); say({ kind: "changed" })
 }
 
 /** Keep a copy, page by page, from anywhere that answers. Every page is checked by the real client before it's saved. */
 async function carry() {
   busy = true; stop = false; const from = new Set; let lost = 0
   try {
-    const r = await open(now.by, docks()), notice = await any(docks(), `by/${now.by}.json`, 4096, async b => { const n = await signed(b, now.by); if (n.number !== r.number) throw Error("older"); return [b, n.list] }), [raw, print] = notice[0]
+    const r = await open(now.by, docks()), notice = await any(docks(), `by/${now.by}.json`, 8192, async b => { const n = await signed(b, now.by); if (n.number !== r.number) throw Error("older"); return [b, n.list] }), [raw, print] = notice[0]
     for (const p of r.pages) { if (await has(MINE, "f/" + p.print)) continue; if (stop) break
       const why = [], b = await pull(docks().slice(1), p.print, p.bytes, { why, tries: 2 }).catch(() => null); if (!b) { lost++; continue } await put(MINE, "f/" + p.print, b); from.add(named(new URL(docks().slice(1).find(d => !why.some(w => w.startsWith(d + ":"))) ?? docks()[1]).host))
       if (why.some(w => w.includes("changed page"))) from.add("a second copy, because one page was damaged"); await facts(); draw(); hello(); await new Promise(r => setTimeout(r, 260)) } // slow enough to watch

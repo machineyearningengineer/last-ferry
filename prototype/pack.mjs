@@ -3,8 +3,10 @@
 //   f/<print>       everything else, named by its fingerprint: a page, a release or a whole shelf
 import { createHash, generateKeyPairSync, sign } from "node:crypto"; import { mkdirSync, writeFileSync as w } from "node:fs"
 export const sha = b => createHash("sha256").update(b).digest("hex")
-export const newKey = () => { const k = generateKeyPairSync("ed25519"); return { secret: k.privateKey, id: k.publicKey.export({ format: "jwk" }).x } }
-export const seal = (key, b) => JSON.stringify({ body: b, sig: sign(null, Buffer.from(b), key.secret).toString("base64url") })
+// Node has ML-DSA built in, from OpenSSL. So everything signed here is checked by a program that shares no code with it.
+const label = Buffer.from("COMPSIG-MLDSA65-Ed25519-SHA512"), raw = k => Buffer.from(k.export({ format: "jwk" })[k.asymmetricKeyType === "ed25519" ? "x" : "pub"], "base64url")
+export const newKey = () => { const [first, second] = ["ml-dsa-65", "ed25519"].map(t => generateKeyPairSync(t)), full = Buffer.concat([raw(first.publicKey), raw(second.publicKey)]); return { id: createHash("sha256").update(full).digest("base64url"), key: full.toString("base64url"), first: first.privateKey, second: second.privateKey } }
+export const seal = (k, body) => { const text = Buffer.concat([Buffer.from("CompositeAlgorithmSignatures2025"), label, Buffer.alloc(1), createHash("sha512").update(body).digest()]); return JSON.stringify({ body, key: k.key, sig: Buffer.concat([sign(null, text, { key: k.first, context: label }), sign(null, text, k.second)]).toString("base64url") }) }
 /** Signs a list, puts it in the dock under its fingerprint, and points the key's notice at it. */
 export function put(dir, key, body) {
   for (const d of ["by", "f"]) mkdirSync(`${dir}/${d}`, { recursive: true })

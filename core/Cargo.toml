@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 crc32fast = { version = "1", default-features = false }    # the checksum inside every ZIP
 ed25519-dalek = { version = "3", default-features = false, features = ["alloc", "fast", "zeroize"] }
+ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc", "zeroize"] }
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["alloc"] }

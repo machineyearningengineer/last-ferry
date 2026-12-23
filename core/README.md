@@ -17,4 +17,4 @@ cargo kani -p ferry-core      # the proofs. Needs Kani
 cargo mutants -p ferry-core   # plants bugs, and checks that something notices
 ```
 
-**What we trust.** The Rust compiler, and the six libraries in [`Cargo.toml`](Cargo.toml). The gate fails if that list grows.
+**What we trust.** The Rust compiler, and the seven libraries in [`Cargo.toml`](Cargo.toml). The gate fails if that list grows.

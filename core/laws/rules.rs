@@ -35,16 +35,17 @@ proptest! {
     }
 
     #[test]
-    fn a_signed_list_comes_back_the_same_and_only_from_its_key(secret: [u8; 32], other: [u8; 32], title: String, number: u64) {
-        prop_assume!(secret != other);
-        let key = SecretKey::from_bytes(&secret);
+    fn a_signed_list_comes_back_the_same_and_only_from_its_key(a: [u8; 32], b: [u8; 32], title: String, number: u64) {
+        prop_assume!(a != b);
+        let (secret, other) = ([a, b], [a, a]);
+        let key = SecretKey::from_bytes(secret);
         let page = ferry_core::format::Page { print: Print::of(b"a"), picture: Picture::Webp, bytes: 1, wide: Some(3), tall: None, alt: None };
         let release = Release { by: key.public(), title, number, docks: vec![], pages: vec![page] };
         let raw = list::seal(&release, &key).unwrap();
         prop_assert_eq!(list::open::<Release>(&raw, key.public()).unwrap(), release.clone());
         prop_assert_eq!(list::open_claimed::<Release>(&raw).unwrap(), release.clone());
-        prop_assert_eq!(list::open::<Release>(&raw, SecretKey::from_bytes(&other).public()), Err(Fault::NotSigned));
-        prop_assert_eq!(list::seal(&release, &SecretKey::from_bytes(&other)), Err(Fault::BadList));
+        prop_assert_eq!(list::open::<Release>(&raw, SecretKey::from_bytes(other).public()), Err(Fault::NotSigned));
+        prop_assert_eq!(list::seal(&release, &SecretKey::from_bytes(other)), Err(Fault::BadList));
     }
 
     #[test]
@@ -128,14 +129,14 @@ fn names_are_cleaned_exactly() {
 
 #[test]
 fn every_list_can_be_signed_and_a_huge_one_cant() {
-    let key = SecretKey::from_bytes(&[7; 32]);
+    let key = SecretKey::from_bytes([[7; 32]; 2]);
     let (by, release) = (key.public(), Print::of(b"a"));
     let item = Item { from: by, release, title: None, series: None, label: None, date: None, docks: None };
     let library = Library { by, name: "Shelf".into(), number: 1, items: vec![item] };
     assert_eq!(list::open::<Library>(&list::seal(&library, &key).unwrap(), by), Ok(library));
     let latest = Latest { by, number: 1, list: release };
     let mut raw = list::seal(&latest, &key).unwrap();
-    raw.resize(4096, b' ');
+    raw.resize(8192, b' ');
     assert_eq!(list::open::<Latest>(&raw, by), Ok(latest));
     raw.push(b' ');
     assert_eq!(list::open::<Latest>(&raw, by), Err(Fault::TooBig));
@@ -143,7 +144,7 @@ fn every_list_can_be_signed_and_a_huge_one_cant() {
 
 #[test]
 fn everything_can_be_written_down() {
-    let (print, by) = (Print::of(b"a"), SecretKey::from_bytes(&[7; 32]).public());
+    let (print, by) = (Print::of(b"a"), SecretKey::from_bytes([[7; 32]; 2]).public());
     assert_eq!((format!("{print:?}"), format!("{by:?}")), (print.to_string(), by.to_string()));
     let text = print.to_string();
     for wrong in [&text[1..], &text[2..], &format!("{text}0"), &format!("{text}00"), &text.to_uppercase()] {
@@ -202,11 +203,11 @@ fn only_plain_names_get_in() {
 
 #[test]
 fn requests_are_read_exactly() {
-    let (print, key) = (Print::of(b"a"), SecretKey::from_bytes(&[7; 32]).public());
+    let (print, key) = (Print::of(b"a"), SecretKey::from_bytes([[7; 32]; 2]).public());
     for thing in [
         Thing::Home,
-        Thing::Shelf,
-        Thing::Client,
+        Thing::Script(http::SCRIPTS[0]),
+        Thing::Script(http::SCRIPTS[3]),
         Thing::Newest(key),
         Thing::Who,
         Thing::State,
@@ -237,7 +238,7 @@ fn requests_are_read_exactly() {
     assert!(!plain.only_head);
     // Only our own page may run anything, and only things named after their bytes are kept for ever.
     for (thing, runs, kept) in
-        [(Thing::Home, true, false), (Thing::Client, false, false), (Thing::File(print), false, true)]
+        [(Thing::Home, true, false), (Thing::Script("/ferry.js"), false, false), (Thing::File(print), false, true)]
     {
         let (head, _) = http::reply(&plain, thing, "x", 1);
         assert_eq!(
@@ -272,7 +273,7 @@ fn a_private_door_only_opens_with_its_pass() {
 
 #[test]
 fn an_old_notice_and_a_stolen_key_are_noticed() {
-    let by = SecretKey::from_bytes(&[1; 32]).public();
+    let by = SecretKey::from_bytes([[1; 32]; 2]).public();
     let notice = |number, page: &[u8]| Latest { by, number, list: Print::of(page) };
     let seen = notice(3, b"a");
     assert_eq!(follows(None, &seen), Ok(()));

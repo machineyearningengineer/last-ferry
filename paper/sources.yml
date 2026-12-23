@@ -34,3 +34,15 @@ lockss:
   date: 2003
   url: https://arxiv.org/abs/cs/0303026
   parent: { type: proceedings, title: Symposium on Operating Systems Principles }
+fips204:
+  type: report
+  title: "FIPS 204: Module-Lattice-Based Digital Signature Standard"
+  author: National Institute of Standards and Technology
+  date: 2024-08
+  url: https://csrc.nist.gov/pubs/fips/204/final
+composite:
+  type: report
+  title: "RFC 10073: Composite ML-DSA for Use in X.509 Public Key Infrastructure"
+  author: ["Ounsworth, Mike", "Gray, John", "Pala, Massimiliano", "Klaußner, Jan", "Fluhrer, Scott"]
+  date: 2026-11
+  url: https://www.rfc-editor.org/rfc/rfc10073

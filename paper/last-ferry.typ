@@ -66,7 +66,7 @@ Last Ferry is about the first two, so that the third can happen by itself. The p
     columns: (auto, 1fr, auto, auto),
     table.header[*Name*][*What it is*][*Changes?*][*Ask for it with*],
     [*Print*], [The SHA-256 of some bytes], [Never], [`GET /f/PRINT`],
-    [*Key*], [Somebody’s Ed25519 public key. It leads to the newest thing they’ve signed], [When they sign something newer], [`GET /by/KEY.json`],
+    [*Key*], [The SHA-256 of somebody’s public key. It leads to the newest thing they’ve signed], [When they sign something newer], [`GET /by/KEY.json`],
   ),
   caption: [The whole protocol.],
 ) <two>
@@ -93,6 +93,14 @@ Everything else is a _list_ of prints. A _release_ lists pages, in reading order
   kind: image,
   caption: [From a key to a picture. Only the first box ever changes. Each arrow is a print, so each step proves the next.],
 ) <chain>
+
+== Keys that have to last <last>
+
+A library should outlive the maths it was signed with. A big enough quantum computer could forge most signatures in use today, and a forged signature on an old book is as bad as one on a new book. So every key is two keys, and every signature is two signatures: ML-DSA-65, which was designed for that day #cite(<fips204>), and Ed25519, which people have been attacking for longer. Both have to agree, so a forger has to break both. #sure("quantum") We join them exactly as a published standard says #cite(<composite>).
+
+Prints don’t change. No known quantum attack gets close to making a second file with the same SHA-256.
+
+It costs about 7 KB on every signed list, because the full key and both signatures travel with it. No browser we tried has ML-DSA yet, so a web page also carries 15 KB of code for it, once.
 
 == Why not fewer?
 
@@ -220,7 +228,7 @@ The pretend network earned its place on its first run. A plain web host can’t 
 
 - Nobody can make other bytes with the same SHA-256, or sign with a key they don’t have.
 - The disk keeps what it says it has kept.
-- Six small libraries for hashing, signing, unzipping and reading JSON, and the Rust compiler.
+- Seven small libraries for hashing, signing, unzipping and reading JSON, and the Rust compiler.
 - The proofs in Lean and TLA+ are about the idea. Tests tie the program to them, and tests can miss things.
 
 No one outside the project has reviewed it yet.
@@ -244,7 +252,7 @@ Fetching the rarest page first matters when ferries leave. We made up #results.l
 = What it can’t do
 
 - *Bring back what nobody kept.* If the last copy goes, it’s gone.
-- *Hide who you are.* A ferry sees the address of whoever asks. Copying between ferries also uses plain HTTP today, so somebody on your network can see what you fetch. They can’t change it.
+- *Hide who you are.* A ferry sees the address of whoever asks. Copying between ferries also uses plain HTTP today, so somebody on your network can see what you fetch. They can’t change it. When we add encryption it will be post-quantum too, because a conversation recorded today could be opened later.
 - *Tell you a publisher is honest.* A signature says who, not whether they should have.
 - *Get a lost key back,* or stop a stolen one. We notice when a stolen key signs two different things with one number, and not otherwise.
 - *Choose what should be published.* It has no comics in it and no list of places to find them. We want a publisher to be able to take something back, and ferries that follow the rules to stop passing it on. That isn’t built yet.

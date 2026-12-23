@@ -128,6 +128,8 @@ mod tests {
         let none = unsafe { ferry_ask(std::ptr::null(), std::ptr::null()) };
         // SAFETY: an answer, given back once.
         unsafe { ferry_free(none) };
-        std::fs::remove_dir_all(dir).unwrap();
+        // The door stays open for as long as the app does, so it can still be writing while this tidies up.
+        let gone = || std::fs::remove_dir_all(&dir).is_ok() || !dir.exists();
+        assert!((0..100).any(|_| gone() || (std::thread::sleep(std::time::Duration::from_millis(20)), false).1));
     }
 }

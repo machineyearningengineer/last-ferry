@@ -16,9 +16,9 @@ Everything in Ferry has one of two names.
 | **Print** | The SHA-256 of some bytes. A page, a release and a whole shelf are all named this way | Never | `GET /f/PRINT` |
 | **Key** | Somebody. It leads to the newest thing they’ve signed | When they sign something newer | `GET /by/KEY.json` |
 
-That’s the whole protocol. A dock is a folder with those two kinds of file in it, so any place that serves files can be one. `KEY` is an Ed25519 public key in base64url, 43 characters. `PRINT` is lower-case hex, 64 characters.
+That’s the whole protocol. A dock is a folder with those two kinds of file in it, so any place that serves files can be one. `KEY` is the SHA-256 of somebody’s full public key in base64url, 43 characters. `PRINT` is lower-case hex, 64 characters.
 
-A **notice** is the only file that ever changes. It’s under 4 KB and says “my newest list is this print, and it’s number 7”. So asking “anything new?” costs the same for a shelf of ten works or a million, and everything it leads to can be kept for ever.
+A **notice** is the only file that ever changes. It’s under 8 KB and says “my newest list is this print, and it’s number 7”. So asking “anything new?” costs the same for a shelf of ten works or a million, and everything it leads to can be kept for ever.
 
 A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists pages.
 
@@ -55,10 +55,21 @@ Today a release can hold pictures only. The other columns need new file types an
 ## Signed lists
 
 ```json
-{ "body": "{\"kind\":\"release\", ...}", "sig": "base64url" }
+{ "body": "{\"kind\":\"release\", ...}", "key": "base64url", "sig": "base64url" }
 ```
 
 The signature covers the exact bytes of `body`. Check it before reading what’s inside. `by` inside must match the key you asked for.
+
+**Every key is two keys, so a quantum computer can’t forge a library.** They’re joined exactly as [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) says, as `MLDSA65-Ed25519-SHA512` with an empty context.
+
+| | Is | Bytes |
+|---|---|---|
+| `key` | The ML-DSA-65 public key, then the Ed25519 one. Its SHA-256 has to be `by` | 1952 + 32 |
+| `sig` | The ML-DSA-65 signature, then the Ed25519 one. **Both have to be right** | 3309 + 64 |
+
+ML-DSA was made for the day quantum computers can break today’s signatures. Ed25519 has been attacked for longer, and catches a mistake in the newer one. Both libraries we looked at for ML-DSA had bugs this year that let bad signatures through. They’re fixed, and that’s why there are two.
+
+There’s one spelling for each: base64url with no padding, and no spare bits set. Fingerprints stay SHA-256, which quantum computers don’t break.
 
 The fields of each kind are in [`format.json`](format.json). On a shelf, only `from` and `release` are proof. The rest is for display, and the release itself is the authority.
 

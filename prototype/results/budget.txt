@@ -1,5 +1,6 @@
 ok   requests before the first page shows: 3 requests, limit 3
-ok   lists for a 40-page chapter: 273 bytes, limit 8000
-ok   the web client, compressed: 3508 bytes, limit 4096
+ok   lists for a 40-page chapter: 20272 bytes, limit 24000
+ok   the web client, compressed: 4632 bytes, limit 6144
+ok   ML-DSA for browsers without it, compressed and kept after the first visit: 15331 bytes, limit 16384
 ok   nothing is asked for twice: 0 repeats, limit 0
 all passed
