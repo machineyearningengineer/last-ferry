@@ -13,6 +13,13 @@ ferry find "nihgt gardn" ~/Comics     # Night Garden (3 works)
 
 `find` takes any part of a name, who made it or a tag, in any language.
 
+```sh
+ferry copy http://HOST/#KEY ~/Comics  # stop it whenever you like
+ferry coming ~/Comics                 # Night Garden, Chapter 1: 12 of 40 pages
+ferry hold ~/Comics                   # keeps everything that arrived
+ferry resume ~/Comics                 # asks only for the rest
+```
+
 Add `--json` to any action for an answer a program can read.
 
 ## For AI agents
@@ -27,6 +34,6 @@ It offers the same actions as the command line, because both come from one list.
 
 [`main.rs`](src/main.rs) turns words into an action, and [`mcp.rs`](src/mcp.rs) does the same for agents. Everything they can do is in [`engine/`](../engine), which the apps carry too.
 
-`npm run ferry` runs the whole program: two homes, and one goes away. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
+`npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
 
 **Not yet:** HTTPS, Windows, RAR, 7z, PDF, files over 4 GB, and the lock around the opener. Use `--network` only on a network you trust.

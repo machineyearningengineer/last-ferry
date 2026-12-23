@@ -12,6 +12,7 @@ mod bytes;
 pub mod door;
 mod fault;
 pub mod format;
+pub mod have;
 pub mod http;
 pub mod key;
 pub mod list;
@@ -23,6 +24,7 @@ pub mod spread;
 pub mod verdict;
 
 pub use fault::{Fault, Sure};
+pub use have::Have;
 pub use key::{PublicKey, SecretKey};
 pub use picture::Picture;
 pub use print::Print;

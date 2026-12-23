@@ -25,6 +25,9 @@ path = "laws/archive.rs"
 name = "cases"
 path = "laws/cases.rs"
 [[test]]
+name = "have"
+path = "laws/have.rs"
+[[test]]
 name = "rules"
 path = "laws/rules.rs"
 [[test]]

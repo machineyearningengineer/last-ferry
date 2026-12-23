@@ -28,6 +28,8 @@ pub enum Thing {
     Release(Print),
     /// One page.
     Page(Print),
+    /// Which pages of a release are here.
+    Have(Print),
 }
 impl Thing {
     /// From the path in a request. Anything that isn't exactly one of ours is nothing.
@@ -45,6 +47,7 @@ impl Thing {
                 match (kind, Print::read(print)?) {
                     ("r", print) => Thing::Release(print),
                     ("f", print) => Thing::Page(print),
+                    ("have", print) => Thing::Have(print),
                     ("work", print) => Thing::Work(print),
                     _ => return None,
                 }
@@ -64,6 +67,7 @@ impl Thing {
             Thing::Work(print) => format!("/work/{print}"),
             Thing::Release(print) => format!("/r/{print}"),
             Thing::Page(print) => format!("/f/{print}"),
+            Thing::Have(print) => format!("/have/{print}"),
         }
     }
     /// Only for people on this computer. Everybody else gets signed lists they can check.
@@ -198,16 +202,26 @@ pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64) -> (String, u
     (head, from)
 }
 
-/// The words to ask another ferry for something.
-pub fn ask(thing: Thing, host: &str) -> String {
-    format!("GET {} HTTP/1.1\r\nhost: {host}\r\n\r\n", thing.path())
+/// The words to ask another ferry for something, from byte `from` on.
+pub fn ask(thing: Thing, host: &str, from: u64) -> String {
+    let part = if from > 0 { format!("range: bytes={from}-\r\n") } else { String::new() };
+    format!("GET {} HTTP/1.1\r\nhost: {host}\r\n{part}\r\n", thing.path())
 }
-/// How many bytes are coming, from the top of another ferry's reply. Never more than `most`.
-pub fn answer(head: &[u8], most: u64) -> Sure<Option<u64>> {
+/// Where the bytes start and how many are coming, from the top of another ferry's reply. Never past `most`. A ferry that
+/// can't send part of something sends all of it, and then it starts at 0.
+pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Option<(u64, u64)>> {
     let head = core::str::from_utf8(head).map_err(|_| Fault::Damaged)?;
-    let long = field(head, "content-length").and_then(|n| n.parse().ok()).ok_or(Fault::Damaged)?;
-    if long > most {
+    let long: u64 = field(head, "content-length").and_then(|n| n.parse().ok()).ok_or(Fault::Damaged)?;
+    let start = match head.split(' ').nth(1) {
+        Some("200") => 0,
+        Some("206") => {
+            let start = field(head, "content-range").and_then(|r| r.strip_prefix("bytes ")?.split('-').next());
+            start.and_then(|n| n.parse().ok()).filter(|n| *n == from).ok_or(Fault::Damaged)?
+        }
+        _ => return Ok(None),
+    };
+    if start.checked_add(long).is_none_or(|end| end > most) {
         return Err(Fault::TooBig);
     }
-    Ok((head.split(' ').nth(1) == Some("200")).then_some(long))
+    Ok(Some((start, long)))
 }

@@ -1,8 +1,13 @@
 //! Getting one page: from this disk if it's here in any chapter, or from people who have it. Whoever it came from, it
 //! only counts if its fingerprint is right.
-use crate::{R, disk::Bytes, line::Line, shelf::Shelf};
-use ferry_core::{Picture, Print, archive::Entry, format::Page, http::Thing};
-use std::fs::File;
+use crate::{
+    R,
+    disk::Bytes,
+    line::{Fill, Held, Line},
+    shelf::Shelf,
+};
+use ferry_core::{Fault, Picture, Print, archive::Entry, format::Page, http::Thing};
+use std::{fmt, fs::File, thread::sleep, time::Duration};
 
 /// Already on this disk, in any chapter? Then don't fetch it, but do check it.
 pub(crate) fn local(shelf: &Shelf, print: &Print) -> Option<Vec<u8>> {
@@ -14,35 +19,75 @@ pub(crate) fn local(shelf: &Shelf, print: &Print) -> Option<Vec<u8>> {
     })
 }
 
+/// The publisher signed something as a picture, and it isn't one. Asking anybody else won't help.
+#[derive(Debug)]
+pub(crate) struct Lie;
+impl fmt::Display for Lie {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("it says it's a picture and it isn't")
+    }
+}
+impl std::error::Error for Lie {}
+
+/// A page on its way. What's here is kept, so the next person only has to send the rest.
+pub(crate) trait Piece: Fill {
+    /// Everything so far.
+    fn bytes(&self) -> R<Vec<u8>>;
+}
+impl Piece for Vec<u8> {
+    fn bytes(&self) -> R<Vec<u8>> {
+        Ok(self.clone())
+    }
+}
+
+/// How often to go round everybody again when nothing new arrives. Each wait is longer than the last.
+const ROUNDS: u32 = 3;
 /// People who might have it, in the order to ask them.
 pub(crate) struct People(Vec<(Line, bool)>);
 impl People {
     pub(crate) fn new<'a>(hosts: impl IntoIterator<Item = &'a str>) -> People {
         People(hosts.into_iter().map(|h| (Line::new(h), true)).collect())
     }
-    /// The first right answer. Somebody who can't be reached isn't asked again. The first person's reason is the one
-    /// worth hearing, because they're who you chose.
-    pub(crate) fn fetch(&mut self, p: &Page) -> R<Vec<u8>> {
-        let mut why = None;
-        for (line, there) in self.0.iter_mut().filter(|(_, there)| *there) {
-            match one(line, p) {
-                Ok(b) => return Ok(b),
-                Err(e) => {
-                    *there = line.answers();
-                    why.get_or_insert(e);
+    /// The first right answer. If one of them stops halfway, the next carries on from the same byte. Somebody who can't
+    /// be reached isn't asked again. The first person's reason is the one worth hearing, because they're who you chose.
+    pub(crate) fn fetch(&mut self, p: &Page, to: &mut dyn Piece) -> R<Vec<u8>> {
+        let (mut why, mut round) = (None, 0);
+        loop {
+            let before = to.size();
+            for (line, there) in self.0.iter_mut().filter(|(_, there)| *there) {
+                match one(line, p, to) {
+                    Ok(b) => return Ok(b),
+                    Err(e) if e.is::<Lie>() || e.is::<Held>() => return Err(e),
+                    Err(e) => {
+                        *there = line.answers();
+                        why.get_or_insert(e);
+                    }
                 }
             }
+            // Only worth waiting for somebody who started. A page nobody has won't turn up.
+            round = if to.size() > before { 0 } else { round + 1 };
+            if to.size() == 0 || round >= ROUNDS || !self.0.iter().any(|(_, there)| *there) {
+                return Err(why.unwrap_or_else(|| "nobody who might have it can be reached".into()));
+            }
+            sleep(Duration::from_millis(250 << round));
         }
-        Err(why.unwrap_or_else(|| "nobody who might have it can be reached".into()))
     }
 }
-fn one(line: &mut Line, p: &Page) -> R<Vec<u8>> {
-    let b = line.get(Thing::Page(p.print), p.bytes)?;
+fn one(line: &mut Line, p: &Page, to: &mut dyn Piece) -> R<Vec<u8>> {
+    let began = to.size();
+    // The last byte may have arrived just before somebody pulled the plug.
+    if began < p.bytes {
+        line.carry_on(Thing::Page(p.print), p.bytes, to)?;
+    }
+    let b = to.bytes()?;
     if Print::of(&b) != p.print {
-        return Err("a page was changed on the way".into());
+        // Part of it came from somebody else, so nobody can say whose half was wrong. Start clean with this one.
+        to.empty()?;
+        return if began > 0 { one(line, p, to) } else { Err(Fault::Changed.into()) };
     }
     if Picture::of(&b) != Some(p.picture) {
-        return Err("it says it's a picture and it isn't".into());
+        to.empty()?;
+        return Err(Lie.into());
     }
     Ok(b)
 }

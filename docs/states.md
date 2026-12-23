@@ -31,6 +31,16 @@ This one is `COMMENT` in the same file.
 
 Never stored as a word like “complete”. Count the pages on disk against the list.
 
+| State | How we know | Can become |
+|---|---|---|
+| Arriving | It’s in the queue, and some pages aren’t here | Paused, Whole, Forgotten |
+| Paused | The same, with a file called `held` beside it | Arriving, Forgotten |
+| Whole | Every page is in one CBZ, and it isn’t in the queue | Damaged |
+| Damaged | A page’s fingerprint is wrong | Whole, once it’s mended |
+| Forgotten | It left the queue, and its pages went with it | Arriving, if you ask again |
+
+[`ferry/arrive.test.mjs`](../ferry/arrive.test.mjs) breaks a copy at each of these and checks that it comes back.
+
 ## Another ferry, as we see it
 
 The test code spreads this over four collections, and one bad page bans a ferry for good. Step 1 replaces that with one record:

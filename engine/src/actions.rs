@@ -2,7 +2,8 @@
 //! can do something the others can't.
 use crate::{
     R,
-    answers::{check, copy, find as search, look, mend, news, pause, series, share, state, works},
+    answers::{check, find as search, look, mend, news, pause, series, share, state, works},
+    arriving::{coming, copy, forget, hold, resume},
     reading::{about, mark, marks, pages, read, reading, stay, turn},
     shelf::Shelf,
 };
@@ -119,6 +120,8 @@ const HANDS: Need = may("hands", Kind::Number, "How many files to read at once")
 const RELEASE: Need =
     Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
 const SERIES: Need = Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
+const COMING: Need = may("id", Kind::Text, "One `id` from `coming`. Everything, unless you say");
+const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
     Action {
@@ -269,10 +272,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "repair",
         says: "Mend files that went bad, with good pages from this disk or from people you've copied from",
-        needs: &[
-            may("from", Kind::Text, "A link to somebody else who might have them"),
-            may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise"),
-        ],
+        needs: &[may("from", Kind::Text, "A link to somebody else who might have them"), KEEP_FREE],
         changes: true,
         run: mend,
     },
@@ -281,10 +281,39 @@ pub const ALL: &[Action] = &[
         says: "Copy a shelf somebody is sharing. It only adds files",
         needs: &[
             Need { name: "link", kind: Kind::Text, must: true, says: "The link that `ferry share` printed" },
-            may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise"),
+            may("later", Kind::Yes, "Only make the queue. `resume` starts it"),
+            KEEP_FREE,
         ],
         changes: true,
         run: copy,
+    },
+    Action {
+        name: "coming",
+        says: "What's still arriving, how much of it is here, and what's paused",
+        needs: &[may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise")],
+        changes: false,
+        run: coming,
+    },
+    Action {
+        name: "hold",
+        says: "Pause what's arriving, at any byte. Everything that's here is kept",
+        needs: &[COMING],
+        changes: true,
+        run: hold,
+    },
+    Action {
+        name: "resume",
+        says: "Carry on with what was arriving, from the same byte",
+        needs: &[COMING, KEEP_FREE],
+        changes: true,
+        run: resume,
+    },
+    Action {
+        name: "forget",
+        says: "Stop copying something that hasn't finished. Finished chapters stay",
+        needs: &[Need { must: true, ..COMING }],
+        changes: true,
+        run: forget,
     },
 ];
 /// The action with this name.

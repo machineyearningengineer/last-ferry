@@ -1,8 +1,12 @@
 //! One open line to another ferry, kept open between pages.
 use crate::R;
-use ferry_core::http::{self, Thing};
+use ferry_core::{
+    Fault,
+    http::{self, Thing},
+};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    fmt,
+    io::{self, BufRead, BufReader, Read, Write},
     net::{TcpStream, ToSocketAddrs},
     time::Duration,
 };
@@ -10,6 +14,44 @@ use std::{
 const PATIENCE: Duration = Duration::from_secs(20);
 /// Somebody who's gone shouldn't hold up everybody else.
 const RING: Duration = Duration::from_secs(5);
+
+/// Where bytes go as they arrive, so nothing is lost if the line drops halfway.
+pub(crate) trait Fill {
+    /// How many are here already.
+    fn size(&self) -> u64;
+    /// Starts again from nothing.
+    fn empty(&mut self) -> R<()>;
+    /// The next few.
+    fn add(&mut self, some: &[u8]) -> R<()>;
+}
+impl Fill for Vec<u8> {
+    fn size(&self) -> u64 {
+        self.len() as u64
+    }
+    fn empty(&mut self) -> R<()> {
+        self.clear();
+        Ok(())
+    }
+    fn add(&mut self, some: &[u8]) -> R<()> {
+        self.extend_from_slice(some);
+        Ok(())
+    }
+}
+
+/// Somebody paused it. What's here is kept, and nobody is asked for more.
+#[derive(Debug)]
+pub(crate) struct Held;
+impl fmt::Display for Held {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("it's paused")
+    }
+}
+impl std::error::Error for Held {}
+
+/// Nothing came for a whole [`PATIENCE`]. Asking the same person again straight away would only take as long again.
+fn quiet(e: &io::Error) -> bool {
+    matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
+}
 
 pub(crate) struct Line {
     host: String,
@@ -21,21 +63,37 @@ impl Line {
     pub(crate) fn new(host: &str) -> Line {
         Line { host: host.into(), on: None, picked_up: true }
     }
-    /// Asks for something, and never takes more than `most` bytes. A line that dropped is opened again, once.
+    /// Asks for something small, and never takes more than `most` bytes.
     pub(crate) fn get(&mut self, thing: Thing, most: u64) -> R<Vec<u8>> {
+        let mut all = vec![];
+        self.carry_on(thing, most, &mut all)?;
+        Ok(all)
+    }
+    /// Asks for the rest of something, from the byte we got to. A line that was already open may have gone quiet, so
+    /// it's opened again, once.
+    pub(crate) fn carry_on(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
         let kept = self.on.is_some();
-        match self.ask(thing, most) {
-            Err(_) if kept => self.ask(thing, most),
+        match self.ask(thing, most, to) {
+            Err(e) if e.is::<Held>() => Err(e),
+            Err(e) if e.downcast_ref().is_some_and(quiet) => Err("it stopped answering".into()),
+            Err(_) if kept => {
+                // Somebody's shelf may have changed since. A page never does.
+                if !thing.forever() {
+                    to.empty()?;
+                }
+                self.ask(thing, most, to)
+            }
             got => got,
         }
     }
-    fn ask(&mut self, thing: Thing, most: u64) -> R<Vec<u8>> {
+    fn ask(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
         // Only a line that finished cleanly is put back.
         let mut s = match self.on.take() {
             Some(s) => s,
             None => self.open()?,
         };
-        s.get_mut().write_all(http::ask(thing, &self.host).as_bytes())?;
+        let from = to.size();
+        s.get_mut().write_all(http::ask(thing, &self.host, from).as_bytes())?;
         let mut head = vec![];
         while http::end(&head, head.len().saturating_sub(4)).is_none() {
             let left = (http::HEAD + 1).saturating_sub(head.len());
@@ -43,14 +101,24 @@ impl Line {
                 return Err("it hung up".into());
             }
         }
-        let long = http::answer(&head, most)?.ok_or("it doesn't have that")?;
-        let mut b = vec![];
-        s.by_ref().take(long).read_to_end(&mut b)?;
-        if b.len() as u64 != long {
-            return Err("it hung up".into());
+        let (start, long) = http::answer(&head, from, most)?.ok_or("it doesn't have that")?;
+        if start != from {
+            to.empty()?;
+        }
+        let mut left = long;
+        while left > 0 {
+            let some = s.fill_buf()?;
+            let some = some.get(..some.len().min(usize::try_from(left).unwrap_or(usize::MAX))).ok_or(Fault::Damaged)?;
+            if some.is_empty() {
+                return Err("it hung up".into());
+            }
+            to.add(some)?;
+            let n = some.len();
+            s.consume(n);
+            left -= n as u64;
         }
         self.on = Some(s);
-        Ok(b)
+        Ok(())
     }
     pub(crate) fn answers(&self) -> bool {
         self.picked_up
@@ -67,6 +135,6 @@ impl Line {
         s.set_read_timeout(Some(PATIENCE))?;
         s.set_write_timeout(Some(PATIENCE))?;
         s.set_nodelay(true)?;
-        Ok(BufReader::new(s))
+        Ok(BufReader::with_capacity(64 << 10, s))
     }
 }

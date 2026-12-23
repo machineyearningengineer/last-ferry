@@ -1,0 +1,115 @@
+// Breaks a copy in every way we can think of, and checks that it carries on from the same byte. node ferry/arrive.test.mjs
+import { spawn } from "node:child_process"
+import { createHash, randomBytes } from "node:crypto"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs"
+import { createServer } from "node:http"
+import { tmpdir } from "node:os"
+import { fromCbz } from "../prototype/cbz.mjs"
+import { share as shelf } from "../prototype/library.mjs"
+import { newKey, pack } from "../prototype/pack.mjs"
+
+const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const tmp = mkdtempSync(tmpdir() + "/ferry-arrive-"), nap = ms => new Promise(r => setTimeout(r, ms))
+let bad = 0
+const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok   " : "FAIL "}${name}${more && ` (${more})`}`) }
+const until = async (what, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await nap(5)) { const got = await what(); if (got) return got } throw Error("it never happened") }
+
+// Two chapters of four pages, 400 KB each, from somebody whose line we control.
+const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(400_000)])
+const key = newKey(), dock = tmp + "/dock"
+const chapters = [1, 2].map(n => {
+  const pages = Array.from({ length: 4 }, picture)
+  return { title: `Chapter ${n}`, pages, prints: pages.map(p => createHash("sha256").update(p).digest("hex")), release: pack(dock, key, { title: `Chapter ${n}`, number: n, pages: pages.map(bytes => ({ bytes, type: "image/png", alt: "" })), docks: [] }) }
+})
+shelf(dock, key, { name: "Ann", number: 1, items: chapters.map(c => ({ from: key.id, title: c.title, series: "Blue Hour", release: c.release })) })
+
+/** Serves the dock. `line` decides what happens to each page: how many bytes to send before hanging up, and how fast. */
+async function serve(line = () => ({})) {
+  const asked = [], s = createServer(async (q, a) => {
+    let b; try { b = readFileSync(dock + q.url) } catch { return a.writeHead(404, { "content-length": 0 }).end() }
+    const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? "")?.[1] ?? 0), page = q.url.startsWith("/f/")
+    const { cut = Infinity, slow = 0, whole = false, lie = false } = page ? s.line(q.url.slice(3), from) : {}
+    if (page) asked.push({ print: q.url.slice(3), from })
+    const start = whole ? 0 : from, rest = Buffer.from(b.subarray(start)); if (lie) rest[rest.length - 1] ^= 1
+    a.writeHead(start ? 206 : 200, { "content-length": rest.length, ...(start && { "content-range": `bytes ${start}-${b.length - 1}/${b.length}` }) })
+    for (let i = 0; i < rest.length && !a.destroyed; i += 20_000) {
+      if (i >= cut) { await nap(20); return a.destroy() }
+      a.write(rest.subarray(i, i + 20_000)); if (slow) await nap(slow)
+    }
+    a.end()
+  })
+  s.line = line; await new Promise(ok => s.listen(0, "127.0.0.1", ok))
+  return { asked, link: `http://127.0.0.1:${s.address().port}/#${key.id}`, line: l => { s.line = l }, off: () => { s.close(); s.closeAllConnections() } }
+}
+const home = name => {
+  const folder = `${tmp}/${name}`, data = `${tmp}/${name}-data`, all = a => [a[0], ...a.slice(1), folder, "--data", data, "--json"]; mkdirSync(folder)
+  const read = r => { try { return JSON.parse(r) } catch { return null } }
+  return {
+    folder, data,
+    run(...a) { return this.start(...a).done },
+    start: (...a) => { const p = spawn(FERRY, all(a)); let out = "", err = ""; p.stdout.on("data", d => out += d); p.stderr.on("data", d => err += d); p.done = new Promise(ok => p.on("close", code => ok({ code, said: err, ...read(out) }))); return p },
+    parts: () => { try { return readdirSync(`${folder}/.ferry-coming/pages`).map(f => ({ print: f.slice(0, 64), part: f.endsWith(".part"), size: statSync(`${folder}/.ferry-coming/pages/${f}`).size })) } catch { return [] } },
+    left: () => existsSync(`${folder}/.ferry-coming`),
+    right: async (n = 2) => { for (const c of chapters.slice(0, n)) { const b = await fromCbz(readFileSync(`${folder}/Blue Hour/${c.title}.cbz`)); if (b.release?.print !== c.release || b.missing) return false } return true }
+  }
+}
+
+// The line drops in the middle of every page, again and again.
+{ const s = await serve((_, from) => ({ cut: from < 300_000 ? 100_000 : Infinity })), h = home("drops"), r = await h.run("copy", s.link, "--keep-free", "0")
+  T("a line that drops in the middle of every page still finishes", r.code === 0 && await h.right(), r.said)
+  const again = s.asked.filter(a => a.from > 0)
+  T("each time it carries on from the same byte", again.length >= 24 && s.asked.length - again.length === 8, `${s.asked.length} requests for 8 pages`)
+  T("nothing is left behind", !h.left()); s.off() }
+
+// The plug is pulled in the middle of a page. Another run carries on from there.
+{ const s = await serve(() => ({ slow: 15 })), h = home("killed"), p = h.start("copy", s.link, "--keep-free", "0")
+  await until(() => h.parts().some(x => x.part && x.size > 60_000)); p.kill("SIGKILL"); await p.done
+  const had = h.parts().filter(x => x.part && x.size > 0); s.line(() => ({})); s.asked.length = 0
+  const c = (await h.run("coming")).coming; T("what was arriving is still known", c?.length === 1 && c[0].pages === 4 && c[0].after === 1 && !c[0].paused)
+  const r = await h.run("resume", "--keep-free", "0")
+  T("killed halfway through a page, it carries on from the byte it reached", r.code === 0 && had.length > 0 && had.every(x => s.asked.some(a => a.print === x.print && a.from === x.size)) && await h.right(), had.map(x => x.size).join(", "))
+  T("and forgets the queue when it's done", !h.left() && (await h.run("coming")).coming.length === 0); s.off() }
+
+// Paused from another program, in the middle of a page.
+{ const s = await serve(() => ({ slow: 15 })), h = home("paused"), p = h.start("copy", s.link, "--keep-free", "0")
+  await until(() => h.parts().some(x => x.part && x.size > 60_000)); const from = Date.now(), n = (await h.run("hold")).paused, r = await p.done
+  T("another program can pause it", n === 2 && r.code === 0 && r.left === 2 && r.copied === 0, `${Date.now() - from} ms`)
+  const before = s.asked.length, kept = h.parts(); await nap(200); T("nothing is asked for while it's paused", s.asked.length === before && kept.length > 0)
+  T("copying again doesn't start it", (await h.run("copy", s.link, "--keep-free", "0")).left === 2 && s.asked.length === before)
+  s.line(() => ({})); s.asked.length = 0; const done = await h.run("resume", "--keep-free", "0")
+  T("carrying on fetches only the rest", done.copied === 2 && await h.right() && kept.filter(x => !x.part).every(x => !s.asked.some(a => a.print === x.print)) && kept.filter(x => x.part && x.size).every(x => s.asked.some(a => a.print === x.print && a.from === x.size)))
+  s.off() }
+
+// Reading before it's all here, and what other ferries are told.
+{ const s = await serve(p => ({ cut: chapters[0].prints.indexOf(p) === 2 ? Infinity : 0 })), h = home("half")
+  await h.run("copy", s.link, "--later", "--keep-free", "0"); T("--later only makes the queue", s.asked.length === 0 && (await h.run("coming")).coming[0].have === 0)
+  await h.run("read", chapters[0].release, "--page", "3"); s.line(p => ({ slow: p === chapters[0].prints[2] ? 1 : 25 })); const p = h.start("resume", "--keep-free", "0")
+  await until(() => h.parts().some(x => !x.part)); await h.run("hold"); await p.done
+  T("the page somebody is reading comes first", s.asked[0].print === chapters[0].prints[2])
+  const it = await h.run("pages", chapters[0].release); T("a chapter that's half here opens, and says what's missing", it.pages.length === 4 && it.missing.length > 0 && it.missing.length < 4 && !it.missing.includes(3), `missing ${it.missing}`)
+  const door = spawn(FERRY, ["share", h.folder, "--port", "0", "--data", h.data]); let said = ""; door.stdout.on("data", d => said += d); const url = await until(() => /'(http:\/\/[^/]*)\//.exec(said)?.[1])
+  const bits = new Uint8Array(await (await fetch(`${url}/have/${chapters[0].release}`)).arrayBuffer()), has = [0, 1, 2, 3].filter(n => bits[0] >> n & 1).map(n => n + 1)
+  T("`have` tells other ferries the same", bits.length === 1 && has.join() === [1, 2, 3, 4].filter(n => !it.missing.includes(n)).join(), `has ${has}`)
+  const page = Buffer.from(await (await fetch(`${url}/f/${chapters[0].prints[2]}`)).arrayBuffer()); T("and they can take what's here already", page.equals(chapters[0].pages[2]))
+  T("`have` for something nobody has is 404", (await fetch(`${url}/have/${"0".repeat(64)}`)).status === 404); door.kill()
+  await h.run("forget", (await h.run("coming")).coming[0].id); T("forgetting it leaves nothing", !h.left()); s.off() }
+
+// Things that go wrong on the disk, or on purpose.
+{ const s = await serve(() => ({})), h = home("rot"); await h.run("copy", s.link, "--later", "--keep-free", "0"); const at = `${h.folder}/.ferry-coming/pages`; mkdirSync(at)
+  const [one, two, three] = chapters[0].prints; writeFileSync(`${at}/${one}`, randomBytes(400_024)); writeFileSync(`${at}/${two}.part`, randomBytes(90_000)); writeFileSync(`${at}/${three}.part`, chapters[0].pages[2]); s.asked.length = 0
+  const r = await h.run("resume", "--keep-free", "0"); T("a page that went bad while it waited is fetched again", r.code === 0 && await h.right() && s.asked.some(a => a.print === one && a.from === 0))
+  T("half a page of rubbish is thrown away once the whole is wrong", s.asked.filter(a => a.print === two).map(a => a.from).join() === "90000,0")
+  T("a page that was all here, but never named, isn't fetched again", !s.asked.some(a => a.print === three)); s.off() }
+{ const s = await serve((_, from) => ({ cut: from ? Infinity : 100_000, whole: true })), h = home("whole"), r = await h.run("copy", s.link, "--keep-free", "0")
+  T("somebody who can't send part of a page sends all of it", r.code === 0 && await h.right()); s.off() }
+{ const s = await serve(() => ({ lie: true })), h = home("liar"), r = await h.run("copy", s.link, "--keep-free", "0")
+  T("a changed page is never kept", r.code === 2 && /changed on the way/.test(r.said) && h.parts().every(x => x.part && x.size === 0) && !existsSync(h.folder + "/Blue Hour"), r.said.trim().split("\n").at(-1)); s.off() }
+
+// Two sources. One goes away halfway through a page, and the other finishes it.
+{ const good = await serve(), h = home("two"), dying = await serve(() => ({ cut: 200_000 }))
+  await h.run("copy", good.link, "--later", "--keep-free", "0"); await h.run("forget", (await h.run("coming")).coming[0].id)
+  await h.run("copy", dying.link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify([{ link: dying.link }, { link: good.link }]))
+  const r = await h.run("resume", "--keep-free", "0"); T("when one source stops, another carries on from the same byte", r.code === 0 && await h.right() && good.asked.some(a => a.from > 0), `${good.asked.filter(a => a.from > 0).length} pages taken over`)
+  good.off(); dying.off() }
+
+rmSync(tmp, { recursive: true }); console.log(bad ? `${bad} failed` : "Every copy came back"); process.exit(bad ? 1 : 0)

@@ -1,6 +1,6 @@
 //! Hands out pages straight from the files they're in. Anyone can ask, so every request is treated as hostile.
 use crate::{
-    R, answers,
+    R, answers, coming,
     disk::Bytes,
     reading,
     shelf::{Shelf, Stamp},
@@ -183,9 +183,13 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
             Some(chapter) => text(&chapter.to_string(), "application/json"),
             None => Ok(None),
         },
+        // Half a chapter is worth sharing too. Whoever asks can see which pages are here, and checks each one.
         Thing::Release(print) => {
-            Ok(site.with(|s| s.release(&print))?.map(|raw| (Body::Bytes(raw), "application/json")))
+            Ok(site.with(|s| listed(s, &print))?.map(|(raw, _)| (Body::Bytes(raw), "application/json")))
         }
+        Thing::Have(print) => Ok(site
+            .with(|s| listed(s, &print)?.map(|(_, prints)| coming::have(s, prints.into_iter())).transpose())?
+            .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
         Thing::Page(print) => {
             for p in site.with(|s| s.places(&print))? {
                 // If the file changed since we read it, those bytes may be something else now. Try the next place.
@@ -204,9 +208,20 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
                     return Ok(Some((Body::Bytes(b), x.picture.mime())));
                 }
             }
-            Ok(None)
+            let waiting = coming::page(&site.with(|s| Ok(s.root.clone()))?, &print);
+            Ok(waiting.map(|(f, size, picture)| (Body::Part(f, 0, size), picture.mime())))
         }
     }
+}
+/// A signed list and the pages on it, whether the chapter is finished or still arriving.
+fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Print>)>> {
+    if let Some(raw) = shelf.release(print)? {
+        let Some(work) = shelf.work_of(print)? else { return Ok(None) };
+        return Ok(Some((raw, shelf.pages_of(work.id)?.iter().map(|f| f.print).collect())));
+    }
+    let Some(note) = coming::find(&shelf.root, print) else { return Ok(None) };
+    let (raw, list) = note.list(&shelf.root)?;
+    Ok(Some((raw, list.pages.iter().map(|p| p.print).collect())))
 }
 
 /// Reads one request, up to 8 KB and 15 seconds. Nothing means they left.

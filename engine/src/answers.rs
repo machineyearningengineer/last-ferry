@@ -3,7 +3,7 @@ use crate::{
     R,
     about::Kind,
     actions::{Answer, Asked},
-    copy, disk,
+    disk,
     reading::{chapters, one_work},
     repair,
     scan::{self, Look, Report},
@@ -299,24 +299,6 @@ pub(crate) fn mend(a: &Asked) -> R<Answer> {
     });
     Ok(Answer { well: done.left.is_empty(), ..Answer::new(data, text) })
 }
-fn keep_free(a: &Asked) -> u64 {
+pub(crate) fn keep_free(a: &Asked) -> u64 {
     a.number("keep-free").unwrap_or(2).saturating_mul(1_000_000_000)
-}
-pub(crate) fn copy(a: &Asked) -> R<Answer> {
-    let link = a.text("link").ok_or("Copy what? It needs a link")?;
-    let d = copy::copy(link, a.folder, a.home, keep_free(a), a.say)?;
-    let mut text = format!(
-        "Copied {} from {}. {} fetched, {} already here",
-        many(d.copied as u64, "work"),
-        d.name,
-        size(d.fetched),
-        size(d.reused)
-    );
-    if d.had > 0 {
-        write!(text, ", and {} you already had", many(d.had as u64, "work"))?;
-    }
-    let data = json!({
-        "from": d.name, "copied": d.copied, "already_had": d.had, "bytes_fetched": d.fetched, "bytes_reused": d.reused
-    });
-    Ok(Answer::new(data, text))
 }

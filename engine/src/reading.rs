@@ -4,10 +4,10 @@ use crate::{
     about::Kind,
     actions::{Answer, Asked},
     answers::{hex, many, more, most, one_series, sending, unhex},
-    chapter,
-    shelf::{Chapter, Found, Series, Shelf, Way, Work},
+    arriving, chapter,
+    shelf::{Chapter, Series, Shelf, Way, Work},
 };
-use ferry_core::{Print, spread};
+use ferry_core::{Print, picture::Size, spread};
 use serde_json::{Value, json};
 use std::fmt::Write;
 
@@ -22,8 +22,8 @@ fn series(a: &Asked, shelf: &Shelf) -> R<Series> {
 
 /// Your choice comes first, then what the comic says. If it says nothing, pages at least twice as tall as they're wide
 /// are a strip, because one of those shrunk to fit a screen can't be read.
-fn way(chosen: Option<Way>, leftward: bool, pages: &[Found]) -> Way {
-    let tall = pages.iter().filter(|p| p.size.tall >= p.size.wide.saturating_mul(2)).count();
+fn way(chosen: Option<Way>, leftward: bool, pages: &[Size]) -> Way {
+    let tall = pages.iter().filter(|p| p.tall >= p.wide.saturating_mul(2)).count();
     match chosen {
         Some(way) => way,
         None if tall * 2 > pages.len() => Way::Down,
@@ -78,7 +78,11 @@ pub(crate) fn chapters(all: &[Chapter], next: Option<String>, sending: &[i64]) -
 
 pub(crate) fn pages(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let data = chapter(&shelf, &work(a, &shelf)?)?;
+    let work = match work(a, &shelf) {
+        Ok(work) => work,
+        Err(_) => return arriving::pages(a, &shelf),
+    };
+    let data = chapter(&shelf, &work)?;
     let mut text =
         format!("{}, {}", data["title"], many(data["pages"].as_array().map_or(0, |p| p.len() as u64), "page"));
     if let Some(page) = data["page"].as_u64() {
@@ -90,8 +94,7 @@ pub(crate) fn pages(a: &Asked) -> R<Answer> {
 /// wide screen.
 pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     let found = shelf.pages_of(work.id)?;
-    let row = |f: &Found| json!({ "print": f.print.to_string(), "wide": f.size.wide, "tall": f.size.tall });
-    let rows = spread::rows(&found.iter().map(|f| f.size).collect::<Vec<_>>());
+    let sizes: Vec<Size> = found.iter().map(|f| f.size).collect();
     let series = shelf.series_of(work.id)?;
     let chosen = series.as_ref().map(|s| shelf.way(s)).transpose()?.flatten();
     let (before, after) = shelf.beside(work)?;
@@ -104,19 +107,35 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     let mut out = link(work);
     let more = json!({
         "series": work.series, "series_id": series.map(|s| hex(&s.place)), "others": others.iter().map(link).collect::<Vec<_>>(),
-        "pages": found.iter().map(row).collect::<Vec<_>>(), "rows": rows,
-        "way": way(chosen, work.leftward, &found).name(), "way_chosen": chosen.is_some(),
+        "way_chosen": chosen.is_some(), "missing": [],
         "marks": shelf.marks_in(work)?, "before": before.as_ref().map(link), "after": after
     });
     if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
         out.extend(more);
     }
+    laid_out(&mut out, found.iter().map(|f| f.print), &sizes, chosen, work.leftward);
     Ok(out)
+}
+/// The pages in reading order, which of them share a row, and which way they turn.
+pub(crate) fn laid_out(
+    out: &mut Value,
+    prints: impl Iterator<Item = Print>,
+    sizes: &[Size],
+    chosen: Option<Way>,
+    leftward: bool,
+) {
+    let row = |(print, s): (Print, &Size)| json!({ "print": print.to_string(), "wide": s.wide, "tall": s.tall });
+    out["pages"] = prints.zip(sizes).map(row).collect();
+    out["rows"] = json!(spread::rows(sizes));
+    out["way"] = way(chosen, leftward, sizes).name().into();
 }
 
 pub(crate) fn read(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let work = work(a, &shelf)?;
+    let work = match work(a, &shelf) {
+        Ok(work) => work,
+        Err(_) => return arriving::read(a, &shelf),
+    };
     let page = a.number("page").map_or(u32::MAX, |n| u32::try_from(n).unwrap_or(u32::MAX));
     let at = if a.yes("off") { shelf.unread(&work)? } else { shelf.read_to(&work, page, a.yes("skipped"))? };
     let text = match (at.page, at.done) {

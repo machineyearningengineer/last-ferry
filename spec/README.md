@@ -18,9 +18,26 @@ A dock is a set of files you can fetch by path:
 
 `KEY` is an Ed25519 public key in base64url, 43 characters. `PRINT` is a SHA-256 in lower-case hex, 64 characters.
 
-## Two things make everything
+## Three things make everything
 
-Ferry carries **files** and **signed lists**. A file’s name is its fingerprint. A list says which files belong together, in what order, and who says so. Every other thing here is a list with a different job.
+| | Says | Who says it | Changes? |
+|---|---|---|---|
+| **File** | These bytes. Its name is its fingerprint | Nobody has to. The bytes prove it | Never |
+| **List** | Which files belong together, in what order | Whoever signed it | Never. A newer one replaces it |
+| **Have** | Which of a list’s files are here right now | Each ferry, about itself | All the time |
+
+Everything you see is a list compared with what’s here:
+
+| You see | Because |
+|---|---|
+| Arriving | Some files are here, and more are coming |
+| Whole | Every file is here |
+| Damaged | A file was here, and its fingerprint is wrong now |
+| Shared | Somebody else has it too |
+
+**Pausing isn’t in the format.** It’s your choice on your own device, so no other ferry is told. They only see that you stopped asking.
+
+Every other thing here is a list with a different job.
 
 | | Comics | Novels | Audiobooks | Films | Is it signed? |
 |---|---|---|---|---|---|
@@ -45,6 +62,14 @@ The signature covers the exact bytes of `body`. Check it before reading what’s
 
 The fields of each kind are in [`format.json`](format.json). On a shelf, only `from` and `release` are proof. The rest is for display, and the release itself is the authority.
 
+## Stopping and carrying on
+
+You can stop at any byte and carry on from there: after a lost line, a crash or a pause, and from a different copy if you like. It’s an ordinary `Range` request, so the format needs nothing new. It works because a file’s name is its fingerprint, so everybody’s copy has the same bytes in the same places.
+
+Bytes are kept as they arrive, and only count once the whole file’s fingerprint is right. If it’s wrong, that one file is fetched again. A page can be 64 MB at most, so that’s the most one bad byte can cost.
+
+**Open:** a film is one very big file. A wrong byte would only show at the end, and nobody could watch the start safely before then. Those files need fingerprints for pieces inside them, written in the signed list. Pictures don’t.
+
 ## Rules
 
 1. Check a page’s fingerprint before showing it, saving it or passing it on.
@@ -60,7 +85,7 @@ The fields of each kind are in [`format.json`](format.json). On a shelf, only `f
 | Message | Request |
 |---|---|
 | Latest | `GET /by/KEY.json` |
-| Compare | `GET /have/RELEASE`, one bit per page |
+| Compare | `GET /have/RELEASE`, one bit per page, lowest bit first. A half-finished copy answers too, and sends the pages it has |
 | Want | `GET /f/PAGE` |
 | Claim | `POST /claim/RELEASE`, signed by the ferry. `POST /leave/RELEASE` ends it. The beacon calls `GET /who` and `GET /have/RELEASE` before it believes a new one |
 | Prove | `GET /f/PAGE`, a random one |

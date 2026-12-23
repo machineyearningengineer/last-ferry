@@ -226,6 +226,11 @@ impl Shelf {
         };
         self.db.all(&sql, [print.as_bytes()], place)
     }
+    /// Whether a page is in a file that isn't known to be damaged.
+    pub(crate) fn holds(&self, print: &Print) -> R<bool> {
+        let sql = "select 1 from page join file on file.id = page.file where print = ? and hurt = 0 limit 1";
+        Ok(self.db.one(sql, [print.as_bytes()], |_| Ok(()))?.is_some())
+    }
     /// Something is wrong with this file. It's forgotten when the file is next saved, or gone.
     pub(crate) fn hurt(&self, at: &Path, why: &str) -> R<()> {
         self.db.run("update file set trouble = ?, hurt = 1 where path = ?", params![why, bytes(self.short(at))])?;

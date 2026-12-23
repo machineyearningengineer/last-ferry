@@ -78,7 +78,7 @@ proptest! {
         if let Ok((_, size)) = look(&all) {
             prop_assert!(u64::from(size.wide) * u64::from(size.tall) <= ferry_core::picture::PIXELS);
         }
-        let _ = (http::request(&all, None), http::answer(&all, 10), http::end(&all, start));
+        let _ = (http::request(&all, None), http::answer(&all, 0, 10), http::end(&all, start));
     }
 
     /// The door agrees with the simplest possible count, whatever order people come and go in.
@@ -247,9 +247,12 @@ fn requests_are_read_exactly() {
         Thing::Work(print),
         Thing::Release(print),
         Thing::Page(print),
+        Thing::Have(print),
     ] {
-        let asked = http::request(http::ask(thing, "localhost").as_bytes(), None).unwrap();
-        assert_eq!((asked.thing, asked.from, asked.stay), (Some(thing), 0, true));
+        for from in [0, 7] {
+            let asked = http::request(http::ask(thing, "localhost", from).as_bytes(), None).unwrap();
+            assert_eq!((asked.thing, asked.from, asked.stay), (Some(thing), from, true));
+        }
     }
     assert!(Thing::State.owners() && Thing::Works.owners() && Thing::Work(print).owners());
     assert!(!Thing::Library.owners() && !Thing::Page(print).owners());
@@ -281,11 +284,13 @@ fn requests_are_read_exactly() {
     assert!(!asked.stay);
     let (head, from) = http::reply(&asked, Thing::Page(print), "image/webp", 100);
     assert!(from == 10 && head.contains("content-range: bytes 10-99/100\r\n") && head.ends_with("\r\n\r\n"));
-    assert_eq!(http::answer(head.as_bytes(), 50), Err(Fault::TooBig));
+    assert_eq!(http::answer(head.as_bytes(), 10, 99), Err(Fault::TooBig));
+    assert_eq!(http::answer(head.as_bytes(), 10, 100), Ok(Some((10, 90))));
+    assert_eq!(http::answer(head.as_bytes(), 9, 100), Err(Fault::Damaged), "it answered something else");
     asked.from = 100;
     let (head, from) = http::reply(&asked, Thing::Page(print), "image/webp", 100);
-    assert_eq!((from, http::answer(head.as_bytes(), 100)), (0, Ok(Some(100))));
-    assert_eq!(http::answer(Refusal::NotHere.reply().as_bytes(), 100), Ok(None));
+    assert_eq!((from, http::answer(head.as_bytes(), 100, 100)), (0, Ok(Some((0, 100)))));
+    assert_eq!(http::answer(Refusal::NotHere.reply().as_bytes(), 0, 100), Ok(None));
 }
 
 #[test]

@@ -5,7 +5,8 @@ Ferry should feel the same on a train as it does at home. These are the rules, a
 | Rule | State |
 |---|---|
 | Give up when nothing arrives, never because it’s slow | **Tested** |
-| After a drop, carry on from the same byte, from any copy | **Tested** |
+| After a drop, a crash or a pause, carry on from the same byte, from any copy | **Tested**, in the web client and in the program |
+| Read what’s here while the rest arrives, and fetch the page you’re on first | **Tested** in the program. The app is next |
 | Wait a little longer after each failure, with some randomness | **Tested** |
 | Saved pages open with no signal at all | **Tested** between browser tabs. Step 1 for the real reader |
 | Limits on size and requests, checked on every change | **Tested** by `prototype/budget.test.mjs` |
