@@ -42,13 +42,13 @@ final class FerryModule: ExactModule {
   }
 
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
-    try await choose(context, ["cbz", "zip"].compactMap { UTType(filenameExtension: $0) }, many: true) { files in
+    await choose(["cbz", "zip"].compactMap { UTType(filenameExtension: $0) }, many: true) { files in
       Int64(files.filter { keep($0, in: Self.comics) }.count)
     }
   }
   /// The engine decides whether it's a theme. This only makes sure it's small enough to be one.
   func pick(context: CallContext, args: LocalFerry_PickArgs) async throws -> String {
-    try await choose(context, [.json, .plainText], many: false) { files in
+    await choose([.json, .plainText], many: false) { files in
       guard let file = files.first, let bytes = try? FileHandle(forReadingFrom: file).read(upToCount: 9000) else { return "" }
       // Anything that isn't written like one is still sent, so the engine can say why not.
       let words = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -56,26 +56,48 @@ final class FerryModule: ExactModule {
     }
   }
   /// The device's own file chooser. Changing your mind is the same as choosing nothing.
-  private func choose<T: Sendable>(_ context: CallContext, _ kinds: [UTType], many: Bool, _ use: @escaping ([URL]) -> T) async throws -> T {
-    let chosen: T = try await self.context.present(context) { presenter, reply in
-      let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: true)
-      let picker = Picker { reply.send(use($0)) }
+  ///
+  /// It opens above whatever's in front. Exact's own `present` only opens above the main screen, so it's refused from a
+  /// sheet, and that's where the theme button is.
+  private func choose<T: Sendable>(_ kinds: [UTType], many: Bool, _ use: @escaping ([URL]) -> T) async -> T {
+    guard picker == nil, let front = await inFront() else { return use([]) }
+    let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: true)
+    chooser.allowsMultipleSelection = many
+    let chosen = await withCheckedContinuation { answer in
+      let picker = Picker { answer.resume(returning: $0) }
       self.picker = picker
-      chooser.allowsMultipleSelection = many
       chooser.delegate = picker
-      presenter.present(chooser, animated: true)
-      return { [weak chooser] in chooser?.dismiss(animated: false) }
+      front.present(chooser, animated: true)
+      // The device can refuse without saying so. Then nobody would ever answer.
+      if chooser.presentingViewController == nil { picker.say([]) }
     }
     picker = nil
-    return chosen
+    return use(chosen)
+  }
+  /// The screen, or the sheet on top of it. A menu that was just pressed is still closing and takes whatever's opened
+  /// above it along, so this waits for it to go.
+  private func inFront() async -> UIViewController? {
+    for _ in 0..<40 {
+      let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+      guard var front = scene?.keyWindow?.rootViewController else { return nil }
+      while let sheet = front.presentedViewController, sheet.presentationController is UISheetPresentationController, !sheet.isBeingDismissed { front = sheet }
+      if front.presentedViewController == nil { return front }
+      try? await Task.sleep(for: .milliseconds(50))
+    }
+    return nil
   }
 }
 
 private final class Picker: NSObject, UIDocumentPickerDelegate {
-  let done: ([URL]) -> Void
+  private var done: (([URL]) -> Void)?
   init(done: @escaping ([URL]) -> Void) { self.done = done }
-  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { done(urls) }
-  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done([]) }
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { say(urls) }
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { say([]) }
+  /// Once, whatever the device calls and however often.
+  func say(_ urls: [URL]) {
+    done?(urls)
+    done = nil
+  }
 }
 /// Moves what was chosen in with the rest. A name that's taken gets a number, so nothing is ever replaced.
 private func keep(_ file: URL, in folder: URL) -> Bool {

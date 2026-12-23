@@ -8,10 +8,10 @@ module:
   async ask(name: string, told: string) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
-  // Lets somebody choose files, and says how many were added.
-  present add() -> int
+  // Lets somebody choose files, and says how many were added. Not `present`: Exact refuses those from a menu in the bar.
+  async add() -> int
   // Lets somebody choose one small text file, and says what's in it. Nothing, if they changed their mind.
-  present pick() -> string
+  async pick() -> string
   // Turns pages, one at a time or two on an open book. `turn` is curl, slide, fade or none. `jump` goes up to go to `page`.
   view book-pages:
     prop rows: string

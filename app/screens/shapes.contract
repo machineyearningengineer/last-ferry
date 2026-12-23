@@ -109,6 +109,9 @@ type Copied = { from: string, queued: number }
 // What you're wearing, and everything else there is.
 type Closet = { wearing: string, look: string[16], covers: string, under: string, shelf: string, themes: Dress[60] }
 
+// The engine's own sentence, without the note the runtime puts round it about where in our code it was said.
+fn said(why: string) -> string = why.includes("Error: ") ? why.split("Error: ").slice(1).join("Error: ").split(" at read (").slice(0, 1).join("") : why
+
 fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
 
 // A wide screen may fold down the middle, so it always holds the same number on each side. Nothing sits on the crease.

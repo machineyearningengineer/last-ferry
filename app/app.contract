@@ -1,6 +1,6 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, pick, woke } from "local/ferry"
-use About, Chapter, Closet, Copied, Edition, Found, Line, Mark, Open, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, thumb, under from "./screens/shapes.contract"
+use About, Chapter, Closet, Copied, Edition, Found, Line, Mark, Open, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Go, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Arriving, Book, Carry, Listed from "./screens/shelf.contract"
@@ -144,7 +144,7 @@ component App:
   action search(value: string):
     query = value
   derive broken = failed(at) || failed(shelves)
-  derive why = match failure(at) { case some(f) => f.message, case none => match failure(shelves) { case some(f) => f.message, case none => "" } }
+  derive why = match failure(at) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
   derive empty = opened && moving.isEmpty() && asked == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
   action onward:
     more shelves
@@ -297,7 +297,8 @@ component App:
             else:
               if asked != "" && hits.guess:
                 text(`Nothing is called “${asked}”. These are close.`, padding=`8px ${side}px`, class=Small, color=look.sub, testId="guess")
-              list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=320, reachend=onward, reach-margin="100%", testId="shelf"):
+              // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
+              list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", testId="shelf"):
                 for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=stock.slice(0, lead))].concat(rows) : rows) key=r.id:
                   column(width="100%"):
                     if r.id == "going" && !beside:
@@ -383,7 +384,7 @@ component App:
             Settings(inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), style=style, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair)
         elif e.name == "dress":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", inset=0, role="group", aria-label="Theme and layout"):
-            Wardrobe(it=closet, wrong=(match failure(styled) { case some(f) => f.message, case none => "" }), pick=setTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
+            Wardrobe(it=closet, wrong=(match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=setTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
         elif e.name == "marks":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             text("Bookmarks", role="heading", aria-level=2, class=Name, color=look.ink, padding=`28px ${20 + gutter}px 8px 20px`)

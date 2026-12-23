@@ -33,6 +33,11 @@ pub fn home() -> R<PathBuf> {
 /// This ferry's own key. Made once, and only you can read the file.
 pub(crate) fn key(home: &Path) -> R<SecretKey> {
     let at = home.join("key");
+    // The first test versions had half of today's key, which a quantum computer could forge. Nobody should be kept out of
+    // their own comics for that, so it's set aside and a whole one is made.
+    if fs::metadata(&at).is_ok_and(|m| m.len() == 32) {
+        fs::rename(&at, home.join("key-old"))?;
+    }
     if !at.exists() {
         fs::create_dir_all(home)?;
         let mut new = [0; 64];
@@ -42,13 +47,8 @@ pub(crate) fn key(home: &Path) -> R<SecretKey> {
         f.sync_all()?;
     }
     let raw = fs::read(&at)?;
-    match raw.as_chunks() {
-        ([quantum, today], []) => Ok(SecretKey::from_bytes([*quantum, *today])),
-        ([_], []) => {
-            Err(format!("{} is from a test version of Ferry. Move it away to get a new key", at.display()).into())
-        }
-        _ => Err("the key file is damaged".into()),
-    }
+    let ([quantum, today], []) = raw.as_chunks() else { return Err("The key file is damaged".into()) };
+    Ok(SecretKey::from_bytes([*quantum, *today]))
 }
 pub(crate) fn free(dir: &Path) -> R<u64> {
     let v = rustix::fs::statvfs(dir)?;
@@ -75,4 +75,22 @@ pub(crate) fn spins(root: &Path) -> bool {
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn spins(_: &Path) -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_is_made_once_and_an_old_one_is_set_aside() {
+        let home = std::env::temp_dir().join(format!("ferry-key-{}", std::process::id()));
+        let first = key(&home).unwrap().public();
+        assert_eq!(key(&home).unwrap().public(), first);
+        fs::write(home.join("key"), [7; 32]).unwrap();
+        assert_ne!(key(&home).unwrap().public(), first);
+        assert_eq!(fs::read(home.join("key-old")).unwrap(), [7; 32], "nothing is thrown away");
+        fs::write(home.join("key"), [7; 63]).unwrap();
+        assert!(key(&home).is_err(), "a damaged one is never replaced behind your back");
+        fs::remove_dir_all(home).unwrap();
+    }
 }
