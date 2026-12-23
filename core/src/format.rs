@@ -21,6 +21,22 @@ impl List for Latest {
     }
 }
 
+/// A ferry proves that it's the one on the other end of this private line.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Line {
+    /// The ferry.
+    pub by: PublicKey,
+    /// Fingerprint of a secret only the two ends of this line know.
+    pub line: Print,
+}
+impl List for Line {
+    const KIND: &'static str = "line";
+    const MOST: u64 = 8192;
+    fn by(&self) -> PublicKey {
+        self.by
+    }
+}
+
 /// The pages of one release, in reading order.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Release {

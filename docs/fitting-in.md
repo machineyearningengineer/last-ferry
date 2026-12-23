@@ -71,11 +71,11 @@ ferry sites ~/Comics                               # who can
 ferry allow https://reader.example ~/Comics --off  # changed your mind
 ```
 
-No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. That goes away when ferries speak HTTPS, which they [don’t yet](plan.md).
+No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. Ferries’ own [private lines](../spec/README.md#private-lines) don’t help here, because a browser wants a certificate from a company it knows.
 
 | You already use | How Ferry meets it |
 |---|---|
-| Any web host, S3 or R2 | It’s a dock. Tested with plain file servers, not yet with S3 or R2 |
+| Any web host, S3 or R2 | It’s a dock. To copy from one with `ferry`, put `?plain` before the `#` in its link. Tested with plain file servers, not yet with S3 or R2 |
 | CBZ | In and out. **Tested** |
 | RSS, OPDS | Out. **Tested as files** |
 | Komga, Kavita | Share the same folder. Step 2 |

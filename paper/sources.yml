@@ -46,3 +46,15 @@ composite:
   author: ["Ounsworth, Mike", "Gray, John", "Pala, Massimiliano", "Klaußner, Jan", "Fluhrer, Scott"]
   date: 2026-11
   url: https://www.rfc-editor.org/rfc/rfc10073
+hybridtls:
+  type: report
+  title: "RFC 10024: Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3"
+  author: ["Kwiatkowski, Kris", "Kampanakis, Panos", "Westerbaan, Bas", "Stebila, Douglas"]
+  date: 2026-08
+  url: https://www.rfc-editor.org/rfc/rfc10024
+binding:
+  type: report
+  title: "RFC 9266: Channel Bindings for TLS 1.3"
+  author: ["Whited, Sam"]
+  date: 2022-07
+  url: https://www.rfc-editor.org/rfc/rfc9266

@@ -42,4 +42,6 @@ It offers the same actions as the command line, because both come from one list.
 
 `npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
 
-**Not yet:** HTTPS, Windows, RAR, 7z, PDF, files over 4 GB, and the lock around the opener. Use `--network` only on a network you trust.
+Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL.
+
+**Not yet:** HTTPS for browsers, Windows, RAR, 7z, PDF, files over 4 GB, and the lock around the opener. Use `--network` only on a network you trust, because a browser there still reads over plain HTTP.

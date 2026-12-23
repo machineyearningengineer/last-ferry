@@ -11,6 +11,7 @@ mod coming;
 mod copy;
 mod crowd;
 pub mod disk;
+mod door;
 mod dress;
 mod find;
 mod known;
@@ -26,6 +27,7 @@ pub mod shelf;
 mod sign;
 mod sites;
 mod spread;
+mod tls;
 
 use std::error::Error;
 

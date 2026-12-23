@@ -45,5 +45,11 @@
     { "kind": "Core", "file": "core/laws/cases.rs", "name": "both_halves_have_to_agree" },
     { "kind": "Core", "file": "core/laws/cases.rs", "name": "agrees_with_the_standard" },
     { "kind": "Core", "file": "gate/src/cases.rs", "name": "only the Ed25519 half is theirs" },
-    { "kind": "Program", "file": "prototype/format.test.mjs", "name": "the web client agrees with the core on every list to" } ] }
+    { "kind": "Program", "file": "prototype/format.test.mjs", "name": "the web client agrees with the core on every list to" } ] },
+  { "id": "private", "claim": "What two ferries say can’t be opened later with a quantum computer, and nothing weaker is allowed", "proofs": [
+    { "kind": "Program", "file": "ferry/line.test.mjs", "name": "anything a quantum computer could open is refused" },
+    { "kind": "Program", "file": "ferry/line.test.mjs", "name": "and they learn no names, no fingerprints and nothing that was asked" } ] },
+  { "id": "middle", "claim": "Somebody in the middle is found out before anything is asked for", "proofs": [
+    { "kind": "Program", "file": "ferry/line.test.mjs", "name": "somebody in the middle is found out" },
+    { "kind": "Program", "file": "ferry/line.test.mjs", "name": "all they heard was" } ] }
 ]

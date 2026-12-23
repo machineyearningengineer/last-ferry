@@ -8,15 +8,13 @@
 )] // a crash in a test is a failed test
 use ferry_core::{
     Fault, Picture, Print, SecretKey,
-    door::{Door, welcome},
     format::{Item, Latest, Library, Release},
-    http::{self, Refusal, Thing},
+    http::{self, Refusal, Thing, welcome},
     list, name,
     picture::look,
     verdict::{Verdict, fits, follows, judge, next_number},
 };
 use proptest::{collection::vec, prelude::*};
-use std::{collections::HashMap, net::IpAddr};
 
 proptest! {
     #[test]
@@ -56,24 +54,6 @@ proptest! {
             prop_assert!(u64::from(size.wide) * u64::from(size.tall) <= ferry_core::picture::PIXELS);
         }
         let _ = (http::request(&all, None), http::answer(&all, 0, 10), http::end(&all, start));
-    }
-
-    /// The door agrees with the simplest possible count, whatever order people come and go in.
-    #[test]
-    fn the_door_counts_correctly(steps in vec((0..5u8, any::<bool>()), 0..200)) {
-        let (mut door, mut real) = (Door::new(6, 3), HashMap::<u8, usize>::new());
-        for (who, coming) in steps {
-            let ip = IpAddr::from([10, 0, 0, who]);
-            let mine = real.get(&who).copied().unwrap_or(0);
-            if coming {
-                let room = real.values().sum::<usize>() < 6 && mine < 3;
-                prop_assert_eq!(door.enter(ip), room);
-                real.insert(who, mine + usize::from(room));
-            } else {
-                door.leave(ip);
-                real.insert(who, mine.saturating_sub(1));
-            }
-        }
     }
 
     /// Bytes can arrive in any pieces. The end is found in the same place.
@@ -209,6 +189,7 @@ fn requests_are_read_exactly() {
         Thing::Script(http::SCRIPTS[3]),
         Thing::Newest(key),
         Thing::Who,
+        Thing::Line,
         Thing::State,
         Thing::Works,
         Thing::Work(print),

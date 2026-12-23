@@ -10,7 +10,6 @@ extern crate alloc;
 pub mod archive;
 mod bytes;
 pub mod crowd;
-pub mod door;
 mod fault;
 pub mod format;
 pub mod have;

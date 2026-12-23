@@ -11,6 +11,7 @@
 | Slow or endless requests | 8 KB and 15 seconds to ask, then goodbye | **Tested** for size |
 | Someone drains your internet | A daily limit, and a fair share for each visitor | Next |
 | Fake pages | The fingerprint is wrong, so it’s thrown away and that ferry is dropped | **Tested** |
+| Somebody in the middle | They’d have two lines, and the ferry signs only its own. The other end hangs up | **Tested** |
 | Fake ferries in a beacon | It calls back before believing one. It still needs a limit for each address | Half done |
 | Spam comments and requests | A community chooses who may post: anyone, people with a pass, or invited | **Tested**, never met a real spammer |
 

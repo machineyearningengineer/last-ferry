@@ -10,7 +10,7 @@ use crate::{
     scan::{self, Look, Report},
     share,
     shelf::{Series, Shelf, Total, Work},
-    sign, size,
+    sign, size, tls,
 };
 use serde_json::{Value, json};
 use std::{
@@ -262,8 +262,8 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
         "Only this computer can see it. Add --network to share it. From here"
     };
     let text = format!("{found}\n\nRead it here:\n  {page}\n\n{who}:\n  ferry copy '{link}' FOLDER");
-    let (home, by) = (a.home.to_path_buf(), key.public());
-    thread::spawn(move || share::run(shelf, home, by, door, None));
+    let (home, private) = (a.home.to_path_buf(), tls::server()?);
+    thread::spawn(move || share::run(shelf, home, key, private, door, None));
     let data = json!({ "page": page, "link": link, "network": open, "works": data["works"], "pages": data["pages"] });
     Ok(Answer { stay: true, ..Answer::new(data, text) })
 }

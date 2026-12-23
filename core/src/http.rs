@@ -1,6 +1,7 @@
 //! The few words of HTTP that ferries speak: read one thing, or part of it.
-use crate::{Fault, Print, PublicKey, Sure, door};
+use crate::{Fault, Print, PublicKey, Sure};
 use alloc::{format, string::String};
+use core::net::{IpAddr, Ipv6Addr};
 
 /// The most bytes a request or the top of a reply may take.
 pub const HEAD: usize = 8 << 10;
@@ -17,6 +18,8 @@ pub enum Thing {
     Script(&'static str),
     /// This ferry's key.
     Who,
+    /// Proof that this ferry is on the other end of a private line.
+    Line,
     /// The newest thing this key has signed. The only file that ever changes.
     Newest(PublicKey),
     /// What's kept and what's wrong, for the owner.
@@ -36,6 +39,7 @@ impl Thing {
         Some(match path {
             "/" => Thing::Home,
             "/who" => Thing::Who,
+            "/line" => Thing::Line,
             "/state" => Thing::State,
             "/works" => Thing::Works,
             _ => {
@@ -61,6 +65,7 @@ impl Thing {
             Thing::Home => "/".into(),
             Thing::Script(path) => path.into(),
             Thing::Who => "/who".into(),
+            Thing::Line => "/line".into(),
             Thing::Newest(key) => format!("/by/{key}.json"),
             Thing::State => "/state".into(),
             Thing::Works => "/works".into(),
@@ -141,6 +146,16 @@ fn field<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     fields.find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, value)| value.trim())
 }
 
+/// Another website could point its own name at your computer to read your shelf. Only plain addresses, and names on
+/// your own network, get in.
+pub fn welcome(host: &str) -> bool {
+    if let Some((inside, _)) = host.strip_prefix('[').and_then(|v6| v6.split_once(']')) {
+        return inside.parse::<Ipv6Addr>().is_ok();
+    }
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name).to_ascii_lowercase();
+    name.parse::<IpAddr>().is_ok() || name == "localhost" || name.ends_with(".local")
+}
+
 /// Reads the top of a request. The host is checked here, so no program can forget to.
 ///
 /// An app opens a door only for itself, and every path through it starts with a secret `pass`. Other apps on the phone
@@ -157,7 +172,7 @@ pub fn request(head: &[u8], pass: Option<&str>) -> Result<Request, Refusal> {
     if !matches!(method, "GET" | "HEAD") || has_body {
         return Err(Refusal::OnlyReading);
     }
-    let Some(host) = field(head, "host").filter(|host| door::welcome(host)) else { return Err(Refusal::WrongName) };
+    let Some(host) = field(head, "host").filter(|host| welcome(host)) else { return Err(Refusal::WrongName) };
     // Our own page isn't somebody else's website.
     let site = field(head, "origin").filter(|site| site.strip_prefix("http://") != Some(host));
     let (path, query) = path.split_once('?').unwrap_or((path, ""));

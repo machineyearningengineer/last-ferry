@@ -102,6 +102,14 @@ Prints don’t change. No known quantum attack gets close to making a second fil
 
 It costs about 7 KB on every signed list, because the full key and both signatures travel with it. No browser we tried has ML-DSA yet, so a web page also carries 15 KB of code for it, once.
 
+== A line nobody else can hear
+
+Two ferries talk over TLS 1.3 and allow one way to agree on a key, X25519 and ML-KEM-768 together #cite(<hybridtls>). There’s nothing weaker to be talked down to, so what somebody records today stays shut. #sure("private")
+
+TLS usually trusts a certificate to say who answered, and nobody gives those to homes. So the ferry signs something only the two ends of this line know #cite(<binding>), with the same key that’s in the link. Somebody in the middle would have two lines, and the signature fits neither. #sure("middle")
+
+A folder on a plain web host can’t do this. Its link says so, and then anybody on the way can see what you ask for. They still can’t change it.
+
 == Why not fewer?
 
 With prints alone, you could prove a page but never hear about a new one. With keys alone, every page would need its own signature, and only the publisher could make a copy that counts. You need something fixed to check against, and something that moves to follow.
@@ -228,7 +236,7 @@ The pretend network earned its place on its first run. A plain web host can’t 
 
 - Nobody can make other bytes with the same SHA-256, or sign with a key they don’t have.
 - The disk keeps what it says it has kept.
-- Seven small libraries for hashing, signing, unzipping and reading JSON, and the Rust compiler.
+- Seven small libraries for hashing, signing, unzipping and reading JSON, two for private lines, and the Rust compiler.
 - The proofs in Lean and TLA+ are about the idea. Tests tie the program to them, and tests can miss things.
 
 No one outside the project has reviewed it yet.
@@ -252,7 +260,7 @@ Fetching the rarest page first matters when ferries leave. We made up #results.l
 = What it can’t do
 
 - *Bring back what nobody kept.* If the last copy goes, it’s gone.
-- *Hide who you are.* A ferry sees the address of whoever asks. Copying between ferries also uses plain HTTP today, so somebody on your network can see what you fetch. They can’t change it. When we add encryption it will be post-quantum too, because a conversation recorded today could be opened later.
+- *Hide who you are.* A ferry sees the address of whoever asks. Other people can’t hear what two ferries say, but they can see that they’re talking, and how much. A web browser on another computer still reads over plain HTTP.
 - *Tell you a publisher is honest.* A signature says who, not whether they should have.
 - *Get a lost key back,* or stop a stolen one. We notice when a stolen key signs two different things with one number, and not otherwise.
 - *Choose what should be published.* It has no comics in it and no list of places to find them. We want a publisher to be able to take something back, and ferries that follow the rules to stop passing it on. That isn’t built yet.
@@ -288,7 +296,7 @@ The price is that we can’t find strangers without a beacon that somebody runs,
   caption: [The plan. Copying, checking and mending work today, on one computer and in an app on a simulator.],
 )
 
-Before the first step is finished we still need encrypted connections, a daily limit on sharing, a way to reach a home behind a router, and the test with two real homes. Before any of it is final, we need a version number in the format, pieces inside very big files so a film can start before it’s all here, a way to take things back, and somebody outside the project to try to break it.
+Before the first step is finished we still need a daily limit on sharing, a way to reach a home behind a router, and the test with two real homes. Before any of it is final, we need a version number in the format, pieces inside very big files so a film can start before it’s all here, a way to take things back, and somebody outside the project to try to break it.
 
 If you can write a program that opens a release from @two and the lists below, you’ve built a reader. That’s the test of whether this paper is any good.
 

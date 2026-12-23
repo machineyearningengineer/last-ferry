@@ -32,9 +32,7 @@ pub(crate) struct Mended {
 
 pub(crate) fn repair(shelf: &Shelf, home: &Path, from: Option<&str>, keep: u64, say: &dyn Fn(&str)) -> R<Mended> {
     let given = from.map(link).transpose()?;
-    let hosts = known::all(home).into_iter().filter_map(|l| Some(link(&l).ok()?.0));
-    let hosts: Vec<String> = given.into_iter().map(|(host, _)| host).chain(hosts).collect();
-    let mut people = People::new(hosts.iter().map(String::as_str));
+    let mut people = People::new(given.into_iter().chain(known::all(home).iter().filter_map(|l| link(l).ok())));
     let mut out = Mended::default();
     let hurts = shelf.hurts()?;
     if !hurts.is_empty() {

@@ -14,6 +14,7 @@ ferry-look = { path = "../brand" }                     # colours, and what a the
 getrandom = "0.4"                                      # a new key
 rusqlite = { version = "0.44", features = ["bundled"] }
 roxmltree = { version = "0.21", default-features = false, features = ["std"] }  # what a comic says about itself
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }  # a private line to another ferry
 rustix = { version = "1.1", features = ["fs"] }        # free space, and asking the disk instead of its cache
 serde_json = { version = "1", features = ["preserve_order"] }
 unicode-normalization = "0.1"                          # the same name in any language, however it was typed

@@ -9,7 +9,7 @@ use crate::{
     scan::{self, Look},
     share,
     shelf::Shelf,
-    sign,
+    sign, tls,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -47,8 +47,8 @@ impl Private {
                 let pass: String = secret.iter().map(|b| format!("{b:02x}")).collect();
                 let door = TcpListener::bind(("127.0.0.1", 0))?;
                 let at = door.local_addr()?;
-                let (home, by, inside) = (home.clone(), key.public(), Some(pass.clone()));
-                thread::spawn(move || share::run(shelf, home, by, door, inside));
+                let (home, private, inside) = (home.clone(), tls::server()?, Some(pass.clone()));
+                thread::spawn(move || share::run(shelf, home, key, private, door, inside));
                 self.door.insert((at, pass))
             }
         };

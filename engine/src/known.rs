@@ -14,7 +14,7 @@ fn rows(home: &Path) -> Vec<Value> {
     read().unwrap_or_default().into_iter().filter(|s| key(s).is_some()).collect()
 }
 fn key(row: &Value) -> Option<PublicKey> {
-    link(row["link"].as_str()?).ok().map(|(_, key)| key)
+    link(row["link"].as_str()?).ok().map(|place| place.by)
 }
 /// Their links, the latest first. A file that can't be read is the same as none.
 pub(crate) fn all(home: &Path) -> Vec<String> {

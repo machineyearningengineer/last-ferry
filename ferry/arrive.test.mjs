@@ -40,7 +40,7 @@ async function serve(line = () => ({}), at = dock, have) {
     a.end()
   })
   s.line = line; await new Promise(ok => s.listen(0, "127.0.0.1", ok))
-  return { asked, link: `http://127.0.0.1:${s.address().port}/#${key.id}`, line: l => { s.line = l }, off: () => { s.close(); s.closeAllConnections() } }
+  return { asked, link: `http://127.0.0.1:${s.address().port}/?plain#${key.id}`, line: l => { s.line = l }, off: () => { s.close(); s.closeAllConnections() } }
 }
 const home = name => {
   const folder = `${tmp}/${name}`, data = `${tmp}/${name}-data`, all = a => [a[0], ...a.slice(1), folder, "--data", data, "--json"]; mkdirSync(folder)

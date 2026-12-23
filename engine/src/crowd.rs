@@ -5,7 +5,7 @@ use crate::{
     coming::{self, Note, Part},
     copy::{Copier, Done, link},
     known,
-    line::{Fill, Line, Stop},
+    line::{Fill, Line, Place, Stop},
     page::{self, Lie, Piece, local},
 };
 use ferry_core::{
@@ -40,7 +40,7 @@ impl std::error::Error for Dark {}
 
 /// Somebody who might have it.
 struct Ferry {
-    host: String,
+    at: Place,
     asking: bool,
 }
 struct State {
@@ -75,16 +75,16 @@ impl Sources {
         u64::try_from(self.began.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
     /// Asks everybody what they have, now and then. Nobody waits for the answers.
-    fn look(self: &Arc<Sources>, hosts: impl FnOnce() -> Vec<String>) {
+    fn look(self: &Arc<Sources>, places: impl FnOnce() -> Vec<Place>) {
         if self.state().looked.is_some_and(|at| at.elapsed() < LOOK) {
             return;
         }
-        let hosts = hosts();
+        let places = places();
         let mut state = self.state();
         state.looked = Some(Instant::now());
-        for host in hosts {
-            let who = state.ferries.iter().position(|f| f.host == host).unwrap_or_else(|| {
-                state.ferries.push(Ferry { host: host.clone(), asking: false });
+        for at in places {
+            let who = state.ferries.iter().position(|f| f.at == at).unwrap_or_else(|| {
+                state.ferries.push(Ferry { at: at.clone(), asking: false });
                 state.crowd.join()
             });
             let over = state.crowd.over(who);
@@ -92,7 +92,7 @@ impl Sources {
             ferry.asking = true;
             let all = Arc::clone(self);
             thread::spawn(move || {
-                let mut line = Line::new(&host);
+                let mut line = Line::new(at);
                 let bits = line.get(Thing::Have(all.release), all.pages.div_ceil(8) as u64);
                 let said = match bits.as_ref().ok().and_then(|bits| Have::read(bits, all.pages)) {
                     Some(have) => Said::Has(have),
@@ -113,11 +113,11 @@ impl Sources {
             });
         }
     }
-    fn next(&self, reading: Option<usize>) -> (Next, String) {
+    fn next(&self, reading: Option<usize>) -> (Next, Option<Place>) {
         let (now, mut state) = (self.now(), self.state());
         let next = state.crowd.next(now, reading);
-        let host = |who: usize| state.ferries.get(who).map(|f| f.host.clone());
-        (next, if let Next::Ask { who, .. } = next { host(who).unwrap_or_default() } else { String::new() })
+        let at = |who: usize| state.ferries.get(who).map(|f| f.at.clone());
+        (next, if let Next::Ask { who, .. } = next { at(who) } else { None })
     }
     fn went(&self, page: usize, who: usize, went: Went, why: Option<String>) {
         let (now, mut state) = (self.now(), self.state());
@@ -223,9 +223,10 @@ impl Copier<'_> {
                             told().well = Ok(false);
                             break;
                         }
-                        all.look(|| hosts(home, &note.from));
-                        let (n, who, host) = match all.next(note.reading(root)) {
-                            (Next::Ask { page, who }, host) => (page, who, host),
+                        all.look(|| places(home, &note.from));
+                        let (n, who, at) = match all.next(note.reading(root)) {
+                            (Next::Ask { page, who }, Some(at)) => (page, who, at),
+                            (Next::Ask { .. }, None) => break,
                             (Next::Wait, _) => {
                                 drop(all.moved.wait_timeout(all.state(), Duration::from_millis(100)));
                                 continue;
@@ -237,7 +238,7 @@ impl Copier<'_> {
                             }
                         };
                         let Some(p) = pages.get(n) else { break };
-                        let line = lines.entry(who).or_insert_with(|| Line::new(&host));
+                        let line = lines.entry(who).or_insert_with(|| Line::new(at));
                         let mut one = || -> R<(Went, Option<String>)> {
                             let mut part = Part::open(root, note, &p.print)?;
                             let now = Instant::now();
@@ -286,7 +287,7 @@ impl Copier<'_> {
 }
 /// Who the link came from, then everybody else whose shelf you've copied. It's read again each time, so somebody you
 /// add while it's arriving helps straight away.
-fn hosts(home: &Path, from: &str) -> Vec<String> {
+fn places(home: &Path, from: &str) -> Vec<Place> {
     let others = known::all(home).into_iter().filter(|l| l != from);
-    std::iter::once(from.to_string()).chain(others).filter_map(|l| Some(link(&l).ok()?.0)).collect()
+    std::iter::once(from.to_string()).chain(others).filter_map(|l| link(&l).ok()).collect()
 }

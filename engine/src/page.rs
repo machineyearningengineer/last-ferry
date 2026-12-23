@@ -3,7 +3,7 @@
 use crate::{
     R,
     disk::Bytes,
-    line::{Fill, Line},
+    line::{Fill, Line, Place},
     shelf::Shelf,
 };
 use ferry_core::{Fault, Picture, Print, archive::Entry, format::Page, http::Thing};
@@ -45,8 +45,8 @@ const ROUNDS: u32 = 3;
 /// People who might have one page, in the order to ask them.
 pub(crate) struct People(Vec<Line>);
 impl People {
-    pub(crate) fn new<'a>(hosts: impl IntoIterator<Item = &'a str>) -> People {
-        People(hosts.into_iter().map(Line::new).collect())
+    pub(crate) fn new(places: impl IntoIterator<Item = Place>) -> People {
+        People(places.into_iter().map(Line::new).collect())
     }
     /// The first right answer. If one of them stops halfway, the next carries on from the same byte. The first person's
     /// reason is the one worth hearing, because they're who you chose.

@@ -2,14 +2,14 @@
 use crate::{
     R, answers, coming,
     disk::Bytes,
+    door::Door,
     dress, reading,
     shelf::{Shelf, Stamp},
-    sites,
+    sites, tls,
 };
 use ferry_core::{
-    Print, PublicKey,
+    Print, SecretKey,
     archive::Entry,
-    door::Door,
     http::{self, Refusal, Request, Thing},
 };
 use std::{
@@ -77,7 +77,8 @@ struct Site {
     first: Mutex<Shelf>,
     spare: Mutex<Vec<Shelf>>,
     home: PathBuf,
-    by: PublicKey,
+    key: SecretKey,
+    private: Arc<rustls::ServerConfig>,
     door: Mutex<Door>,
     guests: Mutex<Guests>,
     pass: Option<String>,
@@ -110,7 +111,7 @@ impl Body {
             Body::Part(_, _, n) => *n,
         }
     }
-    fn send(self, from: u64, to: &mut TcpStream) -> io::Result<()> {
+    fn send(self, from: u64, to: &mut impl Write) -> io::Result<()> {
         match self {
             Body::Bytes(b) => to.write_all(b.get(from as usize..).unwrap_or(&[])),
             Body::Part(mut f, start, n) => pour(&mut f, start + from, n - from, to),
@@ -119,7 +120,7 @@ impl Body {
 }
 /// On Linux this never brings the page into our program: the disk hands it to the network. Elsewhere it goes through in
 /// large pieces.
-fn pour(f: &mut File, start: u64, n: u64, to: &mut TcpStream) -> io::Result<()> {
+fn pour(f: &mut File, start: u64, n: u64, to: &mut impl Write) -> io::Result<()> {
     f.seek(SeekFrom::Start(start))?;
     let mut f = f.take(n);
     let sent = if cfg!(target_os = "linux") {
@@ -152,8 +153,12 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
             };
             text(script, "text/javascript")
         }
-        Thing::Who => text(&site.by.to_string(), "text/plain"),
-        Thing::Newest(key) if key == site.by => text(&site.with(|s| s.own("newest"))?.unwrap_or_default(), JSON),
+        // Only on a private line, and `talk` answers it there.
+        Thing::Line => Ok(None),
+        Thing::Who => text(&site.key.public().to_string(), "text/plain"),
+        Thing::Newest(key) if key == site.key.public() => {
+            text(&site.with(|s| s.own("newest"))?.unwrap_or_default(), JSON)
+        }
         // Other people's notices are theirs to give out. We only have their lists.
         Thing::Newest(_) => Ok(None),
         Thing::State => text(&site.with(answers::how)?.0.to_string(), JSON),
@@ -206,7 +211,7 @@ fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Print>)>> {
 }
 
 /// Reads one request, up to 8 KB and 15 seconds. Nothing means they left.
-fn listen(s: &mut TcpStream, kept: &mut Vec<u8>, pass: Option<&str>) -> Result<Option<Request>, Refusal> {
+fn listen(s: &mut impl Read, kept: &mut Vec<u8>, pass: Option<&str>) -> Result<Option<Request>, Refusal> {
     let (began, mut b, mut seen) = (Instant::now(), [0; 2048], 0);
     let end = loop {
         if let Some(end) = http::end(kept, seen) {
@@ -227,13 +232,21 @@ fn listen(s: &mut TcpStream, kept: &mut Vec<u8>, pass: Option<&str>) -> Result<O
     let head: Vec<u8> = kept.drain(..end).collect();
     http::request(&head, pass).map(Some)
 }
-fn serve(site: &Site, s: &mut TcpStream) -> io::Result<()> {
+fn serve(site: &Site, mut s: TcpStream) -> R<()> {
     let who = s.peer_addr()?.ip();
-    let owner = who.is_loopback();
     s.set_read_timeout(Some(PATIENCE))?;
     s.set_write_timeout(Some(PATIENCE * 2))?;
     s.set_nodelay(true)?;
-    let mut kept = vec![];
+    let mut first = [0];
+    if s.peek(&mut first)? > 0 && first == [tls::HELLO] {
+        let (mut s, secret) = tls::answer(s, &site.private, PATIENCE)?;
+        return Ok(talk(site, who, Some(secret), &mut s)?);
+    }
+    Ok(talk(site, who, None, &mut s)?)
+}
+/// Answers one guest until they've had enough. `line` is what a private line has to be signed with.
+fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut (impl Read + Write)) -> io::Result<()> {
+    let (owner, mut kept) = (who.is_loopback(), vec![]);
     loop {
         let asked = match listen(s, &mut kept, site.pass.as_deref()) {
             Ok(Some(asked)) => asked,
@@ -244,8 +257,11 @@ fn serve(site: &Site, s: &mut TcpStream) -> io::Result<()> {
             return s.write_all(Refusal::Busy.reply().as_bytes());
         }
         let found = asked.may(owner).and_then(|thing| {
-            let found = answer(site, thing, &asked.after).inspect_err(|e| eprintln!("ferry: {e}")).ok()??;
-            Some((thing, found))
+            let found = match (thing, line) {
+                (Thing::Line, Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
+                _ => answer(site, thing, &asked.after),
+            };
+            Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
         });
         if let Some((thing, (body, kind))) = found {
             // Only looked up when a website is asking, and every time, so changing your mind works at once.
@@ -275,13 +291,21 @@ fn serve(site: &Site, s: &mut TcpStream) -> io::Result<()> {
 ///
 /// One thread for each guest. They mostly wait for the network, so a couple of hundred is fine, and past that we say
 /// we're busy.
-pub(crate) fn run(shelf: Shelf, home: PathBuf, by: PublicKey, listener: TcpListener, pass: Option<String>) {
+pub(crate) fn run(
+    shelf: Shelf,
+    home: PathBuf,
+    key: SecretKey,
+    private: Arc<rustls::ServerConfig>,
+    listener: TcpListener,
+    pass: Option<String>,
+) {
     let door = Mutex::new(Door::new(GUESTS, EACH));
     let site = Arc::new(Site {
         first: Mutex::new(shelf),
         spare: Mutex::default(),
         home,
-        by,
+        key,
+        private,
         door,
         guests: Mutex::default(),
         pass,
@@ -306,8 +330,7 @@ pub(crate) fn run(shelf: Shelf, home: PathBuf, by: PublicKey, listener: TcpListe
         }
         let site = site.clone();
         thread::spawn(move || {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(&site, &mut s)));
-            drop(s);
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(&site, s)));
             lock(&site.door).leave(who);
         });
     }

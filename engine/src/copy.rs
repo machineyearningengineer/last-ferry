@@ -5,7 +5,7 @@ use crate::{
     coming::{self, Note},
     crowd::Dark,
     disk, known,
-    line::{Line, Stop},
+    line::{Line, Place, Stop},
     page::Lie,
     scan::{self, Look},
     shelf::Shelf,
@@ -55,14 +55,18 @@ pub(crate) struct Done {
     pub(crate) reused: u64,
 }
 
-/// `http://HOST/#KEY`. The key is the part that matters: it's how every list is checked.
-pub(crate) fn link(text: &str) -> R<(String, PublicKey)> {
-    let rest = text.strip_prefix("http://").ok_or("Links start with http:// for now. HTTPS comes next")?;
-    let (host, key) = rest
+/// `http://HOST/#KEY`. The key is the part that matters: it's how every list is checked, and how a ferry proves it's the
+/// right one. It starts with http so a browser can open it too, but another ferry always asks for a private line. A plain
+/// file server can't open one, so its link is `http://HOST/?plain#KEY`.
+pub(crate) fn link(text: &str) -> R<Place> {
+    let rest = text.strip_prefix("http://").ok_or("Links start with http://")?;
+    let (host, by) = rest
         .split_once('#')
-        .and_then(|(host, key)| Some((host.trim_end_matches('/'), PublicKey::read(key)?)))
+        .and_then(|(host, key)| Some((host, PublicKey::read(key)?)))
         .ok_or("That link is missing its key. Copy the whole line that `ferry share` printed")?;
-    Ok((if host.contains(':') { host.to_string() } else { format!("{host}:80") }, key))
+    let (host, plain) = host.strip_suffix("?plain").map_or((host, false), |host| (host, true));
+    let host = host.trim_end_matches('/');
+    Ok(Place { host: if host.contains(':') { host.to_string() } else { format!("{host}:80") }, by, plain })
 }
 /// The newest thing this key has signed: a whole shelf, or one release.
 fn newest(line: &mut Line, key: PublicKey, seen: Option<&Latest>) -> R<(Latest, String, Vec<Item>)> {
@@ -108,9 +112,10 @@ pub(crate) fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
 impl Copier<'_> {
     /// Asks for everything on somebody's shelf that isn't here. Nothing is fetched yet.
     pub(crate) fn queue(&self, from: &str, done: &mut Done) -> R<()> {
-        let (root, (host, key)) = (&self.shelf.root, link(from)?);
+        let (root, place) = (&self.shelf.root, link(from)?);
+        let key = place.by;
         scan::scan(self.shelf, Look::New, None)?;
-        let mut line = Line::new(&host);
+        let mut line = Line::new(place);
         let (now, name, items) = newest(&mut line, key, known::seen(self.home, key).as_ref())?;
         done.name = name::clean(&name);
         let coming = coming::all(root);

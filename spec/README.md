@@ -95,6 +95,22 @@ A chapter is always finite, because its list is signed and never changes. A seri
 6. Skip a dock that is silent, wrong or missing, and try the next. Slow isn’t silent. Ask the next one for the rest of the page with `Range`, and check the whole page at the end.
 7. Words are plain text. Never treat them as HTML.
 
+## Private lines
+
+Two ferries talk over TLS 1.3, on the same port as everything else. Both ends allow one way to agree on a key: `X25519MLKEM768`, from [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024). **There’s nothing weaker to fall back to.** What’s recorded today can’t be opened by a quantum computer later, and X25519 is still there if ML-KEM turns out to have a mistake in it.
+
+Nobody hands out certificates for homes, so TLS doesn’t say who answered. The ferry says it:
+
+1. Both ends work out 32 bytes that only they know. It’s the `tls-exporter` value from [RFC 9266](https://www.rfc-editor.org/rfc/rfc9266).
+2. Ask for `GET /line` first, and nothing else. The answer is a signed list of kind `line`, holding the SHA-256 of those bytes.
+3. Check it with the key in the link. If it’s wrong, hang up.
+
+Somebody in the middle has two lines with two different secrets, so the signature they pass on doesn’t fit. All they learn is that you asked who was there.
+
+A link is `http://HOST/#KEY`, so a browser can open it too. **Another ferry always opens a private line, whatever the link starts with.** A plain file server can’t open one, so its link has to say so: `http://HOST/?plain#KEY`. Everything from it is still checked. Anybody on the way can see what was asked for.
+
+A browser won’t open these lines, because it only accepts certificates from the companies it knows. Reading in a browser over your own network is still plain HTTP.
+
 ## Between ferries
 
 | Message | Request |

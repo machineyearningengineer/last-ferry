@@ -52,7 +52,7 @@ jobs:
       - name: The file people will download passes the same tests
         run: |
           test "$("target/$TARGET/release/ferry" version)" = "ferry $FERRY_VERSION"
-          FERRY="$PWD/target/$TARGET/release/ferry" node ferry/test.mjs
+          FERRY="$PWD/target/$TARGET/release/ferry" node ferry/test.mjs && FERRY="$PWD/target/$TARGET/release/ferry" node ferry/line.test.mjs
       - run: mkdir "$NAME" && cp "target/$TARGET/release/ferry" LICENSE README.md "$NAME" && tar -czf "$NAME.tar.gz" "$NAME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "${{ matrix.target }}", path: "*.tar.gz", if-no-files-found: error }

@@ -26,6 +26,17 @@
         "pages": { "list": "page", "what": "In reading order", "least": 1, "most": 5000 }
       }
     },
+    "line": {
+      "name": "Line",
+      "path": "line",
+      "what": "A ferry proves that it's the one on the other end of this private line",
+      "most": 8192,
+      "fields": {
+        "kind": { "type": "text", "what": "Always line" },
+        "by": { "type": "key", "what": "The ferry" },
+        "line": { "type": "print", "what": "Fingerprint of a secret only the two ends of this line know" }
+      }
+    },
     "page": {
       "name": "Page entry",
       "inside": "release",
@@ -127,6 +138,7 @@
     { "method": "GET", "path": "/by/KEY.json", "who": "dock", "what": "The newest thing this key has signed" },
     { "method": "GET", "path": "/f/PRINT", "who": "dock, ferry", "what": "Whatever has this fingerprint: a shelf, a release or a page. Ask for part of it with Range, if the server allows that" },
     { "method": "GET", "path": "/have/PRINT", "who": "ferry", "what": "A shortcut: which pages of a release it has, one bit each, lowest bit first. Without it, ask for a page and see" },
+    { "method": "GET", "path": "/line", "who": "private line", "what": "The ferry’s proof that it’s on the other end" },
     { "method": "GET", "path": "/who", "who": "ferry", "what": "The ferry’s own key" },
     { "method": "GET", "path": "/fleet/PRINT", "who": "beacon", "what": "Addresses carrying this release" },
     { "method": "GET", "path": "/spread/PRINT", "who": "beacon", "what": "How many copies there are, and at which companies" },

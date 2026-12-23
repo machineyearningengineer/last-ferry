@@ -1,8 +1,9 @@
 //! One open line to another ferry, kept open between pages.
-use crate::R;
+use crate::{R, tls};
 use ferry_core::{
-    Fault,
+    Fault, PublicKey, format,
     http::{self, Thing},
+    list::List,
 };
 use std::{
     fmt,
@@ -67,15 +68,27 @@ fn quiet(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
 }
 
+/// Where a ferry is, and who it has to be.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Place {
+    pub(crate) host: String,
+    pub(crate) by: PublicKey,
+    /// It's only files on a server, so there's nobody to open a private line with. Its link says so.
+    pub(crate) plain: bool,
+}
+trait Wire: Read + Write + Send {}
+impl<T: Read + Write + Send> Wire for T {}
+type Open = BufReader<Box<dyn Wire>>;
+
 pub(crate) struct Line {
-    host: String,
-    on: Option<BufReader<TcpStream>>,
+    to: Place,
+    on: Option<Open>,
     /// Whether they picked up last time, even if they said no.
     picked_up: bool,
 }
 impl Line {
-    pub(crate) fn new(host: &str) -> Line {
-        Line { host: host.into(), on: None, picked_up: true }
+    pub(crate) fn new(to: Place) -> Line {
+        Line { to, on: None, picked_up: true }
     }
     /// Asks for something small, and never takes more than `most` bytes.
     pub(crate) fn get(&mut self, thing: Thing, most: u64) -> R<Vec<u8>> {
@@ -106,8 +119,13 @@ impl Line {
             Some(s) => s,
             None => self.open()?,
         };
+        self.over(&mut s, thing, most, to)?;
+        self.on = Some(s);
+        Ok(())
+    }
+    fn over(&self, s: &mut Open, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
         let from = to.size();
-        s.get_mut().write_all(http::ask(thing, &self.host, from).as_bytes())?;
+        s.get_mut().write_all(http::ask(thing, &self.to.host, from).as_bytes())?;
         let mut head = vec![];
         while http::end(&head, head.len().saturating_sub(4)).is_none() {
             let left = (http::HEAD + 1).saturating_sub(head.len());
@@ -131,24 +149,34 @@ impl Line {
             s.consume(n);
             left -= n as u64;
         }
-        self.on = Some(s);
         Ok(())
     }
     pub(crate) fn answers(&self) -> bool {
         self.picked_up
     }
-    fn open(&mut self) -> R<BufReader<TcpStream>> {
+    /// Nothing is asked for until they've proved who they are, so a stranger in the middle doesn't learn what you want.
+    fn open(&mut self) -> R<Open> {
         self.picked_up = false;
         let mut last = None;
         let reach = |at| TcpStream::connect_timeout(&at, RING).map_err(|e| last = Some(e)).ok();
-        let s = self.host.to_socket_addrs()?.find_map(reach);
+        let s = self.to.host.to_socket_addrs()?.find_map(reach);
         let s = s.ok_or_else(|| {
-            last.map_or("that address doesn't lead anywhere".into(), |e| format!("can't reach {}: {e}", self.host))
+            last.map_or("that address doesn't lead anywhere".into(), |e| format!("can't reach {}: {e}", self.to.host))
         })?;
-        self.picked_up = true;
         s.set_read_timeout(Some(PATIENCE))?;
         s.set_write_timeout(Some(PATIENCE))?;
         s.set_nodelay(true)?;
-        Ok(BufReader::with_capacity(64 << 10, s))
+        let wrap = |s| BufReader::with_capacity(64 << 10, s);
+        let open = if self.to.plain {
+            wrap(Box::new(s) as Box<dyn Wire>)
+        } else {
+            let (s, secret) = tls::call(s, PATIENCE)?;
+            let (mut s, mut raw) = (wrap(Box::new(s)), vec![]);
+            self.over(&mut s, Thing::Line, format::Line::MOST, &mut raw)?;
+            tls::proved(&raw, secret, self.to.by)?;
+            s
+        };
+        self.picked_up = true;
+        Ok(open)
     }
 }

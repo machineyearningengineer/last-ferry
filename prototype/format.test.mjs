@@ -30,6 +30,7 @@ const files = createServer((q, a) => { try { a.end(readFileSync(dir + q.url)) } 
 const at = { dock: await up(files), ferry: f.url, beacon: b.url, news: await up(news.server), community: await up(rooms.server) }
 const posts = { "/claim/PRINT": () => f.say("claim", print), "/leave/PRINT": () => f.say("leave", print), news: () => readFileSync(`${dir}/by/${key.id}.json`), community: () => speaker(owner, owner.id)("wish", { work: "Night Garden" }) }, lost = []
 for (const [method, path, who] of REQUESTS) for (const w of who.split(", ")) {
+  if (w === "private line") continue // ferry/line.test.mjs asks for it, on a real one
   const real = path.replace(/^\/f\/PRINT/, "/f/" + release.pages[0].print).replaceAll("PRINT", print).replaceAll("KEY", key.id), stop = new AbortController
   const r = await fetch(at[w] + real, { method, body: method === "POST" ? (posts[path] ?? posts[w])() : undefined, signal: stop.signal }); if (!r.ok) lost.push(`${method} ${path} on ${w} gave ${r.status}`); stop.abort()
 }

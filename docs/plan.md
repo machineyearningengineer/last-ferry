@@ -33,8 +33,9 @@ Each step ends with something you can see working. We don’t start the next one
 | 3 | **A pretend network.** Sixty ferries running the real core, with lost messages, full disks and dead companies. Every failure can be replayed | [Done](../core/laws/crowd.rs) for copying. Full disks and whole companies going dark are next |
 | 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people you’ve copied from | Done, when you ask. Doing it by itself is next |
 | 5 | **Many sources at once.** Different pages from everybody who has them | Done |
-| 6 | **Encryption between ferries, and a daily limit.** Post-quantum from the first day (X25519 with ML-KEM-768), because what’s recorded today could be opened later. Signatures already are | Next |
-| 7 | **Two real homes.** One switches off, and the other still opens everything | Finishes step 1 |
+| 6 | **[Private lines between ferries](../spec/README.md#private-lines).** Post-quantum, with nothing weaker to fall back to | Done. A browser on another computer still reads over plain HTTP |
+| 7 | **A daily limit on sharing** | Next |
+| 8 | **Two real homes.** One switches off, and the other still opens everything | Finishes step 1 |
 
 How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
 
