@@ -6,6 +6,7 @@ use crate::{
     dress, reading,
     shelf::{Shelf, Stamp},
     sites, tls,
+    wire::{Timed, Wire},
 };
 use ferry_core::{
     Print, SecretKey,
@@ -15,7 +16,7 @@ use ferry_core::{
 use std::{
     collections::HashMap,
     fs::File,
-    io::{self, Read, Seek, SeekFrom, Write},
+    io::{self, Write},
     net::{IpAddr, TcpListener, TcpStream},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -111,34 +112,13 @@ impl Body {
             Body::Part(_, _, n) => *n,
         }
     }
-    fn send(self, from: u64, to: &mut impl Write) -> io::Result<()> {
+    fn send(self, from: u64, to: &mut impl Wire) -> io::Result<()> {
         match self {
             Body::Bytes(b) => to.write_all(b.get(from as usize..).unwrap_or(&[])),
-            Body::Part(mut f, start, n) => pour(&mut f, start + from, n - from, to),
+            Body::Part(mut f, start, n) => to.pour(&mut f, start + from, n - from),
         }
     }
 }
-/// On Linux this never brings the page into our program: the disk hands it to the network. Elsewhere it goes through in
-/// large pieces.
-fn pour(f: &mut File, start: u64, n: u64, to: &mut impl Write) -> io::Result<()> {
-    f.seek(SeekFrom::Start(start))?;
-    let mut f = f.take(n);
-    let sent = if cfg!(target_os = "linux") {
-        io::copy(&mut f, to)?
-    } else {
-        let (mut b, mut sent) = (vec![0; (256 << 10).min(n as usize + 1)], 0);
-        loop {
-            let k = f.read(&mut b)?;
-            if k == 0 {
-                break sent;
-            }
-            to.write_all(b.get(..k).unwrap_or(&[]))?;
-            sent += k as u64;
-        }
-    };
-    if sent == n { Ok(()) } else { Err(io::ErrorKind::UnexpectedEof.into()) }
-}
-
 fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static str)>> {
     let text = |s: &str, kind| Ok(Some((Body::Bytes(s.as_bytes().to_vec()), kind)));
     match thing {
@@ -211,17 +191,15 @@ fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Print>)>> {
 }
 
 /// Reads one request, up to 8 KB and 15 seconds. Nothing means they left.
-fn listen(s: &mut impl Read, kept: &mut Vec<u8>, pass: Option<&str>) -> Result<Option<Request>, Refusal> {
-    let (began, mut b, mut seen) = (Instant::now(), [0; 2048], 0);
+fn listen(s: &mut impl Wire, kept: &mut Vec<u8>, pass: Option<&str>, owner: bool) -> Result<Option<Request>, Refusal> {
+    let (mut b, mut seen) = ([0; 2048], 0);
+    s.give(PATIENCE);
     let end = loop {
         if let Some(end) = http::end(kept, seen) {
             break end;
         }
         if kept.len() > http::HEAD {
             return Err(Refusal::TooMuch);
-        }
-        if began.elapsed() > PATIENCE {
-            return Ok(None);
         }
         seen = kept.len();
         match s.read(&mut b) {
@@ -230,25 +208,22 @@ fn listen(s: &mut impl Read, kept: &mut Vec<u8>, pass: Option<&str>) -> Result<O
         }
     };
     let head: Vec<u8> = kept.drain(..end).collect();
-    http::request(&head, pass).map(Some)
+    http::request(&head, pass, owner).map(Some)
 }
-fn serve(site: &Site, mut s: TcpStream) -> R<()> {
+fn serve(site: &Site, s: TcpStream) -> R<()> {
     let who = s.peer_addr()?.ip();
-    s.set_read_timeout(Some(PATIENCE))?;
-    s.set_write_timeout(Some(PATIENCE * 2))?;
-    s.set_nodelay(true)?;
-    let mut first = [0];
-    if s.peek(&mut first)? > 0 && first == [tls::HELLO] {
-        let (mut s, secret) = tls::answer(s, &site.private, PATIENCE)?;
+    let mut s = Timed::new(s, PATIENCE)?;
+    if s.first()? == Some(tls::HELLO) {
+        let (mut s, secret) = tls::answer(s, &site.private)?;
         return Ok(talk(site, who, Some(secret), &mut s)?);
     }
     Ok(talk(site, who, None, &mut s)?)
 }
 /// Answers one guest until they've had enough. `line` is what a private line has to be signed with.
-fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut (impl Read + Write)) -> io::Result<()> {
+fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire) -> io::Result<()> {
     let (owner, mut kept) = (who.is_loopback(), vec![]);
     loop {
-        let asked = match listen(s, &mut kept, site.pass.as_deref()) {
+        let asked = match listen(s, &mut kept, site.pass.as_deref(), owner) {
             Ok(Some(asked)) => asked,
             Ok(None) => return Ok(()),
             Err(no) => return s.write_all(no.reply().as_bytes()),

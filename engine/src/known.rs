@@ -1,6 +1,6 @@
 //! Whose shelves you've copied from. They're who to ask when a page of yours goes bad. The index can be thrown away, so
 //! this is kept beside it, with the newest thing each of them has shown us.
-use crate::{R, copy::link};
+use crate::{R, copy::link, line::Place};
 use ferry_core::{Print, PublicKey, format::Latest};
 use serde_json::{Value, json};
 use std::{fs, io::Write, path::Path};
@@ -19,6 +19,17 @@ fn key(row: &Value) -> Option<PublicKey> {
 /// Their links, the latest first. A file that can't be read is the same as none.
 pub(crate) fn all(home: &Path) -> Vec<String> {
     rows(home).iter().filter_map(|s| s["link"].as_str().map(String::from)).collect()
+}
+/// Everybody to ask, with whoever you chose first. A plain server is asked in the open, so it never hears about something
+/// that came over a private line.
+pub(crate) fn askable(home: &Path, chosen: Option<Place>) -> Vec<Place> {
+    let open = chosen.as_ref().is_some_and(|place| place.plain);
+    let known = all(home).into_iter().filter_map(|l| link(&l).ok());
+    let mut all: Vec<Place> = chosen.into_iter().chain(known).collect();
+    if !open && all.iter().any(|place| !place.plain) {
+        all.retain(|place| !place.plain);
+    }
+    all
 }
 /// The newest thing we've seen from this key, so nobody can show us an older one and say it's new.
 pub(crate) fn seen(home: &Path, by: PublicKey) -> Option<Latest> {

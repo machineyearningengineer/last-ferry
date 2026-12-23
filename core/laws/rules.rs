@@ -53,7 +53,7 @@ proptest! {
         if let Ok((_, size)) = look(&all) {
             prop_assert!(u64::from(size.wide) * u64::from(size.tall) <= ferry_core::picture::PIXELS);
         }
-        let _ = (http::request(&all, None), http::answer(&all, 0, 10), http::end(&all, start));
+        let _ = (http::request(&all, None, true), http::answer(&all, 0, 10), http::end(&all, start));
     }
 
     /// Bytes can arrive in any pieces. The end is found in the same place.
@@ -173,10 +173,20 @@ fn every_kind_of_picture_says_how_big_it_is() {
 #[test]
 fn only_plain_names_get_in() {
     for good in ["localhost:7077", "192.168.1.5:7077", "[::1]:7077", "kitchen.local"] {
-        assert!(welcome(good), "{good}");
+        assert!(welcome(good, false), "{good}");
+    }
+    // Whoever comes from this computer is taken for the owner, so a name somebody else can point here isn't enough.
+    for (host, in_) in [
+        ("localhost:7077", true),
+        ("127.0.0.1", true),
+        ("[::1]:7077", true),
+        ("kitchen.local:7077", false),
+        ("192.168.1.5", false),
+    ] {
+        assert_eq!(welcome(host, true), in_, "{host}");
     }
     for bad in ["evil.example", "evil.example:7077", "localhost.evil.example", "", "[evil]", "[::1"] {
-        assert!(!welcome(bad), "{bad}");
+        assert!(!welcome(bad, false) && !welcome(bad, true), "{bad}");
     }
 }
 
@@ -197,11 +207,11 @@ fn requests_are_read_exactly() {
         Thing::Have(print),
     ] {
         for from in [0, 7] {
-            let asked = http::request(http::ask(thing, "localhost", from).as_bytes(), None).unwrap();
+            let asked = http::request(http::ask(thing, "localhost", from).as_bytes(), None, true).unwrap();
             assert_eq!((asked.thing, asked.from, asked.stay), (Some(thing), from, true));
         }
     }
-    let get = |line: &str, rest: &str| http::request(format!("{line}\r\n{rest}\r\n").as_bytes(), None);
+    let get = |line: &str, rest: &str| http::request(format!("{line}\r\n{rest}\r\n").as_bytes(), None, true);
     assert_eq!(get("GET /../../etc/passwd HTTP/1.1", "host: localhost\r\n").unwrap().thing, None);
     let more = get("GET /works?x=1&after=ab12 HTTP/1.1", "host: localhost\r\n").unwrap();
     assert_eq!((more.thing, more.after.as_str()), (Some(Thing::Works), "ab12"));
@@ -243,7 +253,7 @@ fn a_website_reads_only_what_it_was_let_read() {
     let (page, owns) = (Thing::File(Print::of(b"a")), [Thing::State, Thing::Works, Thing::Work(Print::of(b"a"))]);
     let from = |site: &str, thing: Thing| {
         let head = format!("GET {} HTTP/1.1\r\nhost: localhost:7077\r\norigin: {site}\r\n\r\n", thing.path());
-        http::request(head.as_bytes(), None).unwrap()
+        http::request(head.as_bytes(), None, true).unwrap()
     };
     let let_in = ["https://reader.example".to_string()];
     let named = |site: &str, let_in: &[String]| {
@@ -267,13 +277,19 @@ fn a_website_reads_only_what_it_was_let_read() {
         assert_eq!(from("http://localhost:7077", thing).may(false), None);
     }
     assert_eq!(from("https://anybody.example", page).may(false), Some(page));
+    // A website can't tell what's here from the way it's refused.
+    let (found, _) = http::reply(&from("https://other.example", page), page, "x", 1, &let_in);
+    for said in [found, Refusal::NotHere.reply(), Refusal::Busy.reply()] {
+        assert!(said.contains("\r\ncross-origin-resource-policy: same-origin\r\nvary: origin\r\n"), "{said}");
+    }
 }
 
 #[test]
 fn a_private_door_only_opens_with_its_pass() {
     let page = Thing::File(Print::of(b"a"));
-    let through =
-        |path: &str| http::request(format!("GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n").as_bytes(), Some("abc"));
+    let through = |path: &str| {
+        http::request(format!("GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n").as_bytes(), Some("abc"), true)
+    };
     assert_eq!(through(&format!("/abc{}", page.path())).unwrap().thing, Some(page));
     for wrong in [page.path(), "/works".into(), "/abc".into(), "/abcworks".into(), format!("/abd{}", page.path())] {
         assert_eq!(through(&wrong).unwrap().thing, None, "{wrong}");

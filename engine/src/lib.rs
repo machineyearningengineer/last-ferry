@@ -28,6 +28,7 @@ mod sign;
 mod sites;
 mod spread;
 mod tls;
+mod wire;
 
 use std::error::Error;
 

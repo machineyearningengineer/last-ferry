@@ -32,7 +32,7 @@ pub(crate) struct Mended {
 
 pub(crate) fn repair(shelf: &Shelf, home: &Path, from: Option<&str>, keep: u64, say: &dyn Fn(&str)) -> R<Mended> {
     let given = from.map(link).transpose()?;
-    let mut people = People::new(given.into_iter().chain(known::all(home).iter().filter_map(|l| link(l).ok())));
+    let mut people = People::new(known::askable(home, given));
     let mut out = Mended::default();
     let hurts = shelf.hurts()?;
     if !hurts.is_empty() {

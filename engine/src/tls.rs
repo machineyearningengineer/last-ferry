@@ -2,7 +2,10 @@
 //!
 //! TLS keeps everybody else out. It doesn't say who's there, because nobody hands out certificates for homes. So the ferry
 //! signs the line itself, with the key in the link. Somebody in the middle has two lines, and neither is the one signed.
-use crate::R;
+use crate::{
+    R,
+    wire::{Timed, Wire},
+};
 use ferry_core::{Fault, Print, PublicKey, SecretKey, format::Line, list};
 use rustls::{
     ClientConfig, ClientConnection, ConnectionCommon, DigitallySignedStruct, DistinguishedName, Error, ServerConfig,
@@ -20,11 +23,9 @@ use rustls::{
     version::TLS13,
 };
 use std::{
-    io::{self, Read, Write},
-    net::TcpStream,
+    io,
     ops::DerefMut,
     sync::{Arc, OnceLock},
-    time::{Duration, Instant},
 };
 
 /// The first byte of every private line. No plain request starts with it.
@@ -128,16 +129,12 @@ fn client() -> R<Arc<ClientConfig>> {
     Ok(ONE.get_or_init(|| Arc::new(config)).clone())
 }
 
-/// Says hello, one message at a time, so somebody slow can't keep a place for long.
-fn hello<C, D>(line: &mut C, s: &mut TcpStream, patience: Duration) -> io::Result<()>
+/// Says hello, before the time they were given runs out.
+fn hello<C, D>(line: &mut C, s: &mut Timed) -> io::Result<()>
 where
     C: DerefMut<Target = ConnectionCommon<D>>,
 {
-    let began = Instant::now();
     while line.is_handshaking() || line.wants_write() {
-        if began.elapsed() > patience {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
         if line.wants_write() {
             line.write_tls(s)?;
         } else if line.read_tls(s)? == 0 {
@@ -156,22 +153,19 @@ fn secret<D>(line: &ConnectionCommon<D>) -> R<Print> {
 }
 
 /// Somebody wants a private line. It comes with what to sign, if they ask who we are.
-pub(crate) fn answer(
-    mut s: TcpStream,
-    config: &Arc<ServerConfig>,
-    patience: Duration,
-) -> R<(impl Read + Write + use<>, Print)> {
+pub(crate) fn answer(mut s: Timed, config: &Arc<ServerConfig>) -> R<(impl Wire + use<>, Print)> {
     let mut line = ServerConnection::new(config.clone())?;
-    hello(&mut line, &mut s, patience)?;
+    hello(&mut line, &mut s)?;
     let secret = secret(&line)?;
     Ok((StreamOwned::new(line, s), secret))
 }
 /// Opens a private line. Whoever answers still has to prove who they are, with [`proved`].
-pub(crate) fn call(mut s: TcpStream, patience: Duration) -> R<(impl Read + Write + Send + use<>, Print)> {
+pub(crate) fn call(mut s: Timed) -> R<(impl Wire + Send + use<>, Print)> {
     let mut line = ClientConnection::new(client()?, ServerName::try_from("ferry")?)?;
-    hello(&mut line, &mut s, patience).map_err(|e| match e.kind() {
+    hello(&mut line, &mut s).map_err(|e| match e.kind() {
+        // Never a word about plain links here. Anybody in the way could make this happen, to get us to ask in the open.
         io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
-            "it can't open a private line. If it's a plain file server, its link needs ?plain before the #".into()
+            "it didn't open a private line. It may be busy, or it isn't a ferry".into()
         }
         _ => Box::<dyn std::error::Error + Send + Sync>::from(e),
     })?;

@@ -1,5 +1,8 @@
 //! One open line to another ferry, kept open between pages.
-use crate::{R, tls};
+use crate::{
+    R, tls,
+    wire::{Timed, Wire},
+};
 use ferry_core::{
     Fault, PublicKey, format,
     http::{self, Thing},
@@ -13,6 +16,8 @@ use std::{
 };
 
 const PATIENCE: Duration = Duration::from_secs(20);
+/// How long one piece may take, however it dribbles in. It's at most 16 KB, so this is still a very slow line.
+const PIECE: Duration = Duration::from_secs(120);
 /// Somebody who's gone shouldn't hold up everybody else.
 const RING: Duration = Duration::from_secs(5);
 
@@ -76,9 +81,7 @@ pub(crate) struct Place {
     /// It's only files on a server, so there's nobody to open a private line with. Its link says so.
     pub(crate) plain: bool,
 }
-trait Wire: Read + Write + Send {}
-impl<T: Read + Write + Send> Wire for T {}
-type Open = BufReader<Box<dyn Wire>>;
+type Open = BufReader<Box<dyn Wire + Send>>;
 
 pub(crate) struct Line {
     to: Place,
@@ -119,12 +122,19 @@ impl Line {
             Some(s) => s,
             None => self.open()?,
         };
-        self.over(&mut s, thing, most, to)?;
+        self.over(&mut s, thing, most, to, true)?;
         self.on = Some(s);
         Ok(())
     }
-    fn over(&self, s: &mut Open, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
+    /// `long` is whether each piece gets its own time, or all of it has to come in the time that's left.
+    fn over(&self, s: &mut Open, thing: Thing, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
         let from = to.size();
+        let more = |s: &mut Open| {
+            if long {
+                s.get_mut().give(PIECE)
+            }
+        };
+        more(s);
         s.get_mut().write_all(http::ask(thing, &self.to.host, from).as_bytes())?;
         let mut head = vec![];
         while http::end(&head, head.len().saturating_sub(4)).is_none() {
@@ -139,6 +149,7 @@ impl Line {
         }
         let mut left = long;
         while left > 0 {
+            more(s);
             let some = s.fill_buf()?;
             let some = some.get(..some.len().min(usize::try_from(left).unwrap_or(usize::MAX))).ok_or(Fault::Damaged)?;
             if some.is_empty() {
@@ -163,16 +174,14 @@ impl Line {
         let s = s.ok_or_else(|| {
             last.map_or("that address doesn't lead anywhere".into(), |e| format!("can't reach {}: {e}", self.to.host))
         })?;
-        s.set_read_timeout(Some(PATIENCE))?;
-        s.set_write_timeout(Some(PATIENCE))?;
-        s.set_nodelay(true)?;
+        let s = Timed::new(s, PATIENCE)?;
         let wrap = |s| BufReader::with_capacity(64 << 10, s);
         let open = if self.to.plain {
-            wrap(Box::new(s) as Box<dyn Wire>)
+            wrap(Box::new(s) as Box<dyn Wire + Send>)
         } else {
-            let (s, secret) = tls::call(s, PATIENCE)?;
+            let (s, secret) = tls::call(s)?;
             let (mut s, mut raw) = (wrap(Box::new(s)), vec![]);
-            self.over(&mut s, Thing::Line, format::Line::MOST, &mut raw)?;
+            self.over(&mut s, Thing::Line, format::Line::MOST, &mut raw, false)?;
             tls::proved(&raw, secret, self.to.by)?;
             s
         };

@@ -17,7 +17,6 @@ use ferry_core::{
 use std::{
     collections::{HashMap, HashSet},
     fmt,
-    path::Path,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
@@ -223,7 +222,8 @@ impl Copier<'_> {
                             told().well = Ok(false);
                             break;
                         }
-                        all.look(|| places(home, &note.from));
+                        // Read again each time, so somebody you add while it's arriving helps straight away.
+                        all.look(|| known::askable(home, link(&note.from).ok()));
                         let (n, who, at) = match all.next(note.reading(root)) {
                             (Next::Ask { page, who }, Some(at)) => (page, who, at),
                             (Next::Ask { .. }, None) => break,
@@ -284,10 +284,4 @@ impl Copier<'_> {
         done.fetched += told.fetched;
         std::mem::replace(&mut told.well, Ok(true))
     }
-}
-/// Who the link came from, then everybody else whose shelf you've copied. It's read again each time, so somebody you
-/// add while it's arriving helps straight away.
-fn places(home: &Path, from: &str) -> Vec<Place> {
-    let others = known::all(home).into_iter().filter(|l| l != from);
-    std::iter::once(from.to_string()).chain(others).filter_map(|l| link(&l).ok()).collect()
 }

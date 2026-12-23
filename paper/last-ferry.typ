@@ -104,11 +104,11 @@ It costs about 7 KB on every signed list, because the full key and both signatur
 
 == A line nobody else can hear
 
-Two ferries talk over TLS 1.3 and allow one way to agree on a key, X25519 and ML-KEM-768 together #cite(<hybridtls>). There’s nothing weaker to be talked down to, so what somebody records today stays shut. #sure("private")
+Two ferries talk over TLS 1.3 and allow one way to agree on a key, X25519 and ML-KEM-768 together #cite(<hybridtls>). There’s nothing weaker to be talked down to, so no known attack, today’s or a quantum computer’s, opens what somebody records now. #sure("private")
 
 TLS usually trusts a certificate to say who answered, and nobody gives those to homes. So the ferry signs something only the two ends of this line know #cite(<binding>), with the same key that’s in the link. Somebody in the middle would have two lines, and the signature fits neither. #sure("middle")
 
-A folder on a plain web host can’t do this. Its link says so, and then anybody on the way can see what you ask for. They still can’t change it.
+A folder on a plain web host can’t do this. Its link says so, and then anybody on the way can see what you ask for. They still can’t change it. A ferry never asks one about something that came over a private line.
 
 == Why not fewer?
 
