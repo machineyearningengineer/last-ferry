@@ -21,6 +21,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup
       - run: cargo kani -p ferry-core
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { LEAN_VERSION: 4.37.1, LEAN_SUM: dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch Lean, and check it's the one we expect
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/lean.tar.zst" "https://github.com/leanprover/lean4/releases/download/v$LEAN_VERSION/lean-$LEAN_VERSION-linux.tar.zst"
+          echo "$LEAN_SUM  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
+      - run: JAVA="$JAVA_HOME_17_X64/bin/java" LEAN="$RUNNER_TEMP/lean-$LEAN_VERSION-linux/bin/lean" research/proofs/check.sh
   ferry:
     strategy:
       # GitHub often has no Apple-chip Mac to spare. Those are kept for ship.yml, which tests the finished program on one.

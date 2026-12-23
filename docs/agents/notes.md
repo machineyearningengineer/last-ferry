@@ -16,7 +16,7 @@
 | `site/docs`, `site/play`, `site/pretend.js` | Docs page, browser demo, and the pretend network both use |
 | `prototype/check.mjs` | Runs every test in order and writes `prototype/results/` |
 | `research/metal` | Linux tests in a container: sending, SQLite, attacks. `run.sh`, about 1.5 GB download |
-| `research/proofs` | TLA+ models. `Witness2` is meant to fail. Needs `tla2tools.jar` 1.7.4 and Java 17 |
+| `research/proofs` | TLA+ models and Lean proofs. `check.sh` runs them all, and knows which are meant to fail |
 | `research/shards.mjs`, `carry.mjs` | Any 4 of 12 pieces. Company-aware repair simulation |
 | `research/pictures` | Picture format comparison. The art isn’t in the repo |
 | `site/how` | The long explanation. Sections in `body.html` must match `names` in `build.mjs` |
