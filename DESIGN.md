@@ -32,7 +32,7 @@ Each has one job, so all three fit on one cover. Each has its own shape and come
 
 ## Lettering
 
-Commissioner, in every size. It covers Vietnamese, Cyrillic and Greek, so a translated name doesn’t change lettering halfway through. Other alphabets use the device’s own.
+Commissioner, in every size, in the app, on the website and in the logo. It covers Vietnamese, Cyrillic and Greek, so a translated name doesn’t change lettering halfway through. Other alphabets use the device’s own.
 
 What changes from one screen to the next is bold, and what stays the same is quiet. In the reader that’s the chapter first, then the series.
 

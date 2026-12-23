@@ -3,6 +3,7 @@
 //   index.html  the launch page     how.html  every part explained     docs.html (and docs.md)  for people writing code     play.html  a demo that runs in the browser     map.html  every screen, checked against the program     first.html  the first time you open it
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs"
 import { defs } from "./art.mjs"
+import { lettering } from "./lettering.mjs"
 import { how, art, languages } from "./how/build.mjs"
 import { docs } from "./docs/build.mjs"
 import { maps } from "./map/build.mjs"
@@ -31,8 +32,8 @@ const mark = read("../brand/mark.svg").replace(/#0e1b1e/g, "currentColor").repla
 const fill = { lockup, code, seal: read("launch/seal.html"), mark, fleet, lang, dock: art.dock, boat: art.boat, light: art.light, fleet40: forty[1], copies40: forty[2] }
 const body = read("launch/page.html").replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in fill)) throw Error("Nothing for " + k); return fill[k] })
 
-const font = readFileSync(new URL("font.woff2", import.meta.url)).toString("base64"), icon = Buffer.from(read("../brand/favicon.svg")).toString("base64")
-const base = `/* Atkinson Hyperlegible Next, Braille Institute, SIL Open Font License 1.1 */@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:400 700;src:url(data:font/woff2;base64,${font}) format("woff2")}${read("look.css")}${read("style.css")}`, css = `${base}${read("how/extra.css")}${read("launch/launch.css")}`
+const icon = Buffer.from(read("../brand/favicon.svg")).toString("base64")
+const base = `${lettering}${read("look.css")}${read("style.css")}`, css = `${base}${read("how/extra.css")}${read("launch/launch.css")}`
 const js = `{const WORDS=${JSON.stringify(languages.WORDS)};${plain(read("../prototype/fleet.mjs"))}\n${plain(read("../prototype/words.mjs"))}\n${read("how/page2.js").replaceAll("The publisher sent", "The source sent").replaceAll("Switch the publisher back on", "Switch the source back on").replaceAll("stops with the publisher", "stops with the source").replaceAll("never left the publisher", "never left the source")}}`
 // Start the demo the first time someone scrolls to it. With reduced motion on, it waits for Play.
 const start = `if (!matchMedia("(prefers-reduced-motion:reduce)").matches) { const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { seen.disconnect(); if (document.querySelector("#fleetsay").textContent.startsWith("Nobody")) document.querySelector("#play").click() } }, { threshold: .6 }); seen.observe(document.querySelector("#boats")) }`
@@ -47,9 +48,8 @@ const playJs = `const SAMPLE=${JSON.stringify(sample)};${read("pretend.js")}\n${
 writeFileSync(`${dist}/play.html`, `${head("Play: lose the source, keep the comic")}<style>${base}${read("play/play.css")}</style></head><body><a class="skip" href="#main">Skip to the demo</a>${read("play/page.html").replace("{{lockup}}", lockup).replace("{{code}}", code)}<script type="module">${playJs}</script><script>{${read("hop.js")}}</script></body></html>`)
 const firstJs = ["fog", "first/sea", "first/covers", "first/folder", "first/sound", "first/sharing", "first/first"].map(f => read(`${f}.js`)).join("\n")
 writeFileSync(`${dist}/first.html`, `${head("Ferry: the first time you open it")}<style>${base}${read("first/first.css")}</style></head><body>${read("first/page.html").replace("{{mark}}", mark).replace("{{lamp}}", read("first/sharing.js").match(/LAMP = '(.*?)'/)[1])}<script>${firstJs}</script></body></html>`)
-const lettering = `/* Commissioner, SIL Open Font License 1.1 */@font-face{font-family:"Ferry Words";font-weight:400 800;src:url(data:font/woff2;base64,${readFileSync(new URL("look/words.woff2", import.meta.url)).toString("base64")}) format("woff2")}`
 const drawn = new URL("../app/assets/icons/", import.meta.url), icons = Object.fromEntries(readdirSync(drawn).map(f => [f.slice(0, -4), readFileSync(new URL(f, drawn), "utf8").trim().replaceAll("#000", "currentColor").replace("<svg ", '<svg aria-hidden="true" ')]))
-const glance = { css: `${lettering}${read("look/glance.css")}`, body: read("look/page.html"), js: `const LOOK=${JSON.stringify(JSON.parse(read("../brand/look.json")))},ICONS=${JSON.stringify(icons)}\n${read("first/covers.js")}\n${read("look/glance.js")}` }
+const glance = { css: read("look/glance.css"), body: read("look/page.html"), js: `const LOOK=${JSON.stringify(JSON.parse(read("../brand/look.json")))},ICONS=${JSON.stringify(icons)}\n${read("first/covers.js")}\n${read("look/glance.js")}` }
 writeFileSync(`${dist}/look.html`, `${head("How Ferry looks")}<style>${base}${glance.css}</style></head><body><main class="glance" style="max-width:1040px;margin:auto;padding:32px 20px">${glance.body}</main><script>${glance.js}</script></body></html>`)
 writeFileSync(`${dist}/map.html`, maps({ css: base, head, lockup, code }))
 const d = await docs({ css: base, head, mark, code }); writeFileSync(`${dist}/docs.html`, d.page); writeFileSync(`${dist}/docs.md`, d.markdown)

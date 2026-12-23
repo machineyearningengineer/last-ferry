@@ -31,7 +31,7 @@ How everything else looks, moves and talks is in [`DESIGN.md`](../DESIGN.md).
 
 The pictures have their own colours: night `#1b2450`, coral `#f0604d`, sea green `#3d9c8f`, butter `#ffd666` and cream `#fbf6e6`. Don’t use them for buttons or messages.
 
-**Fonts.** The app uses Commissioner, and [`DESIGN.md`](../DESIGN.md#lettering) says why. The website and the logo still use Atkinson Hyperlegible Next for words and Atkinson Hyperlegible Mono for code, both from the Braille Institute. They’re made so that letters like I, l and 1 are hard to mix up.
+**Fonts.** Commissioner, in the app, on the website and in the logo. [`DESIGN.md`](../DESIGN.md#lettering) says why. Its space is a little wider than it came, because in bold two words read as one. `words.py` does that, and cuts the website’s smaller copy. Code is in Atkinson Hyperlegible Mono, from the Braille Institute, where I, l and 1 are hard to mix up.
 
 **The line people remember.** “Sites go dark. You stay lit.” Under it: “Your library is yours. Nobody can take it from you.” Say what it’s for in plain words nearby, and name comics as the start, not the limit.
 
@@ -43,7 +43,7 @@ The pictures have their own colours: night `#1b2450`, coral `#f0604d`, sea green
 
 To add an icon, draw it with a pen 24 wide in `icons/`, name it in `look.json`, then run `uv run --with picosvg python brand/icons.py`.
 
-To redraw the mark: `uv run --with fonttools --with brotli python brand/make.py site/font.woff2`. To redraw the moving picture: `npm run crossing`.
+To redraw the mark: `uv run --with fonttools --with brotli python brand/make.py site/words.woff2`. To redraw the moving picture: `npm run crossing`.
 
 ## Still choosing
 
@@ -56,6 +56,7 @@ Nothing gets thrown away. `options/` keeps every idea, each with a `-dark` versi
 | `lantern-boat` | The front-runner |
 | `lantern-boat-wide` | The first sketch of it, with a wider, simpler boat |
 | `boat` | The boat alone. In use now |
+| `lockup-first` | The name in its first lettering, Atkinson Hyperlegible |
 | `boat-says` | The lit panel is a speech balloon |
 | `boat-lamp` | The lit panel is a lamp |
 

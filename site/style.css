@@ -1,4 +1,4 @@
-:root{--font:"Atkinson Hyperlegible Next","Noto Sans CJK JP","Noto Sans CJK KR",system-ui,sans-serif}
+:root{--font:"Ferry Words","Noto Sans CJK JP","Noto Sans CJK KR",system-ui,sans-serif}
 *,::before,::after{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 var(--font)}
 a{color:inherit;text-underline-offset:3px}button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 2px var(--lamp)}

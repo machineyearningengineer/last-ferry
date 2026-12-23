@@ -59,7 +59,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | [Our look, your device’s habits](../DESIGN.md) | Colours, lettering and marks are the same everywhere. Going back, scrolling and sharing work the way your device does |
 | [The line is you. The lamp is other people. The picture is your copy](../DESIGN.md#three-marks) | Each mark has one job, so they can sit on the same cover and never be confused |
 | [A cover always opens. Pause is its own button](../DESIGN.md#what-a-tap-does) | You can read what’s already here while the rest arrives. If a tap could mean two things, people would be afraid to press |
-| Commissioner for the app’s lettering | Atkinson Hyperlegible has no Cyrillic or Greek and 12 of the 64 Vietnamese letters we checked. Ferry carries translations, so names have to look right in them |
+| Commissioner for all our lettering | Atkinson Hyperlegible has no Cyrillic or Greek and 12 of the 64 Vietnamese letters we checked. Ferry carries translations, so names have to look right in them |
 | Nothing moves unless something happened | A page left, a page arrived, or you finished. Movement that means nothing gets ignored, and then so does the rest |
 | The app opens with a lamp, a boat and your own covers sailing in. Once | [It’s a welcome, so it’s for the first time](../site/first/first.js). After that the lamp takes its place in under a second |
 | Your own folder is private. Only things that were already shared get passed on | A folder can hold anything, so sharing it is always your choice |

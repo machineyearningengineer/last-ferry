@@ -71,4 +71,4 @@ npm test        # test the small programs. Node 22 or newer, no packages
 npm run site    # build the website into site/dist
 ```
 
-It’s free for anyone to use, change and build on. Code is [Apache 2.0](LICENSE). The fonts are Commissioner, and Atkinson Hyperlegible Next and Mono, under their own open licences ([one](app/assets/words-LICENSE.txt), [two](site/font-LICENSE.txt)). The letters in “lit” come from [twelve more](site/launch/lit/README.md).
+It’s free for anyone to use, change and build on. Code is [Apache 2.0](LICENSE). The fonts are Commissioner, and Atkinson Hyperlegible Mono for code, under their own open licences ([one](app/assets/words-LICENSE.txt), [two](site/font-LICENSE.txt)). The letters in “lit” come from [twelve more](site/launch/lit/README.md).

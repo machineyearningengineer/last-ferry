@@ -21,7 +21,7 @@ const COVERS = (() => {
     ["Long Letter", "#d8a6a0", "#4a1f2a", c => { c.fillStyle = "#fbf3ea"; c.fillRect(28, 88, 184, 124); shape(c, "#ead9cc", [28, 88], [212, 88], [120, 166]); line(c, "#4a1f2a", 3, [28, 88], [120, 166], [212, 88]); disc(c, "#b3262e", 120, 166, 19); disc(c, "#d5484c", 120, 166, 11) }],
   ]
   const blank = () => Object.assign(document.createElement("canvas"), { width: W, height: H })
-  const ours = () => ALL.map(([name, ground, ink, picture, on = ink]) => { const art = blank(), c = art.getContext("2d"); c.fillStyle = ground; c.fillRect(0, 0, W, H); picture(c); c.fillStyle = on; c.font = `700 31px "Atkinson Hyperlegible Next", sans-serif`; c.textBaseline = "alphabetic"; const words = name.length > 11 ? name.split(/ (?=\S+$)/) : [name]; words.forEach((w, i) => c.fillText(w, 18, 338 - (words.length - 1 - i) * 32)); return { name, art } })
+  const ours = () => ALL.map(([name, ground, ink, picture, on = ink]) => { const art = blank(), c = art.getContext("2d"); c.fillStyle = ground; c.fillRect(0, 0, W, H); picture(c); c.fillStyle = on; c.font = `700 31px "Ferry Words", sans-serif`; c.textBaseline = "alphabetic"; const words = name.length > 11 ? name.split(/ (?=\S+$)/) : [name]; words.forEach((w, i) => c.fillText(w, 18, 338 - (words.length - 1 - i) * 32)); return { name, art } })
   /** Fits somebody's own picture onto a cover, from the top, the way a tall page is cut. */
   const fit = (name, picture) => { const art = blank(), c = art.getContext("2d"), k = Math.max(W / picture.width, H / picture.height); c.drawImage(picture, (W - picture.width * k) / 2, 0, picture.width * k, picture.height * k); return { name, art } }
   return { ours, fit }
