@@ -6,6 +6,7 @@ use crate::{
     answers::{check, find as search, look, mend, news, pause, series, share, state, works},
     arriving::{coming, copy, forget, hold, resume},
     dress::{restyle, theme},
+    limit::limit,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
     sites::{allow, sites},
 };
@@ -162,6 +163,16 @@ pub const ALL: &[Action] = &[
         needs: &[may("off", Kind::Yes, "Start sending again")],
         changes: true,
         run: pause,
+    },
+    Action {
+        name: "limit",
+        says: "How much this ferry may send other people in a day, and how much it has. No limit, unless you set one",
+        needs: &[
+            may("gigabytes", Kind::Number, "The most to send in a day. One person can never have more than half"),
+            may("off", Kind::Yes, "Stop limiting it"),
+        ],
+        changes: true,
+        run: limit,
     },
     Action {
         name: "sites",

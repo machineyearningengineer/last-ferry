@@ -3,7 +3,9 @@ use crate::{
     R, answers, coming,
     disk::Bytes,
     door::Door,
-    dress, reading,
+    dress,
+    limit::{self, Day},
+    reading,
     shelf::{Shelf, Stamp},
     sites, tls,
     wire::{Timed, Wire},
@@ -82,6 +84,7 @@ struct Site {
     private: Arc<rustls::ServerConfig>,
     door: Mutex<Door>,
     guests: Mutex<Guests>,
+    day: Mutex<Day>,
     pass: Option<String>,
 }
 impl Site {
@@ -98,6 +101,28 @@ impl Site {
             all.push(mine);
         }
         out
+    }
+    /// Whether there's enough of the day left to send them this. Your own computer is never counted.
+    fn may_send(&self, who: IpAddr, n: u64) -> Option<u64> {
+        if who.is_loopback() {
+            return Some(0);
+        }
+        let most = self.with(limit::most).inspect_err(|e| eprintln!("ferry: {e}")).ok()?;
+        lock(&self.day).take(answers::now(), who, n, most)
+    }
+    /// Writes down what was sent. They never got the last `left` bytes of it.
+    fn sent(&self, day: u64, who: IpAddr, left: u64) {
+        if who.is_loopback() {
+            return;
+        }
+        let news = {
+            let mut all = lock(&self.day);
+            all.back(day, who, left);
+            all.news(answers::now())
+        };
+        if let Some(news) = news {
+            let _ = self.with(|s| s.set("sent", &news)).inspect_err(|e| eprintln!("ferry: {e}"));
+        }
     }
 }
 
@@ -242,15 +267,18 @@ fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire) -> io:
             // Only looked up when a website is asking, and every time, so changing your mind works at once.
             let sites = asked.site.as_ref().and_then(|_| site.with(sites::all).ok()).unwrap_or_default();
             let (head, from) = http::reply(&asked, thing, kind, body.size(), &sites);
-            s.write_all(head.as_bytes())?;
-            if !asked.only_head {
-                body.send(from, s)?;
-                if let (Thing::File(page), false, true) = (thing, owner, kind != JSON) {
-                    // Bound to a name, so the lock is let go before the index is written.
-                    let news = lock(&site.guests).gave(who, page);
-                    if let Some(pages) = news {
-                        let _ = site.with(|s| write_down(s, &pages)).inspect_err(|e| eprintln!("ferry: {e}"));
-                    }
+            let n = head.len() as u64 + if asked.only_head { 0 } else { body.size() - from };
+            let Some(day) = site.may_send(who, n) else { return s.write_all(Refusal::Busy.reply().as_bytes()) };
+            let before = s.sent();
+            let done =
+                s.write_all(head.as_bytes()).and_then(|()| if asked.only_head { Ok(()) } else { body.send(from, s) });
+            site.sent(day, who, n.saturating_sub(s.sent() - before));
+            done?;
+            if let (Thing::File(page), false, false, true) = (thing, owner, asked.only_head, kind != JSON) {
+                // Bound to a name, so the lock is let go before the index is written.
+                let news = lock(&site.guests).gave(who, page);
+                if let Some(pages) = news {
+                    let _ = site.with(|s| write_down(s, &pages)).inspect_err(|e| eprintln!("ferry: {e}"));
                 }
             }
         } else {
@@ -275,6 +303,7 @@ pub(crate) fn run(
     pass: Option<String>,
 ) {
     let door = Mutex::new(Door::new(GUESTS, EACH));
+    let day = Mutex::new(Day::last(&shelf).unwrap_or_default());
     let site = Arc::new(Site {
         first: Mutex::new(shelf),
         spare: Mutex::default(),
@@ -283,6 +312,7 @@ pub(crate) fn run(
         private,
         door,
         guests: Mutex::default(),
+        day,
         pass,
     });
     let mut failed = 0;

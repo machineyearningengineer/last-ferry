@@ -14,7 +14,7 @@ Everything Ferry does with files and other ferries, as a library. The command li
 | [`reading.rs`](src/reading.rs), [`yours.rs`](src/shelf/yours.rs) | Where you are, what you marked, and what’s next |
 | [`share.rs`](src/share.rs) | Answers requests, and knows who it’s sending to |
 | [`sign.rs`](src/sign.rs), [`sites.rs`](src/sites.rs) | Signs the shelf, and remembers which websites may read it |
-| [`door.rs`](src/door.rs) | Who may come in, and how many at once |
+| [`door.rs`](src/door.rs), [`limit.rs`](src/limit.rs) | Who may come in, how many at once, and how much is sent in a day |
 | [`copy.rs`](src/copy.rs), [`page.rs`](src/page.rs), [`line.rs`](src/line.rs) | Fetch somebody’s shelf |
 | [`tls.rs`](src/tls.rs), [`wire.rs`](src/wire.rs) | Private lines to other ferries, and the clock underneath them |
 | [`crowd.rs`](src/crowd.rs) | Who has a chapter, and which page to ask each of them for |

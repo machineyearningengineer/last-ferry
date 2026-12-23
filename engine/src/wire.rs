@@ -14,6 +14,8 @@ use std::{
 pub(crate) trait Wire: Read + Write {
     /// How long everything they send from now on may take, until this is said again.
     fn give(&mut self, time: Duration);
+    /// Every byte that has left so far.
+    fn sent(&self) -> u64;
     /// Sends part of a file, in large pieces.
     fn pour(&mut self, f: &mut File, start: u64, n: u64) -> io::Result<()> {
         f.seek(SeekFrom::Start(start))?;
@@ -36,12 +38,13 @@ pub(crate) struct Timed {
     /// How long they may send nothing at all.
     quiet: Duration,
     until: Instant,
+    sent: u64,
 }
 impl Timed {
     pub(crate) fn new(s: TcpStream, quiet: Duration) -> io::Result<Timed> {
         s.set_write_timeout(Some(quiet * 2))?;
         s.set_nodelay(true)?;
-        Ok(Timed { s, quiet, until: Instant::now() + quiet })
+        Ok(Timed { s, quiet, until: Instant::now() + quiet, sent: 0 })
     }
     fn wait(&self) -> io::Result<()> {
         let left = self.until.saturating_duration_since(Instant::now());
@@ -65,7 +68,9 @@ impl Read for Timed {
 }
 impl Write for Timed {
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
-        self.s.write(b)
+        let n = self.s.write(b)?;
+        self.sent += n as u64;
+        Ok(n)
     }
     fn flush(&mut self) -> io::Result<()> {
         self.s.flush()
@@ -75,12 +80,17 @@ impl Wire for Timed {
     fn give(&mut self, time: Duration) {
         self.until = Instant::now() + time;
     }
+    fn sent(&self) -> u64 {
+        self.sent
+    }
     /// On Linux this never brings the page into our program: the disk hands it to the network.
     #[cfg(target_os = "linux")]
     fn pour(&mut self, f: &mut File, start: u64, n: u64) -> io::Result<()> {
         f.seek(SeekFrom::Start(start))?;
-        let sent = io::copy(&mut f.take(n), &mut self.s)?;
-        if sent == n { Ok(()) } else { Err(io::ErrorKind::UnexpectedEof.into()) }
+        let done = io::copy(&mut (&mut *f).take(n), &mut self.s);
+        // Wherever the file was read up to has been sent, even if they left halfway.
+        self.sent += f.stream_position()?.saturating_sub(start);
+        if done? == n { Ok(()) } else { Err(io::ErrorKind::UnexpectedEof.into()) }
     }
 }
 impl<C> Wire for StreamOwned<C, Timed>
@@ -89,5 +99,8 @@ where
 {
     fn give(&mut self, time: Duration) {
         self.sock.give(time);
+    }
+    fn sent(&self) -> u64 {
+        self.sock.sent()
     }
 }

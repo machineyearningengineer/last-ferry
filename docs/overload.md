@@ -9,7 +9,7 @@
 | One address opens hundreds of connections | It gets 32 places of 256. The rest are refused at the door | **Tested** |
 | Thousands of addresses do that | A home can’t absorb that alone. Put a cache in front | Not solved by us |
 | Slow or endless requests | 8 KB and 15 seconds to ask, then goodbye. The clock runs underneath the encryption, so a private line gets no longer | **Tested** |
-| Someone drains your internet | A daily limit, and a fair share for each visitor | Next |
+| Someone drains your internet | `ferry limit --gigabytes 20`. Nobody can have more than what’s left for everybody else, so one person never takes more than half. There’s no limit until you set one. Hellos and refusals aren’t counted | **Tested** |
 | Fake pages | The fingerprint is wrong, so it’s thrown away and that ferry is dropped | **Tested** |
 | Somebody in the middle | They’d have two lines, and the ferry signs only its own. The other end hangs up | **Tested** |
 | Fake ferries in a beacon | It calls back before believing one. It still needs a limit for each address | Half done |

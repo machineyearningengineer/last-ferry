@@ -34,8 +34,8 @@ Each step ends with something you can see working. We don’t start the next one
 | 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people you’ve copied from | Done, when you ask. Doing it by itself is next |
 | 5 | **Many sources at once.** Different pages from everybody who has them | Done |
 | 6 | **[Private lines between ferries](../spec/README.md#private-lines).** Post-quantum, with nothing weaker to fall back to | Done. A browser on another computer still reads over plain HTTP |
-| 7 | **A daily limit on sharing** | Next |
-| 8 | **Two real homes.** One switches off, and the other still opens everything | Finishes step 1 |
+| 7 | **A daily limit on sharing** | Done in the program. The apps don’t show it yet |
+| 8 | **Two real homes.** One switches off, and the other still opens everything | Next. It finishes step 1 |
 
 How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
 
