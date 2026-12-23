@@ -2,6 +2,7 @@
 //!
 //! What things mean is decided in `core/`. This does the reading, writing and sending. Start at [`actions::ALL`].
 mod about;
+mod action;
 pub mod actions;
 mod answers;
 mod arriving;
@@ -22,6 +23,8 @@ mod repair;
 mod scan;
 mod share;
 pub mod shelf;
+mod sign;
+mod sites;
 mod spread;
 
 use std::error::Error;

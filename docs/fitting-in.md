@@ -63,6 +63,16 @@ A wish never fetches anything from a site by itself. A person or a publisher has
 
 You need three plain web requests to read Ferry: the publisher’s newest note, the release, and the pages. There’s no Ferry software on the other end, only files. See [the format](../spec/README.md).
 
+**From a web page.** Any page can read a dock that allows it. A ferry is somebody’s own computer, so its owner decides which websites may read it. It starts with none. **Tested**
+
+```sh
+ferry allow https://reader.example ~/Comics        # one site, and only what’s shared anyway
+ferry sites ~/Comics                               # who can
+ferry allow https://reader.example ~/Comics --off  # changed your mind
+```
+
+No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. That goes away when ferries speak HTTPS, which they [don’t yet](plan.md).
+
 | You already use | How Ferry meets it |
 |---|---|
 | Any web host, S3 or R2 | It’s a dock. Tested with plain file servers, not yet with S3 or R2 |

@@ -10,7 +10,7 @@ use crate::{
     scan::{self, Look, Report},
     share,
     shelf::{Series, Shelf, Total, Work},
-    size,
+    sign, size,
 };
 use serde_json::{Value, json};
 use std::{
@@ -89,7 +89,7 @@ pub(crate) fn look(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let r = scan::scan(&shelf, if a.yes("again") { Look::Again } else { Look::New }, hands(a))?;
     // Signed now, so every work has a name that `pages` understands, whether or not it's ever shared.
-    share::publish(&shelf, &disk::key(a.home)?, &shelf.own("name")?.unwrap_or("My shelf".into()))?;
+    sign::publish(&shelf, &disk::key(a.home)?, &shelf.own("name")?.unwrap_or("My shelf".into()))?;
     let (data, text) = found(&shelf, &r)?;
     Ok(Answer::new(data, text))
 }
@@ -247,7 +247,7 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let r = scan::scan(&shelf, Look::New, None)?;
     let key = disk::key(a.home)?;
-    share::publish(&shelf, &key, a.text("name").unwrap_or("My shelf"))?;
+    sign::publish(&shelf, &key, a.text("name").unwrap_or("My shelf"))?;
     let open = a.yes("network");
     let port = u16::try_from(a.number("port").unwrap_or(7077)).map_err(|_| "a port is a number up to 65535")?;
     let door = TcpListener::bind((if open { "0.0.0.0" } else { "127.0.0.1" }, port))

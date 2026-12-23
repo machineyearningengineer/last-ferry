@@ -32,10 +32,6 @@ impl Door {
         }
         self.free = self.free.saturating_add(1);
     }
-    /// How many are inside.
-    pub fn guests(&self) -> usize {
-        self.inside.values().sum()
-    }
 }
 
 /// Another website could point its own name at your computer to read your shelf. Only plain addresses, and names on

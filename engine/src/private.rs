@@ -9,6 +9,7 @@ use crate::{
     scan::{self, Look},
     share,
     shelf::Shelf,
+    sign,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -36,7 +37,7 @@ impl Private {
         let shelf = Shelf::open(home, &folder.canonicalize()?)?;
         scan::scan(&shelf, Look::New, None)?;
         let (key, name) = (disk::key(home)?, shelf.own("name")?);
-        share::publish(&shelf, &key, name.as_deref().unwrap_or("My shelf"))?;
+        sign::publish(&shelf, &key, name.as_deref().unwrap_or("My shelf"))?;
         let open = |(at, _): &&(SocketAddr, String)| TcpStream::connect_timeout(at, Duration::from_millis(200)).is_ok();
         let (at, pass) = match self.door.as_ref().filter(open) {
             Some(door) => door,

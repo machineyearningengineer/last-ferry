@@ -46,10 +46,8 @@ pub fn open<L: List>(raw: &[u8], by: PublicKey) -> Sure<L> {
     if label.by != by {
         return Err(Fault::NotSigned);
     }
-    if label.kind != L::KIND {
-        return Err(Fault::BadList);
-    }
-    serde_json::from_str(&envelope.body).ok().filter(L::sound).ok_or(Fault::BadList)
+    let list = serde_json::from_str(&envelope.body).ok().filter(|list: &L| label.kind == L::KIND && list.sound());
+    list.ok_or(Fault::BadList)
 }
 fn small<L: List>(raw: &[u8]) -> bool {
     u64::try_from(raw.len()).is_ok_and(|n| n <= L::MOST)

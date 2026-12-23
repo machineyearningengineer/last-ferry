@@ -26,11 +26,8 @@ pub fn judge(touched: bool, before: &[Print], now: &[Print]) -> Verdict {
 }
 
 /// Whether a copy fits and still leaves `keep` bytes alone.
-pub const fn fits(need: u64, keep: u64, free: u64) -> bool {
-    match need.checked_add(keep) {
-        Some(all) => all <= free,
-        None => false,
-    }
+pub fn fits(need: u64, keep: u64, free: u64) -> bool {
+    need.checked_add(keep).is_some_and(|all| all <= free)
 }
 
 /// The number for the next version. It goes up even if the last one was forgotten, because the clock has moved on.

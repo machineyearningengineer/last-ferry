@@ -4,7 +4,7 @@ Everything Ferry does with files and other ferries, as a library. The command li
 
 | File | Job |
 |---|---|
-| [`actions.rs`](src/actions.rs) | Everything it can do, in one list |
+| [`actions.rs`](src/actions.rs) | Everything it can do, in one list. [`action.rs`](src/action.rs) says what an action is |
 | [`answers.rs`](src/answers.rs) | What each action finds, once for programs and once for people |
 | [`scan.rs`](src/scan.rs) | Reads a folder with several hands at once |
 | [`shelf/`](src/shelf) | The index. Throw it away and it’s rebuilt from your files |
@@ -13,6 +13,7 @@ Everything Ferry does with files and other ferries, as a library. The command li
 | [`chapter.rs`](src/chapter.rs), [`chapters.rs`](src/shelf/chapters.rs) | Which chapter a file is, and which edition of it to open |
 | [`reading.rs`](src/reading.rs), [`yours.rs`](src/shelf/yours.rs) | Where you are, what you marked, and what’s next |
 | [`share.rs`](src/share.rs) | Answers requests, and knows who it’s sending to |
+| [`sign.rs`](src/sign.rs), [`sites.rs`](src/sites.rs) | Signs the shelf, and remembers which websites may read it |
 | [`copy.rs`](src/copy.rs), [`page.rs`](src/page.rs), [`line.rs`](src/line.rs) | Fetch somebody’s shelf |
 | [`crowd.rs`](src/crowd.rs) | Who has a chapter, and which page to ask each of them for |
 | [`coming.rs`](src/coming.rs), [`arriving.rs`](src/arriving.rs) | What’s half here: counting it, pausing it, and reading it already |

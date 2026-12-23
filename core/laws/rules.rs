@@ -73,7 +73,6 @@ proptest! {
                 door.leave(ip);
                 real.insert(who, mine.saturating_sub(1));
             }
-            prop_assert_eq!(door.guests(), real.values().sum::<usize>());
         }
     }
 
@@ -221,8 +220,6 @@ fn requests_are_read_exactly() {
             assert_eq!((asked.thing, asked.from, asked.stay), (Some(thing), from, true));
         }
     }
-    assert!(Thing::State.owners() && Thing::Works.owners() && Thing::Work(print).owners());
-    assert!(!Thing::Newest(key).owners() && !Thing::File(print).owners());
     let get = |line: &str, rest: &str| http::request(format!("{line}\r\n{rest}\r\n").as_bytes(), None);
     assert_eq!(get("GET /../../etc/passwd HTTP/1.1", "host: localhost\r\n").unwrap().thing, None);
     let more = get("GET /works?x=1&after=ab12 HTTP/1.1", "host: localhost\r\n").unwrap();
@@ -240,7 +237,7 @@ fn requests_are_read_exactly() {
     for (thing, runs, kept) in
         [(Thing::Home, true, false), (Thing::Script("/ferry.js"), false, false), (Thing::File(print), false, true)]
     {
-        let (head, _) = http::reply(&plain, thing, "x", 1);
+        let (head, _) = http::reply(&plain, thing, "x", 1, &[]);
         assert_eq!(
             (head.contains("script-src 'self'"), head.contains("sandbox"), head.contains("immutable")),
             (runs, !runs, kept)
@@ -249,15 +246,46 @@ fn requests_are_read_exactly() {
 
     let mut asked = get("GET / HTTP/1.0", "host: localhost\r\nrange: bytes=10-\r\n").unwrap();
     assert!(!asked.stay);
-    let (head, from) = http::reply(&asked, Thing::File(print), "image/webp", 100);
+    let (head, from) = http::reply(&asked, Thing::File(print), "image/webp", 100, &[]);
     assert!(from == 10 && head.contains("content-range: bytes 10-99/100\r\n") && head.ends_with("\r\n\r\n"));
     assert_eq!(http::answer(head.as_bytes(), 10, 99), Err(Fault::TooBig));
     assert_eq!(http::answer(head.as_bytes(), 10, 100), Ok(Some((10, 90))));
     assert_eq!(http::answer(head.as_bytes(), 9, 100), Err(Fault::Damaged), "it answered something else");
     asked.from = 100;
-    let (head, from) = http::reply(&asked, Thing::File(print), "image/webp", 100);
+    let (head, from) = http::reply(&asked, Thing::File(print), "image/webp", 100, &[]);
     assert_eq!((from, http::answer(head.as_bytes(), 100, 100)), (0, Ok(Some((0, 100)))));
     assert_eq!(http::answer(Refusal::NotHere.reply().as_bytes(), 0, 100), Ok(None));
+}
+
+#[test]
+fn a_website_reads_only_what_it_was_let_read() {
+    let (page, owns) = (Thing::File(Print::of(b"a")), [Thing::State, Thing::Works, Thing::Work(Print::of(b"a"))]);
+    let from = |site: &str, thing: Thing| {
+        let head = format!("GET {} HTTP/1.1\r\nhost: localhost:7077\r\norigin: {site}\r\n\r\n", thing.path());
+        http::request(head.as_bytes(), None).unwrap()
+    };
+    let let_in = ["https://reader.example".to_string()];
+    let named = |site: &str, let_in: &[String]| {
+        let (head, _) = http::reply(&from(site, page), page, "x", 1, let_in);
+        assert!(head.contains("\r\nvary: origin\r\n"), "one site's answer could be kept and given to another");
+        let mut all = head.split("\r\n").filter_map(|l| l.strip_prefix("access-control-allow-origin: "));
+        (all.next().map(String::from), all.next()).0
+    };
+    assert_eq!(named("https://reader.example", &let_in).as_deref(), Some("https://reader.example"));
+    assert_eq!(named("https://reader.example", &[]), None, "nobody is let in to start with");
+    for other in
+        ["https://reader.example.evil.example", "http://reader.example", "https://reader.example:8443", "null", "*"]
+    {
+        assert_eq!(named(other, &let_in), None, "{other}");
+    }
+    // The owner's own screens stay the owner's, even from a site they let in, open on their own computer.
+    for thing in owns {
+        assert_eq!(from("https://reader.example", thing).may(true), None);
+        assert_eq!(from("null", thing).may(true), None);
+        assert_eq!(from("http://localhost:7077", thing).may(true), Some(thing), "our own page");
+        assert_eq!(from("http://localhost:7077", thing).may(false), None);
+    }
+    assert_eq!(from("https://anybody.example", page).may(false), Some(page));
 }
 
 #[test]

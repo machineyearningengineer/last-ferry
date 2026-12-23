@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use std::path::Path;
 
 fn look(shelf: &Shelf) {
-    crate::share::publish(shelf, &SecretKey::from_bytes([[1; 32]; 2]), "Mine").unwrap();
+    crate::sign::publish(shelf, &SecretKey::from_bytes([[1; 32]; 2]), "Mine").unwrap();
 }
 fn put(shelf: &Shelf, name: &str, pages: &[u32]) {
     shelf.save(Path::new(&format!("/comics/{name}.cbz")), stamp(1), &holds(pages)).unwrap();

@@ -1,0 +1,44 @@
+//! Signs the shelf, so anybody who copies it can check it.
+use crate::{R, shelf::Shelf};
+use ferry_core::{
+    Print, SecretKey,
+    format::{Latest, Library, Release},
+    list,
+    verdict::next_number,
+};
+use std::time::SystemTime;
+
+/// Signs what's new, and one shelf that points at everything. A publisher's own seal is passed on untouched. If nothing
+/// changed since last time, this does nothing.
+pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
+    let by = key.public();
+    shelf.begin()?;
+    loop {
+        let some = shelf.unsigned(100)?;
+        if some.is_empty() {
+            break;
+        }
+        for w in some {
+            let found = shelf.pages_of(w.id)?;
+            let pages = found.iter().map(|f| f.page()).collect();
+            let release = Release { by, title: w.title, number: 1, docks: vec![], pages };
+            // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
+            shelf.sign(w.id, &found, by, list::seal(&release, key).ok().as_deref())?;
+        }
+    }
+    let own =
+        |field, value| Ok::<_, Box<dyn std::error::Error + Send + Sync>>(shelf.own(field)?.as_deref() == Some(value));
+    if !own("changed", "0")? || !own("name", name)? || shelf.own("newest")?.is_none() {
+        let last = shelf.own("number")?.and_then(|n| n.parse().ok()).unwrap_or(0);
+        let number = next_number(last, SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs());
+        let raw = list::seal(&Library { by, name: name.into(), number, items: shelf.items()? }, key)?;
+        let now = Latest { by, number, list: Print::of(&raw) };
+        shelf.set("library", std::str::from_utf8(&raw)?)?;
+        shelf.set("newest", std::str::from_utf8(&list::seal(&now, key)?)?)?;
+        shelf.set("list", &now.list.to_string())?;
+        shelf.set("number", &number.to_string())?;
+        shelf.set("name", name)?;
+        shelf.set("changed", "0")?;
+    }
+    shelf.commit()
+}

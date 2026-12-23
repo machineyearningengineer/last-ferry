@@ -1,0 +1,110 @@
+//! What an action is, what it can be told and how it answers. The list of them is in `actions.rs`.
+use crate::{R, shelf::Shelf};
+use serde_json::{Map, Value};
+use std::path::Path;
+
+/// What kind of thing a [`Need`] is.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    /// Words.
+    Text,
+    /// A whole number.
+    Number,
+    /// Said, or not said.
+    Yes,
+}
+/// Something an action needs to be told.
+pub struct Need {
+    /// What to call it.
+    pub name: &'static str,
+    /// What kind of thing it is.
+    pub kind: Kind,
+    /// Whether the action can't start without it.
+    pub must: bool,
+    /// What it's for.
+    pub says: &'static str,
+}
+pub(crate) const fn may(name: &'static str, kind: Kind, says: &'static str) -> Need {
+    Need { name, kind, must: false, says }
+}
+/// One thing Ferry can do.
+pub struct Action {
+    /// What to call it.
+    pub name: &'static str,
+    /// What it does.
+    pub says: &'static str,
+    /// What to tell it.
+    pub needs: &'static [Need],
+    /// Whether it adds files, opens a door or shuts one. The rest only look.
+    pub changes: bool,
+    pub(crate) run: fn(&Asked) -> R<Answer>,
+}
+impl Action {
+    /// Does it, if it was told what it needs and nothing it doesn't understand.
+    pub fn run(&self, asked: &Asked) -> R<Answer> {
+        self.fits(asked.told)?;
+        (self.run)(asked)
+    }
+    /// Whether these are things this action understands.
+    pub fn fits(&self, told: &Map<String, Value>) -> Result<(), String> {
+        for (name, value) in told {
+            let need = self.needs.iter().find(|n| n.name == name);
+            let fits = match need.ok_or_else(|| format!("{} doesn't take {name}", self.name))?.kind {
+                Kind::Text => value.is_string(),
+                Kind::Number => value.is_u64(),
+                Kind::Yes => value.is_boolean(),
+            };
+            if !fits {
+                return Err(format!("{name} is the wrong kind of thing"));
+            }
+        }
+        let missing = self.needs.iter().find(|n| n.must && !told.contains_key(n.name));
+        missing.map_or(Ok(()), |n| Err(format!("{} needs {}", self.name, n.name)))
+    }
+}
+/// What somebody asked for.
+pub struct Asked<'a> {
+    /// The folder of comics.
+    pub folder: &'a Path,
+    /// Where Ferry keeps its key and index.
+    pub home: &'a Path,
+    /// What the action was told.
+    pub told: &'a Map<String, Value>,
+    /// Shows progress to whoever is waiting.
+    pub say: &'a dyn Fn(&str),
+}
+impl Asked<'_> {
+    pub(crate) fn text(&self, name: &str) -> Option<&str> {
+        self.told.get(name)?.as_str()
+    }
+    pub(crate) fn number(&self, name: &str) -> Option<u64> {
+        self.told.get(name)?.as_u64()
+    }
+    pub(crate) fn yes(&self, name: &str) -> bool {
+        self.told.get(name).and_then(Value::as_bool).unwrap_or(false)
+    }
+    pub(crate) fn shelf(&self) -> R<Shelf> {
+        let lost = |_| format!("I can't find {}", self.folder.display());
+        let root = self.folder.canonicalize().map_err(lost)?;
+        if !root.is_dir() {
+            return Err(format!("{} isn't a folder", root.display()).into());
+        }
+        Shelf::open(self.home, &root)
+    }
+}
+/// The same answer twice: once for a program, and once for a person.
+pub struct Answer {
+    /// For a program.
+    pub data: Value,
+    /// For a person.
+    pub text: String,
+    /// False when it worked, but what it found needs somebody's attention.
+    pub well: bool,
+    /// Keep the program open, because it's still doing something.
+    pub stay: bool,
+}
+impl Answer {
+    pub(crate) fn new(data: Value, text: String) -> Answer {
+        Answer { data, text, well: true, stay: false }
+    }
+}

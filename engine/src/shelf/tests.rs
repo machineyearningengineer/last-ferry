@@ -85,9 +85,9 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     assert_eq!(shelf.pages(Path::new("/comics/Series 0/Chapter 1.cbz")).unwrap().len(), 3);
 
     let key = SecretKey::from_bytes([[1; 32]; 2]);
-    crate::share::publish(&shelf, &key, "Big").unwrap();
+    crate::sign::publish(&shelf, &key, "Big").unwrap();
     let first = shelf.own("library").unwrap();
-    crate::share::publish(&shelf, &key, "Big").unwrap();
+    crate::sign::publish(&shelf, &key, "Big").unwrap();
     assert_eq!(shelf.own("library").unwrap(), first, "nothing changed, so nothing should be signed again");
     assert_eq!(shelf.items().unwrap().len(), 3001);
     let print = shelf.items().unwrap()[0].release;
@@ -102,7 +102,7 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     assert_eq!(news.iter().map(|n| n.kind.as_str()).collect::<Vec<_>>(), ["work.added", "work.removed"]);
     assert_eq!(shelf.total().unwrap().works, 3000);
     assert!(shelf.troubles().unwrap().is_empty() && shelf.stamps().unwrap().len() == 3499);
-    crate::share::publish(&shelf, &key, "Big").unwrap();
+    crate::sign::publish(&shelf, &key, "Big").unwrap();
     assert_ne!(shelf.own("library").unwrap(), first);
 }
 
@@ -153,7 +153,7 @@ fn your_place_survives_everything_but_a_new_book() {
     let (home, root) = (t.0.join("home"), Path::new("/comics"));
     let shelf = Shelf::open(&home, root).unwrap();
     let put = |path: &str, pages: &[u32]| shelf.save(Path::new(path), stamp(1), &holds(pages)).unwrap();
-    let sign = |shelf: &Shelf| crate::share::publish(shelf, &SecretKey::from_bytes([[1; 32]; 2]), "Mine").unwrap();
+    let sign = |shelf: &Shelf| crate::sign::publish(shelf, &SecretKey::from_bytes([[1; 32]; 2]), "Mine").unwrap();
     for n in 1..=3 {
         put(&format!("/comics/Low Tide/{n}.cbz"), &[n * 10, n * 10 + 1, n * 10 + 2]);
     }
@@ -227,7 +227,7 @@ proptest! {
                 (2, Some(w)) => drop(shelf.unread(&w).unwrap()),
                 (_, Some(w)) => drop(shelf.read_to(&w, page, what == 3).unwrap()),
             }
-            crate::share::publish(&shelf, &SecretKey::from_bytes([[1; 32]; 2]), "Mine").unwrap();
+            crate::sign::publish(&shelf, &SecretKey::from_bytes([[1; 32]; 2]), "Mine").unwrap();
             for s in shelf.series(&[], 99).unwrap() {
                 let all = shelf.chapters_in(&s.place, &[], 99).unwrap();
                 prop_assert!(all.iter().all(|c| c.done == c.work.at.done || c.others.iter().any(|w| w.at.done)));

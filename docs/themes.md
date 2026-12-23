@@ -69,6 +69,6 @@ Our app has no private way in. Everything it does is one of the [actions](../eng
 | An agent, or an app that speaks MCP | `ferry mcp FOLDER` |
 | A Rust program | [`engine/`](../engine): `actions::find("series")`, then `run` |
 | A phone app | [`app/door/`](../app/door): the same, as three C functions |
-| A website that only reads | [Three plain web requests](fitting-in.md#i-make-an-app-or-a-server), and no Ferry software |
+| A website that only reads | [Three plain web requests](fitting-in.md#i-make-an-app-or-a-server), and no Ferry software. To read somebody’s ferry, [they have to let it](fitting-in.md#i-make-an-app-or-a-server) |
 
 `ferry theme --json` gives you every colour already worked out, so yours can match.

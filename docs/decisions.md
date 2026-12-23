@@ -71,6 +71,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Browsers check ML-DSA with [15 KB of our own Rust](../prototype/mldsa/src/lib.rs) | Chrome 153 and Safari on macOS 27 don’t have it. Node does, from OpenSSL, so our tests sign with one and check with the other |
 | Two names make the whole protocol: a print for bytes that never change, and a key for the newest thing somebody signed | [It was four kinds of address and three kinds of thing](../spec/README.md#two-names). A shelf had its own address and could be any size, so asking “anything new?” meant fetching all of it. Now that’s one small notice |
 | Who to ask for what is decided in the core, with no clock and no network in it | So the exact code that runs on a phone also runs against thousands of made-up networks. The first run found a dock being given up on that had pages nobody else had |
+| Each owner says which websites may read their ferry, and it starts with none | [It’s their computer](fitting-in.md#i-make-an-app-or-a-server). A site you let in still can’t see what you’ve read, even when it’s open on the same computer |
 | No comics included, and no scrapers | You choose who to follow |
 
 ## No

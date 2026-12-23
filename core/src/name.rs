@@ -20,11 +20,10 @@ pub fn clean(name: &str) -> String {
             break;
         }
     }
-    let plain = out.trim_matches(['.', ' ']);
-    match plain {
+    match out.trim_matches(['.', ' ']) {
         "" => "Untitled".to_owned(),
-        _ if device(plain) => ["_", plain].concat(),
-        _ => plain.to_owned(),
+        plain if device(plain) => ["_", plain].concat(),
+        plain => plain.to_owned(),
     }
 }
 /// Windows still opens a device for these names, whatever comes after the dot.

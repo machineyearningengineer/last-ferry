@@ -4,15 +4,13 @@ use crate::{
     disk::Bytes,
     dress, reading,
     shelf::{Shelf, Stamp},
+    sites,
 };
 use ferry_core::{
-    Print, PublicKey, SecretKey,
+    Print, PublicKey,
     archive::Entry,
     door::Door,
-    format::{Latest, Library, Release},
     http::{self, Refusal, Request, Thing},
-    list,
-    verdict::next_number,
 };
 use std::{
     collections::HashMap,
@@ -22,7 +20,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 
 const JSON: &str = "application/json";
@@ -30,41 +28,6 @@ const GUESTS: usize = 256;
 /// A browser uses about 6 at once and `ferry copy` uses 5.
 const EACH: usize = 32;
 const PATIENCE: Duration = Duration::from_secs(15);
-
-/// Signs what's new, and one shelf that points at everything. A publisher's own seal is passed on untouched. If nothing
-/// changed since last time, this does nothing.
-pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
-    let by = key.public();
-    shelf.begin()?;
-    loop {
-        let some = shelf.unsigned(100)?;
-        if some.is_empty() {
-            break;
-        }
-        for w in some {
-            let found = shelf.pages_of(w.id)?;
-            let pages = found.iter().map(|f| f.page()).collect();
-            let release = Release { by, title: w.title, number: 1, docks: vec![], pages };
-            // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
-            shelf.sign(w.id, &found, by, list::seal(&release, key).ok().as_deref())?;
-        }
-    }
-    let own =
-        |field, value| Ok::<_, Box<dyn std::error::Error + Send + Sync>>(shelf.own(field)?.as_deref() == Some(value));
-    if !own("changed", "0")? || !own("name", name)? || shelf.own("newest")?.is_none() {
-        let last = shelf.own("number")?.and_then(|n| n.parse().ok()).unwrap_or(0);
-        let number = next_number(last, SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs());
-        let raw = list::seal(&Library { by, name: name.into(), number, items: shelf.items()? }, key)?;
-        let now = Latest { by, number, list: Print::of(&raw) };
-        shelf.set("library", std::str::from_utf8(&raw)?)?;
-        shelf.set("newest", std::str::from_utf8(&list::seal(&now, key)?)?)?;
-        shelf.set("list", &now.list.to_string())?;
-        shelf.set("number", &number.to_string())?;
-        shelf.set("name", name)?;
-        shelf.set("changed", "0")?;
-    }
-    shelf.commit()
-}
 
 /// How long after the last page we still say we're sending to somebody.
 const LINGER: Duration = Duration::from_secs(5);
@@ -280,12 +243,14 @@ fn serve(site: &Site, s: &mut TcpStream) -> io::Result<()> {
         if !owner && site.with(|s| s.own("paused")).ok().flatten().is_some_and(|p| p == "1") {
             return s.write_all(Refusal::Busy.reply().as_bytes());
         }
-        let found = asked.thing.filter(|thing| owner || !thing.owners()).and_then(|thing| {
+        let found = asked.may(owner).and_then(|thing| {
             let found = answer(site, thing, &asked.after).inspect_err(|e| eprintln!("ferry: {e}")).ok()??;
             Some((thing, found))
         });
         if let Some((thing, (body, kind))) = found {
-            let (head, from) = http::reply(&asked, thing, kind, body.size());
+            // Only looked up when a website is asking, and every time, so changing your mind works at once.
+            let sites = asked.site.as_ref().and_then(|_| site.with(sites::all).ok()).unwrap_or_default();
+            let (head, from) = http::reply(&asked, thing, kind, body.size(), &sites);
             s.write_all(head.as_bytes())?;
             if !asked.only_head {
                 body.send(from, s)?;

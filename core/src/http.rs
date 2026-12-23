@@ -69,10 +69,6 @@ impl Thing {
             Thing::Have(print) => format!("/have/{print}"),
         }
     }
-    /// Only for people on this computer. Everybody else gets signed lists they can check.
-    pub const fn owners(self) -> bool {
-        matches!(self, Thing::State | Thing::Works | Thing::Work(_))
-    }
     /// Named after its own bytes, so it can be kept for ever.
     pub const fn forever(self) -> bool {
         matches!(self, Thing::File(_))
@@ -92,6 +88,16 @@ pub struct Request {
     pub only_head: bool,
     /// They'll ask for something else afterwards.
     pub stay: bool,
+    /// The website whose page is asking, if one is. A browser says so, and the page can't change it.
+    pub site: Option<String>,
+}
+impl Request {
+    /// What this guest may have. The owner's own screens are for programs on their computer. A website open there is
+    /// still a stranger. Strangers get signed lists they can check.
+    pub fn may(&self, owner: bool) -> Option<Thing> {
+        let private = |thing: &Thing| matches!(thing, Thing::State | Thing::Works | Thing::Work(_));
+        self.thing.filter(|thing| !private(thing) || (owner && self.site.is_none()))
+    }
 }
 /// Why a request was turned away. The text is the first line of the reply.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -151,27 +157,27 @@ pub fn request(head: &[u8], pass: Option<&str>) -> Result<Request, Refusal> {
     if !matches!(method, "GET" | "HEAD") || has_body {
         return Err(Refusal::OnlyReading);
     }
-    if !field(head, "host").is_some_and(door::welcome) {
-        return Err(Refusal::WrongName);
-    }
+    let Some(host) = field(head, "host").filter(|host| door::welcome(host)) else { return Err(Refusal::WrongName) };
+    // Our own page isn't somebody else's website.
+    let site = field(head, "origin").filter(|site| site.strip_prefix("http://") != Some(host));
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    let path = pass.map_or(Some(path), |pass| path.strip_prefix('/')?.strip_prefix(pass));
     let after = query.split('&').find_map(|pair| pair.strip_prefix("after=")).unwrap_or("");
     let from = field(head, "range").and_then(|r| r.strip_prefix("bytes=")?.strip_suffix('-')?.parse().ok());
     let close = field(head, "connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
     Ok(Request {
-        thing: match pass {
-            Some(pass) => path.strip_prefix('/').and_then(|p| p.strip_prefix(pass)).and_then(Thing::read),
-            None => Thing::read(path),
-        },
+        thing: path.and_then(Thing::read),
         after: after.into(),
         from: from.unwrap_or(0),
         only_head: method == "HEAD",
         stay: version == "HTTP/1.1" && !close,
+        site: site.map(Into::into),
     })
 }
 
-/// The top of a good reply, and the first byte to send.
-pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64) -> (String, u64) {
+/// The top of a good reply, and the first byte to send. `sites` are the ones the owner lets read this ferry. A browser
+/// keeps the reply from any other.
+pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64, sites: &[String]) -> (String, u64) {
     let from = if asked.from < size { asked.from } else { 0 };
     let long = size.saturating_sub(from);
     let (code, part) = if from > 0 {
@@ -186,6 +192,9 @@ pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64) -> (String, u
     } else {
         "default-src 'none'; sandbox"
     };
+    let open = asked.site.as_ref().filter(|site| sites.contains(site)).map_or(String::new(), |site| {
+        format!("access-control-allow-origin: {site}\r\naccess-control-expose-headers: content-range\r\n")
+    });
     let head = format!(
         "HTTP/1.1 {code}\r\n\
          content-type: {kind}\r\n\
@@ -196,7 +205,8 @@ pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64) -> (String, u
          cross-origin-resource-policy: same-origin\r\n\
          cache-control: {keep}\r\n\
          content-security-policy: {policy}\r\n\
-         {part}\r\n"
+         vary: origin\r\n\
+         {open}{part}\r\n"
     );
     (head, from)
 }
