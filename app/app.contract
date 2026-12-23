@@ -1,12 +1,13 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
-use { add, woke } from "local/ferry"
-use About, Chapter, Copied, Edition, Found, Line, Mark, Open, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, under from "./screens/shapes.contract"
+use { add, pick, woke } from "local/ferry"
+use About, Chapter, Closet, Copied, Edition, Found, Line, Mark, Open, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, thumb, under from "./screens/shapes.contract"
 use Go, Plain from "./look/parts.contract"
-use Name, Small, Strong, Title from "./look/style.contract"
-use Arriving, Book, Carry from "./screens/shelf.contract"
+use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
+use Arriving, Book, Carry, Listed from "./screens/shelf.contract"
 use ChapterRow, Editions, Hero from "./screens/series.contract"
 use Bars, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
+use Wardrobe from "./screens/dress.contract"
 
 font "Ferry Words"
   400 800 = "assets/words.ttf"
@@ -19,6 +20,7 @@ routes nav:
   // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
   editions "/editions/:edition" modal detents="medium,70%"
   settings "/settings" modal detents="medium,70%"
+  dress "/dress" modal detents="medium,large"
   marks "/marks" modal
   copy "/copy" modal
   arriving "/arriving" modal detents="medium,70%"
@@ -34,8 +36,44 @@ component App:
   // Closed, the camera and clock take a strip down the right.
   derive gutter = beside ? 0 : screen.safeAreaRight
   derive room = screen.width - 2 * side - gutter
-  derive each = across(screen.width, room)
+  derive each = across(screen.width, room, covers, listed)
   members "./screens/reader.contract"
+
+  // What you're wearing is kept here too, so it's there before the engine has answered.
+  state worn: string[16] = [] persist
+  state covers = "medium" persist
+  state beneath = "everything" persist
+  state shape = "grid" persist
+  derive look = wear(worn)
+  derive listed = shape == "list"
+  provide:
+    look
+  resource closet = closet(visit) as shape Closet else empty() when opened
+  task change when closet.wearing != "" key=`${closet.look.join(" ")} ${closet.covers} ${closet.under} ${closet.shelf}`:
+    after(1, changed)
+  action changed:
+    worn = closet.look
+    covers = closet.covers
+    beneath = closet.under
+    shape = closet.shelf
+  mutation styled as shape bool refreshes closet
+  mutation brought as shape string then try_on
+  action setTheme(name: string):
+    send styled = restyle("theme", name)
+  action setCovers(size: string):
+    send styled = restyle("covers", size)
+  action setUnder(what: string):
+    send styled = restyle("under", what)
+  action setShelf(way: string):
+    send styled = restyle("shelf", way)
+  action undress(name: string):
+    send styled = restyle("remove", name)
+  action bring:
+    send brought = pick()
+  action try_on:
+    let file = brought ?? ""
+    if file != "":
+      send styled = restyle("theme", file)
 
   // Goes up whenever the folder may have changed, or you've read something, and everything that depends on it is asked again.
   state changes = 0
@@ -49,7 +87,7 @@ component App:
   derive latest = first(going.map(g => g.id)) ?? ""
   derive slot = (room - 24 * (each - 1)) / each
   derive card = beside ? slot * 2 + 24 : going.length > 1 ? room - 24 : room
-  derive carried = beside ? (slot * 880 / 600 - 28) * 600 / 880 : 104
+  derive carried = beside && !listed ? (slot * 880 / 600 - 28) * 600 / 880 : 104
 
   resource shelves = shelf(after ?? "", visit)
     pages after: string
@@ -205,6 +243,8 @@ component App:
     nav = push(nav, path("copy"))
   action toSettings:
     nav = push(nav, path("settings"))
+  action toDress:
+    nav = push(nav, path("dress"))
   action toMarks:
     nav = push(nav, path("marks"))
   action toContents:
@@ -224,10 +264,10 @@ component App:
       scrollIntoView("contents", release)
 
   view:
-    main(navigationKey=`${top(nav).id}`, navigationBack="back", width="100%", height="100%", background-color="bg", color="ink", font-family="Ferry Words"):
+    main(navigationKey=`${top(nav).id}`, navigationBack="back", width="100%", height="100%", background-color=look.bg, color=look.ink, accent-color=look.tint, font-family=look.font):
       for e in stack(nav) key=e.id:
         if e.name == "home":
-          column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0, background-color="bg"):
+          column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
               text("Shelf", role="heading", aria-level=2, flex=1)
               button(press=toArriving, aria-label="What’s arriving", testId="arriving"):
@@ -240,23 +280,23 @@ component App:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if broken:
               column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
-                text("Ferry couldn’t open your comics", class=Name, color="ink", text-align="center")
-                text(why, color="sub", text-align="center", testId="why")
+                text("Ferry couldn’t open your comics", class=Name, color=look.ink, text-align="center")
+                text(why, color=look.sub, text-align="center", testId="why")
                 column(width="100%", max-width="22rem"):
                   Go(says="Try again", press=looked, off=false, id="again")
             elif empty:
               column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
-                text("Your library is yours.", role="heading", aria-level=2, class=Title, color="ink", text-align="center")
-                text("Nobody can take it from you.", class=Strong, color="sub", text-align="center")
+                text("Your library is yours.", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
+                text("Nobody can take it from you.", class=Strong, color=look.sub, text-align="center")
                 column(width="100%", max-width="22rem", gap=12, margin-top=16):
                   Go(says="Add comics", press=choose, off=false, id="first-add")
                   Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
             elif missed:
               column(flex=1, align-items="center", justify-content="center", padding=32, testId="missed"):
-                text(`Nothing here is called “${asked}”`, class=Strong, color="sub", text-align="center")
+                text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
             else:
               if asked != "" && hits.guess:
-                text(`Nothing is called “${asked}”. These are close.`, padding=`8px ${side}px`, class=Small, color="sub", testId="guess")
+                text(`Nothing is called “${asked}”. These are close.`, padding=`8px ${side}px`, class=Small, color=look.sub, testId="guess")
               list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=320, reachend=onward, reach-margin="100%", testId="shelf"):
                 for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=stock.slice(0, lead))].concat(rows) : rows) key=r.id:
                   column(width="100%"):
@@ -271,7 +311,10 @@ component App:
                           for s in going.slice(0, 1) key=s.id:
                             Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read)
                         for s in r.series key=s.id:
-                          Book(s=s, at=at, open=open, hush=hush)
+                          if listed:
+                            Listed(s=s, at=at, size=thumb(covers), says=under(s), more="", line=true, id="series", open=open, hush=hush)
+                          else:
+                            Book(s=s, at=at, beneath=beneath, open=open, hush=hush)
                         // A short row keeps its covers the same size.
                         for gap in range(min(12, (r.id == "going" ? lead : each) - r.series.length)) key=gap:
                           column(flex=1, min-width=0)
@@ -284,10 +327,12 @@ component App:
             column(id="other", popover="auto", role="menu"):
               button(press=toMarks, popovertarget="other", popovertargetaction="hide", testId="marks"):
                 text("Bookmarks")
+              button(press=toDress, popovertarget="other", popovertargetaction="hide", testId="dress-open"):
+                text("Theme and layout")
               button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
                 text("Reading settings")
         elif e.name == "series":
-          column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(beside ? "left" : "auto"), position="absolute", inset=0, background-color="bg"):
+          column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(beside ? "left" : "auto"), position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
               button("Back", id="back", press=back)
               text(opened ? many(story.chapters, "chapter") : "", role="heading", aria-level=2)
@@ -308,9 +353,9 @@ component App:
                         if l.id == "about":
                           Hero(it=story, title=called, at=at, wide=false, open=read)
                         else:
-                          text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color="sub", testId="no-chapter")
+                          text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
         elif e.name == "contents":
-          column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", inset=0, background-color="bg"):
+          column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
               text("Chapters", role="heading", aria-level=2)
               button(press=flip, aria-label=(newest ? "Oldest first" : "Newest first")):
@@ -326,21 +371,24 @@ component App:
                       if l.mark > 0:
                         button(press=toPage(l.mark), appearance="none", width="100%", testId=l.id):
                           row(gap=10, padding="10px 16px", align-items="center", width="100%"):
-                            image("symbol:bookmark-fill", color="ink", aria-label="Bookmark")
+                            image("symbol:bookmark-fill", color=look.ink, aria-label="Bookmark")
                             text(`Page ${l.mark}`, class=Strong)
                       else:
-                        text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color="sub")
+                        text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub)
         elif e.name == "editions":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color="bg", position="absolute", inset=0):
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", inset=0):
             Editions(says=(first(told.map(x => x.label)) ?? "Editions"), all=told, now=aimed, done=aimed_done, flip=flipDone, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
         elif e.name == "settings":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color="bg", position="absolute", inset=0, role="group", aria-label="Reading settings"):
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", inset=0, role="group", aria-label="Reading settings"):
             Settings(inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), style=style, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair)
+        elif e.name == "dress":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", inset=0, role="group", aria-label="Theme and layout"):
+            Wardrobe(it=closet, wrong=(match failure(styled) { case some(f) => f.message, case none => "" }), pick=setTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
         elif e.name == "marks":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color="bg"):
-            text("Bookmarks", role="heading", aria-level=2, class=Name, color="ink", padding=`28px ${20 + gutter}px 8px 20px`)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
+            text("Bookmarks", role="heading", aria-level=2, class=Name, color=look.ink, padding=`28px ${20 + gutter}px 8px 20px`)
             if marked_pages.isEmpty() && !pending(marked_pages):
-              text("Tap the bookmark while you read, and the page waits here.", padding=`0 ${20 + gutter}px 0 20px`, color="sub", testId="no-marks")
+              text("Tap the bookmark while you read, and the page waits here.", padding=`0 ${20 + gutter}px 0 20px`, color=look.sub, testId="no-marks")
             list(id="marks-list", padding-bottom=40, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=80, testId="marks-list"):
               for m in marked_pages key=`${m.release ?? ""}-${m.page}`:
                 button(press=toMark(m.release ?? "", m.page), appearance="none", width="100%", testId=`mark-${m.release ?? ""}-${m.page}`):
@@ -348,23 +396,23 @@ component App:
                     image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=4, aria-label="")
                     column(flex=1, min-width=0, align-items="flex-start"):
                       text(m.series ?? m.title, class=Strong, line-clamp=1)
-                      text(m.series == none ? `Page ${m.page}` : `${m.title} · page ${m.page}`, class=Small, color="sub", line-clamp=1)
+                      text(m.series == none ? `Page ${m.page}` : `${m.title} · page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
         elif e.name == "arriving":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color="bg"):
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             Arriving(all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
         elif e.name == "copy":
-          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color="bg"):
+          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             column(gap=16, padding=`28px ${20 + gutter}px 28px 20px`):
-              text("Copy a shelf", role="heading", aria-level=2, class=Name, color="ink")
-              text("Paste the link they gave you. Every page is checked before it’s kept.", color="sub")
+              text("Copy a shelf", role="heading", aria-level=2, class=Name, color=look.ink)
+              text("Paste the link they gave you. Every page is checked before it’s kept.", color=look.sub)
               input(value=link, input=typed, placeholder="http://…", aria-label="Link", autocapitalize="none", autocorrect="off", testId="link")
               if failed(copied):
-                text("That didn’t work. Check the link, and that they’re still sharing.", color="alarm", role="alert", testId="copy-failed")
+                text("That didn’t work. Check the link, and that they’re still sharing.", color=look.alarm, role="alert", testId="copy-failed")
               elif had_all && !pending(copied):
-                text("You already have everything on it.", color="ink", role="status", testId="had-all")
+                text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
               Go(says=(pending(copied) ? "Looking…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")
         else:
-          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? "pale" : "night"), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), testId="reader"):
+          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), testId="reader"):
             if ready:
               Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=style, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
               if bars:
@@ -372,4 +420,4 @@ component App:
               else:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):
-                  column(width=`${round(100 * max(on, last) / max(1, total))}%`, height=2, background-color="ink")
+                  column(width=`${round(100 * max(on, last) / max(1, total))}%`, height=2, background-color=look.ink)

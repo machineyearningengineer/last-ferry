@@ -5,7 +5,7 @@
 ```
 app.contract          what the app is holding, and which screen you’re on
 screens/              the shelf, a series, the reader and its settings, in Exact
-look/                 the parts every screen is made of, from brand/look.json
+look/                 the parts every screen is made of, dressed by your theme
 assets/               our lettering and icons
 app.ts                gives the engine’s answers their shapes
 modules/ferry/        Swift that passes a question through, and turns the pages
@@ -40,6 +40,7 @@ Folding or unfolding keeps your page, and what you were searching for.
 | Change how a page turns | Curl, slide, fade or none. If your phone is set to reduce motion, it fades |
 | See what’s arriving | The lamp at the top. It’s lit while something is, and one button pauses all of it |
 | Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
+| Change how it looks | **⋯**, then **Theme and layout**. Pick a theme, or open a file somebody sent you |
 | Pick whose version you read | “+2” beside a chapter means two more people made it. You can always open one maker’s |
 
 **How far you are** is a ferry route, and it’s the same one everywhere: under a cover for the series, down the side for its chapters, and along the bottom while you read. Solid is behind you, amber is where you are and dashes are ahead. Nothing shows one until you’ve started.

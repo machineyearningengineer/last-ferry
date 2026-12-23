@@ -20,6 +20,12 @@ ferry hold ~/Comics                   # keeps everything that arrived
 ferry resume ~/Comics                 # asks only for the rest
 ```
 
+```sh
+ferry restyle --theme Kelp --covers large ~/Comics
+```
+
+`theme` shows what there is, and [anybody can make one](../docs/themes.md).
+
 Add `--json` to any action for an answer a program can read.
 
 ## For AI agents

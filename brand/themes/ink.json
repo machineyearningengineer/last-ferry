@@ -1,0 +1,7 @@
+{
+  "name": "Ink",
+  "light": { "bg": "#ffffff", "ink": "#000000", "lamp": "#ffd500", "rule": "#8a8a8a" },
+  "dark": { "bg": "#000000", "ink": "#ffffff", "lamp": "#ffd500", "rule": "#7a7a7a" },
+  "corner": { "cover": 0, "card": 0, "pill": 0 },
+  "lettering": "device"
+}

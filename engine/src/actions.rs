@@ -4,6 +4,7 @@ use crate::{
     R,
     answers::{check, find as search, look, mend, news, pause, series, share, state, works},
     arriving::{coming, copy, forget, hold, resume},
+    dress::{restyle, theme},
     reading::{about, mark, marks, pages, read, reading, stay, turn},
     shelf::Shelf,
 };
@@ -314,6 +315,30 @@ pub const ALL: &[Action] = &[
         needs: &[Need { must: true, ..COMING }],
         changes: true,
         run: forget,
+    },
+    Action {
+        name: "theme",
+        says: "The theme and layout you're using, the others there are, and the colours a theme can choose",
+        needs: &[],
+        changes: false,
+        run: theme,
+    },
+    Action {
+        name: "restyle",
+        says: "Change the theme or the layout, everywhere this ferry is shown. A theme that can't be read is refused, and says why",
+        needs: &[
+            may(
+                "theme",
+                Kind::Text,
+                "A name from `theme`, or a new one as JSON: {\"name\": \"Sea\", \"light\": {\"bg\": \"#e6f0f5\", \"ink\": \"#0a2233\", \"lamp\": \"#ffc845\"}, \"dark\": {...}}",
+            ),
+            may("remove", Kind::Text, "Forget a theme you added, by its name"),
+            may("covers", Kind::Text, "How big covers are: small, medium or large"),
+            may("under", Kind::Text, "What's under a cover: everything, name or nothing"),
+            may("shelf", Kind::Text, "How the shelf is laid out: grid or list"),
+        ],
+        changes: true,
+        run: restyle,
     },
 ];
 /// The action with this name.

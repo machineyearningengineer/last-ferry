@@ -2,7 +2,7 @@
 use crate::{
     R, answers, coming,
     disk::Bytes,
-    reading,
+    dress, reading,
     shelf::{Shelf, Stamp},
 };
 use ferry_core::{
@@ -178,7 +178,7 @@ fn pour(f: &mut File, start: u64, n: u64, to: &mut TcpStream) -> io::Result<()> 
 fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static str)>> {
     let text = |s: &str, kind| Ok(Some((Body::Bytes(s.as_bytes().to_vec()), kind)));
     match thing {
-        Thing::Home => text(include_str!("web/page.html"), "text/html; charset=utf-8"),
+        Thing::Home => text(&dress::page(&site.home), "text/html; charset=utf-8"),
         Thing::Script(path) => {
             let script = match path {
                 "/shelf.js" => include_str!("web/shelf.js"),

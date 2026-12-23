@@ -32,7 +32,7 @@ Each has one job, so all three fit on one cover. Each has its own shape and come
 
 ## Lettering
 
-Commissioner, in every size, in the app, on the website and in the logo. It covers Vietnamese, Cyrillic and Greek, so a translated name doesn’t change lettering halfway through. Other alphabets use the device’s own.
+Commissioner, in every size, in the app, on the website and in the logo. It covers Vietnamese, Cyrillic and Greek, so a translated name doesn’t change lettering halfway through. Other alphabets use the device’s own, and a theme can choose those for everything.
 
 What changes from one screen to the next is bold, and what stays the same is quiet. In the reader that’s the chapter first, then the series.
 
@@ -88,6 +88,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
 | `Names` | The same choice with no pictures, for names. It wraps, so there can be any number of them. |
 | `Switch` | On or off. The stop sails across. |
+| `Swatch` | A theme to choose, wearing itself: its page, its words and a route in its own colours. |
 <!-- end -->
 
 ## Room
@@ -107,8 +108,14 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 - When something’s wrong, say what, then what happens next: “2 pages damaged”, “Mending from another copy”.
 - “Pause” and “Resume” are for copying. “Carry on” is for reading.
 
+## Themes and layouts
+
+Somebody can change the colours, the corners and the lettering with one small file, and choose a layout apart from it. [Make it yours](docs/themes.md) says how. So a colour here is a job, not a paint: write `look.lamp` because it’s now, never because it’s yellow. Try the six we come with on the page above.
+
+Three things stay the same in every theme: what the marks mean, words you can read, and buttons you can press. A layout may leave out a name, but never that something’s arriving, paused or wrong.
+
 ## Changing it
 
 Colours, sizes, corners and icons are in [`brand/look.json`](brand/look.json). Change one, then run `cargo gate make`. The site, the app and the tables on this page follow.
 
-`cargo gate` refuses words too faint to read, buttons too small to press, a screen that picks its own colour or size, and a table here that’s out of date.
+`cargo gate` refuses words too faint to read, a colour that a theme couldn’t reach, buttons too small to press, a screen that picks its own colour or size, and a table here that’s out of date.

@@ -1,0 +1,74 @@
+# Make it yours
+
+There are three ways, from a minute’s work to as much as you like. They mix.
+
+| You want | You change | You need |
+|---|---|---|
+| Other colours | A **theme** | One small file |
+| Bigger covers, or a list | The **layout** | A choice in the app |
+| Something we didn’t think of | Your **own front end** | Any language |
+
+## A theme
+
+```json
+{
+  "name": "Sea",
+  "light": { "bg": "#e6f0f5", "ink": "#0a2233", "lamp": "#ffc845" },
+  "dark": { "bg": "#04121c", "ink": "#dcecf5", "lamp": "#ffc845" }
+}
+```
+
+That’s a whole theme. Ferry works out the other colours from those three. It’s only data, so opening somebody else’s is harmless, and the same file works in the app and on the page you share.
+
+On a phone, choose **Theme and layout**, then **Open a theme file**. Or:
+
+```sh
+ferry restyle --theme "$(cat sea.json)" ~/Comics
+ferry restyle --theme Kelp ~/Comics          # one Ferry comes with
+ferry theme ~/Comics                         # what you’re wearing, and the others
+```
+
+An AI agent has the same two actions, so you can ask it for “something like an old atlas”.
+
+**What else can go in it.** Everything but the name can be left out.
+
+| Name | Is |
+|---|---|
+| `light`, `dark` | Any colour in [the list](../DESIGN.md#colour), written like `#0a2233`. The names there don’t change. A side you leave out stays Ferry’s |
+| `corner` | How round things are: `cover` and `card` up to 28, `pill` up to 99 |
+| `lettering` | `ferry`, `device` or `serif`. They’re already on the device, so a theme never fetches a font |
+
+**What a theme can’t do.** Ferry refuses one that breaks these, and says which colour did it.
+
+- Words have to be readable: 4.5 to 1, the same as ours.
+- `dark` is light words on a dark page, and `light` is the other way round.
+- The lamp has to look lit, and “something’s wrong” can’t look like ordinary words.
+- The line, the lamp and the picture [always mean the same](../DESIGN.md#three-marks), and buttons stay big enough to press.
+
+The ones Ferry comes with are ordinary theme files, in [`brand/themes/`](../brand/themes). To see them, run `npm run site` and open `site/dist/look.html`. What a theme means is decided once, in [`brand/src/`](../brand/src).
+
+## The layout
+
+It’s separate, so any theme goes with any layout.
+
+| Choice | Can be |
+|---|---|
+| `--covers` | `small`, `medium` or `large` |
+| `--under` | `everything`, `name` or `nothing`, under each cover |
+| `--shelf` | `grid` or `list` |
+
+A layout never hides that something’s still arriving or paused.
+
+## Your own front end
+
+Our app has no private way in. Everything it does is one of the [actions](../engine/src/actions.rs), so yours can do it too.
+
+| From | Ask with |
+|---|---|
+| A script | `ferry ACTION FOLDER --json` |
+| An agent, or an app that speaks MCP | `ferry mcp FOLDER` |
+| A Rust program | [`engine/`](../engine): `actions::find("series")`, then `run` |
+| A phone app | [`app/door/`](../app/door): the same, as three C functions |
+| A website that only reads | [Three plain web requests](fitting-in.md#i-make-an-app-or-a-server), and no Ferry software |
+
+`ferry theme --json` gives you every colour already worked out, so yours can match.

@@ -1,90 +1,27 @@
 //! How Ferry looks, from `brand/look.json`, written out for the site and for the app.
 use crate::Any;
-use serde::Deserialize;
-use std::{collections::BTreeMap, fmt::Write};
-
-#[derive(Deserialize)]
-struct Look {
-    colour: BTreeMap<String, Colour>,
-    /// Words, then what's behind them.
-    reads: Vec<(String, String)>,
-    words: BTreeMap<String, Words>,
-    corner: BTreeMap<String, u32>,
-    touch: u32,
-    /// What Apple calls it, if it has one. Everywhere else it's `app/assets/icons/NAME.svg`.
-    #[serde(default)]
-    icons: BTreeMap<String, Option<String>>,
-}
-#[derive(Deserialize)]
-struct Colour {
-    light: String,
-    dark: String,
-    #[serde(rename = "for", default)]
-    job: String,
-}
-#[derive(Deserialize)]
-struct Words {
-    size: u32,
-    line: f64,
-    weight: u32,
-    #[serde(rename = "for", default)]
-    job: String,
-}
-
-/// What a phone needs to hit something with a thumb, and what weak eyes need to read it.
-const TOUCH: u32 = 44;
-const SMALLEST: u32 = 15;
-const CONTRAST: f64 = 4.5;
+use ferry_look::{Look, Theme};
+use std::fmt::Write;
 
 fn read(json: &str) -> Any<Look> {
-    let look: Look = serde_json::from_str(json)?;
-    if look.touch < TOUCH {
-        return Err(format!("brand/look.json: touch is {}. A thumb needs {TOUCH}", look.touch).into());
-    }
-    if let Some((name, w)) = look.words.iter().find(|(_, w)| w.size < SMALLEST) {
-        return Err(format!("brand/look.json: “{name}” is {}. Nothing is smaller than {SMALLEST}", w.size).into());
-    }
-    for (words, behind) in &look.reads {
-        let find = |name: &str| look.colour.get(name).ok_or(format!("brand/look.json: there's no colour “{name}”"));
-        let (w, b) = (find(words)?, find(behind)?);
-        for (one, two) in [(&w.light, &b.light), (&w.dark, &b.dark)] {
-            let c = contrast(one, two).ok_or(format!("brand/look.json: {one} or {two} isn't like #0e1b1e"))?;
-            if c < CONTRAST {
-                let said = format!("brand/look.json: {words} on {behind} is {c:.1} to 1. It has to be {CONTRAST}");
-                return Err(said.into());
-            }
-        }
-    }
-    Ok(look)
-}
-/// How far apart two colours are, as WCAG 2.2 counts it.
-fn contrast(one: &str, two: &str) -> Option<f64> {
-    let light = |hex: &str| {
-        let n = u32::from_str_radix(hex.strip_prefix('#').filter(|h| h.len() == 6)?, 16).ok()?;
-        let part = |shift: u32, much: f64| {
-            let c = f64::from(n >> shift & 255) / 255.0;
-            much * if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
-        };
-        Some(part(16, 0.2126) + part(8, 0.7152) + part(0, 0.0722))
-    };
-    let (a, b) = (light(one)?, light(two)?);
-    Some((a.max(b) + 0.05) / (a.min(b) + 0.05))
+    Ok(Look::read(json).map_err(|why| format!("brand/look.json: {why}"))?)
 }
 
 /// The site's half: names for a stylesheet to use.
 pub(crate) fn css(json: &str) -> Any<String> {
     let look = read(json)?;
-    let list = |pick: fn(&Colour) -> &str, all: bool| {
-        let some = look.colour.iter().filter(|(_, c)| all || c.light != c.dark);
-        some.map(|(name, c)| format!("--{name}:{}", pick(c))).collect::<Vec<_>>().join(";")
-    };
-    let corners = look.corner.iter().map(|(n, px)| format!("--corner-{n}:{px}px")).collect::<Vec<_>>().join(";");
+    let ours = Theme::built_in()?.remove(0).wear(&look)?;
     Ok(format!(
-        "/* Made from brand/look.json by `cargo gate make`. Don't edit it here. */\n:root{{color-scheme:light dark;{};{corners};--touch:{}px}}\n@media(prefers-color-scheme:dark){{:root{{{}}}}}\n",
-        list(|c| &c.light, true),
-        look.touch,
-        list(|c| &c.dark, false)
+        "/* Made from brand/look.json by `cargo gate make`. Don't edit it here. */\n{}:root{{--touch:{}px}}\n",
+        ours.css(),
+        look.touch
     ))
+}
+/// Every theme Ferry comes with, worked out, for the site to try on.
+pub(crate) fn themes(json: &str) -> Any<String> {
+    let look = read(json)?;
+    let all = Theme::built_in()?.iter().map(|t| t.wear(&look)).collect::<Result<Vec<_>, _>>()?;
+    Ok(serde_json::to_string_pretty(&all)? + "\n")
 }
 /// The app's colours and icons.
 pub(crate) fn forma(json: &str) -> Any<String> {
@@ -124,10 +61,23 @@ pub(crate) fn styles(json: &str) -> Any<String> {
             w.weight
         )?;
     }
-    for (name, px) in &look.corner {
-        writeln!(out, "style {}Corner\n  border-radius={px}\n", big(name))?;
+    writeln!(out, "style Touch\n  min-height={0} min-width={0}\n", look.touch)?;
+    // A theme arrives as one list of words, so it can be kept and be there before the first thing is drawn. Until
+    // somebody picks one, each colour is the name of its own, from app.forma.
+    let colours = look.colour.keys().map(|name| (name.clone(), name.clone()));
+    let corners = look.corner.iter().map(|(name, px)| (format!("{name}_corner"), format!("{px}px")));
+    let rest = [("font", "Ferry Words"), ("tint", "AccentColor")].map(|(a, b)| (a.to_string(), b.to_string()));
+    let all: Vec<_> = colours.chain(corners).chain(rest).collect();
+    writeln!(
+        out,
+        "// What a theme can change. Screens say `look.ink`, never `ink`, or a theme couldn't reach them.\ntype Look = {{"
+    )?;
+    all.iter().try_for_each(|(name, _)| writeln!(out, "  {name}: string,"))?;
+    writeln!(out, "}}\nfn wear(all: string[{}]) -> Look = Look(", all.len())?;
+    for (n, (name, plain)) in all.iter().enumerate() {
+        writeln!(out, "  {name}=(all.at({n}) ?? \"{plain}\"),")?;
     }
-    writeln!(out, "style Touch\n  min-height={0} min-width={0}", look.touch)?;
+    writeln!(out, ")")?;
     Ok(out)
 }
 
@@ -178,14 +128,24 @@ fn fill(page: &str, name: &str, table: &str) -> Any<String> {
 
 /// A screen is put together from the parts and never picks a colour or a size of its own. That's what keeps them alike.
 pub(crate) fn strays(path: &str, text: &str) -> Vec<String> {
+    // Made by us, and the one place that turns a theme into colours.
+    if path == "app/look/style.contract" {
+        return vec![];
+    }
     let home = path.starts_with("app/look/");
+    let names: Vec<String> = Look::ours().map(|l| l.colour.into_keys().collect()).unwrap_or_default();
     let stray = |line: &str| {
         let hex =
             line.split('"').any(|s| s.starts_with('#') && s.len() > 3 && s[1..].bytes().all(|b| b.is_ascii_hexdigit()));
         let borrowed = ["-label\"", "glass\"", "-background\"", "AccentColor"].iter().find(|b| line.contains(**b));
         let borrowed = borrowed.filter(|_| !line.contains("-exact-grouped-background"));
+        // `"ink"` or `"2px solid ink"`, where `look.ink` would follow the theme.
+        let paints = |s: &str| s == s.trim() && (!s.contains(' ') || s.starts_with(|c: char| c.is_ascii_digit()));
+        let last = |s: &str| names.iter().any(|n| s.split(' ').next_back() == Some(n));
+        let fixed = line.split('"').skip(1).step_by(2).any(|s| paints(s) && last(s));
         match (hex, borrowed, !home && line.contains("font-size=")) {
             (true, ..) => Some("picks its own colour"),
+            _ if fixed => Some("names a colour a theme can't reach. Write `look.ink`, not \"ink\""),
             (_, Some(_), _) => Some("borrows a look from one kind of device"),
             (.., true) => Some("picks its own size of lettering"),
             _ => None,
@@ -202,19 +162,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn words_you_cannot_read_are_refused() {
-        assert_eq!(contrast("#000000", "#ffffff").map(f64::round), Some(21.0));
-        let with = |sub: &str| {
-            format!(
-                r##"{{"colour":{{"ink":{{"light":"{sub}","dark":"#ffffff"}},"lamp":{{"light":"#ffffff","dark":"#000000"}}}},
-                "reads":[["ink","lamp"]],"words":{{}},"corner":{{}},"touch":48}}"##
-            )
-        };
-        assert!(css(&with("#111111")).is_ok());
-        assert!(css(&with("#aaaaaa")).is_err_and(|e| e.to_string().contains("ink on lamp")));
-    }
-
-    #[test]
     fn a_part_says_when_to_use_it() {
         let look = r##"{"colour":{},"reads":[],"words":{},"corner":{},"touch":48}"##;
         let page =
@@ -229,8 +176,15 @@ mod tests {
     #[test]
     fn a_screen_that_goes_its_own_way_is_noticed() {
         let count = |line: &str| strays("app/screens/a.contract", line).len();
-        assert_eq!(count("text(\"Hi\", class=Small, color=\"ink\")\n// was #ffffff"), 0);
-        for bad in ["color=\"#ffc845\"", "color=\"-exact-label\"", "buttonStyle=\"glass\"", "font-size=13"] {
+        assert_eq!(count("text(\"Hi\", class=Small, color=look.ink)\n// was #ffffff"), 0);
+        for bad in [
+            "color=\"ink\"",
+            "border=\"2px solid ink\"",
+            "color=\"#ffc845\"",
+            "color=\"-exact-label\"",
+            "buttonStyle=\"glass\"",
+            "font-size=13",
+        ] {
             assert_eq!(count(bad), 1, "{bad}");
         }
     }

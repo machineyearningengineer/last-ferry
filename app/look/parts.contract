@@ -1,14 +1,16 @@
 // The parts every screen is made of. They look the same on every device, so nothing here is borrowed from one.
-// Colours, lettering and corners come from brand/look.json.
-use CoverCorner, PillCorner, Small, Strong, Touch from "./style.contract"
+// Colours, corners and lettering come from the theme, and Ferry's own is brand/look.json.
+use Look, Small, Strong, Touch from "./style.contract"
 
 // Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour.
 component Stop:
   props:
     is: string
     size: number
+  inject:
+    look: Look
   view:
-    column(width=size, height=size, box-sizing="border-box", flex-shrink=0, border-radius=99, border="2px solid ink", background-color=(is == "done" ? "ink" : is == "here" ? "lamp" : "bg"))
+    column(width=size, height=size, box-sizing="border-box", flex-shrink=0, border-radius=99, border-width=2, border-style="solid", border-color=look.ink, background-color=(is == "done" ? look.ink : is == "here" ? look.lamp : look.bg))
 
 // How far you are, drawn the way maps draw a ferry: solid behind you, dashes ahead. It's always about the person
 // reading, and it never moves by itself. Sharing has the lamp.
@@ -17,24 +19,28 @@ component Route:
     part: number
     whole: number
     size: number
+  inject:
+    look: Look
   derive done = min(max(part, 0), max(whole, 1))
   derive ahead = max(whole, 1) - done
   view:
     row(width="100%", height=size, align-items="center", aria-hidden=true):
       if done > 0:
-        column(flex=done, min-width=0, height=2, background-color="ink")
+        column(flex=done, min-width=0, height=2, background-color=look.ink)
       Stop(is=(ahead == 0 ? "done" : "here"), size=size)
       if ahead > 0:
-        column(flex=ahead, min-width=0, height=0, border-top="2px dashed ink")
+        column(flex=ahead, min-width=0, height=0, border-top-width=2, border-top-style="dashed", border-top-color=look.ink)
 
 // Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away
 // from the route.
 component Lamp:
   props:
     lit: bool
+  inject:
+    look: Look
   view:
-    column(width=26, height=26, box-sizing="border-box", border-radius=99, background-color="night", align-items="center", justify-content="center", aria-hidden=true):
-      image((lit ? "symbol:icon.lit" : "symbol:icon.lamp"), width=16, height=16, color="lamp")
+    column(width=26, height=26, box-sizing="border-box", border-radius=99, background-color=look.night, align-items="center", justify-content="center", aria-hidden=true):
+      image((lit ? "symbol:icon.lit" : "symbol:icon.lamp"), width=16, height=16, color=look.lamp)
 
 // Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the
 // bottom like the tide, and only moves when a page arrives.
@@ -43,21 +49,26 @@ component Cover:
     src: string
     sending: bool
     part: number
+    small: bool
+  inject:
+    look: Look
+  // A small picture with big round corners would lose too much of itself.
+  derive corner = small && look.cover_corner != "0px" ? "4px" : look.cover_corner
   view:
     column(width="100%", position="relative"):
       if part < 1:
         column(width="100%", aspect-ratio="600 / 880"):
-          column(class=CoverCorner, position="absolute", inset=0, box-sizing="border-box", border="2px dashed sub", aria-hidden=true)
+          column(border-radius=corner, position="absolute", inset=0, box-sizing="border-box", border-width=2, border-style="dashed", border-color=look.sub, aria-hidden=true)
           // One box slides up as the picture inside it slides down, so the picture stays still and more of it shows.
           if src != "":
             column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out"):
-              image(src, class=CoverCorner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition="translate 1s ease-out", aria-label="")
+              image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition="translate 1s ease-out", aria-label="")
           if part > 0:
             column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out", gap=4, aria-hidden=true):
-              column(width="100%", height=0, border-top="2px dashed ink")
-              column(height=0, margin="0 6px", border-top="2px dashed ink")
+              column(width="100%", height=0, border-top-width=2, border-top-style="dashed", border-top-color=look.ink)
+              column(height=0, margin="0 6px", border-top-width=2, border-top-style="dashed", border-top-color=look.ink)
       else:
-        image(src, class=CoverCorner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color="rule", aria-label="")
+        image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
       if sending:
         column(position="absolute", top=8, right=8):
           Lamp(lit=true)
@@ -70,9 +81,11 @@ component Hush:
     called: string
     paused: bool
     press: action
+  inject:
+    look: Look
   view:
     button(press=press(id, paused), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", pointer-events="auto", testId=`hush-${id}`, aria-label=`${paused ? "Resume" : "Pause"} ${called}`):
-      image((paused ? "symbol:icon.play" : "symbol:icon.pause"), width=24, height=24, color="ink", aria-hidden=true)
+      image((paused ? "symbol:icon.play" : "symbol:icon.pause"), width=24, height=24, color=look.ink, aria-hidden=true)
 
 // The one main button on a screen.
 component Go:
@@ -81,9 +94,11 @@ component Go:
     press: action
     off: bool
     id: string
+  inject:
+    look: Look
   view:
-    button(press=press, disabled=off, appearance="none", class=PillCorner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", background-color="lamp", opacity=(off ? 0.45 : 1), testId=id):
-      text(says, class=Strong, color="on", text-align="center")
+    button(press=press, disabled=off, appearance="none", border-radius=look.pill_corner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", background-color=look.lamp, opacity=(off ? 0.45 : 1), testId=id):
+      text(says, class=Strong, color=look.on, text-align="center")
 
 // Any other button with words.
 component Plain:
@@ -91,9 +106,11 @@ component Plain:
     says: string
     press: action
     id: string
+  inject:
+    look: Look
   view:
-    button(press=press, appearance="none", class=PillCorner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", border="2px solid ink", testId=id):
-      text(says, class=Strong, color="ink", text-align="center")
+    button(press=press, appearance="none", border-radius=look.pill_corner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", border-width=2, border-style="solid", border-color=look.ink, testId=id):
+      text(says, class=Strong, color=look.ink, text-align="center")
 
 // A button with a picture, for floating over somebody's pages.
 component Round:
@@ -103,16 +120,20 @@ component Round:
     press: action
     off: bool
     id: string
+  inject:
+    look: Look
   view:
-    button(press=press, disabled=off, appearance="none", class=Touch, width=48, height=48, border-radius=99, display="flex", align-items="center", justify-content="center", background-color="night", opacity=(off ? 0.4 : 1), pointer-events="auto", aria-label=says, testId=id):
-      image(icon, font-size=20, color="pale", aria-hidden=true)
+    button(press=press, disabled=off, appearance="none", class=Touch, width=48, height=48, border-radius=99, display="flex", align-items="center", justify-content="center", background-color=look.night, opacity=(off ? 0.4 : 1), pointer-events="auto", aria-label=says, testId=id):
+      image(icon, font-size=20, color=look.pale, aria-hidden=true)
 
 // A short word that opens something, such as "+2".
 component Tag:
   props:
     says: string
+  inject:
+    look: Look
   view:
-    text(says, class=Small, border-radius=99, font-weight=700, color="ink", padding="4px 10px", border="1px solid rule")
+    text(says, class=Small, border-radius=99, font-weight=700, color=look.ink, padding="4px 10px", border-width=1, border-style="solid", border-color=look.rule)
 
 // One stop's piece of a longer route, running down the side of a list.
 component Rail:
@@ -120,9 +141,11 @@ component Rail:
     is: string
     above: string
     below: string
+  inject:
+    look: Look
   view:
     column(width=16, flex-shrink=0, align-self="stretch", align-items="center", aria-hidden=true):
-      column(flex=1, width=0, border-left=(above == "solid" ? "2px solid ink" : above == "dash" ? "2px dashed ink" : "2px solid bg"))
+      column(flex=1, width=0, border-left-width=2, border-left-style=(above == "dash" ? "dashed" : "solid"), border-left-color=(above == "" ? look.bg : look.ink))
       if is != "":
         Stop(is=is, size=14)
-        column(flex=1, width=0, border-left=(below == "solid" ? "2px solid ink" : below == "dash" ? "2px dashed ink" : "2px solid bg"))
+        column(flex=1, width=0, border-left-width=2, border-left-style=(below == "dash" ? "dashed" : "solid"), border-left-color=(below == "" ? look.bg : look.ink))

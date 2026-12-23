@@ -315,6 +315,7 @@ name = "ferry-engine"
 version = "0.1.0"
 dependencies = [
  "ferry-core",
+ "ferry-look",
  "getrandom",
  "proptest",
  "roxmltree",
@@ -322,6 +323,14 @@ dependencies = [
  "rustix",
  "serde_json",
  "unicode-normalization",
+]
+
+[[package]]
+name = "ferry-look"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -360,6 +369,7 @@ name = "gate"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
+ "ferry-look",
  "ml-dsa",
  "serde",
  "serde_json",

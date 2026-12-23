@@ -12,7 +12,7 @@
 
 **The line.** A solid stop is done. A hollow stop is ahead. An amber stop is where you are. Use it for chapters, copies and progress. The line is solid where you’ve been and dashed where you’re going, the way maps draw ferry routes.
 
-How everything else looks, moves and talks is in [`DESIGN.md`](../DESIGN.md).
+How everything else looks, moves and talks is in [`DESIGN.md`](../DESIGN.md). The themes are in [`themes/`](themes), and [`src/`](src) decides what a theme may change.
 
 **The other line.** “Libraries burn. Make copies.” It closes the launch page. It answers the Alexandria quote above it, over a library on fire and ferries sailing out. Keep the quote word for word, and keep its link to the post. The [2022 post](https://x.com/yurirando/status/1514682739475169285) is the earliest we found. Use both once, at the end of things.
 

@@ -140,3 +140,23 @@ export async function forget(id: string): Promise<boolean> {
 export async function copyFrom(link: string): Promise<{ from: string; queued: number }> {
   return await act("copy", { link });
 }
+// Everything a theme can change, as one list in the order `Look` has it in look/style.contract.
+type Side = Record<string, string>;
+type Worn = { name: string; mine: boolean; light: Side; dark: Side; corner: Record<string, number>; lettering: string };
+const FONTS = new Map([["ferry", "Ferry Words"], ["device", "system-ui"], ["serif", "ui-serif"]]);
+const both = (light: string, dark: string) => (light === dark ? light : `light-dark(${light}, ${dark})`);
+const list = (t: Worn): string[] => [
+  ...Object.values(t.light).map((light, i) => both(light, Object.values(t.dark).at(i) ?? light)),
+  ...Object.values(t.corner).map((px) => `${px}px`), FONTS.get(t.lettering) ?? "Ferry Words", both(t.light.ink ?? "", t.dark.lamp ?? ""),
+];
+type Closet = { wearing: string; look: string[]; covers: string; under: string; shelf: string; themes: { name: string; mine: boolean; look: string[] }[] };
+export async function closet(_visit: number): Promise<Closet> {
+  const { wearing, layout, themes: all } = await act("theme", {});
+  const themes = all.map((t: Worn) => ({ name: t.name, mine: t.mine, look: list(t) }));
+  return { wearing, ...layout, themes, look: themes.find((t: { name: string }) => t.name === wearing).look };
+}
+// One thing at a time: the theme, a part of the layout, or a theme to forget.
+export async function restyle(part: string, to: string): Promise<boolean> {
+  await act("restyle", Object.fromEntries([[part, to]]));
+  return true;
+}

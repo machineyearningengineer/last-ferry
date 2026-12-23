@@ -1,5 +1,5 @@
 use Choice, Pick, Switch from "../look/choice.contract"
-use Small from "../look/style.contract"
+use Look, Small from "../look/style.contract"
 
 // How it reads. `way` is only for the series you're in. The rest is for everything.
 component Settings:
@@ -16,13 +16,15 @@ component Settings:
     set_taps: action
     set_paper: action
     set_pair: action
+  inject:
+    look: Look
   view:
     scroll(id="settings-list", flex=1, min-height=0, testId="settings"):
       column(gap=28, padding="28px 20px 40px"):
         if inside:
           column(gap=8):
             Choice(says="Direction", all=[Pick(id="auto", says="Auto", icon="symbol:icon.auto"), Pick(id="ltr", says="Right", icon="symbol:icon.ltr"), Pick(id="rtl", says="Left", icon="symbol:icon.rtl"), Pick(id="down", says="Down", icon="symbol:icon.down")], is=way, pick=set_way, id="way")
-            text("Only for this series. Auto does what the comic says.", class=Small, color="sub")
+            text("Only for this series. Auto does what the comic says.", class=Small, color=look.sub)
         Choice(says="Page turn", all=[Pick(id="curl", says="Curl", icon="symbol:icon.curl"), Pick(id="slide", says="Slide", icon="symbol:icon.slide"), Pick(id="fade", says="Fade", icon="symbol:icon.fade"), Pick(id="none", says="None", icon="symbol:icon.still")], is=style, pick=set_style, id="style")
         Choice(says="Around the page", all=[Pick(id="black", says="Dark", icon="symbol:icon.dark"), Pick(id="white", says="Light", icon="symbol:icon.light")], is=paper, pick=set_paper, id="paper")
         column(gap=12):

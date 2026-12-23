@@ -1,0 +1,6 @@
+{
+  "name": "Kelp",
+  "light": { "bg": "#e8f0e2", "ink": "#12281c", "lamp": "#e8c02e" },
+  "dark": { "bg": "#0b1a13", "ink": "#dcebdd", "lamp": "#c8e052" },
+  "corner": { "cover": 12, "card": 24 }
+}

@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 ferry-core = { path = "../core" }
+ferry-look = { path = "../brand" }                     # colours, and what a theme may change
 getrandom = "0.4"                                      # a new key
 rusqlite = { version = "0.44", features = ["bundled"] }
 roxmltree = { version = "0.21", default-features = false, features = ["std"] }  # what a comic says about itself

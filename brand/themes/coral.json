@@ -1,0 +1,6 @@
+{
+  "name": "Coral",
+  "light": { "bg": "#fff3ee", "ink": "#3b1524", "lamp": "#5fd0c0" },
+  "dark": { "bg": "#26101a", "ink": "#ffe6df", "lamp": "#5fd0c0" },
+  "corner": { "cover": 16, "card": 28 }
+}

@@ -2,6 +2,8 @@ answer call "editions" with [{"title":"Chapter 2","label":"Chapter 2","name":"",
 answer call "home" with "http://127.0.0.1:5000/pass"
 answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false}},{"id":"2","title":"Low Tide","chapters":1,"read":0,"cover":"bb","first":"s1","sending":true,"matched":null,"coming":null,"now":null},{"id":"3","title":"Moth Season","chapters":4,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"now":null},{"id":"4","title":"Tin Whale","chapters":2,"read":2,"cover":"dd","first":"u1","sending":false,"matched":null,"coming":null,"now":null}],"next":null}
 answer call "reading" with [{"id":"1","title":"Blue Hour","chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false}}]
+answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+answer call "restyle" with true
 answer call "coming" with []
 answer call "hold" with true
 answer call "resume" with true
@@ -324,3 +326,46 @@ test "copying a shelf you already have says so":
   tap "copy-go"
   clock data
   expect tree has "had-all"
+
+test "a theme changes every colour at once, and the layout is a separate choice":
+  size 466x678
+  clock data
+  clock settle
+  expect state look.bg == "light-dark(#eef2f2, #0e1b1e)"
+  tap "other"
+  tap "dress-open"
+  clock settle
+  expect tree has "theme-Ferry"
+  answer call "closet" with {"wearing":"Paper","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"],"covers":"small","under":"nothing","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  tap "theme-Paper"
+  clock data
+  clock settle
+  clock data
+  expect state look.bg == "light-dark(#f4ecd8, #1f1914)"
+  expect state look.cover_corner == "2px"
+  expect state each == 3
+  back
+  clock settle
+  expect tree has "series-2"
+  expect tree missing "says-2"
+
+test "a list has one row for each, and two columns that miss the crease":
+  size 951x669
+  prefer safe-area "0 85 0 0"
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"list","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  clock data
+  clock settle
+  expect state each == 2
+  expect layout "series-2" right <= 475
+  expect layout "series-3" left >= 476
+
+test "a theme that breaks a rule is refused, and says so":
+  size 466x678
+  clock data
+  tap "other"
+  tap "dress-open"
+  clock settle
+  fail call "restyle" as unavailable times 1
+  tap "theme-Paper"
+  clock data
+  expect tree has "dress-wrong"

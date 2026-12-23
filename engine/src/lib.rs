@@ -10,6 +10,7 @@ mod coming;
 mod copy;
 mod crowd;
 pub mod disk;
+mod dress;
 mod find;
 mod known;
 mod line;

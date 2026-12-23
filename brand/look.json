@@ -13,7 +13,8 @@
     "pale": { "light": "#eef2f2", "dark": "#eef2f2", "for": "Words on the night" },
     "mist": { "light": "#a6b6b9", "dark": "#a6b6b9", "for": "Words that matter less, on the night" }
   },
-  "reads": [["ink", "bg"], ["ink", "panel"], ["sub", "bg"], ["sub", "panel"], ["alarm", "bg"], ["alarm", "panel"], ["on", "lamp"], ["pale", "night"], ["mist", "night"], ["bg", "ink"]],
+  "reads": [["ink", "bg"], ["ink", "panel"], ["sub", "bg"], ["sub", "panel"], ["alarm", "bg"], ["alarm", "panel"], ["on", "lamp"], ["pale", "night"], ["mist", "night"], ["lamp", "night"], ["bg", "ink"]],
+  "apart": [["lamp", "bg"], ["lamp", "ink"], ["lamp", "panel"], ["alarm", "ink"], ["alarm", "sub"], ["alarm", "lamp"]],
   "words": {
     "title": { "size": 34, "line": 1.1, "weight": 700, "for": "What this screen is about" },
     "name": { "size": 20, "line": 1.25, "weight": 700, "for": "What something’s called" },

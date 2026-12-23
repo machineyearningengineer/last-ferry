@@ -1,0 +1,7 @@
+{
+  "name": "Paper",
+  "light": { "bg": "#f4ecd8", "ink": "#3a2a1a", "lamp": "#f2bd4a" },
+  "dark": { "bg": "#1f1914", "ink": "#efe3cd", "lamp": "#f2bd4a" },
+  "corner": { "cover": 2, "card": 6 },
+  "lettering": "serif"
+}

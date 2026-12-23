@@ -9,7 +9,7 @@ Follow one address, and show everything on it.
 1. **Follow a shelf.** It’s one signed list of series, chapters and releases. **Tested**
 2. **Ask again later.** You learn only what’s new. A beacon can tell you sooner. **Tested**
 3. **Choose where pictures come from.** List your own dock first, then theirs, then any ferry. If the first fails, the next one is used. **Tested**
-4. **Show it your way.** You get data, not a theme.
+4. **Show it your way.** You get data, not a theme. If you’d like ours, [it can be changed](themes.md).
 
 You can follow ten shelves and merge them. Each chapter still carries its own publisher’s seal, so your visitors can check it without trusting you or the shelf.
 

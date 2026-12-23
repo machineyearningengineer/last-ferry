@@ -42,36 +42,44 @@ final class FerryModule: ExactModule {
   }
 
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
-    let added: Int64 = try await self.context.present(context) { presenter, reply in
-      let kinds = ["cbz", "zip"].compactMap { UTType(filenameExtension: $0) }
+    try await choose(context, ["cbz", "zip"].compactMap { UTType(filenameExtension: $0) }, many: true) { files in
+      Int64(files.filter { keep($0, in: Self.comics) }.count)
+    }
+  }
+  /// The engine decides whether it's a theme. This only makes sure it's small enough to be one.
+  func pick(context: CallContext, args: LocalFerry_PickArgs) async throws -> String {
+    try await choose(context, [.json, .plainText], many: false) { files in
+      guard let file = files.first, let bytes = try? FileHandle(forReadingFrom: file).read(upToCount: 9000) else { return "" }
+      // Anything that isn't written like one is still sent, so the engine can say why not.
+      let words = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+      return words.hasPrefix("{") ? words : "{\(words)"
+    }
+  }
+  /// The device's own file chooser. Changing your mind is the same as choosing nothing.
+  private func choose<T: Sendable>(_ context: CallContext, _ kinds: [UTType], many: Bool, _ use: @escaping ([URL]) -> T) async throws -> T {
+    let chosen: T = try await self.context.present(context) { presenter, reply in
       let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: true)
-      let picker = Picker(into: Self.comics) { reply.send($0) }
+      let picker = Picker { reply.send(use($0)) }
       self.picker = picker
-      chooser.allowsMultipleSelection = true
+      chooser.allowsMultipleSelection = many
       chooser.delegate = picker
       presenter.present(chooser, animated: true)
       return { [weak chooser] in chooser?.dismiss(animated: false) }
     }
     picker = nil
-    return added
+    return chosen
   }
 }
 
-/// Moves what was chosen in with the rest. A name that's taken gets a number, so nothing is ever replaced.
 private final class Picker: NSObject, UIDocumentPickerDelegate {
-  let into: URL
-  let done: (Int64) -> Void
-  init(into: URL, done: @escaping (Int64) -> Void) {
-    self.into = into
-    self.done = done
-  }
-  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-    done(Int64(urls.filter(keep).count))
-  }
-  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done(0) }
-  private func keep(_ file: URL) -> Bool {
-    let (name, kind) = (file.deletingPathExtension().lastPathComponent, file.pathExtension)
-    let names = ["\(name).\(kind)"] + (2...99).map { "\(name) \($0).\(kind)" }
-    return names.contains { (try? FileManager.default.moveItem(at: file, to: into.appending(path: $0))) != nil }
-  }
+  let done: ([URL]) -> Void
+  init(done: @escaping ([URL]) -> Void) { self.done = done }
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { done(urls) }
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done([]) }
+}
+/// Moves what was chosen in with the rest. A name that's taken gets a number, so nothing is ever replaced.
+private func keep(_ file: URL, in folder: URL) -> Bool {
+  let (name, kind) = (file.deletingPathExtension().lastPathComponent, file.pathExtension)
+  let names = ["\(name).\(kind)"] + (2...99).map { "\(name) \($0).\(kind)" }
+  return names.contains { (try? FileManager.default.moveItem(at: file, to: folder.appending(path: $0))) != nil }
 }

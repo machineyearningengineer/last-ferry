@@ -22,6 +22,7 @@ fn made(root: &Path) -> Any<Vec<(&'static str, String)>> {
         ("core/src/format.rs", format::rust(&format)?),
         ("spec/cases.json", cases::all()?),
         ("site/look.css", look::css(&look)?),
+        ("site/look/themes.json", look::themes(&look)?),
         ("app/app.forma", look::forma(&look)?),
         ("app/look/style.contract", look::styles(&look)?),
     ])

@@ -1,4 +1,6 @@
 // What the engine's answers look like, and how to say them.
+use Dress from "../look/choice.contract"
+
 type Screen = { width: number, height: number, safeAreaTop: number, safeAreaRight: number, safeAreaBottom: number }
 // One telling of a chapter: who made it, in which language, and which try.
 type Edition = {
@@ -104,14 +106,18 @@ type Strip = { id: string, page: Page? }
 type Mark = { title: string, series: string?, release: string?, page: number, print: string }
 type Copied = { from: string, queued: number }
 
+// What you're wearing, and everything else there is.
+type Closet = { wearing: string, look: string[16], covers: string, under: string, shelf: string, themes: Dress[60] }
+
 fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
 
 // A wide screen may fold down the middle, so it always holds the same number on each side. Nothing sits on the crease.
 fn halves(width: number) -> bool = width >= 600
 // Covers are big enough to recognise. Each number divides 60, so every screenful from the engine ends in a full row.
-// Never fewer than two, even on the smallest phone.
-fn across(width: number, room: number) -> number = room >= 1560 ? 10 : room >= 930 ? 6 : room >= 600 || halves(width) ? 4 : 2
-fn rowsOf(all: Series[60], n: number) -> Shelfful[30] = range(30).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
+// Bigger covers is one step fewer, and smaller is one step more. A list has one column for each side.
+fn across(width: number, room: number, covers: string, list: bool) -> number = list ? (halves(width) ? 2 : 1) : room >= 1560 ? (covers == "large" ? 6 : covers == "small" ? 12 : 10) : room >= 930 ? (covers == "large" ? 4 : covers == "small" ? 10 : 6) : room >= 600 || halves(width) ? (covers == "large" ? 2 : covers == "small" ? 6 : 4) : (covers == "large" ? 1 : covers == "small" ? 3 : 2)
+fn thumb(covers: string) -> number = covers == "large" ? 88 : covers == "small" ? 40 : 56
+fn rowsOf(all: Series[60], n: number) -> Shelfful[60] = range(60).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
 
 // How much of a cover is here. One that has a whole chapter behind it is whole.
 fn filled(s: Series) -> number = match s.coming { case some(c) => s.chapters > 0 ? 1 : c.have / max(1, c.pages), case none => 1 }

@@ -1,0 +1,5 @@
+{
+  "name": "Dusk",
+  "light": { "bg": "#efeaf6", "ink": "#251a3d", "lamp": "#c4a2ff" },
+  "dark": { "bg": "#1a1429", "ink": "#ebe4f7", "lamp": "#c4a2ff" }
+}

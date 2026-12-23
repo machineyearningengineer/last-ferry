@@ -1,0 +1,37 @@
+use Closet from "./shapes.contract"
+use Names, Pick, Swatch from "../look/choice.contract"
+use Plain from "../look/parts.contract"
+use Look, Small, Strong from "../look/style.contract"
+
+// What Ferry wears, and how the shelf is laid out. The two are separate, so any theme goes with any layout.
+component Wardrobe:
+  props:
+    it: Closet
+    wrong: string
+    pick: action
+    set_covers: action
+    set_under: action
+    set_shelf: action
+    bring: action
+    drop: action
+  inject:
+    look: Look
+  derive mine = it.themes.some(t => t.mine && t.name == it.wearing)
+  view:
+    scroll(id="dress-list", flex=1, min-height=0, testId="dress"):
+      column(gap=28, padding="28px 20px 40px"):
+        column(gap=10, width="100%", role="radiogroup", aria-label="Theme"):
+          text("Theme", class=Strong, color=look.ink)
+          row(gap=12, width="100%", flex-wrap="wrap"):
+            for t in it.themes key=t.name:
+              Swatch(of=t, on=(t.name == it.wearing), pick=pick)
+          if wrong != "":
+            text(wrong, class=Small, color=look.alarm, role="alert", testId="dress-wrong")
+        Names(says="Shelf", all=[Pick(id="grid", says="Covers", icon=""), Pick(id="list", says="List", icon="")], is=it.shelf, pick=set_shelf, id="as")
+        Names(says="Cover size", all=[Pick(id="small", says="Small", icon=""), Pick(id="medium", says="Medium", icon=""), Pick(id="large", says="Large", icon="")], is=it.covers, pick=set_covers, id="covers")
+        if it.shelf == "grid":
+          Names(says="Under a cover", all=[Pick(id="everything", says="Name and chapters", icon=""), Pick(id="name", says="Name", icon=""), Pick(id="nothing", says="Nothing", icon="")], is=it.under, pick=set_under, id="under")
+        column(gap=12):
+          Plain(says="Open a theme file", press=bring, id="bring")
+          if mine:
+            Plain(says=`Remove ${it.wearing}`, press=drop(it.wearing), id="undress")

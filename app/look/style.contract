@@ -14,14 +14,43 @@ style Strong
 style Title
   font-size="2.125rem" line-height=1.1 font-weight=700
 
-style CardCorner
-  border-radius=16
-
-style CoverCorner
-  border-radius=6
-
-style PillCorner
-  border-radius=99
-
 style Touch
   min-height=48 min-width=48
+
+// What a theme can change. Screens say `look.ink`, never `ink`, or a theme couldn't reach them.
+type Look = {
+  alarm: string,
+  bg: string,
+  ink: string,
+  lamp: string,
+  mist: string,
+  night: string,
+  on: string,
+  pale: string,
+  panel: string,
+  rule: string,
+  sub: string,
+  card_corner: string,
+  cover_corner: string,
+  pill_corner: string,
+  font: string,
+  tint: string,
+}
+fn wear(all: string[16]) -> Look = Look(
+  alarm=(all.at(0) ?? "alarm"),
+  bg=(all.at(1) ?? "bg"),
+  ink=(all.at(2) ?? "ink"),
+  lamp=(all.at(3) ?? "lamp"),
+  mist=(all.at(4) ?? "mist"),
+  night=(all.at(5) ?? "night"),
+  on=(all.at(6) ?? "on"),
+  pale=(all.at(7) ?? "pale"),
+  panel=(all.at(8) ?? "panel"),
+  rule=(all.at(9) ?? "rule"),
+  sub=(all.at(10) ?? "sub"),
+  card_corner=(all.at(11) ?? "16px"),
+  cover_corner=(all.at(12) ?? "6px"),
+  pill_corner=(all.at(13) ?? "99px"),
+  font=(all.at(14) ?? "Ferry Words"),
+  tint=(all.at(15) ?? "AccentColor"),
+)

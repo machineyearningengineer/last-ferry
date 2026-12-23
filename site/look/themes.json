@@ -1,0 +1,212 @@
+[
+  {
+    "name": "Ferry",
+    "light": {
+      "alarm": "#b3341f",
+      "bg": "#eef2f2",
+      "ink": "#0e1b1e",
+      "lamp": "#ffc845",
+      "mist": "#a6b6b9",
+      "night": "#0e1b1e",
+      "on": "#0e1b1e",
+      "pale": "#eef2f2",
+      "panel": "#ffffff",
+      "rule": "#c5d0d2",
+      "sub": "#495a5f"
+    },
+    "dark": {
+      "alarm": "#ff9b87",
+      "bg": "#0e1b1e",
+      "ink": "#e9eeed",
+      "lamp": "#ffc845",
+      "mist": "#a6b6b9",
+      "night": "#0e1b1e",
+      "on": "#0e1b1e",
+      "pale": "#eef2f2",
+      "panel": "#17282c",
+      "rule": "#34494f",
+      "sub": "#a6b6b9"
+    },
+    "corner": {
+      "card": 16,
+      "cover": 6,
+      "pill": 99
+    },
+    "lettering": "ferry"
+  },
+  {
+    "name": "Paper",
+    "light": {
+      "alarm": "#b3341f",
+      "bg": "#f4ecd8",
+      "ink": "#3a2a1a",
+      "lamp": "#f2bd4a",
+      "mist": "#b1a696",
+      "night": "#1f1914",
+      "on": "#3a2a1a",
+      "pale": "#efe3cd",
+      "panel": "#fbf7ef",
+      "rule": "#d3c9b6",
+      "sub": "#726453"
+    },
+    "dark": {
+      "alarm": "#ff9b87",
+      "bg": "#1f1914",
+      "ink": "#efe3cd",
+      "lamp": "#f2bd4a",
+      "mist": "#b1a696",
+      "night": "#1f1914",
+      "on": "#1f1914",
+      "pale": "#efe3cd",
+      "panel": "#29231d",
+      "rule": "#443d35",
+      "sub": "#b1a696"
+    },
+    "corner": {
+      "card": 6,
+      "cover": 2,
+      "pill": 99
+    },
+    "lettering": "serif"
+  },
+  {
+    "name": "Kelp",
+    "light": {
+      "alarm": "#b3341f",
+      "bg": "#e8f0e2",
+      "ink": "#12281c",
+      "lamp": "#e8c02e",
+      "mist": "#9daca0",
+      "night": "#0b1a13",
+      "on": "#12281c",
+      "pale": "#dcebdd",
+      "panel": "#f6f9f3",
+      "rule": "#c1ccbe",
+      "sub": "#526457"
+    },
+    "dark": {
+      "alarm": "#ff9b87",
+      "bg": "#0b1a13",
+      "ink": "#dcebdd",
+      "lamp": "#c8e052",
+      "mist": "#9daca0",
+      "night": "#0b1a13",
+      "on": "#0b1a13",
+      "pale": "#dcebdd",
+      "panel": "#15241d",
+      "rule": "#314037",
+      "sub": "#9daca0"
+    },
+    "corner": {
+      "card": 24,
+      "cover": 12,
+      "pill": 99
+    },
+    "lettering": "ferry"
+  },
+  {
+    "name": "Dusk",
+    "light": {
+      "alarm": "#b3341f",
+      "bg": "#efeaf6",
+      "ink": "#251a3d",
+      "lamp": "#c4a2ff",
+      "mist": "#aca6b9",
+      "night": "#1a1429",
+      "on": "#251a3d",
+      "pale": "#ebe4f7",
+      "panel": "#f9f7fb",
+      "rule": "#cbc5d5",
+      "sub": "#625875"
+    },
+    "dark": {
+      "alarm": "#ff9b87",
+      "bg": "#1a1429",
+      "ink": "#ebe4f7",
+      "lamp": "#c4a2ff",
+      "mist": "#aca6b9",
+      "night": "#1a1429",
+      "on": "#1a1429",
+      "pale": "#ebe4f7",
+      "panel": "#241e33",
+      "rule": "#40394e",
+      "sub": "#aca6b9"
+    },
+    "corner": {
+      "card": 16,
+      "cover": 6,
+      "pill": 99
+    },
+    "lettering": "ferry"
+  },
+  {
+    "name": "Coral",
+    "light": {
+      "alarm": "#b3341f",
+      "bg": "#fff3ee",
+      "ink": "#3b1524",
+      "lamp": "#5fd0c0",
+      "mist": "#bea6a4",
+      "night": "#26101a",
+      "on": "#3b1524",
+      "pale": "#ffe6df",
+      "panel": "#fffaf8",
+      "rule": "#dccbca",
+      "sub": "#765861"
+    },
+    "dark": {
+      "alarm": "#ff9b87",
+      "bg": "#26101a",
+      "ink": "#ffe6df",
+      "lamp": "#5fd0c0",
+      "mist": "#bea6a4",
+      "night": "#26101a",
+      "on": "#26101a",
+      "pale": "#ffe6df",
+      "panel": "#311b24",
+      "rule": "#4d373d",
+      "sub": "#bea6a4"
+    },
+    "corner": {
+      "card": 28,
+      "cover": 16,
+      "pill": 99
+    },
+    "lettering": "ferry"
+  },
+  {
+    "name": "Ink",
+    "light": {
+      "alarm": "#b3341f",
+      "bg": "#ffffff",
+      "ink": "#000000",
+      "lamp": "#ffd500",
+      "mist": "#b3b3b3",
+      "night": "#000000",
+      "on": "#000000",
+      "pale": "#ffffff",
+      "panel": "#f5f5f5",
+      "rule": "#8a8a8a",
+      "sub": "#4d4d4d"
+    },
+    "dark": {
+      "alarm": "#ff9b87",
+      "bg": "#000000",
+      "ink": "#ffffff",
+      "lamp": "#ffd500",
+      "mist": "#b3b3b3",
+      "night": "#000000",
+      "on": "#000000",
+      "pale": "#ffffff",
+      "panel": "#0d0d0d",
+      "rule": "#7a7a7a",
+      "sub": "#b3b3b3"
+    },
+    "corner": {
+      "card": 0,
+      "cover": 0,
+      "pill": 0
+    },
+    "lettering": "device"
+  }
+]
