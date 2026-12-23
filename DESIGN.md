@@ -1,0 +1,112 @@
+# How Ferry looks, moves and talks
+
+See it all working: run `npm run site`, then open `site/dist/look.html`.
+
+**Our look, your device’s habits.** Colours, lettering, covers, marks, buttons and settings are ours on every device. Going back, scrolling, sheets and text size belong to the device, because your thumbs already know them.
+
+## What a tap does
+
+The same everywhere, so nobody has to guess.
+
+| You press | It always |
+|---|---|
+| A cover, or its name | Opens it. Even while it’s still arriving, paused or damaged, because you can read whatever is here |
+| The amber button | Goes straight to the page you were on |
+| Pause, beside the words | Stops that one arriving. It’s a button of its own, so it never gets in the way of opening |
+| The lamp at the top | Shows everything arriving and being sent, with one pause for all of it |
+| Hold a cover or a chapter | Everything else you can do with it |
+
+Pausing keeps every page that arrived. Resuming asks only for the rest. Pages arrive in reading order, and one you jump to goes first.
+
+## Three marks
+
+| Mark | Says | Moves when |
+|---|---|---|
+| The line, under a cover | How far **you** are | You read |
+| The lamp, on its corner | **Other people.** An outline is shared, lit is being sent. No lamp is private | A page leaves. One ring for each |
+| The picture itself | **Your copy.** It fills from the bottom as pages arrive, and a damaged piece is an empty place | A page arrives or is mended |
+
+Each has one job, so all three fit on one cover. Each has its own shape and comes with words, so it works in black and white and with movement turned off.
+
+**Nothing moves unless something happened.** No spinners and no shimmer. Movement takes about a second, and stops when somebody has asked their device for less of it.
+
+## Lettering
+
+Commissioner, in every size. It covers Vietnamese, Cyrillic and Greek, so a translated name doesn’t change lettering halfway through. Other alphabets use the device’s own.
+
+What changes from one screen to the next is bold, and what stays the same is quiet. In the reader that’s the chapter first, then the series.
+
+<!-- made: lettering -->
+| Name | Size | Weight | For |
+|---|---|---|---|
+| `title` | 34 | 700 | What this screen is about |
+| `name` | 20 | 700 | What something’s called |
+| `strong` | 17 | 600 | Buttons, and names in a list |
+| `body` | 17 | 400 | Everything you read |
+| `small` | 15 | 400 | Everything else. Nothing is smaller |
+<!-- end -->
+
+## Colour
+
+Night isn’t day turned inside out. It’s the sea after dark: three depths of blue-green, and the lamp as the only light. Pictures keep their own colours in both.
+
+One amber button on a screen. If everything’s lit, nothing is.
+
+<!-- made: colours -->
+| Colour | Day | Night | For |
+|---|---|---|---|
+| `alarm` | `#b3341f` | `#ff9b87` | Something’s wrong. Always with words |
+| `bg` | `#eef2f2` | `#0e1b1e` | The page behind everything |
+| `ink` | `#0e1b1e` | `#e9eeed` | Words, lines and stops |
+| `lamp` | `#ffc845` | `#ffc845` | Now, or the one main button |
+| `mist` | `#a6b6b9` | `#a6b6b9` | Words that matter less, on the night |
+| `night` | `#0e1b1e` | `#0e1b1e` | Controls that float over somebody’s pictures |
+| `on` | `#0e1b1e` | `#0e1b1e` | Words on the lamp |
+| `pale` | `#eef2f2` | `#eef2f2` | Words on the night |
+| `panel` | `#ffffff` | `#17282c` | Something lifted off the page |
+| `rule` | `#c5d0d2` | `#34494f` | Thin lines, and edges you don’t need to notice |
+| `sub` | `#495a5f` | `#a6b6b9` | Words that matter less |
+<!-- end -->
+
+## Parts
+
+Every screen is made of these, from [`app/look/`](app/look). Need something new? Add it there, with a line above it saying when to use it, and it shows up here.
+
+<!-- made: parts -->
+| Part | When |
+|---|---|
+| `Stop` | Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour. |
+| `Route` | How far you are, drawn the way maps draw a ferry: solid behind you, dashes ahead. It's always about the person reading, and it never moves by itself. Sharing has the lamp. |
+| `Lamp` | Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away from the route. |
+| `Cover` | Somebody’s picture. Always the same shape, so a shelf lines up. |
+| `Go` | The one main button on a screen. |
+| `Plain` | Any other button with words. |
+| `Round` | A button with a picture, for floating over somebody's pages. |
+| `Tag` | A short word that opens something, such as "+2". |
+| `Rail` | One stop's piece of a longer route, running down the side of a list. |
+| `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
+| `Names` | The same choice with no pictures, for names. It wraps, so there can be any number of them. |
+| `Switch` | On or off. The stop sails across. |
+<!-- end -->
+
+## Room
+
+- 16 from the edge of a phone, 20 in a sheet and 24 between covers on a wide screen.
+- Covers line up. Names start level whether or not there’s a line above them.
+- A wide row is always full. The card for what you’re reading is two covers wide and as tall as one, and the shelf starts beside it.
+- Nothing sits on a crease or under a camera.
+
+## Words
+
+[How we talk about it](docs/words.md) has the rest. On a screen:
+
+- A button says what it does: “Carry on”, “Add comics”, “Copy”. Never “OK” or “Submit”.
+- Numbers come first: “9 of 40 pages”, “3 of 8 read”.
+- When something’s wrong, say what, then what happens next: “2 pages damaged”, “Mending from another copy”.
+- “Pause” and “Resume” are for copying. “Carry on” is for reading.
+
+## Changing it
+
+Colours, sizes, corners and icons are in [`brand/look.json`](brand/look.json). Change one, then run `cargo gate make`. The site, the app and the tables on this page follow.
+
+`cargo gate` refuses words too faint to read, buttons too small to press, a screen that picks its own colour or size, and a table here that’s out of date.

@@ -1,6 +1,6 @@
 use Series, count, partly, under, where from "./shapes.contract"
 use Cover, Route from "../look/parts.contract"
-use CardCorner, Name, Small, Strong from "../look/style.contract"
+use CardCorner, Name, PillCorner, Small, Strong from "../look/style.contract"
 
 component Book:
   props:
@@ -18,26 +18,28 @@ component Book:
         text(s.title, class=Strong, color="ink", white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
         text(under(s), class=Small, color="sub", white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
 
-// What you were in the middle of. One tap and you're back on the page. Only the latest gets the lamp.
+// What you were in the middle of. The picture opens it, like every other cover, and the button goes straight back to
+// the page. Only the latest gets the lamp.
 component Carry:
   props:
     s: Series
     at: string
     width: number
+    cover: number
     main: bool
     open: action
+    read: action
   view:
     match s.now:
       some(now):
-        button(press=open(now.release ?? ""), appearance="none", width=width, testId=`carry-${s.id}`, aria-label=`Carry on with ${s.title}, ${where(now)}`):
-          row(class=CardCorner, gap=16, width="100%", box-sizing="border-box", padding=14, background-color="panel", align-items="center"):
-            column(width=104, flex-shrink=0):
-              Cover(src=`${at}/f/${s.cover ?? ""}`, sending=false)
-            column(flex=1, min-width=0, gap=4, align-items="flex-start"):
-              text(s.title, class=Name, color="ink", line-clamp=2, text-align="left")
-              text(where(now), class=Small, color="sub", line-clamp=1, text-align="left")
-              Route(part=(now.page ?? 0), whole=now.pages, size=14)
-              row(margin-top=6, padding="8px 18px", border-radius=99, background-color=(main ? "lamp" : "panel"), border=(main ? "2px solid lamp" : "2px solid ink")):
-                text("Carry on", class=Strong, color=(main ? "on" : "ink"))
+        row(class=CardCorner, gap=16, width=width, flex-shrink=0, box-sizing="border-box", padding=14, background-color="panel", align-items="center"):
+          button(press=open(s), appearance="none", width=cover, flex-shrink=0, testId=`series-${s.id}`, aria-label=`${s.title}, ${under(s)}`):
+            Cover(src=`${at}/f/${s.cover ?? ""}`, sending=s.sending)
+          column(flex=1, min-width=0, gap=4, align-items="flex-start"):
+            text(s.title, class=Name, color="ink", line-clamp=2, text-align="left")
+            text(where(now), class=Small, color="sub", line-clamp=1, text-align="left")
+            Route(part=(now.page ?? 0), whole=now.pages, size=14)
+            button(press=read(now.release ?? ""), appearance="none", class=PillCorner, margin-top=8, min-height=48, box-sizing="border-box", padding="0 20px", display="flex", align-items="center", background-color=(main ? "lamp" : "panel"), border=(main ? "2px solid lamp" : "2px solid ink"), testId=`carry-${s.id}`, aria-label=`Carry on with ${s.title}, ${where(now)}`):
+              text("Carry on", class=Strong, color=(main ? "on" : "ink"))
       none:
         column(width=0)

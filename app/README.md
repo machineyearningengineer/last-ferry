@@ -29,7 +29,8 @@ Folding or unfolding keeps your page, and what you were searching for.
 
 | You want to | You do |
 |---|---|
-| Carry on | Tap the first row of the shelf, or the one big button on a series |
+| Carry on | The amber button, at the top of the shelf and on every series |
+| See the chapters | Tap a cover, including the big one you’re in the middle of |
 | Turn the page | Swipe, or tap a side. The arrow keys and Space work too |
 | See the controls | Tap the middle. Turning a page hides them |
 | Go to a page | Drag the light along the route. It shows the page before you let go, and offers the way back |
@@ -53,4 +54,4 @@ cd app && exact test      # every screen, without a phone, in under a second
 
 ## Not done yet
 
-Tried on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone, a computer or Android. Of the [three marks](../brand/README.md#three-marks), it draws the line, and the lamp while something’s being sent. It doesn’t yet show what’s shared, arriving or damaged. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet. iOS will ask to use your local network in its own words, because Exact can’t carry ours.
+Tried on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone, a computer or Android. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. It doesn’t yet show what’s shared, arriving or damaged. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet. iOS will ask to use your local network in its own words, because Exact can’t carry ours.

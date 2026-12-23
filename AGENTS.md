@@ -9,7 +9,7 @@ Run `cargo gate`. It says which rule is broken and how to fix it. The rules are 
 - **Numbers on the site** come from files in `prototype/results/` and `research/`. Never type a result by hand.
 - **Shipping** is in `docs/releases.md`. `main` always works. Never move or reuse a tag.
 - **Decisions** are in `docs/decisions.md`. Don’t reopen a “No” without new evidence. What’s next is in `docs/plan.md`.
-- **Words** for people follow `docs/words.md`.
+- **Screens** follow `DESIGN.md`. **Words** for people follow `docs/words.md`.
 - **Never** add comics, scrapers or built-in sources.
 
 A workaround for a tool or a model starts with `Until YYYY-MM-DD:`. After that day the gate asks for it to go.

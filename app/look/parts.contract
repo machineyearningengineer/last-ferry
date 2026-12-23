@@ -36,6 +36,7 @@ component Lamp:
     column(width=26, height=26, box-sizing="border-box", border-radius=99, background-color="night", align-items="center", justify-content="center", aria-hidden=true):
       image((lit ? "symbol:icon.lit" : "symbol:icon.lamp"), width=16, height=16, color="lamp")
 
+// Somebody’s picture. Always the same shape, so a shelf lines up.
 component Cover:
   props:
     src: string

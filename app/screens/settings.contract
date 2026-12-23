@@ -1,3 +1,6 @@
+use Choice, Pick, Switch from "../look/choice.contract"
+use Small from "../look/style.contract"
+
 // How it reads. `way` is only for the series you're in. The rest is for everything.
 component Settings:
   props:
@@ -15,37 +18,15 @@ component Settings:
     set_paper: action
     set_pair: action
   view:
-    list(id="settings-list", margin=`0 ${gutter}px 0 0`, listStyle="inset-grouped", flex=1, min-height=0, testId="settings"):
-      if inside:
-        section:
-          row:
-            text("Direction")
-            select(value=way, change=set_way, aria-label="Direction", testId="way"):
-              option("As the comic says", value="auto")
-              option("Left to right", value="ltr")
-              option("Right to left", value="rtl")
-              option("Top to bottom", value="down")
-          footer:
-            text("Only for this series.")
-      section:
-        row:
-          text("Page turn")
-          select(value=style, change=set_style, aria-label="Page turn", testId="style"):
-            option("Curl", value="curl")
-            option("Slide", value="slide")
-            option("Fade", value="fade")
-            option("None", value="none")
-        row:
-          text("Background")
-          select(value=paper, change=set_paper, aria-label="Background", testId="paper"):
-            option("Black", value="black")
-            option("White", value="white")
-        row:
-          text("Tap the sides to turn")
-          input(type="checkbox", switch, checked=taps, change=set_taps, aria-label="Tap the sides to turn", testId="taps")
-        if wide:
-          row:
-            text("Two pages when open")
-            input(type="checkbox", switch, checked=pair, change=set_pair, aria-label="Two pages when open", testId="pair")
-        footer:
-          text(taps ? "Tap a side to turn, the middle for controls, and twice to zoom." : "Swipe to turn, tap for controls, and tap twice to zoom.")
+    scroll(id="settings-list", flex=1, min-height=0, testId="settings"):
+      column(gap=28, padding=`12px ${20 + gutter}px 40px 20px`):
+        if inside:
+          column(gap=8):
+            Choice(says="Direction", all=[Pick(id="auto", says="Auto", icon="symbol:icon.auto"), Pick(id="ltr", says="Right", icon="symbol:icon.ltr"), Pick(id="rtl", says="Left", icon="symbol:icon.rtl"), Pick(id="down", says="Down", icon="symbol:icon.down")], is=way, pick=set_way, id="way")
+            text("Only for this series. Auto does what the comic says.", class=Small, color="sub")
+        Choice(says="Page turn", all=[Pick(id="curl", says="Curl", icon="symbol:icon.curl"), Pick(id="slide", says="Slide", icon="symbol:icon.slide"), Pick(id="fade", says="Fade", icon="symbol:icon.fade"), Pick(id="none", says="None", icon="symbol:icon.still")], is=style, pick=set_style, id="style")
+        Choice(says="Around the page", all=[Pick(id="black", says="Dark", icon="symbol:icon.dark"), Pick(id="white", says="Light", icon="symbol:icon.light")], is=paper, pick=set_paper, id="paper")
+        column(gap=12):
+          Switch(says="Tap the sides to turn", more=(taps ? "Middle for controls, twice to zoom" : "Swipe to turn, tap for controls, twice to zoom"), on=taps, flip=set_taps, id="taps")
+          if wide:
+            Switch(says="Two pages side by side", more="When the screen is wider than it’s tall", on=pair, flip=set_pair, id="pair")

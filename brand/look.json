@@ -10,9 +10,10 @@
     "lamp": { "light": "#ffc845", "dark": "#ffc845", "for": "Now, or the one main button" },
     "on": { "light": "#0e1b1e", "dark": "#0e1b1e", "for": "Words on the lamp" },
     "night": { "light": "#0e1b1e", "dark": "#0e1b1e", "for": "Controls that float over somebody’s pictures" },
-    "pale": { "light": "#eef2f2", "dark": "#eef2f2", "for": "Words on the night" }
+    "pale": { "light": "#eef2f2", "dark": "#eef2f2", "for": "Words on the night" },
+    "mist": { "light": "#a6b6b9", "dark": "#a6b6b9", "for": "Words that matter less, on the night" }
   },
-  "reads": [["ink", "bg"], ["ink", "panel"], ["sub", "bg"], ["sub", "panel"], ["alarm", "bg"], ["alarm", "panel"], ["on", "lamp"], ["pale", "night"]],
+  "reads": [["ink", "bg"], ["ink", "panel"], ["sub", "bg"], ["sub", "panel"], ["alarm", "bg"], ["alarm", "panel"], ["on", "lamp"], ["pale", "night"], ["mist", "night"], ["bg", "ink"]],
   "words": {
     "title": { "size": 34, "line": 1.1, "weight": 700, "for": "What this screen is about" },
     "name": { "size": 20, "line": 1.25, "weight": 700, "for": "What something’s called" },
@@ -22,5 +23,6 @@
   },
   "corner": { "cover": 6, "card": 16, "pill": 99 },
   "touch": 48,
-  "icons": { "back": "chevron.left", "before": "backward.end.fill", "after": "forward.end.fill", "words": "textformat.size", "lamp": null, "lit": null }
+  "icons": { "back": "chevron.left", "before": "backward.end.fill", "after": "forward.end.fill", "words": "textformat.size", "lamp": null, "lit": null,
+    "auto": null, "ltr": null, "rtl": null, "down": null, "curl": null, "slide": null, "fade": null, "still": null, "dark": null, "light": null, "check": null, "pause": null, "play": null }
 }

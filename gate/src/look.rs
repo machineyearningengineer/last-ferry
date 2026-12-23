@@ -19,12 +19,16 @@ struct Look {
 struct Colour {
     light: String,
     dark: String,
+    #[serde(rename = "for", default)]
+    job: String,
 }
 #[derive(Deserialize)]
 struct Words {
     size: u32,
     line: f64,
     weight: u32,
+    #[serde(rename = "for", default)]
+    job: String,
 }
 
 /// What a phone needs to hit something with a thumb, and what weak eyes need to read it.
@@ -127,6 +131,51 @@ pub(crate) fn styles(json: &str) -> Any<String> {
     Ok(out)
 }
 
+/// The tables in `DESIGN.md`. The words around them are written by hand, and these can't fall behind.
+pub(crate) fn design(json: &str, parts: &[String], page: &str) -> Any<String> {
+    let look = read(json)?;
+    let mut colours = "| Colour | Day | Night | For |\n|---|---|---|---|\n".to_string();
+    for (name, c) in &look.colour {
+        writeln!(colours, "| `{name}` | `{}` | `{}` | {} |", c.light, c.dark, c.job)?;
+    }
+    let mut sizes: Vec<_> = look.words.iter().collect();
+    sizes.sort_by_key(|(_, w)| std::cmp::Reverse((w.size, w.weight)));
+    let mut lettering = "| Name | Size | Weight | For |\n|---|---|---|---|\n".to_string();
+    for (name, w) in sizes {
+        writeln!(lettering, "| `{name}` | {} | {} | {} |", w.size, w.weight, w.job)?;
+    }
+    let mut table = "| Part | When |\n|---|---|\n".to_string();
+    for (name, when) in parts.iter().flat_map(|p| described(p)) {
+        if when.is_empty() {
+            return Err(format!("app/look: say when to use “{name}”, in a comment above it").into());
+        }
+        writeln!(table, "| `{name}` | {when} |")?;
+    }
+    let page = fill(page, "lettering", &lettering)?;
+    fill(&fill(&page, "colours", &colours)?, "parts", &table)
+}
+/// Every part in a file, with the comment above it.
+fn described(text: &str) -> Vec<(String, String)> {
+    let (mut said, mut all) = (vec![], vec![]);
+    for line in text.lines() {
+        if let Some(words) = line.strip_prefix("// ") {
+            said.push(words);
+        } else if let Some(name) = line.strip_prefix("component ") {
+            all.push((name.trim_end_matches(':').to_string(), std::mem::take(&mut said).join(" ")));
+        } else {
+            said.clear();
+        }
+    }
+    all
+}
+fn fill(page: &str, name: &str, table: &str) -> Any<String> {
+    let start = format!("<!-- made: {name} -->\n");
+    let gone = || format!("DESIGN.md has no place for its {name} table");
+    let (before, rest) = page.split_once(&start).ok_or_else(gone)?;
+    let (_, after) = rest.split_once("<!-- end -->").ok_or_else(gone)?;
+    Ok(format!("{before}{start}{table}<!-- end -->{after}"))
+}
+
 /// A screen is put together from the parts and never picks a colour or a size of its own. That's what keeps them alike.
 pub(crate) fn strays(path: &str, text: &str) -> Vec<String> {
     let home = path.starts_with("app/look/");
@@ -163,6 +212,18 @@ mod tests {
         };
         assert!(css(&with("#111111")).is_ok());
         assert!(css(&with("#aaaaaa")).is_err_and(|e| e.to_string().contains("ink on lamp")));
+    }
+
+    #[test]
+    fn a_part_says_when_to_use_it() {
+        let look = r##"{"colour":{},"reads":[],"words":{},"corner":{},"touch":48}"##;
+        let page =
+            ["lettering", "colours", "parts"].map(|t| format!("<!-- made: {t} -->\nold\n<!-- end -->\n")).concat();
+        let made = |part: &str| design(look, &[part.into()], &page);
+        let good = made("// One a\n// screen.\ncomponent Go:\n").unwrap_or_default();
+        assert!(good.contains("| `Go` | One a screen. |") && !good.contains("old"));
+        assert_eq!(design(look, &["// One a\n// screen.\ncomponent Go:\n".into()], &good).ok(), Some(good));
+        assert!(made("component Go:\n").is_err_and(|e| e.to_string().contains("Go")));
     }
 
     #[test]

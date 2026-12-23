@@ -9,7 +9,7 @@ use Bars, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
 
 font "Ferry Words"
-  200 800 = "assets/words.ttf"
+  400 800 = "assets/words.ttf"
 
 routes nav:
   home "/"
@@ -42,9 +42,12 @@ component App:
   resource at = home(visit) as shape string else empty()
   derive opened = at != ""
 
-  // Open, each half holds one. Closed, the edge of the next one shows there's more.
+  // On a wide screen the card is two covers wide and as tall as one, and the shelf fills the rest of its row.
+  // Closed, the edge of the next one shows there's more.
   derive latest = first(going.map(g => g.id)) ?? ""
-  derive card = beside ? (room - 24) / 2 : going.length > 1 ? room - 24 : room
+  derive slot = (room - 24 * (each - 1)) / each
+  derive card = beside ? slot * 2 + 24 : going.length > 1 ? room - 24 : room
+  derive carried = beside ? (slot * 880 / 600 - 28) * 600 / 880 : 104
 
   resource shelves = shelf(after ?? "", visit)
     pages after: string
@@ -55,13 +58,18 @@ component App:
   state query = ""
   derive asked = query.trim()
   resource hits = find(asked, visit) as shape Found else empty() when asked != ""
-  derive rows = asked != "" ? rowsOf(hits.series.slice(0, 60), each) : shelves.slice(0, 16).map(s => rowsOf(s.series.slice(0, 60), each)).flat()
+// Everything's on the screen once. What you're in the middle of comes first.
+  derive known = going.map(g => g.id)
+  derive stock = (beside ? going.slice(1) : []).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat().filter(s => !known.includes(s.id)))
+  derive lead = beside && !going.isEmpty() ? each - 2 : 0
+  derive blocks = range(17).map(i => stock.slice(lead + i * 60).slice(0, 60))
+  derive rows = asked != "" ? rowsOf(hits.series.slice(0, 60), each) : blocks.map(b => rowsOf(b, each)).flat()
   derive missed = asked != "" && !pending(hits) && hits.series.isEmpty()
   action search(value: string):
     query = value
   derive broken = failed(at) || failed(shelves)
   derive why = match failure(at) { case some(f) => f.message, case none => match failure(shelves) { case some(f) => f.message, case none => "" } }
-  derive empty = opened && asked == "" && !pending(shelves) && !failed(shelves) && rows.isEmpty()
+  derive empty = opened && asked == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
   action onward:
     more shelves
 
@@ -198,19 +206,22 @@ component App:
               if asked != "" && hits.guess:
                 text(`Nothing is called “${asked}”. These are close.`, padding=`8px ${side}px`, class=Small, color="sub", testId="guess")
               list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=320, reachend=onward, reach-margin="100%", testId="shelf"):
-                for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=[])].concat(rows) : rows) key=r.id:
+                for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=stock.slice(0, lead))].concat(rows) : rows) key=r.id:
                   column(width="100%"):
-                    if r.series.isEmpty():
+                    if r.id == "going" && !beside:
                       scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
                         row(gap=24, padding=`8px ${side}px 20px`):
                           for s in going key=s.id:
-                            Carry(s=s, at=at, width=card, main=(latest == s.id), open=read)
+                            Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read)
                     else:
-                      row(gap=(beside ? 24 : 16), padding=`8px ${side}px`):
+                      row(gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
+                        if r.id == "going":
+                          for s in going.slice(0, 1) key=s.id:
+                            Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read)
                         for s in r.series key=s.id:
                           Book(s=s, at=at, open=open)
                         // A short row keeps its covers the same size.
-                        for gap in range(min(12, each - r.series.length)) key=gap:
+                        for gap in range(min(12, (r.id == "going" ? lead : each) - r.series.length)) key=gap:
                           column(flex=1, min-width=0)
             // iOS hangs a menu on a button in the bar only when both belong to this screen.
             column(id="new", popover="auto", role="menu"):
@@ -268,12 +279,12 @@ component App:
                       else:
                         text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color="sub")
         elif e.name == "editions":
-          column(navigationKey=`${e.id}`, navigationScroll="editions-list", -exact-safe-area="none", background-color="-exact-grouped-background", position="absolute", inset=0):
+          column(navigationKey=`${e.id}`, navigationScroll="editions-list", -exact-safe-area="none", background-color="bg", position="absolute", inset=0):
             header(padding="8px 16px"):
               text(first(told.map(x => x.label)) ?? "Editions", role="heading", aria-level=2)
             Editions(gutter=gutter, all=told, now=aimed, done=aimed_done, flip=flipDone, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
         elif e.name == "settings":
-          column(navigationKey=`${e.id}`, navigationScroll="settings-list", -exact-safe-area="none", background-color="-exact-grouped-background", position="absolute", inset=0):
+          column(navigationKey=`${e.id}`, navigationScroll="settings-list", -exact-safe-area="none", background-color="bg", position="absolute", inset=0):
             header(padding="8px 16px"):
               text("Reading", role="heading", aria-level=2)
             Settings(gutter=gutter, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), style=style, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair)

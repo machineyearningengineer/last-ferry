@@ -25,6 +25,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 | E-readers | “Back to page 12” after you jump. The page shown while you drag | Percentages and minutes left |
 | Webtoon apps | One long strip, where a tap moves most of a screen | |
 | Comic sites | A short description, other names, chapter names and dates | Ratings, view counts and rows of buttons |
+| Video apps | A card always opens, and pausing a copy is somewhere else. A picture that says how far you are | A screen of numbers about other computers. Playing something just because you pointed at it |
 | Komga and Kavita | Reading what `ComicInfo.xml` says | |
 
 **Still worth taking:** a link to an exact page, dimming, cropping white borders, and “everything up to here is read”.

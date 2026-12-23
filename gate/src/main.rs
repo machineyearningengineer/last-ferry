@@ -15,7 +15,10 @@ type Any<T> = Result<T, Box<dyn Error>>;
 fn made(root: &Path) -> Any<Vec<(&'static str, String)>> {
     let format = fs::read_to_string(root.join("spec/format.json"))?;
     let look = fs::read_to_string(root.join("brand/look.json"))?;
+    let read = |path: &str| fs::read_to_string(root.join(path));
+    let parts = [read("app/look/parts.contract")?, read("app/look/choice.contract")?];
     Ok(vec![
+        ("DESIGN.md", look::design(&look, &parts, &read("DESIGN.md")?)?),
         ("core/src/format.rs", format::rust(&format)?),
         ("spec/cases.json", cases::all()?),
         ("site/look.css", look::css(&look)?),

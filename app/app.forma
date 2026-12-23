@@ -7,6 +7,7 @@ theme
   bg = light-dark(#eef2f2, #0e1b1e)
   ink = light-dark(#0e1b1e, #e9eeed)
   lamp = #ffc845  scheme=fixed
+  mist = #a6b6b9  scheme=fixed
   night = #0e1b1e  scheme=fixed
   on = #0e1b1e  scheme=fixed
   pale = #eef2f2  scheme=fixed
@@ -16,8 +17,21 @@ theme
 
 icons
   icon.after = icon(sf "forward.end.fill", svg "icons/after.svg")
+  icon.auto = icon(svg "icons/auto.svg")
   icon.back = icon(sf "chevron.left", svg "icons/back.svg")
   icon.before = icon(sf "backward.end.fill", svg "icons/before.svg")
+  icon.check = icon(svg "icons/check.svg")
+  icon.curl = icon(svg "icons/curl.svg")
+  icon.dark = icon(svg "icons/dark.svg")
+  icon.down = icon(svg "icons/down.svg")
+  icon.fade = icon(svg "icons/fade.svg")
   icon.lamp = icon(svg "icons/lamp.svg")
+  icon.light = icon(svg "icons/light.svg")
   icon.lit = icon(svg "icons/lit.svg")
+  icon.ltr = icon(svg "icons/ltr.svg")
+  icon.pause = icon(svg "icons/pause.svg")
+  icon.play = icon(svg "icons/play.svg")
+  icon.rtl = icon(svg "icons/rtl.svg")
+  icon.slide = icon(svg "icons/slide.svg")
+  icon.still = icon(svg "icons/still.svg")
   icon.words = icon(sf "textformat.size", svg "icons/words.svg")

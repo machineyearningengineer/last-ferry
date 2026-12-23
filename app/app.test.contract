@@ -21,7 +21,7 @@ test "the shelf shows every series, and what you're in the middle of":
   expect tree missing "first"
   expect tree has "going"
   expect tree has "series-2"
-  expect layout "series-2" width == layout "series-1" width
+  expect layout "series-2" width == layout "series-3" width
 
 test "on an open screen, nothing sits on the crease or under the buttons":
   size 951x669
@@ -29,10 +29,12 @@ test "on an open screen, nothing sits on the crease or under the buttons":
   clock data
   expect state each == 4
   expect state side == 85
-  expect layout "series-1" left == 85
-  expect layout "series-1" width >= 160
-  expect layout "series-2" right <= 475
-  expect layout "series-3" left >= 476
+  // The card is as wide as two covers, so the shelf starts beside it and not below.
+  expect layout "carry-1" right <= 475
+  expect layout "series-2" left >= 476
+  expect layout "series-2" width >= 160
+  expect layout "series-3" right <= 866
+  expect layout "series-4" left == 85
 
 test "a series says what it is, how far you are and where to go on":
   size 466x678
@@ -182,7 +184,7 @@ test "how you like to read is remembered":
   tap "other"
   tap "settings-open"
   clock settle
-  type "style" "slide"
+  tap "style-slide"
   expect state style == "slide"
   reload
   clock data

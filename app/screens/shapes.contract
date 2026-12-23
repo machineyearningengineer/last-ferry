@@ -104,7 +104,8 @@ fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
 // A wide screen may fold down the middle, so it always holds the same number on each side. Nothing sits on the crease.
 fn halves(width: number) -> bool = width >= 600
 // Covers are big enough to recognise. Each number divides 60, so every screenful from the engine ends in a full row.
-fn across(width: number, room: number) -> number = room >= 1560 ? 10 : room >= 930 ? 6 : room >= 600 || halves(width) ? 4 : room >= 300 ? 2 : 1
+// Never fewer than two, even on the smallest phone.
+fn across(width: number, room: number) -> number = room >= 1560 ? 10 : room >= 930 ? 6 : room >= 600 || halves(width) ? 4 : 2
 fn rowsOf(all: Series[60], n: number) -> Shelfful[30] = range(30).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
 
 fn partly(s: Series) -> bool = s.read > 0 && s.read < s.chapters

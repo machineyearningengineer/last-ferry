@@ -1,5 +1,6 @@
 use About, Chapter, Edition, many, where, who from "./shapes.contract"
-use Cover, Go, Rail, Route, Tag from "../look/parts.contract"
+use Names, Pick from "../look/choice.contract"
+use Cover, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
 use Body, Name, Small, Strong, Title, Touch from "../look/style.contract"
 
 type Said = { says: string, all: string[40] }
@@ -94,25 +95,19 @@ component Editions:
     open: action
     stay: action
   view:
-    list(id="editions-list", margin=`0 ${gutter}px 0 0`, listStyle="inset-grouped", flex=1, min-height=0, testId="editions"):
-      section:
-        row(role="button", press=flip, testId="flip-done"):
-          text(done ? "Mark as unread" : "Mark as read", color="ink")
-      section:
-        for e in all key=(e.release ?? e.title):
-          row(role="button", press=open(e.release ?? ""), testId=`edition-${e.release ?? ""}`, aria-current=(e.release == some(now))):
-            column(flex=1, min-width=0, gap=2):
-              text(who(e.maker, e.lang) == "" ? e.title : who(e.maker, e.lang), line-clamp=1)
-              text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : ""].filter(s => s != "").join(" · "), class=Small, color="sub")
-            if e.release == some(now):
-              image("symbol:checkmark", aria-label="This one", color="ink")
-      if !makers.isEmpty():
-        section:
-          row:
-            text("Always open")
-            select(value=maker, change=stay, aria-label="Always open", testId="stay"):
-              option("Whoever I read last", value="")
-              for m in makers key=m:
-                option(`${m}`, value=m)
-          footer:
-            text("Where they skipped a chapter, Ferry opens somebody else’s in the same language.")
+    scroll(id="editions-list", flex=1, min-height=0, testId="editions"):
+      column(gap=28, padding=`4px ${20 + gutter}px 40px 20px`):
+        column(width="100%"):
+          for e in all key=(e.release ?? e.title):
+            button(press=open(e.release ?? ""), appearance="none", width="100%", min-height=64, display="flex", align-items="center", gap=16, testId=`edition-${e.release ?? ""}`, aria-current=(e.release == some(now))):
+              Stop(is=(e.done ? "done" : e.release == some(now) ? "here" : "ahead"), size=16)
+              column(flex=1, min-width=0, gap=2, align-items="flex-start"):
+                text(who(e.maker, e.lang) == "" ? e.title : who(e.maker, e.lang), class=Strong, color="ink", line-clamp=1, text-align="left")
+                text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : ""].filter(s => s != "").join(" · "), class=Small, color="sub", text-align="left")
+              if e.release == some(now):
+                image("symbol:icon.check", width=22, height=22, aria-label="This one", color="ink")
+        if !makers.isEmpty():
+          column(gap=8):
+            Names(says="Always open", all=[Pick(id="", says="Whoever I read last", icon="")].concat(makers.map(m => Pick(id=m, says=m, icon=""))), is=maker, pick=stay, id="stay")
+            text("Where they skipped a chapter, Ferry opens somebody else’s in the same language.", class=Small, color="sub")
+        Plain(says=(done ? "Mark as unread" : "Mark as read"), press=flip, id="flip-done")

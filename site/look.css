@@ -1,3 +1,3 @@
 /* Made from brand/look.json by `cargo gate make`. Don't edit it here. */
-:root{color-scheme:light dark;--alarm:#b3341f;--bg:#eef2f2;--ink:#0e1b1e;--lamp:#ffc845;--night:#0e1b1e;--on:#0e1b1e;--pale:#eef2f2;--panel:#ffffff;--rule:#c5d0d2;--sub:#495a5f;--corner-card:16px;--corner-cover:6px;--corner-pill:99px;--touch:48px}
+:root{color-scheme:light dark;--alarm:#b3341f;--bg:#eef2f2;--ink:#0e1b1e;--lamp:#ffc845;--mist:#a6b6b9;--night:#0e1b1e;--on:#0e1b1e;--pale:#eef2f2;--panel:#ffffff;--rule:#c5d0d2;--sub:#495a5f;--corner-card:16px;--corner-cover:6px;--corner-pill:99px;--touch:48px}
 @media(prefers-color-scheme:dark){:root{--alarm:#ff9b87;--bg:#0e1b1e;--ink:#e9eeed;--panel:#17282c;--rule:#34494f;--sub:#a6b6b9}}
