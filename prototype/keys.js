@@ -14,18 +14,21 @@ async function mldsa(job, size, long, ...parts) {
   const x = await (machine ??= WebAssembly.instantiate(un64(MLDSA)).then(m => m.instance.exports)), tray = new Uint8Array(x.memory.buffer, x.tray(), 8192)
   tray.set(join(...parts)); return x[job](long) === 0 ? null : tray.slice(0, size)
 }
-/** Whether the key called `by` signed exactly this text. `key` is that key written out in full. */
+/** A name stands for every key somebody will ever have: fingerprints of the ones before, this one, then one fingerprint for all that are to come. */
+const named = async (before, full, after) => { let name = await digest("SHA-256", join(await digest("SHA-256", full), after)); for (let at = before.length - 32; at >= 0; at -= 32) name = await digest("SHA-256", join(before.subarray(at, at + 32), name)); return b64(name) }
+/** Checks that `by` signed exactly this text, and says which of their keys it was. The first is 0. `key` is that key written out in full. */
 export async function check(by, said, key, sig) {
-  const full = un64(key), both = un64(sig); if (full.length !== KEY + 32 || both.length !== SIG + 64 || b64(await digest("SHA-256", full)) !== by) throw Error(no)
+  const all = un64(key), both = un64(sig), at = all.length - KEY - 64, full = all.subarray(at, at + KEY + 32); if (at < 0 || at % 32 || at > 480 || both.length !== SIG + 64 || await named(all.subarray(0, at), full, all.subarray(-32)) !== by) throw Error(no)
   const text = await meant(said), today = await crypto.subtle.importKey("raw", full.subarray(KEY), "Ed25519", false, ["verify"])
   if (!await crypto.subtle.verify("Ed25519", today, both.subarray(SIG), text) || !await mldsa("check", 1, text.length, full.subarray(0, KEY), both.subarray(0, SIG), text)) throw Error(no)
+  return at / 32
 }
-/** A new key for this browser. The Ed25519 half can never be copied out, and nobody can sign without both halves. */
+/** A new key for this browser. The Ed25519 half can never be copied out, and nobody can sign without both halves. It has no spare, so it can't be replaced. */
 export async function make() {
   const seed = crypto.getRandomValues(new Uint8Array(32)), today = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])
-  const full = join(await mldsa("key", KEY, 0, seed), new Uint8Array(await crypto.subtle.exportKey("raw", today.publicKey))); return { id: b64(await digest("SHA-256", full)), key: b64(full), seed, today: today.privateKey }
+  const full = join(await mldsa("key", KEY, 0, seed), new Uint8Array(await crypto.subtle.exportKey("raw", today.publicKey))); const none = new Uint8Array(32); return { id: await named(none.subarray(32), full, none), key: b64(join(full, none)), seed, today: today.privateKey }
 }
 /** A signed list, ready to send. */
-export async function seal(who, body) {
-  const text = await meant(body), first = await mldsa("sign", SIG, text.length, who.seed, text); return JSON.stringify({ body, key: who.key, sig: b64(join(first, new Uint8Array(await crypto.subtle.sign("Ed25519", who.today, text)))) })
+export async function seal(who, it) {
+  const body = JSON.stringify({ v: 1, ...it }), text = await meant(body), first = await mldsa("sign", SIG, text.length, who.seed, text); return JSON.stringify({ body, key: who.key, sig: b64(join(first, new Uint8Array(await crypto.subtle.sign("Ed25519", who.today, text)))) })
 }

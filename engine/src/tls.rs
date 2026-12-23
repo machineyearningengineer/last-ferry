@@ -4,9 +4,10 @@
 //! signs the line itself, with the key in the link. Somebody in the middle has two lines, and neither is the one signed.
 use crate::{
     R,
+    line::Place,
     wire::{Timed, Wire},
 };
-use ferry_core::{Fault, Print, PublicKey, SecretKey, format::Line, list};
+use ferry_core::{Fault, Print, SecretKey, format::Line, list};
 use rustls::{
     ClientConfig, ClientConnection, ConnectionCommon, DigitallySignedStruct, DistinguishedName, Error, ServerConfig,
     ServerConnection, SignatureScheme, StreamOwned,
@@ -176,9 +177,10 @@ pub(crate) fn call(mut s: Timed) -> R<(impl Wire + Send + use<>, Print)> {
 pub(crate) fn prove(secret: Print, key: &SecretKey) -> R<Vec<u8>> {
     Ok(list::seal(&Line { by: key.public(), line: secret }, key)?)
 }
-pub(crate) fn proved(raw: &[u8], secret: Print, by: PublicKey) -> R<()> {
-    match list::open::<Line>(raw, by) {
-        Ok(said) if said.line == secret => Ok(()),
+pub(crate) fn proved(raw: &[u8], secret: Print, to: &Place) -> R<()> {
+    match list::open_with::<Line>(raw, to.by) {
+        Ok((lock, _)) if lock < to.lock => Err(Fault::OldKey.into()),
+        Ok((_, said)) if said.line == secret => Ok(()),
         Err(Fault::NotSigned) | Ok(_) => Err("whoever answered isn't the ferry this link is for".into()),
         Err(e) => Err(e.into()),
     }

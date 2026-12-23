@@ -35,7 +35,8 @@ Each step ends with something you can see working. We don’t start the next one
 | 5 | **Many sources at once.** Different pages from everybody who has them | Done |
 | 6 | **[Private lines between ferries](../spec/README.md#private-lines).** Post-quantum, with nothing weaker to fall back to | Done. A browser on another computer still reads over plain HTTP |
 | 7 | **A daily limit on sharing** | Done in the program. The apps don’t show it yet |
-| 8 | **Two real homes.** One switches off, and the other still opens everything | Next. It finishes step 1 |
+| 8 | **[Replacing a lost or stolen key](../spec/README.md#replacing-a-key).** `ferry spare` and `ferry restore` | Done in the program |
+| 9 | **Two real homes.** One switches off, and the other still opens everything | Next. It finishes step 1 |
 
 How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
 
@@ -51,7 +52,7 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 | Killed at any moment | Copying | The index, publishing and repair |
 | Speed | One Mac, and a check that every question to the index does work in proportion to its answer | A cheap server, a Raspberry Pi, a spinning disk, and a fixed set of tests run on every change |
 | Is sharing close to the best possible? | Compared with two simpler ways | Compared with the shortest time arithmetic allows |
-| A standard | [A paper](../paper/last-ferry.pdf) where every claim names its proof, a first draft, two programs that understand each other, and [test cases](../spec/cases.json) both must pass | A version number, and cases for every kind of list |
+| A standard | [A paper](../paper/last-ferry.pdf) where every claim names its proof, a first draft, two programs that understand each other, and [test cases](../spec/cases.json) both must pass | Cases for every kind of list |
 | Someone else’s eyes | Nothing | An outside security review before any public server |
 
 ## Smaller things we want

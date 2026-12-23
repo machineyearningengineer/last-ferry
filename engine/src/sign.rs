@@ -28,7 +28,9 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
     }
     let own =
         |field, value| Ok::<_, Box<dyn std::error::Error + Send + Sync>>(shelf.own(field)?.as_deref() == Some(value));
-    if !own("changed", "0")? || !own("name", name)? || shelf.own("newest")?.is_none() {
+    // A new key signs everything again, so people hear that the old one was replaced.
+    let signer = format!("{by} {}", key.lock());
+    if !own("signer", &signer)? || !own("changed", "0")? || !own("name", name)? || shelf.own("newest")?.is_none() {
         let last = shelf.own("number")?.and_then(|n| n.parse().ok()).unwrap_or(0);
         let number = next_number(last, SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs());
         let raw = list::seal(&Library { by, name: name.into(), number, items: shelf.items()? }, key)?;
@@ -39,6 +41,7 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
         shelf.set("number", &number.to_string())?;
         shelf.set("name", name)?;
         shelf.set("changed", "0")?;
+        shelf.set("signer", &signer)?;
     }
     shelf.commit()
 }

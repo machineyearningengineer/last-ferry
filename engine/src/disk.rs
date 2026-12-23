@@ -30,25 +30,43 @@ pub fn home() -> R<PathBuf> {
         std::env::var_os("XDG_DATA_HOME").map_or(home.join(".local/share"), PathBuf::from).join("ferry")
     })
 }
-/// This ferry's own key. Made once, and only you can read the file.
+/// This ferry's own key. Made once, and only you can read the file. The spare code it came from is beside it until you move
+/// it somewhere safer.
 pub(crate) fn key(home: &Path) -> R<SecretKey> {
     let at = home.join("key");
-    // The first test versions had half of today's key, which a quantum computer could forge. Nobody should be kept out of
-    // their own comics for that, so it's set aside and a whole one is made.
-    if fs::metadata(&at).is_ok_and(|m| m.len() == 32) {
-        fs::rename(&at, home.join("key-old"))?;
-    }
-    if !at.exists() {
+    // The first test versions had keys that couldn't be replaced. Nobody should be kept out of their own comics for that, so
+    // an old one is set aside and a new one is made.
+    if !at.exists() || fs::metadata(&at).is_ok_and(|m| matches!(m.len(), 32 | 64)) {
+        let mut spare = [0; 32];
+        getrandom::fill(&mut spare).map_err(|_| "couldn't make a key")?;
         fs::create_dir_all(home)?;
-        let mut new = [0; 64];
-        getrandom::fill(&mut new).map_err(|_| "couldn't make a key")?;
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&at)?;
-        f.write_all(&new)?;
-        f.sync_all()?;
+        secret(&home.join("spare"), &spare)?;
+        keep(home, &SecretKey::cut(&spare, 0).ok_or("couldn't make a key")?)?;
     }
-    let raw = fs::read(&at)?;
-    let ([quantum, today], []) = raw.as_chunks() else { return Err("The key file is damaged".into()) };
-    Ok(SecretKey::from_bytes([*quantum, *today]))
+    SecretKey::read(&fs::read(&at)?).ok_or_else(|| "The key file is damaged".into())
+}
+/// Puts a key in place. One that was already there is set aside.
+pub(crate) fn keep(home: &Path, key: &[u8]) -> R<()> {
+    fs::create_dir_all(home)?;
+    let at = home.join("key");
+    if let Some(was) = fs::read(&at).ok().filter(|was| was != key) {
+        secret(&free_name(home, "key-old"), &was)?;
+    }
+    secret(&at, key)
+}
+/// A name nothing has yet, so setting one thing aside never loses another.
+pub(crate) fn free_name(home: &Path, name: &str) -> PathBuf {
+    let all = std::iter::once(home.join(name)).chain((2..).map(|n| home.join(format!("{name}-{n}"))));
+    all.into_iter().find(|at| !at.exists()).unwrap_or_else(|| home.join(name))
+}
+/// Writes something only you can read. It's either all there or not there at all.
+pub(crate) fn secret(at: &Path, what: &[u8]) -> R<()> {
+    let part = at.with_added_extension("part");
+    let _ = fs::remove_file(&part);
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&part)?;
+    f.write_all(what)?;
+    f.sync_all()?;
+    Ok(fs::rename(part, at)?)
 }
 pub(crate) fn free(dir: &Path) -> R<u64> {
     let v = rustix::fs::statvfs(dir)?;
@@ -86,9 +104,13 @@ mod tests {
         let home = std::env::temp_dir().join(format!("ferry-key-{}", std::process::id()));
         let first = key(&home).unwrap().public();
         assert_eq!(key(&home).unwrap().public(), first);
-        fs::write(home.join("key"), [7; 32]).unwrap();
-        assert_ne!(key(&home).unwrap().public(), first);
-        assert_eq!(fs::read(home.join("key-old")).unwrap(), [7; 32], "nothing is thrown away");
+        for old in [32, 64] {
+            fs::write(home.join("key"), vec![7; old]).unwrap();
+            assert_ne!(key(&home).unwrap().public(), first);
+        }
+        for (at, old) in [("key-old", 32), ("key-old-2", 64)] {
+            assert!(fs::read(home.join(at)).unwrap().starts_with(&vec![7; old]), "nothing is thrown away");
+        }
         fs::write(home.join("key"), [7; 63]).unwrap();
         assert!(key(&home).is_err(), "a damaged one is never replaced behind your back");
         fs::remove_dir_all(home).unwrap();

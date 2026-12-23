@@ -18,7 +18,7 @@ export const move = (table, state, step) => table[state]?.[step] ?? (() => { thr
 export function community(key, { door = "invite", sites = new Set, perMinute = 6, seal: stamp = seal, now = Date.now, wishDays = 90, claimDays = 30, newcomerDays = 3 } = {}) {
   const people = new Map([[key.id, { role: "owner", since: 0, by: null, last: 0 }]]), banned = new Map, wishes = new Map, views = new Map, ears = new Set, log = [], talk = new Map, threads = new Map
   const no = m => { throw Error(m) }, rank = id => RANK[people.get(id)?.role] ?? 0
-  const tell = e => { const raw = stamp(key, JSON.stringify({ kind: "news", by: key.id, number: log.length + 1, ...e })); log.push(raw); for (const a of ears) a.write(`id: ${log.length}\ndata: ${raw}\n\n`) }
+  const tell = e => { const raw = stamp(key, { kind: "news", by: key.id, number: log.length + 1, ...e }); log.push(raw); for (const a of ears) a.write(`id: ${log.length}\ndata: ${raw}\n\n`) }
   // Time moves wishes on. It happens when somebody looks, so there are no timers to lose.
   const settle = w => { if (WISH[w.state].expire && now() > w.until) w.state = move(WISH, w.state, "expire"); else if (w.state === "claimed" && now() > w.claimUntil) { w.state = move(WISH, w.state, "drop"); w.claimer = null } return w }
   const wish = id => settle(wishes.get(id) ?? no("No such wish"))
@@ -62,7 +62,7 @@ export function community(key, { door = "invite", sites = new Set, perMinute = 6
     does[m.kind](m, me, raw, id); return id
   }
   /** One signed line per wish for other beacons. They pass on totals, never who asked. */
-  const totals = () => seal(key, JSON.stringify({ kind: "totals", by: key.id, members: people.size, at: now(), wishes: [...wishes.values()].map(settle).filter(w => w.state === "open" || w.state === "claimed").map(w => ({ work: w.work, want: w.want, votes: w.votes.size, state: w.state, until: w.until })) }))
+  const totals = () => seal(key, { kind: "totals", by: key.id, members: people.size, at: now(), wishes: [...wishes.values()].map(settle).filter(w => w.state === "open" || w.state === "claimed").map(w => ({ work: w.work, want: w.want, votes: w.votes.size, state: w.state, until: w.until })) })
   /** Percentages, never an average, and nothing under five answers. Two people reporting the same fault is enough to show it. */
   const score = (about, of) => {
     const all = [...views.get(`${about}:${of}`)?.values() ?? []], n = all.length, share = (...a) => Math.round(all.filter(x => a.includes(x)).length / n * 100)
@@ -84,10 +84,10 @@ export function community(key, { door = "invite", sites = new Set, perMinute = 6
 }
 
 /** A website's side: vouch for somebody who is signed in with you. Good for an hour. Your user list never leaves your server. */
-export const pass = (site, who, to, until = Date.now() + 36e5) => seal(site, JSON.stringify({ kind: "pass", by: site.id, who, to, until }))
+export const pass = (site, who, to, until = Date.now() + 36e5) => seal(site, { kind: "pass", by: site.id, who, to, until })
 
 /** A person's side: sign one message for one community. */
-export const speaker = (key, to) => { let number = 0; return (kind, more = {}) => seal(key, JSON.stringify({ kind, by: key.id, to, number: ++number, ...more })) }
+export const speaker = (key, to) => { let number = 0; return (kind, more = {}) => seal(key, { kind, by: key.id, to, number: ++number, ...more }) }
 
 /** Put several communities' totals side by side. They aren't added up, because one person can be in many. */
 export async function gather(list, trusted) {

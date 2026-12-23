@@ -7,11 +7,11 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256, Sha512};
 
 pub(crate) fn all() -> Any<String> {
-    let (key, other) = (Pair::of(1), Pair::of(2));
+    // Seventeen keys with one name. Only the first sixteen may use it.
+    let ([key, second, last, many], other) = ([0, 1, 15, 16].map(Pair::nth), Pair::of(99));
     let by = key.name();
     let page = json!({ "print": "ab".repeat(32), "type": "image/webp", "bytes": 1234 });
-    let release =
-        json!({ "kind": "release", "by": by, "title": "The Last Ferry", "number": 1, "docks": [], "pages": [page] });
+    let release = json!({ "v": 1, "kind": "release", "by": by, "title": "The Last Ferry", "number": 1, "docks": [], "pages": [page] });
     let with = |path: &str, value: Value| {
         let mut list = release.clone();
         if let Some(place) = list.pointer_mut(path) {
@@ -34,6 +34,9 @@ pub(crate) fn all() -> Any<String> {
         list
     };
 
+    let mut without_version = release.clone();
+    without_version.as_object_mut().ok_or("a release is an object")?.remove("v");
+
     let accept = [
         ("a plain release", good(&release)?),
         ("a page with its size and a description", {
@@ -45,6 +48,8 @@ pub(crate) fn all() -> Any<String> {
         }),
         ("a field from the future is ignored", good(&more("mood", json!("stormy")))?),
         ("a title in any language", good(&with("/title", json!("最後の渡し船 ⛴")))?),
+        ("signed with the second key they ever had", sign(&text, &second)?),
+        ("signed with their last key", sign(&text, &last)?),
         ("the largest page allowed", good(&with("/pages/0/bytes", json!(64 << 20)))?),
     ];
     let raw = good(&release)?;
@@ -71,6 +76,11 @@ pub(crate) fn all() -> Any<String> {
         ("a fingerprint in capitals", good(&with("/pages/0/print", json!("AB".repeat(32))))?),
         ("a fingerprint that is a path", good(&with("/pages/0/print", json!("../".repeat(21) + "x")))?),
         ("too many pages", good(&with("/pages", Value::Array(vec![page.clone(); 5001])))?),
+        ("a key with one it never had before it", sign(&text, &Pair { before: vec![[3; 32]], ..Pair::nth(0) })?),
+        ("a key with another one to come than its name says", sign(&text, &Pair { after: [3; 32], ..Pair::nth(0) })?),
+        ("more keys than a name can have", sign(&text, &many)?),
+        ("a later version", good(&with("/v", json!(2)))?),
+        ("no version", good(&without_version)?),
         ("a different kind of list", good(&with("/kind", json!("library")))?),
     ];
     let lines = |all: &[(&str, String)]| {
@@ -84,23 +94,46 @@ pub(crate) fn all() -> Any<String> {
     ))
 }
 
-/// One person's key: both halves of it. Written again here, from RFC 10073 and not from the core.
-struct Pair(ml_dsa::SigningKey<MlDsa65>, ed25519_dalek::SigningKey);
+/// One person's key: both halves of it, and what stands for the keys before and after. Written again here, from the spec
+/// and RFC 10073 and not from the core.
+struct Pair {
+    before: Vec<[u8; 32]>,
+    first: ml_dsa::SigningKey<MlDsa65>,
+    second: ed25519_dalek::SigningKey,
+    after: [u8; 32],
+}
 impl Pair {
     fn of(seed: u8) -> Pair {
-        Pair(ml_dsa::SigningKey::from_seed(&[seed; 32].into()), ed25519_dalek::SigningKey::from_bytes(&[seed; 32]))
+        let first = ml_dsa::SigningKey::from_seed(&[seed; 32].into());
+        Pair { before: vec![], first, second: ed25519_dalek::SigningKey::from_bytes(&[seed; 32]), after: [0; 32] }
+    }
+    /// Key number `lock` of the same person.
+    fn nth(lock: u8) -> Pair {
+        let print = |lock: u8| <[u8; 32]>::from(Sha256::digest(Pair::of(lock + 1).both()));
+        let mut after = [0; 32];
+        for later in (lock + 1..17).rev() {
+            after = Sha256::digest([print(later), after].concat()).into();
+        }
+        Pair { before: (0..lock).map(print).collect(), after, ..Pair::of(lock + 1) }
+    }
+    fn both(&self) -> Vec<u8> {
+        [self.first.verifying_key().to_bytes().as_slice(), self.second.verifying_key().as_bytes()].concat()
     }
     fn full(&self) -> Vec<u8> {
-        [self.0.verifying_key().to_bytes().as_slice(), self.1.verifying_key().as_bytes()].concat()
+        [&self.before.concat(), &self.both(), &self.after[..]].concat()
     }
     fn name(&self) -> String {
-        letters(&Sha256::digest(self.full()))
+        let mut name = Sha256::digest([&Sha256::digest(self.both())[..], &self.after].concat());
+        for before in self.before.iter().rev() {
+            name = Sha256::digest([&before[..], &name].concat());
+        }
+        letters(&name)
     }
     fn sign(&self, body: &str) -> Any<[Vec<u8>; 2]> {
         let label = b"COMPSIG-MLDSA65-Ed25519-SHA512";
         let meant = [b"CompositeAlgorithmSignatures2025", &label[..], &[0], &Sha512::digest(body)].concat();
-        let first = self.0.expanded_key().sign_deterministic(&meant, label).map_err(|_| "couldn't sign a case")?;
-        Ok([first.encode().to_vec(), self.1.sign(&meant).to_bytes().to_vec()])
+        let first = self.first.expanded_key().sign_deterministic(&meant, label).map_err(|_| "couldn't sign a case")?;
+        Ok([first.encode().to_vec(), self.second.sign(&meant).to_bytes().to_vec()])
     }
 }
 /// The last letter only carries two bits that count, so the next letter along reads the same to a careless program.

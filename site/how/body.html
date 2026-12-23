@@ -301,7 +301,7 @@
 <tr><td>A changed page</td><td>The fingerprint doesn’t match, so it’s thrown away and fetched elsewhere</td><td><span class="ok">Tested</span></td></tr>
 <tr><td>A script inside an EPUB</td><td>Books are cut down to text, headings and pictures, then shown in a frame with scripts and network off</td><td><span class="no">Not built</span></td></tr>
 <tr><td>A picture that attacks the browser</td><td>The browser’s own sandbox. Ferry can’t fix a browser bug, but Chrome is <a href="https://developer.chrome.com/blog/jpeg-xl-in-chrome">moving picture decoding to safer code</a></td><td><span class="no">Outside our control</span></td></tr>
-<tr><td>A stolen publisher key</td><td>The main key stays offline and cancels it. Old releases stay available. Witnesses catch double versions</td><td><span class="no">Rule checked only</span></td></tr>
+<tr><td>A stolen publisher key</td><td>A spare code, kept somewhere else, moves the name on to its next key. The old one stops counting. Old releases stay available</td><td><span class="ok">Tested</span></td></tr>
 <tr><td>A bad Ferry update</td><td>Two people sign every version, anyone can rebuild it and compare, and apps refuse to go backwards. The boxes still apply to our own code</td><td><span class="no">Not built</span></td></tr>
 <tr><td>A list that points at your router</td><td>Addresses suggested by a stranger’s list can’t lead to your home network, unless you started there</td><td><span class="ok">Tested</span></td></tr>
 <tr><td>Text that tells an AI what to do</td><td>The AI tools can look, compare, check and copy up to your limit. None can publish, share or delete</td><td><span class="ok">Tested</span></td></tr></tbody></table>

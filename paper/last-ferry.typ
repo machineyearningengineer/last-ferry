@@ -98,6 +98,10 @@ Everything else is a _list_ of prints. A _release_ lists pages, in reading order
 
 A library should outlive the maths it was signed with. A big enough quantum computer could forge most signatures in use today, and a forged signature on an old book is as bad as one on a new book. So every key is two keys, and every signature is two signatures: ML-DSA-65, which was designed for that day #cite(<fips204>), and Ed25519, which people have been attacking for longer. Both have to agree, so a forger has to break both. #sure("quantum") We join them exactly as a published standard says #cite(<composite>).
 
+Keys get lost and stolen too, and a library should outlive those as well. So your name isn’t one key. It’s a print that stands for sixteen of them, in order, all chosen when the name is made. A signed list shows which one it used and enough prints to work back to the name. To replace a key you start using the next one, and it costs 32 bytes. A notice signed with a later key always beats one signed with an earlier key, whatever its number. So whoever stole the old key can’t undo the change, or stand in its way by signing the highest number there is. #sure("replaced")
+
+Naming the next key in advance is KERI’s idea #cite(<keri>). There, each key names only the one after it. An old key, stolen later, can then sign a second history, and witnesses have to notice. We fix all sixteen at the start, so there’s only one history to tell and nobody has to watch. The price is that a name runs out, and that one spare code makes all of its keys. Whoever has the code is you. It should be somewhere your computer isn’t.
+
 Prints don’t change. No known quantum attack gets close to making a second file with the same SHA-256.
 
 It costs about 7 KB on every signed list, because the full key and both signatures travel with it. No browser we tried has ML-DSA yet, so a web page also carries 15 KB of code for it, once.
@@ -185,7 +189,7 @@ The last rule has a trap in it. Suppose a liar sends the first half of a page an
 
 == Hearing what’s new
 
-A notice has a number that only goes up. Once you’ve seen number 7, a notice with number 6 is refused, because somebody is showing you an old shelf. Two different notices numbered 7 mean the key was stolen, and neither is believed. #sure("never-back")
+A notice has a number that only goes up. Once you’ve seen number 7, a notice with number 6 is refused, because somebody is showing you an old shelf. Two different notices numbered 7 and signed with one key mean it was stolen, and neither is believed. #sure("never-back")
 
 = When things go wrong
 
@@ -226,7 +230,7 @@ One kind of proof isn’t enough, because each has something it can’t see. We 
   caption: [Five kinds of proof. All of them run on every change.],
 )
 
-The decisions live in a core of under 1,500 lines that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
+The decisions live in a core of under 1,600 lines that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
 
 Two models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
 
@@ -262,7 +266,7 @@ Fetching the rarest page first matters when ferries leave. We made up #results.l
 - *Bring back what nobody kept.* If the last copy goes, it’s gone.
 - *Hide who you are.* A ferry sees the address of whoever asks. Other people can’t hear what two ferries say, but they can see that they’re talking, and how much. A web browser on another computer still reads over plain HTTP.
 - *Tell you a publisher is honest.* A signature says who, not whether they should have.
-- *Get a lost key back,* or stop a stolen one. We notice when a stolen key signs two different things with one number, and not otherwise.
+- *Save a name whose spare code is gone.* With it, a lost key comes back and a stolen one is replaced. Without it, neither does. And until people hear about the new key, a thief can still sign with the old one. A release they sign with it will always open, though it can’t get onto your shelf.
 - *Choose what should be published.* It has no comics in it and no list of places to find them. We want a publisher to be able to take something back, and ferries that follow the rules to stop passing it on. That isn’t built yet.
 - *Make people share.* It makes sharing cheap, and leaves it to them.
 

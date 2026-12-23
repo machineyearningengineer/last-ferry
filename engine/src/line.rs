@@ -78,6 +78,8 @@ fn quiet(e: &io::Error) -> bool {
 pub(crate) struct Place {
     pub(crate) host: String,
     pub(crate) by: PublicKey,
+    /// The newest of their keys we've seen. An older one isn't good enough any more.
+    pub(crate) lock: u8,
     /// It's only files on a server, so there's nobody to open a private line with. Its link says so.
     pub(crate) plain: bool,
 }
@@ -182,7 +184,7 @@ impl Line {
             let (s, secret) = tls::call(s)?;
             let (mut s, mut raw) = (wrap(Box::new(s)), vec![]);
             self.over(&mut s, Thing::Line, format::Line::MOST, &mut raw, false)?;
-            tls::proved(&raw, secret, self.to.by)?;
+            tls::proved(&raw, secret, &self.to)?;
             s
         };
         self.picked_up = true;

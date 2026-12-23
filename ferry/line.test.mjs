@@ -1,7 +1,7 @@
 // Private lines between ferries, checked from outside: Node's OpenSSL on one end, our program on the other. node ferry/line.test.mjs
 import { spawn } from "node:child_process"
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { createServer as web } from "node:http"
 import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
@@ -16,14 +16,14 @@ const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "F
 const listen = s => new Promise(ok => s.listen(0, "127.0.0.1", () => { stops.push(() => s.close()); s.on("error", () => {}); ok(s.address().port) }))
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(200_000)])
 
-const share = name => new Promise(ok => {
-  const folder = `${tmp}/${name}`; mkdirSync(folder); writeFileSync(`${folder}/Night Garden.cbz`, zip([1, 2, 3].map(n => [`${n}.png`, picture()])))
-  const p = spawn(FERRY, ["share", folder, "--port", "0", "--data", folder + "-data"]); stops.push(() => p.kill("SIGKILL")); let said = ""
+const share = (name, data = name) => new Promise(ok => {
+  const folder = `${tmp}/${name}`; if (!existsSync(folder)) { mkdirSync(folder); writeFileSync(`${folder}/Night Garden.cbz`, zip([1, 2, 3].map(n => [`${n}.png`, picture()]))) }
+  const p = spawn(FERRY, ["share", folder, "--port", "0", "--data", `${tmp}/${data}-data`]); stops.push(() => p.kill("SIGKILL")); let said = ""
   p.stdout.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok({ link, port: +new URL(link).port, key: link.split("#")[1] }) })
 })
 let homes = 0
-const copy = (link, knows = []) => new Promise(ok => {
-  const to = `${tmp}/copy${homes++}`; if (knows.length) { mkdirSync(to + "-data"); writeFileSync(to + "-data/sources.json", JSON.stringify(knows.map(link => ({ link })))) }
+const copy = (link, knows = [], to = `${tmp}/copy${homes++}`) => new Promise(ok => {
+  if (knows.length) { mkdirSync(to + "-data"); writeFileSync(to + "-data/sources.json", JSON.stringify(knows.map(link => ({ link })))) }
   const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data"]); let said = ""
   for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("exit", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
 })
@@ -69,5 +69,14 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
 { const held = Array.from({ length: 40 }, () => { const s = connect(ann.port, "127.0.0.1"); s.on("error", () => {}); s.write("GET /"); return s }); await new Promise(ok => setTimeout(ok, 300)); const r = await copy(ann.link); for (const s of held) s.destroy()
   T("a ferry that's full doesn't make anybody ask in the open", r.code === 2 && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
 { const rebound = connect(ann.port, "127.0.0.1"), said = await new Promise(ok => { let b = ""; rebound.on("data", d => b += d); rebound.on("end", () => ok(b)); rebound.write("GET /works HTTP/1.1\r\nhost: evil.local\r\nconnection: close\r\n\r\n") }); T("a website can't point its own name here and be taken for the owner", said.startsWith("HTTP/1.1 403")) }
+
+// Somebody copies Eve's whole computer. She has her spare code somewhere else.
+{ const ferry = (...a) => new Promise(ok => { const p = spawn(FERRY, a); let said = ""; for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("exit", code => ok({ code, said })) }), eve = await share("eve"), code = `${tmp}/safe.txt`, home = `${tmp}/eve-data`
+  const moved = await ferry("spare", code, `${tmp}/eve`, "--data", home), twice = await ferry("spare", code + "2", `${tmp}/eve`, "--data", home); T("the spare code leaves this computer", moved.code === 0 && !existsSync(home + "/spare") && twice.code === 2 && !moved.said.includes(readFileSync(code, "utf8").trim().split("\n").at(-1)))
+  cpSync(home, `${tmp}/thief-data`, { recursive: true }); const ben = `${tmp}/ben`; T("Ben knew her before", (await copy(eve.link, [], ben)).code === 0)
+  const back = await ferry("restore", code, `${tmp}/eve`, "--stolen", "--data", home), again = await share("eve"), heard = await copy(again.link, [], ben); T("her new key has the same name, and Ben hears about it", back.code === 0 && again.key === eve.key && heard.code === 0, heard.said.trim().split("\n").at(-1))
+  const thief = await share("eve", "thief"), fooled = await copy(thief.link, [], ben); T("then whoever has the old key can't answer as her", thief.key === eve.key && fooled.code === 2 && /they've since replaced/.test(fooled.said), fooled.said.trim().split("\n").at(-1))
+  const wrote = readFileSync(code, "utf8"), fresh = await ferry("restore", code, `${tmp}/eve`, "--data", `${tmp}/new-data`), third = await new Promise(ok => setTimeout(ok, 1100)) ?? /* a shelf is numbered by the second */ await share("eve", "new"), met = await copy(third.link, [], ben); T("on a new computer she's herself again", fresh.code === 0 && third.key === eve.key && met.code === 0, met.said.trim().split("\n").at(-1))
+  writeFileSync(code, wrote.replace(/[0-9A-Z](?=-[^-]*$)/, c => c === "7" ? "8" : "7")); T("a slip of the pen is noticed", (await ferry("restore", code, `${tmp}/eve`, "--data", `${tmp}/new-data`)).code === 2) }
 
 for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); process.exit(bad ? 1 : 0)

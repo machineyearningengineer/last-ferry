@@ -2,7 +2,7 @@
 const LIMIT = 40 << 20, named = h => h === MINE ? "your copy" : h === WEB ? "the source" : "another tab"
 let at = 0, comic = null, now = {}, busy = false, stop = false, shown = ""
 const status = t => { $("#from").textContent = t }
-const stamp = async (who, it) => utf.encode(await seal(who, JSON.stringify(it)))
+const stamp = async (who, it) => utf.encode(await seal(who, it))
 
 async function publish(title, pages, keep) {
   const who = keep ? await take("about", "who") : await make(), by = who.id, number = keep ? now.number + 1 : 1, list = [] // half of this key can never leave the browser, and it takes both halves to sign

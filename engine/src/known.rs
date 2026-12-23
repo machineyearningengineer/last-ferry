@@ -1,5 +1,5 @@
 //! Whose shelves you've copied from. They're who to ask when a page of yours goes bad. The index can be thrown away, so
-//! this is kept beside it, with the newest thing each of them has shown us.
+//! this is kept beside it, with the newest thing each of them has shown us and which of their keys it was signed with.
 use crate::{R, copy::link, line::Place};
 use ferry_core::{Print, PublicKey, format::Latest};
 use serde_json::{Value, json};
@@ -26,21 +26,25 @@ pub(crate) fn askable(home: &Path, chosen: Option<Place>) -> Vec<Place> {
     let open = chosen.as_ref().is_some_and(|place| place.plain);
     let known = all(home).into_iter().filter_map(|l| link(&l).ok());
     let mut all: Vec<Place> = chosen.into_iter().chain(known).collect();
+    for place in &mut all {
+        place.lock = seen(home, place.by).map_or(0, |(lock, _)| lock);
+    }
     if !open && all.iter().any(|place| !place.plain) {
         all.retain(|place| !place.plain);
     }
     all
 }
 /// The newest thing we've seen from this key, so nobody can show us an older one and say it's new.
-pub(crate) fn seen(home: &Path, by: PublicKey) -> Option<Latest> {
+pub(crate) fn seen(home: &Path, by: PublicKey) -> Option<(u8, Latest)> {
     let row = rows(home).into_iter().find(|s| key(s) == Some(by))?;
-    Some(Latest { by, number: row["number"].as_u64()?, list: Print::read(row["list"].as_str()?)? })
+    let lock = u8::try_from(row["key"].as_u64().unwrap_or(0)).ok()?;
+    Some((lock, Latest { by, number: row["number"].as_u64()?, list: Print::read(row["list"].as_str()?)? }))
 }
 /// Puts this one first. Somebody with the same key has only moved, so their old address goes.
-pub(crate) fn remember(home: &Path, new: &str, now: &Latest) -> R<()> {
+pub(crate) fn remember(home: &Path, new: &str, (lock, now): &(u8, Latest)) -> R<()> {
     let mut rows = rows(home);
     rows.retain(|s| key(s) != Some(now.by));
-    rows.insert(0, json!({ "link": new, "number": now.number, "list": now.list.to_string() }));
+    rows.insert(0, json!({ "link": new, "key": lock, "number": now.number, "list": now.list.to_string() }));
     rows.truncate(MOST);
     let part = home.join(format!(".{FILE}-{}", std::process::id()));
     let mut f = fs::File::create(&part)?;

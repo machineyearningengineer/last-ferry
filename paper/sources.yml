@@ -58,3 +58,9 @@ binding:
   author: ["Whited, Sam"]
   date: 2022-07
   url: https://www.rfc-editor.org/rfc/rfc9266
+keri:
+  type: report
+  title: "Key Event Receipt Infrastructure (KERI)"
+  author: ["Smith, Samuel M."]
+  date: 2019
+  url: https://arxiv.org/abs/1907.02143

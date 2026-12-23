@@ -299,11 +299,14 @@ fn a_private_door_only_opens_with_its_pass() {
 #[test]
 fn an_old_notice_and_a_stolen_key_are_noticed() {
     let by = SecretKey::from_bytes([[1; 32]; 2]).public();
-    let notice = |number, page: &[u8]| Latest { by, number, list: Print::of(page) };
-    let seen = notice(3, b"a");
+    let with = |lock, number, page: &[u8]| (lock, Latest { by, number, list: Print::of(page) });
+    let seen = with(1, 3, b"a");
     assert_eq!(follows(None, &seen), Ok(()));
     assert_eq!(follows(Some(&seen), &seen), Ok(()), "the same one again is fine");
-    assert_eq!(follows(Some(&seen), &notice(4, b"b")), Ok(()));
-    assert_eq!(follows(Some(&seen), &notice(3, b"b")), Err(Fault::TwoVersions));
-    assert_eq!(follows(Some(&seen), &notice(2, b"a")), Err(Fault::Older));
+    assert_eq!(follows(Some(&seen), &with(1, 4, b"b")), Ok(()));
+    assert_eq!(follows(Some(&seen), &with(1, 3, b"b")), Err(Fault::TwoVersions));
+    assert_eq!(follows(Some(&seen), &with(1, 2, b"a")), Err(Fault::Older));
+    // A thief signs the highest number there is. It counts for nothing once the key is replaced.
+    assert_eq!(follows(Some(&seen), &with(0, u64::MAX, b"b")), Err(Fault::OldKey));
+    assert_eq!(follows(Some(&with(0, u64::MAX, b"b")), &seen), Ok(()));
 }

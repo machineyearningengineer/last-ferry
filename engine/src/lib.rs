@@ -27,6 +27,7 @@ mod share;
 pub mod shelf;
 mod sign;
 mod sites;
+mod spare;
 mod spread;
 mod tls;
 mod wire;

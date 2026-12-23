@@ -1,0 +1,123 @@
+//! Your name, kept somewhere else. The spare code makes every key your name can ever have, so it gets the name back if this
+//! computer is lost, and replaces the key if it's stolen.
+use crate::{
+    R,
+    action::{Answer, Asked},
+    disk,
+};
+use ferry_core::{Print, SecretKey, key::Spare};
+use serde_json::json;
+use std::{fs, path::Path};
+
+const SAYS: &str = "This is the spare code for your Ferry name. Keep it somewhere safe, away from this computer.\n\
+    Whoever has it can be you. Without it, a lost or stolen key can't be replaced.\n\n";
+/// Letters that can't be mistaken for each other when somebody copies them by hand.
+const ABC: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// The code, in groups of four: the spare, which key you're on, and two bytes that catch a slip of the pen.
+fn write(spare: &Spare, lock: u8) -> String {
+    let raw = [&spare[..], &[lock]].concat();
+    let raw = [&raw[..], &Print::of(&raw).as_bytes()[..2]].concat();
+    let five = raw.chunks(5).flat_map(|five| {
+        let bits = five.iter().fold(0u64, |all, b| all << 8 | u64::from(*b));
+        (0..8).rev().map(move |n| char::from(ABC[(bits >> (n * 5) & 31) as usize]))
+    });
+    let all: Vec<char> = five.collect();
+    all.chunks(4).map(|four| four.iter().collect::<String>()).collect::<Vec<_>>().join("-")
+}
+/// Reads it back, however it was typed.
+fn read(text: &str) -> Option<(Spare, u8)> {
+    let mut raw = vec![];
+    let value = |c: char| {
+        let c = match c.to_ascii_uppercase() {
+            'O' => '0',
+            'I' | 'L' => '1',
+            c => c,
+        };
+        ABC.iter().position(|a| char::from(*a) == c)
+    };
+    let all = text.chars().filter(|c| *c != '-' && !c.is_whitespace()).map(value).collect::<Option<Vec<_>>>()?;
+    for eight in all.chunks(8) {
+        let bits = eight.iter().fold(0u64, |all, n| all << 5 | *n as u64);
+        raw.extend(bits.to_be_bytes().get(3..)?);
+    }
+    let (said, check) = raw.split_at_checked(33)?;
+    let (spare, lock) = said.split_at_checked(32)?;
+    (all.len() == 56 && Print::of(said).as_bytes().starts_with(check))
+        .then(|| Some((spare.try_into().ok()?, lock[0])))?
+}
+
+/// Moves the code off this computer.
+pub(crate) fn spare(a: &Asked) -> R<Answer> {
+    let (here, to) = (a.home.join("spare"), Path::new(a.text("to").unwrap_or("")));
+    let key = disk::key(a.home)?;
+    let kept =
+        fs::read(&here).map_err(|_| "Your spare code isn't here. It was moved already, and only that copy exists")?;
+    let kept: Spare = kept.try_into().map_err(|_| "The spare code is damaged")?;
+    if SecretKey::cut(&kept, key.lock()) != fs::read(a.home.join("key")).ok() {
+        return Err("The spare code here is for another name. Nothing was moved".into());
+    }
+    if to.exists() {
+        return Err(format!("{} is already there. Choose another name", to.display()).into());
+    }
+    let text = format!("{SAYS}{}\n", write(&kept, key.lock()));
+    disk::secret(to, text.as_bytes())?;
+    if fs::read(to)? != text.as_bytes() {
+        return Err("It wasn't written properly, so it's still here too. Try another disk".into());
+    }
+    fs::remove_file(&here)?;
+    let to = fs::canonicalize(to)?.display().to_string();
+    let text = format!("Your spare code is in {to}, and nowhere else. Move it off this computer");
+    Ok(Answer::new(json!({ "name": key.public().to_string(), "to": to }), text))
+}
+
+/// Gets your name back from the code. If the old key was stolen, it moves on to the next one, and the old one stops
+/// counting for everybody who hears about it.
+pub(crate) fn restore(a: &Asked) -> R<Answer> {
+    let from = Path::new(a.text("from").unwrap_or(""));
+    let text = fs::read_to_string(from).map_err(|e| format!("Couldn't read {}: {e}", from.display()))?;
+    let found = text.lines().find_map(read);
+    let (spare, was) = found.ok_or("There's no spare code in that file, or a letter in it is wrong")?;
+    let stolen = a.yes("stolen");
+    let lock = was.saturating_add(u8::from(stolen));
+    let kept = SecretKey::cut(&spare, lock).ok_or("This name has used all of its keys. Start a new one")?;
+    let key = SecretKey::read(&kept).ok_or("The spare code is damaged")?;
+    if stolen {
+        // Written first. If we stop here, doing it again only skips a key.
+        disk::secret(from, format!("{SAYS}{}\n", write(&spare, lock)).as_bytes())?;
+    }
+    disk::keep(a.home, &kept)?;
+    if let Some(other) = Some(a.home.join("spare")).filter(|at| at.exists()) {
+        fs::rename(other, disk::free_name(a.home, "spare-old"))?;
+    }
+    let text = if stolen {
+        format!(
+            "You're {} again, with a new key. Share once, so people hear about it. From then on the old key can't change \
+             your shelf. Your spare code changed too, in the same file. It can be used {} more times",
+            key.public(),
+            ferry_core::key::LOCKS.saturating_sub(lock + 1)
+        )
+    } else {
+        format!("You're {} again", key.public())
+    };
+    Ok(Answer::new(json!({ "name": key.public().to_string(), "key": lock }), text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn a_code_can_be_copied_by_hand(spare: [u8; 32], lock in 0..16u8, at in 0..69usize, new in "[0-9A-Z]") {
+            let code = write(&spare, lock);
+            prop_assert_eq!(read(&code), Some((spare, lock)));
+            prop_assert_eq!(read(&code.to_lowercase().replace('0', "o").replace('1', "l").replace('-', " ")), Some((spare, lock)));
+            let mut slip = code.clone();
+            slip.replace_range(at..=at, &new);
+            prop_assert!(slip == code || read(&slip).is_none_or(|got| got == (spare, lock)) || code.as_bytes()[at] == b'-');
+            prop_assert_eq!(read(&code[..code.len() - 1]), None);
+        }
+    }
+}

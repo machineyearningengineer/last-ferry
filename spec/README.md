@@ -16,7 +16,7 @@ Everything in Ferry has one of two names.
 | **Print** | The SHA-256 of some bytes. A page, a release and a whole shelf are all named this way | Never | `GET /f/PRINT` |
 | **Key** | Somebody. It leads to the newest thing they’ve signed | When they sign something newer | `GET /by/KEY.json` |
 
-That’s the whole protocol. A dock is a folder with those two kinds of file in it, so any place that serves files can be one. `KEY` is the SHA-256 of somebody’s full public key in base64url, 43 characters. `PRINT` is lower-case hex, 64 characters.
+That’s the whole protocol. A dock is a folder with those two kinds of file in it, so any place that serves files can be one. `KEY` is a SHA-256 in base64url, 43 characters. It stands for [every key somebody will ever have](#replacing-a-key). `PRINT` is lower-case hex, 64 characters.
 
 A **notice** is the only file that ever changes. It’s under 8 KB and says “my newest list is this print, and it’s number 7”. So asking “anything new?” costs the same for a shelf of ten works or a million, and everything it leads to can be kept for ever.
 
@@ -55,7 +55,7 @@ Today a release can hold pictures only. The other columns need new file types an
 ## Signed lists
 
 ```json
-{ "body": "{\"kind\":\"release\", ...}", "key": "base64url", "sig": "base64url" }
+{ "body": "{\"v\":1,\"kind\":\"release\", ...}", "key": "base64url", "sig": "base64url" }
 ```
 
 The signature covers the exact bytes of `body`. Check it before reading what’s inside. `by` inside must match the key you asked for.
@@ -64,7 +64,7 @@ The signature covers the exact bytes of `body`. Check it before reading what’s
 
 | | Is | Bytes |
 |---|---|---|
-| `key` | The ML-DSA-65 public key, then the Ed25519 one. Its SHA-256 has to be `by` | 1952 + 32 |
+| `key` | Fingerprints of the keys before this one, then this ML-DSA-65 public key, then its Ed25519 one, then one fingerprint for every key still to come | 0 to 15 × 32, 1952 + 32, 32 |
 | `sig` | The ML-DSA-65 signature, then the Ed25519 one. **Both have to be right** | 3309 + 64 |
 
 ML-DSA was made for the day quantum computers can break today’s signatures. Ed25519 has been attacked for longer, and catches a mistake in the newer one. Both libraries we looked at for ML-DSA had bugs this year that let bad signatures through. They’re fixed, and that’s why there are two.
@@ -72,6 +72,31 @@ ML-DSA was made for the day quantum computers can break today’s signatures. Ed
 There’s one spelling for each: base64url with no padding, and no spare bits set. Fingerprints stay SHA-256, which quantum computers don’t break.
 
 The fields of each kind are in [`format.json`](format.json). On a shelf, only `from` and `release` are proof. The rest is for display, and the release itself is the authority.
+
+### Replacing a key
+
+A name lasts longer than any one key. It stands for up to 16 of them, in order, all chosen when the name is made:
+
+```
+print(n) = SHA-256(public key n)                 both halves of it
+rest(n)  = SHA-256(print(n) ‖ rest(n + 1))       after the last one, 32 zero bytes
+KEY      = rest(0)
+```
+
+`key` in a list carries `print(0)` up to `print(n - 1)`, then public key `n`, then `rest(n + 1)`. Work it back to `KEY` and compare. So the first key costs 32 bytes more than a bare one, and each replacement costs another 32.
+
+**Which key counts before which number.** Of two notices, the one signed with the later key is newer. A reader who has seen key 1 refuses a notice, or a [private line](#private-lines), signed with key 0. Without that, a thief could sign the highest number there is and nobody could ever publish after it.
+
+| Somebody has | They can | They can’t |
+|---|---|---|
+| Your key | Sign as you, until people hear that you’ve replaced it | Replace it, or keep you from replacing it |
+| Your spare code | Do anything you can, for ever | |
+
+The idea of naming the next key in advance is from [KERI](https://arxiv.org/abs/1907.02143). There, each key names only the one after it, so an old stolen key can sign a second history, and witnesses are needed to notice. Here every key is fixed when the name is made, so there’s only one history and no witnesses. The price is that a name runs out after 16 keys, and they’re all as safe as the one spare code they come from.
+
+**What this can’t do:** a release signed with a replaced key still opens, because the pages in your library didn’t change when the key did. So a thief can still make a release that looks like yours. It can’t get onto your shelf.
+
+How a program makes its keys is its own business. Ours makes all of them from 32 random bytes, and gives those to you as a spare code to keep somewhere else.
 
 ## Stopping and carrying on
 
@@ -83,14 +108,14 @@ Bytes are kept as they arrive, and only count once the whole file’s fingerprin
 
 A chapter is always finite, because its list is signed and never changes. A series can go on for ever, because each new chapter is one more list.
 
-**Open:** a film is one very big file. A wrong byte would only show at the end, and nobody could watch the start safely before then. Those files need fingerprints for pieces inside them, written in the signed list. Pictures don’t.
+**Settled, and not built, because nothing we open yet is big enough:** a film is one very big file. A wrong byte would only show at the end, and nobody could watch the start safely before then. So its entry in the list gets one more field, `pieces`. That’s the print of a small file holding one SHA-256 for every 256 KB, in order. It’s fetched like anything else, so a folder on a web host still works, and a 4 GB film needs 512 KB of them. Each piece is checked as it lands, and a bad one shows exactly who sent it. BitTorrent v2 uses [a tree of 16 KB blocks](https://www.bittorrent.org/beps/bep_0052.html). It can check smaller pieces, but it needs a new kind of request, and we don’t need pieces that small. Older readers ignore the field, so adding it later breaks nothing.
 
 ## Rules
 
 1. Check a page’s fingerprint before showing it, saving it or passing it on.
 2. Never read more bytes than the list said, and refuse a list with no sizes.
 3. The order of a list is the reading order. Never sort by `label`.
-4. `number` only goes up. Refuse a notice older than the newest one you’ve seen, and refuse two different notices with the same number. Dates are for people, and decide nothing.
+4. `number` only goes up, unless the key is newer. Refuse a notice older than the newest one you’ve seen, and refuse two different notices with the same key and number. Dates are for people, and decide nothing.
 5. An address suggested by a list must be HTTPS, and can’t point into somebody’s home network unless you started there.
 6. Skip a dock that is silent, wrong or missing, and try the next. Slow isn’t silent. Ask the next one for the rest of the page with `Range`, and check the whole page at the end.
 7. Words are plain text. Never treat them as HTML.
@@ -124,8 +149,8 @@ A browser won’t open these lines, because it only accepts certificates from th
 
 ## Growing without breaking
 
-**Open, and proposed:** every list gets a `v`. Readers ignore fields they don’t know and refuse a kind or `v` they don’t know. A published release is never rewritten, so an old comic stays readable by an old app.
+**Every list says `"v": 1`.** It’s checked straight after the signature. Readers ignore fields they don’t know, and refuse a kind or `v` they don’t know. So a new field is safe to add, and `v` only goes up when an old reader would get something wrong. A published release is never rewritten, so an old comic stays readable by an old app.
 
 **Also proposed:** a shelf has `kinds`, such as `["image/webp", "text/plain"]`. It’s a promise, not proof. A release with a file outside its shelf’s `kinds` is refused, and a new kind needs the reader’s yes. The type of each file is already in the signed release, and its bytes have to match.
 
-**Also open:** several series per key, a shelf of shelves, several sizes of one page, the withdrawal notice, and what to do when a dock hides a newer notice.
+**Also open:** several series per key, a shelf of shelves, several sizes of one page, the withdrawal notice, and what to do when a dock hides a newer notice from somebody who has never seen it.

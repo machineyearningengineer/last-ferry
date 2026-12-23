@@ -9,6 +9,7 @@ use crate::{
     limit::limit,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
     sites::{allow, sites},
+    spare::{restore, spare},
 };
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
@@ -190,6 +191,28 @@ pub const ALL: &[Action] = &[
         ],
         changes: true,
         run: allow,
+    },
+    Action {
+        name: "spare",
+        says: "Move your spare code into a file. It gets your name back if this computer is lost or stolen",
+        needs: &[Need {
+            name: "to",
+            kind: Kind::Text,
+            must: true,
+            says: "A new file. Best on something you keep elsewhere",
+        }],
+        changes: true,
+        run: spare,
+    },
+    Action {
+        name: "restore",
+        says: "Be yourself again on this computer, from your spare code",
+        needs: &[
+            Need { name: "from", kind: Kind::Text, must: true, says: "The file with your spare code" },
+            may("stolen", Kind::Yes, "Replace the old key, so whoever has it can't change your shelf"),
+        ],
+        changes: true,
+        run: restore,
     },
     Action {
         name: "repair",

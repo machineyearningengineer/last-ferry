@@ -66,15 +66,16 @@ pub(crate) fn link(text: &str) -> R<Place> {
         .ok_or("That link is missing its key. Copy the whole line that `ferry share` printed")?;
     let (host, plain) = host.strip_suffix("?plain").map_or((host, false), |host| (host, true));
     let host = host.trim_end_matches('/');
-    Ok(Place { host: if host.contains(':') { host.to_string() } else { format!("{host}:80") }, by, plain })
+    Ok(Place { host: if host.contains(':') { host.to_string() } else { format!("{host}:80") }, by, lock: 0, plain })
 }
 /// The newest thing this key has signed: a whole shelf, or one release.
-fn newest(line: &mut Line, key: PublicKey, seen: Option<&Latest>) -> R<(Latest, String, Vec<Item>)> {
+fn newest(line: &mut Line, key: PublicKey, seen: Option<&(u8, Latest)>) -> R<((u8, Latest), String, Vec<Item>)> {
     // It may be published again between the two questions, and then the first answer points at something that's gone.
     let mut again = true;
     loop {
-        let now: Latest = list::open(&line.get(Thing::Newest(key), Latest::MOST)?, key)?;
-        follows(seen, &now)?;
+        let signed: (u8, Latest) = list::open_with(&line.get(Thing::Newest(key), Latest::MOST)?, key)?;
+        follows(seen, &signed)?;
+        let now = &signed.1;
         let raw = match line.get(Thing::File(now.list), Library::MOST) {
             Err(e) if again && matches!(e.downcast_ref(), Some(Stop::Missing)) => {
                 again = false;
@@ -91,11 +92,11 @@ fn newest(line: &mut Line, key: PublicKey, seen: Option<&Latest>) -> R<(Latest, 
                 let title = Some(title);
                 let one =
                     Item { from: key, release: now.list, title, series: None, label: None, date: None, docks: None };
-                (now, one.title.clone().unwrap_or_default(), vec![one])
+                (signed, one.title.clone().unwrap_or_default(), vec![one])
             }
             theirs => {
                 let theirs = theirs?;
-                (now, theirs.name, theirs.items)
+                (signed, theirs.name, theirs.items)
             }
         });
     }
@@ -112,11 +113,13 @@ pub(crate) fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
 impl Copier<'_> {
     /// Asks for everything on somebody's shelf that isn't here. Nothing is fetched yet.
     pub(crate) fn queue(&self, from: &str, done: &mut Done) -> R<()> {
-        let (root, place) = (&self.shelf.root, link(from)?);
+        let (root, mut place) = (&self.shelf.root, link(from)?);
         let key = place.by;
+        let seen = known::seen(self.home, key);
+        place.lock = seen.as_ref().map_or(0, |(lock, _)| *lock);
         scan::scan(self.shelf, Look::New, None)?;
         let mut line = Line::new(place);
-        let (now, name, items) = newest(&mut line, key, known::seen(self.home, key).as_ref())?;
+        let (now, name, items) = newest(&mut line, key, seen.as_ref())?;
         done.name = name::clean(&name);
         let coming = coming::all(root);
         let known: HashSet<Print> = coming.iter().map(|n| n.release).collect();

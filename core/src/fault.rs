@@ -34,6 +34,10 @@ pub enum Fault {
     TwoVersions,
     /// We've already seen something newer from this key.
     Older,
+    /// They've replaced the key this was signed with, so it may have been stolen.
+    OldKey,
+    /// It's in a later version of the format.
+    Newer,
 }
 
 /// The answer, or what was wrong.
@@ -57,6 +61,8 @@ impl fmt::Display for Fault {
             Fault::Changed => "it was changed on the way",
             Fault::TwoVersions => "this publisher signed two different versions. Its key may be stolen",
             Fault::Older => "an old copy of this shelf. You've already seen a newer one",
+            Fault::OldKey => "signed with a key they've since replaced. Somebody may have stolen it",
+            Fault::Newer => "made for a newer Ferry than this one",
         })
     }
 }

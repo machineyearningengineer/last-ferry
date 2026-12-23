@@ -1,10 +1,10 @@
 // A beacon's news feed. It says "this publisher has a new release" and nothing else. Listeners check the seal themselves.
-import { createServer } from "node:http"; import { signed } from "./ferry.js"
+import { createServer } from "node:http"; import { newer, signed } from "./ferry.js"
 export function beacon() {
   const newest = new Map, ears = new Set; let at = 0
   const line = e => `id: ${e.at}\nevent: release\ndata: ${e.raw}\n\n`
-  const hear = async raw => { const by = JSON.parse(JSON.parse(raw).body).by, it = await signed(Buffer.from(raw), by); if (it.kind !== "latest" || it.number <= (newest.get(by)?.number ?? 0)) return 409
-    const e = { at: ++at, by, number: it.number, raw }; newest.set(by, e); for (const x of ears) if (!x.want || x.want.has(by)) x.res.write(line(e)); return 202 }
+  const hear = async raw => { const by = JSON.parse(JSON.parse(raw).body).by, it = await signed(Buffer.from(raw), by); if (it.kind !== "latest" || newer(it, newest.get(by) ?? { lock: 0, number: 0 }) <= 0) return 409
+    const e = { at: ++at, by, lock: it.lock, number: it.number, raw }; newest.set(by, e); for (const x of ears) if (!x.want || x.want.has(by)) x.res.write(line(e)); return 202 }
   const server = createServer((q, a) => { const u = new URL(q.url, "http://x")
     if (q.method === "POST") { let b = ""; q.on("data", d => { if ((b += d).length > 8192) q.destroy() }).on("end", () => hear(b).then(c => a.writeHead(c).end(), () => a.writeHead(400).end())); return }
     const want = u.searchParams.has("follow") ? new Set(u.searchParams.get("follow").split(",")) : null, since = +(q.headers["last-event-id"] ?? 0), x = { res: a, want }

@@ -27,7 +27,7 @@ fn type_of(shape: &str, format: &Value, fields: &Map<String, Value>) -> Any<Stri
         "\n/// {}.\n#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]\npub struct {name} {{\n",
         text(list, "what")?
     );
-    for (field, about) in fields.iter().filter(|(field, _)| *field != "kind") {
+    for (field, about) in fields.iter().filter(|(field, _)| !matches!(field.as_str(), "v" | "kind")) {
         out += &format!("    /// {}.\n", text(about, "what")?);
         if field == "type" {
             out += "    #[serde(rename = \"type\")]\n";

@@ -31,7 +31,7 @@ export async function ferry({ dir, beacon, slots = 4, pace = 0, lie = false, lea
     me.busy++; await nap(pace); me.busy--; if (!me.live) return a.destroy(); me.sent++; if ([...mine.values()].some(m => m.left)) me.early++
     const [r, m] = [...mine].find(([r]) => r === q.headers["x-release"]) ?? []; if (m) a.setHeader("x-have", (lie ? Buffer.alloc(m.bits.length, 255) : m.bits).toString("base64")); a.end(lie ? Buffer.from("not the page you wanted") : readFileSync(`${dir}/f/${x}`)) })
   me.url = await up(s); me.stop = () => { me.live = false; beat.forEach(clearInterval); s.close(); s.closeAllConnections() }
-  let count = 0; me.say = (kind, release) => seal(key, JSON.stringify({ kind, by: key.id, at: me.url, release, number: ++count }))
+  let count = 0; me.say = (kind, release) => seal(key, { kind, by: key.id, at: me.url, release, number: ++count })
   /** Carry a release. Resolves when every page is here. Anyone can already fetch the pages we have. */
   me.carry = async (release, by, { docks = [], hands = 4, on } = {}) => {
     const fleet = async () => (await fetch(`${beacon}/fleet/${release}`).then(r => r.json()).catch(() => [])).filter(u => u !== me.url); let raw = existsSync(`${dir}/f/${release}`) ? readFileSync(`${dir}/f/${release}`) : null; if (raw && await sha(raw) !== release) raw = null

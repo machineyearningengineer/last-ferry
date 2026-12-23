@@ -23,6 +23,13 @@ struct Envelope {
     key: String,
     sig: String,
 }
+/// Which version of the format this is. A reader refuses one it doesn't know, before it looks at anything else.
+pub const VERSION: u64 = 1;
+
+#[derive(Deserialize)]
+struct Version {
+    v: u64,
+}
 #[derive(Deserialize)]
 struct Label {
     kind: String,
@@ -30,6 +37,7 @@ struct Label {
 }
 #[derive(Serialize)]
 struct Named<'a, L> {
+    v: u64,
     kind: &'static str,
     #[serde(flatten)]
     list: &'a L,
@@ -37,17 +45,25 @@ struct Named<'a, L> {
 
 /// What a list says, once it's certain that this key signed it.
 pub fn open<L: List>(raw: &[u8], by: PublicKey) -> Sure<L> {
+    open_with(raw, by).map(|(_, list)| list)
+}
+/// The same, and which of their keys they signed it with. The first is 0.
+pub fn open_with<L: List>(raw: &[u8], by: PublicKey) -> Sure<(u8, L)> {
     if !small::<L>(raw) {
         return Err(Fault::TooBig);
     }
     let envelope: Envelope = serde_json::from_slice(raw).map_err(|_| Fault::NotSigned)?;
-    by.check(envelope.body.as_bytes(), &envelope.key, &envelope.sig)?;
+    let lock = by.check(envelope.body.as_bytes(), &envelope.key, &envelope.sig)?;
+    let Version { v } = serde_json::from_str(&envelope.body).map_err(|_| Fault::BadList)?;
+    if v != VERSION {
+        return Err(Fault::Newer);
+    }
     let label: Label = serde_json::from_str(&envelope.body).map_err(|_| Fault::BadList)?;
     if label.by != by {
         return Err(Fault::NotSigned);
     }
     let list = serde_json::from_str(&envelope.body).ok().filter(|list: &L| label.kind == L::KIND && list.sound());
-    list.ok_or(Fault::BadList)
+    list.map(|list| (lock, list)).ok_or(Fault::BadList)
 }
 fn small<L: List>(raw: &[u8]) -> bool {
     u64::try_from(raw.len()).is_ok_and(|n| n <= L::MOST)
@@ -63,7 +79,7 @@ pub fn seal<L: List>(list: &L, key: &SecretKey) -> Sure<Vec<u8>> {
     if list.by() != key.public() || !list.sound() {
         return Err(Fault::BadList);
     }
-    let body = serde_json::to_string(&Named { kind: L::KIND, list }).map_err(|_| Fault::BadList)?;
+    let body = serde_json::to_string(&Named { v: VERSION, kind: L::KIND, list }).map_err(|_| Fault::BadList)?;
     let (key, sig) = (key.full(), key.sign(body.as_bytes())?);
     let raw = serde_json::to_vec(&Envelope { body, key, sig }).map_err(|_| Fault::BadList)?;
     if small::<L>(&raw) { Ok(raw) } else { Err(Fault::TooBig) }

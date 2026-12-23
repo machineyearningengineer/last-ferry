@@ -12,10 +12,11 @@ const id = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""
 // What people can run into. The build stops if a message here is no longer in the code.
 const ERRORS = [
   ["No copy can be reached", "Every dock was down, wrong or missing", "Add another dock, or try later"],
-  ["This publisher signed two different versions. Its key may be stolen", "Two notices have the same number and point at different releases", "Stop, and ask the publisher another way"],
+  ["This publisher signed two different versions. Its key may be stolen", "Two notices have the same key and number, and point at different releases", "Stop, and ask the publisher another way"],
   ["Not something this reader can show", "The release lists something that isn’t a picture, or has bad sizes", "Ask the publisher to pack it again"],
   ["This browser only checks pages on a secure address", "The page was opened over plain HTTP", "Serve it over HTTPS"],
   ["not signed by this publisher", "The list was changed, or it’s somebody else’s", "Nothing. The next dock is tried"],
+  ["made for a newer Ferry than this one", "The list is in a later version of the format", "Update"],
   ["changed page, thrown away", "A page didn’t match its fingerprint", "Nothing. The next dock is tried"],
   ["Damaged Ferry link", "Part of the link is missing", "Copy the whole link again"]
 ]
@@ -29,7 +30,7 @@ const fill = {
   size: () => Math.round(client.length / 1024),
   results: () => `In our tests, a 200 KB page arrived in ${slow} seconds at 20 KB a second. On a line that dropped every 50 KB it took ${drops[1]} connections, and ${drops[2]} KB was sent in all.`,
   lists: () => Object.values(LISTS).map(l => `### ${l.name}\n\n${l.what}. ${l.path ? `Stored at \`${l.path}\`.` : l.post ? `Sent to \`${l.post}\`.` : `Found inside a ${LISTS[l.inside].name.toLowerCase()}.`}\n\n${table(["Field", "Type", "Meaning"], Object.entries(l.fields).map(([k, [t, what, may]]) => [`\`${k}\``, typeOf(t), what + (may || String(t).endsWith("?") ? ". Optional" : "")]))}`).join("\n\n"),
-  requests: () => table(["Request", "Answered by", "What you get"], REQUESTS.map(([m, p, who, what]) => [`\`${m} ${p}\``, who, what])) + "\n\n`KEY` is the SHA-256 of a public key, 43 characters of base64url. `PRINT` is a SHA-256 fingerprint, 64 lower-case hex characters.",
+  requests: () => table(["Request", "Answered by", "What you get"], REQUESTS.map(([m, p, who, what]) => [`\`${m} ${p}\``, who, what])) + "\n\n`KEY` is a SHA-256 that stands for every key somebody will have, 43 characters of base64url. `PRINT` is a SHA-256 fingerprint, 64 lower-case hex characters.",
   states: () => table(["A request that is", "Can become"], Object.entries(WISH).map(([s, ways]) => [s, Object.values(ways).filter((v, i, a) => a.indexOf(v) === i).join(", ") || "Nothing. It’s finished"])),
   errors: () => table(["Message", "Why", "What to do"], ERRORS)
 }

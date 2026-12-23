@@ -1,6 +1,6 @@
 // A library is one signed list that points at other people's releases. Copying from one never re-signs anything.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, renameSync, statSync } from "node:fs"
-import { get, signed, sha, any, more, newest, sound } from "./ferry.js"; import * as dock from "./pack.mjs"
+import { get, signed, sha, any, more, newest, sound, newer } from "./ferry.js"; import * as dock from "./pack.mjs"
 const PRINT = /^[0-9a-f]{64}$/, KEY = /^[\w-]{43}$/, MB = 1 << 20
 const put = (path, b) => { writeFileSync(path + ".part", b); renameSync(path + ".part", path) }
 const same = print => async b => { if (await sha(b) !== print) throw Error("changed"); return b }
@@ -28,8 +28,8 @@ export async function copy(dir, items, limit = Infinity) {
     for (const p of need) put(`${dir}/f/${p.print}`, (await any(more(item.docks, r.docks), "f/" + p.print, p.bytes, same(p.print)))[0])
     put(`${dir}/f/${item.release}`, r.raw)
     // Pass on the publisher's own note, so other apps can open this work from here. Never go backwards.
-    const note = `by/${item.from}.json`, mine = existsSync(`${dir}/${note}`) ? (await signed(readFileSync(`${dir}/${note}`), item.from)).number : 0
-    await any(item.docks, note, 8192, async b => { const n = await signed(b, item.from); if (n.list === item.release && n.number > mine) put(`${dir}/${note}`, b) }).catch(() => {})
+    const note = `by/${item.from}.json`, mine = existsSync(`${dir}/${note}`) ? (await signed(readFileSync(`${dir}/${note}`), item.from)) : { lock: 0, number: 0 }
+    await any(item.docks, note, 8192, async b => { const n = await signed(b, item.from); if (n.list === item.release && newer(n, mine) > 0) put(`${dir}/${note}`, b) }).catch(() => {})
   }
   return plan
 }

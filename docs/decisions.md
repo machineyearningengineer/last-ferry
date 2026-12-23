@@ -68,6 +68,9 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Search looks in your own library, then the people you follow, then communities you joined | Their signed lists are already on your device, so nobody learns what you typed. Asking a community to look further is a button |
 | Search uses letters, not a model | Any part of a name, in any language, and slips of the finger. On 20,000 comics it takes [a few thousandths of a second](../research/search.txt), about the same as on 2,000. The same words always find the same things, with nothing to download |
 | Every key is two: ML-DSA-65 and Ed25519, and both have to agree | A library should outlive the maths it was signed with. [RFC 10073 joins them](../spec/README.md#signed-lists), so we didn’t invent that. It adds 7 KB to each list. It also makes `ml-dsa` the seventh library the core trusts |
+| [A name stands for sixteen keys, all chosen when it’s made](../spec/README.md#replacing-a-key) | A stolen or lost key can be replaced and nobody has to follow you to a new name. Someone with an old key can’t tell a second history, so nobody has to watch for one. It made the core about 70 lines longer, so its limit went from 1,500 to 1,600 |
+| Your spare code goes to a file, and never to the screen, a log or an agent | Whoever sees it can be you for ever. It’s made without asking, so it doesn’t get in a new person’s way, and it waits on this computer until you move it |
+| Every list says which version of the format it’s in | A reader refuses one it doesn’t know, before looking at anything else. New fields don’t need a new version, because readers ignore what they don’t know |
 | [Ferries talk over TLS 1.3 with one way to agree on a key](../spec/README.md#private-lines): X25519 and ML-KEM-768 together | It’s a standard, and so is the way we tie it to the ferry’s own key. With nothing weaker allowed, nobody can talk two ferries down to it. It costs about a fifth of the speed when both are on one Mac, which no home connection would notice |
 | `rustls` with `aws-lc-rs` for those lines | Both are used everywhere, and parts of the second are proved. `graviola` is smaller and proved further, but it needs newer processors than a Raspberry Pi 4 or a cheap NAS has. The core doesn’t carry either |
 | A plain file server’s link says `?plain` | A folder on a web host is still enough to take part. A ferry never falls back to it or suggests it, because then somebody in the way could make that happen |
@@ -82,6 +85,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Turned down | Why |
 |---|---|
 | ML-DSA alone | It’s new, and both libraries we looked at had bugs in it this year. Ed25519 costs 96 more bytes |
+| Passkeys as the root of who you are | They belong to a web address, so we’d have to keep one alive for ever |
+| [A tree of fingerprints inside big files](../spec/README.md#stopping-and-carrying-on), as BitTorrent v2 has | A plain list of them does the same job with a request we already have. Nothing Ferry opens yet is big enough to need either |
 | Blockchain or coins | A signed list already shows who published what |
 | Postgres or a data warehouse | Nothing here needs a shared database |
 | Our own picture format | Nobody else could open it |
@@ -102,7 +107,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 |---|---|
 | How do we point inside a release? | [One “place”](../spec/README.md#two-names) for bookmarks, comments, links and where you were: which file, then how far into it |
 | What do we call the things in a release? | `files`, each with a type, instead of `pages`. “Page” is then a word for the reader, not the format. Change it in step 1, before anyone depends on it |
-| How does someone keep one key on every device? | Pair a second device with a code, or a passkey |
+| How do your devices know they’re all yours? | Each has its own key, and they swap small encrypted notes. You pair one by scanning a code on another. Nobody signs in to anything |
 | How do we know two releases are the same work? | A community signs “these are the same”, and you choose whose word to take. Names and spellings won’t do it |
 | How do requests travel between communities? | Each shares signed totals, shown side by side. They’re never added up, because one person can be in many |
 | How do people say a publisher’s name? | A web address that points at their key, remembered after the first visit |

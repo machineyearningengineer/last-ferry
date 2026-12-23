@@ -17,7 +17,7 @@ export async function thread(at, about, story) {
 }
 /** Sign one message and send it. `kind` is comment, takeback, rate, wish and so on. `pass` comes from your own server, if your community asks for one. */
 export async function say(who, at, to, kind, it) {
-  const r = await fetch(at, { method: "POST", body: await seal(who, JSON.stringify({ kind, by: who.id, to, number: Date.now(), ...it })), credentials: "omit" }); if (!r.ok) throw Error(await r.text() || "That didn't send"); return r.text()
+  const r = await fetch(at, { method: "POST", body: await seal(who, { kind, by: who.id, to, number: Date.now(), ...it }), credentials: "omit" }); if (!r.ok) throw Error(await r.text() || "That didn't send"); return r.text()
 }
 if (globalThis.customElements) customElements.define("ferry-comments", class extends HTMLElement {
   async connectedCallback() {
