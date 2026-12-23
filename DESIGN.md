@@ -92,6 +92,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 ## Room
 
 - 16 from the edge of a phone, 20 in a sheet and 24 between covers on a wide screen.
+- A sheet opens on what you came for. If it needs a name, that’s its first line, on the same edge as everything under it, and never a bar across the top.
 - Covers line up. Names start level whether or not there’s a line above them.
 - A wide row is always full. The card for what you’re reading is two covers wide and as tall as one, and the shelf starts beside it.
 - Nothing sits on a crease or under a camera.

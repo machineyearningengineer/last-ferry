@@ -16,8 +16,9 @@ routes nav:
   series "/series/:id/:title"
   read "/read/:release"
   contents "/contents" modal detents="medium,large"
-  editions "/editions/:edition" modal detents="medium,large"
-  settings "/settings" modal detents="medium,large"
+  // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
+  editions "/editions/:edition" modal detents="medium,70%"
+  settings "/settings" modal detents="medium,70%"
   marks "/marks" modal
   copy "/copy" modal
 
@@ -29,7 +30,7 @@ component App:
   derive edges = beside ? "left right" : "auto"
   // The Duo keeps its buttons down one side. The same room on the other side keeps the crease in the middle.
   derive side = beside ? max(16, screen.safeAreaRight) : 16
-  // Closed, the camera and clock take a strip down the right. A sheet can be tall enough to reach them.
+  // Closed, the camera and clock take a strip down the right.
   derive gutter = beside ? 0 : screen.safeAreaRight
   derive room = screen.width - 2 * side - gutter
   derive each = across(screen.width, room)
@@ -279,34 +280,28 @@ component App:
                       else:
                         text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color="sub")
         elif e.name == "editions":
-          column(navigationKey=`${e.id}`, navigationScroll="editions-list", -exact-safe-area="none", background-color="bg", position="absolute", inset=0):
-            header(padding="8px 16px"):
-              text(first(told.map(x => x.label)) ?? "Editions", role="heading", aria-level=2)
-            Editions(gutter=gutter, all=told, now=aimed, done=aimed_done, flip=flipDone, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color="bg", position="absolute", inset=0):
+            Editions(says=(first(told.map(x => x.label)) ?? "Editions"), all=told, now=aimed, done=aimed_done, flip=flipDone, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
         elif e.name == "settings":
-          column(navigationKey=`${e.id}`, navigationScroll="settings-list", -exact-safe-area="none", background-color="bg", position="absolute", inset=0):
-            header(padding="8px 16px"):
-              text("Reading", role="heading", aria-level=2)
-            Settings(gutter=gutter, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), style=style, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color="bg", position="absolute", inset=0, role="group", aria-label="Reading settings"):
+            Settings(inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), style=style, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair)
         elif e.name == "marks":
-          column(navigationKey=`${e.id}`, navigationScroll="marks-list", position="absolute", inset=0, background-color="bg"):
-            header(padding="8px 16px"):
-              text("Bookmarks", role="heading", aria-level=2)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color="bg"):
+            text("Bookmarks", role="heading", aria-level=2, class=Name, color="ink", padding=`28px ${20 + gutter}px 8px 20px`)
             if marked_pages.isEmpty() && !pending(marked_pages):
-              text("Tap the bookmark while you read, and the page waits here.", padding=32, color="sub", text-align="center", testId="no-marks")
-            list(id="marks-list", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=80, testId="marks-list"):
+              text("Tap the bookmark while you read, and the page waits here.", padding=`0 ${20 + gutter}px 0 20px`, color="sub", testId="no-marks")
+            list(id="marks-list", padding-bottom=40, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=80, testId="marks-list"):
               for m in marked_pages key=`${m.release ?? ""}-${m.page}`:
                 button(press=toMark(m.release ?? "", m.page), appearance="none", width="100%", testId=`mark-${m.release ?? ""}-${m.page}`):
-                  row(gap=12, padding="8px 16px", align-items="center", width="100%"):
+                  row(gap=12, padding=`8px ${20 + gutter}px 8px 20px`, align-items="center", width="100%", box-sizing="border-box"):
                     image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=4, aria-label="")
                     column(flex=1, min-width=0, align-items="flex-start"):
                       text(m.series ?? m.title, class=Strong, line-clamp=1)
                       text(m.series == none ? `Page ${m.page}` : `${m.title} · page ${m.page}`, class=Small, color="sub", line-clamp=1)
         elif e.name == "copy":
-          column(navigationKey=`${e.id}`, position="absolute", inset=0, background-color="bg"):
-            header(padding="8px 16px"):
-              text("Copy a shelf", role="heading", aria-level=1)
-            column(gap=16, padding=24):
+          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color="bg"):
+            column(gap=16, padding=`28px ${20 + gutter}px 28px 20px`):
+              text("Copy a shelf", role="heading", aria-level=2, class=Name, color="ink")
               text("Paste the link they gave you. Every page is checked before it’s kept.", color="sub")
               input(value=link, input=typed, placeholder="http://…", aria-label="Link", autocapitalize="none", autocorrect="off", testId="link")
               if failed(copied):

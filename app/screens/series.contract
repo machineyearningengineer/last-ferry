@@ -85,7 +85,7 @@ component ChapterRow:
 // Everybody's telling of one chapter.
 component Editions:
   props:
-    gutter: number
+    says: string
     all: Edition[]
     now: string
     done: bool
@@ -96,8 +96,9 @@ component Editions:
     stay: action
   view:
     scroll(id="editions-list", flex=1, min-height=0, testId="editions"):
-      column(gap=28, padding=`4px ${20 + gutter}px 40px 20px`):
+      column(gap=28, padding="28px 20px 40px"):
         column(width="100%"):
+          text(says, role="heading", aria-level=2, class=Name, color="ink", padding="0 0 8px")
           for e in all key=(e.release ?? e.title):
             button(press=open(e.release ?? ""), appearance="none", width="100%", min-height=64, display="flex", align-items="center", gap=16, testId=`edition-${e.release ?? ""}`, aria-current=(e.release == some(now))):
               Stop(is=(e.done ? "done" : e.release == some(now) ? "here" : "ahead"), size=16)

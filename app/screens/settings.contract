@@ -4,7 +4,6 @@ use Small from "../look/style.contract"
 // How it reads. `way` is only for the series you're in. The rest is for everything.
 component Settings:
   props:
-    gutter: number
     inside: bool
     way: string
     style: string
@@ -19,7 +18,7 @@ component Settings:
     set_pair: action
   view:
     scroll(id="settings-list", flex=1, min-height=0, testId="settings"):
-      column(gap=28, padding=`12px ${20 + gutter}px 40px 20px`):
+      column(gap=28, padding="28px 20px 40px"):
         if inside:
           column(gap=8):
             Choice(says="Direction", all=[Pick(id="auto", says="Auto", icon="symbol:icon.auto"), Pick(id="ltr", says="Right", icon="symbol:icon.ltr"), Pick(id="rtl", says="Left", icon="symbol:icon.rtl"), Pick(id="down", says="Down", icon="symbol:icon.down")], is=way, pick=set_way, id="way")
