@@ -78,7 +78,8 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Stop` | Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour. |
 | `Route` | How far you are, drawn the way maps draw a ferry: solid behind you, dashes ahead. It's always about the person reading, and it never moves by itself. Sharing has the lamp. |
 | `Lamp` | Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away from the route. |
-| `Cover` | Somebody’s picture. Always the same shape, so a shelf lines up. |
+| `Cover` | Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the bottom like the tide, and only moves when a page arrives. |
+| `Hush` | Pauses one thing that's arriving, or carries on with it. It sits beside the words, so it never gets in the way of opening. |
 | `Go` | The one main button on a screen. |
 | `Plain` | Any other button with words. |
 | `Round` | A button with a picture, for floating over somebody's pages. |

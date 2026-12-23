@@ -20,7 +20,7 @@ use ferry_core::{
     verdict::fits,
 };
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{self, File},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
@@ -29,6 +29,8 @@ use std::{
 };
 
 const HANDS: usize = 4;
+/// Bytes of disk left alone, unless somebody says otherwise.
+pub(crate) const KEEP: u64 = 2_000_000_000;
 /// How every half-finished file's name begins.
 pub(crate) const PART: &str = ".ferry-";
 
@@ -123,18 +125,24 @@ impl Copier<'_> {
         let turn = File::create(self.home.join(format!("{}.copying", name.get(..16).unwrap_or("shelf"))))?;
         let _ = turn.lock();
         sweep(root);
-        let (mut why, mut dark) = (None, HashSet::new());
+        let (mut why, mut dark): (_, HashMap<String, String>) = (None, HashMap::new());
         loop {
             let before = done.copied;
             for note in coming::all(root) {
-                if dark.contains(&note.from) || note.held(root) {
+                if note.held(root) {
                     continue;
                 }
+                if let Some(why) = dark.get(&note.from) {
+                    note.stuck(root, Some(why));
+                    continue;
+                }
+                note.stuck(root, None);
                 if let Err(e) = self.chapter(&note, done) {
                     if e.is::<Lie>() {
                         coming::drop(root, &note, &note.list(root)?.1)?;
                     } else {
-                        dark.insert(note.from);
+                        note.stuck(root, Some(&e.to_string()));
+                        dark.insert(note.from, e.to_string());
                     }
                     why.get_or_insert(e);
                 }
@@ -172,6 +180,10 @@ impl Copier<'_> {
             if !scan::add(shelf, &to)? {
                 return Err("what was saved isn't what was sent".into());
             }
+            // Somebody may have started reading before it was all here.
+            if let (Some(n), Some(work)) = (note.reading(root), shelf.work_of(&note.release)?) {
+                shelf.read_to(&work, u32::try_from(n + 1)?, true)?;
+            }
             done.copied += 1;
             (self.say)(&format!("  {}", to.strip_prefix(root).unwrap_or(&to).display()));
         }
@@ -191,7 +203,7 @@ impl Copier<'_> {
         let (asked, told) = (Mutex::new(asked), Mutex::new((Ok(true), 0, 0)));
         let next = || {
             let mut asked = asked.lock().unwrap_or_else(PoisonError::into_inner);
-            let n = asked.next(note.reading(root))?;
+            let n = asked.next(note.reading(root).unwrap_or(0))?;
             asked.add(n);
             Some((n, pages.get(n)?))
         };

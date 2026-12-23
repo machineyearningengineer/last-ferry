@@ -100,10 +100,11 @@ const home = name => {
   const r = await h.run("resume", "--keep-free", "0"); T("a page that went bad while it waited is fetched again", r.code === 0 && await h.right() && s.asked.some(a => a.print === one && a.from === 0))
   T("half a page of rubbish is thrown away once the whole is wrong", s.asked.filter(a => a.print === two).map(a => a.from).join() === "90000,0")
   T("a page that was all here, but never named, isn't fetched again", !s.asked.some(a => a.print === three)); s.off() }
-{ const s = await serve((_, from) => ({ cut: from ? Infinity : 100_000, whole: true })), h = home("whole"), r = await h.run("copy", s.link, "--keep-free", "0")
+{ const s = await serve((_, from) => ({ cut: from ? Infinity : 100_000, whole: true })), h = home("whole"); await h.run("copy", s.link, "--later", "--keep-free", "0"); await h.run("read", chapters[0].release, "--page", "3"); const r = await h.run("resume", "--keep-free", "0")
+  T("where you’d got to is kept once it’s all here", (await h.run("pages", chapters[0].release)).page === 3)
   T("somebody who can't send part of a page sends all of it", r.code === 0 && await h.right()); s.off() }
 { const s = await serve(() => ({ lie: true })), h = home("liar"), r = await h.run("copy", s.link, "--keep-free", "0")
-  T("a changed page is never kept", r.code === 2 && /changed on the way/.test(r.said) && h.parts().every(x => x.part && x.size === 0) && !existsSync(h.folder + "/Blue Hour"), r.said.trim().split("\n").at(-1)); s.off() }
+  T("a changed page is never kept", r.code === 2 && /changed on the way/.test(r.said) && h.parts().every(x => x.part && x.size === 0) && !existsSync(h.folder + "/Blue Hour"), r.said.trim().split("\n").at(-1)); T("and `coming` says why it stopped", /changed on the way/.test((await h.run("coming")).coming[0].stuck)); s.off() }
 
 // Two sources. One goes away halfway through a page, and the other finishes it.
 { const good = await serve(), h = home("two"), dying = await serve(() => ({ cut: 200_000 }))

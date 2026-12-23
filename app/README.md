@@ -38,6 +38,8 @@ Folding or unfolding keeps your page, and what you were searching for.
 | Look closer | Tap the middle twice, or pinch |
 | Change direction | Left to right, right to left or one long strip. It’s kept for that series |
 | Change how a page turns | Curl, slide, fade or none. If your phone is set to reduce motion, it fades |
+| See what’s arriving | The lamp at the top. It’s lit while something is, and one button pauses all of it |
+| Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
 | Pick whose version you read | “+2” beside a chapter means two more people made it. You can always open one maker’s |
 
 **How far you are** is a ferry route, and it’s the same one everywhere: under a cover for the series, down the side for its chapters, and along the bottom while you read. Solid is behind you, amber is where you are and dashes are ahead. Nothing shows one until you’ve started.
@@ -54,4 +56,4 @@ cd app && exact test      # every screen, without a phone, in under a second
 
 ## Not done yet
 
-Tried on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone, a computer or Android. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. It doesn’t yet show what’s shared, arriving or damaged. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet. iOS will ask to use your local network in its own words, because Exact can’t carry ours.
+Tried on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone, a computer or Android. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. A bookmark has to wait until the whole chapter is here. Copying stops while the app is closed, and carries on when you open it. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet. iOS will ask to use your local network in its own words, because Exact can’t carry ours.

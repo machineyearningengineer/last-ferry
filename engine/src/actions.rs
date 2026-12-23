@@ -304,7 +304,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "resume",
         says: "Carry on with what was arriving, from the same byte",
-        needs: &[COMING, KEEP_FREE],
+        needs: &[COMING, may("later", Kind::Yes, "Only end the pause. Nothing is fetched yet"), KEEP_FREE],
         changes: true,
         run: resume,
     },

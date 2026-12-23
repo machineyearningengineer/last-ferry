@@ -3,6 +3,7 @@ use crate::{
     R,
     about::Kind,
     actions::{Answer, Asked},
+    copy::KEEP,
     disk,
     reading::{chapters, one_work},
     repair,
@@ -300,5 +301,5 @@ pub(crate) fn mend(a: &Asked) -> R<Answer> {
     Ok(Answer { well: done.left.is_empty(), ..Answer::new(data, text) })
 }
 pub(crate) fn keep_free(a: &Asked) -> u64 {
-    a.number("keep-free").unwrap_or(2).saturating_mul(1_000_000_000)
+    a.number("keep-free").map_or(KEEP, |gb| gb.saturating_mul(1_000_000_000))
 }

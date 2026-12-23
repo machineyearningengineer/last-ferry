@@ -3,7 +3,7 @@ use { add, woke } from "local/ferry"
 use About, Chapter, Copied, Edition, Found, Line, Mark, Open, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, under from "./screens/shapes.contract"
 use Go, Plain from "./look/parts.contract"
 use Name, Small, Strong, Title from "./look/style.contract"
-use Book, Carry from "./screens/shelf.contract"
+use Arriving, Book, Carry from "./screens/shelf.contract"
 use ChapterRow, Editions, Hero from "./screens/series.contract"
 use Bars, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
@@ -21,6 +21,7 @@ routes nav:
   settings "/settings" modal detents="medium,70%"
   marks "/marks" modal
   copy "/copy" modal
+  arriving "/arriving" modal detents="medium,70%"
 
 component App:
   resource screen = exactViewport() as shape Screen
@@ -56,12 +57,48 @@ component App:
     limit 16
     as shape Shelf when opened
   resource going = reading(visit) as shape Series[12] else empty() when opened
+
+  // What's on its way. It's only watched while something is moving, and the shelf is asked again once a series begins
+  // or ends. A chapter finishing only changes the list it's in.
+  resource moving = coming(visit) as shape Series[60] else empty() when opened
+  derive busy = moving.some(s => match s.coming { case some(c) => !c.paused, case none => false })
+  derive tide = moving.map(s => `${s.id} ${s.chapters} ${s.first ?? ""}`).join(",")
+  derive afloat = moving.map(s => `${s.id} ${s.chapters > 0}`).join(",")
+  state tide_seen = ""
+  state afloat_seen = ""
+  state grown = 0
+  task watch when busy:
+    every(1000, lookOut)
+  action lookOut:
+    refresh moving
+  task arrivals when tide != tide_seen key=tide:
+    after(1, arrived)
+  action arrived:
+    if tide_seen != "":
+      grown = grown + 1
+    if afloat != afloat_seen && afloat_seen != "":
+      changes = changes + 1
+    tide_seen = tide
+    afloat_seen = afloat
+  mutation hushed as shape bool then lookOut
+  mutation dropped_it as shape bool then lookOut
+  action hush(id: string, paused: bool):
+    haptic("selection")
+    if paused:
+      send hushed = resume(id)
+    else:
+      send hushed = hold(id)
+  action drop(id: string):
+    send dropped_it = forget(id)
+
   state query = ""
   derive asked = query.trim()
   resource hits = find(asked, visit) as shape Found else empty() when asked != ""
 // Everything's on the screen once. What you're in the middle of comes first.
   derive known = going.map(g => g.id)
-  derive stock = (beside ? going.slice(1) : []).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat().filter(s => !known.includes(s.id)))
+  derive fresh_in = moving.filter(s => !known.includes(s.id))
+  derive afloat_ids = moving.map(s => s.id)
+  derive stock = (beside ? going.slice(1) : []).concat(fresh_in).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat().filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
   derive lead = beside && !going.isEmpty() ? each - 2 : 0
   derive blocks = range(17).map(i => stock.slice(lead + i * 60).slice(0, 60))
   derive rows = asked != "" ? rowsOf(hits.series.slice(0, 60), each) : blocks.map(b => rowsOf(b, each)).flat()
@@ -70,17 +107,17 @@ component App:
     query = value
   derive broken = failed(at) || failed(shelves)
   derive why = match failure(at) { case some(f) => f.message, case none => match failure(shelves) { case some(f) => f.message, case none => "" } }
-  derive empty = opened && asked == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  derive empty = opened && moving.isEmpty() && asked == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
   action onward:
     more shelves
 
   // The series you're looking at, or the one you're reading from.
   derive inside = first(params(nav, "id")) ?? (it.id ?? "")
   derive called = first(params(nav, "title")) ?? ""
-  resource story = about(inside, visit) as shape About else empty() when inside != ""
+  resource story = about(inside, visit + grown) as shape About else empty() when inside != ""
   state words = ""
   state newest = false persist
-  resource parts = chapters(inside, words.trim(), newest, visit) as shape Chapter[5000] else empty() when inside != ""
+  resource parts = chapters(inside, words.trim(), newest, visit + grown) as shape Chapter[5000] else empty() when inside != ""
   derive lines = parts.isEmpty() && !pending(parts) && words.trim() != "" ? [Line(id="none", chapter=none, mark=0)] : parts.map(c => Line(id=(c.release ?? c.title), chapter=some(c), mark=0))
   derive current = top(nav).name == "contents" ? release : (match story.now { case some(now) => now.release ?? "", case none => "" })
   action seek(value: string):
@@ -112,10 +149,12 @@ component App:
     link = value
   action fetchAll:
     send copied = copyFrom(link.trim())
+  derive had_all = match copied { case some(c) => c.queued == 0, case none => false }
   action landed:
-    changes = changes + 1
-    link = ""
-    nav = back(nav)
+    refresh moving
+    if !had_all:
+      link = ""
+      nav = back(nav)
 
   action setStyle(value: string):
     style = value
@@ -128,7 +167,8 @@ component App:
 
   action open(s: Series):
     let work = match s.matched { case some(m) => m.release ?? "", case none => "" }
-    if s.chapters == 1 || work != "":
+    let whole = s.coming == none || s.chapters == 0
+    if work != "" || (whole && s.chapters <= 1):
       read(work != "" ? work : s.first ?? "")
     else:
       words = ""
@@ -152,6 +192,15 @@ component App:
   action toPage(n: number):
     goTo(n)
     nav = back(nav)
+  // From the sheet, so it closes first.
+  action openArriving(s: Series):
+    if s.chapters == 0:
+      swap(s.first ?? "")
+    else:
+      words = ""
+      nav = push(back(nav), path("series", s.id, s.title))
+  action toArriving:
+    nav = push(nav, path("arriving"))
   action toCopy:
     nav = push(nav, path("copy"))
   action toSettings:
@@ -181,6 +230,8 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0, background-color="bg"):
             header(padding="8px 16px"):
               text("Shelf", role="heading", aria-level=2, flex=1)
+              button(press=toArriving, aria-label="What’s arriving", testId="arriving"):
+                image((busy ? "symbol:icon.lit" : "symbol:icon.lamp"))
               button(popovertarget="new", aria-label="Add comics", testId="new"):
                 image("symbol:add")
               button(popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
@@ -220,7 +271,7 @@ component App:
                           for s in going.slice(0, 1) key=s.id:
                             Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read)
                         for s in r.series key=s.id:
-                          Book(s=s, at=at, open=open)
+                          Book(s=s, at=at, open=open, hush=hush)
                         // A short row keeps its covers the same size.
                         for gap in range(min(12, (r.id == "going" ? lead : each) - r.series.length)) key=gap:
                           column(flex=1, min-width=0)
@@ -298,6 +349,9 @@ component App:
                     column(flex=1, min-width=0, align-items="flex-start"):
                       text(m.series ?? m.title, class=Strong, line-clamp=1)
                       text(m.series == none ? `Page ${m.page}` : `${m.title} · page ${m.page}`, class=Small, color="sub", line-clamp=1)
+        elif e.name == "arriving":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color="bg"):
+            Arriving(all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
         elif e.name == "copy":
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color="bg"):
             column(gap=16, padding=`28px ${20 + gutter}px 28px 20px`):
@@ -306,13 +360,15 @@ component App:
               input(value=link, input=typed, placeholder="http://…", aria-label="Link", autocapitalize="none", autocorrect="off", testId="link")
               if failed(copied):
                 text("That didn’t work. Check the link, and that they’re still sharing.", color="alarm", role="alert", testId="copy-failed")
-              Go(says=(pending(copied) ? "Copying…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")
+              elif had_all && !pending(copied):
+                text("You already have everything on it.", color="ink", role="status", testId="had-all")
+              Go(says=(pending(copied) ? "Looking…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")
         else:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? "pale" : "night"), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), testId="reader"):
             if ready:
-              Reader(it=it, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=style, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+              Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=style, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
               if bars:
-                Bars(it=it, at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack)
+                Bars(it=it, whole=absent.isEmpty(), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack)
               else:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):

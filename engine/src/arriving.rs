@@ -52,8 +52,13 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
 }
 pub(crate) fn resume(a: &Asked) -> R<Answer> {
     let (shelf, mut done) = (a.shelf()?, Done::default());
-    if coming::hold(&shelf.root, a.text("id"), true)? == 0 {
+    let waiting = coming::hold(&shelf.root, a.text("id"), true)?;
+    if waiting == 0 {
         return Ok(Answer::new(copied(&done, 0), "Nothing is waiting".into()));
+    }
+    if a.yes("later") {
+        let text = format!("{} ready to carry on", many(waiting as u64, "work"));
+        return Ok(Answer::new(copied(&done, coming::all(&shelf.root).len()), text));
     }
     Copier { shelf: &shelf, home: a.home, keep: keep_free(a), say: a.say }.carry_on(&mut done)?;
     let (left, mut text) = (coming::all(&shelf.root).len(), many(done.copied as u64, "work"));
@@ -92,6 +97,9 @@ pub(crate) fn coming(a: &Asked) -> R<Answer> {
         if let Some(n @ 1..) = r["after"].as_u64() {
             write!(text, ", and {n} more after it")?;
         }
+        if let Some(why) = r["stuck"].as_str() {
+            write!(text, "\n  waiting: {why}")?;
+        }
         writeln!(text, "\n  id {}", r["id"].as_str().unwrap_or(""))?;
     }
     if rows.is_empty() {
@@ -115,7 +123,7 @@ pub(crate) fn pages(a: &Asked, shelf: &Shelf) -> R<Answer> {
         list.pages.iter().map(|p| Size { wide: side(p.wide, 1000), tall: side(p.tall, 1467) }).collect();
     let mut data = json!({
         "title": note.title, "label": note.title, "name": "", "date": "", "maker": "", "lang": "", "revision": 1,
-        "volume": null, "number": null, "release": note.release.to_string(), "page": null, "done": false,
+        "volume": null, "number": null, "release": note.release.to_string(), "page": note.reading(&shelf.root).map(|n| n + 1), "done": false,
         "series": note.series, "series_id": null, "others": [], "way_chosen": false, "marks": [], "before": null,
         "after": null, "missing": (0..list.pages.len()).filter(|n| !have.has(*n)).map(|n| n + 1).collect::<Vec<_>>()
     });

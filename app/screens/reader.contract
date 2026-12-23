@@ -1,4 +1,4 @@
-use Chapter, Edition, Open, Page, Strip, many, where, who from "./shapes.contract"
+use Chapter, Edition, Gaps, Open, Page, Strip, many, where, who from "./shapes.contract"
 use Go, Round from "../look/parts.contract"
 use CoverCorner, Name, Small, Strong from "../look/style.contract"
 use book-pages, Spot from "local/ferry"
@@ -16,6 +16,13 @@ members App:
   derive release = first(params(nav, "release")) ?? ""
   resource it = chapter(release) as shape Open else empty() when release != ""
   derive ready = it.release == some(release)
+  // Pages still on their way. Opening a chapter asks for the ones you're looking at first.
+  resource left_out = gaps(release) as shape Gaps else empty() when ready && !it.gaps.isEmpty()
+  derive absent = left_out.release == some(release) ? left_out.pages : it.gaps
+  task fill when ready && !absent.isEmpty():
+    every(1000, lookAgain)
+  action lookAgain:
+    refresh left_out
   derive strip = it.way == "down"
   derive rtl = it.way == "rtl"
   derive total = it.all.length
@@ -136,6 +143,7 @@ members App:
 component Reader:
   props:
     it: Open
+    absent: number[5000]
     at: string
     wide: bool
     pair: bool
@@ -161,7 +169,11 @@ component Reader:
             match s.page:
               some(p):
                 column(width="100%", position="relative"):
-                  image(`${at}/f/${p.print}`, width=(wide ? "70%" : "100%"), margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
+                  if absent.includes(p.at):
+                    column(width=(wide ? "70%" : "100%"), margin="0 auto", aspect-ratio=(p.wide / p.tall), align-items="center", justify-content="center"):
+                      text(`${p.at}`, class=Name, color="mist", aria-hidden=true)
+                  else:
+                    image(`${at}/f/${p.print}`, width=(wide ? "70%" : "100%"), margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
                   // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
                   row(position="absolute", inset=0, align-items="stretch"):
                     button(press=touched(-1), appearance="none", width="30%", aria-hidden=true)
@@ -180,6 +192,7 @@ component Reader:
 component Bars:
   props:
     it: Open
+    whole: bool
     at: string
     screen_top: number
     screen_right: number
@@ -213,7 +226,7 @@ component Bars:
             text(it.label == "" ? it.title : it.name == "" || it.name == it.title ? it.label : `${it.label}: ${it.name}`, class=Small, font-weight=700, color="pale", white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading")
             if it.series != none && it.label != "":
               text(it.series ?? "", class=Small, color="mist", white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading-series")
-        Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=false, id="bookmark")
+        Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=(!whole), id="bookmark")
         Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if drag > 0:

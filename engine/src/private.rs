@@ -3,23 +3,26 @@
 use crate::{
     R,
     actions::{self, Asked},
+    coming,
+    copy::{Copier, Done, KEEP},
     disk,
     scan::{self, Look},
     share,
     shelf::Shelf,
 };
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::{
     net::{SocketAddr, TcpListener, TcpStream},
-    path::PathBuf,
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::{Path, PathBuf},
+    sync::{Arc, Condvar, Mutex, PoisonError},
     thread,
     time::Duration,
 };
 
 /// One folder, open in one app.
 pub struct Private {
-    folder: PathBuf,
-    home: PathBuf,
+    room: Room,
     door: Option<(SocketAddr, String)>,
 }
 impl Private {
@@ -28,10 +31,11 @@ impl Private {
     /// Do this at the start, after adding files, and whenever the app comes back to the front. A phone shuts the door
     /// while an app sleeps, so this opens another if it has to.
     pub fn open(&mut self) -> R<String> {
-        std::fs::create_dir_all(&self.folder)?;
-        let shelf = Shelf::open(&self.home, &self.folder.canonicalize()?)?;
+        let Room { folder, home, .. } = &self.room;
+        std::fs::create_dir_all(folder)?;
+        let shelf = Shelf::open(home, &folder.canonicalize()?)?;
         scan::scan(&shelf, Look::New, None)?;
-        let (key, name) = (disk::key(&self.home)?, shelf.own("name")?);
+        let (key, name) = (disk::key(home)?, shelf.own("name")?);
         share::publish(&shelf, &key, name.as_deref().unwrap_or("My shelf"))?;
         let open = |(at, _): &&(SocketAddr, String)| TcpStream::connect_timeout(at, Duration::from_millis(200)).is_ok();
         let (at, pass) = match self.door.as_ref().filter(open) {
@@ -42,21 +46,98 @@ impl Private {
                 let pass: String = secret.iter().map(|b| format!("{b:02x}")).collect();
                 let door = TcpListener::bind(("127.0.0.1", 0))?;
                 let at = door.local_addr()?;
-                let (home, by, inside) = (self.home.clone(), key.public(), Some(pass.clone()));
+                let (home, by, inside) = (home.clone(), key.public(), Some(pass.clone()));
                 thread::spawn(move || share::run(shelf, home, by, door, inside));
                 self.door.insert((at, pass))
             }
         };
-        Ok(format!("http://{at}/{pass}"))
+        let at = format!("http://{at}/{pass}");
+        self.room.carry_on();
+        Ok(at)
     }
     /// A folder of comics, and where to keep Ferry's key and index. Nothing happens until [`Private::open`].
     pub fn new(folder: PathBuf, home: PathBuf) -> Private {
-        Private { folder, home, door: None }
+        Private { room: Room { folder, home, worker: Arc::default() }, door: None }
+    }
+    /// Whether it's these two folders that are open.
+    pub fn is(&self, folder: &Path, home: &Path) -> bool {
+        self.room.folder == folder && self.room.home == home
+    }
+    /// Where to ask for things. It can be kept, so a long question doesn't hold up opening.
+    pub fn room(&self) -> Room {
+        self.room.clone()
     }
 }
 
-/// Does one action in a folder, the same as the command line would.
-pub fn ask(folder: &std::path::Path, home: &std::path::Path, name: &str, told: &Map<String, Value>) -> R<Value> {
-    let action = actions::find(name).ok_or_else(|| format!("I don't know “{name}”"))?;
-    Ok(action.run(&Asked { folder, home, told, say: &|_| {} })?.data)
+/// How long to leave somebody who can't be reached, before trying them again. It doubles each time.
+const FIRST: Duration = Duration::from_secs(5);
+const LONGEST: Duration = Duration::from_secs(300);
+
+/// Whether somebody is copying, and whether they've been asked to look again.
+#[derive(Default)]
+struct Worker {
+    now: Mutex<(bool, bool)>,
+    asked: Condvar,
+}
+/// An open folder, to ask for things in.
+#[derive(Clone)]
+pub struct Room {
+    folder: PathBuf,
+    home: PathBuf,
+    worker: Arc<Worker>,
+}
+impl Room {
+    /// Does one action, the same as the command line would. Copying goes on by itself, so nobody waits for it.
+    pub fn ask(&self, name: &str, told: &Map<String, Value>) -> R<Value> {
+        let action = actions::find(name).ok_or_else(|| format!("I don't know “{name}”"))?;
+        let (copies, mut told) = (matches!(name, "copy" | "resume"), told.clone());
+        if copies {
+            told.insert("later".into(), json!(true));
+        }
+        let said = action.run(&Asked { folder: &self.folder, home: &self.home, told: &told, say: &|_| {} })?;
+        if copies {
+            self.carry_on();
+        }
+        Ok(said.data)
+    }
+    /// One worker copies whatever isn't paused, and keeps trying until it's all here.
+    fn carry_on(&self) {
+        let mut now = self.worker.now.lock().unwrap_or_else(PoisonError::into_inner);
+        now.1 = true;
+        if now.0 {
+            self.worker.asked.notify_one();
+            return;
+        }
+        now.0 = true;
+        let room = self.clone();
+        thread::spawn(move || room.work());
+    }
+    fn work(&self) {
+        let mut wait = FIRST;
+        loop {
+            self.worker.now.lock().unwrap_or_else(PoisonError::into_inner).1 = false;
+            let moved = catch_unwind(AssertUnwindSafe(|| self.once())).unwrap_or(false);
+            let more = coming::all(&self.folder).iter().any(|n| !n.held(&self.folder));
+            let mut now = self.worker.now.lock().unwrap_or_else(PoisonError::into_inner);
+            if !more && !now.1 {
+                now.0 = false;
+                return;
+            }
+            wait = if moved { FIRST } else { wait };
+            if !now.1 {
+                now = self.worker.asked.wait_timeout(now, wait).unwrap_or_else(PoisonError::into_inner).0;
+            }
+            wait = if now.1 { FIRST } else { (wait * 2).min(LONGEST) };
+        }
+    }
+    /// Goes round everybody once. True if anything came.
+    fn once(&self) -> bool {
+        let mut done = Done::default();
+        let Ok(shelf) = self.folder.canonicalize().map_err(Into::into).and_then(|f| Shelf::open(&self.home, &f)) else {
+            return false;
+        };
+        // Why it stopped is written beside the chapter, where `coming` finds it.
+        let _ = Copier { shelf: &shelf, home: &self.home, keep: KEEP, say: &|_| {} }.carry_on(&mut done);
+        done.fetched > 0
+    }
 }

@@ -1,8 +1,5 @@
 //! The way from a phone app into the engine. Words go in, and JSON comes out: the answer, or `{"error": "why"}`.
-use ferry_engine::{
-    R,
-    private::{Private, ask},
-};
+use ferry_engine::{R, private::Private};
 use serde_json::{Value, json};
 use std::{
     ffi::{CStr, CString, c_char},
@@ -12,22 +9,18 @@ use std::{
 };
 
 /// The app has one folder open at a time.
-static OPEN: Mutex<Option<(PathBuf, PathBuf, Private)>> = Mutex::new(None);
+static OPEN: Mutex<Option<Private>> = Mutex::new(None);
 
 fn open(folder: &str, home: &str) -> R<Value> {
     let (folder, home) = (PathBuf::from(folder), PathBuf::from(home));
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    let same = open.take().filter(|(f, h, _)| (f, h) == (&folder, &home));
-    let mine = same.map_or_else(|| Private::new(folder.clone(), home.clone()), |(_, _, mine)| mine);
-    let (_, _, mine) = open.insert((folder, home, mine));
-    Ok(Value::String(mine.open()?))
+    let same = open.take().filter(|mine| mine.is(&folder, &home));
+    Ok(Value::String(open.insert(same.unwrap_or_else(|| Private::new(folder, home))).open()?))
 }
 fn act(name: &str, told: &str) -> R<Value> {
     // The lock is let go first, so a long copy doesn't stop anybody reading.
-    let place = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|(f, h, _)| (f.clone(), h.clone()));
-    let (folder, home) = place.ok_or("Nothing is open")?;
-    let told = serde_json::from_str(told)?;
-    ask(&folder, &home, name, &told)
+    let room = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Private::room);
+    room.ok_or("Nothing is open")?.ask(name, &serde_json::from_str(told)?)
 }
 
 /// Nothing may crash through to the app, so a crash becomes an answer too.
@@ -86,6 +79,7 @@ pub unsafe extern "C" fn ferry_free(answer: *mut c_char) {
 mod tests {
     #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
     use super::*;
+    use ferry_engine::actions::{Asked, find};
 
     fn say(open: bool, a: &str, b: &str) -> Value {
         let (a, b) = (CString::new(a).unwrap(), CString::new(b).unwrap());
@@ -111,6 +105,25 @@ mod tests {
         assert!(say(false, "works", r#"{"folder": "/"}"#)["error"].is_string());
         assert!(say(false, "delete", "{}")["error"].is_string());
         assert!(say(false, "works", "nonsense")["error"].is_string());
+
+        // Somebody else's shelf is copied while the app does other things. Nobody waits for it.
+        let (theirs, key) = (dir.join("theirs/Blue Hour/Chapter 1"), dir.join("their-data"));
+        std::fs::create_dir_all(&theirs).unwrap();
+        for n in 1..=9u8 {
+            let mut picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0".to_vec();
+            picture.resize(50_000, n);
+            std::fs::write(theirs.join(format!("{n}.png")), picture).unwrap();
+        }
+        let told = serde_json::from_str(r#"{"port": 0}"#).unwrap();
+        let asked = Asked { folder: &dir.join("theirs"), home: &key, told: &told, say: &|_| {} };
+        let link = find("share").unwrap().run(&asked).unwrap().data["link"].clone();
+        let said = say(false, "copy", &json!({ "link": link }).to_string());
+        assert_eq!((&said["queued"], &said["copied"]), (&json!(1), &json!(0)));
+        let arrived = || say(false, "coming", "{}")["coming"] == json!([]);
+        assert!((0..500).any(|_| arrived() || (std::thread::sleep(std::time::Duration::from_millis(20)), false).1));
+        assert_eq!(say(false, "works", "{}")["works"][0]["pages"], 9);
+        assert_eq!(say(false, "resume", "{}")["left"], 0);
+
         // SAFETY: null is allowed, and says so.
         let none = unsafe { ferry_ask(std::ptr::null(), std::ptr::null()) };
         // SAFETY: an answer, given back once.

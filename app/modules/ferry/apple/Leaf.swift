@@ -129,13 +129,32 @@ final class LeafController: UIViewController {
         if let image = pages.now(page.print) {
           sheet.layer.contents = image.cgImage
         } else {
+          // It may still be on its way, so the number holds its place and it's looked for again while somebody waits.
           Task { [weak sheet, pages] in
-            guard let image = await pages.get(page.print), let sheet else { return }
-            sheet.layer.contents = image.cgImage
+            var number: UILabel?
+            while sheet != nil {
+              if let image = await pages.get(page.print) {
+                sheet?.layer.contents = image.cgImage
+                number?.removeFromSuperview()
+                return
+              }
+              if number == nil, let sheet { number = Self.number(page.at, on: sheet, dark: white < 0.5) }
+              try? await Task.sleep(for: .seconds(1))
+            }
           }
         }
       }
     }
+  }
+  private static func number(_ n: Int, on sheet: UIView, dark: Bool) -> UILabel {
+    let label = UILabel(frame: sheet.bounds)
+    label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    label.text = "\(n)"
+    label.textAlignment = .center
+    label.font = .preferredFont(forTextStyle: .title3)
+    label.textColor = UIColor(white: dark ? 0.6 : 0.4, alpha: 1)
+    sheet.addSubview(label)
+    return label
   }
   override func viewDidLayoutSubviews() {
     label.frame = view.bounds.insetBy(dx: 32, dy: 32)

@@ -25,7 +25,7 @@ component Hero:
     column(gap=20, padding="8px 16px 24px", testId="about"):
       row(gap=20, align-items="flex-end"):
         column(width=(wide ? 180 : 132), flex-shrink=0):
-          Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending)
+          Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1)
         column(flex=1, min-width=0, gap=6):
           text(title, class=Title, role="heading", aria-level=2, color="ink", letter-spacing="-0.02em", line-clamp=4)
           if !it.people.isEmpty():

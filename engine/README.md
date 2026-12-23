@@ -15,6 +15,7 @@ Everything Ferry does with files and other ferries, as a library. The command li
 | [`share.rs`](src/share.rs) | Answers requests, and knows who it’s sending to |
 | [`copy.rs`](src/copy.rs), [`page.rs`](src/page.rs), [`line.rs`](src/line.rs) | Fetch somebody’s shelf |
 | [`coming.rs`](src/coming.rs), [`arriving.rs`](src/arriving.rs) | What’s half here: counting it, pausing it, and reading it already |
+| [`private.rs`](src/private.rs) | The engine inside an app: a private way to its pictures, and a worker that keeps copying |
 | [`repair.rs`](src/repair.rs), [`known.rs`](src/known.rs) | Mend damaged files, and remember who to ask |
 | [`disk.rs`](src/disk.rs) | Asks the computer for bytes, a key and free space |
 

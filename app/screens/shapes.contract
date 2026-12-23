@@ -28,7 +28,11 @@ type Series = {
   sending: bool,
   matched: Matched?,
   now: Edition?,
+  coming: Coming?,
 }
+// The chapter that's arriving, how much of it is here, and how many come after it.
+type Coming = { release: string, title: string, have: number, pages: number, after: number, paused: bool, stuck: bool }
+type Gaps = { release: string?, pages: number[5000] }
 type Found = { series: Series[60], guess: bool }
 type Shelf = { series: Series[60], next: string? }
 type Shelfful = { id: string, series: Series[] }
@@ -75,6 +79,7 @@ type Page = { at: number, print: string, wide: number, tall: number }
 // One chapter, ready to read.
 type Open = {
   release: string?,
+  gaps: number[5000],
   id: string?,
   title: string,
   label: string,
@@ -97,7 +102,7 @@ type Open = {
 type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
 type Mark = { title: string, series: string?, release: string?, page: number, print: string }
-type Copied = { from: string, copied: number }
+type Copied = { from: string, queued: number }
 
 fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
 
@@ -108,10 +113,14 @@ fn halves(width: number) -> bool = width >= 600
 fn across(width: number, room: number) -> number = room >= 1560 ? 10 : room >= 930 ? 6 : room >= 600 || halves(width) ? 4 : 2
 fn rowsOf(all: Series[60], n: number) -> Shelfful[30] = range(30).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
 
+// How much of a cover is here. One that has a whole chapter behind it is whole.
+fn filled(s: Series) -> number = match s.coming { case some(c) => s.chapters > 0 ? 1 : c.have / max(1, c.pages), case none => 1 }
 fn partly(s: Series) -> bool = s.read > 0 && s.read < s.chapters
 // Under a cover: how far you are, how many there are, or why it was found.
 fn count(s: Series) -> string = partly(s) ? `${s.read} of ${s.chapters} read` : s.read > 0 && s.read == s.chapters ? "Read" : many(s.chapters, "chapter")
-fn under(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }
+fn arriving(c: Coming) -> string = c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
+fn under(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => why(s) }
+fn why(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }
 
 // Who made it and in what language, as much as anybody said.
 fn who(maker: string, lang: string) -> string = [maker, lang].filter(s => s != "").join(" · ")

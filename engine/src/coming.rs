@@ -5,6 +5,7 @@
 //! Pausing is only a file called `held`. It's your choice on your own disk, so no other ferry is told.
 use crate::{
     R,
+    answers::hex,
     line::{Fill, Held},
     page::Piece,
     shelf::Shelf,
@@ -22,6 +23,8 @@ use std::{
 const PLACE: &str = ".ferry-coming";
 const HELD: &str = "held";
 const READING: &str = "reading";
+/// Why it isn't moving, until somebody tries again.
+const STUCK: &str = "stuck";
 
 fn place(root: &Path) -> PathBuf {
     root.join(PLACE)
@@ -48,10 +51,13 @@ pub(crate) struct Note {
     pub(crate) turn: u64,
 }
 impl Note {
-    /// Chapters of one series are shown, paused and carried on together.
+    /// Where its series is on the shelf, or will be.
+    fn series_at(&self) -> Option<Vec<u8>> {
+        self.series.as_ref().map(|s| format!("{s}/").into_bytes())
+    }
+    /// Chapters of one series are shown, paused and carried on together. It's the same id the shelf uses.
     pub(crate) fn group(&self) -> String {
-        let hex = |s: &String| s.bytes().map(|b| format!("{b:02x}")).collect();
-        self.series.as_ref().map_or_else(|| self.release.to_string(), hex)
+        self.series_at().map_or_else(|| self.release.to_string(), |at| hex(&at))
     }
     fn dir(&self, root: &Path) -> PathBuf {
         place(root).join(self.release.to_string())
@@ -69,12 +75,16 @@ impl Note {
         [self.dir(root).join(HELD), place(root).join(HELD)]
     }
     /// Where somebody is reading it, counting from 0. Those pages come first.
-    pub(crate) fn reading(&self, root: &Path) -> usize {
-        let said = fs::read_to_string(self.dir(root).join(READING)).ok();
-        said.and_then(|n| n.parse().ok()).unwrap_or(0)
+    pub(crate) fn reading(&self, root: &Path) -> Option<usize> {
+        fs::read_to_string(self.dir(root).join(READING)).ok()?.parse().ok()
     }
     pub(crate) fn read_to(&self, root: &Path, page: usize) -> R<()> {
         Ok(fs::write(self.dir(root).join(READING), page.to_string())?)
+    }
+    /// Says why it can't go on, or that it's moving again. Only words to show, so it doesn't matter if they're lost.
+    pub(crate) fn stuck(&self, root: &Path, why: Option<&str>) {
+        let at = self.dir(root).join(STUCK);
+        let _ = why.map_or_else(|| fs::remove_file(&at), |why| fs::write(&at, why));
     }
     /// Puts it in the queue. It appears whole or not at all.
     pub(crate) fn save(&self, root: &Path, raw: &[u8]) -> R<()> {
@@ -246,10 +256,16 @@ pub(crate) fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
     let row = |n: Note| {
         let (_, list) = n.list(&shelf.root)?;
         let have = have(shelf, list.pages.iter().map(|p| p.print))?;
+        // A series with a chapter here already has a cover, and that one's whole.
+        let here = n.series_at().map(|at| shelf.series_at(&at)).transpose()?.flatten();
+        let cover = here.as_ref().and_then(|s| s.cover);
+        let cover = cover.or_else(|| list.pages.first().filter(|_| have.has(0)).map(|p| p.print));
         let after = groups.get(&n.group()).map_or(0, |n| n - 1);
         Ok(json!({
             "id": n.group(), "series": n.series, "title": n.title, "release": n.release.to_string(), "after": after,
-            "cover": list.pages.first().filter(|_| have.has(0)).map(|p| p.print.to_string()),
+            "cover": cover.map(|p| p.to_string()), "here": here.as_ref().map_or(0, |s| s.chapters),
+            "read": here.map_or(0, |s| s.done),
+            "stuck": fs::read_to_string(n.dir(&shelf.root).join(STUCK)).ok(),
             "have": have.count(), "pages": list.pages.len(), "paused": n.held(&shelf.root)
         }))
     };

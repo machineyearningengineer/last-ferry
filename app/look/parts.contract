@@ -36,17 +36,43 @@ component Lamp:
     column(width=26, height=26, box-sizing="border-box", border-radius=99, background-color="night", align-items="center", justify-content="center", aria-hidden=true):
       image((lit ? "symbol:icon.lit" : "symbol:icon.lamp"), width=16, height=16, color="lamp")
 
-// Somebody’s picture. Always the same shape, so a shelf lines up.
+// Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the
+// bottom like the tide, and only moves when a page arrives.
 component Cover:
   props:
     src: string
     sending: bool
+    part: number
   view:
     column(width="100%", position="relative"):
-      image(src, class=CoverCorner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color="rule", aria-label="")
+      if part < 1:
+        column(width="100%", aspect-ratio="600 / 880"):
+          column(class=CoverCorner, position="absolute", inset=0, box-sizing="border-box", border="2px dashed sub", aria-hidden=true)
+          // One box slides up as the picture inside it slides down, so the picture stays still and more of it shows.
+          if src != "":
+            column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out"):
+              image(src, class=CoverCorner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition="translate 1s ease-out", aria-label="")
+          if part > 0:
+            column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out", gap=4, aria-hidden=true):
+              column(width="100%", height=0, border-top="2px dashed ink")
+              column(height=0, margin="0 6px", border-top="2px dashed ink")
+      else:
+        image(src, class=CoverCorner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color="rule", aria-label="")
       if sending:
         column(position="absolute", top=8, right=8):
           Lamp(lit=true)
+
+// Pauses one thing that's arriving, or carries on with it. It sits beside the words, so it never gets in the way of
+// opening.
+component Hush:
+  props:
+    id: string
+    called: string
+    paused: bool
+    press: action
+  view:
+    button(press=press(id, paused), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", pointer-events="auto", testId=`hush-${id}`, aria-label=`${paused ? "Resume" : "Pause"} ${called}`):
+      image((paused ? "symbol:icon.play" : "symbol:icon.pause"), width=24, height=24, color="ink", aria-hidden=true)
 
 // The one main button on a screen.
 component Go:

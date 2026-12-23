@@ -7,10 +7,11 @@ type Edition = {
 };
 type Series = {
   id: string; title: string; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
-  matched: { kind: string; name: string; release: string | null } | null; now: Edition | null;
+  matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null;
 };
+type Coming = { release: string; title: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string };
-type About = Omit<Series, "matched"> & { blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null };
+type About = Omit<Series, "matched" | "coming"> & { blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null };
 type Page = { at: number; print: string; wide: number; tall: number };
 
 function read(text: string) {
@@ -35,7 +36,7 @@ const edition = (e: Edition): Edition => ({
 
 const row = (s: Series): Series => ({
   id: s.id, title: s.title, chapters: s.chapters, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
-  matched: s.matched ?? null, now: s.now ? edition(s.now) : null,
+  matched: s.matched ?? null, now: s.now ? edition(s.now) : null, coming: null,
 });
 
 // `_visit` goes up when the folder may have changed, or you've read something, so the answer is asked for again.
@@ -55,7 +56,7 @@ export async function find(words: string, _visit: number): Promise<{ series: Ser
 }
 export async function about(series: string, _visit: number): Promise<About> {
   const it = await act("about", { series });
-  const { matched: _, ...plain } = row(it);
+  const { matched: _, coming: __, ...plain } = row(it);
   return { ...plain, blurb: it.blurb, also: it.also, people: it.people, tags: it.tags, makers: it.makers, maker: it.maker, way: it.way };
 }
 // Every chapter, so any of them is one flick away. Each is a few hundred bytes, and only what's on the screen is drawn.
@@ -83,7 +84,7 @@ export async function chapter(release: string) {
   // Somebody who finished it is reading it again, so they start from the beginning.
   const start = it.page === null || (it.done && it.page >= all.length) ? 1 : it.page;
   return {
-    release: it.release, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: JSON.stringify(book), way, chosen: way_chosen, start, marks,
+    release: it.release, gaps: it.missing, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: JSON.stringify(book), way, chosen: way_chosen, start, marks,
     others: others.map(edition), before: before && edition(before), after: after && edition(after), missing: after?.missing ?? 0,
   };
 }
@@ -113,6 +114,29 @@ export async function stay(series: string, maker: string): Promise<boolean> {
   await act("stay", maker ? { series, maker } : { series });
   return true;
 }
-export async function copyFrom(link: string): Promise<{ from: string; copied: number }> {
+// Series with something on its way. They look like any other, with how much is here.
+export async function coming(_visit: number): Promise<Series[]> {
+  const { coming: all } = await act("coming", { most: 60 });
+  return all.map((c: Coming & { id: string; series: string | null; cover: string | null; here: number; read: number }) => ({
+    id: c.id, title: c.series ?? c.title, chapters: c.here, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null,
+    coming: { release: c.release, title: c.title, have: c.have, pages: c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck) },
+  }));
+}
+// Pages that aren't here yet, in a chapter that's still arriving.
+export async function gaps(release: string): Promise<{ release: string; pages: number[] }> {
+  return { release, pages: (await act("pages", { release })).missing };
+}
+// One series, or everything if you don't say which.
+const which = (id: string) => (id ? { id } : {});
+export async function hold(id: string): Promise<boolean> {
+  return (await act("hold", which(id))).paused > 0;
+}
+export async function resume(id: string): Promise<boolean> {
+  return (await act("resume", which(id))).left > 0;
+}
+export async function forget(id: string): Promise<boolean> {
+  return (await act("forget", { id })).forgotten > 0;
+}
+export async function copyFrom(link: string): Promise<{ from: string; queued: number }> {
   return await act("copy", { link });
 }
