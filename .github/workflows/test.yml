@@ -61,6 +61,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
       - run: npm run ferry
+      - name: The Linux program people download is built this way
+        if: matrix.os == 'ubuntu-latest'
+        env: { TARGET: x86_64-unknown-linux-musl, CC: musl-gcc }
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools && rustup target add "$TARGET"
+          cargo build --release --locked -p ferry --target "$TARGET" && FERRY="$PWD/target/$TARGET/release/ferry" node ferry/line.test.mjs
   prototype:
     runs-on: ubuntu-latest
     timeout-minutes: 15
