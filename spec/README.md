@@ -7,24 +7,24 @@ This describes what works today. It will change until step 4. Anything marked **
 | [`format.json`](format.json) | Every list, field, limit and request. The Rust types and the docs page are made from it |
 | [`cases.json`](cases.json) | Lists to accept and lists to refuse. Every program has to agree on all of them |
 
-A dock is a set of files you can fetch by path:
+## Two names
 
-| Path | What it is |
-|---|---|
-| `by/KEY.json` | Notice: this publisher’s newest release |
-| `r/PRINT` | Release: a signed list of pages |
-| `f/PRINT` | Page: an ordinary picture |
-| `library.json` | Shelf: a signed list of releases |
+Everything in Ferry has one of two names.
 
-`KEY` is an Ed25519 public key in base64url, 43 characters. `PRINT` is a SHA-256 in lower-case hex, 64 characters.
-
-## Three things make everything
-
-| | Says | Who says it | Changes? |
+| Name | Is | Changes? | Ask for it with |
 |---|---|---|---|
-| **File** | These bytes. Its name is its fingerprint | Nobody has to. The bytes prove it | Never |
-| **List** | Which files belong together, in what order | Whoever signed it | Never. A newer one replaces it |
-| **Have** | Which of a list’s files are here right now | Each ferry, about itself | All the time |
+| **Print** | The SHA-256 of some bytes. A page, a release and a whole shelf are all named this way | Never | `GET /f/PRINT` |
+| **Key** | Somebody. It leads to the newest thing they’ve signed | When they sign something newer | `GET /by/KEY.json` |
+
+That’s the whole protocol. A dock is a folder with those two kinds of file in it, so any place that serves files can be one. `KEY` is an Ed25519 public key in base64url, 43 characters. `PRINT` is lower-case hex, 64 characters.
+
+A **notice** is the only file that ever changes. It’s under 4 KB and says “my newest list is this print, and it’s number 7”. So asking “anything new?” costs the same for a shelf of ten works or a million, and everything it leads to can be kept for ever.
+
+A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists pages.
+
+There’s one shortcut. `GET /have/PRINT` says which pages of a release somebody has right now. It saves asking for each one, and nothing breaks without it: ask for a page, and either it comes or it doesn’t. That’s why it isn’t signed.
+
+Naming bytes by their fingerprint and following a key to the newest version aren’t new ideas. Git does it with objects and refs, IPFS with IPNS, and BitTorrent with mutable items. What’s Ferry’s own is what goes in the lists, and that a plain folder is enough to take part.
 
 Everything you see is a list compared with what’s here:
 
@@ -88,9 +88,9 @@ A chapter is always finite, because its list is signed and never changes. A seri
 
 | Message | Request |
 |---|---|
-| Latest | `GET /by/KEY.json` |
+| Newest | `GET /by/KEY.json` |
+| Want | `GET /f/PRINT`. It’s a list or a page, and either way the print is checked |
 | Compare | `GET /have/RELEASE`, one bit per page, lowest bit first. A half-finished copy answers too, and sends the pages it has |
-| Want | `GET /f/PAGE` |
 | Claim | `POST /claim/RELEASE`, signed by the ferry. `POST /leave/RELEASE` ends it. The beacon calls `GET /who` and `GET /have/RELEASE` before it believes a new one |
 | Prove | `GET /f/PAGE`, a random one |
 | Withdraw | **Open** |

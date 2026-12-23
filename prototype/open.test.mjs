@@ -21,7 +21,7 @@ const host = dir => new Promise(ok => { const s = createServer((q, a) => { try {
 
 // 1. CBZ in and out
 const pub = newKey(), D = tmp + "/pub", pages = Array.from({ length: 12 }, picture)
-const print = pack(D, pub, { title: "The Last Ferry", number: 3, pages, docks: [] }), sealed = readFileSync(`${D}/r/${print}`)
+const print = pack(D, pub, { title: "The Last Ferry", number: 3, pages, docks: [] }), sealed = readFileSync(`${D}/f/${print}`)
 const cbz = toCbz(sealed, p => readFileSync(`${D}/f/${p}`)); writeFileSync(tmp + "/a.cbz", cbz)
 run("unzip", ["-tq", tmp + "/a.cbz"])
 const names = run("unzip", ["-Z1", tmp + "/a.cbz"]).toString().trim().split("\n")
@@ -36,7 +36,7 @@ T("a CBZ made by other software opens, 10 comes after 9", !plain.release && plai
 
 // 2. A copy pieced together from several places
 const pubB = newKey(), otherPages = [...pages.slice(0, 3), ...Array.from({ length: 9 }, picture)], printB = pack(D, pubB, { title: "The Last Ferry, another group", number: 1, pages: otherPages, docks: [] })
-const rel = p => ({ ...JSON.parse(JSON.parse(readFileSync(`${D}/r/${p}`)).body), print: p }), known = [rel(print), rel(printB)]
+const rel = p => ({ ...JSON.parse(JSON.parse(readFileSync(`${D}/f/${p}`)).body), print: p }), known = [rel(print), rel(printB)]
 const mix = [...pages.slice(0, 6), otherPages[6], ...pages.slice(7, 9), picture()].map(p => sha(p.bytes)), t = trace(mix, known)
 T("a mixed copy knows where each page came from", t.releases[0].release === print && t.releases[0].have === 8 && t.releases[1].have === 4, `${t.releases[0].have} from one release, ${t.releases[1].have} from the other with 3 in both, ${t.only.length} of your own`)
 T("it knows which pages are missing", t.releases[0].missing.join() === "7,10,11,12")

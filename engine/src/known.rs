@@ -1,6 +1,7 @@
 //! Whose shelves you've copied from. They're who to ask when a page of yours goes bad. The index can be thrown away, so
-//! this is kept beside it.
+//! this is kept beside it, with the newest thing each of them has shown us.
 use crate::{R, copy::link};
+use ferry_core::{Print, PublicKey, format::Latest};
 use serde_json::{Value, json};
 use std::{fs, io::Write, path::Path};
 
@@ -8,20 +9,28 @@ use std::{fs, io::Write, path::Path};
 const MOST: usize = 50;
 const FILE: &str = "sources.json";
 
+fn rows(home: &Path) -> Vec<Value> {
+    let read = || serde_json::from_slice::<Vec<Value>>(&fs::read(home.join(FILE)).ok()?).ok();
+    read().unwrap_or_default().into_iter().filter(|s| key(s).is_some()).collect()
+}
+fn key(row: &Value) -> Option<PublicKey> {
+    link(row["link"].as_str()?).ok().map(|(_, key)| key)
+}
 /// Their links, the latest first. A file that can't be read is the same as none.
 pub(crate) fn all(home: &Path) -> Vec<String> {
-    let read = || serde_json::from_slice::<Value>(&fs::read(home.join(FILE)).ok()?).ok();
-    let row = |s: &Value| s["link"].as_str().filter(|l| link(l).is_ok()).map(String::from);
-    read().and_then(|v| Some(v.as_array()?.iter().filter_map(row).collect())).unwrap_or_default()
+    rows(home).iter().filter_map(|s| s["link"].as_str().map(String::from)).collect()
+}
+/// The newest thing we've seen from this key, so nobody can show us an older one and say it's new.
+pub(crate) fn seen(home: &Path, by: PublicKey) -> Option<Latest> {
+    let row = rows(home).into_iter().find(|s| key(s) == Some(by))?;
+    Some(Latest { by, number: row["number"].as_u64()?, list: Print::read(row["list"].as_str()?)? })
 }
 /// Puts this one first. Somebody with the same key has only moved, so their old address goes.
-pub(crate) fn remember(home: &Path, new: &str) -> R<()> {
-    let key = |l: &str| link(l).ok().map(|(_, key)| key);
-    let mut links = all(home);
-    links.retain(|l| key(l) != key(new));
-    links.insert(0, new.into());
-    links.truncate(MOST);
-    let rows: Vec<Value> = links.iter().map(|l| json!({ "link": l })).collect();
+pub(crate) fn remember(home: &Path, new: &str, now: &Latest) -> R<()> {
+    let mut rows = rows(home);
+    rows.retain(|s| key(s) != Some(now.by));
+    rows.insert(0, json!({ "link": new, "number": now.number, "list": now.list.to_string() }));
+    rows.truncate(MOST);
     let part = home.join(format!(".{FILE}-{}", std::process::id()));
     let mut f = fs::File::create(&part)?;
     f.write_all(serde_json::to_string_pretty(&rows)?.as_bytes())?;

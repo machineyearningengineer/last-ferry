@@ -55,7 +55,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | A website is one client of many | Say “source” for where something comes from. Anything can be one |
 | Two channels, edge and release, both from `main` | [A release is an edge build people have already used](releases.md) |
 | [One row for each chapter, with editions inside it](readers.md#when-several-people-make-the-same-chapter) | Two groups making the same chapter is normal. Listing both as chapters makes a series look twice as long and loses your place |
-| [Files, signed lists and what’s here make everything](../spec/README.md#three-things-make-everything). Series and chapters are only names | Nobody owns “Chapter 5”, so nobody signs it. New kinds of work need new file types, not new lists |
+| [Files, signed lists and what’s here make everything](../spec/README.md#two-names). Series and chapters are only names | Nobody owns “Chapter 5”, so nobody signs it. New kinds of work need new file types, not new lists |
 | [Stop at any byte, and carry on from any copy](../spec/README.md#stopping-and-carrying-on) | Ordinary `Range` requests do it, so the format needs nothing new. Pausing is a choice on your own device, and nobody else is told |
 | Copy from everybody at once | Each is asked for different pages, and whoever is quickest sends the most. It means the people you copy from can see which chapters you’re copying |
 | [Our look, your device’s habits](../DESIGN.md) | Colours, lettering and marks are the same everywhere. Going back, scrolling and sharing work the way your device does |
@@ -67,6 +67,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Your own folder is private. Only things that were already shared get passed on | A folder can hold anything, so sharing it is always your choice |
 | Search looks in your own library, then the people you follow, then communities you joined | Their signed lists are already on your device, so nobody learns what you typed. Asking a community to look further is a button |
 | Search uses letters, not a model | Any part of a name, in any language, and slips of the finger. On 20,000 comics it takes [a few thousandths of a second](../research/search.txt), about the same as on 2,000. The same words always find the same things, with nothing to download |
+| Two names make the whole protocol: a print for bytes that never change, and a key for the newest thing somebody signed | [It was four kinds of address and three kinds of thing](../spec/README.md#two-names). A shelf had its own address and could be any size, so asking “anything new?” meant fetching all of it. Now that’s one small notice |
+| Who to ask for what is decided in the core, with no clock and no network in it | So the exact code that runs on a phone also runs against thousands of made-up networks. The first run found a dock being given up on that had pages nobody else had |
 | No comics included, and no scrapers | You choose who to follow |
 
 ## No
@@ -91,7 +93,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 
 | Question | Leaning towards |
 |---|---|
-| How do we point inside a release? | [One “place”](../spec/README.md#three-things-make-everything) for bookmarks, comments, links and where you were: which file, then how far into it |
+| How do we point inside a release? | [One “place”](../spec/README.md#two-names) for bookmarks, comments, links and where you were: which file, then how far into it |
 | What do we call the things in a release? | `files`, each with a type, instead of `pages`. “Page” is then a word for the reader, not the format. Change it in step 1, before anyone depends on it |
 | How does someone keep one key on every device? | Pair a second device with a code, or a passkey |
 | How do we know two releases are the same work? | A community signs “these are the same”, and you choose whose word to take. Names and spellings won’t do it |

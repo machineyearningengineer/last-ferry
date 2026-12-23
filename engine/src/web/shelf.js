@@ -1,7 +1,7 @@
 // Shows a shelf and reads from it. Every page is checked by ferry.js before it's drawn.
-import { get, signed, sha, sound, page } from "/ferry.js"
+import { get, newest, signed, sha, sound, page } from "/ferry.js"
 const $ = s => document.querySelector(s), here = location.origin, el = (tag, text, name) => { const e = document.createElement(tag); if (text) e.textContent = text; if (name) e.className = name; return e }
-const lists = new Map, open = i => { if (!lists.has(i.release)) lists.set(i.release, (async () => { const raw = await get(`${here}/r/${i.release}`, 4 << 20); if (await sha(raw) !== i.release) throw Error("This list was changed"); const r = await signed(raw, i.from); if (!sound(r.pages)) throw Error("This list is broken"); return { ...r, docks: [here] } })()); return lists.get(i.release) }
+const lists = new Map, open = i => { if (!lists.has(i.release)) lists.set(i.release, (async () => { const raw = await get(`${here}/f/${i.release}`, 4 << 20); if (await sha(raw) !== i.release) throw Error("This list was changed"); const r = await signed(raw, i.from); if (!sound(r.pages)) throw Error("This list is broken"); return { ...r, docks: [here] } })()); return lists.get(i.release) }
 const draw = async (r, n, into) => { const [blob] = await page(r, n), img = new Image; img.src = URL.createObjectURL(blob); img.alt = r.pages[n].alt ?? ""; await img.decode(); into.replaceChildren(img); into.classList.add("in") }
 const near = (margin, run) => new IntersectionObserver((all, eye) => all.forEach(e => { if (e.isIntersecting) { eye.unobserve(e.target); run(e.target) } }), { rootMargin: margin })
 const covers = near("300px", async e => { try { await draw(await open(e.item), 0, e) } catch { e.textContent = "" } })
@@ -26,7 +26,7 @@ fetch(here + "/state").then(r => r.ok ? r.json() : null).then(s => {
 }).catch(() => {})
 try {
   if (!globalThis.crypto?.subtle) throw Error("Browsers only check pages on a secure address. Open this on the computer that’s sharing, or run ferry copy on this one")
-  const by = new TextDecoder().decode(await get(here + "/who", 64)), shelf = await signed(await get(here + "/library.json", 16 << 20), by), groups = Map.groupBy(shelf.items, i => i.series ?? "")
+  const by = new TextDecoder().decode(await get(here + "/who", 64)), shelf = await newest(by, [here]), groups = Map.groupBy(shelf.items, i => i.series ?? "")
   $("h1").textContent = document.title = shelf.name; $("[role=status]").textContent = `${shelf.items.length} ${shelf.items.length === 1 ? "work" : "works"}`
   for (const [series, items] of groups) { if (series) $("#all").append(el("h2", series)); const row = el("div", "", "row"); for (const i of items) { const b = el("button"), c = el("div", "", "cover"); c.item = i; b.type = "button"; b.append(c, el("b", i.title)); b.onclick = () => { history.pushState(1, ""); read(i) }; row.append(b); covers.observe(c) } $("#all").append(row) }
   if (!shelf.items.length) $("[role=status]").textContent = "Nothing here yet"

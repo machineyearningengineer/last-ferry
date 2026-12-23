@@ -13,6 +13,7 @@ pub mod disk;
 mod find;
 mod known;
 mod line;
+mod order;
 mod page;
 pub mod private;
 mod reading;
@@ -20,6 +21,7 @@ mod repair;
 mod scan;
 mod share;
 pub mod shelf;
+mod spread;
 
 use std::error::Error;
 

@@ -3,12 +3,13 @@ use crate::{
     R,
     about::{self, About},
     disk::{self, Bytes},
+    order,
     shelf::{Found, Opened, Sealed, Shelf, Stamp},
 };
 use ferry_core::{
     Fault, Print, archive,
     format::Release,
-    list, order, picture,
+    list, picture,
     verdict::{Verdict, judge},
 };
 use std::{

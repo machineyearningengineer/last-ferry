@@ -9,7 +9,7 @@ use ferry_core::{
     Print, PublicKey, SecretKey,
     archive::Entry,
     door::Door,
-    format::{Library, Release},
+    format::{Latest, Library, Release},
     http::{self, Refusal, Request, Thing},
     list,
     verdict::next_number,
@@ -25,6 +25,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+const JSON: &str = "application/json";
 const GUESTS: usize = 256;
 /// A browser uses about 6 at once and `ferry copy` uses 5.
 const EACH: usize = 32;
@@ -48,11 +49,16 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
             shelf.sign(w.id, &found, by, list::seal(&release, key).ok().as_deref())?;
         }
     }
-    if shelf.own("changed")?.as_deref() != Some("0") || shelf.own("name")?.as_deref() != Some(name) {
+    let own =
+        |field, value| Ok::<_, Box<dyn std::error::Error + Send + Sync>>(shelf.own(field)?.as_deref() == Some(value));
+    if !own("changed", "0")? || !own("name", name)? || shelf.own("newest")?.is_none() {
         let last = shelf.own("number")?.and_then(|n| n.parse().ok()).unwrap_or(0);
         let number = next_number(last, SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs());
         let raw = list::seal(&Library { by, name: name.into(), number, items: shelf.items()? }, key)?;
+        let now = Latest { by, number, list: Print::of(&raw) };
         shelf.set("library", std::str::from_utf8(&raw)?)?;
+        shelf.set("newest", std::str::from_utf8(&list::seal(&now, key)?)?)?;
+        shelf.set("list", &now.list.to_string())?;
         shelf.set("number", &number.to_string())?;
         shelf.set("name", name)?;
         shelf.set("changed", "0")?;
@@ -176,21 +182,20 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
         Thing::Shelf => text(include_str!("web/shelf.js"), "text/javascript"),
         Thing::Client => text(include_str!("../../prototype/ferry.js"), "text/javascript"),
         Thing::Who => text(&site.by.to_string(), "text/plain"),
-        Thing::Library => text(&site.with(|s| s.own("library"))?.unwrap_or_default(), "application/json"),
-        Thing::State => text(&site.with(answers::how)?.0.to_string(), "application/json"),
-        Thing::Works => text(&site.with(|s| answers::screen(s, after, 60))?.to_string(), "application/json"),
+        Thing::Newest(key) if key == site.by => text(&site.with(|s| s.own("newest"))?.unwrap_or_default(), JSON),
+        // Other people's notices are theirs to give out. We only have their lists.
+        Thing::Newest(_) => Ok(None),
+        Thing::State => text(&site.with(answers::how)?.0.to_string(), JSON),
+        Thing::Works => text(&site.with(|s| answers::screen(s, after, 60))?.to_string(), JSON),
         Thing::Work(print) => match site.with(|s| one_work(s, &print))? {
-            Some(chapter) => text(&chapter.to_string(), "application/json"),
+            Some(chapter) => text(&chapter.to_string(), JSON),
             None => Ok(None),
         },
         // Half a chapter is worth sharing too. Whoever asks can see which pages are here, and checks each one.
-        Thing::Release(print) => {
-            Ok(site.with(|s| listed(s, &print))?.map(|(raw, _)| (Body::Bytes(raw), "application/json")))
-        }
         Thing::Have(print) => Ok(site
             .with(|s| listed(s, &print)?.map(|(_, prints)| coming::have(s, prints.into_iter())).transpose())?
             .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
-        Thing::Page(print) => {
+        Thing::File(print) => {
             for p in site.with(|s| s.places(&print))? {
                 // If the file changed since we read it, those bytes may be something else now. Try the next place.
                 let Ok(f) = File::open(&p.path) else { continue };
@@ -208,8 +213,13 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
                     return Ok(Some((Body::Bytes(b), x.picture.mime())));
                 }
             }
-            let waiting = coming::page(&site.with(|s| Ok(s.root.clone()))?, &print);
-            Ok(waiting.map(|(f, size, picture)| (Body::Part(f, 0, size), picture.mime())))
+            if let Some((f, size, picture)) = coming::page(&site.with(|s| Ok(s.root.clone()))?, &print) {
+                return Ok(Some((Body::Part(f, 0, size), picture.mime())));
+            }
+            if site.with(|s| s.own("list"))?.is_some_and(|list| list == print.to_string()) {
+                return text(&site.with(|s| s.own("library"))?.unwrap_or_default(), JSON);
+            }
+            Ok(site.with(|s| listed(s, &print))?.map(|(raw, _)| (Body::Bytes(raw), JSON)))
         }
     }
 }
@@ -271,7 +281,7 @@ fn serve(site: &Site, s: &mut TcpStream) -> io::Result<()> {
             s.write_all(head.as_bytes())?;
             if !asked.only_head {
                 body.send(from, s)?;
-                if let (Thing::Page(page), false) = (thing, owner) {
+                if let (Thing::File(page), false, true) = (thing, owner, kind != JSON) {
                     // Bound to a name, so the lock is let go before the index is written.
                     let news = lock(&site.guests).gave(who, page);
                     if let Some(pages) = news {

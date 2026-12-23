@@ -56,7 +56,7 @@ function render(md, side) {
 export async function docs({ css, head, mark, code }) {
   const ran = await examples(), tmp = mkdtempSync(tmpdir() + "/ferry-live-"), key = newKey(), files = {}
   pack(tmp, key, { title: "The Last Ferry", number: 1, docks: [], pages: [1, 2, 3].map(n => ({ bytes: readFileSync(new URL(`../../prototype/page${n}.webp`, import.meta.url)), type: "image/webp", alt: `Page ${n} of The Last Ferry` })) })
-  for (const d of ["by", "r", "f"]) for (const f of readdirSync(`${tmp}/${d}`)) files[`${d}/${f}`] = readFileSync(`${tmp}/${d}/${f}`).toString("base64"); rmSync(tmp, { recursive: true })
+  for (const d of ["by", "f"]) for (const f of readdirSync(`${tmp}/${d}`)) files[`${d}/${f}`] = readFileSync(`${tmp}/${d}/${f}`).toString("base64"); rmSync(tmp, { recursive: true })
   const live = `<div class="live"><div id="seat"></div><div><fieldset><legend>dock.example</legend><label><input type="checkbox" data-dock="dock" checked>Switched on</label><label><input type="checkbox" data-dock="dock" data-does="bend">Damage its pages</label></fieldset><fieldset><legend>spare.example</legend><label><input type="checkbox" data-dock="spare" checked>Switched on</label><label><input type="checkbox" data-dock="spare" data-does="bend">Damage its pages</label></fieldset><p id="livesay" role="status">Opening the comic.</p></div></div>`
 
   const talk = `<div class="talk"><div class="sites"><div class="one"><b>big-comics.example</b><div id="talk1"></div></div><div class="two"><b>small-fan-site.example</b><div id="talk2"></div></div></div><div class="mod place"><b>The moderator’s list</b><div id="waiting"></div></div></div>`

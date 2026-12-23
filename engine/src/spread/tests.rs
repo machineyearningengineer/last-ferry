@@ -1,6 +1,6 @@
 //! What has to be true of pages side by side.
-#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::unwrap_used)] // a crash in a test is a failed test
-use ferry_core::{picture::Size, spread::rows};
+use super::rows;
+use ferry_core::picture::Size;
 use proptest::{collection::vec, prelude::*};
 
 const PAGE: Size = Size { wide: 1000, tall: 1467 };

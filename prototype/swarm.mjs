@@ -22,11 +22,11 @@ export async function claims({ lease = 1000, company = at => new URL(at).host } 
 }
 /** One ferry. `slots` is how many pages it will send at once, `pace` pretends to be a slower line. `lie` is for tests. */
 export async function ferry({ dir, beacon, slots = 4, pace = 0, lie = false, lease = 1000, key = newKey() }) {
-  mkdirSync(dir + "/f", { recursive: true }); mkdirSync(dir + "/r", { recursive: true })
-  const mine = new Map, me = { sent: 0, early: 0, bad: 0, busy: 0, live: true }, beat = []
+  mkdirSync(dir + "/f", { recursive: true })
+  const mine = new Map, lists = new Set, me = { sent: 0, early: 0, bad: 0, busy: 0, live: true }, beat = []
   const s = createServer(async (q, a) => { const [, what, x] = q.url.split("/"); if (what === "who") return a.end(key.id); if (!PRINT.test(x)) return a.writeHead(404).end()
     if (what === "have") { const m = mine.get(x); return m ? a.end(lie ? Buffer.alloc(m.bits.length, 255) : m.bits) : a.writeHead(404).end() } // one bit per page
-    if (what === "r") return existsSync(`${dir}/r/${x}`) ? a.end(readFileSync(`${dir}/r/${x}`)) : a.writeHead(404).end()
+    if (mine.has(x) || lists.has(x)) return a.end(readFileSync(`${dir}/f/${x}`)) // the signed list itself, which is small
     if (!lie && !existsSync(`${dir}/f/${x}`)) return a.writeHead(404).end(); if (me.busy >= slots) return a.writeHead(503).end()
     me.busy++; await nap(pace); me.busy--; if (!me.live) return a.destroy(); me.sent++; if ([...mine.values()].some(m => m.left)) me.early++
     const [r, m] = [...mine].find(([r]) => r === q.headers["x-release"]) ?? []; if (m) a.setHeader("x-have", (lie ? Buffer.alloc(m.bits.length, 255) : m.bits).toString("base64")); a.end(lie ? Buffer.from("not the page you wanted") : readFileSync(`${dir}/f/${x}`)) })
@@ -34,9 +34,9 @@ export async function ferry({ dir, beacon, slots = 4, pace = 0, lie = false, lea
   let count = 0; me.say = (kind, release) => seal(key, JSON.stringify({ kind, by: key.id, at: me.url, release, number: ++count }))
   /** Carry a release. Resolves when every page is here. Anyone can already fetch the pages we have. */
   me.carry = async (release, by, { docks = [], hands = 4, on } = {}) => {
-    const fleet = async () => (await fetch(`${beacon}/fleet/${release}`).then(r => r.json()).catch(() => [])).filter(u => u !== me.url); let raw = existsSync(`${dir}/r/${release}`) ? readFileSync(`${dir}/r/${release}`) : null; if (raw && await sha(raw) !== release) raw = null
-    while (!raw && me.live) { for (const u of [...docks, ...await fleet()]) try { const b = await get(`${u}/r/${release}`, 4 << 20); if (await sha(b) === release) { raw = b; break } } catch {} if (!raw) await nap(50) } if (!raw) return
-    const { pages } = await signed(raw, by); if (!sound(pages)) throw Error("bad manifest"); writeFileSync(`${dir}/r/${release}`, raw)
+    const fleet = async () => (await fetch(`${beacon}/fleet/${release}`).then(r => r.json()).catch(() => [])).filter(u => u !== me.url); let raw = existsSync(`${dir}/f/${release}`) ? readFileSync(`${dir}/f/${release}`) : null; if (raw && await sha(raw) !== release) raw = null
+    while (!raw && me.live) { for (const u of [...docks, ...await fleet()]) try { const b = await get(`${u}/f/${release}`, 4 << 20); if (await sha(b) === release) { raw = b; break } } catch {} if (!raw) await nap(50) } if (!raw) return
+    const { pages } = await signed(raw, by); if (!sound(pages)) throw Error("bad manifest"); writeFileSync(`${dir}/f/${release}`, raw); lists.add(release)
     const m = { bits: Buffer.alloc(Math.ceil(pages.length / 8)), left: 0 }, got = i => m.bits[i >> 3] >> (i & 7) & 1, mark = i => { m.bits[i >> 3] |= 1 << (i & 7) }
     for (let i = 0; i < pages.length; i++) if (existsSync(`${dir}/f/${pages[i].print}`) && await sha(readFileSync(`${dir}/f/${pages[i].print}`)) === pages[i].print) mark(i); else m.left++
     mine.set(release, m); const claim = () => fetch(`${beacon}/claim/${release}`, { method: "POST", body: me.say("claim", release) }).catch(() => {}); await claim(); beat.push(setInterval(claim, lease / 3))

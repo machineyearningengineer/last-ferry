@@ -38,15 +38,29 @@ impl Fill for Vec<u8> {
     }
 }
 
-/// Somebody paused it. What's here is kept, and nobody is asked for more.
+/// Why something stopped before it was all here. What did come is kept.
 #[derive(Debug)]
-pub(crate) struct Held;
-impl fmt::Display for Held {
+pub(crate) enum Stop {
+    /// Somebody paused it, so nobody is asked for more.
+    Held,
+    /// Somebody else would be much quicker.
+    Slow,
+    /// They answered, and don't have it.
+    Missing,
+    /// We couldn't save it.
+    Disk(String),
+}
+impl fmt::Display for Stop {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("it's paused")
+        f.write_str(match self {
+            Stop::Held => "it's paused",
+            Stop::Slow => "somebody else is quicker",
+            Stop::Missing => "it doesn't have that",
+            Stop::Disk(why) => why,
+        })
     }
 }
-impl std::error::Error for Held {}
+impl std::error::Error for Stop {}
 
 /// Nothing came for a whole [`PATIENCE`]. Asking the same person again straight away would only take as long again.
 fn quiet(e: &io::Error) -> bool {
@@ -63,9 +77,6 @@ impl Line {
     pub(crate) fn new(host: &str) -> Line {
         Line { host: host.into(), on: None, picked_up: true }
     }
-    pub(crate) fn host(&self) -> &str {
-        &self.host
-    }
     /// Asks for something small, and never takes more than `most` bytes.
     pub(crate) fn get(&mut self, thing: Thing, most: u64) -> R<Vec<u8>> {
         let mut all = vec![];
@@ -77,7 +88,7 @@ impl Line {
     pub(crate) fn carry_on(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
         let kept = self.on.is_some();
         match self.ask(thing, most, to) {
-            Err(e) if e.is::<Held>() => Err(e),
+            Err(e) if e.is::<Stop>() => Err(e),
             Err(e) if e.downcast_ref().is_some_and(quiet) => Err("it stopped answering".into()),
             Err(_) if kept => {
                 // Somebody's shelf may have changed since. A page never does.
@@ -104,7 +115,7 @@ impl Line {
                 return Err("it hung up".into());
             }
         }
-        let (start, long) = http::answer(&head, from, most)?.ok_or("it doesn't have that")?;
+        let (start, long) = http::answer(&head, from, most)?.ok_or(Stop::Missing)?;
         if start != from {
             to.empty()?;
         }

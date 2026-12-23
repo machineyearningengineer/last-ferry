@@ -5,10 +5,10 @@ mod names;
 mod rows;
 mod yours;
 
-use crate::{R, chapter, scan};
+use crate::{R, chapter, order, scan};
 pub(crate) use chapters::Chapter;
 use db::Db;
-use ferry_core::{Print, PublicKey, format, order};
+use ferry_core::{Print, PublicKey, format};
 pub use rows::News;
 use rows::{FOUND, SERIES, WORK, bytes, path};
 pub(crate) use rows::{Found, Opened, Place, Sealed, Series, Stamp, Total, Work};

@@ -19,6 +19,9 @@ sha2 = { version = "0.11", default-features = false }
 
 # What has to be true, kept apart from the code that makes it true.
 [[test]]
+name = "crowd"
+path = "laws/crowd.rs"
+[[test]]
 name = "archive"
 path = "laws/archive.rs"
 [[test]]
@@ -30,9 +33,6 @@ path = "laws/have.rs"
 [[test]]
 name = "rules"
 path = "laws/rules.rs"
-[[test]]
-name = "spread"
-path = "laws/spread.rs"
 
 [dev-dependencies]
 proptest = "1"

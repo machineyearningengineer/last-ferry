@@ -14,10 +14,10 @@ import { claims, ferry } from "./swarm.mjs"
 
 let bad = 0; const T = (name, found) => { bad += !!found.length; console.log((found.length ? "FAIL " : "ok   ") + name + (found.length ? ": " + found.slice(0, 3).join(", ") : "")) }
 const dir = mkdtempSync(tmpdir() + "/ferry-"), key = newKey(), body = raw => JSON.parse(JSON.parse(raw).body), png = Buffer.from("\x89PNG\r\n\x1a\n", "latin1")
-const print = pack(dir, key, { title: "The Last Ferry", number: 1, docks: ["https://dock.example"], pages: [{ bytes: png, type: "image/png", alt: "A ferry" }] }), release = body(readFileSync(`${dir}/r/${print}`))
-share(dir, key, { name: "Shelf", number: 1, items: [{ from: key.id, release: print, title: "The Last Ferry", series: "The Last Ferry", label: "1", date: "2026-12-22" }] })
+const print = pack(dir, key, { title: "The Last Ferry", number: 1, docks: ["https://dock.example"], pages: [{ bytes: png, type: "image/png", alt: "A ferry" }] }), release = body(readFileSync(`${dir}/f/${print}`))
+const note = readFileSync(`${dir}/by/${key.id}.json`); share(dir, key, { name: "Shelf", number: 1, items: [{ from: key.id, release: print, title: "The Last Ferry", series: "The Last Ferry", label: "1", date: "2026-12-22" }] })
 const b = await claims(), f = await ferry({ dir, beacon: b.url })
-T("a notice matches the format", problems("latest", body(readFileSync(`${dir}/by/${key.id}.json`)))); T("a release matches", problems("release", release)); T("a shelf matches", problems("library", body(readFileSync(dir + "/library.json"))))
+T("a notice matches the format", problems("latest", body(note))); T("a release matches", problems("release", release)); T("a shelf matches", problems("library", body(readFileSync(`${dir}/f/${body(readFileSync(`${dir}/by/${key.id}.json`)).list}`))))
 T("a words layer matches", problems("words", JSON.parse(layer(key.id, print, "ja", "A translator", { [release.pages[0].print]: [] })))); T("a claim matches", problems("claim", body(f.say("claim", print))))
 T("a comment matches", problems("comment", body(speaker(key, key.id)("comment", { about: print, name: "Ana", say: "Hi", page: 1 })))); T("an answer matches", problems("rate", body(speaker(key, key.id)("rate", { about: "story", of: "x", answer: "loved" }))))
 const caught = problems("release", { ...release, colour: "red", pages: [{ ...release.pages[0], bytes: "12" }], title: undefined }); T("the checker notices a new, a wrong and a missing field", caught.length === 3 ? [] : caught.concat("expected 3"))

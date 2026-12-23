@@ -22,7 +22,7 @@
 
 <section id="docks"><h2>Any storage in, any app out</h2>
 <p>A dock holds three kinds of plain file. Anything that can hand over a file by its web address can be a dock.</p>
-<div class="flow"><div><b>Keep it in</b><ul><li>Cloudflare R2</li><li>Amazon S3</li><li>A folder or NAS</li><li>GitHub Pages</li><li>A USB stick</li></ul></div><div class="mid"><b>The same files everywhere</b><code>by/Ab3x….json</code><span>One publisher’s newest release</span><code>r/9c1f…</code><span>One signed chapter list</span><code>f/a604…</code><span>One page, named by its fingerprint</span></div><div><b>Read it in</b><ul><li>The Ferry app</li><li>Your own website</li><li>A fan’s website</li><li>An e-reader, through a ferry</li><li>A script</li></ul></div></div>
+<div class="flow"><div><b>Keep it in</b><ul><li>Cloudflare R2</li><li>Amazon S3</li><li>A folder or NAS</li><li>GitHub Pages</li><li>A USB stick</li></ul></div><div class="mid"><b>The same files everywhere</b><code>by/Ab3x….json</code><span>One publisher’s newest release</span><code>f/9c1f…</code><span>One signed chapter list</span><code>f/a604…</code><span>One page, named by its fingerprint</span></div><div><b>Read it in</b><ul><li>The Ferry app</li><li>Your own website</li><li>A fan’s website</li><li>An e-reader, through a ferry</li><li>A script</li></ul></div></div>
 <p>Putting a comic on a website looks like this:</p>
 <pre>&lt;script type="module" src="ferry.js"&gt;&lt;/script&gt;
 &lt;ferry-reader from="PUBLISHER KEY"
@@ -100,10 +100,10 @@
 <h3>Files</h3>
 <table><thead><tr><th>Name</th><th>What it is</th><th>Where it sits</th></tr></thead><tbody>
 <tr><td>Page</td><td>An ordinary WebP, AVIF, PNG or JPEG. We don’t invent a picture format</td><td><code>f/a604…</code></td></tr>
-<tr><td>Manifest</td><td>The signed list of pages in one release. On a ship, a manifest is the list of cargo</td><td><code>r/9c1f…</code></td></tr>
-<tr><td>Notice</td><td>One signed line: “my newest release is this”</td><td><code>by/Ab3x….json</code></td></tr>
-<tr><td>Shelf</td><td>The signed list of works in a library</td><td><code>library.json</code></td></tr>
-<tr><td>Words</td><td>A signed language layer</td><td><code>w/77b0…</code></td></tr>
+<tr><td>Manifest</td><td>The signed list of pages in one release. On a ship, a manifest is the list of cargo</td><td><code>f/9c1f…</code></td></tr>
+<tr><td>Notice</td><td>One signed line: “my newest list is this”. The only file that changes</td><td><code>by/Ab3x….json</code></td></tr>
+<tr><td>Shelf</td><td>The signed list of works in a library</td><td><code>f/3b7e…</code></td></tr>
+<tr><td>Words</td><td>A signed language layer</td><td><code>f/77b0…</code></td></tr>
 <tr><td>A <code>.ferry</code> file</td><td>All of the above in one file, to email or put on a USB stick. It’s an ordinary ZIP, so any unzip tool opens it</td><td>Anywhere</td></tr></tbody></table>
 <h3>Connections</h3>
 <table><thead><tr><th>Name</th><th>What it is</th></tr></thead><tbody>
@@ -114,9 +114,9 @@
 <tr><td>Ferry link</td><td><code>ferry:KEY?at=https://dock.example</code> opens a publisher in the app. A normal web link works too</td></tr></tbody></table>
 <h3>What two ferries say to each other</h3>
 <table><thead><tr><th>Message</th><th>In plain words</th><th>Over HTTPS</th></tr></thead><tbody>
-<tr><td>Latest</td><td>What’s your newest from this publisher?</td><td><code>GET /by/KEY.json</code></td></tr>
+<tr><td>Latest</td><td>What’s the newest thing this key signed?</td><td><code>GET /by/KEY.json</code></td></tr>
 <tr><td>Compare</td><td>Which pages do you have?</td><td><code>GET /have/RELEASE</code></td></tr>
-<tr><td>Want</td><td>Send me this page</td><td><code>GET /f/PAGE</code></td></tr>
+<tr><td>Want</td><td>Send me this list or page</td><td><code>GET /f/PRINT</code></td></tr>
 <tr><td>Claim</td><td>I’m carrying this</td><td><code>POST /claim/RELEASE</code></td></tr>
 <tr><td>Prove</td><td>Show me you really have it</td><td><code>GET /f/PAGE</code>, a random one</td></tr>
 <tr><td>Withdraw</td><td>The publisher took this back</td><td>A signed notice</td></tr></tbody></table>
@@ -198,7 +198,7 @@
 <div class="flow"><div><b>Follow</b>One shelf, or ten merged together</div><div class="mid"><b>Your site</b><span>Your design, your pages, your rules</span></div><div><b>Pictures come from</b><ul><li>1. Your own dock</li><li>2. The library’s dock</li><li>3. Any ferry</li></ul></div></div>
 <p>You choose that order. If the first place fails, the next one is used, and every page is checked wherever it came from.</p>
 <table><thead><tr><th>To do this</th><th>You use</th></tr></thead><tbody>
-<tr><td>Show one comic</td><td>One tag on a page</td></tr><tr><td>Show a whole library</td><td>Its <code>library.json</code>. Next time, you learn only what’s new</td></tr>
+<tr><td>Show one comic</td><td>One tag on a page</td></tr><tr><td>Show a whole library</td><td>Its owner’s key. Next time, you learn only what’s new</td></tr>
 <tr><td>Hear about releases at once</td><td>A beacon’s news feed</td></tr><tr><td>Reach feed readers and comic apps</td><td>RSS and <a href="https://specs.opds.io/opds-1.2">OPDS</a>, made from the same shelf</td></tr>
 <tr><td>Hand out one comic as a file</td><td>A normal CBZ with the publisher’s seal inside</td></tr><tr><td>Send somebody a link</td><td><code>ferry:KEY</code> for the newest release, or <code>ferry:KEY/RELEASE</code> for exactly one</td></tr></tbody></table>
 <p>A Ferry link is like a magnet link that can stay up to date. An ordinary magnet link names one fixed thing.</p>

@@ -32,6 +32,8 @@ pub enum Fault {
     Changed,
     /// One key signed two different things with the same number.
     TwoVersions,
+    /// We've already seen something newer from this key.
+    Older,
 }
 
 /// The answer, or what was wrong.
@@ -54,6 +56,7 @@ impl fmt::Display for Fault {
             Fault::BadList => "signed, but not a list this version understands",
             Fault::Changed => "it was changed on the way",
             Fault::TwoVersions => "this publisher signed two different versions. Its key may be stolen",
+            Fault::Older => "an old copy of this shelf. You've already seen a newer one",
         })
     }
 }

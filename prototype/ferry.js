@@ -36,12 +36,15 @@ export const more = (typed, told = []) => [...new Set([...typed, ...told.filter(
 export const sound = pages => Array.isArray(pages) && pages.length > 0 && pages.length <= 5000 && pages.every(p => PRINT.test(p.print) && PICTURES.has(p.type) && Number.isInteger(p.bytes) && p.bytes > 0 && p.bytes <= 64 << 20)
 /** Ask each dock in turn. A dock that is down, wrong or lying is skipped, and `why` says so. */
 export async function any(docks, path, most, ok, why) { for (const d of docks) try { const b = await get(`${d}/${path}`, most); return [await ok(b), d] } catch (e) { why?.push(`${d}: ${e.message}`) } throw Error("No copy can be reached") }
-export async function open(by, docks, why) {
+/** The newest thing a key has signed, as raw bytes and as a list. It's a shelf or one release, whatever `by/KEY.json` points at. */
+export async function newest(by, docks, why) {
   if (!globalThis.crypto?.subtle) throw Error("This browser only checks pages on a secure address")
-  const heads = (await Promise.allSettled(docks.map(async d => signed(await get(`${d}/by/${by}.json`, 4096), by)))).flatMap(r => r.status === "fulfilled" && PRINT.test(r.value.release) ? [r.value] : []).sort((a, b) => b.number - a.number); if (!heads.length) throw Error("No copy can be reached")
-  if (heads.some(h => h.number === heads[0].number && h.release !== heads[0].release)) throw Error("This publisher signed two different versions. Its key may be stolen")
-  const [release] = await any(docks, "r/" + heads[0].release, 4 << 20, async b => { if (await sha(b) !== heads[0].release) throw Error("changed"); return signed(b, by) }, why)
-  if (!sound(release.pages)) throw Error("Not something this reader can show")
+  const heads = (await Promise.allSettled(docks.map(async d => signed(await get(`${d}/by/${by}.json`, 4096), by)))).flatMap(r => r.status === "fulfilled" && PRINT.test(r.value.list) ? [r.value] : []).sort((a, b) => b.number - a.number); if (!heads.length) throw Error("No copy can be reached")
+  const { list, number } = heads[0]; if (heads.some(h => h.number === number && h.list !== list)) throw Error("This publisher signed two different versions. Its key may be stolen")
+  const [[raw, it]] = await any(docks, "f/" + list, 16 << 20, async b => { if (await sha(b) !== list) throw Error("changed"); return [b, await signed(b, by)] }, why); return { ...it, print: list, raw }
+}
+export async function open(by, docks, why) {
+  const release = await newest(by, docks, why); if (!sound(release.pages)) throw Error("Not something this reader can show")
   return { ...release, docks: more(docks, release.docks) }
 }
 export const page = async (release, i, why) => { const p = release.pages[i], from = []; const b = await pull(release.docks.map(d => d), p.print, p.bytes, { why: { push: m => { why?.push(m); from.push(m) } } }); return [new Blob([b], { type: p.type }), release.docks.find(d => !from.some(m => m.startsWith(d + ":"))) ?? release.docks[0]] }

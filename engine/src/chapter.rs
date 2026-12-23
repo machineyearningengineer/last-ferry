@@ -1,7 +1,7 @@
 //! Which chapter a comic is, and which edition of it. File names are written by strangers, so this only decides
 //! what's listed together. When it isn't sure, both are listed.
+use crate::order;
 use crate::{about::About, find::fold};
-use ferry_core::order;
 use number::{Number, ONE, Sort, cut, numbers, part, said, value};
 use std::collections::BTreeMap;
 

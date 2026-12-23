@@ -1,17 +1,17 @@
 // A library is one signed list that points at other people's releases. Copying from one never re-signs anything.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, renameSync, statSync } from "node:fs"
-import { get, signed, sha, any, more, sound } from "./ferry.js"; import { seal } from "./pack.mjs"
+import { get, signed, sha, any, more, newest, sound } from "./ferry.js"; import * as dock from "./pack.mjs"
 const PRINT = /^[0-9a-f]{64}$/, KEY = /^[\w-]{43}$/, MB = 1 << 20
 const put = (path, b) => { writeFileSync(path + ".part", b); renameSync(path + ".part", path) }
 const same = print => async b => { if (await sha(b) !== print) throw Error("changed"); return b }
-export function share(dir, key, { name, number, items }) { mkdirSync(dir, { recursive: true }); put(`${dir}/library.json`, seal(key, JSON.stringify({ kind: "library", by: key.id, name, number, items }))) }
+export function share(dir, key, { name, number, items }) { dock.put(dir, key, { kind: "library", by: key.id, name, number, items }) }
 export async function visit(at, by) {
-  const it = await signed(await get(at + "/library.json", 16 * MB), by)
+  const it = await newest(by, [at])
   if (it.kind !== "library" || !it.items.every(i => KEY.test(i.from) && PRINT.test(i.release))) throw Error("Not a library")
   return { ...it, items: it.items.map(i => ({ ...i, docks: more([at], i.docks) })) }
 }
 /** The manifest for one item, checked against its fingerprint and its own publisher's seal, not the library's. */
-const manifest = async i => { const [raw] = await any(i.docks, "r/" + i.release, 4 * MB, same(i.release)), r = await signed(raw, i.from); if (!sound(r.pages)) throw Error("bad manifest"); return { raw, ...r } }
+const manifest = async i => { const [raw] = await any(i.docks, "f/" + i.release, 4 * MB, same(i.release)), r = await signed(raw, i.from); if (!sound(r.pages)) throw Error("bad manifest"); return { raw, ...r } }
 /** How much of these works is already here? Reads fingerprints only, never pages. */
 export async function compare(dir, items) {
   const works = [], seen = new Set
@@ -23,13 +23,13 @@ export async function compare(dir, items) {
 /** Copy what's missing. Safe to stop and run again. */
 export async function copy(dir, items, limit = Infinity) {
   const plan = await compare(dir, items); if (plan.bytes > limit) throw Error(`Needs ${plan.bytes} bytes, the limit is ${limit}`)
-  for (const d of ["by", "r", "f"]) mkdirSync(`${dir}/${d}`, { recursive: true })
+  for (const d of ["by", "f"]) mkdirSync(`${dir}/${d}`, { recursive: true })
   for (const { item, r, need } of plan.works) {
     for (const p of need) put(`${dir}/f/${p.print}`, (await any(more(item.docks, r.docks), "f/" + p.print, p.bytes, same(p.print)))[0])
-    put(`${dir}/r/${item.release}`, r.raw)
+    put(`${dir}/f/${item.release}`, r.raw)
     // Pass on the publisher's own note, so other apps can open this work from here. Never go backwards.
     const note = `by/${item.from}.json`, mine = existsSync(`${dir}/${note}`) ? (await signed(readFileSync(`${dir}/${note}`), item.from)).number : 0
-    await any(item.docks, note, 4096, async b => { const n = await signed(b, item.from); if (n.release === item.release && n.number > mine) put(`${dir}/${note}`, b) }).catch(() => {})
+    await any(item.docks, note, 4096, async b => { const n = await signed(b, item.from); if (n.list === item.release && n.number > mine) put(`${dir}/${note}`, b) }).catch(() => {})
   }
   return plan
 }

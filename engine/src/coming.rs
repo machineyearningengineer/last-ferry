@@ -6,7 +6,7 @@
 use crate::{
     R,
     answers::hex,
-    line::{Fill, Held},
+    line::{Fill, Stop},
     page::Piece,
     shelf::Shelf,
 };
@@ -233,7 +233,7 @@ impl Fill for Part {
     fn add(&mut self, some: &[u8]) -> R<()> {
         self.file.write_all(some)?;
         self.size += some.len() as u64;
-        if self.held.iter().any(|at| at.exists()) { Err(Held.into()) } else { Ok(()) }
+        if self.held.iter().any(|at| at.exists()) { Err(Stop::Held.into()) } else { Ok(()) }
     }
 }
 impl Piece for Part {

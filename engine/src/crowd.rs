@@ -1,153 +1,191 @@
-//! Everybody who has a chapter, and which of its pages to ask each of them for. All of them are used at once, and
-//! whoever is quickest ends up sending the most. It doesn't matter who a page came from, because its fingerprint does
-//! the proving.
+//! Fetching a chapter from everybody who has some of it. Who to ask for what is decided in [`ferry_core::crowd`], so here
+//! there are only the lines, the clock and the disk.
 use crate::{
     R,
     coming::{self, Note, Part},
     copy::{Copier, Done, link},
     known,
-    line::{Held, Line},
-    page::{Lie, People, local},
+    line::{Fill, Line, Stop},
+    page::{self, Lie, Piece, local},
 };
-use ferry_core::{Have, Print, format::Release, http::Thing};
+use ferry_core::{
+    Crowd, Fault, Have, Print,
+    crowd::{Next, Said, Went},
+    format::Release,
+    http::Thing,
+};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
+    fmt,
     path::Path,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
 };
 
-/// How many pages one ferry is asked for at once, and how many arrive at once from all of them.
-const EACH: usize = 4;
+/// How many pages arrive at once, from everybody together.
 const HANDS: usize = 8;
 /// How often everybody is asked again what they have. Somebody who's still copying has more each time.
 const LOOK: Duration = Duration::from_secs(5);
-/// After this many broken promises, somebody isn't asked first again for this chapter.
-const STRIKES: u32 = 3;
+/// How long somebody gets before we look for somebody quicker.
+const CHANCE: Duration = Duration::from_secs(1);
 
+/// Whoever this chapter was coming from can't be reached, and nobody else has it.
+#[derive(Debug)]
+pub(crate) struct Dark(String);
+impl fmt::Display for Dark {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for Dark {}
+
+/// Somebody who might have it.
 struct Ferry {
     host: String,
-    /// What they said they have. Nothing, if they didn't say or let us down.
-    have: Option<Have>,
     asking: bool,
-    busy: usize,
-    /// Millionths of a second for each kilobyte, lately.
-    pace: Option<u64>,
-    strikes: u32,
 }
 struct State {
-    /// Pages that are here, or that somebody has been asked for.
-    asked: Have,
+    crowd: Crowd,
+    /// In the order they joined the crowd. The first is who the link came from.
     ferries: Vec<Ferry>,
     looked: Option<Instant>,
+    /// The first thing that went wrong, and with whom. The one worth hearing is from the ferry you chose.
+    why: Option<(usize, String)>,
+    dark: bool,
 }
-/// Who has one chapter.
-struct Crowd {
+struct Sources {
     release: Print,
     pages: usize,
+    began: Instant,
     state: Mutex<State>,
     moved: Condvar,
 }
-/// How asking somebody went.
-enum Went {
-    Sent(Duration),
-    Failed,
-    /// They weren't needed after all.
-    Spared,
+/// Millionths of a second for each kilobyte.
+fn pace(took: Duration, bytes: u64) -> u64 {
+    u64::try_from(took.as_micros()).unwrap_or(u64::MAX) / (bytes / 1024 + 1) + 1
 }
-enum Next {
-    Ask(usize, String),
-    /// Everybody who's worth asking is busy.
-    Wait,
-    Done,
-}
-
-fn whole(pages: usize) -> Have {
-    let mut all = Have::none(pages);
-    (0..pages).for_each(|n| all.add(n));
-    all
-}
-impl Crowd {
-    fn new(release: Print, asked: Have, pages: usize) -> Arc<Crowd> {
-        let state = Mutex::new(State { asked, ferries: vec![], looked: None });
-        Arc::new(Crowd { release, pages, state, moved: Condvar::new() })
+impl Sources {
+    fn new(release: Print, here: Have, pages: usize) -> Arc<Sources> {
+        let state = State { crowd: Crowd::new(pages, here), ferries: vec![], looked: None, why: None, dark: false };
+        Arc::new(Sources { release, pages, began: Instant::now(), state: Mutex::new(state), moved: Condvar::new() })
     }
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    /// Asks everybody what they have, now and then. The first is who the link came from. A dock of plain files can't
-    /// answer, so they're believed until they let us down. Nobody waits for the answers.
-    fn look(self: &Arc<Crowd>, hosts: impl FnOnce() -> Vec<String>) {
+    fn now(&self) -> u64 {
+        u64::try_from(self.began.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+    /// Asks everybody what they have, now and then. Nobody waits for the answers.
+    fn look(self: &Arc<Sources>, hosts: impl FnOnce() -> Vec<String>) {
         if self.state().looked.is_some_and(|at| at.elapsed() < LOOK) {
             return;
         }
         let hosts = hosts();
         let mut state = self.state();
         state.looked = Some(Instant::now());
-        for (n, host) in hosts.into_iter().enumerate() {
-            let at = state.ferries.iter().position(|f| f.host == host).unwrap_or(state.ferries.len());
-            if at == state.ferries.len() {
-                let have = (n == 0).then(|| whole(self.pages));
-                state.ferries.push(Ferry { host: host.clone(), have, asking: false, busy: 0, pace: None, strikes: 0 });
-            }
-            let Some(ferry) = state.ferries.get_mut(at).filter(|f| !f.asking && f.strikes < STRIKES) else { continue };
+        for host in hosts {
+            let who = state.ferries.iter().position(|f| f.host == host).unwrap_or_else(|| {
+                state.ferries.push(Ferry { host: host.clone(), asking: false });
+                state.crowd.join()
+            });
+            let over = state.crowd.over(who);
+            let Some(ferry) = state.ferries.get_mut(who).filter(|f| !f.asking && !over) else { continue };
             ferry.asking = true;
-            let crowd = Arc::clone(self);
+            let all = Arc::clone(self);
             thread::spawn(move || {
-                let said = Line::new(&host).get(Thing::Have(crowd.release), crowd.pages.div_ceil(8) as u64);
-                let said = said.ok().and_then(|bits| Have::read(&bits, crowd.pages));
-                let said = said.or_else(|| (n == 0).then(|| whole(crowd.pages)));
-                if let Some(ferry) = crowd.state().ferries.get_mut(at) {
-                    (ferry.asking, ferry.have) = (false, said);
+                let mut line = Line::new(&host);
+                let bits = line.get(Thing::Have(all.release), all.pages.div_ceil(8) as u64);
+                let said = match bits.as_ref().ok().and_then(|bits| Have::read(bits, all.pages)) {
+                    Some(have) => Said::Has(have),
+                    None if !line.answers() => Said::Gone,
+                    // It's on the shelf we're copying, so they say they have all of it.
+                    None if who == 0 => Said::Has(Have::all(all.pages)),
+                    None => Said::Unsure,
+                };
+                let mut state = all.state();
+                if let (Said::Gone, Err(e)) = (&said, bits) {
+                    state.blame(who, &e.to_string());
                 }
-                crowd.moved.notify_all();
+                state.dark = if who == 0 { said == Said::Gone } else { state.dark };
+                state.crowd.says(who, said);
+                state.ferries.iter_mut().skip(who).take(1).for_each(|f| f.asking = false);
+                drop(state);
+                all.moved.notify_all();
             });
         }
     }
-    /// The next page in reading order, and who would get it here soonest. Somebody slow is only asked if waiting for
-    /// somebody quick would take even longer.
-    fn next(&self, reading: usize) -> Next {
-        let mut state = self.state();
-        let State { asked, ferries, .. } = &mut *state;
-        let guess = ferries.iter().filter_map(|f| f.pace).min().unwrap_or(1);
-        let soonest = |n: usize, ferries: &mut Vec<Ferry>| {
-            let has = ferries.iter_mut().filter(|f| f.have.as_ref().is_some_and(|h| h.has(n)));
-            has.min_by_key(|f| (f.pace.unwrap_or(guess).saturating_mul(f.busy as u64 + 1), f.busy)).map(|f| {
-                (f.busy < EACH).then(|| {
-                    f.busy += 1;
-                    f.host.clone()
-                })
-            })
-        };
-        let mut left = (reading..self.pages).chain(0..reading.min(self.pages)).filter(|n| !asked.has(*n)).peekable();
-        let Some(&first) = left.peek() else { return Next::Done };
-        let mut nobody = true;
-        let found = left.find_map(|n| {
-            let who = soonest(n, ferries);
-            nobody &= who.is_none();
-            Some((n, who??))
-        });
-        // Nobody says they have any of it, so ask around. Somebody who isn't sure may still have it.
-        let hope = || (nobody && ferries.iter().all(|f| f.busy == 0)).then(|| (first, String::new()));
-        let Some((n, who)) = found.or_else(hope) else { return Next::Wait };
-        asked.add(n);
-        Next::Ask(n, who)
+    fn next(&self, reading: Option<usize>) -> (Next, String) {
+        let (now, mut state) = (self.now(), self.state());
+        let next = state.crowd.next(now, reading);
+        let host = |who: usize| state.ferries.get(who).map(|f| f.host.clone());
+        (next, if let Next::Ask { who, .. } = next { host(who).unwrap_or_default() } else { String::new() })
     }
-    fn back(&self, who: &str, bytes: u64, went: Went) {
-        if let Some(f) = self.state().ferries.iter_mut().find(|f| f.host == who) {
-            f.busy = f.busy.saturating_sub(1);
-            if let Went::Sent(took) = went {
-                let pace = u64::try_from(took.as_micros()).unwrap_or(u64::MAX) / (bytes / 1024 + 1) + 1;
-                f.pace = Some(f.pace.map_or(pace, |old| old.midpoint(pace)));
-            } else if matches!(went, Went::Failed) {
-                (f.have, f.strikes) = (None, f.strikes + 1);
-            }
+    fn went(&self, page: usize, who: usize, went: Went, why: Option<String>) {
+        let (now, mut state) = (self.now(), self.state());
+        state.crowd.went(now, page, who, went);
+        if let Some(why) = why {
+            state.blame(who, &why);
         }
+        drop(state);
         self.moved.notify_all();
     }
-    fn wait(&self) {
-        drop(self.moved.wait_timeout(self.state(), Duration::from_millis(100)));
+    fn stuck(&self) -> Box<dyn std::error::Error + Send + Sync> {
+        let state = self.state();
+        let why = state.why.as_ref().map_or("nobody who might have it can be reached", |(_, why)| why);
+        if state.dark { Dark(why.into()).into() } else { why.into() }
+    }
+}
+impl State {
+    fn blame(&mut self, who: usize, why: &str) {
+        if self.why.as_ref().is_none_or(|(before, _)| who < *before) {
+            self.why = Some((who, why.into()));
+        }
+    }
+}
+
+/// A page on its way, and whoever is sending it. If somebody free would be much quicker, they get to send the rest.
+struct Watched<'a> {
+    part: &'a mut Part,
+    all: &'a Sources,
+    page: usize,
+    who: usize,
+    began: Instant,
+    looked: Instant,
+    /// How many bytes this one has sent.
+    sent: u64,
+}
+impl Watched<'_> {
+    fn pace(&self) -> u64 {
+        pace(self.began.elapsed(), self.sent)
+    }
+}
+/// A full disk is nobody else's fault, so it stops everything.
+fn ours<T>(done: R<T>) -> R<T> {
+    done.map_err(|e| if e.is::<Stop>() { e } else { Stop::Disk(e.to_string()).into() })
+}
+impl Fill for Watched<'_> {
+    fn size(&self) -> u64 {
+        self.part.size()
+    }
+    fn empty(&mut self) -> R<()> {
+        ours(self.part.empty())
+    }
+    fn add(&mut self, some: &[u8]) -> R<()> {
+        ours(self.part.add(some))?;
+        self.sent += some.len() as u64;
+        if self.looked.elapsed() > CHANCE {
+            self.looked = Instant::now();
+            if self.all.state().crowd.better(self.all.now(), self.page, self.who, self.pace()) {
+                return Err(Stop::Slow.into());
+            }
+        }
+        Ok(())
+    }
+}
+impl Piece for Watched<'_> {
+    fn bytes(&self) -> R<Vec<u8>> {
+        ours(self.part.bytes())
     }
 }
 
@@ -156,78 +194,95 @@ struct Told {
     /// False means somebody paused it.
     well: R<bool>,
     fetched: u64,
-    reused: u64,
 }
 impl Copier<'_> {
-    /// Fetches every page of a chapter, the one being read first. False means somebody paused it.
+    /// Fetches every page of a chapter that anybody has. False means somebody paused it.
     pub(crate) fn gather(&self, note: &Note, list: &Release, done: &mut Done) -> R<bool> {
         let (root, pages) = (&self.shelf.root, &list.pages);
-        let (mut asked, mut seen) = (Have::none(pages.len()), HashSet::new());
+        let (mut here, mut seen) = (Have::none(pages.len()), HashSet::new());
         for (n, p) in pages.iter().enumerate() {
+            if note.held(root) {
+                return Ok(false);
+            }
             if !seen.insert(p.print) || coming::waiting(root, &p.print) {
-                asked.add(n);
+                here.add(n);
+            } else if let Some(b) = local(self.shelf, &p.print) {
+                Part::open(root, note, &p.print)?.finish(Some(&b))?;
+                done.reused += p.bytes;
+                here.add(n);
             }
         }
-        let crowd = Crowd::new(note.release, asked, pages.len());
-        let told = Mutex::new(Told { well: Ok(true), fetched: 0, reused: 0 });
+        let all = Sources::new(note.release, here, pages.len());
+        let told = Mutex::new(Told { well: Ok(true), fetched: 0 });
         let told = || told.lock().unwrap_or_else(PoisonError::into_inner);
-        thread::scope(|s| -> R<()> {
+        thread::scope(|s| {
             for _ in 0..HANDS.min(pages.len()) {
-                let mine = self.shelf.again(self.home)?;
-                let (crowd, told, home) = (&crowd, &told, self.home);
+                let (all, told, home) = (&all, &told, self.home);
                 s.spawn(move || {
-                    let mut people = People::new([]);
+                    let mut lines: HashMap<usize, Line> = HashMap::new();
                     while matches!(told().well, Ok(true)) {
                         if note.held(root) {
                             told().well = Ok(false);
                             break;
                         }
-                        crowd.look(|| hosts(home, &note.from));
-                        let (n, who) = match crowd.next(note.reading(root).unwrap_or(0)) {
-                            Next::Ask(n, who) => (n, who),
-                            Next::Wait => {
-                                crowd.wait();
+                        all.look(|| hosts(home, &note.from));
+                        let (n, who, host) = match all.next(note.reading(root)) {
+                            (Next::Ask { page, who }, host) => (page, who, host),
+                            (Next::Wait, _) => {
+                                drop(all.moved.wait_timeout(all.state(), Duration::from_millis(100)));
                                 continue;
                             }
-                            Next::Done => break,
+                            (Next::Done, _) => break,
+                            (Next::Stuck, _) => {
+                                told().well = Err(all.stuck());
+                                break;
+                            }
                         };
                         let Some(p) = pages.get(n) else { break };
-                        let (began, mut went) = (Instant::now(), Went::Spared);
-                        let mut one = || -> R<bool> {
+                        let line = lines.entry(who).or_insert_with(|| Line::new(&host));
+                        let mut one = || -> R<(Went, Option<String>)> {
                             let mut part = Part::open(root, note, &p.print)?;
-                            let here = local(&mine, &p.print);
-                            if here.is_none() {
-                                hosts(home, &note.from).iter().for_each(|h| people.join(h));
-                                let sent = people.fetch(&who, p, &mut part);
-                                went = match &sent {
-                                    Ok((_, true)) => Went::Sent(began.elapsed()),
-                                    Err(e) if e.is::<Held>() => Went::Spared,
-                                    _ => Went::Failed,
-                                };
-                                sent?;
-                            }
-                            part.finish(here.as_deref())?;
-                            Ok(here.is_some())
+                            let now = Instant::now();
+                            let mut to =
+                                Watched { part: &mut part, all, page: n, who, began: now, looked: now, sent: 0 };
+                            let sent = page::one(line, p, &mut to);
+                            let (pace, some) = (to.pace(), to.sent > 0);
+                            let Err(e) = sent else {
+                                part.finish(None)?;
+                                return Ok((Went::Sent(pace), None));
+                            };
+                            let why = Some(format!("page {}: {e}", n + 1));
+                            Ok(match e.downcast_ref::<Stop>() {
+                                Some(Stop::Slow) => (Went::Part(pace), None),
+                                Some(Stop::Missing) => (Went::Missing, why),
+                                Some(Stop::Held | Stop::Disk(_)) => return Err(e),
+                                None if e.is::<Lie>() => return Err(e),
+                                None if matches!(e.downcast_ref(), Some(Fault::Changed | Fault::TooBig)) => {
+                                    (Went::Changed, why)
+                                }
+                                None if !line.answers() => (Went::Away, why),
+                                None if some => (Went::Part(pace), why),
+                                None => (Went::Nothing, why),
+                            })
                         };
                         let got = one();
-                        crowd.back(&who, p.bytes, went);
+                        let (how, why) = got.as_ref().map_or((Went::Spared, None), Clone::clone);
+                        all.went(n, who, how, why);
                         let mut told = told();
                         match got {
-                            Ok(true) => told.reused += p.bytes,
-                            Ok(false) => told.fetched += p.bytes,
-                            Err(_) if told.well.is_err() => {}
-                            Err(e) if e.is::<Held>() => told.well = Ok(false),
-                            Err(e) if e.is::<Lie>() => told.well = Err(e),
-                            Err(e) => told.well = Err(format!("{}, page {}: {e}", note.title, n + 1).into()),
+                            Ok((Went::Sent(_), _)) => told.fetched += p.bytes,
+                            Err(e) if told.well.is_ok() => {
+                                told.well =
+                                    if matches!(e.downcast_ref(), Some(Stop::Held)) { Ok(false) } else { Err(e) };
+                            }
+                            _ => {}
                         }
                     }
                 });
             }
-            Ok(())
-        })?;
+        });
         let mut told = told();
         done.fetched += told.fetched;
-        done.reused += told.reused;
         std::mem::replace(&mut told.well, Ok(true))
     }
 }

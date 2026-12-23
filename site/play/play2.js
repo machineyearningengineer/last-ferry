@@ -9,18 +9,18 @@ async function publish(title, pages, keep) {
   if (!keep) { await wipe(); await put("about", "made", Date.now()); await put("about", "pair", pair) }
   for (const p of pages) { if (p.b) { p.print = await sha(p.b); await put(WEB, "f/" + p.print, p.b) } list.push({ print: p.print, type: p.type, bytes: p.b?.length ?? p.bytes, alt: p.alt }) }
   const release = await seal(pair.privateKey, { kind: "release", by, title, number, docks: [], pages: list }), print = await sha(release)
-  await put(WEB, "r/" + print, release); await put(WEB, `by/${by}.json`, await seal(pair.privateKey, { kind: "latest", by, number, release: print })); await put("about", "by", by); say({ kind: "changed" })
+  await put(WEB, "f/" + print, release); await put(WEB, `by/${by}.json`, await seal(pair.privateKey, { kind: "latest", by, number, list: print })); await put("about", "by", by); say({ kind: "changed" })
 }
 
 /** Keep a copy, page by page, from anywhere that answers. Every page is checked by the real client before it's saved. */
 async function carry() {
   busy = true; stop = false; const from = new Set; let lost = 0
   try {
-    const r = await open(now.by, docks()), notice = await any(docks(), `by/${now.by}.json`, 4096, async b => { const n = await signed(b, now.by); if (n.number !== r.number) throw Error("older"); return [b, n.release] }), [raw, print] = notice[0]
+    const r = await open(now.by, docks()), notice = await any(docks(), `by/${now.by}.json`, 4096, async b => { const n = await signed(b, now.by); if (n.number !== r.number) throw Error("older"); return [b, n.list] }), [raw, print] = notice[0]
     for (const p of r.pages) { if (await has(MINE, "f/" + p.print)) continue; if (stop) break
       const why = [], b = await pull(docks().slice(1), p.print, p.bytes, { why, tries: 2 }).catch(() => null); if (!b) { lost++; continue } await put(MINE, "f/" + p.print, b); from.add(named(new URL(docks().slice(1).find(d => !why.some(w => w.startsWith(d + ":"))) ?? docks()[1]).host))
       if (why.some(w => w.includes("changed page"))) from.add("a second copy, because one page was damaged"); await facts(); draw(); hello(); await new Promise(r => setTimeout(r, 260)) } // slow enough to watch
-    if (lost) { busy = false; await refresh(); status(`${lost} ${lost === 1 ? "page has" : "pages have"} no good copy yet. The rest are saved.`) } else if (!stop) { await put(MINE, "r/" + print, (await any(docks(), "r/" + print, 4 << 20, async b => { if (await sha(b) !== print) throw Error("changed"); return b }))[0]); await put(MINE, `by/${now.by}.json`, raw); busy = false; await refresh(); status(from.size ? `You have every page. They came from ${[...from].join(" and ")}.` : "You already have every page.") } else { busy = false; await refresh(); status("Stopped. Press the button to carry on.") }
+    if (lost) { busy = false; await refresh(); status(`${lost} ${lost === 1 ? "page has" : "pages have"} no good copy yet. The rest are saved.`) } else if (!stop) { await put(MINE, "f/" + print, (await any(docks(), "f/" + print, 4 << 20, async b => { if (await sha(b) !== print) throw Error("changed"); return b }))[0]); await put(MINE, `by/${now.by}.json`, raw); busy = false; await refresh(); status(from.size ? `You have every page. They came from ${[...from].join(" and ")}.` : "You already have every page.") } else { busy = false; await refresh(); status("Stopped. Press the button to carry on.") }
   } catch { busy = false; await refresh(); status("Nobody who’s switched on has the missing pages.") }
 }
 
@@ -28,7 +28,7 @@ async function carry() {
 async function facts() {
   const by = await take("about", "by"), off = !!await take("about", "off"), bent = await take("about", "bent"); now = { by, off, bent, have: 0, of: 0 }; if (!by) return
   // Read the newest list straight from the website's disk, so we can show progress even while it's "off". The reader below never does this.
-  const n = JSON.parse(JSON.parse(text(await take(WEB, `by/${by}.json`))).body), r = JSON.parse(JSON.parse(text(await take(WEB, "r/" + n.release))).body); Object.assign(now, { number: n.number, of: r.pages.length, pages: r.pages, title: r.title, kept: await has(MINE, "r/" + n.release), had: await has(MINE, `by/${by}.json`) })
+  const n = JSON.parse(JSON.parse(text(await take(WEB, `by/${by}.json`))).body), r = JSON.parse(JSON.parse(text(await take(WEB, "f/" + n.list))).body); Object.assign(now, { number: n.number, of: r.pages.length, pages: r.pages, title: r.title, kept: await has(MINE, "f/" + n.list), had: await has(MINE, `by/${by}.json`) })
   for (const p of r.pages) now.have += await has(MINE, "f/" + p.print)
 }
 function places() {

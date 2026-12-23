@@ -1,5 +1,5 @@
 //! The few words of HTTP that ferries speak: read one thing, or part of it.
-use crate::{Fault, Print, Sure, door};
+use crate::{Fault, Print, PublicKey, Sure, door};
 use alloc::{format, string::String};
 
 /// The most bytes a request or the top of a reply may take.
@@ -16,18 +16,16 @@ pub enum Thing {
     Client,
     /// This ferry's key.
     Who,
-    /// The signed shelf.
-    Library,
+    /// The newest thing this key has signed. The only file that ever changes.
+    Newest(PublicKey),
     /// What's kept and what's wrong, for the owner.
     State,
     /// One screen of the shelf, for an app on this computer to draw.
     Works,
     /// One work's title and pages, for an app on this computer to draw.
     Work(Print),
-    /// One signed release.
-    Release(Print),
-    /// One page.
-    Page(Print),
+    /// Whatever has this fingerprint: a shelf, a release or a page.
+    File(Print),
     /// Which pages of a release are here.
     Have(Print),
 }
@@ -39,14 +37,15 @@ impl Thing {
             "/shelf.js" => Thing::Shelf,
             "/ferry.js" => Thing::Client,
             "/who" => Thing::Who,
-            "/library.json" => Thing::Library,
             "/state" => Thing::State,
             "/works" => Thing::Works,
             _ => {
-                let (kind, print) = path.strip_prefix('/')?.split_once('/')?;
-                match (kind, Print::read(print)?) {
-                    ("r", print) => Thing::Release(print),
-                    ("f", print) => Thing::Page(print),
+                let (kind, name) = path.strip_prefix('/')?.split_once('/')?;
+                if kind == "by" {
+                    return PublicKey::read(name.strip_suffix(".json")?).map(Thing::Newest);
+                }
+                match (kind, Print::read(name)?) {
+                    ("f", print) => Thing::File(print),
                     ("have", print) => Thing::Have(print),
                     ("work", print) => Thing::Work(print),
                     _ => return None,
@@ -61,12 +60,11 @@ impl Thing {
             Thing::Shelf => "/shelf.js".into(),
             Thing::Client => "/ferry.js".into(),
             Thing::Who => "/who".into(),
-            Thing::Library => "/library.json".into(),
+            Thing::Newest(key) => format!("/by/{key}.json"),
             Thing::State => "/state".into(),
             Thing::Works => "/works".into(),
             Thing::Work(print) => format!("/work/{print}"),
-            Thing::Release(print) => format!("/r/{print}"),
-            Thing::Page(print) => format!("/f/{print}"),
+            Thing::File(print) => format!("/f/{print}"),
             Thing::Have(print) => format!("/have/{print}"),
         }
     }
@@ -76,7 +74,7 @@ impl Thing {
     }
     /// Named after its own bytes, so it can be kept for ever.
     pub const fn forever(self) -> bool {
-        matches!(self, Thing::Release(_) | Thing::Page(_))
+        matches!(self, Thing::File(_))
     }
 }
 

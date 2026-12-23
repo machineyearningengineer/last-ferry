@@ -3,11 +3,11 @@ use super::{
     Shelf,
     rows::{Series, WORK, Work},
 };
+use crate::order;
 use crate::{
     R,
     chapter::{Told, arrange, gap},
 };
-use ferry_core::order;
 use rusqlite::{Row, params};
 use std::{
     cmp::Reverse,

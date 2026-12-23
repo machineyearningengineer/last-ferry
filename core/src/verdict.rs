@@ -38,13 +38,14 @@ pub fn next_number(last: u64, seconds_since_1970: u64) -> u64 {
     last.saturating_add(1).max(seconds_since_1970)
 }
 
-/// The newest notice of several. Two different releases with the same number means the key was stolen, so neither wins.
-pub fn newest(notices: &[Latest]) -> Sure<Option<&Latest>> {
-    let Some(best) = notices.iter().max_by_key(|n| n.number) else { return Ok(None) };
-    if notices.iter().any(|n| n.number == best.number && n.release != best.release) {
-        return Err(Fault::TwoVersions);
+/// Whether a notice can be believed after the newest one we've seen from the same key. An older one means somebody is
+/// hiding what's new. A different list with the same number means the key was stolen.
+pub fn follows(seen: Option<&Latest>, now: &Latest) -> Sure<()> {
+    match seen {
+        Some(seen) if now.number < seen.number => Err(Fault::Older),
+        Some(seen) if now.number == seen.number && now.list != seen.list => Err(Fault::TwoVersions),
+        _ => Ok(()),
     }
-    Ok(Some(best))
 }
 
 #[cfg(kani)]

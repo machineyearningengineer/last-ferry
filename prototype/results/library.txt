@@ -12,7 +12,7 @@ ok   the seal is still the publisher's, not mine
 ok   I get a work from my friend that the big library can't give me now
 ok   shared pages are stored once (80 pages listed, 77 stored)
 ok   the beacon takes a signed note
-ok   people who follow hear about it (45 ms here)
+ok   people who follow hear about it (68 ms here)
 ok   others aren't told
 ok   a forged note is refused
 ok   an old note is refused

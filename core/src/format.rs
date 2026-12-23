@@ -3,15 +3,15 @@ use crate::{Picture, Print, PublicKey, list::List};
 use alloc::{string::String, vec::Vec};
 use serde::{Deserialize, Serialize};
 
-/// Says which release is newest.
+/// The newest thing this key has signed. The only file in Ferry that ever changes.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Latest {
-    /// The publisher.
+    /// Whoever signed it.
     pub by: PublicKey,
     /// Only goes up. A lower one is ignored.
     pub number: u64,
-    /// Fingerprint of the newest release.
-    pub release: Print,
+    /// Fingerprint of the newest list: a shelf, or one release.
+    pub list: Print,
 }
 impl List for Latest {
     const KIND: &'static str = "latest";
@@ -28,7 +28,7 @@ pub struct Release {
     pub by: PublicKey,
     /// What people see.
     pub title: String,
-    /// Matches the notice.
+    /// Which edition this is. Goes up when it’s published again.
     pub number: u64,
     /// Other places to look. Only HTTPS addresses are followed.
     pub docks: Vec<String>,

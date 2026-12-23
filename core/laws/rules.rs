@@ -11,31 +11,12 @@ use ferry_core::{
     door::{Door, welcome},
     format::{Item, Latest, Library, Release},
     http::{self, Refusal, Thing},
-    list, name, order,
+    list, name,
     picture::look,
-    verdict::{Verdict, fits, judge, newest, next_number},
+    verdict::{Verdict, fits, follows, judge, next_number},
 };
 use proptest::{collection::vec, prelude::*};
 use std::{collections::HashMap, net::IpAddr};
-
-/// The order people expect, written the slow and obvious way.
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum Run {
-    Number(usize, String),
-    Words(String),
-}
-fn runs(name: &str) -> Vec<Run> {
-    let letters: Vec<char> = name.chars().collect();
-    let same = |a: &char, b: &char| a.is_ascii_digit() == b.is_ascii_digit();
-    let one = |run: &[char]| match run[0].is_ascii_digit() {
-        true => {
-            let digits = run.iter().collect::<String>().trim_start_matches('0').to_string();
-            Run::Number(digits.len(), digits)
-        }
-        false => Run::Words(run.iter().flat_map(|c| c.to_lowercase()).collect()),
-    };
-    letters.chunk_by(same).map(one).collect()
-}
 
 proptest! {
     #[test]
@@ -44,11 +25,6 @@ proptest! {
         prop_assert!(!safe.is_empty() && safe.len() <= name::LONGEST);
         prop_assert!(!safe.contains(['/', '\\', ':', '\0']) && !safe.starts_with('.') && !safe.ends_with(['.', ' ']));
         prop_assert_eq!(name::clean(&safe), safe.clone(), "cleaning twice changed it");
-    }
-
-    #[test]
-    fn names_sort_like_the_slow_way(a in "[ab\\x00\\x01A0129 é]{0,8}", b in "[ab\\x00\\x01A0129 é]{0,8}") {
-        prop_assert_eq!(order::key(&a).cmp(&order::key(&b)), (runs(&a), &a).cmp(&(runs(&b), &b)));
     }
 
     #[test]
@@ -131,15 +107,6 @@ proptest! {
 }
 
 #[test]
-fn pages_sort_the_way_people_count() {
-    let mut names = ["page 10", "page 2", "Page 1", "page 002b", "cover", "page 1000", "9", "10"];
-    names.sort_by_key(|n| order::key(n));
-    assert_eq!(names, ["9", "10", "cover", "Page 1", "page 2", "page 002b", "page 10", "page 1000"]);
-    assert!(order::key("a\0b") != order::key("a") && order::key("Ab") != order::key("ab"));
-    assert!(order::key("a1") < order::key("a\0\0"), "a zero inside a name was taken for its end");
-}
-
-#[test]
 fn names_are_cleaned_exactly() {
     let long = "x".repeat(200);
     for (name, safe) in [
@@ -166,7 +133,7 @@ fn every_list_can_be_signed_and_a_huge_one_cant() {
     let item = Item { from: by, release, title: None, series: None, label: None, date: None, docks: None };
     let library = Library { by, name: "Shelf".into(), number: 1, items: vec![item] };
     assert_eq!(list::open::<Library>(&list::seal(&library, &key).unwrap(), by), Ok(library));
-    let latest = Latest { by, number: 1, release };
+    let latest = Latest { by, number: 1, list: release };
     let mut raw = list::seal(&latest, &key).unwrap();
     raw.resize(4096, b' ');
     assert_eq!(list::open::<Latest>(&raw, by), Ok(latest));
@@ -235,18 +202,17 @@ fn only_plain_names_get_in() {
 
 #[test]
 fn requests_are_read_exactly() {
-    let print = Print::of(b"a");
+    let (print, key) = (Print::of(b"a"), SecretKey::from_bytes(&[7; 32]).public());
     for thing in [
         Thing::Home,
         Thing::Shelf,
         Thing::Client,
-        Thing::Library,
+        Thing::Newest(key),
         Thing::Who,
         Thing::State,
         Thing::Works,
         Thing::Work(print),
-        Thing::Release(print),
-        Thing::Page(print),
+        Thing::File(print),
         Thing::Have(print),
     ] {
         for from in [0, 7] {
@@ -255,7 +221,7 @@ fn requests_are_read_exactly() {
         }
     }
     assert!(Thing::State.owners() && Thing::Works.owners() && Thing::Work(print).owners());
-    assert!(!Thing::Library.owners() && !Thing::Page(print).owners());
+    assert!(!Thing::Newest(key).owners() && !Thing::File(print).owners());
     let get = |line: &str, rest: &str| http::request(format!("{line}\r\n{rest}\r\n").as_bytes(), None);
     assert_eq!(get("GET /../../etc/passwd HTTP/1.1", "host: localhost\r\n").unwrap().thing, None);
     let more = get("GET /works?x=1&after=ab12 HTTP/1.1", "host: localhost\r\n").unwrap();
@@ -271,7 +237,7 @@ fn requests_are_read_exactly() {
     assert!(!plain.only_head);
     // Only our own page may run anything, and only things named after their bytes are kept for ever.
     for (thing, runs, kept) in
-        [(Thing::Home, true, false), (Thing::Client, false, false), (Thing::Page(print), false, true)]
+        [(Thing::Home, true, false), (Thing::Client, false, false), (Thing::File(print), false, true)]
     {
         let (head, _) = http::reply(&plain, thing, "x", 1);
         assert_eq!(
@@ -282,20 +248,20 @@ fn requests_are_read_exactly() {
 
     let mut asked = get("GET / HTTP/1.0", "host: localhost\r\nrange: bytes=10-\r\n").unwrap();
     assert!(!asked.stay);
-    let (head, from) = http::reply(&asked, Thing::Page(print), "image/webp", 100);
+    let (head, from) = http::reply(&asked, Thing::File(print), "image/webp", 100);
     assert!(from == 10 && head.contains("content-range: bytes 10-99/100\r\n") && head.ends_with("\r\n\r\n"));
     assert_eq!(http::answer(head.as_bytes(), 10, 99), Err(Fault::TooBig));
     assert_eq!(http::answer(head.as_bytes(), 10, 100), Ok(Some((10, 90))));
     assert_eq!(http::answer(head.as_bytes(), 9, 100), Err(Fault::Damaged), "it answered something else");
     asked.from = 100;
-    let (head, from) = http::reply(&asked, Thing::Page(print), "image/webp", 100);
+    let (head, from) = http::reply(&asked, Thing::File(print), "image/webp", 100);
     assert_eq!((from, http::answer(head.as_bytes(), 100, 100)), (0, Ok(Some((0, 100)))));
     assert_eq!(http::answer(Refusal::NotHere.reply().as_bytes(), 0, 100), Ok(None));
 }
 
 #[test]
 fn a_private_door_only_opens_with_its_pass() {
-    let page = Thing::Page(Print::of(b"a"));
+    let page = Thing::File(Print::of(b"a"));
     let through =
         |path: &str| http::request(format!("GET {path} HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n").as_bytes(), Some("abc"));
     assert_eq!(through(&format!("/abc{}", page.path())).unwrap().thing, Some(page));
@@ -305,11 +271,13 @@ fn a_private_door_only_opens_with_its_pass() {
 }
 
 #[test]
-fn a_stolen_key_is_noticed() {
+fn an_old_notice_and_a_stolen_key_are_noticed() {
     let by = SecretKey::from_bytes(&[1; 32]).public();
-    let notice = |number, page: &[u8]| Latest { by, number, release: Print::of(page) };
-    assert_eq!(newest(&[]), Ok(None));
-    assert_eq!(newest(&[notice(1, b"a"), notice(3, b"c"), notice(2, b"b")]).unwrap().unwrap().number, 3);
-    assert_eq!(newest(&[notice(3, b"a"), notice(3, b"b")]), Err(Fault::TwoVersions));
-    assert!(newest(&[notice(3, b"a"), notice(3, b"a"), notice(2, b"b")]).is_ok());
+    let notice = |number, page: &[u8]| Latest { by, number, list: Print::of(page) };
+    let seen = notice(3, b"a");
+    assert_eq!(follows(None, &seen), Ok(()));
+    assert_eq!(follows(Some(&seen), &seen), Ok(()), "the same one again is fine");
+    assert_eq!(follows(Some(&seen), &notice(4, b"b")), Ok(()));
+    assert_eq!(follows(Some(&seen), &notice(3, b"b")), Err(Fault::TwoVersions));
+    assert_eq!(follows(Some(&seen), &notice(2, b"a")), Err(Fault::Older));
 }

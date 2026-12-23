@@ -13,6 +13,12 @@ impl Have {
     pub fn none(pages: usize) -> Have {
         Have { bits: vec![0; pages.div_ceil(8)], pages }
     }
+    /// All of them.
+    pub fn all(pages: usize) -> Have {
+        let mut have = Have::none(pages);
+        (0..pages).for_each(|n| have.add(n));
+        have
+    }
     /// What another ferry said about a release with this many pages. One that's the wrong length, or claims pages that
     /// don't exist, is nothing.
     pub fn read(bits: &[u8], pages: usize) -> Option<Have> {
@@ -30,6 +36,12 @@ impl Have {
             *byte |= 1 << (n % 8);
         }
     }
+    /// Page `n` isn't here after all.
+    pub fn remove(&mut self, n: usize) {
+        if let Some(byte) = self.bits.get_mut(n / 8) {
+            *byte &= !(1 << (n % 8));
+        }
+    }
     /// Whether page `n` is here.
     pub fn has(&self, n: usize) -> bool {
         self.bits.get(n / 8).is_some_and(|byte| byte >> (n % 8) & 1 == 1)
@@ -37,9 +49,5 @@ impl Have {
     /// How many are here.
     pub fn count(&self) -> usize {
         (0..self.pages).filter(|n| self.has(*n)).count()
-    }
-    /// What to ask for next: the first missing page from where somebody's reading, then any they skipped.
-    pub fn next(&self, reading: usize) -> Option<usize> {
-        (reading..self.pages).chain(0..reading.min(self.pages)).find(|n| !self.has(*n))
     }
 }

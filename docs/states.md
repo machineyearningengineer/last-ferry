@@ -43,14 +43,18 @@ Never stored as a word like “complete”. Count the pages on disk against the 
 
 ## Another ferry, as we see it
 
-The test code spreads this over four collections, and one bad page bans a ferry for good. Step 1 replaces that with one record:
+One record for each ferry, kept while a chapter is copied. It’s [`core/src/crowd.rs`](../core/src/crowd.rs), and it runs against a pretend network of up to sixty ferries in [`core/laws/crowd.rs`](../core/laws/crowd.rs).
 
 | State | Can become | When |
 |---|---|---|
-| New | Good | Its first page checks out |
-| New, Good | Resting | It’s busy or didn’t answer. The wait grows each time |
-| New, Good | Blocked for a day | It sent a page that doesn’t match |
-| Resting, Blocked | New | The wait is over |
+| New | Ready | It says what it has, or answers without saying |
+| New, Ready | Away | It can’t be reached |
+| Ready | Resting | Nothing came. The wait doubles each time, and one good page ends the count |
+| Resting | Ready | The wait is over |
+| Away | Ready | It answers when everybody is asked again, every 5 seconds |
+| Ready, Resting, Away | Over | It let us down 4 times in a row, or sent a whole page that’s wrong. For this chapter only |
+
+A page is asked of one ferry at a time. If that goes wrong, it goes back for anybody to send, with the bytes that did come.
 
 ## Traps we found in our own code
 
@@ -62,7 +66,7 @@ The test code spreads this over four collections, and one bad page bans a ferry 
 | Two different notices with the same number were both accepted | Refused, tested |
 | `number` meant both the chapter and the version | Step 1. `number` is the version. `label` is the chapter |
 | A saved list meant “started” in one program and “finished” in another | Step 1. Count pages instead |
-| The web reader forgets the newest number it saw, so an old notice can be shown again | Step 1 |
+| A source could show an old shelf and say it was new | Copying refuses it, tested. The web reader still forgets the newest number it saw |
 
 ## Do we need the lists?
 

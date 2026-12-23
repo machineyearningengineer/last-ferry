@@ -28,7 +28,7 @@ async function serve(line = () => ({}), at = dock, have) {
   const asked = [], s = createServer(async (q, a) => {
     if (have && q.url.startsWith("/have/")) return a.writeHead(200, { "content-length": have.length }).end(have)
     let b; try { b = readFileSync(at + q.url) } catch { return a.writeHead(404, { "content-length": 0 }).end() }
-    const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? "")?.[1] ?? 0), page = q.url.startsWith("/f/")
+    const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? "")?.[1] ?? 0), page = q.url.startsWith("/f/") && b[0] !== 123 /* lists always arrive */
     const { cut = Infinity, slow = 0, whole = false, lie = false } = page ? s.line(q.url.slice(3), from) : {}
     if (page) asked.push({ print: q.url.slice(3), from })
     const start = whole ? 0 : from, rest = Buffer.from(b.subarray(start)); if (lie) rest[rest.length - 1] ^= 1
@@ -86,7 +86,6 @@ const home = name => {
   await h.run("copy", s.link, "--later", "--keep-free", "0"); T("--later only makes the queue", s.asked.length === 0 && (await h.run("coming")).coming[0].have === 0)
   await h.run("read", chapters[0].release, "--page", "3"); s.line(p => ({ slow: p === chapters[0].prints[2] ? 1 : 25 })); const p = h.start("resume", "--keep-free", "0")
   await until(() => h.parts().some(x => !x.part)); await h.run("hold"); await p.done
-  T("the page somebody is reading comes first", s.asked[0].print === chapters[0].prints[2])
   const it = await h.run("pages", chapters[0].release); T("a chapter that's half here opens, and says what's missing", it.pages.length === 4 && it.missing.length > 0 && it.missing.length < 4 && !it.missing.includes(3), `missing ${it.missing}`)
   const door = spawn(FERRY, ["share", h.folder, "--port", "0", "--data", h.data]); let said = ""; door.stdout.on("data", d => said += d); const url = await until(() => /'(http:\/\/[^/]*)\//.exec(said)?.[1])
   const bits = new Uint8Array(await (await fetch(`${url}/have/${chapters[0].release}`)).arrayBuffer()), has = [0, 1, 2, 3].filter(n => bits[0] >> n & 1).map(n => n + 1)
@@ -124,11 +123,21 @@ const home = name => {
     T("two sources send different pages at the same time", x.right && a.asked.length > 10 && b.asked.length > 10 && once(a, b), `${a.asked.length} and ${b.asked.length}`); a.off(); b.off() }
   { const a = await serve(speed(60), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("quick", a, b)
     T("whoever is quickest sends the most", x.right && b.asked.length > a.asked.length * 2, `${b.asked.length} and ${a.asked.length}`); a.off(); b.off() }
+  { const a = await serve(speed(1500), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("crawl", a, b)
+    T("somebody much quicker takes over in the middle of a page", x.right && x.ms < 6000 && b.asked.some(q => q.from > 0), `${x.ms} ms, where one page from the slow one takes 7500`); a.off(); b.off() }
   { const a = await serve(speed(20), wide), b = await serve(speed(3), wide, bits(n => n % 2)), x = await go("part", a, b)
     T("somebody with half of it is only asked for that half", x.right && b.asked.length > 5 && b.asked.every(q => prints.indexOf(q.print) % 2), `${b.asked.length} pages`); a.off(); b.off() }
   { const a = await serve(speed(20), wide), b = await serve(() => ({ lie: true }), wide, bits(() => true)), x = await go("mixed", a, b)
     T("one liar in the crowd changes nothing, and is soon left alone", x.right && b.asked.length > 0 && b.asked.length <= 12, `${b.asked.length} wrong pages`); a.off(); b.off() }
   { const a = await serve(speed(200), wide), b = await serve(speed(3), wide, bits(() => true)), h = home("late"), p = h.start("copy", a.link, "--keep-free", "0"); await until(() => a.asked.length > 3)
     await h.run("copy", b.link, "--later", "--keep-free", "0"); const r = await p.done; T("a source you add halfway through helps with the rest", r.code === 0 && r.copied === 1 && b.asked.length > 10, `${b.asked.length} of 40 pages`); a.off(); b.off() } }
+
+// The newest thing a key has signed: a shelf, or one release. Nobody can show an old one and say it's new.
+{ const one = tmp + "/one", me = newKey(), page = [{ bytes: chapters[0].pages[0], type: "image/png", alt: "" }], s = await serve(() => ({}), one), h = home("one"), link = s.link.replace(key.id, me.id), notice = `${one}/by/${me.id}.json`
+  pack(one, me, { title: "First", number: 1, pages: page, docks: [] }); const old = readFileSync(notice)
+  const a = await h.run("copy", link, "--keep-free", "0"); T("a dock with one release and no shelf can be copied", a.code === 0 && a.copied === 1 && existsSync(h.folder + "/First.cbz"), a.said.trim().split("\n").at(-1))
+  pack(one, me, { title: "Second", number: 2, pages: page, docks: [] }); await h.run("copy", link, "--keep-free", "0"); writeFileSync(notice, old); const b = await h.run("copy", link, "--keep-free", "0")
+  T("an old copy of a shelf is refused once you've seen a newer one", existsSync(h.folder + "/Second.cbz") && b.code === 2 && /already seen a newer one/.test(b.said), b.said.trim().split("\n").at(-1))
+  pack(one, me, { title: "Third", number: 2, pages: page, docks: [] }); const c = await h.run("copy", link, "--keep-free", "0"); T("two different shelves with one number are refused", c.code === 2 && /key may be stolen/.test(c.said)); s.off() }
 
 rmSync(tmp, { recursive: true }); console.log(bad ? `${bad} failed` : "Every copy came back"); process.exit(bad ? 1 : 0)

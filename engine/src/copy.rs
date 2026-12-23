@@ -3,8 +3,9 @@
 use crate::{
     R,
     coming::{self, Note},
+    crowd::Dark,
     disk, known,
-    line::Line,
+    line::{Line, Stop},
     page::Lie,
     scan::{self, Look},
     shelf::Shelf,
@@ -13,11 +14,11 @@ use crate::{
 use ferry_core::{
     Fault, Print, PublicKey,
     archive::{self, Writer},
-    format::{Library, Release},
+    format::{Item, Latest, Library, Release},
     http::Thing,
     list::{self, List},
     name,
-    verdict::fits,
+    verdict::{fits, follows},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -63,6 +64,38 @@ pub(crate) fn link(text: &str) -> R<(String, PublicKey)> {
         .ok_or("That link is missing its key. Copy the whole line that `ferry share` printed")?;
     Ok((if host.contains(':') { host.to_string() } else { format!("{host}:80") }, key))
 }
+/// The newest thing this key has signed: a whole shelf, or one release.
+fn newest(line: &mut Line, key: PublicKey, seen: Option<&Latest>) -> R<(Latest, String, Vec<Item>)> {
+    // It may be published again between the two questions, and then the first answer points at something that's gone.
+    let mut again = true;
+    loop {
+        let now: Latest = list::open(&line.get(Thing::Newest(key), Latest::MOST)?, key)?;
+        follows(seen, &now)?;
+        let raw = match line.get(Thing::File(now.list), Library::MOST) {
+            Err(e) if again && matches!(e.downcast_ref(), Some(Stop::Missing)) => {
+                again = false;
+                continue;
+            }
+            raw => raw?,
+        };
+        if Print::of(&raw) != now.list {
+            return Err(Fault::Changed.into());
+        }
+        return Ok(match list::open::<Library>(&raw, key) {
+            Err(Fault::BadList) => {
+                let Release { title, .. } = list::open(&raw, key)?;
+                let title = Some(title);
+                let one =
+                    Item { from: key, release: now.list, title, series: None, label: None, date: None, docks: None };
+                (now, one.title.clone().unwrap_or_default(), vec![one])
+            }
+            theirs => {
+                let theirs = theirs?;
+                (now, theirs.name, theirs.items)
+            }
+        });
+    }
+}
 pub(crate) fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
     let free = disk::free(dir)?;
     if fits(need, keep, free) {
@@ -78,13 +111,13 @@ impl Copier<'_> {
         let (root, (host, key)) = (&self.shelf.root, link(from)?);
         scan::scan(self.shelf, Look::New, None)?;
         let mut line = Line::new(&host);
-        let theirs: Library = list::open(&line.get(Thing::Library, Library::MOST)?, key)?;
-        done.name = name::clean(&theirs.name);
+        let (now, name, items) = newest(&mut line, key, known::seen(self.home, key).as_ref())?;
+        done.name = name::clean(&name);
         let coming = coming::all(root);
         let known: HashSet<Print> = coming.iter().map(|n| n.release).collect();
         let (mut new, mut turn) = (vec![], coming.last().map_or(0, |n| n.turn));
         let (mut need, mut biggest) = (0u64, 0);
-        for item in theirs.items {
+        for item in items {
             if known.contains(&item.release) {
                 continue;
             }
@@ -92,7 +125,7 @@ impl Copier<'_> {
                 done.had += 1;
                 continue;
             }
-            let raw = line.get(Thing::Release(item.release), Release::MOST)?;
+            let raw = line.get(Thing::File(item.release), Release::MOST)?;
             if Print::of(&raw) != item.release {
                 return Err(Fault::Changed.into());
             }
@@ -102,7 +135,7 @@ impl Copier<'_> {
             let (title, series) = (name::clean(&list.title), item.series.map(|s| name::clean(&s)));
             new.push((Note { release: item.release, by: item.from, from: from.into(), title, series, turn }, raw));
         }
-        known::remember(self.home, from)?;
+        known::remember(self.home, from, &now)?;
         // Pages wait beside the queue until their chapter is whole, so for a moment one of them is here twice.
         room(root, need.saturating_add(biggest), self.keep)?;
         if !new.is_empty() {
@@ -139,7 +172,9 @@ impl Copier<'_> {
                         coming::drop(root, &note, &note.list(root)?.1)?;
                     } else {
                         note.stuck(root, Some(&e.to_string()));
-                        dark.insert(note.from, e.to_string());
+                        if e.is::<Dark>() {
+                            dark.insert(note.from, e.to_string());
+                        }
                     }
                     why.get_or_insert(e);
                 }

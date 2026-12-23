@@ -6,8 +6,9 @@ use crate::{
     answers::{hex, many, more, most, one_series, sending, unhex},
     arriving, chapter,
     shelf::{Chapter, Series, Shelf, Way, Work},
+    spread,
 };
-use ferry_core::{Print, picture::Size, spread};
+use ferry_core::{Print, picture::Size};
 use serde_json::{Value, json};
 use std::fmt::Write;
 

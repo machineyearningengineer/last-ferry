@@ -3,25 +3,25 @@
     "latest": {
       "name": "Notice",
       "path": "by/KEY.json",
-      "what": "Says which release is newest",
+      "what": "The newest thing this key has signed. The only file in Ferry that ever changes",
       "most": 4096,
       "fields": {
         "kind": { "type": "text", "what": "Always latest" },
-        "by": { "type": "key", "what": "The publisher" },
+        "by": { "type": "key", "what": "Whoever signed it" },
         "number": { "type": "count", "what": "Only goes up. A lower one is ignored" },
-        "release": { "type": "print", "what": "Fingerprint of the newest release" }
+        "list": { "type": "print", "what": "Fingerprint of the newest list: a shelf, or one release" }
       }
     },
     "release": {
       "name": "Release",
-      "path": "r/PRINT",
+      "path": "f/PRINT",
       "what": "The pages of one release, in reading order",
       "most": 4194304,
       "fields": {
         "kind": { "type": "text", "what": "Always release" },
         "by": { "type": "key", "what": "The publisher" },
         "title": { "type": "text", "what": "What people see" },
-        "number": { "type": "count", "what": "Matches the notice" },
+        "number": { "type": "count", "what": "Which edition this is. Goes up when it’s published again" },
         "docks": { "list": "web", "what": "Other places to look. Only HTTPS addresses are followed" },
         "pages": { "list": "page", "what": "In reading order", "least": 1, "most": 5000 }
       }
@@ -41,7 +41,7 @@
     },
     "library": {
       "name": "Shelf",
-      "path": "library.json",
+      "path": "f/PRINT",
       "what": "A list of works somebody keeps or publishes",
       "most": 16777216,
       "fields": {
@@ -68,7 +68,7 @@
     },
     "words": {
       "name": "Words",
-      "path": "w/PRINT",
+      "path": "f/PRINT",
       "what": "One language, laid over somebody else’s art",
       "fields": {
         "kind": { "type": "text", "what": "Always words" },
@@ -124,11 +124,9 @@
     }
   },
   "requests": [
-    { "method": "GET", "path": "/by/KEY.json", "who": "dock", "what": "The publisher’s notice" },
-    { "method": "GET", "path": "/r/PRINT", "who": "dock, ferry", "what": "One release" },
-    { "method": "GET", "path": "/f/PRINT", "who": "dock, ferry", "what": "One page. Ask for part of it with Range, if the server allows that" },
-    { "method": "GET", "path": "/library.json", "who": "dock", "what": "The shelf, if this dock has one" },
-    { "method": "GET", "path": "/have/PRINT", "who": "ferry", "what": "Which pages of a release it has, one bit each, lowest bit first" },
+    { "method": "GET", "path": "/by/KEY.json", "who": "dock", "what": "The newest thing this key has signed" },
+    { "method": "GET", "path": "/f/PRINT", "who": "dock, ferry", "what": "Whatever has this fingerprint: a shelf, a release or a page. Ask for part of it with Range, if the server allows that" },
+    { "method": "GET", "path": "/have/PRINT", "who": "ferry", "what": "A shortcut: which pages of a release it has, one bit each, lowest bit first. Without it, ask for a page and see" },
     { "method": "GET", "path": "/who", "who": "ferry", "what": "The ferry’s own key" },
     { "method": "GET", "path": "/fleet/PRINT", "who": "beacon", "what": "Addresses carrying this release" },
     { "method": "GET", "path": "/spread/PRINT", "who": "beacon", "what": "How many copies there are, and at which companies" },

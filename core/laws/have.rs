@@ -23,14 +23,4 @@ proptest! {
             prop_assert!((pages..300).all(|n| !have.has(n)));
         }
     }
-    #[test]
-    fn every_page_is_asked_for_once_starting_where_you_are(pages in 1..80usize, reading in 0..100usize) {
-        let (mut have, mut order) = (Have::none(pages), vec![]);
-        while let Some(n) = have.next(reading) {
-            have.add(n);
-            order.push(n);
-        }
-        let from = reading.min(pages);
-        prop_assert_eq!(order, (from..pages).chain(0..from).collect::<Vec<_>>());
-    }
 }

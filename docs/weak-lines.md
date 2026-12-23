@@ -8,6 +8,8 @@ Ferry should feel the same on a train as it does at home. These are the rules, a
 | After a drop, a crash or a pause, carry on from the same byte, from any copy | **Tested**, in the web client and in the program |
 | Read what’s here while the rest arrives, and fetch the page you’re on first | **Tested** in the program, and in the app |
 | Use every source at once, and lean on the quickest | **Tested** with two at a time, among people whose shelves you’ve copied. Finding strangers who have it is step 1 |
+| Take the rest of a page to somebody quicker, halfway through | **Tested**. Every copy has the same bytes in the same places, so changing over costs nothing |
+| When nobody’s reading, fetch what the fewest sources have first | **Tested**, so one of them leaving takes nothing with it |
 | When a source comes back, carry on without being asked | Built into the app. It tries after 5 seconds, then less and less often, up to every 5 minutes |
 | Wait a little longer after each failure, with some randomness | **Tested** |
 | Saved pages open with no signal at all | **Tested** between browser tabs. Step 1 for the real reader |

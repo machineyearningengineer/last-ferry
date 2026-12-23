@@ -1,11 +1,10 @@
 //! Reading order. "Page 2" comes before "page 10".
-use alloc::{string::String, vec::Vec};
 
 /// A key whose plain byte order is the reading order, so a sorted index can hand out one screen of a huge shelf.
 ///
 /// The name is cut into runs of digits and runs of everything else. Digits come first, shorter numbers before longer
 /// ones, and leading zeros and capitals don't count. The name itself goes on the end, so two names never tie.
-pub fn key(name: &str) -> Vec<u8> {
+pub(crate) fn key(name: &str) -> Vec<u8> {
     const END: u8 = 0;
     const DIGITS: u8 = 1;
     const WORDS: u8 = 2;
@@ -36,3 +35,6 @@ pub fn key(name: &str) -> Vec<u8> {
     out.extend(name.bytes());
     out
 }
+
+#[cfg(test)]
+mod tests;

@@ -9,6 +9,7 @@ extern crate alloc;
 
 pub mod archive;
 mod bytes;
+pub mod crowd;
 pub mod door;
 mod fault;
 pub mod format;
@@ -17,12 +18,11 @@ pub mod http;
 pub mod key;
 pub mod list;
 pub mod name;
-pub mod order;
 pub mod picture;
 pub mod print;
-pub mod spread;
 pub mod verdict;
 
+pub use crowd::Crowd;
 pub use fault::{Fault, Sure};
 pub use have::Have;
 pub use key::{PublicKey, SecretKey};
