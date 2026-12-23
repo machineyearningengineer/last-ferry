@@ -68,6 +68,8 @@ type Chapter = {
   missing: number,
   others: Edition[200],
   heading: string,
+  // Where the route starts or stops: top, bottom, both or neither.
+  ends: string,
 }
 type Page = { at: number, print: string, wide: number, tall: number }
 // One chapter, ready to read.
@@ -101,8 +103,8 @@ fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
 
 // A wide screen may fold down the middle, so it always holds the same number on each side. Nothing sits on the crease.
 fn halves(width: number) -> bool = width >= 600
-// Each of these divides 60, so every screenful from the engine ends in a full row.
-fn across(width: number) -> number = halves(width) ? (width >= 1200 ? 10 : width >= 900 ? 6 : 4) : width >= 360 ? 3 : 2
+// Covers are big enough to recognise. Each number divides 60, so every screenful from the engine ends in a full row.
+fn across(width: number, room: number) -> number = room >= 1560 ? 10 : room >= 930 ? 6 : room >= 600 || halves(width) ? 4 : room >= 300 ? 2 : 1
 fn rowsOf(all: Series[60], n: number) -> Shelfful[30] = range(30).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
 
 fn partly(s: Series) -> bool = s.read > 0 && s.read < s.chapters

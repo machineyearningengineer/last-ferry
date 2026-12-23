@@ -1,0 +1,15 @@
+<div class="calmers"><label><input type="checkbox" id="still"> No movement</label><label><input type="checkbox" id="grey"> Black and white</label></div>
+
+<section aria-labelledby="g-you"><h2 id="g-you">The line is you</h2><p class="rule">How far you’ve read. It only moves when you do.</p><ul class="shelf" data-group="you"></ul></section>
+<section aria-labelledby="g-them"><h2 id="g-them">The lamp is other people</h2><p class="rule">An outline is shared. Lit means somebody’s being sent it, and one ring leaves for every page.</p><ul class="shelf" data-group="them"></ul></section>
+<section aria-labelledby="g-copy"><h2 id="g-copy">The picture is your copy</h2><p class="rule">What you see is what you have.</p><ul class="shelf" data-group="copy"></ul></section>
+
+<div class="pair">
+<section aria-labelledby="g-list"><h2 id="g-list">Down the chapters</h2><p class="rule">Finish one and the light sails to the next.</p><ol class="stops" id="stops"></ol></section>
+<section aria-labelledby="g-read"><h2 id="g-read">While you read</h2><p class="rule">Drag the light to jump. Flags are your bookmarks.</p>
+<div class="reader"><div class="spread" id="spread"><canvas id="left" width="240" height="360"></canvas><canvas id="right" width="240" height="360"></canvas><div class="leaf" id="leaf"><canvas width="240" height="360"></canvas><canvas width="240" height="360"></canvas></div><div class="wait" id="wait" hidden>16</div></div>
+<div class="dial"><div class="flags" id="flags"></div><div id="dial"></div><input type="range" min="1" max="40" value="14" id="jump" aria-label="Page"></div><p class="where" id="where">Page 14 of 40</p></div>
+<div class="ended"><b>That’s chapter 4</b><div id="ended"></div><span class="go">Chapter 5</span></div></section>
+</div>
+
+<section aria-labelledby="g-kinds"><h2 id="g-kinds">The same line for anything</h2><p class="rule">Only the words under it change.</p><ul class="kinds" id="kinds"></ul></section>

@@ -1,0 +1,26 @@
+{
+  "note": "How Ferry looks, once. Change it here, then run `cargo gate make`. The site and the app follow.",
+  "colour": {
+    "bg": { "light": "#eef2f2", "dark": "#0e1b1e", "for": "The page behind everything" },
+    "panel": { "light": "#ffffff", "dark": "#17282c", "for": "Something lifted off the page" },
+    "ink": { "light": "#0e1b1e", "dark": "#e9eeed", "for": "Words, lines and stops" },
+    "sub": { "light": "#495a5f", "dark": "#a6b6b9", "for": "Words that matter less" },
+    "rule": { "light": "#c5d0d2", "dark": "#34494f", "for": "Thin lines, and edges you don’t need to notice" },
+    "alarm": { "light": "#b3341f", "dark": "#ff9b87", "for": "Something’s wrong. Always with words" },
+    "lamp": { "light": "#ffc845", "dark": "#ffc845", "for": "Now, or the one main button" },
+    "on": { "light": "#0e1b1e", "dark": "#0e1b1e", "for": "Words on the lamp" },
+    "night": { "light": "#0e1b1e", "dark": "#0e1b1e", "for": "Controls that float over somebody’s pictures" },
+    "pale": { "light": "#eef2f2", "dark": "#eef2f2", "for": "Words on the night" }
+  },
+  "reads": [["ink", "bg"], ["ink", "panel"], ["sub", "bg"], ["sub", "panel"], ["alarm", "bg"], ["alarm", "panel"], ["on", "lamp"], ["pale", "night"]],
+  "words": {
+    "title": { "size": 34, "line": 1.1, "weight": 700, "for": "What this screen is about" },
+    "name": { "size": 20, "line": 1.25, "weight": 700, "for": "What something’s called" },
+    "strong": { "size": 17, "line": 1.35, "weight": 600, "for": "Buttons, and names in a list" },
+    "body": { "size": 17, "line": 1.45, "weight": 400, "for": "Everything you read" },
+    "small": { "size": 15, "line": 1.35, "weight": 400, "for": "Everything else. Nothing is smaller" }
+  },
+  "corner": { "cover": 6, "card": 16, "pill": 99 },
+  "touch": 48,
+  "icons": { "back": "chevron.left", "before": "backward.end.fill", "after": "forward.end.fill", "words": "textformat.size", "lamp": null, "lit": null }
+}

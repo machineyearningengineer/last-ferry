@@ -1,0 +1,101 @@
+// The parts every screen is made of. They look the same on every device, so nothing here is borrowed from one.
+// Colours, lettering and corners come from brand/look.json.
+use CoverCorner, PillCorner, Small, Strong, Touch from "./style.contract"
+
+// Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour.
+component Stop:
+  props:
+    is: string
+    size: number
+  view:
+    column(width=size, height=size, box-sizing="border-box", flex-shrink=0, border-radius=99, border="2px solid ink", background-color=(is == "done" ? "ink" : is == "here" ? "lamp" : "bg"))
+
+// How far you are, drawn the way maps draw a ferry: solid behind you, dashes ahead. It's always about the person
+// reading, and it never moves by itself. Sharing has the lamp.
+component Route:
+  props:
+    part: number
+    whole: number
+    size: number
+  derive done = min(max(part, 0), max(whole, 1))
+  derive ahead = max(whole, 1) - done
+  view:
+    row(width="100%", height=size, align-items="center", aria-hidden=true):
+      if done > 0:
+        column(flex=done, min-width=0, height=2, background-color="ink")
+      Stop(is=(ahead == 0 ? "done" : "here"), size=size)
+      if ahead > 0:
+        column(flex=ahead, min-width=0, height=0, border-top="2px dashed ink")
+
+// Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away
+// from the route.
+component Lamp:
+  props:
+    lit: bool
+  view:
+    column(width=26, height=26, box-sizing="border-box", border-radius=99, background-color="night", align-items="center", justify-content="center", aria-hidden=true):
+      image((lit ? "symbol:icon.lit" : "symbol:icon.lamp"), width=16, height=16, color="lamp")
+
+component Cover:
+  props:
+    src: string
+    sending: bool
+  view:
+    column(width="100%", position="relative"):
+      image(src, class=CoverCorner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color="rule", aria-label="")
+      if sending:
+        column(position="absolute", top=8, right=8):
+          Lamp(lit=true)
+
+// The one main button on a screen.
+component Go:
+  props:
+    says: string
+    press: action
+    off: bool
+    id: string
+  view:
+    button(press=press, disabled=off, appearance="none", class=PillCorner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", background-color="lamp", opacity=(off ? 0.45 : 1), testId=id):
+      text(says, class=Strong, color="on", text-align="center")
+
+// Any other button with words.
+component Plain:
+  props:
+    says: string
+    press: action
+    id: string
+  view:
+    button(press=press, appearance="none", class=PillCorner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", border="2px solid ink", testId=id):
+      text(says, class=Strong, color="ink", text-align="center")
+
+// A button with a picture, for floating over somebody's pages.
+component Round:
+  props:
+    icon: string
+    says: string
+    press: action
+    off: bool
+    id: string
+  view:
+    button(press=press, disabled=off, appearance="none", class=Touch, width=48, height=48, border-radius=99, display="flex", align-items="center", justify-content="center", background-color="night", opacity=(off ? 0.4 : 1), pointer-events="auto", aria-label=says, testId=id):
+      image(icon, font-size=20, color="pale", aria-hidden=true)
+
+// A short word that opens something, such as "+2".
+component Tag:
+  props:
+    says: string
+  view:
+    text(says, class=Small, border-radius=99, font-weight=700, color="ink", padding="4px 10px", border="1px solid rule")
+
+// One stop's piece of a longer route, running down the side of a list.
+component Rail:
+  props:
+    is: string
+    above: string
+    below: string
+  view:
+    column(width=16, flex-shrink=0, align-self="stretch", align-items="center", aria-hidden=true):
+      column(flex=1, width=0, border-left=(above == "solid" ? "2px solid ink" : above == "dash" ? "2px dashed ink" : "2px solid bg"))
+      if is != "":
+        Stop(is=is, size=14)
+        column(flex=1, width=0, border-left=(below == "solid" ? "2px solid ink" : below == "dash" ? "2px dashed ink" : "2px solid bg"))

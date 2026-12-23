@@ -1,10 +1,15 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, woke } from "local/ferry"
 use About, Chapter, Copied, Edition, Found, Line, Mark, Open, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, under from "./screens/shapes.contract"
-use Carry, Cover from "./screens/shelf.contract"
+use Go, Plain from "./look/parts.contract"
+use Name, Small, Strong, Title from "./look/style.contract"
+use Book, Carry from "./screens/shelf.contract"
 use ChapterRow, Editions, Hero from "./screens/series.contract"
 use Bars, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
+
+font "Ferry Words"
+  200 800 = "assets/words.ttf"
 
 routes nav:
   home "/"
@@ -19,12 +24,15 @@ routes nav:
 component App:
   resource screen = exactViewport() as shape Screen
   derive beside = halves(screen.width)
+  // Two pages side by side need a screen that’s wider than it’s tall. Upright, one page fills it better.
+  derive facing = beside && screen.width > screen.height
   derive edges = beside ? "left right" : "auto"
   // The Duo keeps its buttons down one side. The same room on the other side keeps the crease in the middle.
   derive side = beside ? max(16, screen.safeAreaRight) : 16
   // Closed, the camera and clock take a strip down the right. A sheet can be tall enough to reach them.
   derive gutter = beside ? 0 : screen.safeAreaRight
-  derive each = across(screen.width)
+  derive room = screen.width - 2 * side - gutter
+  derive each = across(screen.width, room)
   members "./screens/reader.contract"
 
   // Goes up whenever the folder may have changed, or you've read something, and everything that depends on it is asked again.
@@ -33,6 +41,10 @@ component App:
   derive visit = changes + wakes
   resource at = home(visit) as shape string else empty()
   derive opened = at != ""
+
+  // Open, each half holds one. Closed, the edge of the next one shows there's more.
+  derive latest = first(going.map(g => g.id)) ?? ""
+  derive card = beside ? (room - 24) / 2 : going.length > 1 ? room - 24 : room
 
   resource shelves = shelf(after ?? "", visit)
     pages after: string
@@ -154,12 +166,12 @@ component App:
       scrollIntoView("contents", release)
 
   view:
-    main(navigationKey=`${top(nav).id}`, navigationBack="back", width="100%", height="100%"):
+    main(navigationKey=`${top(nav).id}`, navigationBack="back", width="100%", height="100%", background-color="bg", color="ink", font-family="Ferry Words"):
       for e in stack(nav) key=e.id:
         if e.name == "home":
-          column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0):
+          column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0, background-color="bg"):
             header(padding="8px 16px"):
-              text("Shelf", role="heading", aria-level=1, flex=1)
+              text("Shelf", role="heading", aria-level=2, flex=1)
               button(popovertarget="new", aria-label="Add comics", testId="new"):
                 image("symbol:add")
               button(popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
@@ -168,33 +180,35 @@ component App:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if broken:
               column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
-                text("Ferry couldn’t open your comics", font-size=20, font-weight=600, text-align="center")
-                text(why, color="-exact-secondary-label", text-align="center", testId="why")
-                button("Try again", press=looked)
+                text("Ferry couldn’t open your comics", class=Name, color="ink", text-align="center")
+                text(why, color="sub", text-align="center", testId="why")
+                column(width="100%", max-width="22rem"):
+                  Go(says="Try again", press=looked, off=false, id="again")
             elif empty:
               column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
-                text("Your library is yours.", role="heading", aria-level=2, font-size=28, font-weight=700, text-align="center")
-                text("Nobody can take it from you.", font-size=17, color="-exact-secondary-label", text-align="center")
-                button("Add comics", press=choose, buttonStyle="prominent-glass", margin-top=16, testId="first-add")
-                button("Copy somebody’s shelf", press=toCopy, testId="first-copy")
+                text("Your library is yours.", role="heading", aria-level=2, class=Title, color="ink", text-align="center")
+                text("Nobody can take it from you.", class=Strong, color="sub", text-align="center")
+                column(width="100%", max-width="22rem", gap=12, margin-top=16):
+                  Go(says="Add comics", press=choose, off=false, id="first-add")
+                  Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
             elif missed:
               column(flex=1, align-items="center", justify-content="center", padding=32, testId="missed"):
-                text(`Nothing here is called “${asked}”`, font-size=17, color="-exact-secondary-label", text-align="center")
+                text(`Nothing here is called “${asked}”`, class=Strong, color="sub", text-align="center")
             else:
               if asked != "" && hits.guess:
-                text(`Nothing is called “${asked}”. These are close.`, padding=`8px ${side}px`, font-size=15, color="-exact-secondary-label", testId="guess")
-              list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=232, reachend=onward, reach-margin="100%", testId="shelf"):
+                text(`Nothing is called “${asked}”. These are close.`, padding=`8px ${side}px`, class=Small, color="sub", testId="guess")
+              list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=320, reachend=onward, reach-margin="100%", testId="shelf"):
                 for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=[])].concat(rows) : rows) key=r.id:
                   column(width="100%"):
                     if r.series.isEmpty():
                       scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
-                        row(gap=10, padding=`8px ${side}px`):
+                        row(gap=24, padding=`8px ${side}px 20px`):
                           for s in going key=s.id:
-                            Carry(s=s, at=at, open=read)
+                            Carry(s=s, at=at, width=card, main=(latest == s.id), open=read)
                     else:
-                      row(gap=12, padding=`8px ${side}px`):
+                      row(gap=(beside ? 24 : 16), padding=`8px ${side}px`):
                         for s in r.series key=s.id:
-                          Cover(s=s, at=at, open=open)
+                          Book(s=s, at=at, open=open)
                         // A short row keeps its covers the same size.
                         for gap in range(min(12, each - r.series.length)) key=gap:
                           column(flex=1, min-width=0)
@@ -210,7 +224,7 @@ component App:
               button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
                 text("Reading settings")
         elif e.name == "series":
-          column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(beside ? "left" : "auto"), position="absolute", inset=0):
+          column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(beside ? "left" : "auto"), position="absolute", inset=0, background-color="bg"):
             header(padding="8px 16px"):
               button("Back", id="back", press=back)
               text(opened ? many(story.chapters, "chapter") : "", role="heading", aria-level=2)
@@ -231,9 +245,9 @@ component App:
                         if l.id == "about":
                           Hero(it=story, title=called, at=at, wide=false, open=read)
                         else:
-                          text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color="-exact-secondary-label", testId="no-chapter")
+                          text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color="sub", testId="no-chapter")
         elif e.name == "contents":
-          column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", inset=0):
+          column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", inset=0, background-color="bg"):
             header(padding="8px 16px"):
               text("Chapters", role="heading", aria-level=2)
               button(press=flip, aria-label=(newest ? "Oldest first" : "Newest first")):
@@ -249,10 +263,10 @@ component App:
                       if l.mark > 0:
                         button(press=toPage(l.mark), appearance="none", width="100%", testId=l.id):
                           row(gap=10, padding="10px 16px", align-items="center", width="100%"):
-                            image("symbol:bookmark-fill", color="AccentColor", aria-label="Bookmark", font-size=15)
-                            text(`Page ${l.mark}`, font-size=17)
+                            image("symbol:bookmark-fill", color="ink", aria-label="Bookmark")
+                            text(`Page ${l.mark}`, class=Strong)
                       else:
-                        text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color="-exact-secondary-label")
+                        text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color="sub")
         elif e.name == "editions":
           column(navigationKey=`${e.id}`, navigationScroll="editions-list", -exact-safe-area="none", background-color="-exact-grouped-background", position="absolute", inset=0):
             header(padding="8px 16px"):
@@ -264,36 +278,36 @@ component App:
               text("Reading", role="heading", aria-level=2)
             Settings(gutter=gutter, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), style=style, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair)
         elif e.name == "marks":
-          column(navigationKey=`${e.id}`, navigationScroll="marks-list", position="absolute", inset=0):
+          column(navigationKey=`${e.id}`, navigationScroll="marks-list", position="absolute", inset=0, background-color="bg"):
             header(padding="8px 16px"):
               text("Bookmarks", role="heading", aria-level=2)
             if marked_pages.isEmpty() && !pending(marked_pages):
-              text("Tap the bookmark while you read, and the page waits here.", padding=32, color="-exact-secondary-label", text-align="center", testId="no-marks")
+              text("Tap the bookmark while you read, and the page waits here.", padding=32, color="sub", text-align="center", testId="no-marks")
             list(id="marks-list", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=80, testId="marks-list"):
               for m in marked_pages key=`${m.release ?? ""}-${m.page}`:
                 button(press=toMark(m.release ?? "", m.page), appearance="none", width="100%", testId=`mark-${m.release ?? ""}-${m.page}`):
                   row(gap=12, padding="8px 16px", align-items="center", width="100%"):
                     image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=4, aria-label="")
                     column(flex=1, min-width=0, align-items="flex-start"):
-                      text(m.series ?? m.title, font-size=17, line-clamp=1)
-                      text(m.series == none ? `Page ${m.page}` : `${m.title} · page ${m.page}`, font-size=13, color="-exact-secondary-label", line-clamp=1)
+                      text(m.series ?? m.title, class=Strong, line-clamp=1)
+                      text(m.series == none ? `Page ${m.page}` : `${m.title} · page ${m.page}`, class=Small, color="sub", line-clamp=1)
         elif e.name == "copy":
-          column(navigationKey=`${e.id}`, position="absolute", inset=0):
+          column(navigationKey=`${e.id}`, position="absolute", inset=0, background-color="bg"):
             header(padding="8px 16px"):
               text("Copy a shelf", role="heading", aria-level=1)
             column(gap=16, padding=24):
-              text("Paste the link they gave you. Every page is checked before it’s kept.", color="-exact-secondary-label")
+              text("Paste the link they gave you. Every page is checked before it’s kept.", color="sub")
               input(value=link, input=typed, placeholder="http://…", aria-label="Link", autocapitalize="none", autocorrect="off", testId="link")
               if failed(copied):
-                text("That didn’t work. Check the link, and that they’re still sharing.", color="-exact-system-red", role="alert", testId="copy-failed")
-              button(pending(copied) ? "Copying…" : "Copy", press=fetchAll, disabled=(link.trim() == "" || pending(copied)), buttonStyle="prominent-glass", testId="copy-go")
+                text("That didn’t work. Check the link, and that they’re still sharing.", color="alarm", role="alert", testId="copy-failed")
+              Go(says=(pending(copied) ? "Copying…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")
         else:
-          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color="-exact-background", color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), testId="reader"):
+          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? "pale" : "night"), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), testId="reader"):
             if ready:
-              Reader(it=it, at=at, wide=beside, pair=pair, page=page, jumps=jumps, on=on, style=style, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+              Reader(it=it, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=style, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
               if bars:
-                Bars(it=it, at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=beside, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack)
+                Bars(it=it, at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack)
               else:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):
-                  column(width=`${round(100 * max(on, last) / max(1, total))}%`, height=2, background-color="AccentColor")
+                  column(width=`${round(100 * max(on, last) / max(1, total))}%`, height=2, background-color="ink")

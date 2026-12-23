@@ -9,7 +9,7 @@ type Series = {
   id: string; title: string; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
   matched: { kind: string; name: string; release: string | null } | null; now: Edition | null;
 };
-type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string };
+type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string };
 type About = Omit<Series, "matched"> & { blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null };
 type Page = { at: number; print: string; wide: number; tall: number };
 
@@ -71,7 +71,7 @@ export async function chapters(series: string, words: string, newest: boolean, _
   const volumes = !words && all.some((c) => c.volume);
   return all.map((c, i) => {
     const begins = volumes && (i === 0 || all.at(i - 1)?.volume !== c.volume);
-    return { ...edition(c), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet" };
+    return { ...edition(c), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet", ends: words ? "top bottom" : `${i === 0 ? "top" : ""} ${i === all.length - 1 ? "bottom" : ""}` };
   });
 }
 export async function chapter(release: string) {

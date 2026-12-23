@@ -18,6 +18,23 @@ A dock is a set of files you can fetch by path:
 
 `KEY` is an Ed25519 public key in base64url, 43 characters. `PRINT` is a SHA-256 in lower-case hex, 64 characters.
 
+## Two things make everything
+
+Ferry carries **files** and **signed lists**. A file’s name is its fingerprint. A list says which files belong together, in what order, and who says so. Every other thing here is a list with a different job.
+
+| | Comics | Novels | Audiobooks | Films | Is it signed? |
+|---|---|---|---|---|---|
+| Series | Blue Hour | A trilogy | A trilogy | A series | No. It’s a name on a shelf |
+| Chapter | Chapter 5 | A volume | Book one | Episode 5 | No. It’s a label on a shelf |
+| **Edition** | A group’s translation | A translation | A narrator’s reading | A dub | **Yes. One release** |
+| **Files** | Pages | Text | Sound | Video | **Yes. By fingerprint** |
+
+Series and chapters stay as names on purpose. Nobody owns “Chapter 5”, so nobody should be able to sign it. Your reader groups editions by their names, and you can correct it. When names aren’t enough, a community can sign “these are the same work”.
+
+Today a release can hold pictures only. The other columns need new file types and safe viewers, not new kinds of list.
+
+**One thing is missing: a place.** A bookmark, a comment, a link and “where I was” all point inside a release, and only comments can today, by page number. A place should be the file’s number, then how far into it: nothing for a picture, a position in text, or seconds. We’ll settle it once and use it for all four.
+
 ## Signed lists
 
 ```json

@@ -5,6 +5,8 @@
 ```
 app.contract          what the app is holding, and which screen you’re on
 screens/              the shelf, a series, the reader and its settings, in Exact
+look/                 the parts every screen is made of, from brand/look.json
+assets/               our lettering and icons
 app.ts                gives the engine’s answers their shapes
 modules/ferry/        Swift that passes a question through, and turns the pages
 door/                 the engine as three C functions
@@ -15,9 +17,11 @@ The screens ask the same actions as the [command line and MCP](../ferry/README.m
 
 | Screen | Closed | Open |
 |---|---|---|
-| Shelf | Three covers across | Six, three each side of the crease |
+| Shelf | Two covers across | Four, two each side of the crease |
 | Series | Cover above the chapters | Cover on the left, chapters on the right |
 | Reader | One page | Two pages that meet at the crease, like a book |
+
+A tablet is laid out like an open Duo, with six covers across. Held upright it shows one page at a time, because two would be tiny.
 
 Folding or unfolding keeps your page, and what you were searching for.
 
@@ -28,14 +32,14 @@ Folding or unfolding keeps your page, and what you were searching for.
 | Carry on | Tap the first row of the shelf, or the one big button on a series |
 | Turn the page | Swipe, or tap a side. The arrow keys and Space work too |
 | See the controls | Tap the middle. Turning a page hides them |
-| Go to a page | Drag the slider. It shows the page before you let go, and offers the way back |
-| Go to a chapter | The arrows beside the slider, or **Chapters**, which opens at the one you’re on |
+| Go to a page | Drag the light along the route. It shows the page before you let go, and offers the way back |
+| Go to a chapter | The arrows beside the route, or **Chapters**, which opens at the one you’re on |
 | Look closer | Tap the middle twice, or pinch |
 | Change direction | Left to right, right to left or one long strip. It’s kept for that series |
 | Change how a page turns | Curl, slide, fade or none. If your phone is set to reduce motion, it fades |
 | Pick whose version you read | “+2” beside a chapter means two more people made it. You can always open one maker’s |
 
-**How far you are** is a thin line, and it’s the same line everywhere: under a cover for the series, under a chapter for its pages, and along the bottom of the page while you read. Nothing shows one until you’ve started.
+**How far you are** is a ferry route, and it’s the same one everywhere: under a cover for the series, down the side for its chapters, and along the bottom while you read. Solid is behind you, amber is where you are and dashes are ahead. Nothing shows one until you’ve started.
 
 ## Build it
 
@@ -49,4 +53,4 @@ cd app && exact test      # every screen, without a phone, in under a second
 
 ## Not done yet
 
-Tried on an iPhone Duo simulator only. Not on a real phone, an iPad or Android. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet. iOS will ask to use your local network in its own words, because Exact can’t carry ours.
+Tried on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone, a computer or Android. Of the [three marks](../brand/README.md#three-marks), it draws the line, and the lamp while something’s being sent. It doesn’t yet show what’s shared, arriving or damaged. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet. iOS will ask to use your local network in its own words, because Exact can’t carry ours.

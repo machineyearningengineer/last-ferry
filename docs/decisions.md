@@ -55,6 +55,10 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | A website is one client of many | Say “source” for where something comes from. Anything can be one |
 | Two channels, edge and release, both from `main` | [A release is an edge build people have already used](releases.md) |
 | [One row for each chapter, with editions inside it](readers.md#when-several-people-make-the-same-chapter) | Two groups making the same chapter is normal. Listing both as chapters makes a series look twice as long and loses your place |
+| [Files and signed lists make everything](../spec/README.md#two-things-make-everything). Series and chapters are only names | Nobody owns “Chapter 5”, so nobody signs it. New kinds of work need new file types, not new lists |
+| [Our look, your device’s habits](../brand/README.md#the-look-once) | Colours, lettering and marks are the same everywhere. Going back, scrolling and sharing work the way your device does |
+| [The line is you. The lamp is other people. The picture is your copy](../brand/README.md#three-marks) | Each mark has one job, so they can sit on the same cover and never be confused |
+| Nothing moves unless something happened | A page left, a page arrived, or you finished. Movement that means nothing gets ignored, and then so does the rest |
 | The app opens with a lamp, a boat and your own covers sailing in. Once | [It’s a welcome, so it’s for the first time](../site/first/first.js). After that the lamp takes its place in under a second |
 | Your own folder is private. Only things that were already shared get passed on | A folder can hold anything, so sharing it is always your choice |
 | Search looks in your own library, then the people you follow, then communities you joined | Their signed lists are already on your device, so nobody learns what you typed. Asking a community to look further is a button |
@@ -83,6 +87,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 
 | Question | Leaning towards |
 |---|---|
+| How do we point inside a release? | [One “place”](../spec/README.md#two-things-make-everything) for bookmarks, comments, links and where you were: which file, then how far into it |
 | What do we call the things in a release? | `files`, each with a type, instead of `pages`. “Page” is then a word for the reader, not the format. Change it in step 1, before anyone depends on it |
 | How does someone keep one key on every device? | Pair a second device with a code, or a passkey |
 | How do we know two releases are the same work? | A community signs “these are the same”, and you choose whose word to take. Names and spellings won’t do it |

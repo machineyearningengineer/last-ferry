@@ -1,0 +1,27 @@
+// Made from brand/look.json by `cargo gate make`. Don't edit it here.
+style Body
+  font-size="1.0625rem" line-height=1.45 font-weight=400
+
+style Name
+  font-size="1.25rem" line-height=1.25 font-weight=700
+
+style Small
+  font-size="0.9375rem" line-height=1.35 font-weight=400
+
+style Strong
+  font-size="1.0625rem" line-height=1.35 font-weight=600
+
+style Title
+  font-size="2.125rem" line-height=1.1 font-weight=700
+
+style CardCorner
+  border-radius=16
+
+style CoverCorner
+  border-radius=6
+
+style PillCorner
+  border-radius=99
+
+style Touch
+  min-height=48 min-width=48

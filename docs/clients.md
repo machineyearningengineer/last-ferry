@@ -66,7 +66,7 @@ Defaults: Wi-Fi only, charging only on phones, a daily limit, and never somethin
 |---|---|---|
 | Private | Nothing. This is the usual case, so it stays quiet | Nothing |
 | Shared | The outline of a lamp | “3 shared” |
-| Being sent now | The lamp is lit, and dashes move under the cover | “Sending to 2 people” |
+| Being sent now | The lamp is lit. The line under a cover is only ever how far you’ve read | “Sending to 2 people” |
 | Paused | Nothing | “Sharing paused” |
 
 **Pause** sits beside it and stops everything at once. The marks differ in shape as well as colour, and a screen reader hears them after the title. `first.html` shows it with pretend sending. The engine has to count who it’s sending to before an app can show the real thing.

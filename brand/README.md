@@ -12,6 +12,26 @@
 
 **The line.** A solid stop is done. A hollow stop is ahead. An amber stop is where you are. Use it for chapters, copies and progress. The line is solid where you’ve been and dashed where you’re going, the way maps draw ferry routes.
 
+## The look, once
+
+Colours, sizes, corners and icons are in [`look.json`](look.json). Change one there and run `cargo gate make`. The site and the app both follow. The gate refuses words that are too faint to read, buttons too small to press, and an app screen that picks its own colour.
+
+The app’s parts are in [`parts.contract`](../app/look/parts.contract). `npm run site` draws every mark on one page, `site/dist/look.html`.
+
+**Our look, your device’s habits.** Colours, lettering, covers and marks are ours on every device. Going back, scrolling, menus and settings lists belong to the device, because your thumbs already know them.
+
+## Three marks
+
+| Mark | Says | Moves when |
+|---|---|---|
+| The line, under a cover | How far **you** are | You read |
+| The lamp, on its corner | **Other people.** An outline is shared, lit is being sent. No lamp is private | A page leaves. One ring for each |
+| The picture itself | **Your copy.** It fills from the bottom as pages arrive, and a damaged piece is an empty place | A page arrives or is mended |
+
+Each mark has one job, so all three fit on one cover. Every one has a different shape and comes with words, so it works in black and white and with movement turned off.
+
+**Nothing moves unless something happened.** No spinners and no shimmer.
+
 **The other line.** “Libraries burn. Make copies.” It closes the launch page. It answers the Alexandria quote above it, over a library on fire and ferries sailing out. Keep the quote word for word, and keep its link to the post. The [2022 post](https://x.com/yurirando/status/1514682739475169285) is the earliest we found. Use both once, at the end of things.
 
 **Dashes** have four jobs. Everything else is solid, or they stop meaning anything.

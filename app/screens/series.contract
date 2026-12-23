@@ -1,5 +1,6 @@
 use About, Chapter, Edition, many, where, who from "./shapes.contract"
-use Bar from "./shelf.contract"
+use Cover, Go, Rail, Route, Tag from "../look/parts.contract"
+use Body, Name, Small, Strong, Title, Touch from "../look/style.contract"
 
 type Said = { says: string, all: string[40] }
 
@@ -20,28 +21,37 @@ component Hero:
     whole = !whole
   derive lists = [Said(says="Also called", all=it.also), Said(says="By", all=it.people), Said(says="Tags", all=it.tags)].filter(l => !l.all.isEmpty())
   view:
-    column(gap=16, padding="8px 16px 16px", testId="about"):
-      row(gap=16, align-items="flex-end"):
-        image(`${at}/f/${it.cover ?? ""}`, width=(wide ? 168 : 108), aspect-ratio="600 / 880", object-fit="cover", border-radius=10, aria-label="")
+    column(gap=20, padding="8px 16px 24px", testId="about"):
+      row(gap=20, align-items="flex-end"):
+        column(width=(wide ? 180 : 132), flex-shrink=0):
+          Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending)
         column(flex=1, min-width=0, gap=6):
-          text(title, role="heading", aria-level=2, font-size=(wide ? 28 : 22), font-weight=700, line-clamp=4)
+          text(title, class=Title, role="heading", aria-level=2, color="ink", letter-spacing="-0.02em", line-clamp=4)
           if !it.people.isEmpty():
-            text(it.people.slice(0, 2).join(", "), font-size=15, color="-exact-secondary-label", line-clamp=2)
-      button(begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), buttonStyle="prominent-glass", width="100%", testId="begin")
+            text(it.people.slice(0, 2).join(", "), class=Small, color="sub", line-clamp=2)
       if it.read > 0:
         column(gap=6):
-          Bar(part=it.read, whole=it.chapters)
-          text(`${it.read} of ${it.chapters} read`, font-size=13, color="-exact-secondary-label", testId="read")
+          Route(part=it.read, whole=it.chapters, size=16)
+          text(`${it.read} of ${it.chapters} read`, class=Small, color="sub", testId="read")
+      Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
       if it.blurb != "" || !lists.isEmpty():
         button(press=more, appearance="none", width="100%", testId="more", aria-expanded=whole):
-          column(gap=8, width="100%", align-items="flex-start"):
+          column(gap=10, width="100%", align-items="flex-start"):
             if it.blurb != "":
-              text(it.blurb, font-size=15, line-height=1.4, text-align="left", line-clamp=(whole ? 200 : 3), white-space="pre-line")
+              text(it.blurb, class=Body, color="ink", text-align="left", line-clamp=(whole ? 200 : 3), white-space="pre-line")
             if whole:
               for l in lists key=l.says:
-                text(`${l.says}: ${l.all.join(", ")}`, font-size=13, color="-exact-secondary-label", text-align="left")
-            text(whole ? "Less" : "More", font-size=15, color="AccentColor")
+                text(`${l.says}: ${l.all.join(", ")}`, class=Small, color="sub", text-align="left")
+            text(whole ? "Less" : "More", class=Strong, color="ink", text-decoration="underline")
 
+// Where each chapter's piece of the route is drawn, reading down the screen.
+fn stop(c: Chapter, now: string) -> string = c.done ? "done" : c.release == some(now) ? "here" : "ahead"
+fn sailed(c: Chapter, now: string) -> string = c.done || c.release == some(now) ? "solid" : "dash"
+fn onward(c: Chapter) -> string = c.done ? "solid" : "dash"
+fn above(c: Chapter, now: string, newest: bool) -> string = c.ends.includes("top") || (!newest && c.missing > 0) ? "" : newest ? onward(c) : sailed(c, now)
+fn below(c: Chapter, now: string, newest: bool) -> string = c.ends.includes("bottom") || (newest && c.missing > 0) ? "" : newest ? sailed(c, now) : onward(c)
+
+// Chapters are stops on one route down the page. Where some are missing, the line breaks.
 component ChapterRow:
   props:
     c: Chapter
@@ -50,28 +60,26 @@ component ChapterRow:
     open: action
     choose: action
   view:
-    column(width="100%"):
-      if c.heading != "":
-        text(c.heading, role="heading", aria-level=3, font-size=15, font-weight=600, padding="16px 16px 4px")
+    column(width="100%", padding="0 8px 0 16px", box-sizing="border-box"):
       if c.missing > 0 && !newest:
-        text(`${many(c.missing, "chapter")} missing`, font-size=13, color="-exact-secondary-label", padding="6px 16px", testId="missing")
-      row(align-items="center", padding="0 8px 0 0"):
-        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c), c.done ? "read" : ""].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
-          row(gap=12, box-sizing="border-box", padding="10px 8px 10px 16px", align-items="center", width="100%"):
-            column(flex=1, min-width=0, gap=2, align-items="flex-start"):
-              text(c.name == "" ? c.label : `${c.label}: ${c.name}`, font-size=17, font-weight=(c.release == some(now) ? 600 : 400), color=(c.done ? "-exact-secondary-label" : "-exact-label"), line-clamp=1, text-align="left")
-              text(beside(c), font-size=13, color="-exact-secondary-label", line-clamp=1, text-align="left")
-              if !c.done && c.page != none:
-                Bar(part=(c.page ?? 0), whole=c.pages)
-            if c.done:
-              image("symbol:checkmark", aria-label="Read", color="-exact-secondary-label", font-size=13)
-        button(press=choose(c.release ?? ""), appearance="none", padding="10px 8px", min-width=44, min-height=44, display="flex", align-items="center", justify-content="center", testId=`others-${c.release ?? ""}`, aria-label=(c.others.isEmpty() ? `More about ${c.label}` : `${many(c.others.length + 1, "edition")} of ${c.label}`)):
+        text(`${many(c.missing, "chapter")} missing`, class=Small, color="sub", padding="8px 0 8px 32px", testId="missing")
+      if c.heading != "":
+        row(gap=16, align-items="stretch"):
+          Rail(is="", above=above(c, now, newest), below="")
+          text(c.heading, class=Name, role="heading", aria-level=3, color="ink", padding="18px 0 6px")
+      row(gap=16, align-items="stretch"):
+        Rail(is=stop(c, now), above=above(c, now, newest), below=below(c, now, newest))
+        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=68, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c), c.done ? "read" : ""].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
+          column(width="100%", min-width=0, gap=2, align-items="flex-start", padding="10px 0"):
+            text(c.name == "" ? c.label : `${c.label}: ${c.name}`, class=Strong, color=(c.done ? "sub" : "ink"), line-clamp=2, text-align="left")
+            text(beside(c), class=Small, color="sub", line-clamp=1, text-align="left")
+        button(press=choose(c.release ?? ""), appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", testId=`others-${c.release ?? ""}`, aria-label=(c.others.isEmpty() ? `More about ${c.label}` : `${many(c.others.length + 1, "edition")} of ${c.label}`)):
           if c.others.isEmpty():
-            image("symbol:more", aria-hidden=true, font-size=15, color="-exact-tertiary-label")
+            image("symbol:more", aria-hidden=true, width=20, height=20, color="sub")
           else:
-            text(`+${c.others.length}`, font-size=13, font-weight=600, color="AccentColor", padding="4px 8px", border-radius=10, background-color="-exact-secondary-fill")
+            Tag(says=`+${c.others.length}`)
       if c.missing > 0 && newest:
-        text(`${many(c.missing, "chapter")} missing`, font-size=13, color="-exact-secondary-label", padding="6px 16px")
+        text(`${many(c.missing, "chapter")} missing`, class=Small, color="sub", padding="8px 0 8px 32px")
 
 // Everybody's telling of one chapter.
 component Editions:
@@ -89,15 +97,15 @@ component Editions:
     list(id="editions-list", margin=`0 ${gutter}px 0 0`, listStyle="inset-grouped", flex=1, min-height=0, testId="editions"):
       section:
         row(role="button", press=flip, testId="flip-done"):
-          text(done ? "Mark as unread" : "Mark as read", color="AccentColor")
+          text(done ? "Mark as unread" : "Mark as read", color="ink")
       section:
         for e in all key=(e.release ?? e.title):
           row(role="button", press=open(e.release ?? ""), testId=`edition-${e.release ?? ""}`, aria-current=(e.release == some(now))):
             column(flex=1, min-width=0, gap=2):
               text(who(e.maker, e.lang) == "" ? e.title : who(e.maker, e.lang), line-clamp=1)
-              text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : ""].filter(s => s != "").join(" · "), font-size=13, color="-exact-secondary-label")
+              text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : ""].filter(s => s != "").join(" · "), class=Small, color="sub")
             if e.release == some(now):
-              image("symbol:checkmark", aria-label="This one", color="AccentColor")
+              image("symbol:checkmark", aria-label="This one", color="ink")
       if !makers.isEmpty():
         section:
           row:

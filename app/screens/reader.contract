@@ -1,4 +1,6 @@
 use Chapter, Edition, Open, Page, Strip, many, where, who from "./shapes.contract"
+use Go, Round from "../look/parts.contract"
+use CoverCorner, Name, Small, Strong from "../look/style.contract"
 use book-pages, Spot from "local/ferry"
 
 // What the last leaf says.
@@ -167,9 +169,10 @@ component Reader:
                     button(press=touched(1), appearance="none", width="30%", aria-hidden=true, testId=`on-${p.at}`)
               none:
                 column(gap=20, align-items="center", padding="64px 32px 140px"):
-                  text(ending(it), text-align="center", white-space="pre-line", font-size=20)
+                  text(ending(it), text-align="center", white-space="pre-line", class=Name)
                   if it.after != none:
-                    button("Go on", press=next, buttonStyle="prominent-glass", testId="go-on")
+                    column(width="100%", max-width="22rem"):
+                      Go(says="Go on", press=next, off=false, id="go-on")
     else:
       book-pages(rows=it.book, base=at, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), turned=turned, beyond=beyond, middle=middle, position="absolute", inset=0, testId="book")
 
@@ -201,44 +204,61 @@ component Bars:
   derive rtl = it.way == "rtl"
   derive n = drag > 0 ? drag : on
   view:
-    column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${screen_top + 4}px ${max(12, screen_right)}px ${max(12, screen_bottom)}px 12px`):
+    column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${screen_top + 8}px ${max(12, screen_right)}px ${max(16, screen_bottom)}px 12px`):
       row(gap=8, align-items="center", pointer-events="none"):
-        button(press=back, id="back", buttonStyle="glass", aria-label="Back", pointer-events="auto", testId="back"):
-          image("symbol:sf/chevron.left")
+        Round(icon="symbol:icon.back", says="Back", press=back, off=false, id="back")
         row(flex=1, min-width=0):
           // Only as wide as its words, and never over the crease.
-          column(min-width=0, max-width=(wide ? "46%" : "100%"), box-sizing="border-box", align-items="flex-start", padding="6px 14px", border-radius=22, backgroundMaterial="glass"):
-            text(it.series ?? it.title, font-size=13, font-weight=600, line-clamp=1, testId="reading")
-            text([it.label, it.name].filter(s => s != "" && s != (it.series ?? it.title)).join(": "), font-size=13, line-clamp=1)
-        button(press=bookmark, buttonStyle="glass", aria-label=(marked ? "Remove bookmark" : "Bookmark this page"), aria-pressed=marked, pointer-events="auto", testId="bookmark"):
-          image(marked ? "symbol:bookmark-fill" : "symbol:bookmark")
-        button(press=options, buttonStyle="glass", aria-label="How it reads", pointer-events="auto", testId="options"):
-          image("symbol:sf/textformat.size")
-      column(gap=10, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
+          column(min-width=0, max-width=(wide ? "46%" : "100%"), box-sizing="border-box", min-height=48, justify-content="center", padding="4px 18px", border-radius=24, background-color="night"):
+            if it.series != none && it.label != "":
+              text(it.series ?? "", class=Small, color="pale", line-clamp=1, testId="reading-series")
+            text(it.label == "" ? it.title : it.name == "" || it.name == it.title ? it.label : `${it.label}: ${it.name}`, class=Small, font-weight=700, color="pale", line-clamp=1, testId="reading")
+        Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=false, id="bookmark")
+        Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
+      column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if drag > 0:
           column(width=(wide ? "46%" : "100%"), align-items="center"):
-            image(`${at}/f/${first(it.all.slice(drag - 1).slice(0, 1).map(p => p.print)) ?? ""}`, height=180, aspect-ratio="600 / 880", object-fit="contain", border-radius=8, aria-label="", testId="peek")
+            image(`${at}/f/${first(it.all.slice(drag - 1).slice(0, 1).map(p => p.print)) ?? ""}`, class=CoverCorner, height=200, aspect-ratio="600 / 880", object-fit="contain", background-color="night", aria-label="", testId="peek")
         elif back_to > 0:
-          button(`Back to page ${back_to}`, press=go_back, buttonStyle="glass", pointer-events="auto", testId="go-back")
-        column(gap=4, width=(wide ? "46%" : "100%"), box-sizing="border-box", padding="10px 14px", border-radius=24, backgroundMaterial="glass", pointer-events="auto"):
-          row(gap=8, align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
-            button(press=previous(0), appearance="none", display="flex", align-items="center", min-width=44, min-height=44, justify-content="center", disabled=(it.before == none), aria-label="Previous chapter", testId="previous"):
-              image(rtl ? "symbol:sf/forward.end.fill" : "symbol:sf/backward.end.fill")
-            // iOS always fills a slider from the left, so right to left it’s turned around.
-            if rtl:
-              input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), rotate="180deg", flex=1, min-width=0, aria-label="Page", testId="slider")
-            else:
-              input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), flex=1, min-width=0, aria-label="Page", testId="slider")
-            button(press=next, appearance="none", display="flex", align-items="center", min-width=44, min-height=44, justify-content="center", disabled=(it.after == none), aria-label="Next chapter", testId="next"):
-              image(rtl ? "symbol:sf/backward.end.fill" : "symbol:sf/forward.end.fill")
-          row(align-items="center", justify-content="space-between", width="100%"):
-            button(press=contents, appearance="none", min-height=36, testId="contents"):
-              row(gap=6, align-items="center"):
-                image("symbol:list", font-size=15)
-                text("Chapters", font-size=15)
-            text(drag == 0 && last > on ? `${on}–${last} / ${total}` : `${n} / ${total}`, font-size=15, font-variant-numeric="tabular-nums", testId="count")
+          button(press=go_back, appearance="none", min-height=48, padding="0 20px", border-radius=99, background-color="night", display="flex", align-items="center", pointer-events="auto", testId="go-back"):
+            text(`Back to page ${back_to}`, class=Strong, color="pale")
+        column(gap=2, width=(wide ? "46%" : "100%"), max-width="30rem", box-sizing="border-box", padding="8px 8px 6px", border-radius=24, background-color="night", pointer-events="auto"):
+          row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
+            Round(icon=(rtl ? "symbol:icon.after" : "symbol:icon.before"), says="Previous chapter", press=previous(0), off=(it.before == none), id="previous")
+            Dial(n=n, total=total, rtl=rtl, dragged=dragged, dropped=dropped)
+            Round(icon=(rtl ? "symbol:icon.before" : "symbol:icon.after"), says="Next chapter", press=next, off=(it.after == none), id="next")
+          row(align-items="center", justify-content="space-between", width="100%", padding="0 12px", box-sizing="border-box"):
+            button(press=contents, appearance="none", min-height=44, display="flex", align-items="center", testId="contents"):
+              text("Chapters", class=Strong, color="pale")
+            text(drag == 0 && last > on ? `${on}–${last} of ${total}` : `${n} of ${total}`, class=Strong, color="pale", font-variant-numeric="tabular-nums", testId="count")
             if it.others.isEmpty():
-              text(it.maker, font-size=13, color="-exact-secondary-label", line-clamp=1)
+              text(it.maker, class=Small, color="pale", line-clamp=1)
             else:
-              button(press=editions, appearance="none", min-height=36, testId="editions-here"):
-                text(`${it.maker == "" ? "Editions" : it.maker} +${it.others.length}`, font-size=15, line-clamp=1)
+              button(press=editions, appearance="none", min-height=44, display="flex", align-items="center", testId="editions-here"):
+                text(`${it.maker == "" ? "Editions" : it.maker} +${it.others.length}`, class=Strong, color="pale", line-clamp=1)
+
+// The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with
+// a screen reader, a keyboard or a thumb.
+component Dial:
+  props:
+    n: number
+    total: number
+    rtl: bool
+    dragged: action
+    dropped: action
+  derive been = max(0, min(n, total) - 1)
+  derive left = max(0, total - max(1, n))
+  view:
+    column(flex=1, min-width=0, height=48, position="relative", justify-content="center"):
+      row(width="100%", padding="0 4px", box-sizing="border-box", align-items="center", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true):
+        if been > 0:
+          column(flex=been, min-width=0, height=2, background-color="pale")
+        column(width=22, height=22, flex-shrink=0, box-sizing="border-box", border-radius=99, background-color="lamp", border="3px solid pale")
+        if left > 0:
+          column(flex=left, min-width=0, height=0, border-top="2px dashed pale")
+      // iOS always counts a slider from the left, so right to left it's turned around.
+      column(position="absolute", inset=0, justify-content="center"):
+        if rtl:
+          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), rotate="180deg", width="100%", opacity=0.02, aria-label="Page", testId="slider")
+        else:
+          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), width="100%", opacity=0.02, aria-label="Page", testId="slider")

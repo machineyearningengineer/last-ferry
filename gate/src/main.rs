@@ -3,6 +3,7 @@
 //! `cargo gate ship` says whether this commit can go to edge or be a release.
 mod cases;
 mod format;
+mod look;
 mod rules;
 mod ship;
 
@@ -13,7 +14,14 @@ type Any<T> = Result<T, Box<dyn Error>>;
 /// Files made from something else. Editing one by hand does nothing, because the next check puts it back.
 fn made(root: &Path) -> Any<Vec<(&'static str, String)>> {
     let format = fs::read_to_string(root.join("spec/format.json"))?;
-    Ok(vec![("core/src/format.rs", format::rust(&format)?), ("spec/cases.json", cases::all()?)])
+    let look = fs::read_to_string(root.join("brand/look.json"))?;
+    Ok(vec![
+        ("core/src/format.rs", format::rust(&format)?),
+        ("spec/cases.json", cases::all()?),
+        ("site/look.css", look::css(&look)?),
+        ("app/app.forma", look::forma(&look)?),
+        ("app/look/style.contract", look::styles(&look)?),
+    ])
 }
 
 fn run() -> Any<Vec<String>> {

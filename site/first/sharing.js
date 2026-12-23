@@ -1,4 +1,4 @@
-// Shows what's shared and what's being sent right now. A lamp outline means shared. A lit lamp with moving water means it's on its way to somebody.
+// Shows what's shared and what's being sent right now. A lamp outline means shared. A lit lamp means it's on its way to somebody.
 // Anything private has no mark at all. Here the sending is pretend, but a real app shows exactly this from what the engine tells it.
 const SHARING = (() => {
   const $ = s => document.querySelector(s), LAMP = '<svg class="lamp" viewBox="35 3 22 34" aria-hidden="true"><path d="M42 6H54V34H37.5Z"/></svg>', people = n => `${n} ${n === 1 ? "person" : "people"}`, calm = matchMedia("(prefers-reduced-motion:reduce)").matches

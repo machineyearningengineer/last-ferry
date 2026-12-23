@@ -1,0 +1,23 @@
+// Made from brand/look.json by `cargo gate make`. Don't edit it here.
+forma ferry
+
+theme
+  AccentColor = light-dark(#0e1b1e, #ffc845)
+  alarm = light-dark(#b3341f, #ff9b87)
+  bg = light-dark(#eef2f2, #0e1b1e)
+  ink = light-dark(#0e1b1e, #e9eeed)
+  lamp = #ffc845  scheme=fixed
+  night = #0e1b1e  scheme=fixed
+  on = #0e1b1e  scheme=fixed
+  pale = #eef2f2  scheme=fixed
+  panel = light-dark(#ffffff, #17282c)
+  rule = light-dark(#c5d0d2, #34494f)
+  sub = light-dark(#495a5f, #a6b6b9)
+
+icons
+  icon.after = icon(sf "forward.end.fill", svg "icons/after.svg")
+  icon.back = icon(sf "chevron.left", svg "icons/back.svg")
+  icon.before = icon(sf "backward.end.fill", svg "icons/before.svg")
+  icon.lamp = icon(svg "icons/lamp.svg")
+  icon.lit = icon(svg "icons/lit.svg")
+  icon.words = icon(sf "textformat.size", svg "icons/words.svg")
