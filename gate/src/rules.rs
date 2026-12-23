@@ -1,5 +1,6 @@
 //! The rules, and what to do when one is broken. A rule that isn't here isn't a rule.
 use crate::{Any, look};
+use serde_json::Value;
 use std::{
     collections::BTreeSet,
     fs,
@@ -17,7 +18,7 @@ const AGENTS_LINES: usize = 30;
 /// Each one is something we have to trust. Adding to this list is a decision, so it goes in docs/decisions.md.
 const CORE_TRUSTS: [&str; 6] = ["crc32fast", "ed25519-dalek", "miniz_oxide", "serde", "serde_json", "sha2"];
 /// What GitHub has to run on every change. A check nobody runs isn't a check.
-const RUN_EVERYWHERE: [&str; 7] = [
+const RUN_EVERYWHERE: [&str; 8] = [
     "cargo gate",
     "cargo clippy",
     "cargo kani",
@@ -25,6 +26,7 @@ const RUN_EVERYWHERE: [&str; 7] = [
     "npm test",
     "npm run ferry",
     "research/proofs/check.sh",
+    "typst compile",
 ];
 
 pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
@@ -67,6 +69,8 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
         wrong.extend(look::strays(path, &read(path)?));
     }
 
+    wrong.extend(unproved(&read("paper/claims.json")?, |path| read(path).ok())?);
+
     let today = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() / 86_400;
     for path in files.iter().filter(|p| p.ends_with(".md")) {
         let text = read(path)?;
@@ -80,6 +84,29 @@ fn tracked(root: &Path) -> Any<Vec<String>> {
     let git = Command::new("git").args(["ls-files", "-co", "--exclude-standard"]).current_dir(root).output()?;
     let all = String::from_utf8(git.stdout)?;
     Ok(all.lines().filter(|p| root.join(p).exists()).map(str::to_string).collect())
+}
+
+/// Every claim in the paper names a proof, and the proof is really there.
+fn unproved(claims: &str, read: impl Fn(&str) -> Option<String>) -> Any<Vec<String>> {
+    let claims: Vec<Value> = serde_json::from_str(claims)?;
+    let text = |v: &Value, field: &str| v[field].as_str().unwrap_or_default().to_string();
+    let mut wrong = vec![];
+    for claim in &claims {
+        let proofs = claim["proofs"].as_array().map_or(&[][..], Vec::as_slice);
+        if proofs.is_empty() {
+            wrong.push(format!("The paper claims “{}” and nothing proves it", text(claim, "claim")));
+        }
+        for proof in proofs {
+            let (file, name) = (text(proof, "file"), text(proof, "name"));
+            if name.is_empty() || !read(&file).is_some_and(|all| all.contains(&name)) {
+                wrong.push(format!(
+                    "The paper says “{name}” in {file} proves “{}”. It isn't there",
+                    text(claim, "claim")
+                ));
+            }
+        }
+    }
+    Ok(wrong)
 }
 
 /// The map in the README names every folder, and only folders that exist.
@@ -152,6 +179,11 @@ mod tests {
         assert_eq!(dead_links(Path::new("/"), "a.md", "[x](nowhere.md) [y](https://a.b)").len(), 1);
         assert_eq!(loose("a.yml", "- uses: actions/checkout@v7").len(), 1);
         assert!(loose("a.yml", &format!("- uses: a/b@{} # v7", "0a".repeat(20))).is_empty());
+        let claim = |name: &str| format!(r#"[{{"claim": "x", "proofs": [{{"file": "a", "name": "{name}"}}]}}]"#);
+        let file = |_: &str| Some("fn it_holds()".to_string());
+        assert!(unproved(&claim("it_holds"), file).unwrap().is_empty());
+        assert_eq!(unproved(&claim("it_fell_over"), file).unwrap().len(), 1);
+        assert_eq!(unproved(r#"[{"claim": "x", "proofs": []}]"#, file).unwrap().len(), 1);
         assert_eq!(days("1970-01-01"), Some(0));
         assert_eq!(days("2026-12-22"), Some(20_809));
         assert_eq!(expired("a.md", "Until 2026-12-01: split long jobs", 20_809).len(), 1);

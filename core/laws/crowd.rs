@@ -9,13 +9,11 @@
 )] // a crash in a test is a failed test
 use ferry_core::{
     Crowd, Have, Print,
-    crowd::{EACH, Next, Said, Went},
+    crowd::{EACH, HANDS, Next, Said, Went},
 };
 use proptest::{collection::vec, prelude::*};
 use std::collections::BTreeSet;
 
-/// How many pages arrive at once, as in the engine.
-const HANDS: usize = 8;
 /// How often everybody is asked again what they have.
 const LOOK: u64 = 5000;
 
@@ -220,16 +218,12 @@ fn sixty_ferries_and_most_of_them_are_trouble() {
 /// One ferry has the only copy of the last page and leaves soon. Its page is fetched while it's still there.
 #[test]
 fn the_rarest_page_is_fetched_before_its_only_owner_leaves() {
-    let mut most = ready(40, 100);
+    let (mut most, mut leaves) = (ready(40, 100), ready(40, 100));
     most.has[39] = false;
-    let mut last = ready(40, 100);
-    last.has = (0..40).map(|n| n == 39).collect();
-    last.awake = (0, 250);
-    let mut rest = most.clone();
-    rest.slow = 90;
-    assert_eq!(play(40, &mut [most.clone(), rest.clone(), last.clone()], None).end, End::Whole);
+    leaves.awake = (0, 250);
+    assert_eq!(play(40, &mut [most.clone(), leaves.clone()], None).end, End::Whole);
     // In reading order, it would have been too late.
-    assert_eq!(play(40, &mut [most, rest, last], Some(0)).end, End::Stuck([39].into()));
+    assert_eq!(play(40, &mut [most, leaves], Some(0)).end, End::Stuck([39].into()));
 }
 
 #[test]
@@ -278,4 +272,50 @@ fn being_stopped_is_nobodys_fault() {
     crowd.went(0, 1, who, Went::Changed);
     crowd.went(0, 1, who, Went::Sent(1));
     assert!(crowd.over(who) && crowd.over(99));
+}
+
+/// A few numbers for the paper, from this same pretend network. If the core changes them, this says so.
+/// `MAKE=1 cargo test -p ferry-core --test crowd` writes them again.
+#[test]
+fn the_paper_gives_the_real_numbers() {
+    let page = 100; // milliseconds for one page on one line
+    let time = |all: &mut [Ferry]| {
+        let played = play(200, all, None);
+        assert_eq!(played.end, End::Whole);
+        played.time
+    };
+    let liar = || Ferry { kind: Kind::Liar, ..ready(200, 1) };
+    let crowd = |n| (0..n).map(|_| ready(200, page)).collect::<Vec<_>>();
+    let alone: Vec<u64> = [1, 2, 4, 8].map(|n| time(&mut crowd(n))).into();
+    let lied = time(&mut [crowd(2), vec![liar(), liar()]].concat());
+    // Four ferries that each have about half of a chapter. One leaves for good at some moment.
+    let (mut order, mut rare, mut could) = (0, 0, 0);
+    let mut dice = 7u64;
+    let mut roll = |n: u64| {
+        dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (dice >> 33) % n
+    };
+    for _ in 0..8000 {
+        let mut all: Vec<Ferry> =
+            (0..4).map(|_| Ferry { has: (0..40).map(|_| roll(2) == 0).collect(), ..ready(40, page) }).collect();
+        all[0].awake.1 = 100 + roll(600);
+        if (0..40).all(|p| all.iter().any(|f| f.has[p])) {
+            could += 1;
+            order += u32::from(play(40, &mut all.clone(), Some(0)).end == End::Whole);
+            rare += u32::from(play(40, &mut all, None).end == End::Whole);
+        }
+    }
+    assert!(rare > order, "rarest first saved {rare} and reading order saved {order}");
+    let said = format!(
+        "{{\n  \"pages\": 200,\n  \"page_ms\": {page},\n  \"one_two_four_eight_ferries_ms\": {alone:?},\n  \"two_and_two_liars_ms\": {lied},\n  \"leaving\": {{ \"tried\": {could}, \"reading_order\": {order}, \"rarest_first\": {rare} }}\n}}\n"
+    );
+    let at = concat!(env!("CARGO_MANIFEST_DIR"), "/../paper/results.json");
+    if std::env::var("MAKE").is_ok() {
+        std::fs::write(at, &said).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(at).unwrap(),
+        said,
+        "write them again, then read what the paper says about them"
+    );
 }

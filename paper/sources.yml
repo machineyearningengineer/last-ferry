@@ -1,0 +1,36 @@
+pew:
+  type: report
+  title: When Online Content Disappears
+  author: ["Chapekis, Athena", "Bestvater, Samuel", "Remy, Emma", "Rivero, Gonzalo"]
+  publisher: Pew Research Center
+  date: 2024-05-17
+  url: https://www.pewresearch.org/data-labs/2024/05/17/when-online-content-disappears/
+git:
+  type: web
+  title: "Pro Git, chapter 10: Git Internals"
+  author: ["Chacon, Scott", "Straub, Ben"]
+  url: https://git-scm.com/book/en/v2/Git-Internals-Plumbing-and-Porcelain
+ipns:
+  type: web
+  title: IPNS Record and Protocol
+  author: IPFS Standards
+  url: https://specs.ipfs.tech/ipns/ipns-record/
+bep46:
+  type: web
+  title: "BEP 46: Updating Torrents Via DHT Mutable Items"
+  author: BitTorrent.org
+  url: https://bittorrent.org/beps/bep_0046.html
+rarest:
+  type: article
+  title: Rarest First and Choke Algorithms Are Enough
+  author: ["Legout, Arnaud", "Urvoy-Keller, Guillaume", "Michiardi, Pietro"]
+  date: 2006
+  url: https://arxiv.org/abs/cs/0609026
+  parent: { type: proceedings, title: Internet Measurement Conference }
+lockss:
+  type: article
+  title: Preserving Peer Replicas By Rate-Limited Sampled Voting
+  author: ["Maniatis, Petros", "Roussopoulos, Mema", "Giuli, TJ", "Rosenthal, David S. H.", "Baker, Mary", "Muliadi, Yanto"]
+  date: 2003
+  url: https://arxiv.org/abs/cs/0303026
+  parent: { type: proceedings, title: Symposium on Operating Systems Principles }

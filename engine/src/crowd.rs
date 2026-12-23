@@ -10,7 +10,7 @@ use crate::{
 };
 use ferry_core::{
     Crowd, Fault, Have, Print,
-    crowd::{Next, Said, Went},
+    crowd::{HANDS, Next, Said, Went},
     format::Release,
     http::Thing,
 };
@@ -23,8 +23,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How many pages arrive at once, from everybody together.
-const HANDS: usize = 8;
 /// How often everybody is asked again what they have. Somebody who's still copying has more each time.
 const LOOK: Duration = Duration::from_secs(5);
 /// How long somebody gets before we look for somebody quicker.

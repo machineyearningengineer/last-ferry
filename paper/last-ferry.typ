@@ -1,0 +1,322 @@
+// The paper. Its tables, numbers and proofs are read from the repository, so they can't say something the code doesn't.
+// typst compile --root . --ignore-system-fonts --creation-timestamp 0 paper/last-ferry.typ paper/last-ferry.pdf
+#let claims = json("claims.json")
+#let results = json("results.json")
+#let format = json("../spec/format.json")
+#let ink = rgb("#141b3c")
+#let lamp = rgb("#c98a1b")
+#let soft = rgb("#eef0f6")
+#let line-colour = rgb("#b9bfd2")
+
+#set document(title: "Last Ferry: a library anybody can carry", author: "The Last Ferry project")
+#set page(paper: "a4", margin: (x: 32mm, y: 30mm), numbering: "1")
+#set text(font: "Libertinus Serif", size: 10.5pt, fill: ink, lang: "en", region: "gb")
+#set par(justify: true, leading: 0.68em, spacing: 1.05em)
+#set heading(numbering: "1.1")
+#show heading.where(level: 1): it => block(above: 2em, below: 0.9em, text(15pt, it))
+#show heading.where(level: 2): it => block(above: 1.5em, below: 0.7em, text(11.5pt, it))
+#show raw: set text(font: "DejaVu Sans Mono", size: 0.82em)
+#show link: set text(fill: rgb("#2b4a9b"))
+#set table(stroke: (x, y) => (bottom: 0.5pt + line-colour), inset: (x: 5pt, y: 5pt), align: left)
+#show table: set par(justify: false)
+#show table: set text(9.2pt)
+#set figure(gap: 1em)
+#show figure.caption: it => block(width: 88%, text(9pt, it))
+
+// A claim points at its line in the last table. A claim that isn't there stops the paper being made.
+#let sure(id) = {
+  let n = claims.position(c => c.id == id)
+  assert(n != none, message: "no proof for " + id)
+  link(label("claim-" + id), text(8.5pt, fill: lamp.darken(20%))[~⟨#(n + 1)⟩])
+}
+#let seconds(ms) = str(calc.round(ms / 1000, digits: 1)) + " s"
+
+#align(center)[
+  #v(8mm)
+  #text(23pt, weight: "bold")[Last Ferry]
+  #v(-2mm)
+  #text(13pt, style: "italic")[A library anybody can carry]
+  #v(2mm)
+  #text(9.5pt)[The Last Ferry project · A proposal, first draft · Apache 2.0]
+  #v(6mm)
+]
+
+#pad(x: 9mm)[
+  #set text(9.8pt)
+  *In short.* When a site closes, what it held goes with it, even if thousands of people had read it that week. We propose a small way of publishing where any reader’s copy is as good as the original, and can prove it. Everything has one of two names: the fingerprint of some bytes, which never change, or a key, which leads to the newest thing somebody signed. That’s enough to publish, follow, copy and repair from anybody, including people you’ve no reason to trust. A plain folder on any web host can take part. We say what we’ve proved, what we’ve only tested, and what we haven’t done.
+]
+#v(3mm)
+
+= The problem
+
+A quarter of the web pages that existed at some point between 2013 and 2023 had gone by October 2023, and so had 38% of the ones from 2013 #cite(<pew>). Comics, novels and recordings made by small groups are lost the same way. One person pays for a server, and one day they stop.
+
+The copies are usually still out there. Readers have them on phones and disks. They’re no use to anybody else, for three reasons:
+
++ *Nobody can tell if a copy is real.* A file from a stranger might be changed, cut short or harmful.
++ *Nobody can find them.* The address people know is the one that’s gone.
++ *Handing them on is work.* Somebody has to collect everything, host it and tell people.
+
+Last Ferry is about the first two, so that the third can happen by itself. The publisher signs a list of what they made. After that it doesn’t matter where the pages come from, because each one can be checked against the list.
+
+= Two names <names>
+
+#figure(
+  table(
+    columns: (auto, 1fr, auto, auto),
+    table.header[*Name*][*What it is*][*Changes?*][*Ask for it with*],
+    [*Print*], [The SHA-256 of some bytes], [Never], [`GET /f/PRINT`],
+    [*Key*], [Somebody’s Ed25519 public key. It leads to the newest thing they’ve signed], [When they sign something newer], [`GET /by/KEY.json`],
+  ),
+  caption: [The whole protocol.],
+) <two>
+
+A _print_ names bytes. If you know the print, you can take the bytes from anyone, because you can check them yourself. If they’re wrong, throw them away.
+
+A _key_ names somebody. What it leads to is called a _notice_: a signed line of under #(format.lists.latest.most / 1024) KB that says “the newest list I’ve signed is this print, and it’s number 7”. It’s the only file that ever changes.
+
+Everything else is a _list_ of prints. A _release_ lists pages, in reading order. A _shelf_ lists releases. Both are signed, and both are named by their own print, so they can be kept for ever and passed on by anybody.
+
+#let step(title, name, body, colour: soft) = box(width: 100%, height: 17mm, inset: 7pt, radius: 3pt, fill: colour, stroke: 0.5pt + line-colour)[
+  #set par(justify: false, leading: 0.5em)
+  #set align(left)
+  #set text(8.6pt)
+  *#title* #h(1fr) #text(7pt)[#raw(name)] \ #body]
+#figure(
+  grid(
+    columns: (1fr, 5mm, 1fr, 5mm, 1fr, 5mm, 1fr), align: horizon,
+    step("Notice", "by/Ab3x…", [Newest is `3b7e…`\ Number 7], colour: rgb("#fbf0d9")), align(center)[→],
+    step("Shelf", "f/3b7e…", [Low Tide `9c1f…`\ Blue Hour `d20a…`]), align(center)[→],
+    step("Release", "f/9c1f…", [Page 1 `a604…`\ Page 2 `77b0…`]), align(center)[→],
+    step("Page", "f/a604…", [An ordinary picture]),
+  ),
+  kind: image,
+  caption: [From a key to a picture. Only the first box ever changes. Each arrow is a print, so each step proves the next.],
+) <chain>
+
+== Why not fewer?
+
+With prints alone, you could prove a page but never hear about a new one. With keys alone, every page would need its own signature, and only the publisher could make a copy that counts. You need something fixed to check against, and something that moves to follow.
+
+We began with four kinds of address. A shelf had its own, and could be any size, so asking “is there anything new?” meant fetching all of it. Pointing at it with a notice means that question costs the same for ten works or a million.
+
+== One shortcut
+
+A ferry can also answer `GET /have/PRINT`: which pages of a release it has, one bit for each. It saves asking for pages one at a time. It isn’t signed and nothing depends on it, because asking for a page settles the matter. A plain web host can’t answer it, and works anyway.
+
+== What isn’t in the format
+
+“Chapter 5” isn’t signed by anyone, because nobody owns the name. It’s a label on a shelf, and different shelves can disagree. Pausing isn’t in it either. It’s a choice on your own device, and other ferries only see that you stopped asking.
+
+= Getting a copy
+
+A copy is a jigsaw. The signed list is the picture on the box. It says how many pieces there are, and where each one goes. A piece from anybody either fits or it doesn’t.
+
+#let ann = rgb("#2c3a78")
+#let ben = rgb("#7f8fc4")
+#let cat = lamp
+#let piece(n, ..who) = box(width: 9mm, height: 13mm, radius: 1.5pt, clip: true, stroke: 0.5pt + line-colour, {
+  let all = who.pos()
+  for (i, c) in all.enumerate() { place(top, dy: i * 13mm / all.len(), rect(width: 100%, height: 13mm / all.len(), fill: c)) }
+  place(center + horizon, text(8pt, fill: if all.at(0) == white { ink } else { white }, str(n)))
+})
+#let who(c, name) = box(baseline: 1pt, square(size: 7pt, fill: c, radius: 1pt, stroke: 0.5pt + line-colour)) + [ #name]
+#figure(
+  stack(spacing: 3mm,
+    grid(columns: 12, gutter: 1.6mm, ..(
+      (ann,), (cat,), (ann,), (ben,), (cat,), (ann, ben), (ben,), (ben,), (cat,), (ann,), (white,), (white,),
+    ).enumerate(start: 1).map(((n, c)) => piece(n, ..c))),
+    text(9pt)[#who(ann, "from Ann") #h(5mm) #who(ben, "from Ben") #h(5mm) #who(cat, "from Cat") #h(5mm) #who(white, "still to come")],
+  ),
+  kind: image,
+  caption: [A chapter arriving from three people. Ann left halfway through page 6, and Ben sent the rest. Once a page has been checked, who sent it is forgotten.],
+)
+
+So nothing has to remember how the copy was put together. The state of a copy is just the list, compared with what’s on the disk:
+
+#figure(
+  table(
+    columns: (auto, 1fr),
+    table.header[*State*][*How we know*],
+    [Arriving], [Some pages are here, and it’s in the queue],
+    [Paused], [The same, and you said stop],
+    [Whole], [Every page is here, in one file, and each was read back and checked],
+    [Damaged], [A page was here, and its fingerprint is wrong now],
+  ),
+  caption: [The states of a copy. None is stored as a word that could be wrong. Each is counted from the files.],
+)
+
+That gives us three things without any more machinery:
+
+- *The order doesn’t matter,* or who sent what, or how often. #sure("any-order")
+- *What’s kept is what was published.* #sure("only-real")
+- *You can stop at any byte.* Bytes are written down as they arrive. Every copy has the same bytes in the same places, so the next ferry can carry on from where the last one stopped. #sure("any-byte")
+
+A chapter always ends, because its list is fixed. A series can go on for ever, because each chapter is one more list.
+
+== Who to ask for what
+
+When several ferries have the same release, we ask all of them at once, for different pages. These are the rules, and the whole of them fits in about 200 lines with no clock and no network inside:
+
++ Ask everybody what they have, and again every few seconds. Somebody who’s still copying has more each time.
++ Give each page to one ferry: whoever should get it here soonest, counting what they’re already sending. #sure("asked-once")
++ If somebody’s reading, fetch the page they need next. If nobody is, fetch the page with the fewest copies, as BitTorrent does #cite(<rarest>). #sure("rarest")
++ If somebody free would be much quicker, let them send the rest of the page. #sure("handover")
++ If nothing came, leave that ferry alone for a quarter of a second, then twice as long each time. After four in a row, stop asking it for this release.
++ If a whole page came from one ferry and it’s wrong, stop asking it at once. #sure("liars")
+
+The last rule has a trap in it. Suppose a liar sends the first half of a page and hangs up, and an honest ferry sends the rest. The page is wrong, and the honest one sent the last byte. So a page made of two people’s halves is thrown away and fetched again from one of them before anybody is blamed. #sure("fair-blame")
+
+== Hearing what’s new
+
+A notice has a number that only goes up. Once you’ve seen number 7, a notice with number 6 is refused, because somebody is showing you an old shelf. Two different notices numbered 7 mean the key was stolen, and neither is believed. #sure("never-back")
+
+= When things go wrong
+
+#show figure.where(kind: table): set block(breakable: true)
+#figure(
+  table(
+    columns: (1fr, 1.7fr),
+    table.header[*What happens*][*What Ferry does*],
+    [The line drops], [Carries on from the same byte, from anybody],
+    [The program is killed, or the power goes], [Counts what’s on the disk and carries on],
+    [The site closes], [Anybody with a copy can send it. If nobody has all of it, but together they do, that’s enough],
+    [A page rots on your disk], [Its fingerprint is wrong, so it’s fetched again],
+    [Somebody sends the wrong bytes], [Throws them away and stops asking them],
+    [Somebody says they have it and doesn’t], [Asks somebody else],
+    [Somebody hides the new release], [You never go back to an older one. Asking a second place shows what’s being hidden. The web reader does that, and the program doesn’t yet],
+    [The disk is nearly full], [Refuses before it starts, and leaves the space you asked for #sure("space")],
+    [The page isn’t a picture at all], [Refuses it. A stranger’s bytes are read by code that’s been proved not to leave them #sure("hostile")],
+  ),
+  caption: [Trouble, and the answer to it.],
+)
+
+What you keep is an ordinary CBZ that other readers open, with the publisher’s signed list inside. #sure("ordinary") If this project disappears, your library doesn’t need it.
+
+= Why we think it’s right
+
+One kind of proof isn’t enough, because each has something it can’t see. We use five. Every mark like ⟨1⟩ is one of #claims.len() claims, and the last table names the exact proof of each.
+
+#figure(
+  table(
+    columns: (auto, 1.25fr, 1fr),
+    table.header[*Kind*][*What it shows*][*What it can’t see*],
+    [Lean], [The idea is true for any number of pages of any size], [Whether the program does it],
+    [Model, in TLA+], [No order of drops, crashes, pauses, lies and rot breaks the rules, for two pages, three ferries and three troubles], [Anything bigger, and the program],
+    [Kani], [The real code can’t crash or overflow, for every input up to a set size], [Longer inputs],
+    [Core], [The real decisions hold in thousands of made-up networks, of up to sixty ferries], [Networks we didn’t think of],
+    [Program], [The finished program does it over real connections, and when it’s killed], [Everything we didn’t try],
+  ),
+  caption: [Five kinds of proof. All of them run on every change.],
+)
+
+The decisions live in a core of under 1,500 lines that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
+
+Two models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
+
+The pretend network earned its place on its first run. A plain web host can’t say which pages it has, and we were giving up on one after four misses, even though it held a page nobody else had.
+
+== What we take on trust
+
+- Nobody can make other bytes with the same SHA-256, or sign with a key they don’t have.
+- The disk keeps what it says it has kept.
+- Six small libraries for hashing, signing, unzipping and reading JSON, and the Rust compiler.
+- The proofs in Lean and TLA+ are about the idea. Tests tie the program to them, and tests can miss things.
+
+No one outside the project has reviewed it yet.
+
+= What it costs
+
+#let alone = results.one_two_four_eight_ferries_ms
+#let bar(ms, colour) = box(width: ms / alone.at(0) * 62mm, height: 3.2mm, fill: colour, radius: 1pt)
+#figure(
+  table(
+    columns: (auto, auto, 70mm), stroke: none, inset: (y: 3pt), align: left + horizon,
+    ..("1 ferry", "2 ferries", "4 ferries", "8 ferries").zip(alone).map(((name, ms)) => (name, seconds(ms), bar(ms, ink))).flatten(),
+    [2 ferries and 2 liars], seconds(results.two_and_two_liars_ms), bar(results.two_and_two_liars_ms, lamp),
+  ),
+  kind: image,
+  caption: [Time for a chapter of #results.pages pages in the pretend network, where each page takes #results.page_ms ms. Past four ferries nothing gets quicker, because we stop at sixteen pages at once.],
+)
+
+Fetching the rarest page first matters when ferries leave. We made up #results.leaving.tried small networks where four ferries each had about half of a chapter, and one left for good partway through. Reading order saved the whole chapter in #results.leaving.reading_order of them. Rarest first saved it in #results.leaving.rarest_first. These numbers come from the real decisions on a pretend network, not from people’s homes. We haven’t measured those yet.
+
+= What it can’t do
+
+- *Bring back what nobody kept.* If the last copy goes, it’s gone.
+- *Hide who you are.* A ferry sees the address of whoever asks. Copying between ferries also uses plain HTTP today, so somebody on your network can see what you fetch. They can’t change it.
+- *Tell you a publisher is honest.* A signature says who, not whether they should have.
+- *Get a lost key back,* or stop a stolen one. We notice when a stolen key signs two different things with one number, and not otherwise.
+- *Choose what should be published.* It has no comics in it and no list of places to find them. We want a publisher to be able to take something back, and ferries that follow the rules to stop passing it on. That isn’t built yet.
+- *Make people share.* It makes sharing cheap, and leaves it to them.
+
+= What came before
+
+None of the parts are new, and we’d be worried if they were.
+
+*Git* names everything by its hash and moves small references along #cite(<git>). Our two names are its objects and refs, with a signature on each ref. *IPFS* does the same across a network, with IPNS records that carry a number and a signature #cite(<ipns>). *BitTorrent* fetches pieces from everybody at once, and can follow a key to its newest torrent #cite(<bep46>). *LOCKSS* showed that libraries can keep journals safe by checking their copies against each other #cite(<lockss>).
+
+What we’ve chosen differently:
+
+- *A folder is enough.* Any web host, NAS or USB stick can be a source, with no program running. IPFS and BitTorrent need a node.
+- *The files stay ordinary.* You keep pictures in a CBZ. There’s no store that only our program can open.
+- *Nothing runs out.* An IPNS record expires, usually within two days, so somebody has to keep renewing it. A notice is good for ever, so a library can outlive whoever signed it. The price is that you can’t tell from its age that something newer is being hidden.
+- *It’s one small thing.* There’s no table of addresses shared by strangers, no coin and no vote. Finding people is a separate service that can be replaced, and that can’t lie about what it finds.
+- *The proof travels with the copy,* inside the file, so a copy from a drawer is worth as much as one from the publisher.
+
+The price is that we can’t find strangers without a beacon that somebody runs, where BitTorrent’s table can.
+
+= What’s next
+
+#figure(
+  table(
+    columns: (auto, 1fr),
+    table.header[*Step*][*Finished when*],
+    [Two homes, one shelf], [Two people share a shelf. One switches off, and the other still opens everything],
+    [For everyone], [Somebody who’s never seen a command line publishes a chapter, and a stranger reads it on a phone],
+    [Hard to kill], [We switch off four of six companies in a live test, and every page still opens],
+    [Not ours any more], [Somebody else’s ferry joins, using only our documents],
+  ),
+  caption: [The plan. Copying, checking and mending work today, on one computer and in an app on a simulator.],
+)
+
+Before the first step is finished we still need encrypted connections, a daily limit on sharing, a way to reach a home behind a router, and the test with two real homes. Before any of it is final, we need a version number in the format, pieces inside very big files so a film can start before it’s all here, a way to take things back, and somebody outside the project to try to break it.
+
+If you can write a program that opens a release from @two and the lists below, you’ve built a reader. That’s the test of whether this paper is any good.
+
+#show bibliography: set text(9pt)
+#bibliography("sources.yml", title: "Sources", style: "ieee")
+
+#counter(heading).update(0)
+#set heading(numbering: "A.1")
+#pagebreak(weak: true)
+= Every list
+
+Read from `spec/format.json`, which the code is made from. A `?` means it can be left out.
+#for kind in ("latest", "library", "item", "release", "page") {
+  let list = format.lists.at(kind)
+  [== #list.name]
+  [#list.what.#if "most" in list [ At most #if list.most < 1048576 [#(list.most / 1024) KB] else [#(list.most / 1048576) MB].]]
+  table(
+    columns: (22mm, 24mm, 1fr),
+    ..list.fields.pairs().map(((name, f)) => (
+      raw(name + if f.at("optional", default: false) { "?" } else { "" }),
+      if "list" in f [list of #f.list] else [#f.type],
+      [#f.what],
+    )).flatten(),
+  )
+}
+Each signed list is sent as `{ "body": "…", "sig": "…" }`. The signature covers the exact bytes of `body`, so check it before you read what’s inside.
+
+= Every claim, and what proves it
+
+The checks refuse to pass if one of these proofs goes missing.
+#table(
+  columns: (6mm, 1fr, 1.5fr),
+  table.header[][*Claim*][*Proof*],
+  ..claims.enumerate().map(((n, c)) => (
+    [#(n + 1)#label("claim-" + c.id)],
+    [#c.claim],
+    for p in c.proofs [#text(8.2pt)[*#p.kind.* #p.name.replace("_", " ") \ #raw(p.file)]\ ],
+  )).flatten(),
+)

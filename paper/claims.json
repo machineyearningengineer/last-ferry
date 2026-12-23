@@ -1,0 +1,44 @@
+[
+  { "id": "only-real", "claim": "A page that’s kept is the page that was published, whoever sent it", "proofs": [
+    { "kind": "Lean", "file": "research/proofs/Copy.lean", "name": "only_what_was_published" },
+    { "kind": "Model", "file": "research/proofs/Copy.tla", "name": "OnlyRight" },
+    { "kind": "Program", "file": "ferry/arrive.test.mjs", "name": "a changed page is never kept" } ] },
+  { "id": "one-enough", "claim": "If one honest ferry keeps it, it arrives, whatever everybody else does", "proofs": [
+    { "kind": "Lean", "file": "research/proofs/Copy.lean", "name": "one_good_copy_is_enough" },
+    { "kind": "Model", "file": "research/proofs/Copy.tla", "name": "Arrives" },
+    { "kind": "Core", "file": "core/laws/crowd.rs", "name": "whatever_one_honest_ferry_has_arrives" } ] },
+  { "id": "any-order", "claim": "The order, the repeats and the senders make no difference to what you end up with", "proofs": [
+    { "kind": "Lean", "file": "research/proofs/Copy.lean", "name": "order_doesnt_matter" } ] },
+  { "id": "any-byte", "claim": "A copy stopped at any byte carries on from that byte, from anybody", "proofs": [
+    { "kind": "Lean", "file": "research/proofs/Copy.lean", "name": "carry_on" },
+    { "kind": "Program", "file": "ferry/arrive.test.mjs", "name": "killed halfway through a page, it carries on from the byte it reached" },
+    { "kind": "Program", "file": "ferry/arrive.test.mjs", "name": "when one source stops, another carries on from the same byte" } ] },
+  { "id": "fair-blame", "claim": "Nobody honest is blamed for somebody else’s half of a page", "proofs": [
+    { "kind": "Model", "file": "research/proofs/Copy.tla", "name": "FairBlame" },
+    { "kind": "Meant to fail", "file": "research/proofs/Copy2.cfg", "name": "Meant to fail: FairBlame" } ] },
+  { "id": "asked-once", "claim": "No page is asked of two ferries at once, or fetched twice", "proofs": [
+    { "kind": "Model", "file": "research/proofs/Copy.tla", "name": "AskedOnce" },
+    { "kind": "Core", "file": "core/laws/crowd.rs", "name": "one page was asked for twice at once" } ] },
+  { "id": "never-back", "claim": "Nobody can show you an old shelf and say it’s new, once you’ve seen a newer one", "proofs": [
+    { "kind": "Lean", "file": "research/proofs/Copy.lean", "name": "never_back" },
+    { "kind": "Core", "file": "core/laws/rules.rs", "name": "an_old_notice_and_a_stolen_key_are_noticed" },
+    { "kind": "Program", "file": "ferry/arrive.test.mjs", "name": "an old copy of a shelf is refused once you've seen a newer one" } ] },
+  { "id": "liars", "claim": "Liars waste a few requests and change nothing", "proofs": [
+    { "kind": "Core", "file": "core/laws/crowd.rs", "name": "sixty_ferries_and_most_of_them_are_trouble" },
+    { "kind": "Program", "file": "ferry/arrive.test.mjs", "name": "one liar in the crowd changes nothing, and is soon left alone" } ] },
+  { "id": "rarest", "claim": "The page with the fewest copies is fetched before its last owner leaves", "proofs": [
+    { "kind": "Core", "file": "core/laws/crowd.rs", "name": "the_rarest_page_is_fetched_before_its_only_owner_leaves" } ] },
+  { "id": "handover", "claim": "The rest of a slow page goes to somebody much quicker", "proofs": [
+    { "kind": "Core", "file": "core/laws/crowd.rs", "name": "the_rest_of_a_page_goes_to_somebody_much_quicker" },
+    { "kind": "Program", "file": "ferry/arrive.test.mjs", "name": "somebody much quicker takes over in the middle of a page" } ] },
+  { "id": "agree", "claim": "Two programs in two languages accept and refuse the same lists", "proofs": [
+    { "kind": "Core", "file": "core/laws/cases.rs", "name": "cases.json" },
+    { "kind": "Program", "file": "prototype/format.test.mjs", "name": "the web client agrees with the core on every list to" } ] },
+  { "id": "ordinary", "claim": "What you keep is an ordinary CBZ, with the publisher’s seal inside", "proofs": [
+    { "kind": "Program", "file": "prototype/open.test.mjs", "name": "opening that CBZ gives back the same signed release" } ] },
+  { "id": "space", "claim": "A copy never eats into the disk space you asked it to leave", "proofs": [
+    { "kind": "Kani", "file": "core/src/verdict.rs", "name": "the_space_left_alone_is_left_alone" } ] },
+  { "id": "hostile", "claim": "A stranger’s bytes can’t crash the reader or name a file outside your folder", "proofs": [
+    { "kind": "Kani", "file": "core/src/bytes.rs", "name": "reading_never_leaves_the_bytes" },
+    { "kind": "Core", "file": "core/laws/rules.rs", "name": "a_strangers_name_cant_go_anywhere" } ] }
+]

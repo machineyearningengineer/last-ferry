@@ -8,6 +8,8 @@ use alloc::vec::Vec;
 
 /// How many pages one ferry is asked for at once.
 pub const EACH: usize = 4;
+/// How many pages arrive at once, from everybody together.
+pub const HANDS: usize = 16;
 /// After this many let-downs in a row, a ferry isn't asked for this release again.
 pub const PATIENCE: u32 = 4;
 /// Milliseconds to leave somebody alone after one let-down. It doubles each time.

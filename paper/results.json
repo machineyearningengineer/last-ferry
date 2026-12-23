@@ -1,0 +1,7 @@
+{
+  "pages": 200,
+  "page_ms": 100,
+  "one_two_four_eight_ferries_ms": [5000, 2500, 1300, 1300],
+  "two_and_two_liars_ms": 2500,
+  "leaving": { "tried": 564, "reading_order": 428, "rarest_first": 541 }
+}
