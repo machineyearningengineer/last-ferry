@@ -54,6 +54,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Read comics inside their CBZ | Unpacking 300 GB would need another 300 GB. Sharing and checking never change your files |
 | Leave 2 GB free, and refuse before starting | A full disk halfway through is the worst time to find out |
 | Sharing is on by default, for things you’ve kept | It’s what keeps everything alive. The first run says so, with a switch |
+| `ferry update` only runs when you ask, and a running ferry takes over from itself | A program that changes by itself has to be trusted twice. Nothing needs starting again, so asking costs one line |
 | Computers serve, phones post | Phones aren’t allowed to wait in the background for strangers. They can send pages to something that’s always on |
 | A website is one client of many | Say “source” for where something comes from. Anything can be one |
 | Two channels, edge and release, both from `main` | [A release is an edge build people have already used](releases.md) |

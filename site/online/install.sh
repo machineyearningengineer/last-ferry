@@ -2,8 +2,9 @@
 # Installs ferry on Mac or Linux:  curl -fsSL https://lastferry.page/install.sh | sh
 # It fetches one program from GitHub, checks its SHA-256 and puts it in ~/.local/bin. It never asks for a password.
 #   FERRY_DIR=/some/folder   puts it somewhere else
-#   FERRY_TAG=v0.1.0         picks a build. Otherwise it's the newest release, or tonight's build until there is one
-# To update, run it again. To remove it, delete the file.
+#   FERRY_TAG=v0.1.0         picks a build. Otherwise it's the newest release, or last night's build until there is one
+#   FERRY_EDGE=1             picks last night's build
+# To update, run `ferry update`, which is this same script. To remove it, delete the file.
 set -eu
 
 stop() { echo "ferry: $*" >&2; exit 1; }
@@ -26,14 +27,20 @@ main() {
   command -v curl >/dev/null || stop "this needs curl"
 
   tag=${FERRY_TAG:-}
-  if [ -z "$tag" ]; then
+  have=${FERRY_HAVE:-}
+  if [ -z "$tag" ] && [ -z "${FERRY_EDGE:-}" ]; then
     # GitHub sends /releases/latest to the newest full release, or to the plain list if there isn't one.
     tag=$(get -o /dev/null -w '%{url_effective}' "$code/releases/latest" | sed -n 's|.*/releases/tag/||p')
+    # Somebody on edge may be past the newest release already, and an update never goes backwards.
+    mine=${have%%-*}
+    if [ -n "$tag" ] && [ -n "$mine" ] && [ "$(printf '%s\n%s\n' "$mine" "${tag#v}" | sort -V | tail -n 1)" != "${tag#v}" ]; then tag=; fi
   fi
   if [ -z "$tag" ]; then
     tag=$(get "https://api.github.com/repos/${code#https://github.com/}/releases?per_page=1" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
   fi
   case "$tag" in v[0-9]*) ;; *) stop "couldn't find a build. Look at $code/releases" ;; esac
+
+  if [ "${tag#v}" = "$have" ]; then echo "You have the newest: $have"; return; fi
 
   name=ferry-${tag#v}-$target
   tmp=$(mktemp -d)
@@ -49,11 +56,17 @@ main() {
 
   tar -xzf "$tmp/ferry.tar.gz" -C "$tmp"
   "$tmp/$name/ferry" version >/dev/null || stop "it doesn't run on this computer, so nothing was installed"
-  mkdir -p "$dir"
+  mkdir -p "$dir" && [ -w "$dir" ] || stop "I can't write in $dir. Somebody else put it there, so update it the way they did"
   # Put beside the old one, then swapped in one step. A ferry that's running carries on.
   cp "$tmp/$name/ferry" "$dir/.ferry-new"
   chmod 755 "$dir/.ferry-new"
   mv -f "$dir/.ferry-new" "$dir/ferry"
+
+  if [ -n "$have" ]; then
+    echo "  You had $have. Whatever you're sharing carries on with the new one in a moment."
+    echo
+    return
+  fi
 
   here=$dir; case "$dir" in "$HOME"/*) here="~${dir#"$HOME"}" ;; esac
   size=$(wc -c <"$dir/ferry" | awk '{ printf "%.1f MB", $1 / 1000000 }')

@@ -1,0 +1,104 @@
+//! What a ferry hands over for each thing somebody can ask for.
+use crate::{
+    R, answers, coming,
+    disk::Bytes,
+    dress, reading, room,
+    share::{JSON, Site},
+    shelf::{Shelf, Stamp},
+    wire::Wire,
+};
+use ferry_core::{Print, archive::Entry, http::Thing};
+use std::{fs::File, io};
+
+fn one_work(shelf: &Shelf, print: &Print) -> R<Option<serde_json::Value>> {
+    shelf.work_of(print)?.map(|w| reading::chapter(shelf, &w)).transpose()
+}
+pub(crate) enum Body {
+    Bytes(Vec<u8>),
+    Part(File, u64, u64),
+}
+impl Body {
+    pub(crate) fn size(&self) -> u64 {
+        match self {
+            Body::Bytes(b) => b.len() as u64,
+            Body::Part(_, _, n) => *n,
+        }
+    }
+    pub(crate) fn send(self, from: u64, to: &mut impl Wire) -> io::Result<()> {
+        match self {
+            Body::Bytes(b) => to.write_all(b.get(from as usize..).unwrap_or(&[])),
+            Body::Part(mut f, start, n) => to.pour(&mut f, start + from, n - from),
+        }
+    }
+}
+pub(crate) fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static str)>> {
+    let text = |s: &str, kind| Ok(Some((Body::Bytes(s.as_bytes().to_vec()), kind)));
+    match thing {
+        Thing::Home => text(&dress::page(&site.home), "text/html; charset=utf-8"),
+        Thing::Script(path) => {
+            let script = match path {
+                "/shelf.js" => include_str!("web/shelf.js"),
+                "/ferry.js" => include_str!("../../prototype/ferry.js"),
+                "/keys.js" => include_str!("../../prototype/keys.js"),
+                "/mldsa.js" => include_str!("../../prototype/mldsa.js"),
+                _ => return Ok(None),
+            };
+            text(script, "text/javascript")
+        }
+        // Only on a private line, and `talk` answers them there.
+        Thing::Line | Thing::Pair(_) => Ok(None),
+        Thing::Who => text(&site.key.public().to_string(), "text/plain"),
+        Thing::Newest(key) if key == site.key.public() => {
+            text(&site.with(|s| s.own("newest"))?.unwrap_or_default(), JSON)
+        }
+        // Other people's notices are theirs to give out. We only have their lists.
+        Thing::Newest(_) => Ok(None),
+        Thing::State => text(&site.with(answers::how)?.0.to_string(), JSON),
+        Thing::Works => text(&site.with(|s| answers::screen(s, after, 60))?.to_string(), JSON),
+        Thing::Work(print) => match site.with(|s| one_work(s, &print))? {
+            Some(chapter) => text(&chapter.to_string(), JSON),
+            None => Ok(None),
+        },
+        // Half a chapter is worth sharing too. Whoever asks can see which pages are here, and checks each one.
+        // One that's leaving this device doesn't count as here.
+        Thing::Have(print) => Ok(site
+            .with(|s| {
+                listed(s, &print)?
+                    .filter(|_| matches!(room::leaving(s, &print), Ok(false)))
+                    .map(|(_, prints)| coming::have(s, prints.into_iter()))
+                    .transpose()
+            })?
+            .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
+        Thing::File(print) => {
+            for p in site.with(|s| s.places(&print))? {
+                // If the file changed since we read it, those bytes may be something else now. Try the next place.
+                let Ok(f) = File::open(&p.path) else { continue };
+                let now = Stamp::of(&f.metadata()?);
+                if now.size != p.stamp.size || (p.stamp.changed != -1 && now != p.stamp) {
+                    continue;
+                }
+                let x = p.found;
+                if !x.squeezed {
+                    return Ok(Some((Body::Part(f, x.start, x.packed), x.picture.mime())));
+                }
+                let entry =
+                    Entry { name: x.name, start: x.start, packed: x.packed, size: x.bytes, squeezed: true, crc: 0 };
+                if let Ok(b) = entry.bytes(&Bytes(&f, now.size as u64)) {
+                    return Ok(Some((Body::Bytes(b), x.picture.mime())));
+                }
+            }
+            if let Some((f, size, picture)) = coming::page(&site.with(|s| Ok(s.root.clone()))?, &print) {
+                return Ok(Some((Body::Part(f, 0, size), picture.mime())));
+            }
+            if let Some(mine) = site.with(|s| s.mine(&print))? {
+                return text(&mine, JSON);
+            }
+            Ok(site.with(|s| listed(s, &print))?.map(|(raw, _)| (Body::Bytes(raw), JSON)))
+        }
+    }
+}
+/// A signed list and the pages on it, whether the chapter is finished or still arriving.
+fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Print>)>> {
+    let (Some(raw), Some(work)) = (shelf.release(print)?, shelf.work_of(print)?) else { return Ok(None) };
+    Ok(Some((raw, shelf.pages_of(work.id)?.iter().map(|f| f.print).collect())))
+}

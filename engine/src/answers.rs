@@ -4,7 +4,7 @@ use crate::{
     about::Kind,
     actions::{Answer, Asked},
     copy::KEEP,
-    devices, disk, gone, guests,
+    devices, disk, gone, guests, handover,
     reading::{chapters, one_work},
     repair,
     scan::{self, Look, Report},
@@ -254,8 +254,11 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     }
     let open = a.yes("network");
     let port = u16::try_from(a.number("port").unwrap_or(7077)).map_err(|_| "a port is a number up to 65535")?;
-    let door = TcpListener::bind((if open { "0.0.0.0" } else { "127.0.0.1" }, port))
-        .map_err(|e| format!("I can't use port {port}: {e}. Try --port"))?;
+    let bind = || {
+        TcpListener::bind((if open { "0.0.0.0" } else { "127.0.0.1" }, port))
+            .map_err(|e| format!("I can't use port {port}: {e}. Try --port"))
+    };
+    let door = handover::door().map_or_else(bind, Ok)?;
     let port = door.local_addr()?.port();
     let me = if open { my_address() } else { "127.0.0.1".into() };
     let (page, link) = (format!("http://localhost:{port}/"), format!("http://{me}:{port}/#{}", key.public()));

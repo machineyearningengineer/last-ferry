@@ -1,0 +1,67 @@
+// The first time you open Ferry. A lamp warms up, you come aboard, and your covers sail in. It's site/first, on a phone.
+// Nothing is asked for until you press the button that needs it, and there's nothing to sign up to.
+use { first-sea } from "local/ferry"
+use Screen, many from "./shapes.contract"
+use Go from "../look/parts.contract"
+use Look, Strong, Title from "../look/style.contract"
+
+component First:
+  props:
+    // hello, bring or arrive.
+    step: string
+    covers: string[12]
+    all: number
+    at: string
+    screen: Screen
+    aboard: action
+    add: action
+    copy: action
+    pair: action
+    done: action
+  inject:
+    look: Look
+  // The words take the bottom of a tall screen, and one side of a wide one. A fold runs between them and the sea.
+  derive wide = screen.width >= 600 && screen.width > screen.height * 0.95
+  derive words = wide ? (screen.width >= 700 && screen.height >= 500 ? screen.width / 2 - 12 : screen.width * 0.44) : max(screen.height * 0.46, min(screen.height * 0.68, 440))
+  view:
+    column(position="absolute", inset=0, background-color=look.night, testId="first"):
+      first-sea(step=step, covers=covers.join(" "), base=at, wide=wide, words=words, position="absolute", inset=0, aria-hidden=true)
+      scroll(position="absolute", left=0, bottom=0, width=(wide ? words : screen.width), height=(wide ? screen.height : words)):
+        column(min-height="100%", box-sizing="border-box", gap=12, justify-content=(wide ? "center" : "flex-end"), align-items=(wide ? "flex-start" : "center"), padding=`24px 24px ${max(24, screen.safeAreaBottom + 12)}px`):
+          if step == "hello":
+            Said(big="Your library is yours.", small="Nobody can take it from you.", wide=wide)
+            column(width="100%", max-width="22rem", gap=10, margin-top=12):
+              Go(says="Come aboard", press=aboard, off=false, id="aboard")
+          elif step == "bring":
+            Said(big="Bring your comics aboard", small="They stay on this phone. Nothing is sent to anybody.", wide=wide)
+            column(width="100%", max-width="22rem", gap=10, margin-top=12):
+              Go(says="Add comics", press=add, off=false, id="first-add")
+              Pale(says="Copy somebody’s shelf", press=copy, id="first-copy")
+              Pale(says="I read on another device", press=pair, id="first-devices")
+          else:
+            Said(big=(all >= 900 ? "All aboard" : `${all} aboard`), small="Yours to keep.", wide=wide)
+            column(width="100%", max-width="22rem", gap=10, margin-top=12):
+              Go(says="Open my shelf", press=done, off=false, id="first-done")
+
+component Said:
+  props:
+    big: string
+    small: string
+    wide: bool
+  inject:
+    look: Look
+  view:
+    text(big, role="heading", aria-level=1, class=Title, color=look.pale, text-align=(wide ? "left" : "center"), testId="first-says")
+    text(small, color=look.pale, opacity=0.8, max-width="24rem", text-align=(wide ? "left" : "center"))
+
+// A quiet button that sits on the night, whatever theme the rest wears.
+component Pale:
+  props:
+    says: string
+    press: action
+    id: string
+  inject:
+    look: Look
+  view:
+    button(press=press, appearance="none", border-radius=look.pill_corner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", border-width=2, border-style="solid", border-color=look.sub, testId=id):
+      text(says, class=Strong, color=look.pale, text-align="center")

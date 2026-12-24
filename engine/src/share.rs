@@ -1,24 +1,22 @@
 //! Hands out pages straight from the files they're in. Anyone can ask, so every request is treated as hostile.
 use crate::{
-    R, answers, coming, devices,
-    disk::Bytes,
+    R, answers, devices,
     door::Door,
-    dress,
+    given::{Body, answer},
     guests::{Guests, write_down},
+    handover::{self, Busy, Desk},
     limit::{self, Day},
-    ours, reading, room, rounds,
-    shelf::{Shelf, Stamp},
+    ours, rounds,
+    shelf::Shelf,
     sites, tls,
     turns::Turns,
     wire::{Timed, Wire},
 };
 use ferry_core::{
     Fault, Print, SecretKey,
-    archive::Entry,
     http::{self, Refusal, Request, Thing},
 };
 use std::{
-    fs::File,
     io::{self, Write},
     net::{IpAddr, TcpListener, TcpStream},
     path::PathBuf,
@@ -27,34 +25,32 @@ use std::{
     time::Duration,
 };
 
-const JSON: &str = "application/json";
+pub(crate) const JSON: &str = "application/json";
 const GUESTS: usize = 256;
 /// A browser uses about 6 at once and `ferry copy` uses 5.
 const EACH: usize = 32;
 const PATIENCE: Duration = Duration::from_secs(15);
 
-fn one_work(shelf: &Shelf, print: &Print) -> R<Option<serde_json::Value>> {
-    shelf.work_of(print)?.map(|w| reading::chapter(shelf, &w)).transpose()
-}
 /// A thread that crashed can't leave anything half done in these, so carry on with what's inside.
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
-struct Site {
+pub(crate) struct Site {
     first: Mutex<Shelf>,
     spare: Mutex<Vec<Shelf>>,
-    home: PathBuf,
-    key: SecretKey,
+    pub(crate) home: PathBuf,
+    pub(crate) key: SecretKey,
     private: Arc<rustls::ServerConfig>,
     door: Mutex<Door>,
     guests: Mutex<Guests>,
     day: Mutex<Day>,
     turns: Turns,
+    desk: Desk,
     pass: Option<String>,
 }
 impl Site {
     /// Each guest borrows a way into the index and gives it back, so nobody waits for anybody else.
-    fn with<T>(&self, f: impl FnOnce(&Shelf) -> R<T>) -> R<T> {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&Shelf) -> R<T>) -> R<T> {
         let spare = lock(&self.spare).pop();
         let mine = match spare {
             Some(s) => s,
@@ -89,96 +85,6 @@ impl Site {
             let _ = self.with(|s| s.set("sent", &news)).inspect_err(|e| eprintln!("ferry: {e}"));
         }
     }
-}
-
-enum Body {
-    Bytes(Vec<u8>),
-    Part(File, u64, u64),
-}
-impl Body {
-    fn size(&self) -> u64 {
-        match self {
-            Body::Bytes(b) => b.len() as u64,
-            Body::Part(_, _, n) => *n,
-        }
-    }
-    fn send(self, from: u64, to: &mut impl Wire) -> io::Result<()> {
-        match self {
-            Body::Bytes(b) => to.write_all(b.get(from as usize..).unwrap_or(&[])),
-            Body::Part(mut f, start, n) => to.pour(&mut f, start + from, n - from),
-        }
-    }
-}
-fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static str)>> {
-    let text = |s: &str, kind| Ok(Some((Body::Bytes(s.as_bytes().to_vec()), kind)));
-    match thing {
-        Thing::Home => text(&dress::page(&site.home), "text/html; charset=utf-8"),
-        Thing::Script(path) => {
-            let script = match path {
-                "/shelf.js" => include_str!("web/shelf.js"),
-                "/ferry.js" => include_str!("../../prototype/ferry.js"),
-                "/keys.js" => include_str!("../../prototype/keys.js"),
-                "/mldsa.js" => include_str!("../../prototype/mldsa.js"),
-                _ => return Ok(None),
-            };
-            text(script, "text/javascript")
-        }
-        // Only on a private line, and `talk` answers them there.
-        Thing::Line | Thing::Pair(_) => Ok(None),
-        Thing::Who => text(&site.key.public().to_string(), "text/plain"),
-        Thing::Newest(key) if key == site.key.public() => {
-            text(&site.with(|s| s.own("newest"))?.unwrap_or_default(), JSON)
-        }
-        // Other people's notices are theirs to give out. We only have their lists.
-        Thing::Newest(_) => Ok(None),
-        Thing::State => text(&site.with(answers::how)?.0.to_string(), JSON),
-        Thing::Works => text(&site.with(|s| answers::screen(s, after, 60))?.to_string(), JSON),
-        Thing::Work(print) => match site.with(|s| one_work(s, &print))? {
-            Some(chapter) => text(&chapter.to_string(), JSON),
-            None => Ok(None),
-        },
-        // Half a chapter is worth sharing too. Whoever asks can see which pages are here, and checks each one.
-        // One that's leaving this device doesn't count as here.
-        Thing::Have(print) => Ok(site
-            .with(|s| {
-                listed(s, &print)?
-                    .filter(|_| matches!(room::leaving(s, &print), Ok(false)))
-                    .map(|(_, prints)| coming::have(s, prints.into_iter()))
-                    .transpose()
-            })?
-            .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
-        Thing::File(print) => {
-            for p in site.with(|s| s.places(&print))? {
-                // If the file changed since we read it, those bytes may be something else now. Try the next place.
-                let Ok(f) = File::open(&p.path) else { continue };
-                let now = Stamp::of(&f.metadata()?);
-                if now.size != p.stamp.size || (p.stamp.changed != -1 && now != p.stamp) {
-                    continue;
-                }
-                let x = p.found;
-                if !x.squeezed {
-                    return Ok(Some((Body::Part(f, x.start, x.packed), x.picture.mime())));
-                }
-                let entry =
-                    Entry { name: x.name, start: x.start, packed: x.packed, size: x.bytes, squeezed: true, crc: 0 };
-                if let Ok(b) = entry.bytes(&Bytes(&f, now.size as u64)) {
-                    return Ok(Some((Body::Bytes(b), x.picture.mime())));
-                }
-            }
-            if let Some((f, size, picture)) = coming::page(&site.with(|s| Ok(s.root.clone()))?, &print) {
-                return Ok(Some((Body::Part(f, 0, size), picture.mime())));
-            }
-            if let Some(mine) = site.with(|s| s.mine(&print))? {
-                return text(&mine, JSON);
-            }
-            Ok(site.with(|s| listed(s, &print))?.map(|(raw, _)| (Body::Bytes(raw), JSON)))
-        }
-    }
-}
-/// A signed list and the pages on it, whether the chapter is finished or still arriving.
-fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Print>)>> {
-    let (Some(raw), Some(work)) = (shelf.release(print)?, shelf.work_of(print)?) else { return Ok(None) };
-    Ok(Some((raw, shelf.pages_of(work.id)?.iter().map(|f| f.print).collect())))
 }
 
 /// Reads one request, up to 8 KB and 15 seconds. Nothing means they left.
@@ -218,24 +124,26 @@ fn given(s: &mut impl Wire, kept: &mut Vec<u8>, size: u64) -> R<Vec<u8>> {
     }
     Ok(all)
 }
-fn serve(site: &Site, s: TcpStream) -> R<()> {
+fn serve(site: &Site, s: TcpStream, guest: Busy<'_>) -> R<()> {
     let who = s.peer_addr()?.ip();
     let mut s = Timed::new(s, PATIENCE)?;
     if s.first()? == Some(tls::HELLO) {
         let (mut s, secret) = tls::answer(s, &site.private)?;
-        return Ok(talk(site, who, Some(secret), &mut s)?);
+        return Ok(talk(site, who, Some(secret), &mut s, guest)?);
     }
-    Ok(talk(site, who, None, &mut s)?)
+    Ok(talk(site, who, None, &mut s, guest)?)
 }
 /// Answers one guest until they've had enough. `line` is what a private line has to be signed with.
-fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire) -> io::Result<()> {
-    let (owner, mut kept, mut note) = (who.is_loopback(), vec![], None);
+fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire, guest: Busy<'_>) -> io::Result<()> {
+    let (owner, mut kept, mut note, mut guest) = (who.is_loopback(), vec![], None, Some(guest));
     loop {
         let asked = match listen(s, &mut kept, site.pass.as_deref(), owner) {
             Ok(Some(asked)) => asked,
             Ok(None) => return Ok(()),
             Err(no) => return s.write_all(no.reply().as_bytes()),
         };
+        // Between two questions they aren't being served, so nobody waits for them.
+        let _busy = guest.take().unwrap_or_else(|| site.desk.start());
         // Your own devices aren't guests, so they don't wait for a pause to end or count towards a limit.
         if line.is_some() {
             let given = |size| given(s, &mut kept, size);
@@ -247,6 +155,9 @@ fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire) -> io:
                 s.write_all(head.as_bytes())?;
                 if !asked.only_head {
                     Body::Bytes(said).send(from, s)?;
+                }
+                if site.desk.leaving() {
+                    return Ok(());
                 }
                 continue;
             }
@@ -288,7 +199,8 @@ fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire) -> io:
         } else {
             s.write_all(Refusal::NotHere.reply().as_bytes())?;
         }
-        if !asked.stay {
+        // Whoever's next is answered by the new one, on a new line.
+        if !asked.stay || site.desk.leaving() {
             return Ok(());
         }
     }
@@ -318,11 +230,26 @@ pub(crate) fn run(
         guests: Mutex::default(),
         day,
         turns: Turns::default(),
+        desk: Desk::default(),
         pass,
     });
     rounds::start(&lock(&site.first), &site.home, site.pass.is_some(), &Arc::downgrade(&site));
+    // An app is updated by its store.
+    if site.pass.is_none() {
+        match (listener.try_clone(), lock(&site.first).root.clone()) {
+            (Ok(door), folder) => {
+                let site = site.clone();
+                thread::spawn(move || handover::watch(&site.desk, &door, &folder, &site.home));
+            }
+            (Err(e), _) => eprintln!("ferry: {e}"),
+        }
+    }
     let mut failed = 0;
-    for s in listener.incoming() {
+    let next = || {
+        site.desk.hold();
+        listener.incoming().next()
+    };
+    for s in std::iter::from_fn(next) {
         let Ok(mut s) = s else {
             // A phone takes the door away while an app sleeps, and it never comes back. Anything else gets better.
             failed += 1;
@@ -339,9 +266,11 @@ pub(crate) fn run(
             let _ = s.write_all(Refusal::Busy.reply().as_bytes());
             continue;
         }
+        // Counted from here, so nobody who's just come in is forgotten.
+        site.desk.enter();
         let site = site.clone();
         thread::spawn(move || {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(&site, s)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(&site, s, site.desk.guest())));
             lock(&site.door).leave(who);
         });
     }

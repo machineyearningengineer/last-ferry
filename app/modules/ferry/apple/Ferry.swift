@@ -9,7 +9,9 @@ import struct ExactModules.CallContext
 
 /// Comics live in the app's own Documents folder. The key and the index are kept where nobody tidies them away.
 final class FerryModule: ExactModule {
-  override class var views: [String: ExactNativeFactory] { [Book.tag: Book.factory { _, events in Book(events: events) }] }
+  override class var views: [String: ExactNativeFactory] {
+    [Book.tag: Book.factory { _, events in Book(events: events) }, Sea.tag: Sea.factory { _, events in Sea(events: events) }]
+  }
   private nonisolated static let comics = URL.documentsDirectory
   private nonisolated static let home = URL.applicationSupportDirectory.appending(path: "ferry")
   private var picker: Picker?

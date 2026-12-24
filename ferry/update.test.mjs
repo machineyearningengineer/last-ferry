@@ -1,0 +1,48 @@
+// A new version takes over while people are being served, checked from outside. node ferry/update.test.mjs
+import { spawn, spawnSync } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { Agent, get } from "node:http"
+import { connect } from "node:net"
+import { tmpdir } from "node:os"
+import { zip } from "../prototype/onefile.mjs"
+
+const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, SH = new URL("../site/online/install.sh", import.meta.url).pathname
+const tmp = mkdtempSync(tmpdir() + "/ferry-update-"), nap = ms => new Promise(ok => setTimeout(ok, ms)); let bad = 0, p
+process.on("exit", () => { p?.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
+const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
+const until = async (ok, ms = 25000) => { for (const end = Date.now() + ms; Date.now() < end; await nap(50)) if (await ok()) return true; return false }
+const picture = n => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(n)]), BIG = 12e6
+
+/* Taking over. */
+mkdirSync(`${tmp}/bin`); mkdirSync(`${tmp}/ann`); writeFileSync(`${tmp}/ann/Low Tide.cbz`, zip([["1.png", picture(BIG)], ["2.png", picture(20000)]]))
+const me = `${tmp}/bin/ferry`, swap = make => { make(`${me}-new`); chmodSync(`${me}-new`, 0o755); renameSync(`${me}-new`, me) }
+swap(at => copyFileSync(FERRY, at)); let said = "", moaned = ""
+p = spawn(me, ["share", `${tmp}/ann`, "--port", "0", "--data", `${tmp}/data`]); p.stdout.on("data", d => said += d); p.stderr.on("data", d => moaned += d)
+await until(() => /'http[^']*'/.test(said)); const port = +/localhost:(\d+)/.exec(said)[1], times = () => said.split("Now ferry").length - 1
+const ask = (path, agent) => new Promise(ok => get({ host: "127.0.0.1", port, path, agent }, r => { const all = []; r.on("data", d => all.push(d)); r.on("end", () => ok(r.statusCode === 200 && Buffer.concat(all))); r.on("error", () => ok(false)) }).on("error", () => ok(false)))
+const print = JSON.parse(await ask("/works")).works[0].cover
+let on = true, asked = 0, failed = 0, longest = 0
+const crowd = Array.from({ length: 8 }, async () => { while (on) { const at = Date.now(), ok = await ask("/works", false); asked++; failed += !ok; longest = Math.max(longest, Date.now() - at) } })
+// Somebody on a slow line, who's halfway through a page when it happens.
+const slow = new Promise(ok => { let n = 0; const s = connect(port, "127.0.0.1", () => s.write(`GET /f/${print} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`)); s.on("data", d => { n += d.length; s.pause(); setTimeout(() => s.resume(), 8) }); s.on("close", () => ok(n)); s.on("error", () => ok(-1)) })
+await nap(300); swap(at => copyFileSync(FERRY, at))
+T("a new version takes over by itself", await until(() => times() === 1), `${asked} asked meanwhile`)
+await nap(500); T("it's the same process, on the same port", p.exitCode === null && !!await ask("/works"))
+const got = await slow; T("somebody halfway through a page gets all of it", got > BIG, `${got} bytes`)
+swap(at => writeFileSync(at, "#!/bin/sh\necho no; exit 3\n"))
+T("one that can't open your folder never takes over, and it says so", await until(() => /can't open this folder/.test(moaned)) && times() === 1 && !!await ask("/works"))
+swap(at => copyFileSync(FERRY, at)); T("and the next good one does", await until(() => times() === 2))
+await nap(300); on = false; await Promise.all(crowd)
+T("nobody who called while it happened was turned away", failed === 0 && asked > 100, `${asked} calls, ${failed} failed, the longest took ${longest} ms`)
+p.kill("SIGTERM"); T("it stops when it's told to", await until(() => p.exitCode !== null || p.signalCode !== null, 3000))
+
+/* Choosing a build. A pretend curl says what's out there. */
+writeFileSync(`${tmp}/bin/curl`, `#!/bin/sh\ncase "$*" in *releases/latest*) echo "https://x/releases/tag/$LATEST" ;; *per_page*) echo '"tag_name": "v0.2.0-edge.20270102.gabc1234"' ;; *) echo "$*" >>"$LOG"; exit 22 ;; esac\n`, { mode: 0o755 })
+const pick = (have, latest, more = {}) => { const log = `${tmp}/log`; rmSync(log, { force: true }); const r = spawnSync("sh", [SH], { encoding: "utf8", env: { PATH: `${tmp}/bin:${process.env.PATH}`, HOME: tmp, LATEST: latest, LOG: log, FERRY_HAVE: have, ...more } }); return /You have the newest/.test(r.stdout) ? "newest" : /   (\d\S+)\n/.exec(r.stdout)?.[1] }
+T("an update goes to the newest release", pick("0.1.0", "v0.1.1") === "0.1.1" && pick("0.1.0-edge.20261223.g36ea060", "v0.1.0") === "0.1.0")
+T("it does nothing if you have it", pick("0.1.1", "v0.1.1") === "newest")
+T("it never goes back to an older one by itself", pick("0.2.0-edge.20270101.gabc0000", "v0.1.1") === "0.2.0-edge.20270102.gabc1234")
+T("you can choose last night’s, or any one", pick("0.1.0", "v0.1.1", { FERRY_EDGE: "1" }) === "0.2.0-edge.20270102.gabc1234" && pick("0.1.1", "v0.1.1", { FERRY_TAG: "v0.1.0" }) === "0.1.0")
+const mine = spawnSync(FERRY, ["update"], { encoding: "utf8" }); T("one you built yourself is left alone", !/-dev/.test(spawnSync(FERRY, ["version"], { encoding: "utf8" }).stdout) || mine.status === 2 && /git pull/.test(mine.stderr))
+console.log(bad ? `${bad} failed` : "Every update went through"); process.exit(bad ? 1 : 0)

@@ -12,7 +12,7 @@ It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a
 
 | To | Do this |
 |---|---|
-| Update | Run the same line again. A ferry that’s running carries on with the old one until you restart it |
+| Update | `ferry update`. Anything you’re sharing [carries on with the new one](releases.md#updating), without stopping |
 | Put it somewhere else | `curl -fsSL https://lastferry.page/install.sh \| FERRY_DIR=/some/folder sh` |
 | Get one particular build | The same, with `FERRY_TAG=v0.1.0` |
 | Remove it | Delete `~/.local/bin/ferry` |

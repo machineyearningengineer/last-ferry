@@ -6,7 +6,8 @@
   "display": "standalone",
   "app": {
     "id": "page.lastferry.app",
-    "name": "Ferry"
+    "name": "Ferry",
+    "version": "0.1.0"
   },
   "packages": [
     "local/ferry"

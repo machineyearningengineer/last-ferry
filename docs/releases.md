@@ -21,6 +21,19 @@ There are two channels, and both come from `main`.
 - A real phone joins, reads, and keeps its place.
 - Somebody who isn’t us sets it up using only the README.
 
+## Updating
+
+`ferry update` fetches the newest build, checks it and swaps it in. **Whatever you’re sharing carries on with it by itself.** Nobody is cut off, and you don’t start anything again.
+
+1. A ferry that’s sharing notices that its own file changed.
+2. It has the new one read your folder first, while it carries on serving. A version that can’t do that never takes over.
+3. It lets the people inside finish, and keeps the door open for the next ones to queue.
+4. It becomes the new version: the same process and the same port.
+
+[A test](../ferry/update.test.mjs) does it twice with eight people asking non-stop and one on a slow line. None of over 20,000 calls failed. It works however the file got there, so a package manager is fine too. [`handover.rs`](../engine/src/handover.rs) has all of it.
+
+An update never goes backwards by itself. `ferry update --only v0.1.0` does when you ask, and `--edge` gets last night’s work.
+
 ## Making a release
 
 1. Use the edge build for a few days.
@@ -49,10 +62,10 @@ That proves GitHub built the file from this repository. `SHA256SUMS` only proves
 | Edge can’t harm what a release remembers | The index is named after its own shape, so different shapes are different files. The first look after a change reads everything again, and damage found earlier is forgotten until the next check |
 | Half-finished work doesn’t show | An action isn’t in [`actions.rs`](../engine/src/actions.rs) until it works |
 
-There’s one long-lived branch, `main`, and it always works. Ferry never updates itself or calls home.
+There’s one long-lived branch, `main`, and it always works. Ferry never calls home, and only updates when you tell it to.
 
 ## The website
 
-[lastferry.page](https://lastferry.page) is `npm run site`, put on GitHub Pages by the last job in [`test.yml`](../.github/workflows/test.yml). It goes out when `main` changes and everything else in that file has passed. No password or key is kept anywhere for it.
+[lastferry.page](https://lastferry.page) is `npm run site`, put on GitHub Pages by the last job in [`test.yml`](../.github/workflows/test.yml). It goes out when `main` changes and the rules, proofs, models, paper and small programs have all passed. No password or key is kept anywhere for it.
 
 **Not yet:** Windows, Homebrew, a Mac build signed with Apple, and channels for the phone apps. TestFlight and Google Play’s testing tracks will be edge there.

@@ -9,6 +9,7 @@ use Bars, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
 use Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
+use First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
 
 font "Ferry Words"
@@ -265,6 +266,19 @@ component App:
   action onward:
     more shelves
 
+  // The first start, once. Somebody who already has comics here never sees it.
+  state welcomed = false persist
+  state aboard = false
+  derive onboard = stock.length
+  derive greeting = !welcomed && !broken && (aboard || onboard == 0)
+  derive stage = !aboard ? "hello" : onboard > 0 ? "arrive" : "bring"
+  task settled when !welcomed && !aboard && onboard > 0:
+    after(1, land)
+  action land:
+    welcomed = true
+  action comeAboard:
+    aboard = true
+
   // The series you're looking at, or the one you're reading from.
   derive inside = first(params(nav, "id")) ?? (it.id ?? "")
   derive called = first(params(nav, "title")) ?? ""
@@ -387,7 +401,10 @@ component App:
   view:
     main(navigationKey=`${top(nav).id}`, navigationBack="back", navigate=follow, testId="app", width="100%", height="100%", background-color=look.bg, color=look.ink, accent-color=look.tint, font-family=look.font):
       for e in stack(nav) key=e.id:
-        if e.name == "home":
+        if e.name == "home" && greeting:
+          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
+            First(step=stage, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, aboard=comeAboard, add=choose, copy=toCopy, pair=toDevices, done=land)
+        elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
               text("Shelf", role="heading", aria-level=2, flex=1)

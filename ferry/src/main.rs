@@ -4,11 +4,12 @@
 mod code;
 mod help;
 mod mcp;
+mod update;
 
 use ferry_engine::{
     R,
     actions::{self, Asked, Kind},
-    disk,
+    disk, handover,
     shelf::Shelf,
 };
 use serde_json::{Map, Value};
@@ -40,6 +41,9 @@ fn run() -> R<ExitCode> {
     if matches!(name.as_str(), "version" | "--version" | "-V") {
         println!("ferry {VERSION}");
         return Ok(ExitCode::SUCCESS);
+    }
+    if name == "update" {
+        return update::run(words);
     }
     let needs = match actions::find(&name) {
         Some(a) => a.needs,
@@ -85,6 +89,8 @@ fn run() -> R<ExitCode> {
     let answer = action.run(&Asked { folder: &folder, home: &home, told: &told, say: &say })?;
     if json {
         println!("{}", answer.data)
+    } else if answer.stay && handover::took_over() {
+        println!("Now ferry {VERSION}");
     } else {
         println!("{}", tame(&answer.text));
         if name == "pair" && std::io::stdout().is_terminal() {
