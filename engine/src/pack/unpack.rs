@@ -64,9 +64,9 @@ pub(super) fn unpack(a: &Asked) -> R<Answer> {
     }
     Ok(tell(json!({ "files": added, "had": had, "heard": heard, "trouble": trouble }), text, &trouble))
 }
-/// Only what's about comics, and never from the future. Otherwise a pack could add a device, or outlast anything you do.
+/// Only what's about comics, and never from the future. Two clocks never quite agree, so a day is allowed. Otherwise a pack could add a device, or outlast anything you do.
 pub(super) fn yours(about: &Value) -> Vec<Fact> {
-    let latest = i64::try_from(now()).unwrap_or(0).saturating_mul(1000);
+    let latest = i64::try_from(now() + 24 * 60 * 60).unwrap_or(0).saturating_mul(1000);
     let read = |v: &Value| {
         let (about, what) = (unhex(v[0].as_str()?)?, v[1].as_str().filter(|what| YOURS.contains(what))?.to_string());
         Some(Fact { about, what, spot: v[2].as_i64()?, value: v[3].as_str()?.into(), at: v[4].as_i64()?.min(latest) })

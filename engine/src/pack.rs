@@ -58,9 +58,13 @@ const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to lea
 const LAYOUT: u64 = 1;
 /// The last thing in it: every file's fingerprint, and what's yours.
 const ABOUT: &str = "ferry.json";
+const NEWER: &str = "A newer Ferry made this pack. `ferry update` first";
 /// Files as they are, and files in pieces.
 const PLAIN: &str = "comics/";
 const SMALL: &str = "small/";
+/// How each file is stored. When something better than Lepton comes along it gets another name, and old packs still open.
+const LEPTON: &str = "lepton";
+const AS_IT_WAS: &str = "";
 /// What you did with a comic. Everything else we know is about your devices, or is something you removed.
 const YOURS: [&str; 5] = ["place", "done", "mark", "way", "maker"];
 /// What you chose for the shelf that means the same anywhere.
@@ -137,7 +141,7 @@ fn pack(a: &Asked) -> R<Answer> {
     if dir.starts_with(&shelf.root) {
         return Err("A pack can't go inside the folder it's made from. Put it somewhere else".into());
     }
-    let (mut files, later) = scan::walk(&shelf.root)?;
+    let (mut files, later, other) = scan::walk(&shelf.root)?;
     files.extend(later);
     files.sort_by(|a, b| a.0.cmp(&b.0));
     room(&dir, files.iter().map(|(_, s)| s.size as u64).sum(), keep_free(a))?;
@@ -165,7 +169,13 @@ fn pack(a: &Asked) -> R<Answer> {
         let are = if away == 1 { " is" } else { " are" };
         text += &format!("\n{} only listed on this device, so not in the pack", many(away as u64, "chapter") + are);
     }
-    let data = json!({ "to": to, "files": packed.len(), "bytes": bytes, "packed": long, "facts": facts, "away": away,
+    if !other.is_empty() {
+        let shown = |at: &PathBuf| at.strip_prefix(&shelf.root).unwrap_or(at).display().to_string();
+        let some = other.iter().take(5).map(shown).collect::<Vec<_>>().join(", ");
+        let more = if other.len() > 5 { format!(" and {} more", other.len() - 5) } else { String::new() };
+        text += &format!("\nNot in it, because Ferry can't read them: {some}{more}. Move those yourself");
+    }
+    let data = json!({ "to": to, "files": packed.len(), "bytes": bytes, "packed": long, "facts": facts, "away": away, "other": other.len(),
         "trouble": trouble });
     Ok(tell(data, text, &trouble))
 }
@@ -197,7 +207,7 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R
     let marks = facts.iter().filter(|f| f.what == "place" && !f.value.is_empty()).count() as u64;
     let about = json!({
         "ferry": LAYOUT,
-        "files": packed.iter().map(|p| json!([p.path, p.print.to_string(), p.bytes, p.small])).collect::<Vec<_>>(),
+        "files": packed.iter().map(|p| json!([p.path, p.print.to_string(), p.bytes, if p.small { LEPTON } else { AS_IT_WAS }])).collect::<Vec<_>>(),
         "yours": facts.iter().map(|f| json!([hex(&f.about), f.what, f.spot, f.value, f.at])).collect::<Vec<_>>(),
         "chose": CHOSE.iter().map(|c| Ok(json!([c, shelf.own(c)?]))).collect::<R<Vec<_>>>()?,
         "look": dress::kept(a.home),
@@ -261,15 +271,22 @@ fn open(pack: &File) -> R<(Vec<Packed>, Value)> {
     let last = inside.last().filter(|e| e.name == ABOUT && e.size <= zip::MOST).ok_or(cut)?;
     let about: Value = serde_json::from_slice(&zip::read(pack, last.start, last.size).ok_or(cut)?).map_err(|_| cut)?;
     if about["ferry"] != LAYOUT {
-        return Err("A newer Ferry made this pack. `ferry update` first".into());
+        return Err(NEWER.into());
     }
     let files = about["files"].as_array().ok_or(cut)?;
+    // The first test version only said yes or no.
+    let how = |v: &Value| {
+        v.as_bool().or(v.as_str().and_then(|how| [AS_IT_WAS, LEPTON].iter().position(|k| *k == how)).map(|n| n == 1))
+    };
+    if files.iter().any(|v| how(&v[3]).is_none()) {
+        return Err(NEWER.into());
+    }
     // The first entry says what it is, and the last is the list.
     if files.len() + 2 != inside.len() {
         return Err(cut.into());
     }
     let read = |(v, e): (&Value, &zip::Entry)| {
-        let (path, small) = (v[0].as_str()?.to_string(), v[3].as_bool()?);
+        let (path, small) = (v[0].as_str()?.to_string(), how(&v[3])?);
         let (print, bytes) = (Print::read(v[1].as_str()?)?, v[2].as_u64()?);
         let p = Packed { path, print, bytes, small, start: e.start, size: e.size };
         (p.name() == e.name && (small || bytes == e.size)).then_some(p)

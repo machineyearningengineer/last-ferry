@@ -38,7 +38,7 @@ ferry pack shelf.ferry ~/Comics       # everything in one file, to move it somew
 ferry unpack shelf.ferry ~/Comics     # on the other computer. It only adds
 ```
 
-**A pack is your comics, what you’ve read and marked, your theme and your daily limit.** It’s an ordinary ZIP, so any unzip tool gets the comics out, even with no Ferry. Every byte is read back before Ferry says it’s done. Your key, your devices and the websites you let in stay behind. `--small` makes JPEG pages about a fifth smaller, and they come back exactly as they were, but only Ferry can unpack those. [Why it isn’t JPEG XL](../docs/decisions.md).
+**A pack is your comics, what you’ve read and marked, your theme and your daily limit.** It’s an ordinary ZIP, so any unzip tool gets the comics out, even with no Ferry. Every byte is read back before Ferry says it’s done. Your key, your devices and the websites you let in stay behind, and so does any file Ferry can’t read, such as a film or a GIF. It tells you which. `--small` makes JPEG pages about a fifth smaller, and they come back exactly as they were, but only Ferry can unpack those. [Why it isn’t JPEG XL](../docs/decisions.md).
 
 There’s no account. While `ferry share --network` runs, it keeps up by itself. `ferry pair --again` leaves a lost device out.
 

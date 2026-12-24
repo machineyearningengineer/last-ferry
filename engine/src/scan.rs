@@ -44,9 +44,9 @@ pub(crate) fn holds_pages(p: &Path) -> bool {
 }
 
 type Files = Vec<(PathBuf, Stamp)>;
-/// Every file worth opening, and then the ones a later version might. Links aren't followed, so a folder can't lead us somewhere else on the disk.
-pub(crate) fn walk(root: &Path) -> R<(Files, Files)> {
-    let (mut out, mut later, mut todo) = (vec![], vec![], vec![root.to_path_buf()]);
+/// Every file worth opening, the ones a later version might, and how many nobody here can read. Links aren't followed, so a folder can't lead us somewhere else on the disk.
+pub(crate) fn walk(root: &Path) -> R<(Files, Files, Vec<PathBuf>)> {
+    let (mut out, mut later, mut other, mut todo) = (vec![], vec![], vec![], vec![root.to_path_buf()]);
     while let Some(dir) = todo.pop() {
         let inside = match fs::read_dir(&dir) {
             Ok(d) => d,
@@ -65,10 +65,12 @@ pub(crate) fn walk(root: &Path) -> R<(Files, Files)> {
                 out.push((path, Stamp::of(&m)));
             } else if m.is_file() && is(&path, &LATER) {
                 later.push((path, Stamp::of(&m)));
+            } else {
+                other.push(path);
             }
         }
     }
-    Ok((out, later))
+    Ok((out, later, other))
 }
 
 /// What one picture is, or why it can't be shown.
@@ -194,7 +196,7 @@ pub(crate) type Changes = HashMap<PathBuf, Option<Stamp>>;
 pub(crate) fn changes(shelf: &Shelf) -> R<Changes> {
     let mut known = shelf.stamps()?;
     known.retain(|path, _| !coming::is_list(path));
-    let (files, _) = walk(&shelf.root)?;
+    let (files, ..) = walk(&shelf.root)?;
     // A drive that isn't plugged in can look like an empty folder. Nobody takes out everything at once by accident.
     if files.is_empty() && !known.is_empty() {
         return Err("The folder is empty now, so what you share stays as it was".into());
@@ -211,7 +213,7 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
 /// The same, for these changes and nothing else. One that has changed again since is left for the next look.
 pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: Option<&Changes>) -> R<Report> {
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
-    let (files, later) = walk(&shelf.root)?;
+    let (files, later, _) = walk(&shelf.root)?;
     let mut known = shelf.stamps()?;
     let slow = disk::spins(&shelf.root);
     let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);
