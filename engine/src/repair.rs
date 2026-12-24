@@ -2,7 +2,7 @@
 //! step, and only once every page in the new one has been proved.
 use crate::{
     R,
-    copy::{PART, link, room, sweep},
+    copy::{PART, busy, link, room, sweep, turn},
     disk::Bytes,
     known,
     page::{People, local},
@@ -17,7 +17,19 @@ use std::{
     fs::{self, File},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering::Relaxed},
 };
+
+/// What to do with a note that's too damaged to keep.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Care {
+    /// Somebody asked, and they're told what was left out.
+    Tell,
+    /// Nobody's watching, so the file stays as it is.
+    LoseNothing,
+}
+/// So two at once never write to the same place.
+static PARTS: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Default)]
 pub(crate) struct Mended {
@@ -30,18 +42,27 @@ pub(crate) struct Mended {
     pub(crate) lost: Vec<String>,
 }
 
-pub(crate) fn repair(shelf: &Shelf, home: &Path, from: Option<&str>, keep: u64, say: &dyn Fn(&str)) -> R<Mended> {
+pub(crate) fn repair(
+    shelf: &Shelf,
+    home: &Path,
+    from: Option<&str>,
+    keep: u64,
+    care: Care,
+    say: &dyn Fn(&str),
+) -> R<Mended> {
     let given = from.map(link).transpose()?;
     let mut people = People::new(known::askable(home, given));
     let mut out = Mended::default();
     let hurts = shelf.hurts()?;
-    if !hurts.is_empty() {
+    let turn = turn(home, &shelf.root)?;
+    if !hurts.is_empty() && !busy(&turn) {
         sweep(&shelf.root);
     }
     for path in hurts {
         let file = path.strip_prefix(&shelf.root).unwrap_or(&path).to_path_buf();
-        match mend(shelf, &path, keep, &mut people, &mut out) {
+        match mend(shelf, &path, keep, care, &mut people, &mut out) {
             Ok(()) => {
+                shelf.tell("page.mended", &serde_json::json!({ "file": file.to_string_lossy() }))?;
                 say(&format!("  {}", file.display()));
                 out.files.push(file);
             }
@@ -51,7 +72,7 @@ pub(crate) fn repair(shelf: &Shelf, home: &Path, from: Option<&str>, keep: u64, 
     Ok(out)
 }
 
-fn mend(shelf: &Shelf, path: &Path, keep: u64, people: &mut People, out: &mut Mended) -> R<()> {
+fn mend(shelf: &Shelf, path: &Path, keep: u64, care: Care, people: &mut People, out: &mut Mended) -> R<()> {
     let (old, pages) = (File::open(path)?, shelf.pages(path)?);
     let about = old.metadata()?;
     if shelf.stamp(path)? != Some(Stamp::of(&about)) {
@@ -59,9 +80,13 @@ fn mend(shelf: &Shelf, path: &Path, keep: u64, people: &mut People, out: &mut Me
     }
     let dir = path.parent().ok_or("it isn't in a folder")?;
     room(dir, pages.iter().map(|p| p.bytes + 400).sum::<u64>() + about.len(), keep)?;
-    let part = dir.join(format!("{PART}{}.part", std::process::id()));
+    let part = dir.join(format!("{PART}{}-{}.part", std::process::id(), PARTS.fetch_add(1, Relaxed)));
     let made = write(shelf, path, &Bytes(&old, about.len()), &pages, &part, people);
     let (fetched, lost) = made.inspect_err(|_| drop(fs::remove_file(&part)))?;
+    if care == Care::LoseNothing && !lost.is_empty() {
+        fs::remove_file(&part)?;
+        return Err("something beside its pages is damaged too, and `ferry repair` would leave that out".into());
+    }
 
     // Read back from the disk, so what's proved is the file itself.
     let new = File::open(&part)?;

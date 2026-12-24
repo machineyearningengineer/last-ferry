@@ -284,7 +284,7 @@ fn my_address() -> String {
 
 pub(crate) fn mend(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let done = repair::repair(&shelf, a.home, a.text("from"), keep_free(a), a.say)?;
+    let done = repair::repair(&shelf, a.home, a.text("from"), keep_free(a), repair::Care::Tell, a.say)?;
     let shown = |p: &PathBuf| p.display().to_string();
     let mut text = match (done.files.len(), done.left.len()) {
         (0, 0) => "Nothing is damaged, as far as the last check knows".into(),

@@ -16,10 +16,11 @@ const NOW: &str = "2026-07-28";
 const OLD: [&str; 2] = ["2025-11-25", "2025-06-18"];
 const EVENTS: &str = "io.modelcontextprotocol/events";
 /// Every kind of news, and what it says.
-const NEWS: [(&str, &str); 3] = [
+const NEWS: [(&str, &str); 4] = [
     ("work.added", "A new work is on the shelf"),
     ("work.removed", "A work is gone from the shelf"),
     ("page.damaged", "Pages changed on the disk, and nobody edited them"),
+    ("page.mended", "A damaged file is whole again"),
 ];
 
 /// A JSON-RPC error: its number, its words, and anything a program needs to know.

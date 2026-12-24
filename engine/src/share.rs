@@ -6,7 +6,7 @@ use crate::{
     dress,
     guests::{Guests, write_down},
     limit::{self, Day},
-    ours, reading, room,
+    ours, reading, room, rounds,
     shelf::{Shelf, Stamp},
     sites, tls,
     turns::Turns,
@@ -320,6 +320,7 @@ pub(crate) fn run(
         turns: Turns::default(),
         pass,
     });
+    rounds::start(&lock(&site.first), &site.home, Arc::downgrade(&site));
     let mut failed = 0;
     for s in listener.incoming() {
         let Ok(mut s) = s else {

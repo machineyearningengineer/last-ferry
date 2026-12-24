@@ -3,6 +3,7 @@ mod away;
 mod chapters;
 mod db;
 mod gone;
+mod health;
 mod names;
 mod places;
 mod rows;
@@ -256,27 +257,10 @@ impl Shelf {
             "select 1 from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0 limit 1";
         Ok(self.db.one(sql, [print.as_bytes()], |_| Ok(()))?.is_some())
     }
-    /// Something is wrong with this file. It's forgotten when the file is next saved, or gone.
-    pub(crate) fn hurt(&self, at: &Path, why: &str) -> R<()> {
-        self.db.run("update file set trouble = ?, hurt = 1 where path = ?", params![why, bytes(self.short(at))])?;
-        Ok(())
-    }
-    /// Files that went bad and can be mended.
-    pub(crate) fn hurts(&self) -> R<Vec<PathBuf>> {
-        self.db.all("select path from file where hurt = 1 order by path", [], |r| Ok(self.root.join(path(r, 0)?)))
-    }
-    pub(crate) fn stamp(&self, at: &Path) -> R<Option<Stamp>> {
-        let sql = "select size, changed, touched, inode from file where path = ?";
-        self.db.one(sql, [bytes(self.short(at))], |r| Stamp::read(r, 0))
-    }
     /// The publisher's own seal, if this file came with one.
     pub(crate) fn seal_in(&self, at: &Path) -> R<Option<Vec<u8>>> {
         let sql = "select raw from work join file on file.work = work.id where path = ? and sealed = 1";
         self.db.one(sql, [bytes(self.short(at))], |r| r.get(0))
-    }
-    pub(crate) fn troubles(&self) -> R<Vec<(PathBuf, String)>> {
-        let sql = "select path, trouble from file where trouble <> '' order by path";
-        self.db.all(sql, [], |r| Ok((path(r, 0)?.to_path_buf(), r.get(1)?)))
     }
     pub(crate) fn total(&self) -> R<Total> {
         let n = |r: &Row, at| r.get::<_, i64>(at).map(|n| n as u64);

@@ -70,7 +70,7 @@
     { "when": "You move to a new phone, and everything is copied", "squares": [
       {"in": ["saved", "listed", "arriving", "removed", "deleted"], "does": "The new phone is one more device, with the same things in the same places", "proof": ["ferry/devices.test.mjs", "a copied device is still paired, and counts as one more"]} ] },
     { "when": "Its file goes bad", "squares": [
-      {"in": ["saved"], "does": "It says so, and `ferry repair` mends it from a good copy", "proof": ["ferry/test.mjs", "and it's mended from this disk alone"]},
+      {"in": ["saved"], "does": "It says so, and mends itself while Ferry is open, if somebody has a good copy", "proof": ["ferry/mend.test.mjs", "a file that went bad is mended by itself, with every page right"]},
       {"in": ["listed"], "does": "A bad list isn’t shown, and is fetched again", "proof": ["ferry/gone.test.mjs", "a list that went bad is left out, and fetched again"]},
       {"in": ["arriving"], "does": "That page is fetched again", "proof": ["ferry/arrive.test.mjs", "a page that went bad while it waited is fetched again"]},
       {"in": ["removed"], "does": "It comes back as it is if you undo it, and then it says so", "proof": ["ferry/gone.test.mjs", "a file that went bad while it was hidden comes back, and says so"]},

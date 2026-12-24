@@ -17,6 +17,8 @@ The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](
 | Keep every byte as it arrives, in one hidden folder | Stop halfway through a page and only the rest is sent | **Tested** |
 | Write under a hidden name, save, check, then name it | Killed 29 times mid-copy, and no half-finished CBZ was ever visible | **Tested** |
 | Mend a damaged file by writing a whole new one beside it, proving every page, then swapping them in one step | It’s the only time Ferry replaces a file of yours. Killed again and again halfway, and the file was always the old one or a whole new one | **Tested** |
+| Read a thirtieth of the shelf each day while sharing, and at least 64 MB | Pages rot quietly, and the people who could mend them drift away. A small shelf is read whole every day, and a terabyte takes a few minutes | **Tested** on a small one |
+| Mend by itself only when nothing would be left out | A damaged note beside the pages can’t be proved, so that file waits until you ask | **Tested** |
 | Check past the computer’s own memory | Otherwise a check can miss a failing disk | Built |
 
 ## Next, if measuring says so

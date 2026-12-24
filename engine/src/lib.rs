@@ -29,6 +29,7 @@ pub mod private;
 mod reading;
 mod repair;
 mod room;
+mod rounds;
 mod scan;
 mod share;
 pub mod shelf;

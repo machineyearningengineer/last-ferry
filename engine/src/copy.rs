@@ -190,10 +190,8 @@ impl Copier<'_> {
     /// whatever comes from others still arrives.
     pub(crate) fn carry_on(&self, done: &mut Done) -> R<()> {
         let root = &self.shelf.root;
-        // One at a time for each folder. Whoever comes second waits, then does whatever is left. A disk that can't do
-        // this is still safe, only slower.
-        let name = Print::of(root.as_os_str().as_encoded_bytes()).to_string();
-        let turn = File::create(self.home.join(format!("{}.copying", name.get(..16).unwrap_or("shelf"))))?;
+        // Whoever comes second waits, then does whatever is left. A disk that can't do this is still safe, only slower.
+        let turn = turn(self.home, root)?;
         let _ = turn.lock();
         sweep(root);
         let (mut why, mut dark): (_, HashMap<String, String>) = (None, HashMap::new());
@@ -301,6 +299,15 @@ fn settle(part: &Path, dir: &Path, title: &str) -> R<PathBuf> {
         }
     }
     Err("too many files with that name".into())
+}
+/// What to hold while adding to a folder or mending what's in it, so that's done one at a time.
+pub(crate) fn turn(home: &Path, root: &Path) -> R<File> {
+    let name = Print::of(root.as_os_str().as_encoded_bytes()).to_string();
+    Ok(File::create(home.join(format!("{}.copying", name.get(..16).unwrap_or("shelf"))))?)
+}
+/// Takes the turn, or says somebody else has it.
+pub(crate) fn busy(turn: &File) -> bool {
+    matches!(turn.try_lock(), Err(fs::TryLockError::WouldBlock))
 }
 /// Half-finished files left by a copy that was cut off. Only names this program makes.
 pub(crate) fn sweep(dir: &Path) {

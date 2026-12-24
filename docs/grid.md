@@ -134,7 +134,7 @@ For any device of yours, a chapter is in one of these states:
 
 | If it’s | Then |
 |---|---|
-| Saved | It says so, and `ferry repair` mends it from a good copy. [Proof](../ferry/test.mjs) |
+| Saved | It says so, and mends itself while Ferry is open, if somebody has a good copy. [Proof](../ferry/mend.test.mjs) |
 | Listed | A bad list isn’t shown, and is fetched again. [Proof](../ferry/gone.test.mjs) |
 | Arriving | That page is fetched again. [Proof](../ferry/arrive.test.mjs) |
 | Removed | It comes back as it is if you undo it, and then it says so. [Proof](../ferry/gone.test.mjs) |

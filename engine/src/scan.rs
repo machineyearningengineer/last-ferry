@@ -263,6 +263,22 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
     r.took = began.elapsed();
     Ok(r)
 }
+/// Reads one file from the disk itself, and writes down if it went bad. Twice, so one bad read isn't enough. A file that
+/// somebody changed, or that isn't there, is for the next look.
+pub(crate) fn again(shelf: &Shelf, path: &Path, before: Stamp) -> R<()> {
+    let prints = |pages: &[Found]| pages.iter().map(|f| f.print).collect::<Vec<_>>();
+    let (was, mut now) = (prints(&shelf.pages(path)?), Opened::default());
+    for _ in 0..2 {
+        let Ok(f) = File::open(path) else { return Ok(()) };
+        disk::past_the_cache(&f);
+        now = open(path, &f, before.size as u64).unwrap_or_default();
+        if Stamp::of(&f.metadata()?) != before || prints(&now.pages) == was {
+            return Ok(());
+        }
+    }
+    let job = Job { path: path.to_path_buf(), now: before, before: Some(before) };
+    same(shelf, &job, before, &now, &mut Report::default()).map(drop)
+}
 /// Compares a file with what was known about it. False means it's damaged, so the old fingerprints are kept. They say
 /// what to fetch.
 fn same(shelf: &Shelf, job: &Job, stamp: Stamp, now: &Opened, r: &mut Report) -> R<bool> {
