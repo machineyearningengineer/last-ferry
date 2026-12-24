@@ -251,7 +251,10 @@ component Bars:
               text(it.label == "" ? it.title : it.name == "" || it.name == it.title ? it.label : `${it.label}: ${it.name}`, class=Small, font-weight=700, color=look.pale, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading")
               if it.series != none && it.label != "":
                 text(it.series ?? "", class=Small, color=look.mist, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading-series")
-          if !docked:
+          if docked:
+            // Kept clear for the window's own buttons.
+            column(width=72, flex-shrink=0)
+          else:
             Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=false, id="bookmark")
             Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
         if stuck:

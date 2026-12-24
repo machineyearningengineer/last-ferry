@@ -58,7 +58,8 @@ export async function about(series: string, _visit: number): Promise<About> {
   const it = await act("about", { series });
   const { matched: _, coming: __, ...plain } = row(it);
   const { maker, lang } = await usually(series);
-  return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people, tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, with: it.with };
+  // Whoever made a chapter is named beside it, or in `usual`. Naming them here too would say it twice.
+  return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, with: it.with };
 }
 // Who made most of a series, and in which language. It's said once at the top, so a row only says what's different about it.
 // Nothing, if a chapter doesn't say, because then the top would be claiming it too.
