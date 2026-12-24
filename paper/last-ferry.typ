@@ -200,7 +200,7 @@ So the devices share a secret, and it makes one more name that only they know. U
 
 What you did is a flat set of small facts: this page of this chapter, at this time. For each one the latest wins, and taking something back is a fact like any other. Merging is then so simple that the order, the repeats and the route can’t matter. #sure("devices") Clocks are often wrong, so a new fact is always given a later time than anything the device has seen. That’s the simplest form of a hybrid clock #cite(<hlc>). Its authors show that this form can run ahead of real time in a busy database. A person turning pages isn’t one.
 
-The cipher always turns the same facts into the same bytes, which is safe with the one we use #cite(<siv>). So devices that agree have notes with the same print, and “is there anything new?” costs one notice. If two devices are never on together, any folder that something else carries will do.
+The cipher always turns the same facts into the same bytes, which is safe with the one we use #cite(<siv>). So devices that agree have notes with the same print, and “is there anything new?” costs one notice. A long note is split into as many as 256 pieces with a print each, so devices that differ only read the pieces that differ. After one change among 20,000 facts, two of them read 66 KB between them instead of 2 MB. If two devices are never on together, any folder that something else carries will do.
 
 == The same library on all of them
 

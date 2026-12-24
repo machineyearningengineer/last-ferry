@@ -61,7 +61,7 @@ pub(crate) fn answer(
             }
             Some(note.insert(ours.close(&shelf.facts()?)?).notice.clone())
         }
-        Some(Thing::File(print)) => note.as_ref().filter(|n| n.print == print).map(|n| n.note.clone()),
+        Some(Thing::File(print)) => note.as_ref().and_then(|n| n.note(&print).cloned()),
         _ => None,
     })
 }

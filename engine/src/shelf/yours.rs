@@ -57,7 +57,7 @@ const RECALL: &str =
     left join yours.fact d on d.about = ?1 and d.what = 'done' and d.spot = 0 and d.value <> '' where same = ?1";
 
 /// One thing you did, or took back. For each `about`, `what` and `spot`, the latest one wins.
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct Fact {
     pub(crate) about: Vec<u8>,
     pub(crate) what: String,

@@ -101,7 +101,7 @@ fn put(shelf: &Shelf, same: &Print) -> R<()> {
     kept.write(&dir)?; // first, so everything in there always says where it was
     for (n, at) in all.iter().enumerate() {
         moved(at, &dir.join((first + n).to_string()))?;
-        at.parent().filter(|up| up != root).map(fs::remove_dir); // only if nothing's left in it
+        let _ = at.ancestors().skip(1).take_while(|up| up != root).try_for_each(fs::remove_dir); // only empty ones
     }
     shelf.begin()?;
     lists.iter().try_for_each(|at| shelf.forget(at))?;

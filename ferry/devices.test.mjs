@@ -9,6 +9,7 @@ import { zip } from "../prototype/onefile.mjs"
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-devices-"), stops = new Map()
 let bad = 0
+process.on("exit", () => { for (const stop of stops.values()) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(2000)])
 const wait = ms => new Promise(ok => setTimeout(ok, ms))
@@ -72,5 +73,10 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
   T("starting again leaves the lost one out", lost.code === 1 && await page("tablet") === null && /Pair them again/.test(lost.said)); T("and the new one is up to date", kept.code === 0 && await page("phone") === 3) }
 // Nobody presses anything.
 { await share("phone"); await ferry("phone", "read", await release("phone", 5), "--page", "2"); let took = 0; while (await page("desk") !== 2 && took < 80) { await wait(1000); took++ } T("while they share, it happens by itself", await page("desk") === 2, `${took} s`) }
+// Enough read that the note is in pieces.
+{ mkdirSync(`${tmp}/desk/Long`); for (let n = 1; n <= 270; n++) writeFileSync(`${tmp}/desk/Long/Chapter ${n}.cbz`, zip([["1.png", picture()]])); cpSync(`${tmp}/desk/Long`, `${tmp}/phone/Long`, { recursive: true }); await Promise.all([ferry("desk", "look"), ferry("phone", "look")])
+  const all = async who => (await ferry(who, "works", "--most", "500")).is.works.filter(w => w.pages === 1), todo = await all("desk"), count = todo.length
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let w; w = todo.pop();) await ferry("desk", "read", w.release) })); await ferry("phone", "sync"); const done = (await all("phone")).filter(w => w.done).length
+  T("a long note crosses in pieces, and nothing's missed", count === 270 && done === count, `${done} chapters`) }
 
-tap.close(); for (const stop of stops.values()) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); process.exit(bad ? 1 : 0)
+process.exit(bad ? 1 : 0)

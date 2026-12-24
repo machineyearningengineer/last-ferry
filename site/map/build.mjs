@@ -4,7 +4,7 @@ import { MAPS } from "./map.mjs"
 
 const at = f => new URL("../../" + f, import.meta.url), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 const all = ["ferry/src/", "engine/src/", "app/"].flatMap(dir => readdirSync(at(dir), { recursive: true }).filter(f => /\.(rs|js|html|contract)$/.test(f)).map(f => readFileSync(at(dir + f), "utf8"))).join("\n") + readFileSync(at("core/src/fault.rs"), "utf8")
-const list = readFileSync(at("engine/src/actions.rs"), "utf8"), says = new Map([...list.matchAll(/Action \{\s*name: "(\w+)",\s*says: "([^"]+)"/g)].map(m => [m[1], m[2]]))
+const says = new Map([...all.matchAll(/Action \{\s*name: "(\w+)",\s*says: "([^"]+)"/g)].map(m => [m[1], m[2]]))
 const screens = MAPS.flatMap(m => [m.home, ...m.groups.flatMap(g => g[1])]), used = new Set([...screens.flatMap(s => s.does ?? []), ...MAPS.flatMap(m => m.start.map(s => s[3]).filter(Boolean))])
 for (const a of used) if (!says.has(a)) throw Error(`The map shows “${a}”, and Ferry can’t do that`)
 for (const a of says.keys()) if (!used.has(a)) throw Error(`Ferry can “${a}”, and no map shows it`)

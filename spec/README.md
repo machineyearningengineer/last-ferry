@@ -157,9 +157,11 @@ For each `about`, `what` and `spot`, the largest `(at, value)` wins. That’s th
 
 **A note** is every fact a device knows, as `[1, [fact, fact, …]]`, sorted by `about`, `what` and `spot`, closed with the AES key, a nonce of zeros and nothing extra signed. This cipher is safe to use like that: the most it gives away is that two notes are the same. And we want them to be the same, because then devices that agree have the same print.
 
+**A long note is split,** so one page turned in a library of ten thousand chapters doesn’t send all of them. Up to 256 facts are one note. Up to 8,192, there’s a note for each first hex digit of `about` that’s in use. Above that, one for each first byte. Then one more note lists them in order, as `[1, [PRINT, PRINT, …]]`, and the notice leads to that. Two devices compare prints from the top, and only read the pieces that differ. The split has to be exactly this, or devices that agree would have different prints.
+
 **A copied device is another device.** Moving to a new phone copies everything, the number too, and then two devices would speak as one. So a device that finds it’s a copy picks a new number.
 
-To swap, read the notice at `GET /by/KEY.json`. If its print is yours, that’s all. If not, get the note, keep what’s newer and give yours back with `PUT /by/KEY.json`. **A ferry takes a `PUT` only on a private line, and only for that one name.** A folder works too, laid out like any dock. Whatever carries it sees the size of one closed note, and when it changed.
+To swap, read the notice at `GET /by/KEY.json`. If its print is yours, that’s all. If not, get the notes you don’t have, keep what’s newer, and give back what they lack as one note with `PUT /by/KEY.json`. **A ferry takes a `PUT` only on a private line, and only for that one name.** A folder works too, laid out like any dock, with the pieces that changed and the notice written last. Whatever carries it sees how big the closed notes are, and when they changed.
 
 **Pairing** is a link that works once, for ten minutes: `ferry://HOST/?pair=ONCE#KEY`. It never starts with `http`, because a browser would send `ONCE` in the open. It can be shown as a QR code, and the phone’s own camera then opens the app. The new device opens a private line, checks that the ferry has that `KEY`, and only then asks for `GET /pair/ONCE`. It gets the 32 bytes back. To leave a device out, make new bytes and pair the others again.
 

@@ -20,12 +20,15 @@ use ferry_core::{
     list::{self, List},
 };
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
 
 /// The most one note may be. Finishing ten thousand chapters makes about an eighth of this.
 pub(crate) const MOST: u64 = 16 << 20;
+/// The most pieces one can be in.
+const PIECES: usize = 256;
 const FILE: &str = "ours";
 
 struct Long(usize);
@@ -39,11 +42,39 @@ pub(crate) struct Ours {
     seal: LessSafeKey,
 }
 /// A note, closed, and the notice that leads to it. Two devices that know the same things make exactly the same one, so one
-/// small question says whether there's anything new.
+/// small question says whether there's anything new. A long one is split, and then only the pieces that differ are fetched.
 pub(crate) struct Closed {
     pub(crate) notice: Vec<u8>,
     pub(crate) print: Print,
-    pub(crate) note: Vec<u8>,
+    /// The pieces it's in, if it's a long one, and then the note itself.
+    notes: Vec<(Print, Vec<u8>)>,
+}
+impl Closed {
+    pub(crate) fn note(&self, print: &Print) -> Option<&Vec<u8>> {
+        self.notes.iter().find(|(p, _)| p == print).map(|(_, note)| note)
+    }
+}
+/// What somebody's note says, as much as we could get of it.
+#[derive(Default)]
+struct Heard {
+    /// Facts that may be new to us.
+    said: Vec<Fact>,
+    /// Every note it's made of. We didn't ask for the ones we have too.
+    notes: Vec<Print>,
+}
+/// What's in a note: things you did, or the notes that hold them.
+enum Inside {
+    Facts(Vec<Fact>),
+    Notes(Vec<Print>),
+}
+/// Facts that are always kept together, whatever else you do. They're sorted, so a piece is a stretch of the list.
+fn pieces(facts: &[Fact]) -> Vec<&[Fact]> {
+    let first = |f: &Fact| f.about.first().copied().unwrap_or(0);
+    match facts.len() {
+        0..=256 => vec![facts],
+        257..=8192 => facts.chunk_by(|a, b| first(a) >> 4 == first(b) >> 4).collect(),
+        _ => facts.chunk_by(|a, b| first(a) == first(b)).collect(),
+    }
 }
 
 /// How a fact is written in a note: about, what, spot, value, at.
@@ -94,58 +125,101 @@ impl Ours {
     pub(crate) fn name(&self) -> PublicKey {
         self.key.public()
     }
-    /// The same facts always close to the same bytes. This cipher is made for that: all it gives away is that two notes are
+    /// The same words always close to the same bytes. This cipher is made for that: all it gives away is that two notes are
     /// the same.
-    pub(crate) fn close(&self, facts: &[Fact]) -> R<Closed> {
-        let row = |f: &Fact| (hex(&f.about), f.what.clone(), f.spot, f.value.clone(), f.at);
-        let mut note = serde_json::to_vec(&(SHAPE, facts.iter().map(row).collect::<Vec<Row>>()))?;
+    fn shut(&self, inside: serde_json::Value) -> R<(Print, Vec<u8>)> {
+        let mut note = serde_json::to_vec(&(SHAPE, inside))?;
         self.seal
             .seal_in_place_append_tag(Nonce::assume_unique_for_key([0; NONCE_LEN]), Aad::empty(), &mut note)
             .map_err(|_| "couldn't close the note")?;
-        let (by, print) = (self.name(), Print::of(&note));
-        let number = facts.iter().map(|f| f.at).max().and_then(|at| at.try_into().ok()).unwrap_or(0);
-        Ok(Closed { notice: list::seal(&Latest { by, number, list: print }, &self.key)?, print, note })
+        Ok((Print::of(&note), note))
     }
-    pub(crate) fn open(&self, mut note: Vec<u8>) -> R<Vec<Fact>> {
+    fn shut_facts<'a>(&self, facts: impl IntoIterator<Item = &'a Fact>) -> R<(Print, Vec<u8>)> {
+        let row = |f: &Fact| -> Row { (hex(&f.about), f.what.clone(), f.spot, f.value.clone(), f.at) };
+        self.shut(facts.into_iter().map(|f| serde_json::json!(row(f))).collect())
+    }
+    pub(crate) fn close(&self, facts: &[Fact]) -> R<Closed> {
+        let mut all = pieces(facts).into_iter().map(|some| self.shut_facts(some)).collect::<R<Vec<_>>>()?;
+        if all.len() > 1 {
+            all.push(self.shut(all.iter().map(|(print, _)| print.to_string()).collect())?);
+        }
+        let (by, print) = (self.name(), all.last().ok_or("a note is never nothing")?.0);
+        let number = facts.iter().map(|f| f.at).max().and_then(|at| at.try_into().ok()).unwrap_or(0);
+        let notice = list::seal(&Latest { by, number, list: print }, &self.key)?;
+        Ok(Closed { notice, print, notes: all })
+    }
+    fn look_in(&self, mut note: Vec<u8>) -> R<Inside> {
         let nonce = Nonce::assume_unique_for_key([0; NONCE_LEN]);
         let said = self.seal.open_in_place(nonce, Aad::empty(), &mut note).map_err(|_| Fault::NotSigned)?;
-        let (shape, rows): (u32, serde_json::Value) = serde_json::from_slice(said)?;
+        let (shape, inside): (u32, Vec<serde_json::Value>) = serde_json::from_slice(said)?;
         if shape != SHAPE {
             return Err(Fault::Newer.into());
         }
-        let rows: Vec<Row> = serde_json::from_value(rows)?;
+        if inside.first().is_some_and(serde_json::Value::is_string) {
+            let prints = inside.iter().map(|p| Print::read(p.as_str()?)).collect::<Option<Vec<_>>>();
+            return prints.filter(|all| all.len() <= PIECES).map(Inside::Notes).ok_or_else(|| Fault::BadList.into());
+        }
+        let rows: Vec<Row> = serde_json::from_value(inside.into())?;
         let fact = |(about, what, spot, value, at): Row| Some(Fact { about: unhex(&about)?, what, spot, value, at });
-        Ok(rows.into_iter().filter_map(fact).collect())
+        Ok(Inside::Facts(rows.into_iter().filter_map(fact).collect()))
+    }
+    /// What another of your devices gave us, which is only ever what's new to us.
+    pub(crate) fn open(&self, note: Vec<u8>) -> R<Vec<Fact>> {
+        match self.look_in(note)? {
+            Inside::Facts(facts) => Ok(facts),
+            Inside::Notes(_) => Err(Fault::BadList.into()),
+        }
+    }
+    /// Reads somebody's note, except for the pieces we have too.
+    fn fetch(&self, top: Print, mine: &Closed, with: &mut dyn Spot) -> R<Heard> {
+        let mut heard = Heard { notes: vec![top], ..Heard::default() };
+        let (mut turn, mut next) = (0, Some(top));
+        while let Some(print) = next {
+            let note = if mine.note(&print).is_some() { None } else { with.get(Thing::File(print), MOST)? };
+            match note.filter(|note| Print::of(note) == print).map(|note| self.look_in(note)).transpose()? {
+                Some(Inside::Facts(facts)) => heard.said.extend(facts),
+                Some(Inside::Notes(some)) if turn == 0 => heard.notes.extend(some),
+                Some(Inside::Notes(_)) => return Err(Fault::BadList.into()),
+                None => {} // it's lost, or we have it
+            }
+            turn += 1;
+            next = heard.notes.get(turn).copied();
+        }
+        Ok(heard)
     }
 
-    /// Swaps what's new with one place, and says how many facts were new here. A note that's
-    /// lost or damaged is only written again, because every device has everything it knows.
+    /// Swaps what's new with one place, and says how many facts were new here. Only what the other doesn't have is given. A
+    /// note that's lost or damaged is only written again, because every device has everything it knows.
     pub(crate) fn swap(&self, shelf: &Shelf, with: &mut dyn Spot) -> R<usize> {
-        let (name, mut mine) = (Thing::Newest(self.name()), self.close(&shelf.facts()?)?);
-        let (mut heard, mut same) = (0, false);
+        let (name, facts) = (Thing::Newest(self.name()), shelf.facts()?);
+        let mine = self.close(&facts)?;
         let theirs = match with.get(name, Latest::MOST)?.map(|notice| list::open::<Latest>(&notice, self.name())) {
             Some(Err(Fault::Newer)) => return Err(Fault::Newer.into()),
             theirs => theirs.and_then(Result::ok).map(|notice| notice.list),
         };
-        if let Some(theirs) = theirs {
-            let note = if theirs == mine.print { None } else { with.get(Thing::File(theirs), MOST)? };
-            if let Some(note) = note.filter(|note| Print::of(note) == theirs) {
-                heard = shelf.hear(&self.open(note)?)?;
-                mine = self.close(&shelf.facts()?)?;
-            }
-            same = theirs == mine.print;
+        if theirs == Some(mine.print) {
+            return Ok(0);
         }
-        if !same {
-            with.put(name, &mine)?;
+        let Heard { said, notes } = theirs.map_or(Ok(Heard::default()), |top| self.fetch(top, &mine, with))?;
+        let news = shelf.hear(&said)?;
+        let now = shelf.facts()?;
+        let all = self.close(&now)?;
+        if theirs != Some(all.print) {
+            // They have what they told us, and every piece that was the same.
+            let ours = pieces(&facts).into_iter().zip(&mine.notes).filter(|(_, (print, _))| notes.contains(print));
+            let known: HashSet<&Fact> = said.iter().chain(ours.flat_map(|(some, _)| some)).collect();
+            let new = self.shut_facts(now.iter().filter(|f| !known.contains(f)))?.1;
+            with.put(name, &all, &new, &notes)?;
         }
-        Ok(heard)
+        Ok(news)
     }
 }
 
 /// Somewhere a note can be: another of your devices, or a folder that something else carries about.
 pub(crate) trait Spot {
     fn get(&mut self, thing: Thing, most: u64) -> R<Option<Vec<u8>>>;
-    fn put(&mut self, name: Thing, what: &Closed) -> R<()>;
+    /// Gives `all` of it, or only what's `new` there. `old` is the notes it takes over from.
+    fn put(&mut self, name: Thing, all: &Closed, new: &[u8], old: &[Print]) -> R<()>;
 }
 /// Another of your devices, over a private line.
 pub(crate) struct Device(pub(crate) Line);
@@ -166,8 +240,8 @@ impl Spot for Device {
             got => got.map(Some),
         }
     }
-    fn put(&mut self, name: Thing, what: &Closed) -> R<()> {
-        self.0.give(name, &what.note)
+    fn put(&mut self, name: Thing, _: &Closed, new: &[u8], _: &[Print]) -> R<()> {
+        self.0.give(name, new)
     }
 }
 /// A folder, laid out like any dock. iCloud, Dropbox or a USB stick can carry it, and none of them can read it.
@@ -187,20 +261,23 @@ impl Spot for Folder {
             Err(e) => Err(e.into()),
         }
     }
-    fn put(&mut self, name: Thing, what: &Closed) -> R<()> {
-        let was = self.get(name, Latest::MOST)?;
-        for (thing, bytes) in [(Thing::File(what.print), &what.note), (name, &what.notice)] {
+    fn put(&mut self, name: Thing, all: &Closed, _: &[u8], old: &[Print]) -> R<()> {
+        let notes = all.notes.iter().map(|(print, note)| (Thing::File(*print), note));
+        for (thing, bytes) in notes.chain([(name, &all.notice)]) {
             let at = self.at(thing);
-            fs::create_dir_all(at.parent().unwrap_or(&self.0))?;
-            disk::secret(&at, bytes)?;
+            if !fs::read(&at).is_ok_and(|was| was == *bytes) {
+                fs::create_dir_all(at.parent().unwrap_or(&self.0))?;
+                disk::secret(&at, bytes)?;
+            }
         }
-        // Only the note this one takes over from. Another device may be in the middle of leaving one.
-        let Thing::Newest(by) = name else { return Ok(()) };
-        let was = was.and_then(|was| list::open::<Latest>(&was, by).ok()).filter(|was| was.list != what.print);
-        was.map_or(Ok(()), |was| match fs::remove_file(self.at(Thing::File(was.list))) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
-            _ => Ok(()),
-        })
+        // Only the notes this one takes over from. Another device may be in the middle of leaving one.
+        for print in old.iter().filter(|print| all.note(print).is_none()) {
+            match fs::remove_file(self.at(Thing::File(*print))) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+        }
+        Ok(())
     }
 }
 
@@ -235,16 +312,60 @@ mod tests {
         let (mine, theirs) = (Ours::from(&[1; 32]).unwrap(), Ours::from(&[2; 32]).unwrap());
         let facts = [fact(1, "12", 5), fact(2, "", 9)];
         let (one, two) = (mine.close(&facts).unwrap(), mine.close(&facts).unwrap());
-        assert!(one.print == two.print && one.note == two.note && one.notice == two.notice);
-        assert_eq!(mine.open(one.note.clone()).unwrap(), facts);
-        assert!(theirs.open(one.note.clone()).is_err() && mine.name() != theirs.name());
+        assert!(one.print == two.print && one.notes == two.notes && one.notice == two.notice);
+        let note = &one.notes[0].1;
+        assert_eq!(mine.open(note.clone()).unwrap(), facts);
+        assert!(theirs.open(note.clone()).is_err() && mine.name() != theirs.name());
         assert!(mine.close(&[fact(1, "13", 5), fact(2, "", 9)]).unwrap().print != one.print);
-        for i in [0, one.note.len() / 2, one.note.len() - 1] {
-            let mut bent = one.note.clone();
+        for i in [0, note.len() / 2, note.len() - 1] {
+            let mut bent = note.clone();
             bent[i] ^= 1;
             assert!(mine.open(bent).is_err());
         }
         assert!(Ours::from(&[1; 31]).is_err());
+    }
+    /// Counts what goes over the line.
+    struct Counted(Folder, usize, usize);
+    impl Spot for Counted {
+        fn get(&mut self, thing: Thing, most: u64) -> R<Option<Vec<u8>>> {
+            let got = self.0.get(thing, most)?;
+            self.1 += got.as_ref().map_or(0, Vec::len);
+            Ok(got)
+        }
+        fn put(&mut self, name: Thing, all: &Closed, new: &[u8], old: &[Print]) -> R<()> {
+            self.2 += new.len();
+            self.0.put(name, all, new, old)
+        }
+    }
+    #[test]
+    fn one_change_among_twenty_thousand_is_a_small_answer() {
+        let desk = Desk::new("long");
+        let (ours, a, b) = (Ours::from(&[7; 32]).unwrap(), desk.shelf(1), desk.shelf(2));
+        let some =
+            |n: u32| Fact { about: Print::of(&n.to_le_bytes()).as_bytes().into(), ..fact(0, "123", 1_800_000_000_000) };
+        let all: Vec<Fact> = (0..20_000).map(some).collect();
+        a.hear(&all).unwrap();
+        let mut notes = Counted(Folder(desk.0.join("notes")), 0, 0);
+        ours.swap(&a, &mut notes).unwrap();
+        assert_eq!(ours.swap(&b, &mut notes).unwrap(), all.len());
+        assert_eq!(notes.2, ours.shut_facts(&a.facts().unwrap()).unwrap().1.len(), "the second had nothing to give");
+        (notes.1, notes.2) = (0, 0);
+        b.hear(&[Fact { value: "124".into(), at: 1_800_000_000_001, ..some(5) }]).unwrap();
+        ours.swap(&b, &mut notes).unwrap();
+        assert_eq!(ours.swap(&a, &mut notes).unwrap(), 1);
+        assert_eq!(a.facts().unwrap(), b.facts().unwrap());
+        assert!(notes.1 < 100_000 && notes.2 < 1000, "{} came and {} went", notes.1, notes.2);
+        let kept = || fs::read_dir(desk.0.join("notes/f")).unwrap().count();
+        assert_eq!(kept(), 257, "nothing old is left behind");
+        // A piece and the list of them are lost. Whoever has something to say puts them back.
+        let mut files: Vec<_> = fs::read_dir(desk.0.join("notes/f")).unwrap().map(|f| f.unwrap().path()).collect();
+        files.sort_by_key(|f| fs::metadata(f).unwrap().len());
+        fs::remove_file(&files[0]).unwrap();
+        fs::write(&files[256], b"half").unwrap();
+        b.hear(&[Fact { value: "125".into(), at: 1_800_000_000_002, ..some(5) }]).unwrap();
+        ours.swap(&b, &mut notes).unwrap();
+        assert_eq!(ours.swap(&a, &mut notes).unwrap(), 1);
+        assert_eq!(ours.swap(&desk.shelf(3), &mut notes).unwrap(), all.len());
     }
     #[test]
     fn what_a_newer_app_says_is_passed_on() {
@@ -306,10 +427,13 @@ mod tests {
         #![proptest_config(ProptestConfig::with_cases(24))]
         /// Three devices do things and swap in any order. Once they've all swapped, they agree, and on the latest of each.
         #[test]
-        fn devices_agree(steps in prop::collection::vec((0usize..3, any::<bool>(), 0u8..4, 0u8..3, 0i64..6), 1..30)) {
+        fn devices_agree(steps in prop::collection::vec((0usize..3, any::<bool>(), 0u8..4, 0u8..3, 0i64..6), 1..30), before in prop::sample::select(vec![0i64, 254, 300])) {
             let desk = Desk::new("agree");
             let ours = Ours::from(&[4; 32]).unwrap();
             let all = [desk.shelf(0), desk.shelf(1), desk.shelf(2)];
+            // Sometimes there's enough already for a note in pieces, and one more makes it so.
+            let many: Vec<Fact> = (0..before).map(|n| Fact { spot: 1 + n, ..fact((n % 251) as u8, "1", 1) }).collect();
+            all[0].hear(&many).unwrap();
             let mut notes = Folder(desk.0.join("notes"));
             let mut latest = std::collections::BTreeMap::<Vec<u8>, (i64, String)>::new();
             for (who, swap, about, value, at) in steps {
@@ -327,7 +451,8 @@ mod tests {
             }
             for shelf in &all {
                 let has: std::collections::BTreeMap<_, _> =
-                    shelf.facts().unwrap().into_iter().map(|f| (f.about, (f.at, f.value))).collect();
+                    shelf.facts().unwrap().into_iter().filter(|f| f.spot == 0).map(|f| (f.about, (f.at, f.value))).collect();
+                prop_assert_eq!(shelf.facts().unwrap().len(), has.len() + many.len());
                 prop_assert_eq!(&has, &latest);
             }
         }

@@ -8,6 +8,7 @@ import { zip } from "../prototype/onefile.mjs"
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-shelves-"), stops = []
 let bad = 0
+process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
 
@@ -45,4 +46,4 @@ const [one, two, three] = await chapters("tablet", 1)
   T("what's added there is added here, and what's gone there goes, unless you have it", now.map(w => w.label).join() === "Chapter 1,Chapter 2,Chapter 3,Chapter 11" && existsSync(`${tmp}/tablet/Night Garden/Chapter 1.cbz`), now.map(w => w.label).join()) }
 { const id = (await series("tablet", 1)).id; await ferry("tablet", "resume", "--id", id); T("a whole series can be kept", (await chapters("tablet", 1)).every(w => !w.away) && (await chapters("tablet", 0)).every(w => w.away)); const r = await ferry("tablet", "copy", link); T("and so can all of it", r.code === 0 && (await chapters("tablet", 0)).every(w => !w.away) && !existsSync(`${tmp}/tablet/.ferry-coming`), `${r.is.copied} copied`) }
 
-for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); process.exit(bad ? 1 : 0)
+process.exit(bad ? 1 : 0)

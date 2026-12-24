@@ -8,6 +8,7 @@ import { zip } from "../prototype/onefile.mjs"
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-gone-"), up = {}
 let bad = 0
+process.on("exit", () => { for (const p of Object.values(up)) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
 const book = () => zip(Array.from({ length: 4 }, (_, n) => [`${n + 1}.png`, picture()]))
@@ -27,7 +28,7 @@ const chapters = async (who, name) => (await ferry(who, "works", "--series", (aw
 const bin = who => existsSync(`${tmp}/${who}/.ferry-removed`) ? readdirSync(`${tmp}/${who}/.ferry-removed`) : [], sync = who => ferry(who, "sync", "--shelves")
 
 for (const name of ["Low Tide", "Night Garden"]) { mkdirSync(`${tmp}/desk/${name}`, { recursive: true }); for (const n of [1, 2]) writeFileSync(`${tmp}/desk/${name}/Chapter ${n}.cbz`, book()) }
-mkdirSync(`${tmp}/desk/Loose`); for (const n of [1, 2]) writeFileSync(`${tmp}/desk/Loose/${n}.png`, picture())
+mkdirSync(`${tmp}/desk/Loose/Chapter 1`, { recursive: true }); for (const n of [1, 2]) writeFileSync(`${tmp}/desk/Loose/Chapter 1/${n}.png`, picture())
 for (const who of ["tablet", "cabin"]) mkdirSync(`${tmp}/${who}`)
 const port = /:(\d+)\//.exec(await share("desk"))[1]
 for (const who of ["tablet", "cabin"]) { await ferry(who, "join", (await ferry("desk", "pair")).is.link); await sync(who); await ferry(who, "resume", "--id", (await series(who, "Low Tide")).id) }
@@ -83,4 +84,4 @@ for (const who of ["desk", "tablet", "cabin"]) await sync(who); T("and it brings
 { for (const who of Object.keys(up)) await stop(who); const [first] = (await chapters("desk", "Night Garden")); for (const f of ["key", "ours", "spare"]) rmSync(`${tmp}/desk-data/${f}`, { force: true }); const r = await ferry("desk", "pages", first.release)
   T("a saved chapter opens with nobody on, and with no keys", r.code === 0 && r.is.pages.length === 4 && r.is.missing.length === 0 && !first.away) }
 
-for (const p of Object.values(up)) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); process.exit(bad ? 1 : 0)
+process.exit(bad ? 1 : 0)

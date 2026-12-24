@@ -12,6 +12,7 @@ import { zip } from "../prototype/onefile.mjs"
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-line-"), stops = []
 let bad = 0
+process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
 const listen = s => new Promise(ok => s.listen(0, "127.0.0.1", () => { stops.push(() => s.close()); s.on("error", () => {}); ok(s.address().port) }))
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(200_000)])
@@ -79,4 +80,4 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
   const wrote = readFileSync(code, "utf8"), fresh = await ferry("restore", code, `${tmp}/eve`, "--data", `${tmp}/new-data`), third = await new Promise(ok => setTimeout(ok, 1100)) ?? /* a shelf is numbered by the second */ await share("eve", "new"), met = await copy(third.link, [], ben); T("on a new computer she's herself again", fresh.code === 0 && third.key === eve.key && met.code === 0, met.said.trim().split("\n").at(-1))
   writeFileSync(code, wrote.replace(/[0-9A-Z](?=-[^-]*$)/, c => c === "7" ? "8" : "7")); T("a slip of the pen is noticed", (await ferry("restore", code, `${tmp}/eve`, "--data", `${tmp}/new-data`)).code === 2) }
 
-for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); process.exit(bad ? 1 : 0)
+process.exit(bad ? 1 : 0)
