@@ -20,6 +20,8 @@ class Board: ExactNativeView {
   }
   required init?(coder: NSCoder) { nil }
   func knock(_ strength: CGFloat) { bump.impactOccurred(intensity: strength) }
+  /// Only a Mac has a desktop to sail in from.
+  func embark() -> Bool { false }
   /// It has a new size.
   func laid() {}
   /// It was put on the screen, or taken off.

@@ -13,7 +13,9 @@ use First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
 
 font "Ferry Words"
-  400 800 = "assets/words.ttf"
+  400 = "assets/words-400.ttf"
+  600 = "assets/words-600.ttf"
+  700 = "assets/words-700.ttf"
 
 routes nav:
   home "/"

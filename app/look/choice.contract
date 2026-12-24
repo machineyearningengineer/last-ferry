@@ -1,4 +1,4 @@
-use Drawn from "./parts.contract"
+use Dashes, Drawn from "./parts.contract"
 use Look, Small, Strong, wear from "./style.contract"
 
 type Pick = { id: string, says: string, icon: string }
@@ -78,5 +78,6 @@ component Swatch:
           row(width="100%", height=12, align-items="center"):
             column(flex=2, height=2, background-color=own.ink)
             column(width=12, height=12, box-sizing="border-box", flex-shrink=0, border-radius=99, border-width=2, border-style="solid", border-color=own.ink, background-color=own.lamp)
-            column(flex=3, height=0, border-top-width=2, border-top-style="dashed", border-top-color=own.ink)
+            column(flex=3, min-width=0):
+              Dashes(color=own.ink, down=false)
         text(of.name, class=Small, font-weight=(on ? 600 : 400), color=look.ink, line-clamp=1, text-align="center")

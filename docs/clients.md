@@ -41,7 +41,9 @@ Both scrolled without a blank page. These are single runs on a simulator, so sma
 
 **On an open Duo,** the Exact shelf has three covers each side of the crease. The chapter shows two pages, like a book. Folding it keeps your page.
 
-**Not tried yet:** Android, the Mac and Windows. Exact’s checker accepts these screens for Android and the Mac, but we’ve only run them on iPhone. It refused them for the web, so the web keeps `ferry.js`.
+**On a Mac,** the same screens run in an ordinary window. Exact doesn’t draw dashed borders there and shows a font with many weights only at its lightest, so our dashes are drawings and each weight is its own file.
+
+**Not tried yet:** Android and Windows. Exact’s checker accepts these screens for Android, but we haven’t run them there. It refused them for the web, so the web keeps `ferry.js`.
 
 **The checker can be wrong.** It passed widths written as `calc(… / 3)`, and iOS then refused them and showed nothing. So we look at every screen on a simulator as well.
 

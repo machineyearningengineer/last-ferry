@@ -7,6 +7,10 @@ import MetalKit
 final class Sea: LocalFerry_FirstSea {
   private let water = Water(frame: .zero)
   override var view: ExactNativeView { water }
+  override init(events: ExactNativeEvents) {
+    super.init(events: events)
+    water.ready = { [weak self] in try? self?.emitReady("") }
+  }
   override func update(_ props: Props) {
     water.show(props.step, covers: props.covers.split(separator: " ").map(String.init), base: props.base, wide: props.wide, words: props.words)
   }
@@ -46,6 +50,10 @@ nonisolated struct Scene {
 }
 nonisolated struct Boat {
   var at: SIMD2<Float>, size: Float, tilt: Float = 0, alpha: Float = 1, own: Float = 0, hop: Float = 0
+  /// How light its paint is, and its lamp.
+  var body: Float = 0.92, bulb: Float = 1
+  /// How fast it's going, and how much of its side you can see.
+  var way: Float = 0, turn: Float = 1
   /// There's no water yet, so nothing hides the bottom of it.
   var dry = false
   var lamp: SIMD2<Float> { at + SIMD2(15, -34) / 64 * size }
@@ -53,7 +61,12 @@ nonisolated struct Boat {
 
 /// `Board` is the part that's different on a phone and a Mac.
 final class Water: Board, MTKViewDelegate {
-  private var light: Light?
+  private(set) var light: Light?
+  /// The words can come now.
+  var ready: () -> Void = {}
+  /// The first time on a Mac, your ferry sails in from your desktop.
+  var voyage: Voyage?
+  private var greeted = false
   var s = Scene()
   private var moves: [Move] = []
   private var step = ""
@@ -80,7 +93,12 @@ final class Water: Board, MTKViewDelegate {
   override func moved() { if window == nil { rest() } else { wake() } }
   func rest() { screen.isPaused = true }
   private func wake() {
-    guard light != nil, window != nil else { return }
+    guard window != nil else { return }
+    if step == "hello", !greeted {
+      greeted = true
+      if calm || light == nil || !embark() { catchLight() }
+    }
+    guard light != nil else { return }
     if calm { return still() }
     last = 0
     screen.isPaused = false
@@ -105,16 +123,8 @@ final class Water: Board, MTKViewDelegate {
 
   /* What happens at each step. */
   private func begin() {
+    if step != "hello", let v = voyage, v.left == nil { voyage?.left = v.t }
     switch step {
-    case "hello":
-      // An old bulb catching.
-      var late: Float = 0.2
-      for (goal, long) in [(0.75, 0.09), (0.1, 0.07), (0.5, 0.05), (0.06, 0.28), (0.9, 0.12), (0.55, 0.16), (1, 0.7)] as [(Float, Float)] {
-        move(\.warm, goal, long, late: late, add: true)
-        late += long
-      }
-      move(\.body, 1, 1.1, .both, late: late)
-      move(\.spread, 1, 2.6, .both, late: late)
     case "bring":
       // The lamp swells, the boat lifts, and speed builds and fades as one long breath.
       settle()
@@ -133,6 +143,17 @@ final class Water: Board, MTKViewDelegate {
     default: break
     }
     wake()
+  }
+  /// An old bulb catching, and then the sea.
+  func catchLight() {
+    var late: Float = 0.2
+    for (goal, long) in [(0.75, 0.09), (0.1, 0.07), (0.5, 0.05), (0.06, 0.28), (0.9, 0.12), (0.55, 0.16), (1, 0.7)] as [(Float, Float)] {
+      move(\.warm, goal, long, late: late, add: true)
+      late += long
+    }
+    move(\.body, 1, 1.1, .both, late: late)
+    move(\.spread, 1, 2.6, .both, late: late)
+    Task { ready() }
   }
   private func settle() { for key in [\Scene.warm, \.body, \.spread] { move(key, 1, 0.6) } }
   private func move(_ what: WritableKeyPath<Scene, Float>, _ to: Float, _ long: Float, _ curve: Move.Curve = .out, late: Float = 0, add: Bool = false) {
@@ -168,25 +189,46 @@ final class Water: Board, MTKViewDelegate {
     let now = CACurrentMediaTime(), dt = last == 0 ? 0 : Float(min(now - last, 0.05))
     last = now
     advance(dt)
+    tick()
     // It's quick while something's happening, and easy on the battery while it waits for you.
     view.preferredFramesPerSecond = moves.isEmpty ? 30 : 60
     guard bounds.width > 0, bounds.height > 0 else { return }
-    let p = place(), ours = Boat(at: SIMD2(p.middle, deep(s.deep, p)), size: p.unit * s.size, tilt: s.tilt, hop: s.hop, dry: s.spread == 0)
-    let crew = names.indices.map { pose($0, p) }
+    // Nothing in the window can be seen until its light has nearly reached the edges.
+    if let voyage, voyage.t < 7 { return }
+    let p = place(), ours = ours(p), company = company(p), crew = names.indices.map { pose($0, p) }
     let air = Air(
       size: p.size, lamp: ours.lamp, quiet: p.quiet, time: s.time, horizon: p.horizon, spread: s.spread, warm: s.warm, reach: ours.size * (2.6 + s.rush * 3))
     var front: [Mark] = []
     shine(ours, &front)
     streams(ours, p, &front)
-    let all = crew.enumerated().map { (i: $0.offset, boat: $0.element) } + [(i: -1, boat: ours)]
+    let all = crew.enumerated().map { (i: $0.offset, boat: $0.element) } + (company + [ours]).map { (i: -1, boat: $0) }
     for (i, boat) in all.sorted(by: { $0.boat.at.y < $1.boat.at.y }) where boat.alpha > 0.01 { draw(boat, cover: i, &front) }
     var behind = s.spread > 0 ? stars(p) : []
     if s.spread > 0 {
-      water(ours, crew, p, &behind)
+      water(ours, crew + company, wake(p), p, &behind)
       for (i, boat) in all { mirror(boat, cover: i, &behind) }
     }
     light?.draw(in: view, air, behind: behind, front: front, covers: covers)
   }
+  /// Everything that comes from when it set out.
+  func tick() {
+    guard var v = voyage else { return }
+    // Skipping lands past the end in one step, and the lamp still has to be fully lit when it does.
+    let was = v.sailing
+    v.t = Float(CACurrentMediaTime() - v.began)
+    voyage = v
+    if was { (s.time, s.trip, s.warm, s.body, s.spread) = (v.t, v.t * 0.2, v.warm, v.body, 1) }
+    if let left = v.left, v.t > left + 1.3 { voyage = nil }
+  }
+  private func rest(_ p: Place) -> Boat {
+    Boat(at: SIMD2(p.middle, deep(s.deep, p)), size: p.unit * s.size, tilt: s.tilt, hop: s.hop, body: s.body, bulb: s.warm, dry: s.spread == 0)
+  }
+  func ours(_ p: Place) -> Boat {
+    guard let voyage, voyage.sailing else { return rest(p) }
+    return voyage.steer(rest(p), horizon: p.horizon)
+  }
+  func company(_ p: Place) -> [Boat] { voyage?.company(middle: p.middle, wide: p.across, horizon: p.horizon, unit: p.unit).filter { $0.alpha > 0.01 } ?? [] }
+  func wake(_ p: Place) -> [Boat] { voyage?.trail(rest(p), horizon: p.horizon) ?? [] }
   private func advance(_ dt: Float) {
     s.time += dt
     s.flow += dt * s.rush * 0.5
@@ -212,7 +254,7 @@ final class Water: Board, MTKViewDelegate {
     var size: SIMD2<Float>, quiet: SIMD4<Float>
     var middle: Float, across: Float, horizon: Float, floor: Float, unit: Float
   }
-  private func place() -> Place {
+  func place() -> Place {
     let w = Float(bounds.width), h = Float(bounds.height), said = Float(words.width)
     // A Duo keeps its clock down one side. Both sides give way, so your boat stays in the middle.
     let side = Float(sides)

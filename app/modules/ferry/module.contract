@@ -25,6 +25,8 @@ module:
     prop base: string
     prop wide: bool
     prop words: number
+    // The words can come now. The first time on a Mac, the ferry sails in before they do.
+    event ready(nothing: string)
   // Turns pages, one at a time or two on an open book. `turn` is curl, slide, fade or none. `jump` goes up to go to `page`.
   view book-pages:
     prop rows: string

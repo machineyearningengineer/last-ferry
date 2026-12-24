@@ -1,7 +1,7 @@
 // The parts every screen is made of. They look the same on every device, so nothing here is borrowed from one.
 // Colours, corners and lettering come from the theme, and Ferry's own is brand/look.json.
 use drawing from "./drawings.contract"
-use Look, Small, Strong, Touch from "./style.contract"
+use Look, Small, Strong, Title, Touch from "./style.contract"
 
 // Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour.
 component Stop:
@@ -12,6 +12,21 @@ component Stop:
     look: Look
   view:
     column(width=size, height=size, box-sizing="border-box", flex-shrink=0, border-radius=99, border-width=2, border-style="solid", border-color=look.ink, background-color=(is == "done" ? look.ink : is == "here" ? look.lamp : look.bg))
+
+// Dashes are what's ahead. They're a drawing, because a Mac doesn't draw a dashed border.
+component Dashes:
+  props:
+    color: string
+    down: bool
+  view:
+    if down:
+      column(flex=1, width=2, min-height=0, overflow="hidden", position="relative", aria-hidden=true):
+        svg(viewBox="0 0 2 2000", width=2, height=2000, color=color, position="absolute", left=0, top=0):
+          path(d="M1 0V2000", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
+    else:
+      column(width="100%", height=2, overflow="hidden", position="relative", aria-hidden=true):
+        svg(viewBox="0 0 4000 2", width=4000, height=2, color=color, position="absolute", left=0, top=0):
+          path(d="M0 1H4000", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
 
 // How far you are, drawn the way maps draw a ferry: solid behind you, dashes ahead. It's always about the person
 // reading, and it never moves by itself. Sharing has the lamp.
@@ -30,7 +45,8 @@ component Route:
         column(flex=done, min-width=0, height=2, background-color=look.ink)
       Stop(is=(ahead == 0 ? "done" : "here"), size=size)
       if ahead > 0:
-        column(flex=ahead, min-width=0, height=0, border-top-width=2, border-top-style="dashed", border-top-color=look.ink)
+        column(flex=ahead, min-width=0):
+          Dashes(color=look.ink, down=false)
 
 // One of our own pictures, in any colour. The words beside it say what it means.
 component Drawn:
@@ -69,15 +85,20 @@ component Cover:
     column(width="100%", position="relative"):
       if part < 1:
         column(width="100%", aspect-ratio="600 / 880"):
-          column(border-radius=corner, position="absolute", inset=0, box-sizing="border-box", border-width=2, border-style="dashed", border-color=look.sub, aria-hidden=true)
+          svg(viewBox="0 0 150 220", width="100%", aspect-ratio="150 / 220", color=look.sub, position="absolute", left=0, top=0, aria-hidden=true):
+            if corner == "0px":
+              path(d="M1 1H149V219H1Z", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
+            else:
+              path(d="M9 1H141A8 8 0 0 1 149 9V211A8 8 0 0 1 141 219H9A8 8 0 0 1 1 211V9A8 8 0 0 1 9 1Z", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
           // One box slides up as the picture inside it slides down, so the picture stays still and more of it shows.
           if src != "":
             column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out"):
               image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition="translate 1s ease-out", aria-label="")
           if part > 0:
             column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out", gap=4, aria-hidden=true):
-              column(width="100%", height=0, border-top-width=2, border-top-style="dashed", border-top-color=look.ink)
-              column(height=0, margin="0 6px", border-top-width=2, border-top-style="dashed", border-top-color=look.ink)
+              Dashes(color=look.ink, down=false)
+              column(margin="0 6px"):
+                Dashes(color=look.ink, down=false)
       else:
         image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
       if sending:
@@ -156,7 +177,27 @@ component Rail:
     look: Look
   view:
     column(width=16, flex-shrink=0, align-self="stretch", align-items="center", aria-hidden=true):
-      column(flex=1, width=0, border-left-width=2, border-left-style=(above == "dash" ? "dashed" : "solid"), border-left-color=(above == "" ? look.bg : look.ink))
+      if above == "dash":
+        Dashes(color=look.ink, down=true)
+      else:
+        column(flex=1, width=2, background-color=(above == "" ? look.bg : look.ink))
       if is != "":
         Stop(is=is, size=14)
-        column(flex=1, width=0, border-left-width=2, border-left-style=(below == "dash" ? "dashed" : "solid"), border-left-color=(below == "" ? look.bg : look.ink))
+        if below == "dash":
+          Dashes(color=look.ink, down=true)
+        else:
+          column(flex=1, width=2, background-color=(below == "" ? look.bg : look.ink))
+
+// What the first screen says, over the water. It's bigger on a big window, and it can wait and fade in.
+component Said:
+  props:
+    big: string
+    small: string
+    wide: bool
+    large: bool
+    said: bool
+  inject:
+    look: Look
+  view:
+    text(big, role="heading", aria-level=1, class=Title, font-size=(large ? "3.5rem" : "2.125rem"), color=look.pale, text-align=(wide ? "left" : "center"), opacity=(said ? 1 : 0), translate=(said ? "0 0px" : "0 12px"), transition="opacity 750ms ease, translate 750ms ease-out", testId="first-says")
+    text(small, font-size=(large ? "1.25rem" : "1.0625rem"), color=look.pale, opacity=(said ? 0.8 : 0), transition="opacity 700ms ease 500ms", max-width="24rem", text-align=(wide ? "left" : "center"))

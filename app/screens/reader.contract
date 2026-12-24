@@ -1,5 +1,5 @@
 use Chapter, Edition, Gaps, Open, Page, Strip, many, where, who from "./shapes.contract"
-use Go, Round from "../look/parts.contract"
+use Dashes, Go, Round from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use book-pages, Spot from "local/ferry"
 
@@ -295,7 +295,8 @@ component Dial:
           column(flex=been, min-width=0, height=2, background-color=look.pale)
         column(width=22, height=22, flex-shrink=0, box-sizing="border-box", border-radius=99, background-color=look.lamp, border-width=3, border-style="solid", border-color=look.pale)
         if left > 0:
-          column(flex=left, min-width=0, height=0, border-top-width=2, border-top-style="dashed", border-top-color=look.pale)
+          column(flex=left, min-width=0):
+            Dashes(color=look.pale, down=false)
       // iOS always counts a slider from the left, so right to left it's turned around.
       // The box is what's clear, because a Mac draws its slider solid whatever it's told.
       column(position="absolute", inset=0, justify-content="center", opacity=0.02):

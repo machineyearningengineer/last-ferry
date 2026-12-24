@@ -1,4 +1,4 @@
-# The phone app
+# The app, on a phone and a Mac
 
 **The whole engine runs inside the app.** So your shelf opens with no internet, no account and no server.
 
@@ -15,11 +15,11 @@ door/                 the engine as three C functions
 
 The screens ask the same actions as the [command line and MCP](../ferry/README.md). Answers come back by a direct call. Pictures load from a private address inside the phone, which changes and takes a new password each time.
 
-| Screen | Closed | Open |
-|---|---|---|
-| Shelf | Two covers across | Four, two each side of the crease |
-| Series | Cover above the chapters | Cover on the left, chapters on the right |
-| Reader | One page | Two pages that meet at the crease, like a book |
+| Screen | Phone, or folded | Unfolded | Mac window |
+|---|---|---|---|
+| Shelf | Two covers across | Four, two each side of the crease | Two to six, as wide as you make it |
+| Series | Cover above the chapters | Cover on the left, chapters on the right | The same as unfolded |
+| Reader | One page | Two pages that meet at the crease, like a book | Two pages side by side |
 
 A tablet is laid out like an open Duo, with six covers across. Held upright it shows one page at a time, because two would be tiny.
 
@@ -55,6 +55,7 @@ You need Xcode, Rust, Node 22 and a checkout of [Exact](https://github.com/expo/
 ```sh
 rustup target add aarch64-apple-ios-sim
 EXACT=~/dev/exact node app/build.mjs simulator
+EXACT=~/dev/exact node app/build.mjs mac      # makes app/.exact/build/macos/Ferry.app
 cd app && exact test      # every screen, without a phone, in under a second
 ```
 
@@ -62,6 +63,8 @@ cd app && exact test      # every screen, without a phone, in under a second
 
 **The first time you open it,** a lamp warms up, you come aboard, and your own covers sail in. It asks for nothing until you press the button that needs it. There’s no account, no notifications and no tracking. The one thing iOS asks is whether Ferry may use your network, and only when you copy from somebody or pair a device. The sea is drawn by the graphics chip in [`Sea.swift`](modules/ferry/apple/Sea.swift) and [`Light.swift`](modules/ferry/apple/Light.swift), and holds still if your phone is set to reduce motion.
 
+**On a Mac, the ferry crosses your desktop first.** Your screen goes dark, it sails in, and its light grows into the window. It takes about ten seconds, once. A click, a key or going to another app skips it. It doesn’t run if you already have comics here, or use VoiceOver or reduced motion. It never looks at your screen, so it needs no permission. It’s in [`Opening.swift`](modules/ferry/macos/Opening.swift).
+
 **Ready for a store, and not in one.** The icons, version, privacy form and network wording are in place, and `node app/build.mjs device` builds it for a real iPhone. Still to do: sign it, use it on a real phone for a while, answer Apple’s question about encryption, and Android. The icons come from [`brand/app-icon.mjs`](../brand/app-icon.mjs).
 
-Tried on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone, a computer or Android. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. Copying stops while the app is closed, and carries on when you open it. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet, so it calls your other devices and they can’t call it. What you add on the phone stays on the phone for now.
+Tried on a Mac, and on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone or Android. The Mac app isn’t signed by Apple, so there’s no download yet. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. Copying stops while the app is closed, and carries on when you open it. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet, so it calls your other devices and they can’t call it. What you add on the phone stays on the phone for now.

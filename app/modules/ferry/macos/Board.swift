@@ -20,6 +20,8 @@ class Board: ExactNativeView {
   required init?(coder: NSCoder) { nil }
   /// A phone taps your hand here. A Mac has nothing like it.
   func knock(_ strength: CGFloat) {}
+  /// The first time, it sails in from your desktop.
+  func embark() -> Bool { (self as? Water).map(Opening.begin) ?? false }
   /// It has a new size.
   func laid() {}
   /// It was put on the screen, or taken off.

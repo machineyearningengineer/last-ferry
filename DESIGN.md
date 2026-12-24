@@ -76,6 +76,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | Part | When |
 |---|---|
 | `Stop` | Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour. |
+| `Dashes` | Dashes are what's ahead. They're a drawing, because a Mac doesn't draw a dashed border. |
 | `Route` | How far you are, drawn the way maps draw a ferry: solid behind you, dashes ahead. It's always about the person reading, and it never moves by itself. Sharing has the lamp. |
 | `Drawn` | One of our own pictures, in any colour. The words beside it say what it means. |
 | `Lamp` | Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away from the route. |
@@ -86,6 +87,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Round` | A button with a picture, for floating over somebody's pages. |
 | `Tag` | A short word that opens something, such as "+2". |
 | `Rail` | One stop's piece of a longer route, running down the side of a list. |
+| `Said` | What the first screen says, over the water. It's bigger on a big window, and it can wait and fade in. |
 | `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
 | `Names` | The same choice with no pictures, for names. It wraps, so there can be any number of them. |
 | `Switch` | On or off. The stop sails across. |

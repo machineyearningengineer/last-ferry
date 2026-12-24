@@ -46,7 +46,7 @@ struct Air {
 @MainActor final class Light {
   nonisolated static let covers = 12
   private let queue: MTLCommandQueue
-  private let sky: MTLRenderPipelineState, marks: MTLRenderPipelineState, fog: MTLRenderPipelineState
+  private let dusk: MTLRenderPipelineState, sky: MTLRenderPipelineState, marks: MTLRenderPipelineState, fog: MTLRenderPipelineState
   private let grain: MTLRenderPipelineState, thick: MTLRenderPipelineState
   private let small: MTLTexture
   private let blank: MTLTexture
@@ -72,16 +72,17 @@ struct Air {
     let little = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg16Float, width: 160, height: 160, mipmapped: false)
     little.usage = [.renderTarget, .shaderRead]
     little.storageMode = .private
-    guard let sky = make("whole", "sky", .none, samples: samples, format: colour), let marks = make("mark", "fill", .over, samples: samples, format: colour),
+    guard let dusk = make("whole", "dusk", .none, samples: samples, format: colour), let sky = make("whole", "sky", .none, samples: samples, format: colour), let marks = make("mark", "fill", .over, samples: samples, format: colour),
       let fog = make("whole", "fog", .screen, samples: samples, format: colour), let grain = make("whole", "grain", .over, samples: samples, format: colour),
       let thick = make("whole", "thick", .none, samples: 1, format: .rg16Float), let small = chip.makeTexture(descriptor: little),
       let blank = chip.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false))
     else { return nil }
+    self.dusk = dusk
     (self.sky, self.marks, self.fog, self.grain, self.thick, self.small, self.blank) = (sky, marks, fog, grain, thick, small, blank)
   }
 
-  /// `behind` is under the fog and `front` is over it.
-  func draw(in view: MTKView, _ air: Air, behind: [Mark], front: [Mark], covers: [MTLTexture?]) {
+  /// `behind` is under the fog and `front` is over it. `outside` is on your desktop, which shows through.
+  func draw(in view: MTKView, _ air: Air, behind: [Mark], front: [Mark], covers: [MTLTexture?], outside: Bool = false) {
     guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable, let work = queue.makeCommandBuffer() else { return }
     var air = air
     let first = MTLRenderPassDescriptor()
@@ -101,14 +102,15 @@ struct Air {
       e.setFragmentTextures((0..<Self.covers).map { covers.indices.contains($0) ? covers[$0] ?? blank : blank }, range: 0..<Self.covers)
       e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: list.count)
     }
-    if air.spread > 0, let e = work.makeRenderCommandEncoder(descriptor: first) {
+    let foggy = air.spread > 0 && !outside
+    if foggy, let e = work.makeRenderCommandEncoder(descriptor: first) {
       whole(e, thick)
       e.endEncoding()
     }
     guard let e = work.makeRenderCommandEncoder(descriptor: pass) else { return }
-    whole(e, sky)
+    whole(e, outside ? dusk : sky)
     all(e, behind)
-    if air.spread > 0 {
+    if foggy {
       e.setFragmentTexture(small, index: 0)
       whole(e, fog)
     }
@@ -141,7 +143,7 @@ struct Air {
       float much = 1; float3 colour = in.colour.rgb;
       if (in.fill == 1) {
         float2 p = (in.uv * 2 - 1) * float2(in.more + 1, 1);
-        float d = length(float2(max(abs(p.x) - in.more, 0.0), p.y)), soft = fwidth(p.y);
+        float d = length(float2(max(abs(p.x) - in.more, 0.0), p.y)), soft = min(fwidth(p.y), .5); // A line thinner than a pixel would be all edge.
         much = 1 - smoothstep(1 - soft, 1.0, d);
       } else if (in.fill == 2) {
         // Light adds to what's there, and hides only a little of it.
@@ -177,6 +179,15 @@ struct Air {
       }
       float low = (air.size.y - air.horizon) * .5;
       return float4(mix(c, float3(.29, .431, .455), .2 * air.spread * max(0.0, 1 - abs(p.y - air.horizon) / low)), 1);
+    }
+    // Night over your desktop. It's thinner where the lamp is, and clears from the lamp outwards where the window is.
+    // `spare` is how dark, how far the lamp reaches and how much it shows.
+    fragment float4 dusk(Whole in [[stage_in]], constant Air &air [[buffer(0)]]) {
+      float2 p = in.uv * air.size; float d = length(p - air.lamp), r = min(d / air.spare.y, 1.0), a = air.spare.x * (1 - air.spare.z * (1 - r * r) * (1 - r * r));
+      float2 middle = (air.quiet.xy + air.quiet.zw) / 2, q = abs(p - middle) - (air.quiet.zw - air.quiet.xy) / 2 + 16;
+      float in_window = 1 - smoothstep(-.5, .5, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 16), far = min(d / max(air.reach, 1.0), 1.0);
+      a *= 1 - in_window * pow(1 - far * far, 1.5);
+      return float4(float3(.016, .035, .043) * a, a);
     }
     // How thick it is, and how far it leans from teal to violet.
     float2 field(float2 pos, float T) {
