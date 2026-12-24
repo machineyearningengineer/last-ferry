@@ -40,7 +40,7 @@ ferry unpack shelf.ferry ~/Comics     # on the other computer. It only adds
 
 **A pack is your comics, what you’ve read and marked, your theme and your daily limit.** It’s an ordinary ZIP, so any unzip tool gets the comics out, even with no Ferry. Every byte is read back before Ferry says it’s done. Your key, your devices and the websites you let in stay behind, and so does any file Ferry can’t read, such as a film or a GIF. It tells you which. `--small` makes JPEG pages about a fifth smaller, by themselves or in a CBZ, CBT or PDF. They come back exactly as they were, but only Ferry can unpack those. A CBZ that was zipped tightly stays the size it is. [Why it isn’t JPEG XL](../docs/decisions.md).
 
-There’s no account. While `ferry share --network` runs, it keeps up by itself. `ferry pair --again` leaves a lost device out.
+There’s no account. While `ferry share --network` runs, it keeps up by itself. `ferry pair --again` leaves a lost device out. A device that’s already paired tells you who it would leave before it joins anybody else.
 
 Some Linux computers have a firewall that turns everybody away. If a copy says nothing answered, let Ferry in on the computer that’s sharing. With `ufw` that’s `sudo ufw allow from 192.168.0.0/16 to any port 7077 proto tcp`, with your own network and port.
 
@@ -58,7 +58,7 @@ Add `--json` to any action for an answer a program can read.
 ferry mcp ~/Comics
 ```
 
-It offers the same actions as the command line, because both come from one list. **You choose the folder. An agent can’t reach any other.** It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
+It offers the same actions as the command line, because both come from one list. The four that hand over what proves it’s you are left out: `pair`, `join`, `spare` and `restore`. Only you can run those. **You choose the folder. An agent can’t reach any other.** It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
 
 ## How it’s put together
 

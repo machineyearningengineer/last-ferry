@@ -6,7 +6,7 @@ answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b8
 answer call "restyle" with true
 answer call "coming" with []
 answer call "devices" with {"all":[],"news":0}
-answer call "join" with {"with":"Desk","heard":3}
+answer call "join" with {"with":"Desk","heard":3,"others":[]}
 answer call "hold" with true
 answer call "resume" with true
 answer call "forget" with true
@@ -367,6 +367,23 @@ test "another device of yours joins with a link, and no account":
   expect state pairing == ""
   tap "devices-more"
   expect tree has "pair-link"
+
+test "joining somebody else's devices asks before it leaves yours":
+  answer call "join" with {"with":null,"heard":0,"others":["Desk","Tablet"]}
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  type "pair-link" "ferry://192.168.1.9:7077/?pair=cd#key"
+  tap "pair-go"
+  clock data
+  clock settle
+  expect tree has "pair-leaving"
+  expect name "pair-go" == "Leave them and pair"
+  expect state pairing == "ferry://192.168.1.9:7077/?pair=cd#key"
+  type "pair-link" "ferry://192.168.1.8:7077/?pair=ef#key"
+  expect tree missing "pair-leaving"
 
 test "copying a shelf you already have says so":
   answer call "copyFrom" with {"from":"Ann","queued":0}

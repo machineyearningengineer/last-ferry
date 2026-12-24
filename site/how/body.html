@@ -54,7 +54,7 @@
 <tr><td>Who really has it</td><td>Repair</td><td>Asks for a few random pages and checks them</td></tr></tbody></table>
 <p>If a dock has quietly lost 5% of its pages, asking for 60 random ones catches it about 95 times in 100.</p>
 <h3>Are copies shared?</h3>
-<p>Yes. A page is stored once, however many chapters, editions or libraries use it. It’s deleted only when nothing you kept still needs it. Two limits: the same picture saved again at another quality is a different file, and members’ chapters are encrypted, so they aren’t matched across publishers.</p>
+<p>Yes. A page is stored once, however many chapters, editions or libraries use it. It’s deleted only when nothing you kept still needs it. Two limits: the same picture saved again at another quality is a different file, and a page is only matched with copies you can already read.</p>
 <p><b>Tested here:</b> {{libtests}} checks over local HTTP. Three works listing 60 pages needed 58 downloads. Copying again needed none. A corrected release cost one page out of 20. With the big library off, my copy still opened, and I got a work I’d missed from a friend.</p></section>
 
 <section id="fleet"><h2>Everyone shares with everyone</h2>
@@ -333,7 +333,7 @@
 <div class="boxes" style="border:0;padding:0"><div><div><b>Screen thread</b>Follows your finger and draws. Never downloads, checks or decodes</div><div><b>Page thread</b>Fetches, checks the fingerprint, saves the page, decodes the next two</div><div><b>Offline thread</b>Answers for the network when there isn’t one</div></div></div>
 <table><thead><tr><th>Browser part</th><th>What Ferry uses it for</th></tr></thead><tbody>
 <tr><td>Streams</td><td>Shows progress, and lets a dropped download carry on where it stopped</td></tr>
-<tr><td>WebCrypto</td><td>Checks fingerprints and signatures. Opens member chapters</td></tr>
+<tr><td>WebCrypto</td><td>Checks fingerprints and signatures</td></tr>
 <tr><td>Private file system</td><td>Saved chapters as real files, written directly from the page thread</td></tr>
 <tr><td>ImageBitmap</td><td>Decodes ahead of time so a page turn is instant</td></tr>
 <tr><td>Service worker</td><td>Opens the app and saved chapters with no connection</td></tr>
@@ -376,7 +376,7 @@ ferry export backup.zip                   # leave with everything</pre><p class=
 <section id="agents"><h2>Agents are first-class users</h2>
 <p>“Find the comics my friend and I both like, and keep the ones that fit in 5 GB.” An agent can do that because everything a person can see is also a plain, signed file or a command.</p>
 <div class="flow"><div><b>MCP: an agent uses Ferry</b><ul><li>From Claude, Codex or any app that speaks it</li><li>Phase 1</li></ul></div><div class="mid"><b>Your library, with your limits</b><code>find</code><span>Search libraries you follow</span><code>compare</code><span>What you have, and what the rest costs</span><code>copy</code><span>Up to the space limit you set</span><code>check</code><span>Test that a copy is really there</span></div><div><b>ACP: Ferry uses an agent</b><ul><li>Your own agent, inside Studio</li><li>Orders pages, drafts alt text and finds gaps</li><li>Phase 3</li></ul></div></div>
-<p>There’s no tool to publish, share or delete. Those need a person. Titles and descriptions come from strangers, so agents are told to treat them as data.</p>
+<p>Adding a device and moving your spare code aren’t offered to an agent. Those need a person. Titles and descriptions come from strangers, so agents are told to treat them as data.</p>
 <p><b>Tested here:</b> the four tools work, and going past the space limit was refused. The official MCP inspector listed them and ran a search. <a href="https://modelcontextprotocol.io/specification/2026-07-28/changelog">MCP’s July 2026 version</a> dropped sessions, so each request stands alone. That suits Ferry, because any copy of a library can answer. <a href="https://agentclientprotocol.com">ACP</a> isn’t built.</p></section>
 
 <section id="rooms"><h2>Together: rooms and Durable Objects</h2>

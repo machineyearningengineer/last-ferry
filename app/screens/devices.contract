@@ -12,6 +12,7 @@ component Yours:
     wrong: string
     edge: number
     adding: bool
+    leaving: string
     more: action
     typed: action
     join: action
@@ -37,9 +38,11 @@ component Yours:
           input(value=link, input=typed, submit=join, enterkeyhint="go", placeholder="ferry://…", aria-label="Pairing link", autocapitalize="none", autocorrect="off", testId="pair-link")
           if wrong != "":
             text(wrong, color=look.alarm, role="alert", testId="pair-wrong")
-          if link.trim() != "":
+          if leaving != "":
+            text(`This phone already shares with ${leaving}. Pairing with this one leaves them.`, color=look.ink, role="alert", testId="pair-leaving")
+          elif link.trim() != "":
             text("Only do this with a computer of your own. You’ll share your library and what you’ve read.", class=Small, color=look.sub)
-          Go(says=(joining ? "Pairing…" : "Pair"), press=join, off=(link.trim() == "" || joining), id="pair-go")
+          Go(says=(joining ? "Pairing…" : leaving != "" ? "Leave them and pair" : "Pair"), press=join, off=(link.trim() == "" || joining), id="pair-go")
         elif !devices.isEmpty():
           Plain(says="Add another", press=more, id="devices-more")
         // Only worth saying once there's somebody to leave a note for.

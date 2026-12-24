@@ -5,7 +5,7 @@
 //! chapter any more before it asks. research/proofs/Room.tla shows why that's enough for any number of them.
 use crate::{
     R,
-    action::{Action, Answer, Asked, Kind, Need, may},
+    action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{many, unhex},
     coming::{self, Note},
     copy::link,
@@ -65,7 +65,7 @@ pub(crate) const REMOVE: Action = Action {
             "Take it off the shelf on all your devices instead. `undo` brings it back for 30 days",
         ),
     ],
-    changes: true,
+    does: Does::Changes,
     run: remove,
 };
 fn remove(a: &Asked) -> R<Answer> {

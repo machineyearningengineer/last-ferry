@@ -5,7 +5,7 @@
 //! device that was off all summer still gives you thirty days. research/proofs/Gone.tla checks the whole of it.
 use crate::{
     R,
-    action::{Action, Answer, Asked, Kind, Need},
+    action::{Action, Answer, Asked, Does, Kind, Need},
     answers::{hex, many, now, unhex},
     coming, room,
     scan::{self, Look},
@@ -209,7 +209,7 @@ pub(crate) const REMOVED: Action = Action {
     name: "removed",
     says: "What you removed from all your devices and can still bring back, the latest first",
     needs: &[],
-    changes: false,
+    does: Does::Looks,
     run: removed,
 };
 fn removed(a: &Asked) -> R<Answer> {
@@ -257,7 +257,7 @@ pub(crate) const UNDO: Action = Action {
     name: "undo",
     says: "Bring back something you removed from all your devices, on all of them",
     needs: &[Need { name: "id", kind: Kind::Text, must: true, says: "The `id` from `removed`" }],
-    changes: true,
+    does: Does::Changes,
     run: undo,
 };
 fn undo(a: &Asked) -> R<Answer> {
@@ -283,7 +283,7 @@ pub(crate) const EMPTY: Action = Action {
     name: "empty",
     says: "Delete what you removed from all your devices now, instead of after 30 days. Only on this device, and for good",
     needs: &[],
-    changes: true,
+    does: Does::Changes,
     run: empty,
 };
 fn empty(a: &Asked) -> R<Answer> {

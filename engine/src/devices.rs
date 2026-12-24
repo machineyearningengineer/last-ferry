@@ -133,6 +133,31 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
     Ok(all)
 }
 
+/// Whoever isn't paired again stops hearing, and nobody goes looking for them.
+fn part(shelf: &Shelf) -> R<()> {
+    for (key, _) in shelf.devices()? {
+        shelf.say(key.as_bytes(), "ferry", "")?;
+        shelf.say(key.as_bytes(), "name", "")?;
+    }
+    Ok(())
+}
+/// Who this device would stop sharing with if it joined the one at `to`. Nobody, if that's one of them already: then it's
+/// the one that started again.
+fn leaving(shelf: &Shelf, home: &Path, to: &Place) -> R<Vec<String>> {
+    if ours::ours(home)?.is_none() {
+        return Ok(vec![]);
+    }
+    let (me, mut others) = (whoami::device(home)?, vec![]);
+    for (key, name) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
+        let at = shelf.said_of(key.as_bytes(), "ferry")?;
+        if at.and_then(|at| link(&at).ok()).is_some_and(|at| at.by == to.by) {
+            return Ok(vec![]);
+        }
+        others.push(name);
+    }
+    others.extend(shelf.own("notes")?.filter(|folder| !folder.is_empty()));
+    Ok(others)
+}
 pub(crate) fn pair(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let door = shelf.own("door")?.filter(|link| {
@@ -145,11 +170,7 @@ pub(crate) fn pair(a: &Asked) -> R<Answer> {
         "Your other device has to be able to reach this one. Leave `ferry share --network` running, then try again",
     )?;
     if a.yes("again") {
-        // Whoever isn't paired again stops hearing, and nobody goes looking for them.
-        for (key, _) in shelf.devices()? {
-            shelf.say(key.as_bytes(), "ferry", "")?;
-            shelf.say(key.as_bytes(), "name", "")?;
-        }
+        part(&shelf)?;
     }
     ours::secret(a.home, a.yes("again"))?;
     here(&shelf, a.home)?;
@@ -182,14 +203,28 @@ pub(crate) fn join(a: &Asked) -> R<Answer> {
     let (once, door) = (Print::read(once).ok_or(wrong)?, format!("http://{at}/#{key}"));
     let shelf = a.shelf()?;
     let to: Place = link(&door).map_err(|_| wrong)?;
+    // Before the link is used up, because it only works once.
+    let others = leaving(&shelf, a.home, &to)?;
+    if !others.is_empty() && !a.yes("again") {
+        let text = format!(
+            "Not paired. This device already shares what you've read with {}, and it would stop. To leave them for this \
+             one, add --again",
+            others.join(", ")
+        );
+        return Ok(Answer { well: false, ..Answer::new(json!({ "with": null, "heard": 0, "others": others }), text) });
+    }
     let secret = Line::new(to).get(Thing::Pair(once), 32);
     let secret = secret.map_err(|e| format!("Couldn't pair: {e}. A link works once, and for {MINUTES} minutes"))?;
     let ours = ours::join(a.home, &secret)?;
+    if !others.is_empty() {
+        part(&shelf)?;
+        shelf.set("notes", "")?;
+    }
     here(&shelf, a.home)?;
     let heard = ours.swap(&shelf, &mut Device::at(&door)?)?;
     let name = shelf.device_at(&door)?.unwrap_or_else(|| "your other device".into());
     let text = format!("Paired with {name}. {} came across", many(heard as u64, "thing"));
-    Ok(Answer::new(json!({ "with": name, "heard": heard }), text))
+    Ok(Answer::new(json!({ "with": name, "heard": heard, "others": [] }), text))
 }
 pub(crate) fn sync(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;

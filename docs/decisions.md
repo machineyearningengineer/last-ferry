@@ -29,7 +29,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | The core can’t reach files, the network or a clock | The compiler refuses, so nobody has to remember. The same input always gives the same answer |
 | [Exact for the phone and desktop apps](clients.md#what-we-saw) | One set of screens for phones and computers, on our Rust core. It beat NitroUI on size, memory and screen readers |
 | RustCrypto for signatures and fingerprints | They work in a core with no operating system, and we don’t write our own |
-| One list of actions makes the command line, `--json` and MCP | An agent can do exactly what you can, and neither can fall behind |
+| One list of actions makes the command line, `--json` and MCP | An agent can do what you can, and neither can fall behind |
+| An agent over MCP can’t `pair`, `join`, `spare` or `restore` | Those hand over what proves it’s you. A comic’s name or a comment is written by a stranger, and it could talk an agent into one. Every action says which kind it is, or it doesn’t compile. An agent that can type commands as you can still run them |
 | An agent gets one folder, chosen by you | It can’t be talked into another one |
 | MCP Events, by asking | The program that’s started for one agent has nowhere to push to. Pushing can come with an always-on ferry |
 | One small home screen for whoever shares | It says if anything needs you. Only that computer can see it. There’s no dashboard |
@@ -79,6 +80,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | [Lepton](https://github.com/microsoft/lepton_jpeg_rust) makes the pages in a pack smaller, and not JPEG XL | On 24 real pages Lepton saved 19.4% and JPEG XL 19.0%, and both gave back every byte. Lepton forbids `unsafe` and adds about 0.6 MB to a program. The JPEG XL library has 2,000 uses of it and adds 4 MB. We’d look again to *show* JPEG XL pages |
 | A pack leaves tightly zipped CBZs, PNG, WebP and AVIF the size they are | [preflate](https://github.com/microsoft/preflate-rs) can undo a zip exactly. It took 18% off ten zipped JPEG pages, but it brings five more libraries and adds about 0.2 MB. Seven of eight PNGs came out bigger. WebP and AVIF are already small. A pack names how each file is stored, so we can add this later and old packs still open |
 | The phone app has no spare code and no daily limit | It only talks to your own devices, so nobody follows its name and nothing it sends needs limiting. A lost phone gets everything back from your other devices. Both arrive with whatever first lets it publish or share |
+| A paired device asks before it joins somebody else’s | It can only share one secret, so joining used to drop the others without a word. Now it names them first, and the link still works after |
 | [Your devices are the account](../spec/README.md#your-own-devices). They share one secret, and nobody signs in | There’s no server to trust or keep alive, and nothing to be locked out of while you have one of them. A device joins with a link that works once, or its QR code. The link starts with `ferry://`, because a browser would send `http://` in the open. A phone fills it in and waits for you to press Pair, because a stranger could have made it |
 | What you did is a flat set of facts, and for each one the latest wins | Every device can tell every other in any order and they agree. Taking something back is a fact too, so it sticks. [Three devices in every order](../research/proofs/Sync.tla), and [any number of them](../research/proofs/Sync.lean), are proved |
 | [A chapter is its signed list. Its pages are here, on their way, or waiting to be opened](../spec/README.md#the-same-library) | One shelf holds all three, so a phone can show a library that wouldn’t fit on it. Finding, ordering, bookmarks and your place never needed the pages. It also removed a second way of reading that only half-arrived chapters used |
@@ -116,6 +118,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Blockchain or coins | A signed list already shows who published what |
 | Postgres or a data warehouse | Nothing here needs a shared database |
 | Our own picture format | Nobody else could open it |
+| Encrypting early chapters | Whoever paid can open one, so whoever paid can leak one. It would only add a way to lose a book you bought. [They sit on a shelf of their own](communities.md#paying-and-early-chapters) |
+| A limit on devices | We’d have to track them, and a changed app could lie |
 | Our own encryption | Mistakes don’t show up in tests |
 | Picture matching or similarity search | Fingerprints find exact copies. A re-saved page is placed by its neighbours, and you confirm |
 | IPFS, libp2p, WebRTC | More to run than this needs |

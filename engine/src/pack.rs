@@ -4,7 +4,7 @@
 //! it never changes a file that's there, and a pack from a stranger can't do anything but add comics and places in them.
 use crate::{
     R, about,
-    action::{Action, Answer, Asked, Kind, Need, may},
+    action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{hex, keep_free, many},
     coming,
     copy::room,
@@ -42,14 +42,14 @@ pub(crate) const PACK: Action = Action {
         ),
         KEEP_FREE,
     ],
-    changes: true,
+    does: Does::Changes,
     run: pack,
 };
 pub(crate) const UNPACK: Action = Action {
     name: "unpack",
     says: "Add everything in a pack to this folder. It only adds: nothing that's here is changed",
     needs: &[FROM, KEEP_FREE],
-    changes: true,
+    does: Does::Changes,
     run: unpack::unpack,
 };
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");

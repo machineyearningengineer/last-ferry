@@ -126,7 +126,8 @@ type Gone = { id: string, removed: number, title: string }
 // Or a folder that something else carries between them.
 type Device = { id: string, name: string, link: string?, heard: number?, why: string?, on: number?, folder: bool }
 type Devices = { all: Device[20], news: number }
-type Joined = { with: string, heard: number }
+// `others` are who this device would leave by joining. Then it hasn't, and `with` is nobody.
+type Joined = { with: string?, heard: number, others: string[20] }
 
 // What you're wearing, and everything else there is.
 type Closet = { wearing: string, look: string[16], covers: string, under: string, shelf: string, themes: Dress[60] }

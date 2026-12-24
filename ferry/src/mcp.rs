@@ -3,7 +3,7 @@
 //! It speaks 2026-07-28, answers apps on older versions, and has the Events extension (SEP-3415) for what's new.
 use ferry_engine::{
     R,
-    actions::{self, Action, Asked, Kind},
+    actions::{self, Action, Asked, Does, Kind},
     shelf::{News, Shelf},
 };
 use serde_json::{Map, Value, json};
@@ -90,10 +90,16 @@ fn answer(m: &Value, folder: &Path, home: &Path) -> Said {
         }
         "ping" => Ok(json!({})),
         "server/discover" => lasting(json!({ "supportedVersions": [NOW], "capabilities": can() })),
-        "tools/list" => lasting(json!({ "tools": actions::ALL.iter().map(tool).collect::<Vec<_>>() })),
+        "tools/list" => lasting(json!({ "tools": offered().map(tool).collect::<Vec<_>>() })),
         "tools/call" => {
             let name = p["name"].as_str().unwrap_or("");
-            let action = actions::find(name).ok_or_else(|| Wrong::told(format!("Unknown tool: {name}")))?;
+            let person = |a: &&Action| a.does == Does::Keys;
+            if let Some(a) = actions::find(name).filter(person) {
+                let why = format!("Only a person can do that. Ask them to run `ferry {}` themselves", a.name);
+                return Err(Wrong::told(why));
+            }
+            let action = offered().find(|a| a.name == name);
+            let action = action.ok_or_else(|| Wrong::told(format!("Unknown tool: {name}")))?;
             let told = p["arguments"].as_object().cloned().unwrap_or_default();
             action.fits(&told).map_err(Wrong::told)?;
             let (data, wrong) = match action.run(&Asked { folder, home, told: &told, say: &|_| {} }) {
@@ -113,6 +119,10 @@ fn answer(m: &Value, folder: &Path, home: &Path) -> Said {
     }
 }
 
+/// What an agent may do: everything but [`Does::Keys`].
+fn offered() -> impl Iterator<Item = &'static Action> {
+    actions::ALL.iter().filter(|a| a.does != Does::Keys)
+}
 fn tool(a: &Action) -> Value {
     let mut properties = Map::new();
     for need in a.needs {
@@ -128,7 +138,7 @@ fn tool(a: &Action) -> Value {
         "name": a.name,
         "description": a.says,
         "inputSchema": { "type": "object", "properties": properties, "required": must, "additionalProperties": false },
-        "annotations": { "readOnlyHint": !a.changes, "destructiveHint": matches!(a.name, "repair" | "remove" | "empty"), "openWorldHint": matches!(a.name, "copy" | "repair") }
+        "annotations": { "readOnlyHint": a.does == Does::Looks, "destructiveHint": matches!(a.name, "repair" | "remove" | "empty"), "openWorldHint": matches!(a.name, "copy" | "repair") }
     })
 }
 /// News of one kind since a cursor. The cursor is the number of the last news seen, so nothing is remembered here.

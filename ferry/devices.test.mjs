@@ -68,6 +68,12 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 { cpSync(`${tmp}/tablet-data`, `${tmp}/copy-data`, { recursive: true }); cpSync(`${tmp}/tablet`, `${tmp}/copy`, { recursive: true }); await share("desk", new URL(link).port); const before = (await ferry("desk", "sync")).is.devices.length; await ferry("copy", "look"); await ferry("copy", "sync"); await ferry("tablet", "sync")
   const all = (await ferry("desk", "sync")).is.devices; T("a copied device is still paired, and counts as one more", all.length === before + 1 && new Set(all.map(d => d.id)).size === all.length, `${before}, then ${all.length}`); T("each says when it was last on", all.filter(d => !d.id.startsWith("/")).every(d => d.on === 0)); await stops.get("desk")() }
 
+// Joining somebody else's devices would leave your own, so it asks first and the link still works after.
+{ const alone = "elsewhere"; mkdirSync(`${tmp}/${alone}`); await share(alone); await share("desk", new URL(link).port); const secret = who => readFileSync(`${tmp}/${who}-data/ours`), mine = secret("copy"), theirs = (await ferry(alone, "pair")).is.link
+  const no = await ferry("copy", "join", theirs); T("a device that's already paired says who it would leave, and leaves nobody", no.code === 1 && no.is.with === null && no.is.others.length >= 2 && mine.equals(secret("copy")), no.is.others?.length)
+  const yes = await ferry("copy", "join", theirs, "--again"), left = (await ferry("copy", "sync")).is.devices; T("asked again, it uses the same link and only knows the new one", yes.code === 0 && secret("copy").equals(secret(alone)) && !mine.equals(secret("copy")) && left.length === 1, left.map(d => d.name).join())
+  const same = await ferry("tablet", "join", (await ferry("desk", "pair")).is.link); T("joining your own devices twice is fine", same.code === 0 && mine.equals(secret("tablet"))); await stops.get(alone)(); await stops.get("desk")() }
+
 // Losing the tablet.
 { await share("desk", new URL(link).port); const again = await ferry("desk", "pair", "--again"); await ferry("phone", "join", again.is.link); await ferry("desk", "read", await release("desk", 5), "--page", "3"); const lost = await ferry("tablet", "sync"), kept = await ferry("phone", "sync")
   T("starting again leaves the lost one out", lost.code === 1 && await page("tablet") === null && /Pair them again/.test(lost.said)); T("and the new one is up to date", kept.code === 0 && await page("phone") === 3) }

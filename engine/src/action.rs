@@ -13,6 +13,17 @@ pub enum Kind {
     /// Said, or not said.
     Yes,
 }
+/// What an action can do to your things. Each one has to choose, so a new action can't be offered to an agent by accident.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Does {
+    /// Only looks.
+    Looks,
+    /// Adds files, takes them away, opens a door or shuts one.
+    Changes,
+    /// Makes, moves or hands over what proves it's you. Only a person does these, because whoever wrote a comic's name or a
+    /// comment could talk an agent into it.
+    Keys,
+}
 /// Something an action needs to be told.
 pub struct Need {
     /// What to call it.
@@ -35,8 +46,8 @@ pub struct Action {
     pub says: &'static str,
     /// What to tell it.
     pub needs: &'static [Need],
-    /// Whether it adds files, opens a door or shuts one. The rest only look.
-    pub changes: bool,
+    /// What it can do to your things.
+    pub does: Does,
     pub(crate) run: fn(&Asked) -> R<Answer>,
 }
 impl Action {

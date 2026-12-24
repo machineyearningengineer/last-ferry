@@ -197,4 +197,4 @@ These tables come from the same file our tests check the programs against. A fie
 
 This page also exists as [plain Markdown](docs.md), with the same examples and outputs. [`llms.txt`](https://lastferry.page/llms.txt) lists the rest.
 
-`ferry mcp ~/Comics` gives an assistant the same actions as the command line. You choose the folder, and it can’t reach any other.
+`ferry mcp ~/Comics` gives an assistant the same actions as the command line, except adding a device and moving your spare code. Those need you. You choose the folder, and it can’t reach any other.

@@ -187,8 +187,8 @@ export async function stopCarrying(): Promise<boolean> {
   await act("sync", { folder: "" });
   return true;
 }
-export async function join(link: string): Promise<{ with: string; heard: number }> {
-  return await act("join", { link });
+export async function join(link: string, again: boolean): Promise<{ with: string | null; heard: number; others: string[] }> {
+  return await act("join", { link, again });
 }
 // Everything a theme can change, as one list in the order `Look` has it in look/style.contract.
 type Side = Record<string, string>;
