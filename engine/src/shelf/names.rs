@@ -10,7 +10,7 @@ use crate::{
     chapter,
     find::{Fit, close, fit, fold, needed, pieces},
 };
-use ferry_core::Print;
+use ferry_core::{Print, format};
 use rusqlite::{Row, params};
 use std::{
     cmp::Reverse,
@@ -57,7 +57,20 @@ impl Shelf {
         let told = about.cloned().unwrap_or_default();
         let sql = "update work set leftward = ?, blurb = ?, date = ? where id = ?";
         self.db.run(sql, params![told.leftward, told.blurb, told.date, work])?;
+        // If it says something else now, it's signed again. A publisher's own seal stays as it is.
+        let sign = told.to_sign().map(|told| serde_json::to_string(&told)).transpose()?.unwrap_or_default();
+        if self.db.run("update work set told = ?1 where id = ?2 and told <> ?1", params![sign, work])? > 0 {
+            let sql = "update work set \"by\" = null, release = null, raw = null where id = ? and sealed = 0 and \"by\" is not null";
+            if self.db.run(sql, [work])? > 0 {
+                self.set("changed", "1")?;
+            }
+        }
         self.call(work, about)
+    }
+    /// What a work says about itself, to put in its signed list.
+    pub(crate) fn told_by(&self, work: i64) -> R<Option<format::About>> {
+        let told: Option<String> = self.db.one("select told from work where id = ?", [work], |r| r.get(0))?;
+        Ok(told.filter(|told| !told.is_empty()).map(|told| serde_json::from_str(&told)).transpose()?)
     }
     /// The loose pictures that this file describes, if that's what it does and they're here.
     pub(super) fn described_by(&self, file: &Path) -> R<Option<i64>> {

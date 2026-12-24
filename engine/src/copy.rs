@@ -1,7 +1,7 @@
 //! Copies somebody's shelf into a folder. It checks everything will fit first, and every page before it's saved. Stop it
 //! at any moment, even halfway through a page, and it carries on from the same byte.
 use crate::{
-    R, answers,
+    R, about, answers,
     coming::{self, Note},
     crowd::Dark,
     disk, known,
@@ -271,13 +271,11 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
         let Some(b) = coming::take(root, &p.print)? else { return Ok(false) };
         add(&format!("{:04}.{}", i + 1, p.picture.ending()), &b)?;
     }
-    let safe = |c| if "<>&\"".contains(c) { format!("&#{};", c as u32) } else { String::from(c) };
-    let title: String = note.title.chars().map(safe).collect();
-    let about = format!(
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo><Title>{title}</Title><PageCount>{}</PageCount></ComicInfo>",
-        list.files.len()
-    );
-    add("ComicInfo.xml", about.as_bytes())?;
+    let mut about = list.about.as_ref().map(about::signed).unwrap_or_default();
+    if about.title.is_empty() {
+        about.title.clone_from(&note.title);
+    }
+    add("ComicInfo.xml", about.write(list.files.len()).as_bytes())?;
     add(archive::SEAL, raw)?;
     out.write_all(&writer.finish()?)?;
     out.into_inner().map_err(|e| e.into_error())?.sync_all()?;

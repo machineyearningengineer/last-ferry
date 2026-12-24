@@ -1,8 +1,6 @@
 //! Reads a folder. Several hands read and fingerprint at once, and one hand writes down what they found.
 use crate::{
-    R,
-    about::{self, About},
-    coming,
+    R, about, coming,
     disk::{self, Bytes},
     order,
     shelf::{Found, Opened, Sealed, Shelf, Stamp},
@@ -87,7 +85,6 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
         o.pages.push(page(&b, "", 0, len, false)?);
         return Ok(o);
     }
-    o.about = Some(About::default());
     let mut inside = archive::list(&from)?;
     inside.sort_by_cached_key(|e| order::key(&e.name));
     let mut seal = None;
@@ -117,10 +114,15 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
     }
     if let Some(raw) = seal {
         match sealed(raw, &o.pages) {
-            Ok(s) => o.sealed = Some(s),
+            Ok(s) => {
+                // What you wrote down yourself beats what the publisher did.
+                o.about = o.about.or_else(|| s.list.about.as_ref().map(about::signed));
+                o.sealed = Some(s);
+            }
             Err(why) => o.trouble.push(why),
         }
     }
+    o.about.get_or_insert_default();
     if o.pages.is_empty() && o.trouble.is_empty() {
         o.trouble.push("no pictures inside".into());
     }

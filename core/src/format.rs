@@ -50,6 +50,9 @@ pub struct Release {
     pub docks: Vec<String>,
     /// In order.
     pub files: Vec<File>,
+    /// What it is, in the publisher’s words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<About>,
 }
 impl List for Release {
     const KIND: &'static str = "release";
@@ -60,6 +63,44 @@ impl List for Release {
     fn sound(&self) -> bool {
         (1..=5000).contains(&self.files.len()) && self.files.iter().all(File::sound)
     }
+}
+
+/// What a release is. It’s only ever used to find and show things.
+#[derive(Clone, Default, PartialEq, Debug, Serialize, Deserialize)]
+pub struct About {
+    /// Which one it is: “10.5”.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapter: Option<String>,
+    /// Which volume it’s in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<u64>,
+    /// A chapter’s own name, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Whoever translated it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
+    /// The language it’s in: “en” or “pt-BR”.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    /// “rtl” if it reads from right to left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<String>,
+    /// When it came out: 2026, 2026-12 or 2026-12-22.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    /// What it’s about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blurb: Option<String>,
+    /// Other names for the series.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub also: Option<Vec<String>>,
+    /// Who made it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<Vec<String>>,
+    /// What kind of thing it is, and who’s in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
 }
 
 /// One file in a release. Only pictures, for now.

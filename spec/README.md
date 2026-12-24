@@ -72,7 +72,7 @@ ML-DSA was made for the day quantum computers can break today’s signatures. Ed
 
 There’s one spelling for each: base64url with no padding, and no spare bits set. Fingerprints stay SHA-256, which quantum computers don’t break.
 
-The fields of each kind are in [`format.json`](format.json). On a shelf, only `from` and `release` are proof. The rest is for display, and the release itself is the authority.
+The fields of each kind are in [`format.json`](format.json). A release can say what it is: who made it, its language, which way it reads. Nothing checks that, so only show it and search it. On a shelf, only `from` and `release` are proof. The rest is for display, and the release itself is the authority.
 
 ### Replacing a key
 

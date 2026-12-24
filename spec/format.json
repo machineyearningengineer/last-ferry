@@ -25,7 +25,26 @@
         "title": { "type": "text", "what": "What people see" },
         "number": { "type": "count", "what": "Which edition this is. Goes up when it’s published again" },
         "docks": { "list": "web", "what": "Other places to look. Only HTTPS addresses are followed" },
-        "files": { "list": "file", "what": "In order", "least": 1, "most": 5000 }
+        "files": { "list": "file", "what": "In order", "least": 1, "most": 5000 },
+        "about": { "type": "about", "optional": true, "what": "What it is, in the publisher’s words" }
+      }
+    },
+    "about": {
+      "name": "About",
+      "inside": "release",
+      "what": "What a release is. It’s only ever used to find and show things",
+      "fields": {
+        "chapter": { "type": "text", "optional": true, "what": "Which one it is: “10.5”" },
+        "volume": { "type": "count", "optional": true, "what": "Which volume it’s in" },
+        "name": { "type": "text", "optional": true, "what": "A chapter’s own name, if it has one" },
+        "maker": { "type": "text", "optional": true, "what": "Whoever translated it" },
+        "lang": { "type": "text", "optional": true, "what": "The language it’s in: “en” or “pt-BR”" },
+        "way": { "type": "text", "optional": true, "what": "“rtl” if it reads from right to left" },
+        "date": { "type": "text", "optional": true, "what": "When it came out: 2026, 2026-12 or 2026-12-22" },
+        "blurb": { "type": "text", "optional": true, "what": "What it’s about" },
+        "also": { "list": "text", "optional": true, "what": "Other names for the series" },
+        "people": { "list": "text", "optional": true, "what": "Who made it" },
+        "tags": { "list": "text", "optional": true, "what": "What kind of thing it is, and who’s in it" }
       }
     },
     "line": {

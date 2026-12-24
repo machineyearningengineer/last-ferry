@@ -38,7 +38,7 @@ proptest! {
         let (secret, other) = ([a, b], [a, a]);
         let key = SecretKey::from_bytes(secret);
         let page = ferry_core::format::File { print: Print::of(b"a"), picture: Picture::Webp, bytes: 1, wide: Some(3), tall: None, alt: None };
-        let release = Release { by: key.public(), title, number, docks: vec![], files: vec![page] };
+        let release = Release { by: key.public(), title, number, docks: vec![], files: vec![page], about: None };
         let raw = list::seal(&release, &key).unwrap();
         prop_assert_eq!(list::open::<Release>(&raw, key.public()).unwrap(), release.clone());
         prop_assert_eq!(list::open_claimed::<Release>(&raw).unwrap(), release.clone());

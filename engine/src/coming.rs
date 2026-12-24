@@ -4,7 +4,7 @@
 //!
 //! Pausing is only a file called `held`. It's your choice on your own disk, so no other ferry is told.
 use crate::{
-    R,
+    R, about,
     answers::{hex, unhex},
     copy::link,
     part::Part,
@@ -174,6 +174,7 @@ pub(crate) fn open(at: &Path) -> R<Opened> {
     let lands = note.series.as_ref().map_or_else(|| PathBuf::from(&file), |s| Path::new(s).join(&file));
     Ok(Opened {
         pages: list.files.iter().enumerate().map(page).collect(),
+        about: Some(list.about.as_ref().map(about::signed).unwrap_or_default()),
         sealed: Some(Sealed { raw, list }),
         away: Some(Away { lands, asleep: note.asleep, source }),
         ..Opened::default()

@@ -63,7 +63,6 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 | Publish new files while sharing | Today you start `ferry share` again |
 | Search beyond your own shelf | `ferry find` looks through yours. People you follow come next, then communities |
 | Search between scripts | 龍 doesn’t find 竜 or “ryu” unless the comic lists that name too |
-| Pass on who made it, its language, volume and which way it reads | Ferry reads these from `ComicInfo.xml`, but the signed list has nowhere to put them, so a copy loses them |
 | Send only what changed in a big shelf | One new chapter shouldn’t send the whole list |
 | Small covers | The apps draw a shelf from full-size first pages |
 | Carry on in a terminal after a dropped line | [Rex’s draft for resuming](https://rex.dev) does this. Copying already carries on by itself |

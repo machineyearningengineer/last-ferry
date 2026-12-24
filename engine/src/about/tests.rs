@@ -29,7 +29,36 @@ fn a_nasty_one_costs_nothing() {
         assert_eq!(read(nasty.as_bytes()), About::default());
     }
 }
+#[test]
+fn a_signed_one_is_a_strangers_too() {
+    let tricks = |s: &str| Some(s.to_string());
+    let got = signed(&format::About {
+        name: tricks("One\u{1b}[2J\ntwo"),
+        lang: tricks("xx"),
+        way: tricks("up"),
+        date: tricks("2026-13-1"),
+        volume: Some(u64::MAX),
+        blurb: Some("a\u{7}\nb".repeat(9000)),
+        maker: Some("x".repeat(201)),
+        tags: Some(vec!["t".into(); 100_000]),
+        people: Some((0..100_000).map(|n| n.to_string()).collect()),
+        ..format::About::default()
+    });
+    assert_eq!([&*got.title, &*got.lang, &*got.date, &*got.maker], ["One [2J two", "", "2026", ""]);
+    assert!(got.names.len() <= 64 && got.blurb.len() <= 5000 && !got.blurb.contains('\u{7}'));
+    assert!(!got.leftward && got.volume.is_none());
+    assert_eq!(About::default().to_sign(), None);
+}
 proptest! {
+    /// Signing it and reading that back changes nothing, so a copy of a copy still knows what the first one did.
+    #[test]
+    fn nothing_is_lost_by_signing(fields in prop::collection::vec(("(Title|Series|LocalizedSeries|Writer|Translator|Tags|Number|Volume|LanguageISO|Year|Month|Day|Summary|Manga)", "(\\PC{0,12}|[0-9]{1,4}|en|pt-BR|YesAndRightToLeft|Ann, Bo|a\n b)"), 0..80)) {
+        let safe = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;");
+        let xml: String = fields.iter().map(|(name, said)| format!("<{name}>{}</{name}>", safe(said))).collect();
+        let about = read(format!("<ComicInfo>{xml}</ComicInfo>").as_bytes());
+        prop_assert_eq!(&about.to_sign().map(|s| signed(&s)).unwrap_or_default(), &about);
+        prop_assert_eq!(&read(about.write(3).as_bytes()), &about);
+    }
     #[test]
     fn anything_at_all_is_fine(raw in prop::collection::vec(any::<u8>(), 0..300), text in "(<ComicInfo>)?(<(Title|Tags)>|</?[a-zA-Z]{1,9}/?>|&[a-z#0-9]{1,5};|\\PC){0,40}") {
         read(&raw);

@@ -3,7 +3,7 @@ use crate::Any;
 use serde_json::{Map, Value};
 
 /// The lists the core opens and signs, and what's inside them.
-const SHAPES: [&str; 6] = ["latest", "line", "release", "file", "library", "item"];
+const SHAPES: [&str; 7] = ["latest", "line", "release", "about", "file", "library", "item"];
 
 pub(crate) fn rust(format: &str) -> Any<String> {
     let format: Value = serde_json::from_str(format)?;
@@ -24,8 +24,10 @@ fn type_of(shape: &str, format: &Value, fields: &Map<String, Value>) -> Any<Stri
     let list = &format["lists"][shape];
     let name = title(shape);
     let mut out = format!(
-        "\n/// {}.\n#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]\npub struct {name} {{\n",
-        text(list, "what")?
+        "\n/// {}.\n#[derive(Clone, {}PartialEq, Debug, Serialize, Deserialize)]\npub struct {name} {{\n",
+        text(list, "what")?,
+        // Only a shape where everything can be left out can start with nothing in it.
+        if fields.values().all(|about| about["optional"] == true) { "Default, " } else { "" }
     );
     for (field, about) in fields.iter().filter(|(field, _)| !matches!(field.as_str(), "v" | "kind")) {
         out += &format!("    /// {}.\n", text(about, "what")?);

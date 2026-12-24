@@ -31,6 +31,13 @@ fn help() -> String {
            --json            Answer with JSON\n  --data FOLDER     Where Ferry keeps its key and index\n"
 }
 
+/// Strangers name their own comics, and a terminal obeys some letters. Those never reach it.
+fn tame(text: &str) -> String {
+    let tricks =
+        |c: char| (c.is_control() && c != '\n') || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    text.replace(tricks, "")
+}
+
 fn run() -> R<ExitCode> {
     let mut words = env::args().skip(1);
     let Some(name) = words.next().filter(|w| !matches!(w.as_str(), "help" | "--help" | "-h")) else {
@@ -80,12 +87,12 @@ fn run() -> R<ExitCode> {
         mcp::run(&folder, &home)?;
         return Ok(ExitCode::SUCCESS);
     };
-    let say = |line: &str| if json { eprintln!("{line}") } else { println!("{line}") };
+    let say = |line: &str| if json { eprintln!("{line}") } else { println!("{}", tame(line)) };
     let answer = action.run(&Asked { folder: &folder, home: &home, told: &told, say: &say })?;
     if json {
         println!("{}", answer.data)
     } else {
-        println!("{}", answer.text);
+        println!("{}", tame(&answer.text));
         if name == "pair" && std::io::stdout().is_terminal() {
             let code = answer.data["link"].as_str().and_then(code::drawn).unwrap_or_default();
             println!("\nOr point your phone’s camera at this. It needs the app.\n\n{code}");
@@ -101,7 +108,7 @@ fn run() -> R<ExitCode> {
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|e| {
-        eprintln!("{e}");
+        eprintln!("{}", tame(&e.to_string()));
         ExitCode::from(2)
     })
 }
