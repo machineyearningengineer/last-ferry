@@ -24,6 +24,7 @@ mod line;
 mod order;
 mod ours;
 mod page;
+mod part;
 pub mod private;
 mod reading;
 mod repair;

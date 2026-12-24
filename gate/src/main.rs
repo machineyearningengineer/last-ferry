@@ -3,6 +3,7 @@
 //! `cargo gate ship` says whether this commit can go to edge or be a release.
 mod cases;
 mod format;
+mod grid;
 mod look;
 mod rules;
 mod ship;
@@ -21,6 +22,7 @@ fn made(root: &Path) -> Any<Vec<(&'static str, String)>> {
         ("DESIGN.md", look::design(&look, &parts, &read("DESIGN.md")?)?),
         ("core/src/format.rs", format::rust(&format)?),
         ("spec/cases.json", cases::all()?),
+        ("docs/grid.md", grid::page(&read("spec/grid.json")?)?),
         ("site/look.css", look::css(&look)?),
         ("site/look/themes.json", look::themes(&look)?),
         ("app/app.forma", look::forma(&look)?),

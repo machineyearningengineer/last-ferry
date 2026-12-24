@@ -52,6 +52,8 @@ Which files are there says it, so nothing can remember it wrongly.
 | Removed | It’s in `.ferry-removed/`, with where it was | Saved or Listed if you undo it, Deleted after 30 days that this device was on |
 | Deleted | Nothing’s here, and the fact that you removed it stays | Listed, if you undo it and another device still has it |
 
+[What happens in each state, whatever happens to it](grid.md), has a square for everything we could think of, and the build fails if one is empty.
+
 A chapter never goes from Saved to Deleted in one step, and [`research/proofs/Gone.tla`](../research/proofs/Gone.tla) checks that with one of three devices off for as long as it likes. [`ferry/gone.test.mjs`](../ferry/gone.test.mjs) does it with real ones.
 
 ## Another ferry, as we see it

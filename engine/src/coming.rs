@@ -7,15 +7,14 @@ use crate::{
     R,
     answers::{hex, unhex},
     copy::link,
-    line::{Fill, Stop},
-    page::Piece,
+    part::Part,
     shelf::{Away, Found, Opened, Sealed, Shelf, Stamp},
 };
 use ferry_core::{Fault, Have, Picture, Print, PublicKey, format::Release, list, picture::Size};
 use serde_json::{Value, json};
 use std::{
-    fs::{self, File, OpenOptions},
-    io::{ErrorKind, Write},
+    fs::{self, File},
+    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
@@ -28,11 +27,11 @@ const READING: &str = "reading";
 /// Why it isn't moving, until somebody tries again.
 const STUCK: &str = "stuck";
 
-fn place(root: &Path) -> PathBuf {
+pub(crate) fn place(root: &Path) -> PathBuf {
     root.join(PLACE)
 }
 /// Where a page waits until its chapter is whole.
-fn waits(root: &Path, print: &Print) -> PathBuf {
+pub(crate) fn waits(root: &Path, print: &Print) -> PathBuf {
     place(root).join("pages").join(print.to_string())
 }
 /// Gone already is as good as removed.
@@ -79,7 +78,7 @@ impl Note {
     pub(crate) fn held(&self, root: &Path) -> bool {
         self.holds(root).iter().any(|at| at.exists())
     }
-    fn holds(&self, root: &Path) -> [PathBuf; 2] {
+    pub(crate) fn holds(&self, root: &Path) -> [PathBuf; 2] {
         [self.dir(root).join(HELD), place(root).join(HELD)]
     }
     /// Where somebody is reading it, counting from 0. Those pages come first.
@@ -112,6 +111,10 @@ impl Note {
             fs::write(part.join(ASLEEP), "")?;
         }
         fs::write(part.join("about.json"), about.to_string())?;
+        // One that went bad on the disk is replaced.
+        if fs::read(self.at(root)).is_ok_and(|was| Print::of(&was) != self.release) {
+            gone(fs::remove_dir_all(self.dir(root)))?;
+        }
         match fs::rename(&part, self.dir(root)) {
             Err(_) if self.dir(root).is_dir() => Ok(fs::remove_dir_all(part)?), // somebody else just asked for it too
             done => Ok(done?),
@@ -295,53 +298,4 @@ pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: u64) -> R<usize> {
         }
     }
     Ok(notes.len())
-}
-
-/// One page arriving. Every byte is on the disk as soon as it's here, so it carries on from there after anything.
-pub(crate) struct Part {
-    file: File,
-    size: u64,
-    at: PathBuf,
-    done: PathBuf,
-    /// If either of these is there, somebody paused it.
-    held: [PathBuf; 2],
-}
-impl Part {
-    fn at(root: &Path, print: &Print) -> PathBuf {
-        place(root).join("pages").join(format!("{print}.part"))
-    }
-    pub(crate) fn open(root: &Path, note: &Note, print: &Print) -> R<Part> {
-        let at = Part::at(root, print);
-        fs::create_dir_all(place(root).join("pages"))?;
-        let file = OpenOptions::new().create(true).append(true).open(&at)?;
-        Ok(Part { size: file.metadata()?.len(), file, at, done: waits(root, print), held: note.holds(root) })
-    }
-    /// It's all here and it's right. If you have `whole`, it's written in one go.
-    pub(crate) fn finish(mut self, whole: Option<&[u8]>) -> R<()> {
-        if let Some(whole) = whole {
-            self.empty()?;
-            self.file.write_all(whole)?;
-        }
-        Ok(fs::rename(&self.at, &self.done)?)
-    }
-}
-impl Fill for Part {
-    fn size(&self) -> u64 {
-        self.size
-    }
-    fn empty(&mut self) -> R<()> {
-        self.file.set_len(0)?;
-        self.size = 0;
-        Ok(())
-    }
-    fn add(&mut self, some: &[u8]) -> R<()> {
-        self.file.write_all(some)?;
-        self.size += some.len() as u64;
-        if self.held.iter().any(|at| at.exists()) { Err(Stop::Held.into()) } else { Ok(()) }
-    }
-}
-impl Piece for Part {
-    fn bytes(&self) -> R<Vec<u8>> {
-        Ok(fs::read(&self.at)?)
-    }
 }

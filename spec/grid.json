@@ -1,0 +1,81 @@
+{
+  "states": [
+    {"id": "saved", "is": "Its file is on this disk"},
+    {"id": "listed", "is": "Only its signed list is here"},
+    {"id": "arriving", "is": "Some of its pages are here"},
+    {"id": "removed", "is": "In the hidden folder, for 30 days"},
+    {"id": "deleted", "is": "Nothing’s here but the fact"}
+  ],
+  "events": [
+    { "when": "You look at the shelf", "squares": [
+      {"in": ["saved"], "does": "It’s on the shelf and counts as saved", "proof": ["engine/src/shelf/tests.rs", "two_editions_here_dont_hide_a_chapter_that_isnt"]},
+      {"in": ["listed"], "does": "It’s on the shelf. It says “not saved here”, who has it and when they last said so", "proof": ["ferry/room.test.mjs", "it says none of it is here, which device has it, and when that was heard"]},
+      {"in": ["arriving"], "does": "It shows how much is here", "proof": ["ferry/arrive.test.mjs", "what was arriving is still known"]},
+      {"in": ["removed", "deleted"], "does": "It isn’t on the shelf. “Removed” lists it for 30 days", "proof": ["ferry/gone.test.mjs", "any of them can say what was removed, and for how long it can come back"]} ] },
+    { "when": "You open it", "squares": [
+      {"in": ["saved"], "does": "It opens. No network and no keys are needed", "proof": ["ferry/gone.test.mjs", "a saved chapter opens with nobody on, and with no keys"]},
+      {"in": ["listed"], "does": "Its pages come, and the next chapter’s too", "proof": ["ferry/shelves.test.mjs", "opening one fetches it and the next one, and nothing else"]},
+      {"in": ["arriving"], "does": "It opens, and says which pages aren’t here", "proof": ["ferry/arrive.test.mjs", "a chapter that's half here opens, and says what's missing"]},
+      {"in": ["removed", "deleted"], "does": "You can’t, until you undo it", "proof": ["ferry/gone.test.mjs", "a series leaves this device's shelf at once"]} ] },
+    { "when": "You make room for something else", "squares": [
+      {"in": ["saved"], "does": "It leaves if another of your devices has every page. If none can be reached, it stays and says why", "proof": ["ferry/room.test.mjs", "if nobody who has it can be reached, it stays"]},
+      {"in": ["listed", "arriving"], "does": "There’s nothing to let go of. You can stop one that’s arriving", "proof": ["ferry/arrive.test.mjs", "forgetting it leaves nothing"]},
+      {"in": ["removed"], "does": "“Delete them now” empties the hidden folder on this device", "proof": ["ferry/gone.test.mjs", "or sooner, if you want the room"]},
+      {"in": ["deleted"], "does": "There’s nothing left to delete", "proof": ["ferry/gone.test.mjs", "or sooner, if you want the room"]} ] },
+    { "when": "Another device makes room at the same moment", "squares": [
+      {"in": ["saved"], "does": "One of them keeps it, or both do", "proof": ["ferry/room.test.mjs", "two that let go of it at the same moment never both do"]},
+      {"in": ["listed", "arriving", "removed", "deleted"], "does": "Nothing. Only a device with every page is counted on", "proof": ["research/proofs/Room.tla", "Kept"]} ] },
+    { "when": "You remove it from all your devices, here or on another one", "squares": [
+      {"in": ["saved"], "does": "Its file goes to the hidden folder, even if you added it yourself", "proof": ["ferry/gone.test.mjs", "and the others when they hear, even files you added yourself"]},
+      {"in": ["listed"], "does": "Its list goes to the hidden folder", "proof": ["ferry/gone.test.mjs", "a chapter that's only listed here goes everywhere too"]},
+      {"in": ["arriving"], "does": "It stops, and never lands", "proof": ["ferry/arrive.test.mjs", "a chapter you remove while it's arriving never lands"]},
+      {"in": ["removed", "deleted"], "does": "Nothing more. It’s the same fact", "proof": ["research/proofs/Gone.tla", "Fits"]} ] },
+    { "when": "You undo that, here or on another one", "squares": [
+      {"in": ["saved", "listed", "arriving"], "does": "Nothing. It was never gone here", "proof": ["research/proofs/Gone.tla", "Fits"]},
+      {"in": ["removed"], "does": "It’s back where it was, with your page", "proof": ["ferry/gone.test.mjs", "on all of them, with your page"]},
+      {"in": ["deleted"], "does": "It’s listed again if any of your devices still has it. If none does, it’s gone for good", "proof": ["ferry/gone.test.mjs", "and it's on the others' shelves again"]} ] },
+    { "when": "You put the file back yourself", "squares": [
+      {"in": ["saved"], "does": "It’s one more copy, and nothing is listed twice", "proof": ["ferry/shelves.test.mjs", "adding the same pages yourself takes that one off the list"]},
+      {"in": ["listed", "arriving"], "does": "It’s saved, and nothing is fetched", "proof": ["ferry/shelves.test.mjs", "adding the same pages yourself takes that one off the list"]},
+      {"in": ["removed", "deleted"], "does": "That counts as an undo, on all of them", "proof": ["ferry/gone.test.mjs", "a file you put back yourself stays"]} ] },
+    { "when": "Whoever it came from takes it off their shelf", "squares": [
+      {"in": ["saved"], "does": "It stays. Nothing on your disk goes because of somebody else", "proof": ["ferry/shelves.test.mjs", "what's added there is added here, and what's gone there goes, unless you have it"]},
+      {"in": ["listed"], "does": "It leaves the shelf, because nobody we know has it", "proof": ["ferry/shelves.test.mjs", "what's added there is added here, and what's gone there goes, unless you have it"]},
+      {"in": ["arriving"], "does": "What came is kept. It waits, and says why", "proof": ["ferry/arrive.test.mjs", "when one source stops, another carries on from the same byte"]},
+      {"in": ["removed", "deleted"], "does": "Nothing", "proof": ["research/proofs/Gone.tla", "KeptAWhile"]} ] },
+    { "when": "Everybody else is off", "squares": [
+      {"in": ["saved"], "does": "Nothing. It opens as always", "proof": ["ferry/gone.test.mjs", "a saved chapter opens with nobody on, and with no keys"]},
+      {"in": ["listed", "arriving"], "does": "It waits, and says whose device has the rest", "proof": ["ferry/arrive.test.mjs", "and `coming` says why it stopped"]},
+      {"in": ["removed"], "does": "Undo works here. The others hear it later", "proof": ["ferry/gone.test.mjs", "undo puts it back exactly where it was"]},
+      {"in": ["deleted"], "does": "Undo is remembered. It comes back when somebody who has it is on", "proof": ["ferry/gone.test.mjs", "but you still can, from any device, because the cabin had it"]} ] },
+    { "when": "This device was off for a year", "squares": [
+      {"in": ["saved"], "does": "If you’d removed it, it’s hidden now, for 30 days of its own", "proof": ["ferry/gone.test.mjs", "a device that was off hears it, and keeps its files for thirty days of its own"]},
+      {"in": ["listed", "arriving"], "does": "The same, with its list", "proof": ["ferry/gone.test.mjs", "a chapter that's only listed here goes everywhere too"]},
+      {"in": ["removed"], "does": "Its 30 days carry on from where they were", "proof": ["ferry/gone.test.mjs", "a clock that jumped fifty years counts as one day"]},
+      {"in": ["deleted"], "does": "It stays deleted, whoever still has it", "proof": ["ferry/gone.test.mjs", "and it brings nothing back"]} ] },
+    { "when": "The clock is years wrong", "squares": [
+      {"in": ["saved", "listed", "arriving"], "does": "What you do next still comes last, on every device", "proof": ["engine/src/ours.rs", "a_clock_that_is_years_wrong_changes_nothing"]},
+      {"in": ["removed"], "does": "It counts as one day", "proof": ["ferry/gone.test.mjs", "a clock that jumped fifty years counts as one day"]},
+      {"in": ["deleted"], "does": "Nothing", "proof": ["research/proofs/Sync.tla", "StaysChanged"]} ] },
+    { "when": "The plug is pulled", "squares": [
+      {"in": ["saved"], "does": "A file is whole or it isn’t there", "proof": ["ferry/test.mjs", "no half-finished CBZ was ever visible"]},
+      {"in": ["listed"], "does": "Its list is whole, or it’s fetched again", "proof": ["ferry/gone.test.mjs", "a list that went bad is left out, and fetched again"]},
+      {"in": ["arriving"], "does": "It carries on from the same byte", "proof": ["ferry/arrive.test.mjs", "killed halfway through a page, it carries on from the byte it reached"]},
+      {"in": ["removed", "deleted"], "does": "Whatever was cut off is finished next time", "proof": ["engine/src/gone.rs", "a_pulled_plug_only_makes_it_later"]} ] },
+    { "when": "The index is thrown away, or a new version makes a new one", "squares": [
+      {"in": ["saved", "listed"], "does": "Nothing is lost. The files say it all", "proof": ["ferry/shelves.test.mjs", "throwing the index away loses none of it"]},
+      {"in": ["arriving"], "does": "What came is still there", "proof": ["ferry/arrive.test.mjs", "what was arriving is still known"]},
+      {"in": ["removed"], "does": "It stays hidden, and undo works", "proof": ["ferry/gone.test.mjs", "throwing the index away doesn't bring it back"]},
+      {"in": ["deleted"], "does": "It stays deleted, because the fact isn’t in the index", "proof": ["ferry/gone.test.mjs", "throwing the index away doesn't bring it back"]} ] },
+    { "when": "You move to a new phone, and everything is copied", "squares": [
+      {"in": ["saved", "listed", "arriving", "removed", "deleted"], "does": "The new phone is one more device, with the same things in the same places", "proof": ["ferry/devices.test.mjs", "a copied device is still paired, and counts as one more"]} ] },
+    { "when": "Its file goes bad", "squares": [
+      {"in": ["saved"], "does": "It says so, and `ferry repair` mends it from a good copy", "proof": ["ferry/test.mjs", "and it's mended from this disk alone"]},
+      {"in": ["listed"], "does": "A bad list isn’t shown, and is fetched again", "proof": ["ferry/gone.test.mjs", "a list that went bad is left out, and fetched again"]},
+      {"in": ["arriving"], "does": "That page is fetched again", "proof": ["ferry/arrive.test.mjs", "a page that went bad while it waited is fetched again"]},
+      {"in": ["removed"], "does": "It comes back as it is if you undo it, and then it says so", "proof": ["ferry/gone.test.mjs", "a file that went bad while it was hidden comes back, and says so"]},
+      {"in": ["deleted"], "does": "There’s no file", "proof": ["ferry/gone.test.mjs", "after thirty days it's deleted, and not before"]} ] },
+    { "when": "One of your devices has an older Ferry", "squares": [
+      {"in": ["saved", "listed", "arriving", "removed", "deleted"], "does": "It passes on what it doesn’t understand, so nobody misses it. It can’t do what it doesn’t know", "proof": ["engine/src/ours.rs", "what_a_newer_app_says_is_passed_on"]} ] }
+  ]
+}

@@ -1,5 +1,5 @@
 //! The rules, and what to do when one is broken. A rule that isn't here isn't a rule.
-use crate::{Any, look};
+use crate::{Any, grid, look};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
@@ -72,6 +72,8 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
     }
 
     wrong.extend(unproved(&read("paper/claims.json")?, |path| read(path).ok())?);
+
+    wrong.extend(grid::holes(&read("spec/grid.json")?, |path| read(path).ok())?);
 
     let today = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() / 86_400;
     for path in files.iter().filter(|p| p.ends_with(".md")) {

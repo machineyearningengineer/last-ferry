@@ -2,11 +2,12 @@
 //! first. A chapter's pages come when you open it. That's how the same library is on all your devices, even a small one.
 use crate::{
     R, answers,
-    coming::{self, Note, Part},
+    coming::{self, Note},
     copy::{Copier, Done, link, newest, room},
     known,
     line::Line,
     page,
+    part::Part,
     shelf::same,
 };
 use ferry_core::{

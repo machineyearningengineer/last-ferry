@@ -2,11 +2,12 @@
 //! there are only the lines, the clock and the disk.
 use crate::{
     R,
-    coming::{self, Note, Part},
+    coming::{self, Note},
     copy::{Copier, Done, link},
     known,
     line::{Fill, Line, Place, Stop},
     page::{self, Lie, Piece, local},
+    part::Part,
 };
 use ferry_core::{
     Crowd, Fault, Have, Print,

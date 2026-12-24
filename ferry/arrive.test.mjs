@@ -72,6 +72,12 @@ const home = name => {
   T("killed halfway through a page, it carries on from the byte it reached", r.code === 0 && had.length > 0 && had.every(x => s.asked.some(a => a.print === x.print && a.from === x.size)) && await h.right(), had.map(x => x.size).join(", "))
   T("and forgets the queue when it's done", !h.left() && (await h.run("coming")).coming.length === 0); s.off() }
 
+// Removed from all your devices in the middle of a page, and then brought back.
+{ const s = await serve(() => ({ slow: 15 })), h = home("unwanted"), p = h.start("copy", s.link, "--keep-free", "0")
+  await until(() => h.parts().some(x => x.part && x.size > 60_000)); const r = await h.run("remove", chapters[0].release, "--everywhere"); s.line(() => ({})); await p.done
+  T("a chapter you remove while it's arriving never lands", r.removed === 1 && !existsSync(`${h.folder}/Blue Hour/Chapter 1.cbz`) && existsSync(`${h.folder}/Blue Hour/Chapter 2.cbz`) && (await h.run("removed")).removed[0].title === "Chapter 1")
+  await h.run("undo", r.id); const c = (await h.run("coming")).coming; await h.run("resume", "--keep-free", "0"); T("and arrives after all if you change your mind", c.length === 1 && await h.right() && !h.left()); s.off() }
+
 // Paused from another program, in the middle of a page.
 { const s = await serve(() => ({ slow: 15 })), h = home("paused"), p = h.start("copy", s.link, "--keep-free", "0")
   await until(() => h.parts().some(x => x.part && x.size > 60_000)); const from = Date.now(), n = (await h.run("hold")).paused, r = await p.done

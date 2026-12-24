@@ -107,7 +107,7 @@ fn put(shelf: &Shelf, same: &Print) -> R<()> {
     lists.iter().try_for_each(|at| shelf.forget(at))?;
     shelf.commit()
 }
-/// Back where they were. Says how many files that is.
+/// Back where they were. Says how many files that is, also if some had moved before a plug was pulled.
 fn back(shelf: &Shelf, same: &Print) -> R<usize> {
     let (root, dir) = (&shelf.root, place(&shelf.root, same));
     let Some(kept) = Kept::read(&dir) else { return Ok(0) };
@@ -129,7 +129,7 @@ fn back(shelf: &Shelf, same: &Print) -> R<usize> {
     }
     fs::remove_dir_all(&dir)?;
     let _ = fs::remove_dir(root.join(PLACE));
-    Ok(files.len())
+    Ok(kept.was.len())
 }
 /// Deletes what's in one of them. There's no way back from this on this device.
 fn delete(root: &Path, dir: &Path) -> R<()> {
@@ -301,4 +301,72 @@ fn empty(a: &Asked) -> R<Answer> {
         size(bytes)
     );
     Ok(Answer::new(json!({ "deleted": all.len(), "bytes": bytes }), text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ferry_core::archive::Writer;
+
+    /// Every place the plug can be pulled between hearing of it and being done.
+    #[test]
+    fn a_pulled_plug_only_makes_it_later() {
+        let base = std::env::temp_dir().join(format!("ferry-gone-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        for stop in 0..4 {
+            let (home, root) = (base.join(format!("home{stop}")), base.join(format!("shelf{stop}")));
+            let at = root.join("Low Tide/One.cbz");
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            let (mut w, mut file) = (Writer::default(), vec![]);
+            let page = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[stop; 99]].concat();
+            file.extend(w.add("1.png", &page).unwrap());
+            file.extend(&page);
+            file.extend(w.finish().unwrap());
+            fs::write(&at, &file).unwrap();
+            let shelf = Shelf::open(&home, &root).unwrap();
+            scan::scan(&shelf, Look::New, None).unwrap();
+            publish(&shelf, &home).unwrap();
+            let same = shelf.works(&[], 1).unwrap()[0].same().unwrap();
+            shelf.say_gone(&[(same, "Low Tide\nOne".into())]).unwrap();
+            let dir = place(&root, &same);
+            let kept = Kept { days: 0, day: today(), was: vec!["Low Tide/One.cbz".into()] };
+            if stop > 0 {
+                kept.write(&dir).unwrap(); // it said where the file was, and got no further
+            }
+            if stop > 1 {
+                fs::rename(&at, dir.join("0")).unwrap(); // the file went, and the shelf didn't hear
+            }
+            if stop > 2 {
+                scan::scan(&shelf, Look::New, None).unwrap(); // and somebody looked at the folder in between
+            }
+            settle(&shelf).unwrap();
+            assert!(!at.exists() && shelf.like(&same).unwrap().is_empty() && shelf.to_move().unwrap().is_empty());
+            // Bringing it back is cut off too: once before anything moved, and once after.
+            shelf.say_gone(&[(same, String::new())]).unwrap();
+            if stop % 2 == 1 {
+                fs::create_dir_all(at.parent().unwrap()).unwrap();
+                fs::rename(Kept::read(&dir).unwrap().files(&dir)[0].0.clone(), &at).unwrap();
+            }
+            settle(&shelf).unwrap();
+            assert_eq!(fs::read(&at).unwrap(), file, "stopped at {stop}");
+            scan::scan(&shelf, Look::New, None).unwrap();
+            publish(&shelf, &home).unwrap();
+            assert!(!dir.exists() && !shelf.removed(&same).unwrap() && shelf.like(&same).unwrap().len() == 1);
+        }
+        fs::remove_dir_all(&base).unwrap();
+    }
+    /// The hidden folder may have come from somebody else, together with the comics.
+    #[test]
+    fn nothing_comes_back_to_somewhere_else() {
+        let base = std::env::temp_dir().join(format!("ferry-gone-odd-{}", std::process::id()));
+        let (home, root) = (base.join("home"), base.join("shelf"));
+        let (same, dir) = (Print::of(b"x"), place(&root, &Print::of(b"x")));
+        for odd in ["../out.cbz", "/tmp/ferry-out.cbz", "a/../../out.cbz"] {
+            Kept { days: 0, day: 0, was: vec![odd.into()] }.write(&dir).unwrap();
+            fs::write(dir.join("0"), b"y").unwrap();
+            let shelf = Shelf::open(&home, &root).unwrap();
+            assert!(back(&shelf, &same).is_err() && dir.join("0").exists(), "{odd}");
+        }
+        fs::remove_dir_all(&base).unwrap();
+    }
 }

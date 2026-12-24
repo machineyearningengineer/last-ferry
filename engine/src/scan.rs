@@ -220,6 +220,9 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
         shelf.begin()?;
         let mut saved = Instant::now();
         for (job, got) in hear {
+            if got.is_err() && coming::is_list(&job.path) {
+                shelf.unfollow()?; // it went bad, so it's fetched again next time
+            }
             let (mut o, mut stamp) =
                 got.unwrap_or_else(|e| (Opened { trouble: vec![e], ..Opened::default() }, job.now));
             if let Some(note) = o.sealed.as_ref().filter(|_| o.away.is_some()).map(|s| Print::of(&s.raw)) {

@@ -52,6 +52,10 @@ await sync("tablet"); T("nobody lists it again", !(await titles("tablet")).inclu
 { await sync("tablet"); const [first] = await chapters("tablet", "Night Garden"), r = await ferry("tablet", "remove", first.release, "--everywhere"); await sync("tablet"); T("a chapter that's only listed here goes everywhere too", first.away === "asleep" && r.is.removed === 1 && !files("desk").includes("Night Garden/Chapter 1.cbz") && files("desk").includes("Night Garden/Chapter 2.cbz") && (await chapters("tablet", "Night Garden")).length === 1)
   await ferry("tablet", "undo", r.is.id); await sync("tablet"); T("and comes back as it was", files("desk") === before && (await chapters("tablet", "Night Garden"))[0].away === "asleep") }
 
+// The index is thrown away while something is in the hidden folder.
+{ const r = await ferry("tablet", "remove", (await series("tablet", "Low Tide")).id, "--everywhere"); for (const f of readdirSync(`${tmp}/tablet-data`).filter(f => /^[0-9a-f]{16}-/.test(f))) rmSync(`${tmp}/tablet-data/${f}`)
+  await ferry("tablet", "look"); T("throwing the index away doesn't bring it back", !(await titles("tablet")).includes("Low Tide") && bin("tablet").length === 2); const u = await ferry("tablet", "undo", r.is.id); T("or lose it", u.is.back === 2 && files("tablet") === kept); await sync("tablet"); await sync("tablet") }
+
 // Thirty days that it was on. A clock that jumps a year is still only one more day.
 const last = await ferry("tablet", "remove", (await series("tablet", "Low Tide")).id, "--everywhere"); await sync("tablet")
 const age = (who, days, day) => { for (const d of bin(who)) { const at = `${tmp}/${who}/.ferry-removed/${d}/about.json`; writeFileSync(at, JSON.stringify({ ...JSON.parse(readFileSync(at)), days, day })) } }
@@ -68,5 +72,15 @@ for (const who of ["desk", "tablet", "cabin"]) await sync(who); T("and it brings
 // Putting a file back by hand is changing your mind too.
 { copyFileSync(`${tmp}/cabin/Low Tide/Chapter 1.cbz`, `${tmp}/saved.cbz`); const at = (await chapters("cabin", "Low Tide"))[0].release; await ferry("cabin", "remove", at, "--everywhere"); mkdirSync(`${tmp}/cabin/Low Tide`, { recursive: true }); copyFileSync(`${tmp}/saved.cbz`, `${tmp}/cabin/Low Tide/Mine.cbz`)
   await ferry("cabin", "look"); const now = files("cabin"); await ferry("cabin", "look"); T("a file you put back yourself stays", now.includes("Mine.cbz") && files("cabin").includes("Mine.cbz") && (await ferry("cabin", "removed")).is.removed.length === 0, files("cabin")) }
+
+// A file goes bad while it's hidden, and a list goes bad while it waits.
+{ const at = (await chapters("cabin", "Low Tide")).find(w => !w.away).release, r = await ferry("cabin", "remove", at, "--everywhere"), dir = `${tmp}/cabin/.ferry-removed/${bin("cabin")[0]}`, b = readFileSync(`${dir}/0`); b.fill(7, 5000, 5200); writeFileSync(`${dir}/0`, b)
+  const u = await ferry("cabin", "undo", r.is.id), l = await ferry("cabin", "state"); T("a file that went bad while it was hidden comes back, and says so", u.is.back === 1 && l.is.troubles.some(t => /damaged/.test(t.why))) }
+{ await sync("tablet"); const [first] = await chapters("tablet", "Night Garden"), list = `${tmp}/tablet/.ferry-coming/${first.release}/list.json`; writeFileSync(list, "{}"); await ferry("tablet", "look"); const lost = (await chapters("tablet", "Night Garden")).length; await sync("tablet"); const now = await chapters("tablet", "Night Garden")
+  T("a list that went bad is left out, and fetched again", lost === 1 && now.length === 2 && now[0].release === first.release, `${lost}, then ${now.length}`) }
+
+// Nobody's on, and this device has lost every key it had.
+{ for (const who of Object.keys(up)) await stop(who); const [first] = (await chapters("desk", "Night Garden")); for (const f of ["key", "ours", "spare"]) rmSync(`${tmp}/desk-data/${f}`, { force: true }); const r = await ferry("desk", "pages", first.release)
+  T("a saved chapter opens with nobody on, and with no keys", r.code === 0 && r.is.pages.length === 4 && r.is.missing.length === 0 && !first.away) }
 
 for (const p of Object.values(up)) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); process.exit(bad ? 1 : 0)

@@ -247,6 +247,34 @@ mod tests {
         assert!(Ours::from(&[1; 31]).is_err());
     }
     #[test]
+    fn what_a_newer_app_says_is_passed_on() {
+        let desk = Desk::new("newer");
+        let (ours, old, last) = (Ours::from(&[5; 32]).unwrap(), desk.shelf(1), desk.shelf(2));
+        let mut notes = Folder(desk.0.join("notes"));
+        let new = Fact { what: "not-known-yet".into(), ..fact(1, "anything", 7) };
+        old.hear(std::slice::from_ref(&new)).unwrap();
+        ours.swap(&old, &mut notes).unwrap();
+        ours.swap(&last, &mut notes).unwrap();
+        assert_eq!(last.facts().unwrap(), [new]);
+    }
+    #[test]
+    fn a_clock_that_is_years_wrong_changes_nothing() {
+        let desk = Desk::new("clock");
+        let (ours, ahead, right) = (Ours::from(&[6; 32]).unwrap(), desk.shelf(1), desk.shelf(2));
+        let mut notes = Folder(desk.0.join("notes"));
+        let (now, year) = (right.tick().unwrap(), 365 * 24 * 60 * 60 * 1000);
+        ahead.hear(&[fact(1, "30", now + 9 * year)]).unwrap();
+        ours.swap(&ahead, &mut notes).unwrap();
+        ours.swap(&right, &mut notes).unwrap();
+        // What you do next, on the one whose clock is right, still comes later. So does what the other does after that.
+        let next = fact(1, "31", right.tick().unwrap());
+        assert_eq!(right.hear(std::slice::from_ref(&next)).unwrap(), 1);
+        ours.swap(&right, &mut notes).unwrap();
+        ours.swap(&ahead, &mut notes).unwrap();
+        assert!(ahead.tick().unwrap() > next.at);
+        assert_eq!(ahead.facts().unwrap(), [next]);
+    }
+    #[test]
     fn a_folder_mends_itself_and_keeps_one_note() {
         let desk = Desk::new("folder");
         let (ours, a, b) = (Ours::from(&[3; 32]).unwrap(), desk.shelf(1), desk.shelf(2));
