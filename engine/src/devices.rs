@@ -8,6 +8,7 @@ use crate::{
     line::{Line, Place},
     ours::{self, Closed, Device, Folder, Ours},
     shelf::Shelf,
+    whoami,
 };
 use ferry_core::{
     Print,
@@ -16,6 +17,7 @@ use ferry_core::{
 use serde_json::json;
 use std::{fmt::Write, net::TcpStream, path::Path, thread, time::Duration};
 
+const DAY: u64 = 24 * 60 * 60;
 /// How long a pairing link works for.
 const MINUTES: u64 = 10;
 /// What a pairing link starts with, so a phone that reads one from a screen opens the app.
@@ -65,7 +67,7 @@ pub(crate) fn answer(
 /// Tells your other devices what this one is called, and where it is if they can reach it. Only when that changed, or every
 /// start would look like news.
 fn here(shelf: &Shelf, home: &Path) -> R<String> {
-    let me = disk::key(home)?.public().to_string();
+    let me = whoami::device(home)?;
     if shelf.own("me")?.as_ref() != Some(&me) {
         shelf.set("me", &me)?;
     }
@@ -75,6 +77,8 @@ fn here(shelf: &Shelf, home: &Path) -> R<String> {
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| rustix::system::uname().nodename().to_string_lossy().trim_end_matches(".local").to_string());
     shelf.say(me.as_bytes(), "name", if name.is_empty() { "A device" } else { &name })?;
+    // Once a day, so the others can say when this one was last on.
+    shelf.say(me.as_bytes(), "on", &(now() / DAY).to_string())?;
     if let Some(door) = shelf.own("door")?.filter(|door| !door.is_empty()) {
         shelf.say(me.as_bytes(), "ferry", &door)?;
     }
@@ -88,6 +92,8 @@ struct Met {
     /// A phone has none, because nobody can call it. It calls the others.
     link: Option<String>,
     heard: Option<R<usize>>,
+    /// How many days ago it was last on, as far as anybody has told us.
+    on: Option<u64>,
     /// How much came onto this shelf from theirs.
     listed: usize,
 }
@@ -95,8 +101,19 @@ struct Met {
 /// isn't there will hear it later, or from somebody else.
 fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R<Vec<Met>> {
     let (me, mut all) = (here(shelf, home)?, vec![]);
+    let shares = shelf.own("door")?.is_some_and(|door| !door.is_empty());
+    let mine = if shares { Some(disk::key(home)?.public()) } else { None };
+    let twin = |theirs: &String| mine.is_some() && link(theirs).ok().map(|place| place.by) == mine;
     for (key, name) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
         let link = shelf.said_of(key.as_bytes(), "ferry")?;
+        let on = shelf.said_of(key.as_bytes(), "on")?.and_then(|day| day.parse().ok());
+        let on = on.map(|day: u64| (now() / DAY).saturating_sub(day));
+        // Two copies of one ferry sign with the same key, so whoever follows it would see them overtake each other.
+        if link.as_ref().is_some_and(twin) {
+            let heard = Some(Err("it has the same key as this one, so only share from one of them".into()));
+            all.push(Met { id: key, name, link, heard, on, listed: 0 });
+            continue;
+        }
         let mut heard = link.as_ref().map(|link| ours.swap(shelf, &mut Device::at(link)?));
         let mut done = Done::default();
         if let (Some(copier), Some(link), Some(Ok(_))) = (shelves, &link, &heard)
@@ -104,11 +121,11 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
         {
             heard = Some(Err(e));
         }
-        all.push(Met { id: key, name, link, heard, listed: done.queued });
+        all.push(Met { id: key, name, link, heard, on, listed: done.queued });
     }
     if let Some(folder) = shelf.own("notes")?.filter(|f| !f.is_empty()) {
         let heard = Some(ours.swap(shelf, &mut Folder(folder.clone().into())));
-        all.push(Met { id: folder.clone(), name: folder, link: None, heard, listed: 0 });
+        all.push(Met { id: folder.clone(), name: folder, link: None, heard, on: None, listed: 0 });
     }
     Ok(all)
 }
@@ -167,7 +184,7 @@ pub(crate) fn join(a: &Asked) -> R<Answer> {
     let ours = ours::join(a.home, &secret)?;
     here(&shelf, a.home)?;
     let heard = ours.swap(&shelf, &mut Device::at(&door)?)?;
-    let name = shelf.said_of(key.as_bytes(), "name")?.unwrap_or_else(|| "your other device".into());
+    let name = shelf.device_at(&door)?.unwrap_or_else(|| "your other device".into());
     let text = format!("Paired with {name}. {} came across", many(heard as u64, "thing"));
     Ok(Answer::new(json!({ "with": name, "heard": heard }), text))
 }
@@ -183,7 +200,7 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
     let met = ours::ours(a.home)?.map_or(Ok(vec![]), |ours| round(&shelf, a.home, &ours, shelves))?;
     let (mut text, mut all, mut well) = (String::new(), vec![], true);
     let mut news = 0;
-    for Met { id, name, link, heard, listed } in met {
+    for Met { id, name, link, heard, on, listed } in met {
         let why = heard.as_ref().and_then(|how| how.as_ref().err()).map(ToString::to_string);
         well &= why.is_none();
         let heard = heard.and_then(Result::ok);
@@ -196,7 +213,9 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
             (None, None) => "it calls here by itself".into(),
         };
         writeln!(text, "{name}: {said}")?;
-        all.push(json!({ "id": id, "name": name, "link": link, "heard": heard, "listed": listed, "why": why }));
+        all.push(
+            json!({ "id": id, "name": name, "link": link, "heard": heard, "on": on, "listed": listed, "why": why }),
+        );
     }
     if all.is_empty() {
         text = "Only this device is yours so far. `ferry pair` adds another".into();

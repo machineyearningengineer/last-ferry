@@ -168,6 +168,7 @@ impl Shelf {
         let folder = if scan::archive(file) { up } else { up.and_then(Path::parent) };
         let folder = folder.map(bytes).filter(|f| !f.is_empty()).map(|f| [f, b"/"].concat());
         let (whole, called) = (folder.as_ref().unwrap_or(&place), series.as_ref().unwrap_or(&title));
+        let source = away.map_or("", |a| &a.source);
         let away = away.map_or(0, |a| if a.asleep { 2 } else { 1 });
         // People are only told about what's here.
         let tell = || {
@@ -177,8 +178,8 @@ impl Shelf {
         let was: Option<(i64, i64)> =
             self.db.one("select id, away from work where place = ?", [&place], |r| Ok((r.get(0)?, r.get(1)?)))?;
         if let Some((id, was)) = was {
-            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ?, away = ? where id = ?";
-            self.db.run(sql, params![title, raw.is_some(), by, print, raw, away, id])?;
+            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ?, away = ?, source = ? where id = ?";
+            self.db.run(sql, params![title, raw.is_some(), by, print, raw, away, source, id])?;
             if away == 0 {
                 if was == 0 { self.set("changed", "1")? } else { tell()? }
             }
@@ -189,8 +190,9 @@ impl Shelf {
         let sql = "insert into series(place, spot, title) values(?, ?, ?) on conflict do nothing";
         self.db.run(sql, params![whole, spot(whole), called])?;
         let part: Option<i64> = self.db.one("select id from series where place = ?", [whole], |r| r.get(0))?;
-        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, raw, away) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        self.db.run(sql, params![place, spot(&place), part, title, series, raw.is_some(), by, print, raw, away])?;
+        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, raw, away, source) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        self.db
+            .run(sql, params![place, spot(&place), part, title, series, raw.is_some(), by, print, raw, away, source])?;
         let id = self.db.last_id();
         if away == 0 {
             tell()?;

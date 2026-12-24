@@ -97,6 +97,8 @@ pub(crate) struct Away {
     pub(crate) lands: PathBuf,
     /// Nobody asked for it. It comes when you open it.
     pub(crate) asleep: bool,
+    /// The key of whoever has its pages.
+    pub(crate) source: String,
 }
 
 /// One work on the shelf. `spot` is where to carry on from.
@@ -167,8 +169,8 @@ pub(crate) struct Series {
     pub(crate) title: String,
     pub(crate) works: u64,
     pub(crate) chapters: u64,
-    /// How many of its works aren't here yet.
-    pub(crate) away: u64,
+    /// How many of its chapters are really here.
+    pub(crate) saved: u64,
     pub(crate) cover: Option<Print>,
     /// The first work, which is the only one if there's just one.
     pub(crate) first: Option<Print>,
@@ -181,7 +183,7 @@ pub(super) const SERIES: &str = "select id, place, spot, title, works,
     (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
      order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
     (select release from work where part = series.id order by spot limit 1), done,
-    coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters, away from series";
+    coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters, saved from series";
 impl Series {
     pub(super) fn read(r: &Row) -> rusqlite::Result<Series> {
         Ok(Series {
@@ -195,7 +197,7 @@ impl Series {
             done: r.get::<_, i64>(7)? as u64,
             blurb: r.get(8)?,
             chapters: r.get::<_, i64>(9)? as u64,
-            away: r.get::<_, i64>(10)? as u64,
+            saved: r.get::<_, i64>(10)? as u64,
         })
     }
 }

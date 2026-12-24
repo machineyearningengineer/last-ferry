@@ -147,8 +147,8 @@ What you’ve read isn’t published, so no other program has to understand this
 
 | | Is |
 |---|---|
-| `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter |
-| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. Keep one you don’t know, and pass it on |
+| `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter. For a device, a number it picks for itself: 32 random hex digits, as text |
+| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. Keep one you don’t know, and pass it on |
 | `spot` | The page, for a mark. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
 | `at` | Milliseconds since 1970, but always later than every fact this device has seen |
@@ -156,6 +156,8 @@ What you’ve read isn’t published, so no other program has to understand this
 For each `about`, `what` and `spot`, the largest `(at, value)` wins. That’s the only rule. So it doesn’t matter which device tells which, in what order, or how often.
 
 **A note** is every fact a device knows, as `[1, [fact, fact, …]]`, sorted by `about`, `what` and `spot`, closed with the AES key, a nonce of zeros and nothing extra signed. This cipher is safe to use like that: the most it gives away is that two notes are the same. And we want them to be the same, because then devices that agree have the same print.
+
+**A copied device is another device.** Moving to a new phone copies everything, the number too, and then two devices would speak as one. So a device that finds it’s a copy picks a new number.
 
 To swap, read the notice at `GET /by/KEY.json`. If its print is yours, that’s all. If not, get the note, keep what’s newer and give yours back with `PUT /by/KEY.json`. **A ferry takes a `PUT` only on a private line, and only for that one name.** A folder works too, laid out like any dock. Whatever carries it sees the size of one closed note, and when it changed.
 

@@ -40,6 +40,10 @@ pub(crate) fn key(home: &Path) -> R<SecretKey> {
         let mut spare = [0; 32];
         getrandom::fill(&mut spare).map_err(|_| "couldn't make a key")?;
         fs::create_dir_all(home)?;
+        // A spare code with no key may be the only way back to somebody's old name.
+        if home.join("spare").exists() {
+            fs::rename(home.join("spare"), free_name(home, "spare-old"))?;
+        }
         secret(&home.join("spare"), &spare)?;
         keep(home, &SecretKey::cut(&spare, 0).ok_or("couldn't make a key")?)?;
     }

@@ -1,7 +1,7 @@
 // Your own devices, checked from outside: real ferries that pair, swap what was read, and are told to stop. node ferry/devices.test.mjs
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
@@ -62,6 +62,10 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
   await ferry("tablet", "read", await release("tablet", 3), "--page", "2"); const away = await ferry("tablet", "sync"); T("when the other one's off, it says so and leaves a note", away.code === 1 && away.is.devices.some(d => d.heard === null) && away.is.devices.some(d => d.name.endsWith("cloud") && d.heard !== null), away.is.devices?.map(d => d.why || "ok").join("; "))
   await ferry("desk", "sync"); T("the note is there when it wakes up", await page("desk", 3) === 2)
   const files = readdirSync(notes, { recursive: true }).filter(f => statSync(`${notes}/${f}`).isFile()), all = Buffer.concat(files.map(f => readFileSync(`${notes}/${f}`))).toString("latin1"); T("whoever carries the folder sees one note and one notice, and can't read them", files.length === 2 && !/place|mark|http/.test(all), files.map(f => f.slice(0, 8) + "…").join(", ")) }
+
+// Moving to a new phone copies everything, the key and the secret too.
+{ cpSync(`${tmp}/tablet-data`, `${tmp}/copy-data`, { recursive: true }); cpSync(`${tmp}/tablet`, `${tmp}/copy`, { recursive: true }); await share("desk", new URL(link).port); const before = (await ferry("desk", "sync")).is.devices.length; await ferry("copy", "look"); await ferry("copy", "sync"); await ferry("tablet", "sync")
+  const all = (await ferry("desk", "sync")).is.devices; T("a copied device is still paired, and counts as one more", all.length === before + 1 && new Set(all.map(d => d.id)).size === all.length, `${before}, then ${all.length}`); T("each says when it was last on", all.filter(d => !d.id.startsWith("/")).every(d => d.on === 0)); await stops.get("desk")() }
 
 // Losing the tablet.
 { await share("desk", new URL(link).port); const again = await ferry("desk", "pair", "--again"); await ferry("phone", "join", again.is.link); await ferry("desk", "read", await release("desk", 5), "--page", "3"); const lost = await ferry("tablet", "sync"), kept = await ferry("phone", "sync")

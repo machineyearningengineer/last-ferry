@@ -1,7 +1,7 @@
 //! Having somebody's whole shelf on yours, without its pages. Only the signed lists and a cover for each series come at
 //! first. A chapter's pages come when you open it. That's how the same library is on all your devices, even a small one.
 use crate::{
-    R,
+    R, answers,
     coming::{self, Note, Part},
     copy::{Copier, Done, link, newest, room},
     known,
@@ -31,6 +31,7 @@ impl Copier<'_> {
         let mut line = Line::new(place);
         let (now, name, items) = newest(&mut line, key, seen.as_ref())?;
         done.name = name::clean(&name);
+        shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         let (mark, list) = (format!("follow {key}"), now.1.list.to_string());
         if shelf.own(&mark)?.as_ref() == Some(&list) {
             return Ok(());

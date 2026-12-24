@@ -137,7 +137,7 @@ fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
         let after = groups.get(&n.group()).map_or(0, |n| n - 1);
         Ok(json!({
             "id": n.group(), "series": n.series, "title": n.title, "release": n.release.to_string(), "after": after,
-            "cover": cover.map(|p| p.to_string()), "here": series.as_ref().map_or(0, |s| s.works - s.away),
+            "cover": cover.map(|p| p.to_string()), "here": series.as_ref().map_or(0, |s| s.saved),
             "chapters": series.as_ref().map_or(1, |s| s.chapters), "read": series.map_or(0, |s| s.done),
             "stuck": n.why(&shelf.root),
             "have": have.count(), "pages": list.pages.len(), "paused": n.held(&shelf.root)

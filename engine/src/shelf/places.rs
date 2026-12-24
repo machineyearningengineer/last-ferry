@@ -1,9 +1,22 @@
 //! Where each of your devices is. Your place in a chapter is wherever you read last, on any of them. If another one was
 //! somewhere else in it, you hear about that once, because you may have wanted that one.
-use super::{Shelf, rows::Work, yours::Fact};
+use super::{
+    Shelf,
+    rows::{Series, Work},
+    yours::Fact,
+};
 use crate::R;
 use rusqlite::params;
 
+/// Somebody who has what isn't here.
+pub(crate) struct Keeper {
+    pub(crate) name: String,
+    /// It's one of your own devices.
+    pub(crate) yours: bool,
+    pub(crate) works: u64,
+    /// When they last said so, in seconds since 1970.
+    pub(crate) heard: Option<u64>,
+}
 /// Another place in the same chapter.
 pub(crate) struct Elsewhere {
     pub(crate) name: String,
@@ -32,6 +45,28 @@ impl Shelf {
             and (f.about = ?2 or f.at > coalesce(own.value, 0)) order by f.at desc";
         self.db.all(sql, params![work.id, me.as_bytes(), work.pages as i64, page], |r| {
             Ok(Elsewhere { name: r.get(0)?, page: r.get(1)?, here: r.get(2)? })
+        })
+    }
+    /// Writes down who we heard from, what they're called and when. It's as much as anybody can say about what they have.
+    pub(crate) fn heard_from(&self, key: &str, name: &str, now: u64) -> R<()> {
+        self.set(&format!("heard {key}"), &format!("{now} {name}"))
+    }
+    /// Who has the chapters of a series that aren't here.
+    pub(crate) fn keepers(&self, series: &Series) -> R<Vec<Keeper>> {
+        let sql = "select w.source, count(*), coalesce(own.value, ''), (select n.value from yours.fact f
+                join yours.fact n on n.about = f.about and n.what = 'name' and n.value <> ''
+                where f.what = 'ferry' and f.value like '%#' || w.source limit 1)
+            from work w left join own on own.name = 'heard ' || w.source
+            where w.part = ? and w.away > 0 and w.source <> '' group by w.source order by count(*) desc";
+        self.db.all(sql, [series.id], |r| {
+            let (said, device): (String, Option<String>) = (r.get(2)?, r.get(3)?);
+            let (at, name) = said.split_once(' ').unwrap_or_default();
+            Ok(Keeper {
+                yours: device.is_some(),
+                name: device.unwrap_or_else(|| name.into()),
+                works: r.get::<_, i64>(1)? as u64,
+                heard: at.parse().ok(),
+            })
         })
     }
     /// What the device at this link is called, if it's one of yours.

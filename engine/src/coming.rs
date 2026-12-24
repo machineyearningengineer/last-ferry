@@ -6,6 +6,7 @@
 use crate::{
     R,
     answers::{hex, unhex},
+    copy::link,
     line::{Fill, Stop},
     page::Piece,
     shelf::{Away, Found, Opened, Sealed, Shelf, Stamp},
@@ -165,12 +166,13 @@ pub(crate) fn open(at: &Path) -> R<Opened> {
         packed: 0,
         squeezed: false,
     };
+    let source = link(&note.from).map_or_else(|_| String::new(), |place| place.by.to_string());
     let file = format!("{}.cbz", note.title);
     let lands = note.series.as_ref().map_or_else(|| PathBuf::from(&file), |s| Path::new(s).join(&file));
     Ok(Opened {
         pages: list.pages.iter().enumerate().map(page).collect(),
         sealed: Some(Sealed { raw, list }),
-        away: Some(Away { lands, asleep: note.asleep }),
+        away: Some(Away { lands, asleep: note.asleep, source }),
         ..Opened::default()
     })
 }

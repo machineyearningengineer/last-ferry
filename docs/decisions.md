@@ -21,6 +21,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Two groups can release the same comic | Both stay, and you pick |
 | Work out where pages came from, don’t record it | The fingerprints already say, so there’s nothing to keep in step |
 | Withdrawn work stays withdrawn | Repair never brings it back |
+| A cover on the shelf isn’t a copy, and the app says so | You’d find out when the network’s gone. It says how many chapters are really here, who has the rest, and when they last told us |
+| A device has a number of its own, apart from its key | Moving to a new phone copies the key, and then two devices would speak as one |
 | SQLite on each machine | One file, no server. It can be rebuilt from the pages |
 | Rust for the core and the server, TypeScript for the web | Small, fast and safe with strangers’ files |
 | The core can’t reach files, the network or a clock | The compiler refuses, so nobody has to remember. The same input always gives the same answer |

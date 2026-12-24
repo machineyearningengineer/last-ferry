@@ -11,7 +11,7 @@ type Series = {
 };
 type Coming = { release: string; title: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string };
-type About = Omit<Series, "matched" | "coming"> & { blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null };
+type About = Omit<Series, "matched" | "coming"> & { blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number };
 
 function read(text: string) {
@@ -57,7 +57,7 @@ export async function find(words: string, _visit: number): Promise<{ series: Ser
 export async function about(series: string, _visit: number): Promise<About> {
   const it = await act("about", { series });
   const { matched: _, coming: __, ...plain } = row(it);
-  return { ...plain, blurb: it.blurb, also: it.also, people: it.people, tags: it.tags, makers: it.makers, maker: it.maker, way: it.way };
+  return { ...plain, blurb: it.blurb, also: it.also, people: it.people, tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, with: it.with };
 }
 // Every chapter, so any of them is one flick away. Each is a few hundred bytes, and only what's on the screen is drawn.
 export async function chapters(series: string, words: string, newest: boolean, _visit: number): Promise<Chapter[]> {
@@ -151,7 +151,7 @@ export async function copyFrom(link: string): Promise<{ from: string; queued: nu
   return await act("copy", { link });
 }
 // Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
-type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; folder: boolean };
+type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; on: number | null; folder: boolean };
 export async function devices(_visit: number): Promise<{ all: Device[]; news: number }> {
   const notes = await carried();
   const { devices: all, news } = await act("sync", notes ? { shelves: true, folder: notes } : { shelves: true });

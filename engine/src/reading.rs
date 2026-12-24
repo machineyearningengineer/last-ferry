@@ -3,7 +3,7 @@ use crate::{
     R,
     about::Kind,
     actions::{Answer, Asked},
-    answers::{hex, many, more, most, one_series, sending, unhex},
+    answers::{self, hex, many, more, most, one_series, sending, unhex},
     chapter, coming,
     shelf::{Chapter, Elsewhere, Series, Shelf, Way, Work},
     spread,
@@ -202,6 +202,17 @@ pub(crate) fn reading(a: &Asked) -> R<Answer> {
     Ok(Answer::new(json!({ "series": all.iter().map(row).collect::<Vec<_>>() }), text.trim_end().into()))
 }
 
+/// How long ago, for a person.
+fn since(ago: Option<u64>) -> String {
+    let some = |n: u64, what| format!("{} ago", many(n, what));
+    match ago {
+        None => "some time ago".into(),
+        Some(s) if s < 120 => "just now".into(),
+        Some(s) if s < 2 * 3600 => some(s / 60, "minute"),
+        Some(s) if s < 48 * 3600 => some(s / 3600, "hour"),
+        Some(s) => some(s / 86400, "day"),
+    }
+}
 /// One series, for the page you see before you start reading.
 pub(crate) fn about(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
@@ -219,6 +230,15 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
     data["way"] = shelf.way(&series)?.map(Way::name).into();
     data["now"] = now.as_ref().map(link).into();
     let mut text = format!("{}, {}, {} read", series.title, many(series.chapters, "chapter"), series.done);
+    write!(text, "\n{} of {} saved on this device", series.saved, series.chapters)?;
+    let mut with = vec![];
+    for k in shelf.keepers(&series)? {
+        let ago = k.heard.map(|at| answers::now().saturating_sub(at));
+        let whose = if k.yours { "" } else { ", which isn't one of your devices" };
+        write!(text, "\n{} only on {}{whose}, last heard from {}", k.works, k.name, since(ago))?;
+        with.push(json!({ "name": k.name, "yours": k.yours, "works": k.works, "ago": ago, "when": since(ago) }));
+    }
+    data["with"] = with.into();
     for (name, list) in [("Also called", of(Kind::Also)), ("By", of(Kind::Person)), ("Tags:", of(Kind::Tag))] {
         if !list.is_empty() {
             text += &format!("\n{name} {}", list.join(", "));

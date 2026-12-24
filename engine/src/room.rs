@@ -9,12 +9,11 @@ use crate::{
     answers::{many, unhex},
     coming::{self, Note},
     copy::link,
-    disk,
     line::Line,
     page,
     scan::{self, Look},
     shelf::{Shelf, Stamp, Work},
-    size,
+    size, whoami,
 };
 use ferry_core::{Have, Print, format::Release, http::Thing, list};
 use serde_json::json;
@@ -42,7 +41,7 @@ impl Other {
 }
 /// Only your own devices count. Anybody else can go dark.
 fn others(shelf: &Shelf, home: &std::path::Path) -> R<Vec<Other>> {
-    let (me, mut all) = (disk::key(home)?.public().to_string(), vec![]);
+    let (me, mut all) = (whoami::device(home)?, vec![]);
     for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
         if let Some(link) = shelf.said_of(key.as_bytes(), "ferry")? {
             all.push(Other { line: Line::new(self::link(&link)?), link });

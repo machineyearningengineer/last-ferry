@@ -9,7 +9,7 @@ create table series(
   works integer not null default 0,
   chapters integer not null default 0, -- fewer than works, if some have several editions
   done integer not null default 0,     -- how many chapters you've finished
-  away integer not null default 0,     -- how many of its works aren't here yet
+  saved integer not null default 0,    -- how many chapters are really here, in one edition or another
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
   seen integer,                        -- when you last opened one
   way text not null default '', maker text not null default '' -- what you chose for it. Copied from yours.db
@@ -24,7 +24,8 @@ create table chapter(
   part integer not null references series,
   spot blob not null unique,           -- sorts in reading order
   missing integer not null,            -- how many chapters aren't here, just before this one
-  done integer not null default 0      -- you've finished one of its editions
+  done integer not null default 0,     -- you've finished one of its editions
+  here integer not null default 0      -- all the pages of one of its editions are on this disk
 );
 create index chapter_part on chapter(part, spot);
 
@@ -52,6 +53,7 @@ create table work(
   page integer, done integer not null default 0, seen integer, -- where you are. Copied from yours.db
   sealed integer not null default 0,   -- the publisher's own seal came with it
   away integer not null default 0,     -- 0 is here, 1 is on its way, 2 comes when you open it
+  source text not null default '',     -- the key of whoever has its pages, if they aren't here
   "by" text, release blob, raw blob    -- the signed list we hand out. Empty until it's signed
 );
 create index work_spot on work(spot);
@@ -121,16 +123,17 @@ create table total(works integer not null, pages integer not null, bytes integer
 insert into total values(0, 0, 0, 0);
 create trigger work_in after insert on work begin
   update total set works = works + (new.away = 0);
-  update series set works = works + 1, away = away + (new.away > 0), stale = 1 where id = new.part;
+  update series set works = works + 1, stale = 1 where id = new.part;
 end;
 create trigger work_came after update of away on work when (old.away > 0) <> (new.away > 0) begin
   update total set works = works + (new.away = 0) - (old.away = 0);
-  update series set away = away + (new.away > 0) - (old.away > 0), stale = 1 where id = new.part;
+  update series set stale = 1 where id = new.part;
 end;
 create trigger work_out after delete on work begin
   update total set works = works - (old.away = 0);
-  update series set works = works - 1, away = away - (old.away > 0), stale = 1 where id = old.part;
-  update chapter set done = exists(select 1 from work where chapter = old.chapter and done = 1) where id = old.chapter;
+  update series set works = works - 1, stale = 1 where id = old.part;
+  update chapter set done = exists(select 1 from work where chapter = old.chapter and done = 1),
+    here = exists(select 1 from work where chapter = old.chapter and away = 0) where id = old.chapter;
   delete from chapter where id = old.chapter and not exists(select 1 from work where chapter = old.chapter);
   delete from series where id = old.part and works = 0;
 end;
@@ -138,18 +141,19 @@ create trigger work_told after update of front, solely, volume, number on work
 when (old.front, old.solely, old.volume, old.number) is not (new.front, new.solely, new.volume, new.number) begin
   update series set stale = 1 where id = new.part;
 end;
-create trigger work_moved after update of chapter, done on work begin
-  update chapter set done = exists(select 1 from work where chapter = chapter.id and done = 1) where id in (old.chapter, new.chapter);
+create trigger work_moved after update of chapter, done, away on work begin
+  update chapter set done = exists(select 1 from work where chapter = chapter.id and done = 1),
+    here = exists(select 1 from work where chapter = chapter.id and away = 0) where id in (old.chapter, new.chapter);
 end;
 create trigger work_seen_now after update of seen on work begin
   update series set seen = nullif(max(coalesce(seen, 0), coalesce(new.seen, 0)), 0) where id = new.part;
 end;
 create trigger chapter_in after insert on chapter begin update series set chapters = chapters + 1 where id = new.part; end;
-create trigger chapter_read after update of done on chapter begin
-  update series set done = done - old.done + new.done where id = new.part;
+create trigger chapter_read after update of done, here on chapter begin
+  update series set done = done - old.done + new.done, saved = saved - old.here + new.here where id = new.part;
 end;
 create trigger chapter_out after delete on chapter begin
-  update series set chapters = chapters - 1, done = done - old.done where id = old.part;
+  update series set chapters = chapters - 1, done = done - old.done, saved = saved - old.here where id = old.part;
 end;
 create trigger page_in after insert on page begin
   update work set pages = pages + 1, bytes = bytes + new.bytes where id = new.work;

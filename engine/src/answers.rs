@@ -141,7 +141,7 @@ pub(crate) fn sending(shelf: &Shelf) -> R<Vec<i64>> {
 }
 pub(crate) fn one_series(s: &Series, sending: &[i64]) -> Value {
     json!({
-        "id": hex(&s.place), "title": s.title, "works": s.works, "here": s.works - s.away, "chapters": s.chapters, "cover": s.cover.map(|p| p.to_string()),
+        "id": hex(&s.place), "title": s.title, "works": s.works, "here": s.saved, "chapters": s.chapters, "cover": s.cover.map(|p| p.to_string()),
         "first": s.first.map(|p| p.to_string()), "read": s.done, "sending": sending.contains(&s.id)
     })
 }

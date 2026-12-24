@@ -1,4 +1,4 @@
-use Series, arriving, filled, partly, under, where from "./shapes.contract"
+use Series, aloud, arriving, filled, partly, under, where from "./shapes.contract"
 use Cover, Hush, Lamp, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 
@@ -11,11 +11,11 @@ component Book:
     hush: action
   inject:
     look: Look
-  // Whatever the layout hides, it never hides that something's still arriving, or why it was found.
-  derive told = s.coming != none || s.matched != none
+  // Whatever the layout hides, it never hides that something isn't saved or is still arriving, or why it was found.
+  derive told = s.here < s.chapters || s.coming != none || s.matched != none
   view:
     column(flex=1, min-width=0, position="relative"):
-      button(press=open(s), appearance="none", width="100%", testId=`series-${s.id}`, aria-label=`${s.title}, ${under(s)}${s.sending ? ", being sent to somebody" : ""}`):
+      button(press=open(s), appearance="none", width="100%", testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}${s.sending ? ", being sent to somebody" : ""}`):
         column(width="100%", align-items="flex-start"):
           Cover(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), sending=s.sending, part=filled(s), small=false)
           // The route has its own room, so names stay level whether or not you've started.
@@ -119,7 +119,7 @@ component Carry:
     match s.now:
       some(now):
         row(border-radius=look.card_corner, gap=16, width=width, flex-shrink=0, box-sizing="border-box", padding=14, background-color=look.panel, align-items="center"):
-          button(press=open(s), appearance="none", width=cover, flex-shrink=0, testId=`series-${s.id}`, aria-label=`${s.title}, ${under(s)}`):
+          button(press=open(s), appearance="none", width=cover, flex-shrink=0, testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}`):
             Cover(src=`${at}/f/${s.cover ?? ""}`, sending=s.sending, part=1, small=false)
           column(flex=1, min-width=0, gap=4, align-items="flex-start"):
             text(s.title, class=Name, color=look.ink, line-clamp=2, text-align="left")

@@ -1,7 +1,7 @@
 //! Copies somebody's shelf into a folder. It checks everything will fit first, and every page before it's saved. Stop it
 //! at any moment, even halfway through a page, and it carries on from the same byte.
 use crate::{
-    R,
+    R, answers,
     coming::{self, Note},
     crowd::Dark,
     disk, known,
@@ -125,6 +125,7 @@ impl Copier<'_> {
         let mut line = Line::new(place);
         let (now, name, items) = newest(&mut line, key, seen.as_ref())?;
         done.name = name::clean(&name);
+        self.shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         let coming = coming::all(self.shelf)?;
         let known: HashSet<Print> = coming.iter().map(|n| n.release).collect();
         let (mut new, mut woken, mut turn) = (vec![], vec![], coming.last().map_or(0, |n| n.turn));

@@ -308,3 +308,26 @@ fn a_folder_of_pictures_can_say_what_it_is() {
     std::fs::write(one.join("ComicInfo.xml"), note("Back")).unwrap();
     assert_eq!(look(), ["Back/Moth/A lamp."], "the pictures came first");
 }
+
+#[test]
+fn two_editions_here_dont_hide_a_chapter_that_isnt() {
+    let t = Temp::new();
+    let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
+    shelf.begin().unwrap();
+    for (n, name) in ["Chapter 1", "Chapter 1 v2", "Chapter 2"].into_iter().enumerate() {
+        let path = format!("/comics/Low Tide/{name}.cbz");
+        shelf.save(Path::new(&path), stamp(n as i64), &holds(&[n as u32])).unwrap();
+    }
+    shelf.commit().unwrap();
+    let now = || shelf.series(&[], 9).unwrap().remove(0);
+    let sleep = |name: &str, away: i64| {
+        shelf.db.run("update work set away = ? where title = ?", params![away, name]).unwrap();
+        let s = now();
+        (s.saved, s.chapters)
+    };
+    assert_eq!((now().saved, now().chapters), (2, 2));
+    assert_eq!(sleep("Chapter 2", 2), (1, 2), "two editions of one chapter aren't two chapters");
+    assert_eq!(sleep("Chapter 1", 2), (1, 2), "the other edition is still here");
+    assert_eq!(sleep("Chapter 1 v2", 1), (0, 2));
+    assert_eq!(sleep("Chapter 2", 0), (1, 2));
+}

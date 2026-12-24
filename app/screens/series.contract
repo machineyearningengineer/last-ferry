@@ -1,4 +1,4 @@
-use About, Chapter, Edition, many, where, who from "./shapes.contract"
+use About, Chapter, Edition, kept, many, saved, where, who from "./shapes.contract"
 use Names, Pick from "../look/choice.contract"
 use Cover, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
 use Body, Look, Name, Small, Strong, Title, Touch from "../look/style.contract"
@@ -42,11 +42,13 @@ component Hero:
           Route(part=it.read, whole=it.chapters, size=16)
           text(`${it.read} of ${it.chapters} read`, class=Small, color=look.sub, testId="read")
       Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
-      // The rest is on another device of yours, and each chapter comes when you open it.
+      // The rest is somewhere else, and each chapter comes when you open it.
       if it.here < it.chapters:
         button(press=keep(it.id), appearance="none", width="100%", min-height=44, display="flex", align-items="center", justify-content="space-between", gap=16, testId="keep", aria-label=`${it.here} of ${it.chapters} saved. Save them all`):
-          text(it.here == 0 ? "They come when you open them" : `${it.here} of ${it.chapters} saved`, class=Small, color=look.sub, text-align="left")
+          text(saved(it.here, it.chapters), class=Small, color=look.sub, text-align="left")
           text("Save all", class=Strong, color=look.ink, text-decoration="underline", flex-shrink=0)
+        for k in it.with key=`${k.name} ${k.when}`:
+          text(kept(k), class=Small, color=look.sub, testId="kept")
       elif roomy:
         button(press=take_off(it.id), appearance="none", width="100%", min-height=44, display="flex", align-items="center", justify-content="space-between", gap=16, disabled=busy, testId="make-room", aria-label=`All ${it.chapters} saved. Remove them from this device`):
           text(it.chapters == 1 ? "Saved" : `All ${it.chapters} saved`, class=Small, color=look.sub, text-align="left")
