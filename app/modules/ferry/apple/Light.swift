@@ -2,15 +2,19 @@ import MetalKit
 
 /// One thing in the picture: four corners, a colour, and how to fill it.
 struct Mark {
-  enum Fill: Float { case flat, pill, glow, cover }
+  enum Fill: Float { case flat, pill, glow, cover, mirror }
   // Two along the top and two along the bottom.
   var a: SIMD2<Float>, b: SIMD2<Float>, c: SIMD2<Float>, d: SIMD2<Float>
   var colour: SIMD4<Float>
   var fill: Float
-  /// For a pill, how many times longer it is than it is thick. For a glow, how bright it still is a third of the way out.
+  /// For a pill, how many times longer it is than it is thick. For a glow, how tightly it's gathered in the middle. For a
+  /// boat, how big one of its own numbers is. For a mirror, which part of the cover it starts at.
   var more: Float = 0
   var cover: Int32 = -1
+  /// For a boat, how far down the water covers it from. For a mirror, which part of the cover it ends at.
   var spare: Float = 0
+  /// Where the lamp that's lighting it is, how far that reaches, and how strongly. No reach is no light.
+  var lit: SIMD4<Float> = .zero
 
   init(_ corners: [SIMD2<Float>], _ colour: SIMD4<Float>, _ fill: Fill = .flat, more: Float = 0, cover: Int = -1) {
     (a, b, c, d) = (corners[0], corners[1], corners[2], corners[3])
@@ -23,8 +27,8 @@ struct Mark {
     self.init([from - on - up, to + on - up, from - on + up, to + on + up], colour, .pill, more: long / thick)
   }
   /// Light round a point.
-  init(glow at: SIMD2<Float>, _ size: SIMD2<Float>, _ colour: SIMD4<Float>, middle: Float) {
-    self.init([at + SIMD2(-size.x, -size.y), at + SIMD2(size.x, -size.y), at + SIMD2(-size.x, size.y), at + size], colour, .glow, more: middle)
+  init(glow at: SIMD2<Float>, _ size: SIMD2<Float>, _ much: Float, hard: Float) {
+    self.init([at + SIMD2(-size.x, -size.y), at + SIMD2(size.x, -size.y), at + SIMD2(-size.x, size.y), at + size], SIMD4(1, 1, 1, much), .glow, more: hard)
   }
 }
 
@@ -93,6 +97,7 @@ struct Air {
       e.setRenderPipelineState(marks)
       e.setVertexBuffer(data, offset: 0, index: 0)
       e.setVertexBytes(&air, length: MemoryLayout<Air>.stride, index: 1)
+      e.setFragmentBytes(&air, length: MemoryLayout<Air>.stride, index: 0)
       e.setFragmentTextures((0..<Self.covers).map { covers.indices.contains($0) ? covers[$0] ?? blank : blank }, range: 0..<Self.covers)
       e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: list.count)
     }
@@ -119,9 +124,9 @@ struct Air {
     #include <metal_stdlib>
     using namespace metal;
     struct Air { float2 size, lamp; float4 quiet; float time, horizon, spread, warm, reach; float3 spare; };
-    struct Mark { float2 a, b, c, d; float4 colour; float fill, more; int cover; float spare; };
+    struct Mark { float2 a, b, c, d; float4 colour; float fill, more; int cover; float spare; float4 lit; };
     struct Whole { float4 at [[position]]; float2 uv; };
-    struct One { float4 at [[position]]; float2 uv; float4 colour [[flat]]; float fill [[flat]]; float more [[flat]]; int cover [[flat]]; };
+    struct One { float4 at [[position]]; float2 uv; float4 colour [[flat]]; float fill [[flat]]; float more [[flat]]; int cover [[flat]]; float spare [[flat]]; float4 lit [[flat]]; float2 p; };
 
     vertex Whole whole(uint i [[vertex_id]]) {
       float2 p = float2(i == 1 ? 3 : -1, i == 2 ? 3 : -1);
@@ -130,20 +135,32 @@ struct Air {
     vertex One mark(uint i [[vertex_id]], uint n [[instance_id]], const device Mark *all [[buffer(0)]], constant Air &air [[buffer(1)]]) {
       Mark m = all[n];
       float2 p = i == 0 ? m.a : i == 1 ? m.b : i == 2 ? m.c : m.d, uv = float2(i & 1, i >> 1);
-      return { float4(p.x / air.size.x * 2 - 1, 1 - p.y / air.size.y * 2, 0, 1), uv, m.colour, m.fill, m.more, m.cover };
+      return { float4(p.x / air.size.x * 2 - 1, 1 - p.y / air.size.y * 2, 0, 1), uv, m.colour, m.fill, m.more, m.cover, m.spare, m.lit, p };
     }
-    fragment float4 fill(One in [[stage_in]], array<texture2d<float>, 12> covers [[texture(0)]]) {
+    fragment float4 fill(One in [[stage_in]], constant Air &air [[buffer(0)]], array<texture2d<float>, 12> covers [[texture(0)]]) {
       float much = 1; float3 colour = in.colour.rgb;
       if (in.fill == 1) {
         float2 p = (in.uv * 2 - 1) * float2(in.more + 1, 1);
         float d = length(float2(max(abs(p.x) - in.more, 0.0), p.y)), soft = fwidth(p.y);
         much = 1 - smoothstep(1 - soft, 1.0, d);
       } else if (in.fill == 2) {
-        float r = length(in.uv * 2 - 1);
-        much = r < .35 ? mix(1.0, in.more, r / .35) : in.more * max(0.0, 1 - (r - .35) / .65);
-      } else if (in.fill == 3) {
+        // Light adds to what's there, and hides only a little of it.
+        float r = min(length(in.uv * 2 - 1), 1.0), g = in.colour.a * (1 - r * r) * (1 - r * r) / (1 + r * r * in.more);
+        return float4(float3(1, (178 - r * 50) / 255, (64 - r * 34) / 255) * g, g * .4);
+      } else if (in.fill >= 3) {
         constexpr sampler s(filter::linear, mip_filter::linear);
-        colour = covers[clamp(in.cover, 0, 11)].sample(s, in.uv).rgb;
+        float2 uv = in.fill == 4 ? float2(in.uv.x, mix(in.more, in.spare, in.uv.y)) : in.uv;
+        colour = covers[clamp(in.cover, 0, 11)].sample(s, uv).rgb;
+      }
+      if (in.lit.z > 0) {
+        float d = saturate((length(in.p - in.lit.xy) / in.lit.z - .07) / .93);
+        float3 warm = mix(colour, float3(1, .886, .627), in.lit.w), far = mix(colour, float3(.2, .325, .353), .34);
+        colour = d < .45 ? mix(warm, colour, d / .45) : mix(colour, far, (d - .45) / .55);
+      }
+      // The water comes up the hull, and never in a straight line.
+      if (in.fill != 1 && in.fill != 4 && in.spare > 0) {
+        float x = in.p.x / in.more, edge = in.spare + (1.8 + sin(x * .31 + air.time * 1.9) * .42 + sin(x * .13 - air.time * 1.2) * .38) * in.more, soft = fwidth(in.p.y);
+        much *= 1 - smoothstep(edge - soft, edge + soft, in.p.y);
       }
       float a = in.colour.a * much;
       return float4(colour * a, a);
