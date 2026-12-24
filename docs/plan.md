@@ -28,8 +28,8 @@ Each step ends with something you can see working. We don’t start the next one
 
 | | Part | State |
 |---|---|---|
-| 1 | **[The ferry program](../ferry/README.md).** Opens, checks, shares and copies a folder | First version works on one computer |
-| 2 | **[Split out the core](../core/README.md) and the engine.** One library that the program and every app use | Done. [The phone app](../app/README.md) carries it on an iPhone simulator |
+| 1 | **[The ferry program](../ferry/README.md).** Opens, checks, shares and copies a folder | Works, between computers too. [One line installs it](downloads.md), and [`ferry update`](releases.md#updating) never stops what you’re sharing |
+| 2 | **[Split out the core](../core/README.md) and the engine.** One library that the program and every app use | Done. [The phone app](../app/README.md) carries it, and builds for a real iPhone |
 | 3 | **A pretend network.** Sixty ferries running the real core, with lost messages, full disks and dead companies. Every failure can be replayed | [Done](../core/laws/crowd.rs) for copying. Full disks and whole companies going dark are next |
 | 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people you’ve copied from | Done. While you’re sharing, it reads the whole shelf about once a month and mends what went bad |
 | 5 | **Many sources at once.** Different pages from everybody who has them | Done |

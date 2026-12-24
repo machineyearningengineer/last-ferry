@@ -1,0 +1,7 @@
+contact_links:
+  - name: A security problem
+    url: https://github.com/machineyearningengineer/last-ferry/security/advisories/new
+    about: Tell us privately
+  - name: How do I…?
+    url: https://lastferry.page/docs
+    about: The docs
