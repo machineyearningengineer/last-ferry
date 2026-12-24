@@ -39,6 +39,8 @@ Each step ends with something you can see working. We don’t start the next one
 | 9 | **[What you’ve read, on all your devices](../spec/README.md#your-own-devices).** `ferry pair`, `ferry join` and `ferry sync` | Done in the program and the phone app, with [the same library on each](../spec/README.md#the-same-library). A phone joins by scanning a code, and `ferry remove` makes room, or takes something off all of them with 30 days to undo it. Devices that are never on together can share a folder. Next: a phone’s own files on the others |
 | 10 | **Two real homes.** One switches off, and the other still opens everything | Two computers in one home do this. A home behind a router can’t be reached yet, and that finishes step 1 |
 
+Members, early chapters and comments are planned in [Communities](communities.md), and wait for part 10.
+
 How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
 
 ## How we’ll know it’s right

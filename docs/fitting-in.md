@@ -40,6 +40,8 @@ Add `?at=https://my-dock.example` to say where to look first. If that dock has g
 
 ## I run a community or a translation group
 
+What comes first, and how paying for early chapters would work, is in [Communities](communities.md). **Tested** here means in the prototype.
+
 | You want to | How it would work | Step |
 |---|---|---|
 | Ask for a series | A signed wish. Members back it, and it expires after 90 days. **Tested** | 2 |
