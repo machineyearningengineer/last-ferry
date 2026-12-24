@@ -37,7 +37,8 @@ type Series = {
 }
 // The chapter that's arriving, how much of it is here, and how many come after it.
 type Coming = { release: string, title: string, have: number, pages: number, after: number, paused: bool, stuck: bool }
-type Gaps = { release: string?, pages: number[5000], stuck: bool }
+// `with` is the device of yours that has them.
+type Gaps = { release: string?, pages: number[5000], stuck: bool, with: string? }
 type Found = { series: Series[60], guess: bool }
 type Shelf = { series: Series[60], next: string? }
 type Shelfful = { id: string, series: Series[] }
@@ -104,14 +105,18 @@ type Open = {
   before: Edition?,
   after: Edition?,
   missing: number,
+  // Where another device of yours was in it, if that isn’t where you are.
+  elsewhere: Elsewhere?,
 }
+type Elsewhere = { name: string, page: number, here: bool }
 // Rows of a long list, where a few of them aren't chapters.
 type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
 type Mark = { title: string, series: string?, release: string?, page: number, print: string }
 type Copied = { from: string, queued: number }
 // Another device of yours. A phone has no link, because it does the calling.
-type Device = { id: string, name: string, link: string?, heard: number?, why: string? }
+// Or a folder that something else carries between them.
+type Device = { id: string, name: string, link: string?, heard: number?, why: string?, folder: bool }
 type Devices = { all: Device[20], news: number }
 type Joined = { with: string, heard: number }
 

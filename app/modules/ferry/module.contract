@@ -12,6 +12,11 @@ module:
   async add() -> int
   // Lets somebody choose one small text file, and says what's in it. Nothing, if they changed their mind.
   async pick() -> string
+  // Lets somebody choose a folder that carries notes between their devices, and says what it's called. `carried` says where
+  // it is now, and `uncarry` stops using it.
+  async folder() -> string
+  async carried() -> string
+  async uncarry() -> bool
   // Turns pages, one at a time or two on an open book. `turn` is curl, slide, fade or none. `jump` goes up to go to `page`.
   view book-pages:
     prop rows: string

@@ -148,7 +148,7 @@ What you’ve read isn’t published, so no other program has to understand this
 | | Is |
 |---|---|
 | `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter |
-| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `ferry` and `name` say where a device is and what it’s called. Keep one you don’t know, and pass it on |
+| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. Keep one you don’t know, and pass it on |
 | `spot` | The page, for a mark. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
 | `at` | Milliseconds since 1970, but always later than every fact this device has seen |

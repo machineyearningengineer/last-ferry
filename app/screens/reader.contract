@@ -79,6 +79,13 @@ members App:
     let n = back_to
     goTo(n)
     back_to = 0
+  // Where another device of yours was. Going there can be taken back, like any other jump.
+  action goThere:
+    match it.elsewhere:
+      some(e):
+        goTo(e.page)
+      none:
+        drag = 0
   action beyond(way: number):
     if way > 0:
       next()
@@ -196,6 +203,7 @@ component Bars:
   props:
     it: Open
     stuck: bool
+    who_has: string
     at: string
     screen_top: number
     screen_right: number
@@ -216,6 +224,7 @@ component Bars:
     previous: action
     next: action
     go_back: action
+    go_there: action
   inject:
     look: Look
   derive total = it.all.length
@@ -236,7 +245,7 @@ component Bars:
           Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
         if stuck:
           column(border-radius=24, padding="12px 18px", max-width="22rem", background-color=look.night):
-            text("Whoever has these pages can’t be reached now. They come by themselves when that changes.", role="status", class=Small, color=look.pale, testId="stuck")
+            text(who_has != "" ? `These pages are on ${who_has}, which can’t be reached now. They come by themselves when it’s back.` : "Whoever has these pages can’t be reached now. They come by themselves when that changes.", role="status", class=Small, color=look.pale, testId="stuck")
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if drag > 0:
           column(width=(wide ? "46%" : "100%"), align-items="center"):
@@ -244,6 +253,9 @@ component Bars:
         elif back_to > 0:
           button(press=go_back, appearance="none", min-height=48, padding="0 20px", border-radius=99, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="go-back"):
             text(`Back to page ${back_to}`, class=Strong, color=look.pale)
+        elif on == it.start && it.elsewhere != none:
+          button(press=go_there, appearance="none", min-height=48, padding="0 20px", border-radius=99, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="elsewhere"):
+            text(match it.elsewhere { case some(e) => e.here ? `You were on page ${e.page} here` : `${e.name} was on page ${e.page}`, case none => "" }, class=Strong, color=look.pale)
         column(gap=2, width=(wide ? "46%" : "100%"), max-width="30rem", box-sizing="border-box", padding="8px 8px 6px", border-radius=24, background-color=look.night, pointer-events="auto"):
           row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
             Round(icon=(rtl ? "symbol:icon.after" : "symbol:icon.before"), says="Previous chapter", press=previous(0), off=(it.before == none), id="previous")

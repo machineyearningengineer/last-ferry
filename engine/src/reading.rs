@@ -5,7 +5,7 @@ use crate::{
     actions::{Answer, Asked},
     answers::{hex, many, more, most, one_series, sending, unhex},
     chapter, coming,
-    shelf::{Chapter, Series, Shelf, Way, Work},
+    shelf::{Chapter, Elsewhere, Series, Shelf, Way, Work},
     spread,
 };
 use ferry_core::{Print, picture::Size};
@@ -87,6 +87,10 @@ pub(crate) fn pages(a: &Asked) -> R<Answer> {
     if let Some(page) = data["page"].as_u64() {
         text += &format!(". You're on page {page}");
     }
+    for e in data["elsewhere"].as_array().into_iter().flatten() {
+        let who = if e["here"] == true { "This device" } else { e["name"].as_str().unwrap_or("") };
+        text += &format!(". {who} was on page {}", e["page"]);
+    }
     Ok(Answer::new(data, text))
 }
 /// Everything needed to lay out a whole work before any page arrives. `rows` says how many pages sit side by side on a
@@ -111,11 +115,14 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
         vec![]
     };
     let note = work.release.filter(|_| !work.here()).and_then(|p| coming::find(&shelf.root, &p));
+    let with = note.as_ref().map(|note| shelf.device_at(&note.from)).transpose()?.flatten();
+    let elsewhere = |e: &Elsewhere| json!({ "name": e.name, "page": e.page, "here": e.here });
     let mut out = link(work);
     let more = json!({
         "series": work.series, "series_id": series.map(|s| hex(&s.place)), "others": others.iter().map(link).collect::<Vec<_>>(),
         "way_chosen": chosen.is_some(), "missing": missing,
-        "stuck": note.and_then(|note| note.why(&shelf.root)),
+        "stuck": note.and_then(|note| note.why(&shelf.root)), "with": with,
+        "elsewhere": shelf.elsewhere(work)?.iter().map(elsewhere).collect::<Vec<_>>(),
         "marks": shelf.marks_in(work)?, "before": before.as_ref().map(link), "after": after
     });
     if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {

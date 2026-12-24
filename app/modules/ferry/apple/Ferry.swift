@@ -3,6 +3,7 @@ import FerryDoor
 import Foundation
 import UIKit
 import UniformTypeIdentifiers
+import os
 
 import struct ExactModules.CallContext
 
@@ -58,13 +59,51 @@ final class FerryModule: ExactModule {
       return words.hasPrefix("{") ? words : "{\(words)"
     }
   }
+  /// A folder that iCloud or anything else carries between your devices. iOS lets an app keep one you chose, so this needs
+  /// no account with anybody.
+  func folder(context: CallContext, args: LocalFerry_FolderArgs) async throws -> String {
+    await choose([.folder], many: false, copy: false) { folders in
+      guard let folder = folders.first, folder.startAccessingSecurityScopedResource() else { return "" }
+      defer { folder.stopAccessingSecurityScopedResource() }
+      guard let kept = try? folder.bookmarkData(), (try? kept.write(to: Self.kept, options: .atomic)) != nil else { return "" }
+      return folder.lastPathComponent
+    }
+  }
+  /// Where that folder is now, with what's in it brought here first. Nothing, if there isn't one.
+  func carried(context: CallContext, args: LocalFerry_CarriedArgs) async throws -> String {
+    await Task.detached(priority: .utility) { Self.carry() }.value
+  }
+  /// Stops using the folder. What's in it stays, because your other devices may use it.
+  func uncarry(context: CallContext, args: LocalFerry_UncarryArgs) async throws -> Bool {
+    (try? FileManager.default.removeItem(at: Self.kept)) != nil
+  }
+  private nonisolated static let kept = home.appending(path: "folder")
+  private nonisolated static let using = OSAllocatedUnfairLock<URL?>(initialState: nil)
+  private nonisolated static func carry() -> String {
+    var old = false
+    guard let raw = try? Data(contentsOf: kept), let folder = try? URL(resolvingBookmarkData: raw, bookmarkDataIsStale: &old) else { return "" }
+    // Once for as long as the app runs, because every start needs a stop.
+    let mine = using.withLock { now in
+      if now == folder { return true }
+      now?.stopAccessingSecurityScopedResource()
+      now = folder.startAccessingSecurityScopedResource() ? folder : nil
+      return now != nil
+    }
+    guard mine else { return "" }
+    if old, let fresh = try? folder.bookmarkData() { try? fresh.write(to: kept, options: .atomic) }
+    for place in ["by", "f"] {
+      let inside = try? FileManager.default.contentsOfDirectory(at: folder.appending(path: place), includingPropertiesForKeys: nil)
+      for file in inside ?? [] { NSFileCoordinator().coordinate(readingItemAt: file, error: nil) { _ in } }
+    }
+    return folder.path(percentEncoded: false)
+  }
   /// The device's own file chooser. Changing your mind is the same as choosing nothing.
   ///
   /// It opens above whatever's in front. Exact's own `present` only opens above the main screen, so it's refused from a
   /// sheet, and that's where the theme button is.
-  private func choose<T: Sendable>(_ kinds: [UTType], many: Bool, _ use: @escaping ([URL]) -> T) async -> T {
+  private func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: @escaping ([URL]) -> T) async -> T {
     guard picker == nil, let front = await inFront() else { return use([]) }
-    let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: true)
+    let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: copy)
     chooser.allowsMultipleSelection = many
     let chosen = await withCheckedContinuation { answer in
       let picker = Picker { answer.resume(returning: $0) }

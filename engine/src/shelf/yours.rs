@@ -175,6 +175,9 @@ impl Shelf {
         let keep = || {
             let at = self.tick()?;
             for (what, value) in all {
+                if let Some(page) = (what == "place").then_some(&value).and_then(|page| page.parse().ok()) {
+                    self.now_at(&same, page, at)?;
+                }
                 self.keep(&Fact { about: same.clone(), what: what.into(), spot: 0, value, at })?;
             }
             self.db.run(RECALL, [&same])

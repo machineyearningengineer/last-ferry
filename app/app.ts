@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, open } from "local/ferry";
+import { ask, carried, folder, open, uncarry } from "local/ferry";
 
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
@@ -89,6 +89,7 @@ export async function chapter(release: string) {
   return {
     release: it.release, gaps: it.missing, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: JSON.stringify(book), way, chosen: way_chosen, start, marks,
     others: others.map(edition), before: before && edition(before), after: after && edition(after), missing: after?.missing ?? 0,
+    elsewhere: it.elsewhere.at(0) ?? null,
   };
 }
 // This telling of a chapter first, then everybody else's.
@@ -126,9 +127,9 @@ export async function coming(_visit: number): Promise<Series[]> {
   }));
 }
 // Pages that aren't here yet, in a chapter that's still arriving, and whether nobody who has them can be reached.
-export async function gaps(release: string): Promise<{ release: string; pages: number[]; stuck: boolean }> {
-  const { missing, stuck } = await act("pages", { release });
-  return { release, pages: missing, stuck: Boolean(stuck) };
+export async function gaps(release: string): Promise<{ release: string; pages: number[]; stuck: boolean; with: string | null }> {
+  const { missing, stuck, with: who } = await act("pages", { release });
+  return { release, pages: missing, stuck: Boolean(stuck), with: who };
 }
 // One series, or everything if you don't say which.
 const which = (id: string) => (id ? { id } : {});
@@ -150,10 +151,21 @@ export async function copyFrom(link: string): Promise<{ from: string; queued: nu
   return await act("copy", { link });
 }
 // Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
-type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null };
+type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; folder: boolean };
 export async function devices(_visit: number): Promise<{ all: Device[]; news: number }> {
-  const { devices: all, news } = await act("sync", { shelves: true });
-  return { all, news };
+  const notes = await carried();
+  const { devices: all, news } = await act("sync", notes ? { shelves: true, folder: notes } : { shelves: true });
+  // A folder is known by where it is, and shown by its name.
+  return { all: all.map((d: Device) => (d.id.startsWith("/") ? { ...d, name: d.id.split("/").filter(Boolean).at(-1), folder: true } : { ...d, folder: false })), news };
+}
+// A folder that iCloud or anything else carries, for devices that are never on together. Says what it's called.
+export async function carry(): Promise<string> {
+  return await folder();
+}
+export async function stopCarrying(): Promise<boolean> {
+  await uncarry();
+  await act("sync", { folder: "" });
+  return true;
 }
 export async function join(link: string): Promise<{ with: string; heard: number }> {
   return await act("join", { link });

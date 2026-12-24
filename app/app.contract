@@ -142,8 +142,14 @@ component App:
   action keepAll(id: string):
     haptic("selection")
     send kept = resume(id)
+  mutation carrying as shape string then askDevices
+  action useFolder:
+    send carrying = carry()
+  mutation left_folder as shape bool then askDevices
+  action leaveFolder:
+    send left_folder = stopCarrying()
   // Making room only works if another device of yours can bring it back.
-  derive roomy = !mine.all.isEmpty()
+  derive roomy = mine.all.some(d => !d.folder)
   state stays = ""
   mutation left as shape string then leftIt
   action takeOff(id: string):
@@ -474,7 +480,7 @@ component App:
             Arriving(all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
         elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
-            Yours(it=mine, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), adding=adding, more=addDevice, typed=typePair, join=pairNow)
+            Yours(it=mine, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), adding=adding, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, stop=leaveFolder)
         elif e.name == "copy":
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             column(gap=16, padding=`28px ${20 + gutter}px 28px 20px`):
@@ -491,7 +497,7 @@ component App:
             if ready:
               Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=style, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
               if bars:
-                Bars(it=it, stuck=stuck, at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack)
+                Bars(it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack, go_there=goThere)
               else:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):

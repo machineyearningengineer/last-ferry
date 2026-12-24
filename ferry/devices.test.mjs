@@ -48,6 +48,11 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 { await ferry("desk", "read", await release("desk", 5), "--off"); await both(); T("taking it back sticks on both", await page("tablet") === null && await page("desk") === null); await both(); await both(); T("and it stays taken back", await page("tablet") === null && await page("desk") === null) }
 { const id = async who => (await ferry(who, "series")).is.series[0].id; await ferry("tablet", "turn", await id("tablet"), "rtl"); await both(); const at = await ferry("desk", "works", "--series", await id("desk")); const way = await ferry("desk", "pages", await release("desk", 3)); T("a choice for a series finds it under another folder name", way.is.way === "rtl", JSON.stringify(way.is.way ?? at.is).slice(0, 60)) }
 
+// Each of them was somewhere else. The latest wins, and the other place is offered once.
+{ const at = async who => (await ferry(who, "pages", await release(who, 5))).is.elsewhere; await ferry("tablet", "read", await release("tablet", 5), "--page", "2"); await ferry("desk", "read", await release("desk", 5), "--page", "4"); await both()
+  const [desk, tablet] = [await at("desk"), await at("tablet")]; T("the latest place wins on both, and each hears where the other one was", await page("tablet") === 4 && await page("desk") === 4 && desk.length === 1 && desk[0].page === 2 && !desk[0].here && tablet.length === 1 && tablet[0].page === 2 && tablet[0].here, JSON.stringify([desk, tablet]))
+  await ferry("desk", "read", await release("desk", 5), "--page", "3"); T("and once you've read on, it isn't said again", (await at("desk")).length === 0); await ferry("desk", "read", await release("desk", 5), "--off"); await both() }
+
 // Somebody who can reach the desk but isn't one of its devices.
 { const plain = await fetch(`http://127.0.0.1:${new URL(link).port}/by/${key}.json`, { method: "PUT", body: "{}" }).then(r => r.status, () => 0); T("nobody can give it anything in the open", plain === 404 || plain === 405, plain)
   const r = await ferry("tablet", "join", link.replace("http:", "ferry:").replace("/#", `/?pair=${"ab".repeat(32)}#`)); T("a guessed link gets nothing, and leaves your devices as they were", r.code === 2 && (await both()).length === 1, r.said.trim().slice(0, 90)) }

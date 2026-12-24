@@ -66,6 +66,9 @@ pub(crate) fn answer(
 /// start would look like news.
 fn here(shelf: &Shelf, home: &Path) -> R<String> {
     let me = disk::key(home)?.public().to_string();
+    if shelf.own("me")?.as_ref() != Some(&me) {
+        shelf.set("me", &me)?;
+    }
     // An app says what its device is called, because a phone tells programs it's called “localhost”.
     let name = shelf
         .own("called")?

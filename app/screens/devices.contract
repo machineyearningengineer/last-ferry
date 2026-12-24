@@ -15,19 +15,23 @@ component Yours:
     more: action
     typed: action
     join: action
+    carry: action
+    stop: action
   inject:
     look: Look
+  derive devices = it.all.filter(d => !d.folder)
+  derive folder = first(it.all.filter(d => d.folder))
   view:
     scroll(id="devices-list", flex=1, min-height=0, keyboardDismissMode="interactive", testId="devices"):
       column(gap=16, padding=`28px ${edge}px 40px 20px`):
         text("Your devices", role="heading", aria-level=2, class=Name, color=look.ink)
-        for d in it.all key=d.id:
+        for d in devices key=d.id:
           column(gap=2, width="100%"):
             text(d.name, class=Strong, color=look.ink, line-clamp=1)
             text(d.why != none ? "Can’t reach it now. It’ll catch up later" : d.link == none ? "It calls when it’s open" : "Up to date", class=Small, color=look.sub)
-        if it.all.isEmpty() && !asking:
+        if devices.isEmpty() && !asking:
           text("What you’ve read, on all of them. There’s no account.", color=look.sub, testId="no-devices")
-        if adding || (it.all.isEmpty() && !asking):
+        if adding || (devices.isEmpty() && !asking):
           text("On a computer with Ferry, run “ferry pair”. Point this phone’s camera at the code, or paste the link.", color=look.sub)
           input(value=link, input=typed, submit=join, enterkeyhint="go", placeholder="ferry://…", aria-label="Pairing link", autocapitalize="none", autocorrect="off", testId="pair-link")
           if wrong != "":
@@ -35,5 +39,16 @@ component Yours:
           if link.trim() != "":
             text("Only do this with a computer of your own. You’ll share your library and what you’ve read.", class=Small, color=look.sub)
           Go(says=(joining ? "Pairing…" : "Pair"), press=join, off=(link.trim() == "" || joining), id="pair-go")
-        elif !it.all.isEmpty():
+        elif !devices.isEmpty():
           Plain(says="Add another", press=more, id="devices-more")
+        // Only worth saying once there's somebody to leave a note for.
+        if !devices.isEmpty() && !adding:
+          match folder:
+            some(f):
+              column(gap=2, width="100%", padding="12px 0 0"):
+                text(`Notes in “${f.name}”`, class=Strong, color=look.ink, line-clamp=1, testId="carried")
+                text(f.why != none ? "Can’t open the folder now" : "Your devices catch up there, even if they’re never on together. Nobody else can read it.", class=Small, color=look.sub)
+              Plain(says="Stop using this folder", press=stop, id="folder-stop")
+            none:
+              text("Are they never on at the same time? Choose the same folder on each one, in iCloud Drive or anywhere they share. They leave notes there that nobody else can read.", class=Small, color=look.sub, padding="12px 0 0")
+              Plain(says="Choose a folder", press=carry, id="folder-choose")
