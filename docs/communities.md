@@ -1,6 +1,6 @@
 # Members, early chapters and comments
 
-**A plan, not a feature.** Nothing here is in the `ferry` program yet. The [prototype](../prototype/community.mjs) tried some of it. It comes after a home behind a router can be reached, and the first step ends with one real source and about ten of its supporters using it.
+**A plan, not a feature.** Nothing here is in the `ferry` program yet. The [prototype](../prototype/community.mjs) tried some of it. It comes after a home behind a router can be reached. We build it first, with made-up supporters, and find a real group afterwards.
 
 It’s for a group with paying supporters that already runs a site or a server. Somebody reading alone never sees any of it.
 
@@ -89,13 +89,13 @@ You paste them, drag them in or choose them. There’s no search built in. A pic
 
 | Step | What | Finished when |
 |---|---|---|
-| **1. Charge** | One level, a key for each group, the second shelf, links that work once, one payment service | A real source and ten supporters use it. It survives a stolen key, a dead server, and an old Ferry pointed at the same folder |
+| **1. Charge** | One level, a key for each group, the second shelf, links that work once, one payment service | Ten made-up supporters pay, read early and move to a new phone. It survives a stolen key, a dead server, and an old Ferry pointed at the same folder |
 | **2. Talk** | A code that brings your name back, comments kept on disk, replies, taking back, hiding, bans, erasing, backups | A community moves to another server with nothing missing, and nothing erased comes back |
 | **3. Run it** | Reports, the queue, `rules`, managing from another computer, agents that suggest | One person clears 200 reports in a few minutes, and a hostile comment can’t make an agent do anything |
 | **4. Settle in** | Votes, sorting, covered spoilers, a group’s own links, agents that moderate | |
 | **5. Pictures** | Still ones, then moving ones | They convert on a cheap phone |
 
-**Before the first step:** find out whether Apple’s rules let the iPhone app open early chapters bought somewhere else. If they don’t, those are read on the source’s own site.
+**Every feature is in every copy, unless a shop refuses one.** Then that shop’s copy is built without it, and the others keep it. It’s left out when the app is made, never hidden behind a switch, because Apple doesn’t allow hidden features. If early chapters are refused on an iPhone, people read those on the source’s own site.
 
 **Size.** One ferry should manage about 1,000 people, and a small server about 10,000. Those are estimates. Nobody has measured it.
 

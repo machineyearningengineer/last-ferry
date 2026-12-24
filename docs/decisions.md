@@ -118,6 +118,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Blockchain or coins | A signed list already shows who published what |
 | Postgres or a data warehouse | Nothing here needs a shared database |
 | Our own picture format | Nobody else could open it |
+| Hiding a feature a shop refused behind a switch we can turn on later | Apple doesn’t allow it, and people couldn’t trust what they installed. That shop’s copy is [built without it](communities.md#the-order) |
 | Encrypting early chapters | Whoever paid can open one, so whoever paid can leak one. It would only add a way to lose a book you bought. [They sit on a shelf of their own](communities.md#paying-and-early-chapters) |
 | A limit on devices | We’d have to track them, and a changed app could lie |
 | Our own encryption | Mistakes don’t show up in tests |
