@@ -43,6 +43,7 @@ impl Copier<'_> {
         {
             if link(&note.from).is_ok_and(|place| place.by == key) {
                 coming::drop(shelf, &note)?;
+                shelf.unfollow()?;
             }
         }
         shelf.commit()?;

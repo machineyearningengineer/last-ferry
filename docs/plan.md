@@ -36,7 +36,7 @@ Each step ends with something you can see working. We don’t start the next one
 | 6 | **[Private lines between ferries](../spec/README.md#private-lines).** Post-quantum, with nothing weaker to fall back to | Done. A browser on another computer still reads over plain HTTP |
 | 7 | **A daily limit on sharing** | Done in the program. The apps don’t show it yet |
 | 8 | **[Replacing a lost or stolen key](../spec/README.md#replacing-a-key).** `ferry spare` and `ferry restore` | Done in the program |
-| 9 | **[What you’ve read, on all your devices](../spec/README.md#your-own-devices).** `ferry pair`, `ferry join` and `ferry sync` | Done in the program and the phone app, with [the same library on each](../spec/README.md#the-same-library). A phone joins by scanning a code. Next: a phone’s own files on the others |
+| 9 | **[What you’ve read, on all your devices](../spec/README.md#your-own-devices).** `ferry pair`, `ferry join` and `ferry sync` | Done in the program and the phone app, with [the same library on each](../spec/README.md#the-same-library). A phone joins by scanning a code, and `ferry remove` makes room. Next: a phone’s own files on the others |
 | 10 | **Two real homes.** One switches off, and the other still opens everything | Next. It finishes step 1 |
 
 How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
@@ -45,7 +45,7 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 
 | Kind of proof | Have | Missing |
 |---|---|---|
-| Formal models, in TLA+ | Copying from several ferries, repair, new versions, reading on several devices, and stolen keys. [What the real program does while copying](../ferry/trace.mjs) is checked against the model | The same check for repair |
+| Formal models, in TLA+ | Copying from several ferries, repair, new versions, reading on several devices, making room, and stolen keys. [What the real program does while copying](../ferry/trace.mjs) is checked against the model | The same check for repair |
 | Proofs about the idea, for any size, in Lean | A copy is only what was published, one honest ferry is enough, and order doesn’t matter | The same for overlap and repair |
 | Proofs about the real code | The core’s reading of ZIPs, picture sizes, letters and numbers, for every input up to a set size | Inputs of any length |
 | Planted bugs | The core | The program |

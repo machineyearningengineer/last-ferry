@@ -202,6 +202,12 @@ What you did is a flat set of small facts: this page of this chapter, at this ti
 
 The cipher always turns the same facts into the same bytes, which is safe with the one we use #cite(<siv>). So devices that agree have notes with the same print, and “is there anything new?” costs one notice. If two devices are never on together, any folder that something else carries will do.
 
+== The same library on all of them
+
+A shelf is a signed list of signed lists, so a small device can hold a big library without its pages. It fetches the lists and puts every chapter in its place. The pages come when you open one. #sure("listed")
+
+Making room is the dangerous part. A phone wants to delete a chapter because the computer still has it. If the computer is deciding the same thing at the same moment, both hear yes and the chapter is gone. git-annex checks other copies before it drops one too, and has them lock theirs #cite(<annex>). We don’t need a lock. *A device first says it doesn’t have the chapter, and only then asks who does.* Suppose every device in a circle let go because the next one still had it. Each must have asked before the next one spoke up, and spoken up before it asked. Follow that round the circle and somebody asked before they asked. So it can’t happen, for any number of devices. #sure("one-left") Two that ask at the same moment may both be told no, and then both keep it.
+
 = When things go wrong
 
 #show figure.where(kind: table): set block(breakable: true)
@@ -243,7 +249,7 @@ One kind of proof isn’t enough, because each has something it can’t see. We 
 
 The decisions live in a core of under 1,600 lines that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
 
-Three models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
+Four models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
 
 We also check that the program does what the model says, a method Microsoft used for a ledger #cite(<traces>). The real program copies chapters from three ferries we play ourselves. We drop its lines, lie to it, kill it and spoil its files, and write down only what those ferries saw. Then the checker has to find a way for the model to do the same. #sure("allowed") It turns down recordings we’ve changed into something forbidden. The first run found that the program forgets who lied when it has to start a second round. That does no harm, and now the model says so too.
 

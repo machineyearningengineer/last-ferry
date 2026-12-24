@@ -209,6 +209,12 @@ pub(crate) fn page(root: &Path, print: &Print) -> Option<(File, u64, Picture)> {
     std::io::Read::read_to_end(&mut std::io::Read::take(&mut f, 64 << 10), &mut start).ok()?;
     Some((f, fs::metadata(at).ok()?.len(), Picture::of(&start)?))
 }
+/// Keeps one page here for a chapter that isn't.
+pub(crate) fn keep(root: &Path, print: &Print, b: &[u8]) -> R<()> {
+    let at = waits(root, print);
+    fs::create_dir_all(place(root).join("pages"))?;
+    Ok(fs::write(at, b)?)
+}
 /// A page that's waiting, read back and checked. One that went bad is forgotten, so it's fetched again.
 pub(crate) fn take(root: &Path, print: &Print) -> R<Option<Vec<u8>>> {
     let at = waits(root, print);

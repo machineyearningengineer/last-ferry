@@ -9,6 +9,7 @@ use crate::{
     dress::{restyle, theme},
     limit::limit,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
+    room::remove,
     sites::{allow, sites},
     spare::{restore, spare},
 };
@@ -291,6 +292,18 @@ pub const ALL: &[Action] = &[
         needs: &[Need { must: true, ..COMING }],
         changes: true,
         run: forget,
+    },
+    Action {
+        name: "remove",
+        says: "Make room on this device. The chapter stays on the shelf and comes back when you open it, because another of your devices has it. If none has, it stays",
+        needs: &[Need {
+            name: "id",
+            kind: Kind::Text,
+            must: true,
+            says: "A `release`, or the `id` of a series for all of it",
+        }],
+        changes: true,
+        run: remove,
     },
     Action {
         name: "theme",

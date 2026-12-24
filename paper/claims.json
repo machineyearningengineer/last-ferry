@@ -62,6 +62,13 @@
     { "kind": "Model", "file": "research/proofs/Sync.tla", "name": "StaysChanged" },
     { "kind": "Meant to fail", "file": "research/proofs/Sync2.cfg", "name": "Meant to fail: StaysChanged" },
     { "kind": "Program", "file": "ferry/devices.test.mjs", "name": "and it stays taken back" } ] },
+  { "id": "listed", "claim": "A device can have the whole shelf and none of its pages, and a chapter comes when you open it", "proofs": [
+    { "kind": "Program", "file": "ferry/shelves.test.mjs", "name": "then their whole shelf is on yours" },
+    { "kind": "Program", "file": "ferry/shelves.test.mjs", "name": "opening one fetches it and the next one, and nothing else" } ] },
+  { "id": "one-left", "claim": "However many of your devices make room at once, one of them still has the chapter", "proofs": [
+    { "kind": "Model", "file": "research/proofs/Room.tla", "name": "Kept" },
+    { "kind": "Meant to fail", "file": "research/proofs/Room2.cfg", "name": "Meant to fail: Kept" },
+    { "kind": "Program", "file": "ferry/room.test.mjs", "name": "two that let go of it at the same moment never both do" } ] },
   { "id": "notes", "claim": "Whoever carries what your devices say to each other can’t read it", "proofs": [
     { "kind": "Program", "file": "engine/src/ours.rs", "name": "a_note_opens_only_for_your_own_devices" },
     { "kind": "Program", "file": "ferry/devices.test.mjs", "name": "whoever carries the folder sees one note and one notice, and can't read them" } ] },

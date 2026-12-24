@@ -2,7 +2,7 @@
 //! them, open them and mark a page. Only the pages have to come.
 use super::{
     Shelf,
-    rows::{Away, Sealed, Series, WORK, Work, bytes},
+    rows::{Away, Sealed, Series, WORK, Work, bytes, path},
 };
 use crate::R;
 use ferry_core::Print;
@@ -34,6 +34,18 @@ impl Shelf {
     pub(crate) fn asleep_in(&self, series: &Series) -> R<Vec<Print>> {
         let sql = "select release from work where part = ? and away = 2 order by spot";
         self.db.all(sql, [series.id], |r| r.get(0)).map(prints)
+    }
+    /// The ones in a series that are really here.
+    pub(crate) fn here_in(&self, series: &Series) -> R<Vec<Work>> {
+        self.db.all(&format!("{WORK} where part = ? and away = 0 order by spot"), [series.id], Work::read)
+    }
+    /// The files a work is in. A folder of loose pictures has many.
+    pub(crate) fn files_of(&self, work: i64) -> R<Vec<PathBuf>> {
+        self.db.all("select path from file where work = ? order by spot", [work], |r| Ok(self.root.join(path(r, 0)?)))
+    }
+    /// Something left the shelf, so look at everybody's whole list next time. Another of your devices may still have it.
+    pub(crate) fn unfollow(&self) -> R<()> {
+        self.db.run("delete from own where name like 'follow %'", []).map(drop)
     }
     /// The first work in a series, which is the one its cover comes from.
     pub(crate) fn first_in(&self, series: i64) -> R<Option<Work>> {

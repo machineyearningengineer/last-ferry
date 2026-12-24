@@ -332,6 +332,9 @@ impl Shelf {
     pub(crate) fn set(&self, name: &str, value: &str) -> R<()> {
         self.db.run("insert or replace into own values(?, ?)", [name, value]).map(drop)
     }
+    pub(crate) fn unset(&self, name: &str) -> R<()> {
+        self.db.run("delete from own where name = ?", [name]).map(drop)
+    }
 }
 #[cfg(test)]
 mod tests;

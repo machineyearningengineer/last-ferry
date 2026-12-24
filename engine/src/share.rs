@@ -6,7 +6,7 @@ use crate::{
     dress,
     guests::{Guests, write_down},
     limit::{self, Day},
-    ours, reading,
+    ours, reading, room,
     shelf::{Shelf, Stamp},
     sites, tls,
     turns::Turns,
@@ -138,8 +138,14 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
             None => Ok(None),
         },
         // Half a chapter is worth sharing too. Whoever asks can see which pages are here, and checks each one.
+        // One that's leaving this device doesn't count as here.
         Thing::Have(print) => Ok(site
-            .with(|s| listed(s, &print)?.map(|(_, prints)| coming::have(s, prints.into_iter())).transpose())?
+            .with(|s| {
+                listed(s, &print)?
+                    .filter(|_| matches!(room::leaving(s, &print), Ok(false)))
+                    .map(|(_, prints)| coming::have(s, prints.into_iter()))
+                    .transpose()
+            })?
             .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
         Thing::File(print) => {
             for p in site.with(|s| s.places(&print))? {

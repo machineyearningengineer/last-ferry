@@ -424,3 +424,41 @@ test "a scanned code opens the app with the link filled in, and waits for a yes"
   clock +10
   expect state pairing == "ferry://192.168.1.4:7077/?pair=ab#key"
   expect enabled "pair-go"
+
+test "a chapter leaves this device if another of yours has it, and says so if none does":
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null}],"news":0}
+  answer call "remove" with "Chapter 2 stays, because nobody has it."
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "others-r2"
+  clock settle
+  clock data
+  expect tree has "remove-one"
+  tap "remove-one"
+  clock data
+  clock +10
+  expect tree has "stays"
+  answer call "remove" with ""
+  answer call "editions" with [{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":null,"pages":8,"done":false,"away":"asleep"}]
+  tap "remove-one"
+  clock data
+  clock +10
+  clock data
+  expect tree missing "stays"
+  expect tree missing "remove-one"
+  expect tree has "save-one"
+
+test "with no other device of yours, nothing offers to make room":
+  answer call "devices" with {"all":[],"news":0}
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "others-r2"
+  clock settle
+  clock data
+  expect tree missing "remove-one"

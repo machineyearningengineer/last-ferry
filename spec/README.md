@@ -168,6 +168,7 @@ A shelf is a signed list of signed lists, so having somebody’s library doesn�
 - **It shares only what it has.** A chapter with no pages here isn’t in this device’s own `library`.
 - **The same pages are the same chapter, whoever signed them.** If you already have them under another name, nothing is listed twice.
 - **If something leaves their shelf, it leaves yours too, unless you have its pages.** Nothing on your disk is removed because of somebody else.
+- **To make room, say you don’t have it, then ask.** A device stops answering `GET /have/RELEASE` for that chapter. Only then does it ask your other devices, and it deletes its pages if one of them has them all. Asking first isn’t safe: two devices would each let go because the other one had it.
 
 This works for anybody’s shelf. Your own devices do it for each other.
 

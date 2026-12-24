@@ -141,6 +141,11 @@ export async function resume(id: string): Promise<boolean> {
 export async function forget(id: string): Promise<boolean> {
   return (await act("forget", { id })).forgotten > 0;
 }
+// Takes the pages off this device, if another of yours has them. Says why something had to stay.
+export async function remove(id: string): Promise<string> {
+  const { kept } = await act("remove", { id });
+  return kept.length > 0 ? `${kept[0].title} stays, because ${kept[0].why}.` : "";
+}
 export async function copyFrom(link: string): Promise<{ from: string; queued: number }> {
   return await act("copy", { link });
 }

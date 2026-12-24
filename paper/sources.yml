@@ -82,6 +82,11 @@ makespan:
   author: ["Mundinger, Jochen", "Weber, Richard", "Weiss, Gideon"]
   date: 2006
   url: https://arxiv.org/abs/cs/0606110
+annex:
+  type: web
+  title: "git-annex: copies"
+  author: "Hess, Joey"
+  url: https://git-annex.branchable.com/copies/
 traces:
   type: report
   title: "Smart Casual Verification of the Confidential Consortium Framework"
