@@ -5,6 +5,7 @@ mod db;
 mod gone;
 mod health;
 mod names;
+pub(crate) mod own;
 mod places;
 mod rows;
 mod signed;
@@ -21,10 +22,7 @@ pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, 
 use rows::{FOUND, SERIES, WORK, bytes, path};
 use rusqlite::{Row, params};
 use serde_json::Value;
-use std::{
-    os::unix::ffi::OsStrExt,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 pub(crate) use yours::{Fact, Mark, Way, same};
 
 /// The way from one folder to another, like `../Comics`. A phone moves an app's folders each time it's updated, but they
@@ -41,6 +39,7 @@ const NEWS: i64 = 10_000;
 /// One folder of comics, and what we know about it.
 pub struct Shelf {
     db: Db,
+    called: String,
     pub(crate) root: PathBuf,
 }
 impl Shelf {
@@ -48,9 +47,11 @@ impl Shelf {
     pub fn open(home: &Path, root: &Path) -> R<Shelf> {
         std::fs::create_dir_all(home)?;
         let home = &home.canonicalize()?;
-        let name = Print::of(way(home, root).as_os_str().as_bytes()).to_string();
-        let db = Db::open(&home.join(format!("{}-{}.db", name.get(..16).unwrap_or("shelf"), db::shape())))?;
-        Ok(Shelf { db, root: root.to_path_buf() })
+        let called = own::called(home, root);
+        let db = Db::open(&home.join(format!("{called}-{}.db", db::shape())))?;
+        let shelf = Shelf { db, called, root: root.to_path_buf() };
+        shelf.bring_choices()?;
+        Ok(shelf)
     }
     /// Another way into the same shelf, for another thread.
     pub(crate) fn again(&self, home: &Path) -> R<Shelf> {
@@ -313,16 +314,6 @@ impl Shelf {
     pub fn news_ends(&self) -> R<(i64, i64)> {
         let end = |way| self.db.one(&format!("select id from news order by id {way} limit 1"), [], |r| r.get(0));
         Ok((end("asc")?.unwrap_or(0), end("desc")?.unwrap_or(0)))
-    }
-
-    pub(crate) fn own(&self, name: &str) -> R<Option<String>> {
-        self.db.one("select value from own where name = ?", [name], |r| r.get(0))
-    }
-    pub(crate) fn set(&self, name: &str, value: &str) -> R<()> {
-        self.db.run("insert or replace into own values(?, ?)", [name, value]).map(drop)
-    }
-    pub(crate) fn unset(&self, name: &str) -> R<()> {
-        self.db.run("delete from own where name = ?", [name]).map(drop)
     }
 }
 #[cfg(test)]

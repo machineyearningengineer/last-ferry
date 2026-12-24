@@ -1,0 +1,130 @@
+//! What a shelf remembers about itself. What you chose is kept beside the index, because the index is thrown away whenever
+//! a new version of Ferry wants another shape, and an update mustn't start sharing again after you paused it.
+use super::{R, Shelf, db, way};
+use ferry_core::Print;
+use rusqlite::params;
+use std::{
+    fs,
+    os::unix::ffi::OsStrExt,
+    path::Path,
+    time::{Duration, SystemTime},
+};
+
+/// The number of the last list you signed is here too, so it never goes back.
+const CHOICES: [&str; 7] = ["called", "limit", "name", "notes", "number", "paused", "sites"];
+/// Long enough that nobody is still going back and forth between two versions.
+const OLD: Duration = Duration::from_secs(30 * 86_400);
+
+/// What a folder is known as in Ferry's home.
+pub(crate) fn called(home: &Path, root: &Path) -> String {
+    Print::of(way(home, root).as_os_str().as_bytes()).to_string().chars().take(16).collect()
+}
+
+impl Shelf {
+    pub(crate) fn own(&self, name: &str) -> R<Option<String>> {
+        if CHOICES.contains(&name) {
+            let sql = "select value from yours.choice where shelf = ? and name = ?";
+            return self.db.one(sql, [self.called.as_str(), name], |r| r.get(0));
+        }
+        self.db.one("select value from own where name = ?", [name], |r| r.get(0))
+    }
+    pub(crate) fn set(&self, name: &str, value: &str) -> R<()> {
+        if CHOICES.contains(&name) {
+            let sql = "insert or replace into yours.choice values(?, ?, ?)";
+            return self.db.run(sql, params![self.called, name, value]).map(drop);
+        }
+        self.db.run("insert or replace into own values(?, ?)", [name, value]).map(drop)
+    }
+    /// Only for what isn't a choice. Those are changed, never forgotten.
+    pub(crate) fn unset(&self, name: &str) -> R<()> {
+        self.db.run("delete from own where name = ?", [name]).map(drop)
+    }
+    /// The first test versions kept your choices in the index.
+    pub(super) fn bring_choices(&self) -> R<()> {
+        for name in CHOICES {
+            let sql = "select value from own where name = ?";
+            if let Some(value) = self.db.one(sql, [name], |r| r.get::<_, String>(0))? {
+                let sql = "insert or ignore into yours.choice values(?, ?, ?)";
+                self.db.run(sql, params![self.called, name, value])?;
+                self.unset(name)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Deletes indexes that other versions of Ferry made, once nothing has used them for a month. Everything in them can be
+/// read from the folder again.
+pub(crate) fn clear_old(home: &Path) -> R<()> {
+    let hex = |text: &str, n| text.len() == n && text.bytes().all(|b| b.is_ascii_hexdigit());
+    for e in fs::read_dir(home)?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some((shelf, shape)) = name.strip_suffix(".db").and_then(|n| n.split_once('-')) else { continue };
+        if !hex(shelf, 16) || !hex(shape, 8) || shape == db::shape() {
+            continue;
+        }
+        let all = ["", "-wal", "-shm"].map(|end| home.join(format!("{name}{end}")));
+        let age = |at| SystemTime::now().duration_since(fs::metadata(at).ok()?.modified().ok()?).ok();
+        // The index goes last, so being stopped here never leaves the others with nothing to belong to.
+        if all.iter().filter(|at| at.exists()).all(|at| age(at).is_some_and(|age| age > OLD)) {
+            all.iter().rev().filter(|at| at.exists()).try_for_each(fs::remove_file)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
+    use super::*;
+    use std::{collections::BTreeSet, fs::File};
+
+    #[test]
+    fn an_update_forgets_nothing_you_chose() {
+        let home = std::env::temp_dir().join(format!("ferry-own-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        let home = home.canonicalize().unwrap();
+        let (one, two) = (home.join("one"), home.join("two"));
+        let at = home.join(format!("{}-{}.db", called(&home, &one), db::shape()));
+        let shelf = Shelf::open(&home, &one).unwrap();
+        // One index from before they had a place of their own, and one from after.
+        shelf.db.run("insert into own values('limit', '5')", []).unwrap();
+        shelf.set("paused", "1").unwrap();
+        shelf.set("known", "1").unwrap();
+        drop(shelf);
+        let says = |shelf: &Shelf| ["paused", "limit", "known"].map(|name| shelf.own(name).unwrap());
+        let some = |text: &str| Some(text.to_string());
+        assert_eq!(says(&Shelf::open(&home, &one).unwrap()), [some("1"), some("5"), some("1")]);
+        fs::remove_file(&at).unwrap();
+        assert_eq!(says(&Shelf::open(&home, &one).unwrap()), [some("1"), some("5"), None], "the index was made again");
+        assert_eq!(says(&Shelf::open(&home, &two).unwrap()), [None, None, None], "another folder is another shelf");
+
+        // What other versions left behind goes after a month, and nothing else does.
+        let make = |name: &str, days: u64| {
+            let when = SystemTime::now() - Duration::from_secs(days * 86_400);
+            File::create(home.join(name)).unwrap().set_modified(when).unwrap();
+        };
+        let names = || fs::read_dir(&home).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap());
+        let before: BTreeSet<_> = names().collect();
+        let old = "0123456789abcdef-01234567.db";
+        for name in [old, &format!("{old}-wal"), "0123456789abcdef-76543210.db"] {
+            make(name, 31);
+        }
+        make("0123456789abcdef-76543210.db-wal", 1); // somebody used that one yesterday
+        make("0123456789abcdef-aaaaaaaa.db", 29);
+        make("my notes-01234567.db", 400);
+        make(&format!("0123456789abcdef-{}.db", db::shape()), 400);
+        clear_old(&home).unwrap();
+        let new: Vec<_> = names().filter(|name| !before.contains(name)).collect::<BTreeSet<_>>().into_iter().collect();
+        let mut kept = vec![
+            "0123456789abcdef-76543210.db".to_string(),
+            "0123456789abcdef-76543210.db-wal".into(),
+            "0123456789abcdef-aaaaaaaa.db".into(),
+            "my notes-01234567.db".into(),
+            format!("0123456789abcdef-{}.db", db::shape()),
+        ];
+        kept.sort();
+        assert_eq!(new, kept);
+        fs::remove_dir_all(&home).unwrap();
+    }
+}

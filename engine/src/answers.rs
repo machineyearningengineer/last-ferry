@@ -248,7 +248,10 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let r = scan::scan(&shelf, Look::New, None)?;
     let key = disk::key(a.home)?;
-    sign::publish(&shelf, &key, a.text("name").unwrap_or("My shelf"))?;
+    match a.text("name") {
+        Some(name) => sign::publish(&shelf, &key, name)?,
+        None => sign::refresh(&shelf, a.home)?,
+    }
     let open = a.yes("network");
     let port = u16::try_from(a.number("port").unwrap_or(7077)).map_err(|_| "a port is a number up to 65535")?;
     let door = TcpListener::bind((if open { "0.0.0.0" } else { "127.0.0.1" }, port))

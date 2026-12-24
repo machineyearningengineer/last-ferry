@@ -8,7 +8,7 @@ use crate::{
     line::{Line, Place, Stop},
     page::Lie,
     scan::{self, Look},
-    shelf::{Shelf, Stamp, numbered, same},
+    shelf::{Shelf, Stamp, numbered, own, same},
     size,
 };
 use ferry_core::{
@@ -302,8 +302,7 @@ fn settle(part: &Path, dir: &Path, title: &str) -> R<PathBuf> {
 }
 /// What to hold while adding to a folder or mending what's in it, so that's done one at a time.
 pub(crate) fn turn(home: &Path, root: &Path) -> R<File> {
-    let name = Print::of(root.as_os_str().as_encoded_bytes()).to_string();
-    Ok(File::create(home.join(format!("{}.copying", name.get(..16).unwrap_or("shelf"))))?)
+    Ok(File::create(home.join(format!("{}.copying", own::called(&home.canonicalize()?, root))))?)
 }
 /// Takes the turn, or says somebody else has it.
 pub(crate) fn busy(turn: &File) -> bool {

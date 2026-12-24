@@ -1,7 +1,8 @@
 // A shelf that keeps up with its folder, checked from outside: what you add, change or take out while Ferry is sharing reaches people without starting it again. node ferry/fresh.test.mjs
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { get } from "node:http"
 import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
 import { zip } from "../prototype/onefile.mjs"
@@ -15,6 +16,7 @@ const nap = ms => new Promise(ok => setTimeout(ok, ms))
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
 const chapter = (n = 4) => zip(Array.from({ length: n }, (_, i) => [`${i + 1}.png`, picture()]))
 const run = (...a) => new Promise(ok => { const p = spawn(FERRY, a); p.on("exit", ok) })
+const says = (who, name, ...a) => new Promise(ok => { const p = spawn(FERRY, [name, `${tmp}/${who}`, ...a, "--json", "--data", `${tmp}/${who}-data`]); let said = ""; p.stdout.on("data", d => said += d); p.on("exit", () => ok(said)) })
 const share = who => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${who}-data`]); let said = ""; up.push(p)
   p.stdout.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok(link) })
@@ -46,6 +48,16 @@ await Promise.all([
     T("half a chapter is never signed, however slowly it lands", !half)
     writeFileSync(`${tmp}/cat/Paper Fox.cbz`, chapter())
     T("then the whole of it is, in one go", await until(() => titles("cat") === "Low Tide,Night Garden,Paper Fox") && index("cat", db => db.prepare("select count(*) n from page").get().n) === 17)
+  })(),
+  (async () => {
+    mkdirSync(`${tmp}/eve`); writeFileSync(`${tmp}/eve/Low Tide.cbz`, chapter())
+    const p = spawn(FERRY, ["share", `${tmp}/eve`, "--name", "Eve's shelf", "--port", "0", "--data", `${tmp}/eve-data`]); up.push(p); await new Promise(ok => p.stdout.once("data", ok)); p.kill("SIGKILL"); await new Promise(ok => p.on("exit", ok))
+    await says("eve", "pause"); await says("eve", "limit", "--gigabytes", "7"); await run("allow", "https://reader.example", `${tmp}/eve`, "--data", `${tmp}/eve-data`)
+    const at = `${tmp}/eve-data`, was = told("eve"), all = async () => [JSON.parse(await says("eve", "state")).paused, JSON.parse(await says("eve", "limit")).limit].join()
+    const before = await all(); for (const f of readdirSync(at)) if (/^[0-9a-f]+-/.test(f)) rmSync(`${at}/${f}`)
+    const [door, key] = (await share("eve")).split("#"), now = told("eve"), as = site => new Promise(ok => get(`${door}by/${key}.json`, { headers: { origin: site } }, r => { r.resume(); ok(r.headers["access-control-allow-origin"]) }))
+    T("nor does it forget which website you let in", await as("https://reader.example") === "https://reader.example" && !await as("https://other.example"))
+    T("an update that makes the index again keeps you paused, limited and called the same", before === "true,7000000000" && await all() === before && now.name === "Eve's shelf" && now.number > was.number && existsSync(`${at}/yours.db`), await all())
   })(),
   (async () => {
     await home("dan", "Low Tide", "Paper Fox"); const was = own("dan", "library")

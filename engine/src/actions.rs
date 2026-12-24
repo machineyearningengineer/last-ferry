@@ -156,7 +156,7 @@ pub const ALL: &[Action] = &[
         says: "Read it in your browser, and let others copy it. Whatever you add to the folder is shared too",
         needs: &[
             may("network", Kind::Yes, "Let everyone on your network in, not only this computer"),
-            may("name", Kind::Text, "What your shelf is called"),
+            may("name", Kind::Text, "What your shelf is called. Kept until you change it"),
             may("port", Kind::Number, "7077 unless you say otherwise"),
         ],
         changes: true,

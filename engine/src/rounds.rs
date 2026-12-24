@@ -6,7 +6,7 @@ use crate::{
     coming,
     copy::{KEEP, busy, sweep, turn},
     repair, scan,
-    shelf::Shelf,
+    shelf::{Shelf, own::clear_old},
     watch,
 };
 use std::{
@@ -44,7 +44,7 @@ fn keep(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) {
         if !open() {
             return;
         }
-        let round = || read(shelf, open).and_then(|()| mend(shelf, home));
+        let round = || read(shelf, home, open).and_then(|()| mend(shelf, home));
         if let Ok(Err(e)) = catch_unwind(AssertUnwindSafe(round)) {
             eprintln!("ferry: {e}");
         }
@@ -53,7 +53,7 @@ fn keep(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) {
 }
 
 /// Reads today's part, from where the last one stopped.
-fn read(shelf: &Shelf, open: &dyn Fn() -> bool) -> R<()> {
+fn read(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
     let today = now() / DAY;
     let kept = shelf.own("round")?.unwrap_or_default();
     let mut kept = kept.split(' ').map(|n| n.parse().unwrap_or(0));
@@ -90,7 +90,8 @@ fn read(shelf: &Shelf, open: &dyn Fn() -> bool) -> R<()> {
         // Half the time belongs to whoever is reading.
         sleep(start.elapsed());
     }
-    shelf.set("round", &format!("{today} {at} {began}"))
+    shelf.set("round", &format!("{today} {at} {began}"))?;
+    clear_old(home)
 }
 
 /// Tries once a day, because whoever has the page may not be there today.

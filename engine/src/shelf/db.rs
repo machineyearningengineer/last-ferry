@@ -43,7 +43,11 @@ impl Db {
             let before = if has("mark")? { BEFORE } else { "" };
             db.execute_batch(&format!("begin immediate; {YOURS} {before} commit"))?;
         }
-        // It came later than the table.
+        // These came later than that table.
+        db.execute_batch(
+            "create table if not exists yours.choice(shelf text not null, name text not null, value text not null, \
+             primary key(shelf, name)) without rowid;",
+        )?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
         Ok(Db(db))
     }
