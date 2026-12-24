@@ -9,6 +9,7 @@ use crate::{
     dress::{restyle, theme},
     gone,
     limit::limit,
+    pack,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
     room,
     sites::{allow, sites},
@@ -298,6 +299,8 @@ pub const ALL: &[Action] = &[
     gone::REMOVED,
     gone::UNDO,
     gone::EMPTY,
+    pack::PACK,
+    pack::UNPACK,
     Action {
         name: "theme",
         says: "The theme and layout you're using, the others there are, and the colours a theme can choose",

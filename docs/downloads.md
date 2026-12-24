@@ -16,6 +16,7 @@ It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a
 | Put it somewhere else | `curl -fsSL https://lastferry.page/install.sh \| FERRY_DIR=/some/folder sh` |
 | Get one particular build | The same, with `FERRY_TAG=v0.1.0` |
 | Remove it | Delete `~/.local/bin/ferry` |
+| Move to another computer | `ferry pack shelf.ferry ~/Comics` here, and `ferry unpack shelf.ferry ~/Comics` there. To be the same person there too, move your spare code with `ferry spare` |
 | Make it forget everything | Delete its own folder too: `~/Library/Application Support/ferry` on a Mac, `~/.local/share/ferry` on Linux. **Your key is in there**, so keep your spare code if you want your name back |
 
 Until `v0.1.0`, you get [an edge build](releases.md): last night’s work, with every test passed.

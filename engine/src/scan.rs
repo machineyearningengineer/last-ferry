@@ -34,9 +34,19 @@ pub(crate) fn archive(p: &Path) -> bool {
     is(p, &["cbz", "zip"])
 }
 
-/// Every file worth opening. Links aren't followed, so a folder can't lead us somewhere else on the disk.
-fn walk(root: &Path) -> R<(Vec<(PathBuf, Stamp)>, usize)> {
-    let (mut out, mut later, mut todo) = (vec![], 0, vec![root.to_path_buf()]);
+/// Anything that belongs on a shelf, even if this version can't open it yet.
+pub(crate) fn ours(p: &Path) -> bool {
+    archive(p) || is(p, &PICTURES) || is(p, &LATER) || about::beside(p)
+}
+/// Whether there can be pages in it.
+pub(crate) fn holds_pages(p: &Path) -> bool {
+    archive(p) || is(p, &PICTURES)
+}
+
+type Files = Vec<(PathBuf, Stamp)>;
+/// Every file worth opening, and then the ones a later version might. Links aren't followed, so a folder can't lead us somewhere else on the disk.
+pub(crate) fn walk(root: &Path) -> R<(Files, Files)> {
+    let (mut out, mut later, mut todo) = (vec![], vec![], vec![root.to_path_buf()]);
     while let Some(dir) = todo.pop() {
         let inside = match fs::read_dir(&dir) {
             Ok(d) => d,
@@ -51,10 +61,10 @@ fn walk(root: &Path) -> R<(Vec<(PathBuf, Stamp)>, usize)> {
             let Ok(m) = e.metadata() else { continue };
             if m.is_dir() {
                 todo.push(path);
-            } else if m.is_file() && (archive(&path) || is(&path, &PICTURES) || about::beside(&path)) {
+            } else if m.is_file() && (holds_pages(&path) || about::beside(&path)) {
                 out.push((path, Stamp::of(&m)));
             } else if m.is_file() && is(&path, &LATER) {
-                later += 1;
+                later.push((path, Stamp::of(&m)));
             }
         }
     }
@@ -206,7 +216,7 @@ pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: O
     let slow = disk::spins(&shelf.root);
     let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);
     let hands = hands.unwrap_or_else(|| if slow { 1 } else { cores() }).max(1);
-    let mut r = Report { files: files.len(), later, hands, ..Report::default() };
+    let mut r = Report { files: files.len(), later: later.len(), hands, ..Report::default() };
     let lists = coming::lists(&shelf.root);
     let mut todo: Vec<Job> = files
         .into_iter()

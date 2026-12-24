@@ -33,6 +33,13 @@ ferry sync --shelves ~/Comics         # lists the whole library here too, withou
 
 **Listing a library is quick, and small.** `ferry copy 'LINK' --opened ~/Comics` does the same with somebody else’s. Every chapter is on your shelf at once, and you can find it, open it or bookmark it. Its pages come when you ask: `ferry resume --id ID` fetches a chapter or a whole series. A long shelf is sent in parts, so later you only get what changed. Listing 2,000 chapters took 11 seconds and 21 MB between two folders on one Mac.
 
+```sh
+ferry pack shelf.ferry ~/Comics       # everything in one file, to move it somewhere else
+ferry unpack shelf.ferry ~/Comics     # on the other computer. It only adds
+```
+
+**A pack is your comics, what you’ve read and marked, your theme and your daily limit.** It’s an ordinary ZIP, so any unzip tool gets the comics out, even with no Ferry. Every byte is read back before Ferry says it’s done. Your key, your devices and the websites you let in stay behind. `--small` makes JPEG pages about a fifth smaller, and they come back exactly as they were, but only Ferry can unpack those. [Why it isn’t JPEG XL](../docs/decisions.md).
+
 There’s no account. While `ferry share --network` runs, it keeps up by itself. `ferry pair --again` leaves a lost device out.
 
 Some Linux computers have a firewall that turns everybody away. If a copy says nothing answered, let Ferry in on the computer that’s sharing. With `ufw` that’s `sudo ufw allow from 192.168.0.0/16 to any port 7077 proto tcp`, with your own network and port.

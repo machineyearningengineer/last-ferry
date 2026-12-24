@@ -26,7 +26,9 @@ impl Wardrobe {
     /// A file that's missing or broken is only a look, so it never stops anybody reading. They get the plain one.
     fn open(home: &Path) -> Wardrobe {
         let kept = fs::read(home.join("look.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
-        let kept: Value = kept.unwrap_or_default();
+        Wardrobe::read(&kept.unwrap_or_default())
+    }
+    fn read(kept: &Value) -> Wardrobe {
         let mine = kept["mine"].as_array().into_iter().flatten().filter_map(|t| Theme::read(&t.to_string()).ok());
         let layout = LAYOUT.iter().map(|(part, can)| {
             let is = kept["layout"][part].as_str().filter(|is| can.contains(is)).unwrap_or(can[0]);
@@ -136,6 +138,21 @@ fn add(kept: &mut Wardrobe, json: &str) -> R<String> {
     }
     kept.mine.push(new.clone());
     Ok(new.name)
+}
+
+/// The choice as it's kept, to take along to another computer.
+pub(crate) fn kept(home: &Path) -> Value {
+    let kept = Wardrobe::open(home);
+    json!({ "wearing": kept.wearing, "layout": kept.layout, "mine": kept.mine })
+}
+/// Wears what came from another computer, if nothing was chosen on this one. Whatever isn't a real theme falls away.
+pub(crate) fn take(home: &Path, look: &Value) -> R<()> {
+    if home.join("look.json").exists() || !look.is_object() {
+        return Ok(());
+    }
+    let mut new = Wardrobe::read(look);
+    new.mine.truncate(MOST);
+    new.keep(home)
 }
 
 /// The page people see when you share, dressed the way you are. Only colours, corners and words from our own lists go in.

@@ -13,7 +13,13 @@ use ferry_engine::{
     shelf::Shelf,
 };
 use serde_json::{Map, Value};
-use std::{env, io::IsTerminal, path::PathBuf, process::ExitCode, thread};
+use std::{
+    env,
+    io::{self, IsTerminal, Write},
+    path::PathBuf,
+    process::ExitCode,
+    thread,
+};
 
 /// Edge and release builds are told what they are by `ship.yml`. Anything else was built by hand.
 pub(crate) const VERSION: &str = match option_env!("FERRY_VERSION") {
@@ -85,14 +91,17 @@ fn run() -> R<ExitCode> {
         Shelf::keep_open(false);
         return done.map(|()| ExitCode::SUCCESS);
     };
-    let say = |line: &str| if json { eprintln!("{line}") } else { println!("{}", tame(line)) };
+    // Nobody may be reading any more, as in `ferry pack … | head`. The work still gets finished.
+    let say = |line: &str| {
+        let _ = if json { writeln!(io::stderr(), "{line}") } else { writeln!(io::stdout(), "{}", tame(line)) };
+    };
     let answer = action.run(&Asked { folder: &folder, home: &home, told: &told, say: &say })?;
     if json {
-        println!("{}", answer.data)
+        writeln!(io::stdout(), "{}", answer.data)?;
     } else if answer.stay && handover::took_over() {
         println!("Now ferry {VERSION}");
     } else {
-        println!("{}", tame(&answer.text));
+        say(&answer.text);
         if name == "pair" && std::io::stdout().is_terminal() {
             let code = answer.data["link"].as_str().and_then(code::drawn).unwrap_or_default();
             println!("\nOr point your phone’s camera at this. It needs the app.\n\n{code}");

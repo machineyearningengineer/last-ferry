@@ -1,0 +1,89 @@
+#![allow(clippy::unwrap_used)] // a crash in a test is a failed test
+use super::{unpack::yours, *};
+use proptest::prelude::*;
+
+fn scratch(name: &str) -> (PathBuf, File) {
+    let at = std::env::temp_dir().join(format!("ferry-pack-{name}-{}", std::process::id()));
+    let _ = fs::remove_file(&at);
+    let file = OpenOptions::new().read(true).write(true).create_new(true).open(&at).unwrap();
+    (at, file)
+}
+
+#[test]
+fn a_name_can_only_stay_inside() {
+    for good in ["a.cbz", "Night Garden/Chapter 1.cbz", "夜/1.png", "a/ComicInfo.xml", "old.cbr"] {
+        assert!(safe(good).is_some(), "{good}");
+    }
+    let bad = ["../a.cbz", "/a.cbz", "a/../../b.cbz", ".a.cbz", ".ferry/a.cbz", "a/.b/c.cbz", "a\\b.cbz", "a\n.cbz"];
+    for bad in bad.into_iter().chain(["run.sh", "Free Comic.app/Contents/MacOS/x", "", "a", "./.zshrc"]) {
+        assert!(safe(bad).is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn a_stranger_can_only_add_what_is_about_comics() {
+    let row = |what: &str, at: i64| json!(["00".repeat(32), what, 0, "1", at]);
+    let far = 1i64 << 52;
+    let all = ["place", "done", "mark", "way", "maker", "gone", "ferry", "name", "on", "new"];
+    let kept = yours(&json!({ "yours": all.map(|what| row(what, far)) }));
+    assert_eq!(kept.iter().map(|f| f.what.as_str()).collect::<Vec<_>>(), YOURS);
+    assert!(kept.iter().all(|f| f.at < far), "nothing comes from the future");
+}
+
+#[test]
+fn a_pack_past_four_gigabytes_is_read_back() {
+    let (at, file) = scratch("wide");
+    let mut zip = zip::Zip::new(&file).unwrap();
+    // The disk isn't asked for the empty part, so this takes no room.
+    let skip = 5_000_000_000u64;
+    zip.put("big.cbz", skip, |pen| {
+        pen.leave(skip);
+        Ok(())
+    })
+    .unwrap();
+    zip.put("small.cbz", 3, |pen| Ok(pen.write_all(b"abc")?)).unwrap();
+    assert!(zip.put("never", 3, |_| Err("no".into())).is_err());
+    zip.put("last", 1, |pen| Ok(pen.write_all(b"z")?)).unwrap();
+    zip.finish().unwrap();
+    let all = zip::list(&file).unwrap();
+    assert_eq!(
+        all.iter().map(|e| (e.name.as_str(), e.size)).collect::<Vec<_>>(),
+        [("mimetype", 25), ("big.cbz", skip), ("small.cbz", 3), ("last", 1)]
+    );
+    assert_eq!(zip::read(&file, all[2].start, 3).unwrap(), b"abc");
+    fs::remove_file(at).unwrap();
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(200))]
+    /// Whatever is in a file, and wherever its pages seem to be, it comes back the same.
+    #[test]
+    fn any_file_comes_back(bytes in prop::collection::vec(any::<u8>(), 0..5000), jpeg: bool, name in "[a-z]{1,8}") {
+        let (at, file) = scratch(&format!("any-{name}"));
+        let bytes = if jpeg { [&[0xff, 0xd8, 0xff], &bytes[..]].concat() } else { bytes };
+        file.write_all_at(&bytes, 0).unwrap();
+        let (mut out, mut seen) = (vec![], Vec::<u8>::new());
+        for kind in ["a.jpg", "a.cbz"] {
+            (out, seen) = (vec![], vec![]);
+            small::shrink(Path::new(kind), &disk::Bytes(&file, bytes.len() as u64), &mut out, |b| seen.extend(b)).unwrap();
+            prop_assert_eq!(&seen, &bytes);
+        }
+        file.set_len(0).unwrap();
+        file.write_all_at(&out, 0).unwrap();
+        seen.clear();
+        small::grow(&file, 0, out.len() as u64, &mut |b| { seen.extend(b); Ok(()) }).unwrap();
+        prop_assert_eq!(&seen, &bytes);
+        fs::remove_file(at).unwrap();
+    }
+    /// Bytes nobody wrote are refused or read, and never crash it or make it write more than it promised.
+    #[test]
+    fn nonsense_is_safe(bytes in prop::collection::vec(any::<u8>(), 0..400), name in "[a-z]{1,8}") {
+        let (at, file) = scratch(&format!("odd-{name}"));
+        file.write_all_at(&bytes, 0).unwrap();
+        let _ = small::grow(&file, 0, bytes.len() as u64, &mut |_| Ok(()));
+        file.write_all_at(&[b"PK\x05\x06", &bytes[..bytes.len().min(18)], &[0; 18]].concat()[..22], bytes.len() as u64).unwrap();
+        prop_assert!(zip::list(&file).is_none_or(|all| all.is_empty()));
+        prop_assert!(open(&file).is_err());
+        fs::remove_file(at).unwrap();
+    }
+}
