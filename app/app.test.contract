@@ -524,6 +524,24 @@ test "a folder can carry notes between your devices, once there are two":
   expect tree has "carried"
   tap "folder-stop"
 
+test "a folder that can't be used says so":
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"folder":false}],"news":0}
+  fail call "carry" as unavailable times 1
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  clock data
+  expect tree missing "folder-wrong"
+  tap "folder-choose"
+  clock data
+  expect tree has "folder-wrong"
+  answer call "carry" with "Ferry"
+  tap "folder-choose"
+  clock data
+  expect tree missing "folder-wrong"
+
 test "a cover that isn't saved here says so, whatever the layout hides":
   answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":0,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"now":null},{"id":"2","title":"Low Tide","here":3,"chapters":4,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"now":null}],"next":null}
   answer call "reading" with []

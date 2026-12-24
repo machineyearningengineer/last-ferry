@@ -16,6 +16,7 @@ component Yours:
     typed: action
     join: action
     carry: action
+    refused: string
     stop: action
   inject:
     look: Look
@@ -52,3 +53,5 @@ component Yours:
             none:
               text("Are they never on at the same time? Choose the same folder on each one, in iCloud Drive or anywhere they share. They leave notes there that nobody else can read.", class=Small, color=look.sub, padding="12px 0 0")
               Plain(says="Choose a folder", press=carry, id="folder-choose")
+              if refused != "":
+                text(refused, color=look.alarm, role="alert", testId="folder-wrong")

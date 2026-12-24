@@ -177,7 +177,10 @@ export async function devices(_visit: number): Promise<{ all: Device[]; news: nu
 }
 // A folder that iCloud or anything else carries, for devices that are never on together. Says what it's called.
 export async function carry(): Promise<string> {
-  return await folder();
+  const name = await folder();
+  // No folder you can choose is called this. It's how the device says it can't keep the one you chose.
+  if (name === "/") throw new Error("That folder can’t be used. Make a new one, and choose that.");
+  return name;
 }
 export async function stopCarrying(): Promise<boolean> {
   await uncarry();

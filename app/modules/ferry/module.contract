@@ -12,8 +12,8 @@ module:
   async add() -> int
   // Lets somebody choose one small text file, and says what's in it. Nothing, if they changed their mind.
   async pick() -> string
-  // Lets somebody choose a folder that carries notes between their devices, and says what it's called. `carried` says where
-  // it is now, and `uncarry` stops using it.
+  // Lets somebody choose a folder that carries notes between their devices, and says what it's called, or "/" if it can't be
+  // kept. `carried` says where it is now, and `uncarry` stops using it.
   async folder() -> string
   async carried() -> string
   async uncarry() -> bool

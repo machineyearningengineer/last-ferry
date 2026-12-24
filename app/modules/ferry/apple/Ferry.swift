@@ -63,9 +63,10 @@ final class FerryModule: ExactModule {
   /// no account with anybody.
   func folder(context: CallContext, args: LocalFerry_FolderArgs) async throws -> String {
     await choose([.folder], many: false, copy: false) { folders in
-      guard let folder = folders.first, folder.startAccessingSecurityScopedResource() else { return "" }
+      guard let folder = folders.first else { return "" }
+      guard folder.startAccessingSecurityScopedResource() else { return "/" }
       defer { folder.stopAccessingSecurityScopedResource() }
-      guard let kept = try? folder.bookmarkData(), (try? kept.write(to: Self.kept, options: .atomic)) != nil else { return "" }
+      guard let kept = try? folder.bookmarkData(), (try? kept.write(to: Self.kept, options: .atomic)) != nil else { return "/" }
       return folder.lastPathComponent
     }
   }
@@ -101,19 +102,26 @@ final class FerryModule: ExactModule {
   ///
   /// It opens above whatever's in front. Exact's own `present` only opens above the main screen, so it's refused from a
   /// sheet, and that's where the theme button is.
+  ///
+  /// The device can refuse without saying so, and it can also take seconds to open the first one. They look the same, so
+  /// nothing here gives up by itself. One that never opened ends when somebody asks again.
   private func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: @escaping ([URL]) -> T) async -> T {
-    guard picker == nil, let front = await inFront() else { return use([]) }
+    if let last = picker {
+      guard last.lost else { return use([]) }
+      last.say([])
+      picker = nil
+    }
+    guard let front = await inFront(), picker == nil else { return use([]) }
     let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: copy)
     chooser.allowsMultipleSelection = many
+    var mine: Picker?
     let chosen = await withCheckedContinuation { answer in
-      let picker = Picker { answer.resume(returning: $0) }
-      self.picker = picker
+      let picker = Picker(chooser) { answer.resume(returning: $0) }
+      (mine, self.picker) = (picker, picker)
       chooser.delegate = picker
       front.present(chooser, animated: true)
-      // The device can refuse without saying so. Then nobody would ever answer.
-      if chooser.presentingViewController == nil { picker.say([]) }
     }
-    picker = nil
+    if picker === mine { picker = nil }
     return use(chosen)
   }
   /// The screen, or the sheet on top of it. A menu that was just pressed is still closing and takes whatever's opened
@@ -132,7 +140,11 @@ final class FerryModule: ExactModule {
 
 private final class Picker: NSObject, UIDocumentPickerDelegate {
   private var done: (([URL]) -> Void)?
-  init(done: @escaping ([URL]) -> Void) { self.done = done }
+  private weak var chooser: UIViewController?
+  private let asked = ContinuousClock.now
+  init(_ chooser: UIViewController, done: @escaping ([URL]) -> Void) { (self.chooser, self.done) = (chooser, done) }
+  /// It isn't on the screen, and has had long enough to get there.
+  var lost: Bool { chooser?.presentingViewController == nil && asked.duration(to: .now) > .seconds(8) }
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { say(urls) }
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { say([]) }
   /// Once, whatever the device calls and however often.

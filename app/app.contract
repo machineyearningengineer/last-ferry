@@ -535,7 +535,7 @@ component App:
             Arriving(all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
         elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
-            Yours(it=mine, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), adding=adding, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, stop=leaveFolder)
+            Yours(it=mine, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), adding=adding, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
         elif e.name == "removed":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             Bin(all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), wrong=(match failure(undone) { case some(f) => said(f.message), case none => "" }), undo=undoIt, empty=emptyIt)
