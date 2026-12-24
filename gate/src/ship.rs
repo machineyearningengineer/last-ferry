@@ -18,8 +18,8 @@ struct Facts<'a> {
     pushed: Option<&'a str>,
     tested: bool,
     commit: &'a str,
-    /// The day of the commit, not of the build, so building it again gives the same version.
-    day: &'a str,
+    /// When the commit was made, and not the build, so building it again gives the same version.
+    when: &'a str,
     /// Tags on this commit, and every tag there is.
     here: &'a [&'a str],
     all: &'a [&'a str],
@@ -47,7 +47,7 @@ fn decide(f: &Facts) -> Result<Ship, String> {
         return Err(format!("{} is already released. Raise the version in Cargo.toml", f.next));
     }
     let short = f.commit.get(..7).ok_or("that isn't a commit")?;
-    let version = format!("{}-edge.{}.g{short}", f.next, f.day.replace('-', ""));
+    let version = format!("{}-edge.{}.g{short}", f.next, f.when);
     Ok(Ship::Edge { tag: format!("v{version}"), version })
 }
 
@@ -62,7 +62,9 @@ fn ask(root: &Path, program: &str, args: &[&str]) -> Any<String> {
 /// Prints `channel`, `version` and `tag`, one to a line, the way GitHub reads them.
 pub(crate) fn ship(root: &Path) -> Any<String> {
     let commit = ask(root, "git", &["rev-parse", "HEAD"])?;
-    let day = ask(root, "git", &["show", "-s", "--format=%cs", "HEAD"])?;
+    // To the minute, so two builds from one day are in order wherever they're listed.
+    let when = ["TZ=UTC", "git", "show", "-s", "--format=%cd", "--date=format-local:%Y%m%d%H%M", "HEAD"];
+    let when = ask(root, "env", &when)?;
     let (here, all) = (ask(root, "git", &["tag", "--points-at", "HEAD"])?, ask(root, "git", &["tag"])?);
     let runs = ["run", "list", "--workflow", "test.yml", "--commit", &commit, "--json", "conclusion", "--jq"];
     let tested = ask(root, "gh", &[&runs[..], &["any(.conclusion == \"success\")"]].concat())? == "true";
@@ -70,7 +72,7 @@ pub(crate) fn ship(root: &Path) -> Any<String> {
     let pushed = (env::var("GITHUB_REF_TYPE").as_deref() == Ok("tag")).then_some(name.as_str());
     let (here, all): (Vec<_>, Vec<_>) = (here.lines().collect(), all.lines().collect());
     let next = env!("CARGO_PKG_VERSION");
-    let facts = Facts { next, pushed, tested, commit: &commit, day: &day, here: &here, all: &all };
+    let facts = Facts { next, pushed, tested, commit: &commit, when: &when, here: &here, all: &all };
     Ok(match decide(&facts)? {
         Ship::Edge { version, tag } => format!("channel=edge\nversion={version}\ntag={tag}"),
         Ship::Release { version, tag } => format!("channel=release\nversion={version}\ntag={tag}"),
@@ -85,13 +87,13 @@ pub(crate) fn ship(root: &Path) -> Any<String> {
 mod tests {
     use super::*;
 
-    const EDGE: &str = "v0.2.0-edge.20261222.g4730700";
+    const EDGE: &str = "v0.2.0-edge.202612221405.g4730700";
     const FACTS: Facts = Facts {
         next: "0.2.0",
         pushed: None,
         tested: true,
         commit: "4730700abc",
-        day: "2026-12-22",
+        when: "202612221405",
         here: &[],
         all: &["v0.1.0"],
     };

@@ -37,12 +37,15 @@ await nap(300); on = false; await Promise.all(crowd)
 T("nobody who called while it happened was turned away", failed === 0 && asked > 100, `${asked} calls, ${failed} failed, the longest took ${longest} ms`)
 p.kill("SIGTERM"); T("it stops when it's told to", await until(() => p.exitCode !== null || p.signalCode !== null, 3000))
 
-/* Choosing a build. A pretend curl says what's out there. */
-writeFileSync(`${tmp}/bin/curl`, `#!/bin/sh\ncase "$*" in *releases/latest*) echo "https://x/releases/tag/$LATEST" ;; *per_page*) echo '"tag_name": "v0.2.0-edge.20270102.gabc1234"' ;; *) echo "$*" >>"$LOG"; exit 22 ;; esac\n`, { mode: 0o755 })
+/* Choosing a build. A pretend curl says what's out there. GitHub once put the older of two builds from one day first, and what somebody writes about a build is only words. */
+const listed = [["v0.2.0-edge.20270102.gfff0000", "2027-01-02T08:00:00Z"], ["v0.2.0-edge.20270102.gabc1234", "2027-01-02T19:00:00Z"], ["v0.1.1", "2027-01-01T00:00:00Z"]].map(([tag_name, published_at]) => ({ tag_name, created_at: "2028-01-01T00:00:00Z", assets: [{ created_at: "2028-01-01T00:00:00Z" }], published_at, body: '"tag_name": "v9.9.9", "published_at": "2029-01-01T00:00:00Z"' }))
+writeFileSync(`${tmp}/list`, JSON.stringify(listed, null, 2))
+writeFileSync(`${tmp}/bin/curl`, `#!/bin/sh\ncase "$*" in *releases/latest*) echo "https://x/releases/tag/$LATEST" ;; *per_page*) cat "${tmp}/list" ;; *) echo "$*" >>"$LOG"; exit 22 ;; esac\n`, { mode: 0o755 })
 const pick = (have, latest, more = {}) => { const log = `${tmp}/log`; rmSync(log, { force: true }); const r = spawnSync("sh", [SH], { encoding: "utf8", env: { PATH: `${tmp}/bin:${process.env.PATH}`, HOME: tmp, LATEST: latest, LOG: log, FERRY_HAVE: have, ...more } }); return /You have the newest/.test(r.stdout) ? "newest" : /   (\d\S+)\n/.exec(r.stdout)?.[1] }
 T("an update goes to the newest release", pick("0.1.0", "v0.1.1") === "0.1.1" && pick("0.1.0-edge.20261223.g36ea060", "v0.1.0") === "0.1.0")
 T("it does nothing if you have it", pick("0.1.1", "v0.1.1") === "newest")
 T("it never goes back to an older one by itself", pick("0.2.0-edge.20270101.gabc0000", "v0.1.1") === "0.2.0-edge.20270102.gabc1234")
+writeFileSync(`${tmp}/list`, JSON.stringify(listed)); T("it takes the one published last, however GitHub lists them", pick("0.2.0-edge.20270102.gfff0000", "") === "0.2.0-edge.20270102.gabc1234")
 T("you can choose last night’s, or any one", pick("0.1.0", "v0.1.1", { FERRY_EDGE: "1" }) === "0.2.0-edge.20270102.gabc1234" && pick("0.1.1", "v0.1.1", { FERRY_TAG: "v0.1.0" }) === "0.1.0")
 // A whole install, first the one that was published and then one that isn't.
 const [os, cpu] = spawnSync("uname", ["-sm"], { encoding: "utf8" }).stdout.trim().split(" "), kind = `${/arm64|aarch64/.test(cpu) ? "aarch64" : "x86_64"}-${os === "Darwin" ? "apple-darwin" : "unknown-linux-musl"}`, name = `ferry-0.1.1-${kind}`

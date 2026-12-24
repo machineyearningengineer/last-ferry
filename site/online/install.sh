@@ -36,7 +36,10 @@ main() {
     if [ -n "$tag" ] && [ -n "$mine" ] && [ "$(printf '%s\n%s\n' "$mine" "${tag#v}" | sort -V | tail -n 1)" != "${tag#v}" ]; then tag=; fi
   fi
   if [ -z "$tag" ]; then
-    tag=$(get "https://api.github.com/repos/${code#https://github.com/}/releases?per_page=1" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
+    # GitHub doesn't promise an order, so it's the one that was published last.
+    tag=$(get "https://api.github.com/repos/${code#https://github.com/}/releases?per_page=20" | tr ',{' '\n\n' |
+      awk -F'"' '$1 !~ /^ *$/ { next } $2 == "tag_name" { tag = $4 } $2 == "published_at" { print $4, tag }' |
+      sort | tail -n 1 | sed 's/.* //')
   fi
   case "$tag" in v[0-9]*) ;; *) stop "couldn't find a build. Look at $code/releases" ;; esac
 

@@ -6,7 +6,7 @@ There are two channels, and both come from `main`.
 |---|---|---|
 | For | Anyone who wants today’s work | Everyone else |
 | When | Each night, if `main` changed and every test passed | When somebody pushes a tag such as `v0.2.0` |
-| Looks like | `0.2.0-edge.20261222.g4730700` | `0.2.0` |
+| Looks like | `0.2.0-edge.202612221405.g4730700` | `0.2.0` |
 | Kept | The last 14 | For ever |
 
 **A release is an edge build that people have already used.** A commit that never went to edge can’t become one. It’s built again from the same commit with the same compiler, because the version is part of the program.

@@ -5,7 +5,7 @@ body:
     attributes: { label: What happened, and what did you expect?, description: "Leave out links and titles you’d rather keep to yourself. This is public" }
     validations: { required: true }
   - type: input
-    attributes: { label: Which build?, description: "`ferry version` says", placeholder: ferry 0.1.0-edge.20261224.g1234567 }
+    attributes: { label: Which build?, description: "`ferry version` says", placeholder: ferry 0.1.0-edge.202612241405.g1234567 }
     validations: { required: true }
   - type: input
     attributes: { label: What’s it running on?, placeholder: macOS 27 on an M4 }
