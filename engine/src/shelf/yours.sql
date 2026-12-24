@@ -1,18 +1,15 @@
--- What you did, as opposed to what's in the folder. This can't be rebuilt, so it has a file of its own and is only ever
--- added to. A work is known by its pages, so moving or renaming a file doesn't lose your place in it.
-create table if not exists yours.place(
-  work blob primary key,
-  page integer not null,               -- the first is 1
-  pages integer not null,
-  done integer not null,               -- finished once. Reading it again doesn't take that back
-  seen integer not null
+-- What you did, as opposed to what's in the folder. This can't be rebuilt, so it has a file of its own. It's a flat set of
+-- small facts, and for each one the latest change wins. Taking something back is a change like any other, so it can't come
+-- back from another device. research/proofs/Sync.tla is the model of it.
+create table yours.fact(
+  about blob not null,                 -- a work, by its pages, so moving or renaming a file changes nothing. Or a device
+  what text not null,                  -- place, done, mark, way or maker. The last two are for the whole series it's in.
+                                       -- For a device: ferry, which is its link, and name
+  spot integer not null default 0,     -- which page, for a mark
+  value text not null,                 -- empty if it was taken back
+  at integer not null,                 -- the clock, but always later than everything seen before
+  primary key(about, what, spot)
 ) without rowid;
-create table if not exists yours.mark(
-  work blob not null, page integer not null, seen integer not null,
-  primary key(work, page)
-) without rowid;
-create index if not exists yours.mark_seen on mark(seen);
--- Which way you like to read a series, when that isn't what it says.
-create table if not exists yours.way(series text primary key, way text not null) without rowid;
--- Whose edition you'd rather read.
-create table if not exists yours.maker(series text primary key, maker text not null) without rowid;
+create index yours.fact_at on fact(at);
+create index yours.fact_ferry on fact(about) where what = 'ferry' and value <> '';
+create index yours.fact_mark on fact(at) where what = 'mark' and value <> '';

@@ -147,6 +147,8 @@
     { "method": "GET", "path": "/f/PRINT", "who": "dock, ferry", "what": "Whatever has this fingerprint: a shelf, a release or a page. Ask for part of it with Range, if the server allows that" },
     { "method": "GET", "path": "/have/PRINT", "who": "ferry", "what": "A shortcut: which pages of a release it has, one bit each, lowest bit first. Without it, ask for a page and see" },
     { "method": "GET", "path": "/line", "who": "private line", "what": "The ferry’s proof that it’s on the other end" },
+    { "method": "PUT", "path": "/by/KEY.json", "who": "private line", "what": "Takes a closed note from another device of the same owner. For everybody else there’s nothing here" },
+    { "method": "GET", "path": "/pair/ONCE", "who": "private line", "what": "What a new device of yours needs to open those notes. It works once" },
     { "method": "GET", "path": "/who", "who": "ferry", "what": "The ferry’s own key" },
     { "method": "GET", "path": "/fleet/PRINT", "who": "beacon", "what": "Addresses carrying this release" },
     { "method": "GET", "path": "/spread/PRINT", "who": "beacon", "what": "How many copies there are, and at which companies" },

@@ -64,3 +64,15 @@ keri:
   author: ["Smith, Samuel M."]
   date: 2019
   url: https://arxiv.org/abs/1907.02143
+hlc:
+  type: report
+  title: "Logical Physical Clocks and Consistent Snapshots in Globally Distributed Databases"
+  author: ["Kulkarni, Sandeep", "Demirbas, Murat", "Madeppa, Deepak", "Avva, Bharadwaj", "Leone, Marcelo"]
+  date: 2014
+  url: https://cse.buffalo.edu/tech-reports/2014-04.pdf
+siv:
+  type: report
+  title: "RFC 8452: AES-GCM-SIV: Nonce Misuse-Resistant Authenticated Encryption"
+  author: ["Gueron, Shay", "Langley, Adam", "Lindell, Yehuda"]
+  date: 2019-04
+  url: https://www.rfc-editor.org/rfc/rfc8452

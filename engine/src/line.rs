@@ -118,6 +118,16 @@ impl Line {
             got => got,
         }
     }
+    /// Gives another ferry of yours what's new, and waits until it's written down there.
+    pub(crate) fn give(&mut self, thing: Thing, what: &[u8]) -> R<()> {
+        let mut s = self.on.take().map_or_else(|| self.open(), Ok)?;
+        s.get_mut().give(PIECE);
+        s.get_mut().write_all(http::give(thing, &self.to.host, what.len() as u64).as_bytes())?;
+        s.get_mut().write_all(what)?;
+        self.hear(&mut s, 0, 0, &mut vec![], true)?;
+        self.on = Some(s);
+        Ok(())
+    }
     fn ask(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
         // Only a line that finished cleanly is put back.
         let mut s = match self.on.take() {
@@ -131,13 +141,18 @@ impl Line {
     /// `long` is whether each piece gets its own time, or all of it has to come in the time that's left.
     fn over(&self, s: &mut Open, thing: Thing, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
         let from = to.size();
+        if long {
+            s.get_mut().give(PIECE);
+        }
+        s.get_mut().write_all(http::ask(thing, &self.to.host, from).as_bytes())?;
+        self.hear(s, from, most, to, long)
+    }
+    fn hear(&self, s: &mut Open, from: u64, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
         let more = |s: &mut Open| {
             if long {
                 s.get_mut().give(PIECE)
             }
         };
-        more(s);
-        s.get_mut().write_all(http::ask(thing, &self.to.host, from).as_bytes())?;
         let mut head = vec![];
         while http::end(&head, head.len().saturating_sub(4)).is_none() {
             let left = (http::HEAD + 1).saturating_sub(head.len());

@@ -191,6 +191,16 @@ The last rule has a trap in it. Suppose a liar sends the first half of a page an
 
 A notice has a number that only goes up. Once you’ve seen number 7, a notice with number 6 is refused, because somebody is showing you an old shelf. Two different notices numbered 7 and signed with one key mean it was stolen, and neither is believed. #sure("never-back")
 
+== Your own devices <devices>
+
+You read on a phone, a tablet and a computer. None of them should be in charge, and none of them should need an account.
+
+So the devices share a secret, and it makes one more name that only they know. Under it is a note that holds everything you did, closed with a key made from the same secret. #sure("notes") It’s a shelf and a notice again, with one difference: any of your devices can sign it. A device joins with a link that works once, over a private line.
+
+What you did is a flat set of small facts: this page of this chapter, at this time. For each one the latest wins, and taking something back is a fact like any other. Merging is then so simple that the order, the repeats and the route can’t matter. #sure("devices") Clocks are often wrong, so a new fact is always given a later time than anything the device has seen. That’s the simplest form of a hybrid clock #cite(<hlc>). Its authors show that this form can run ahead of real time in a busy database. A person turning pages isn’t one.
+
+The cipher always turns the same facts into the same bytes, which is safe with the one we use #cite(<siv>). So devices that agree have notes with the same print, and “is there anything new?” costs one notice. If two devices are never on together, any folder that something else carries will do.
+
 = When things go wrong
 
 #show figure.where(kind: table): set block(breakable: true)
@@ -232,7 +242,7 @@ One kind of proof isn’t enough, because each has something it can’t see. We 
 
 The decisions live in a core of under 1,600 lines that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
 
-Two models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
+Three models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
 
 The pretend network earned its place on its first run. A plain web host can’t say which pages it has, and we were giving up on one after four misses, even though it held a page nobody else had.
 
@@ -300,7 +310,7 @@ The price is that we can’t find strangers without a beacon that somebody runs,
   caption: [The plan. Copying, checking and mending work today, on one computer and in an app on a simulator.],
 )
 
-Before the first step is finished we still need a daily limit on sharing, a way to reach a home behind a router, and the test with two real homes. Before any of it is final, we need a version number in the format, pieces inside very big files so a film can start before it’s all here, a way to take things back, and somebody outside the project to try to break it.
+Before the first step is finished we still need a way to reach a home behind a router, and the test with two real homes. Before any of it is final, we need pieces inside very big files so a film can start before it’s all here, a way to take things back, and somebody outside the project to try to break it.
 
 If you can write a program that opens a release from @two and the lists below, you’ve built a reader. That’s the test of whether this paper is any good.
 

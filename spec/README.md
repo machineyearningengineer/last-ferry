@@ -136,6 +136,30 @@ A link is `http://HOST/#KEY`, so a browser can open it too. **Another ferry alwa
 
 A browser won’t open these lines, because it only accepts certificates from the companies it knows. Reading in a browser over your own network is still plain HTTP.
 
+## Your own devices
+
+What you’ve read isn’t published, so no other program has to understand this. It uses the same two names, and it’s written down so another program can.
+
+**There’s no account, and no device is in charge.** Your devices share 32 secret bytes. From those, with HKDF-SHA512 (salt `ferry devices 1`), come a signing key (info `name`, 64 bytes: the ML-DSA-65 seed, then the Ed25519 one) and an AES-256-GCM-SIV key (info `seal`). The first one’s `KEY` is a name only your devices know.
+
+**A fact** is one thing you did: `[about, what, spot, value, at]`.
+
+| | Is |
+|---|---|
+| `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter |
+| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `ferry` and `name` say where a device is and what it’s called. Keep one you don’t know, and pass it on |
+| `spot` | The page, for a mark. Otherwise 0 |
+| `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
+| `at` | Milliseconds since 1970, but always later than every fact this device has seen |
+
+For each `about`, `what` and `spot`, the largest `(at, value)` wins. That’s the only rule. So it doesn’t matter which device tells which, in what order, or how often.
+
+**A note** is every fact a device knows, as `[1, [fact, fact, …]]`, sorted by `about`, `what` and `spot`, closed with the AES key, a nonce of zeros and nothing extra signed. This cipher is safe to use like that: the most it gives away is that two notes are the same. And we want them to be the same, because then devices that agree have the same print.
+
+To swap, read the notice at `GET /by/KEY.json`. If its print is yours, that’s all. If not, get the note, keep what’s newer and give yours back with `PUT /by/KEY.json`. **A ferry takes a `PUT` only on a private line, and only for that one name.** A folder works too, laid out like any dock. Whatever carries it sees the size of one closed note, and when it changed.
+
+**Pairing** is a link that works once, for ten minutes: `http://HOST/?pair=ONCE#KEY`. The new device opens a private line, checks that the ferry has that `KEY`, and only then asks for `GET /pair/ONCE`. It gets the 32 bytes back. To leave a device out, make new bytes and pair the others again.
+
 ## Between ferries
 
 | Message | Request |

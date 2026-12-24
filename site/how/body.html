@@ -341,15 +341,15 @@
 
 <section id="box"><h2>Sync: a box only your devices can open</h2>
 <div class="box3"><div><b>Your phone</b>Writes “page 14, 21:05” and locks it</div><div class="shut"><b>Any storage</b>Holds sealed boxes. Sees that something synced, and how big it was</div><div><b>Your tablet</b>Opens the box and merges it</div></div>
-<p>Pairing by QR code uses X25519 to agree a secret. AES-256-GCM locks each change. Both are built into current browsers, so the server never needs the key.</p>
-<p>Devices don’t need to agree on an order. Finished chapters only add up, and “furthest read” only moves forward. Two devices that were offline for a month end up the same.</p></section>
+<p>A new device gets a secret from one you already have, with a link that works once. It travels over a private line that a quantum computer can’t open later. AES-256-GCM-SIV locks each box, so whoever carries it never needs the key.</p>
+<p>Devices don’t need to agree on an order. For each thing you did, the latest change wins, and taking something back is a change too. Two devices that were offline for a month end up the same.</p></section>
 
 <section id="proof"><h2>TLA+ and the simulator</h2>
 <p>TLA+ tries every possible order of events in a small model and shows the exact steps to any failure. It checks the design. The simulator then checks the code.</p>
 <table><thead><tr><th>Model</th><th>Question</th><th>Answer</th><th class="n">States</th></tr></thead><tbody>
 <tr><td>Edition</td><td>Can a reader get pages from two versions of a chapter?</td><td>No</td><td class="n">1,472</td></tr>
 <tr><td>Repair</td><td>Can a withdrawn work come back?</td><td>It could. The model found the bug, and one extra check fixed it</td><td class="n">114</td></tr>
-<tr><td>Sync</td><td>Do three devices agree after swapping old boxes in any order?</td><td>Yes, and progress never goes backwards</td><td class="n">80,588</td></tr>
+<tr><td>Sync</td><td>Do three devices agree after swapping old boxes in any order?</td><td>Yes, and what you took back stays gone</td><td class="n">152,840</td></tr>
 <tr><td>Witness</td><td>Can a stolen key show two people different versions?</td><td>Not with three of four signatures. With two, yes</td><td class="n">140</td></tr></tbody></table>
 <p>All four passed again today. They’re small, so they prove the rule and not the finished program. This is worth doing even for tiny rules: Canonical used TLA+ to <a href="https://ubuntu.com/blog/hunting-a-16-year-old-sqlite-bug-with-tla-is-dqlite-affected">reproduce that SQLite bug</a>, which had been there about 16 years.</p>
 <div class="pipes"><div class="top"><b>The same Carry code</b></div><ul style="grid-template-columns:1fr 1fr"><li><b>Real</b>Linux sockets, real disks, the actual time</li><li class="now"><b>Simulated</b>Sixty ferries in one program. Messages lost, disks full, clocks wrong, companies gone</li></ul></div>

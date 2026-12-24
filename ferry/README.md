@@ -21,6 +21,14 @@ ferry resume ~/Comics                 # asks only for the rest
 ```
 
 ```sh
+ferry pair ~/Comics                   # prints a link for your other device, once
+ferry join 'LINK' ~/Comics            # on that one. Now both know what you've read
+ferry sync --folder ~/Cloud ~/Comics  # for devices that are never on together
+```
+
+There’s no account. While `ferry share --network` runs, it keeps up by itself. `ferry pair --again` leaves a lost device out.
+
+```sh
 ferry restyle --theme Kelp --covers large ~/Comics
 ```
 
@@ -42,6 +50,6 @@ It offers the same actions as the command line, because both come from one list.
 
 `npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
 
-Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL.
+Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read.
 
 **Not yet:** HTTPS for browsers, Windows, RAR, 7z, PDF, files over 4 GB, and the lock around the opener. Use `--network` only on a network you trust, because a browser there still reads over plain HTTP.

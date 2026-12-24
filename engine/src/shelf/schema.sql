@@ -10,7 +10,8 @@ create table series(
   chapters integer not null default 0, -- fewer than works, if some have several editions
   done integer not null default 0,     -- how many chapters you've finished
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
-  seen integer                         -- when you last opened one
+  seen integer,                        -- when you last opened one
+  way text not null default '', maker text not null default '' -- what you chose for it. Copied from yours.db
 );
 create index series_spot on series(spot);
 create index series_seen on series(seen);

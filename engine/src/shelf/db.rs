@@ -6,6 +6,10 @@ use std::path::Path;
 
 const SCHEMA: &str = include_str!("schema.sql");
 const YOURS: &str = include_str!("yours.sql");
+/// The first test versions kept each kind of fact in a table of its own. Those are read once and left alone.
+const BEFORE: &str = "insert into yours.fact select work, 'place', 0, page, seen from yours.place;
+    insert into yours.fact select work, 'done', 0, 1, seen from yours.place where done;
+    insert into yours.fact select work, 'mark', page, 1, seen from yours.mark;";
 
 /// Names the shape of the index, so two versions of Ferry never open each other's. Change the schema and this changes.
 pub(super) fn shape() -> String {
@@ -32,12 +36,12 @@ impl Db {
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
         // Somebody's place in a book can't be fetched again, so this waits for the disk.
         db.pragma_update(Some("yours"), "synchronous", "full")?;
-        let new: bool =
-            db.query_row("select not exists(select 1 from yours.sqlite_schema where name = 'maker')", [], |r| {
-                r.get(0)
-            })?;
-        if new {
-            db.execute_batch(&format!("begin immediate; {YOURS} commit"))?;
+        let has = |table: &str| -> rusqlite::Result<bool> {
+            db.query_row("select exists(select 1 from yours.sqlite_schema where name = ?)", [table], |r| r.get(0))
+        };
+        if !has("fact")? {
+            let before = if has("mark")? { BEFORE } else { "" };
+            db.execute_batch(&format!("begin immediate; {YOURS} {before} commit"))?;
         }
         Ok(Db(db))
     }

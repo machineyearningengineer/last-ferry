@@ -1,29 +1,29 @@
 //! Hands out pages straight from the files they're in. Anyone can ask, so every request is treated as hostile.
 use crate::{
-    R, answers, coming,
+    R, answers, coming, devices,
     disk::Bytes,
     door::Door,
     dress,
+    guests::{Guests, write_down},
     limit::{self, Day},
-    reading,
+    ours, reading,
     shelf::{Shelf, Stamp},
     sites, tls,
     wire::{Timed, Wire},
 };
 use ferry_core::{
-    Print, SecretKey,
+    Fault, Print, SecretKey,
     archive::Entry,
     http::{self, Refusal, Request, Thing},
 };
 use std::{
-    collections::HashMap,
     fs::File,
     io::{self, Write},
     net::{IpAddr, TcpListener, TcpStream},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const JSON: &str = "application/json";
@@ -32,46 +32,9 @@ const GUESTS: usize = 256;
 const EACH: usize = 32;
 const PATIENCE: Duration = Duration::from_secs(15);
 
-/// How long after the last page we still say we're sending to somebody.
-const LINGER: Duration = Duration::from_secs(5);
-/// Who had a page from us lately, and which one.
-#[derive(Default)]
-struct Guests {
-    last: HashMap<IpAddr, (Instant, Print)>,
-    told: Option<Instant>,
-}
-impl Guests {
-    /// Remembers it. About once a second it also says who to write down, so the index isn't written for every page.
-    fn gave(&mut self, who: IpAddr, page: Print) -> Option<Vec<Print>> {
-        let now = Instant::now();
-        self.last.insert(who, (now, page));
-        if self.told.is_some_and(|at| now - at < Duration::from_secs(1)) {
-            return None;
-        }
-        self.told = Some(now);
-        self.last.retain(|_, (at, _)| now - *at < LINGER);
-        Some(self.last.values().map(|(_, page)| *page).collect())
-    }
-}
-/// Who we're sending to, and which works. Any program with this shelf open can ask, and it goes stale by itself.
-pub(crate) fn sending(shelf: &Shelf) -> R<(usize, Vec<i64>)> {
-    let Some(said) = shelf.own("sending")? else { return Ok((0, vec![])) };
-    let (at, people, works): (u64, usize, Vec<i64>) = serde_json::from_str(&said)?;
-    Ok(if answers::now().saturating_sub(at) > LINGER.as_secs() { (0, vec![]) } else { (people, works) })
-}
 fn one_work(shelf: &Shelf, print: &Print) -> R<Option<serde_json::Value>> {
     shelf.work_of(print)?.map(|w| reading::chapter(shelf, &w)).transpose()
 }
-fn write_down(shelf: &Shelf, pages: &[Print]) -> R<()> {
-    let mut works = vec![];
-    for page in pages {
-        works.extend(shelf.work_with(page)?);
-    }
-    works.sort_unstable();
-    works.dedup();
-    shelf.set("sending", &serde_json::to_string(&(answers::now(), pages.len(), works))?)
-}
-
 /// A thread that crashed can't leave anything half done in these, so carry on with what's inside.
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -158,8 +121,8 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
             };
             text(script, "text/javascript")
         }
-        // Only on a private line, and `talk` answers it there.
-        Thing::Line => Ok(None),
+        // Only on a private line, and `talk` answers them there.
+        Thing::Line | Thing::Pair(_) => Ok(None),
         Thing::Who => text(&site.key.public().to_string(), "text/plain"),
         Thing::Newest(key) if key == site.key.public() => {
             text(&site.with(|s| s.own("newest"))?.unwrap_or_default(), JSON)
@@ -235,6 +198,23 @@ fn listen(s: &mut impl Wire, kept: &mut Vec<u8>, pass: Option<&str>, owner: bool
     let head: Vec<u8> = kept.drain(..end).collect();
     http::request(&head, pass, owner).map(Some)
 }
+/// Reads what one of your devices is giving us. Some of it may have come with the question.
+fn given(s: &mut impl Wire, kept: &mut Vec<u8>, size: u64) -> R<Vec<u8>> {
+    if size > ours::MOST {
+        return Err(Fault::TooBig.into());
+    }
+    let (size, mut b) = (size as usize, vec![0; 64 << 10]);
+    let mut all: Vec<u8> = kept.drain(..size.min(kept.len())).collect();
+    while all.len() < size {
+        s.give(PATIENCE);
+        let n = s.read(b.get_mut(..(size - all.len()).min(64 << 10)).unwrap_or_default())?;
+        if n == 0 {
+            return Err(Fault::Damaged.into());
+        }
+        all.extend(b.iter().take(n));
+    }
+    Ok(all)
+}
 fn serve(site: &Site, s: TcpStream) -> R<()> {
     let who = s.peer_addr()?.ip();
     let mut s = Timed::new(s, PATIENCE)?;
@@ -246,13 +226,31 @@ fn serve(site: &Site, s: TcpStream) -> R<()> {
 }
 /// Answers one guest until they've had enough. `line` is what a private line has to be signed with.
 fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire) -> io::Result<()> {
-    let (owner, mut kept) = (who.is_loopback(), vec![]);
+    let (owner, mut kept, mut note) = (who.is_loopback(), vec![], None);
     loop {
         let asked = match listen(s, &mut kept, site.pass.as_deref(), owner) {
             Ok(Some(asked)) => asked,
             Ok(None) => return Ok(()),
             Err(no) => return s.write_all(no.reply().as_bytes()),
         };
+        // Your own devices aren't guests, so they don't wait for a pause to end or count towards a limit.
+        if line.is_some() {
+            let given = |size| given(s, &mut kept, size);
+            let ours = site.with(|shelf| devices::answer(shelf, &site.home, &asked, &mut note, given));
+            if let (Some(thing), Some(said)) =
+                (asked.thing, ours.inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten())
+            {
+                let (head, from) = http::reply(&asked, thing, "application/octet-stream", said.len() as u64, &[]);
+                s.write_all(head.as_bytes())?;
+                if !asked.only_head {
+                    Body::Bytes(said).send(from, s)?;
+                }
+                continue;
+            }
+        }
+        if asked.gives.is_some() {
+            return s.write_all(Refusal::NotHere.reply().as_bytes());
+        }
         if !owner && site.with(|s| s.own("paused")).ok().flatten().is_some_and(|p| p == "1") {
             return s.write_all(Refusal::Busy.reply().as_bytes());
         }

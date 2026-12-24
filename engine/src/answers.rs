@@ -4,7 +4,7 @@ use crate::{
     about::Kind,
     actions::{Answer, Asked},
     copy::KEEP,
-    disk,
+    devices, disk, guests,
     reading::{chapters, one_work},
     repair,
     scan::{self, Look, Report},
@@ -36,7 +36,7 @@ pub(crate) fn how(shelf: &Shelf) -> R<(Value, String)> {
     for (file, why) in &troubles {
         write!(text, "\n  ! {}: {}", file.display(), why.replace('\n', "; "))?;
     }
-    let ((people, _), paused) = (share::sending(shelf)?, shelf.own("paused")?.is_some_and(|p| p == "1"));
+    let ((people, _), paused) = (guests::sending(shelf)?, shelf.own("paused")?.is_some_and(|p| p == "1"));
     let row = |(file, why): &(PathBuf, String)| json!({ "file": file.display().to_string(), "why": why });
     let data = json!({
         "works": works, "pages": pages, "bytes": bytes, "repeated_bytes": twice, "bytes_free": free,
@@ -137,7 +137,7 @@ pub(crate) fn more(next: &Value, empty: bool) -> String {
 }
 /// The series somebody is being sent something from.
 pub(crate) fn sending(shelf: &Shelf) -> R<Vec<i64>> {
-    shelf.series_with(&share::sending(shelf)?.1)
+    shelf.series_with(&guests::sending(shelf)?.1)
 }
 pub(crate) fn one_series(s: &Series, sending: &[i64]) -> Value {
     json!({
@@ -169,7 +169,7 @@ pub(crate) fn works(a: &Asked) -> R<Answer> {
                 (all, next)
             }
         };
-        return chapters(&all, next, &share::sending(&shelf)?.1);
+        return chapters(&all, next, &guests::sending(&shelf)?.1);
     }
     if a.text("words").is_some() {
         return Err("`words` looks in one `series`. `find` looks everywhere".into());
@@ -211,7 +211,7 @@ pub(crate) fn find(a: &Asked) -> R<Answer> {
     Ok(Answer::new(json!({ "series": found, "guess": guess && !hits.is_empty() }), text.trim_end().into()))
 }
 fn listed(shelf: &Shelf, all: &[Work], most: usize) -> R<Value> {
-    let (_, sending) = share::sending(shelf)?;
+    let (_, sending) = guests::sending(shelf)?;
     let works: Vec<Value> = all.iter().map(|w| one_work(w, &sending)).collect();
     Ok(json!({ "works": works, "next": next(all, most, |w| &w.spot) }))
 }
@@ -263,6 +263,10 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     };
     let text = format!("{found}\n\nRead it here:\n  {page}\n\n{who}:\n  ferry copy '{link}' FOLDER");
     let (home, private) = (a.home.to_path_buf(), tls::server()?);
+    let (mine, name, at) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf());
+    let here = move || open.then(|| format!("http://{}:{port}/#{name}", my_address()));
+    mine.set("door", &here().unwrap_or_default())?;
+    thread::spawn(move || devices::keep_up(&mine, &at, here));
     thread::spawn(move || share::run(shelf, home, key, private, door, None));
     let data = json!({ "page": page, "link": link, "network": open, "works": data["works"], "pages": data["pages"] });
     Ok(Answer { stay: true, ..Answer::new(data, text) })

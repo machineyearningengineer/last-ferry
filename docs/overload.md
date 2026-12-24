@@ -12,6 +12,7 @@
 | Someone drains your internet | `ferry limit --gigabytes 20`. Nobody can have more than what’s left for everybody else, so one person never takes more than half. There’s no limit until you set one. Hellos and refusals aren’t counted | **Tested** |
 | Fake pages | The fingerprint is wrong, so it’s thrown away and that ferry is dropped | **Tested** |
 | Somebody in the middle | They’d have two lines, and the ferry signs only its own. The other end hangs up | **Tested** |
+| Somebody guesses at your devices’ notes | They’d need a name only your devices know, on a private line. Without it, a ferry says it has nothing there. A pairing link works once, for ten minutes | **Tested** |
 | Fake ferries in a beacon | It calls back before believing one. It still needs a limit for each address | Half done |
 | Spam comments and requests | A community chooses who may post: anyone, people with a pass, or invited | **Tested**, never met a real spammer |
 

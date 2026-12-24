@@ -353,6 +353,7 @@ dependencies = [
 name = "ferry-engine"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "ferry-core",
  "ferry-look",
  "getrandom 0.4.4",

@@ -70,6 +70,9 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Every key is two: ML-DSA-65 and Ed25519, and both have to agree | A library should outlive the maths it was signed with. [RFC 10073 joins them](../spec/README.md#signed-lists), so we didn’t invent that. It adds 7 KB to each list. It also makes `ml-dsa` the seventh library the core trusts |
 | [A name stands for sixteen keys, all chosen when it’s made](../spec/README.md#replacing-a-key) | A stolen or lost key can be replaced and nobody has to follow you to a new name. Someone with an old key can’t tell a second history, so nobody has to watch for one. It made the core about 70 lines longer, so its limit went from 1,500 to 1,600 |
 | Your spare code goes to a file, and never to the screen, a log or an agent | Whoever sees it can be you for ever. It’s made without asking, so it doesn’t get in a new person’s way, and it waits on this computer until you move it |
+| [Your devices are the account](../spec/README.md#your-own-devices). They share one secret, and nobody signs in | There’s no server to trust or keep alive, and nothing to be locked out of while you have one of them. A device joins with a link that works once |
+| What you did is a flat set of facts, and for each one the latest wins | Every device can tell every other in any order and they agree. Taking something back is a fact too, so it sticks. [Three devices in every order](../research/proofs/Sync.tla), and [any number of them](../research/proofs/Sync.lean), are proved |
+| Notes between your devices are closed with AES-256-GCM-SIV | It’s a standard, and `aws-lc-rs` was already here for private lines. The same facts always make the same note, so “is anything new?” is one small question. Quantum computers don’t break it |
 | Every list says which version of the format it’s in | A reader refuses one it doesn’t know, before looking at anything else. New fields don’t need a new version, because readers ignore what they don’t know |
 | [Ferries talk over TLS 1.3 with one way to agree on a key](../spec/README.md#private-lines): X25519 and ML-KEM-768 together | It’s a standard, and so is the way we tie it to the ferry’s own key. With nothing weaker allowed, nobody can talk two ferries down to it. It costs about a fifth of the speed when both are on one Mac, which no home connection would notice |
 | `rustls` with `aws-lc-rs` for those lines | Both are used everywhere, and parts of the second are proved. `graviola` is smaller and proved further, but it needs newer processors than a Raspberry Pi 4 or a cheap NAS has. The core doesn’t carry either |
@@ -105,9 +108,9 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 
 | Question | Leaning towards |
 |---|---|
+| What if your notes get big? | Finishing ten thousand chapters makes 2 MB, sent whole when something changed. If that’s ever too much, [rateless set reconciliation](https://arxiv.org/abs/2402.02668) sends only the difference. Until then it’s more code for nothing |
 | How do we point inside a release? | [One “place”](../spec/README.md#two-names) for bookmarks, comments, links and where you were: which file, then how far into it |
 | What do we call the things in a release? | `files`, each with a type, instead of `pages`. “Page” is then a word for the reader, not the format. Change it in step 1, before anyone depends on it |
-| How do your devices know they’re all yours? | Each has its own key, and they swap small encrypted notes. You pair one by scanning a code on another. Nobody signs in to anything |
 | How do we know two releases are the same work? | A community signs “these are the same”, and you choose whose word to take. Names and spellings won’t do it |
 | How do requests travel between communities? | Each shares signed totals, shown side by side. They’re never added up, because one person can be in many |
 | How do people say a publisher’s name? | A web address that points at their key, remembered after the first visit |

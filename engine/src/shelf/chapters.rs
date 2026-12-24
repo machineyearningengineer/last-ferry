@@ -67,6 +67,7 @@ impl Shelf {
             self.db.all("select id, spot from series where stale = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?
         {
             self.order(id, spot)?;
+            self.chosen(id)?;
             self.db.run("update series set stale = 0 where id = ?", [id])?;
         }
         Ok(())
@@ -203,15 +204,10 @@ impl Shelf {
     }
     /// Who you chose to stay with, if you did.
     pub(crate) fn maker(&self, series: &Series) -> R<Option<String>> {
-        self.db.one("select maker from yours.maker where series = ?", [Self::chosen(series)], |r| r.get(0))
+        self.choice(series, "maker")
     }
     pub(crate) fn stay(&self, series: &Series, maker: Option<&str>) -> R<()> {
-        let key = Self::chosen(series);
-        match maker {
-            Some(maker) => self.db.run("insert or replace into yours.maker values(?, ?)", [&*key, maker]),
-            None => self.db.run("delete from yours.maker where series = ?", [&key]),
-        }
-        .map(drop)
+        self.choose(series, "maker", maker.unwrap_or(""))
     }
 }
 

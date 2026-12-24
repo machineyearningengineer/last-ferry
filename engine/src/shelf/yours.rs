@@ -50,43 +50,136 @@ pub(super) fn same(pages: impl IntoIterator<Item = Print>) -> Print {
     Print::of(&pages.into_iter().flat_map(|p| *p.as_bytes()).collect::<Vec<u8>>())
 }
 
+/// Copies where you are from your own file into the index, for every work with these pages.
+const RECALL: &str =
+    "update work set page = cast(p.value as integer), done = d.value is not null, seen = p.at from (select 1)
+    left join yours.fact p on p.about = ?1 and p.what = 'place' and p.spot = 0 and p.value <> ''
+    left join yours.fact d on d.about = ?1 and d.what = 'done' and d.spot = 0 and d.value <> '' where same = ?1";
+
+/// One thing you did, or took back. For each `about`, `what` and `spot`, the latest one wins.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Fact {
+    pub(crate) about: Vec<u8>,
+    pub(crate) what: String,
+    pub(crate) spot: i64,
+    pub(crate) value: String,
+    pub(crate) at: i64,
+}
+
+impl Fact {
+    /// Small enough to be one of ours. What it's about may be something this version has never heard of.
+    fn fits(&self) -> bool {
+        self.about.len() <= 64 && self.what.len() <= 16 && self.value.len() <= 500 && (0..1 << 53).contains(&self.at)
+    }
+}
+
 impl Shelf {
     /// The index keeps a copy of where you are, so a screen of covers can be drawn without counting.
     pub(super) fn recall(&self, work: i64, same: &Print) -> R<()> {
-        let sql = "update work set same = ?1, page = p.page, done = coalesce(p.done, 0), seen = p.seen
-            from (select 1) left join yours.place p on p.work = ?1 where id = ?2";
-        self.db.run(sql, params![same.as_bytes(), work]).map(drop)
+        self.db.run("update work set same = ? where id = ?", params![same.as_bytes(), work])?;
+        self.db.run(RECALL, [same.as_bytes()]).map(drop)
     }
     fn same_as(&self, work: i64) -> R<Vec<u8>> {
         let same = self.db.one("select same from work where id = ?", [work], |r| r.get::<_, Option<Vec<u8>>>(0))?;
         same.flatten().ok_or_else(|| "run `ferry look` first".into())
     }
-    /// Remembers the page you're on. Getting to the last one finishes it, unless you only `skipped` there.
+    /// Later than everything that was here before, even if this computer's clock is slow. So what you do now always beats
+    /// what you can see.
+    fn tick(&self) -> R<i64> {
+        let sql = "select max(cast(unixepoch('subsec') * 1000 as integer), coalesce((select max(at) + 1 from yours.fact), 0))";
+        Ok(self.db.one(sql, [], |r| r.get(0))?.unwrap_or_default())
+    }
+    /// Keeps a fact if it's later than the one that's here, and says whether it was. Two devices that were told the same
+    /// things agree, whatever order they heard them in.
+    pub(super) fn keep(&self, f: &Fact) -> R<bool> {
+        let sql = "insert into yours.fact(about, what, spot, value, at) values(?, ?, ?, ?, ?)
+            on conflict do update set value = excluded.value, at = excluded.at where (excluded.at, excluded.value) > (at, value)";
+        Ok(self.db.run(sql, params![f.about, f.what, f.spot, f.value, f.at])? > 0)
+    }
+    /// Everything you did, always in the same order.
+    pub(crate) fn facts(&self) -> R<Vec<Fact>> {
+        let sql = "select about, what, spot, value, at from yours.fact order by about, what, spot";
+        let read =
+            |r: &Row| Ok(Fact { about: r.get(0)?, what: r.get(1)?, spot: r.get(2)?, value: r.get(3)?, at: r.get(4)? });
+        self.db.all(sql, [], read)
+    }
+    /// Takes in what another device of yours knows, and says how much of it was news.
+    pub(crate) fn hear(&self, all: &[Fact]) -> R<usize> {
+        self.begin()?;
+        let hear = || {
+            let mut news = 0;
+            for f in all.iter().filter(|f| f.fits()) {
+                if self.keep(f)? {
+                    news += 1;
+                    match f.what.as_str() {
+                        "place" | "done" => drop(self.db.run(RECALL, [&f.about])?),
+                        "way" | "maker" => {
+                            let sql = "select part from work where same = ?";
+                            for part in self.db.all(sql, [&f.about], |r| r.get(0))? {
+                                self.chosen(part)?;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Ok(news)
+        };
+        let news: R<usize> = hear();
+        self.db.run(if news.is_ok() { "commit" } else { "rollback" }, [])?;
+        news
+    }
+    /// Says something about a device of yours, if it isn't what was said last.
+    pub(crate) fn say(&self, about: &[u8], what: &str, value: &str) -> R<()> {
+        if self.said_of(about, what)?.unwrap_or_default() != value {
+            let (about, what, value) = (about.into(), what.into(), value.into());
+            self.keep(&Fact { about, what, spot: 0, value, at: self.tick()? })?;
+        }
+        Ok(())
+    }
+    pub(crate) fn said_of(&self, about: &[u8], what: &str) -> R<Option<String>> {
+        let sql = "select value from yours.fact where about = ? and what = ? and spot = 0 and value <> ''";
+        self.db.one(sql, params![about, what], |r| r.get(0))
+    }
+    /// Every device of yours that others can reach: its key and its link.
+    pub(crate) fn devices(&self) -> R<Vec<(String, String)>> {
+        let sql =
+            "select cast(about as text), value from yours.fact where what = 'ferry' and value <> '' order by about";
+        self.db.all(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
+    }
+    /// Forgets the way in for a new device if it's still this one, and says whether it was. Two can't both use it.
+    pub(crate) fn used(&self, pair: &str) -> R<bool> {
+        Ok(self.db.run("delete from own where name = 'pair' and value = ?", [pair])? > 0)
+    }
+    /// Remembers the page you're on. Getting to the last one finishes it, unless you only `skipped` there. Reading it again
+    /// doesn't take that back.
     pub(crate) fn read_to(&self, work: &Work, page: u32, skipped: bool) -> R<At> {
         let pages = u32::try_from(work.pages).unwrap_or(u32::MAX);
         let page = page.clamp(1, pages.max(1));
         let done = page >= pages && !skipped;
-        let sql = "insert into yours.place(work, page, pages, done, seen) values(?, ?, ?, ?, unixepoch('subsec') * 1000)
-            on conflict(work) do update set page = excluded.page, pages = excluded.pages, done = done or excluded.done, seen = excluded.seen";
-        self.changed(work, |same| self.db.run(sql, params![same, page, pages, done]))
+        let all = [("place", page.to_string()), ("done", "1".into())];
+        self.did(work, all.into_iter().take(if done { 2 } else { 1 }))
     }
     /// As if you'd never opened it, whichever edition you read.
     pub(crate) fn unread(&self, work: &Work) -> R<At> {
-        let all = self.editions(work)?;
-        for other in all.iter().filter(|w| w.id != work.id) {
-            self.changed(other, |same| self.db.run("delete from yours.place where work = ?", [same]))?;
+        let none = || [("place", String::new()), ("done", String::new())].into_iter();
+        for other in self.editions(work)?.iter().filter(|w| w.id != work.id) {
+            self.did(other, none())?;
         }
-        self.changed(work, |same| self.db.run("delete from yours.place where work = ?", [same]))
+        self.did(work, none())
     }
     /// Your own file is written first. The copy in the index follows, for every work with the same pages.
-    fn changed(&self, work: &Work, change: impl FnOnce(&[u8]) -> R<usize>) -> R<At> {
+    fn did(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
         let same = self.same_as(work.id)?;
         self.begin()?;
-        let done = change(&same).and_then(|_| {
-            let sql = "update work set page = p.page, done = coalesce(p.done, 0), seen = p.seen
-                from (select 1) left join yours.place p on p.work = ?1 where same = ?1";
-            self.db.run(sql, [&same])
-        });
+        let keep = || {
+            let at = self.tick()?;
+            for (what, value) in all {
+                self.keep(&Fact { about: same.clone(), what: what.into(), spot: 0, value, at })?;
+            }
+            self.db.run(RECALL, [&same])
+        };
+        let done = keep();
         self.db.run(if done.is_ok() { "commit" } else { "rollback" }, [])?;
         done?;
         let read = |r: &Row| Ok(At { page: r.get(0)?, done: r.get(1)? });
@@ -94,22 +187,23 @@ impl Shelf {
     }
 
     pub(crate) fn mark(&self, work: &Work, page: u32, off: bool) -> R<()> {
-        let same = self.same_as(work.id)?;
-        let sql = if off {
-            "delete from yours.mark where work = ? and page = ?"
-        } else {
-            "insert into yours.mark values(?, ?, unixepoch('subsec') * 1000) on conflict do nothing"
-        };
-        self.db.run(sql, params![same, page]).map(drop)
+        // Marking it twice doesn't move it to the top.
+        if self.marks_in(work)?.contains(&page) != off {
+            return Ok(());
+        }
+        let value = if off { "" } else { "1" }.into();
+        let about = self.same_as(work.id)?;
+        self.keep(&Fact { about, what: "mark".into(), spot: page.into(), value, at: self.tick()? }).map(drop)
     }
     /// The pages you marked in one work.
     pub(crate) fn marks_in(&self, work: &Work) -> R<Vec<u32>> {
-        let sql = "select page from yours.mark where work = (select same from work where id = ?) order by page";
+        let sql = "select spot from yours.fact where about = (select same from work where id = ?) and what = 'mark'
+            and value <> '' order by spot";
         self.db.all(sql, [work.id], |r| r.get(0))
     }
     /// Everything you marked, the latest first. One that isn't on this shelf any more is kept, but not shown.
     pub(crate) fn marks(&self, before: i64, most: usize) -> R<Vec<Mark>> {
-        let sql = "select work, page, seen from yours.mark where seen < ? order by seen desc limit ?";
+        let sql = "select about, spot, at from yours.fact where what = 'mark' and value <> '' and at < ? order by at desc limit ?";
         let read = |r: &Row| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get(2)?));
         let mut out = vec![];
         for (same, page, seen) in self.db.all(sql, params![before, most as i64], read)? {
@@ -147,22 +241,33 @@ impl Shelf {
     pub(crate) fn series_at(&self, place: &[u8]) -> R<Option<Series>> {
         self.db.one(&format!("{SERIES} where place = ?"), [place], Series::read)
     }
-    /// A folder's name, so your choice still holds if everything above it moves.
-    pub(super) fn chosen(series: &Series) -> String {
-        String::from_utf8_lossy(&series.place).into_owned()
+    /// What you chose for a whole series is written on its first work, because a folder can have another name on another
+    /// device. Any of its works will do to find it again.
+    pub(super) fn choose(&self, series: &Series, what: &str, value: &str) -> R<()> {
+        let sql = "select same from work where part = ? and same is not null order by spot limit 1";
+        let about = self.db.one(sql, [series.id], |r| r.get(0))?.ok_or("run `ferry look` first")?;
+        self.keep(&Fact { about, what: what.into(), spot: 0, value: value.into(), at: self.tick()? })?;
+        self.chosen(series.id)
+    }
+    /// Copies the latest choices for a series into the index.
+    pub(super) fn chosen(&self, series: i64) -> R<()> {
+        for what in ["way", "maker"] {
+            let sql = "select value, max(at) from work join yours.fact on about = same and what = ? and yours.fact.spot = 0 where part = ?";
+            let value = self.db.one(sql, params![what, series], |r| r.get::<_, Option<String>>(0))?.flatten();
+            let sql = format!("update series set {what} = ?1 where id = ?2 and {what} <> ?1");
+            self.db.run(&sql, params![value.unwrap_or_default(), series])?;
+        }
+        Ok(())
+    }
+    pub(super) fn choice(&self, series: &Series, what: &str) -> R<Option<String>> {
+        let sql = format!("select {what} from series where id = ? and {what} <> ''");
+        self.db.one(&sql, [series.id], |r| r.get(0))
     }
     pub(crate) fn turn(&self, series: &Series, way: Option<Way>) -> R<()> {
-        let key = Self::chosen(series);
-        match way {
-            Some(way) => self.db.run("insert or replace into yours.way values(?, ?)", [&key, way.name()]),
-            None => self.db.run("delete from yours.way where series = ?", [&key]),
-        }
-        .map(drop)
+        self.choose(series, "way", way.map_or("", Way::name))
     }
     /// The way you chose for a series, if you did.
     pub(crate) fn way(&self, series: &Series) -> R<Option<Way>> {
-        let read = |r: &Row| r.get::<_, String>(0);
-        let way = self.db.one("select way from yours.way where series = ?", [Self::chosen(series)], read)?;
-        Ok(way.and_then(|w| Way::read(&w)))
+        Ok(self.choice(series, "way")?.and_then(|w| Way::read(&w)))
     }
 }

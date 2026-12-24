@@ -1,0 +1,67 @@
+// Your own devices, checked from outside: real ferries that pair, swap what was read, and are told to stop. node ferry/devices.test.mjs
+import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { connect, createServer } from "node:net"
+import { tmpdir } from "node:os"
+import { zip } from "../prototype/onefile.mjs"
+
+const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const tmp = mkdtempSync(tmpdir() + "/ferry-devices-"), stops = new Map()
+let bad = 0
+const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
+const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(2000)])
+const wait = ms => new Promise(ok => setTimeout(ok, ms))
+
+const ferry = (who, name, ...a) => new Promise(ok => {
+  const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
+  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("exit", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
+})
+const share = (who, port = 0) => new Promise(ok => {
+  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", `${port}`, "--data", `${tmp}/${who}-data`]); let said = ""; stops.set(who, () => new Promise(gone => { p.on("exit", gone); p.kill("SIGKILL") }))
+  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok(link) })
+})
+// The same chapters under different folder names, because nobody keeps two devices the same.
+const book = zip([1, 2, 3, 4, 5].map(n => [`${n}.png`, picture()])), other = zip([1, 2, 3].map(n => [`${n}.png`, picture()]))
+for (const [who, name] of [["desk", "Night Garden"], ["tablet", "night_garden (scans)"], ["phone", "NG"], ["stranger", "Night Garden"]]) {
+  mkdirSync(`${tmp}/${who}/${name}`, { recursive: true }); writeFileSync(`${tmp}/${who}/${name}/Chapter 1.cbz`, book); writeFileSync(`${tmp}/${who}/${name}/Chapter 2.cbz`, other); await ferry(who, "look")
+}
+const works = async who => (await ferry(who, "works")).is.works, release = async (who, n) => (await works(who)).find(w => w.pages === n).release
+const page = async (who, n = 5) => (await works(who)).find(w => w.pages === n).page ?? null
+
+{ const early = await ferry("desk", "pair"); T("pairing says what it needs first", early.code === 2 && /share --network/.test(early.said)); const alone = await ferry("desk", "sync"); T("and with one device there's nothing to swap", alone.code === 2 && /ferry pair/.test(alone.said)) }
+const link = await share("desk"), key = link.split("#")[1]
+await ferry("desk", "read", await release("desk", 5), "--page", "4")
+const pair = await ferry("desk", "pair"), join = pair.is.link
+T("a pairing link is one line, and works for ten minutes", pair.code === 0 && /^http:\/\/[^/]+\/\?pair=[^#]+#/.test(join), join.replace(/pair=[^#]+/, "pair=…").slice(0, 40) + "…")
+
+// Somebody listening while a new device joins.
+const heard = [], tap = createServer(a => { const b = connect(+new URL(link).port, "127.0.0.1"); for (const [x, y] of [[a, b], [b, a]]) { x.on("data", d => heard.push(d)); x.on("error", () => {}); x.pipe(y) } })
+await new Promise(ok => tap.listen(0, "127.0.0.1", ok))
+{ const r = await ferry("tablet", "join", join.replace(/\/\/[^/]+/, `//127.0.0.1:${tap.address().port}`)), secret = readFileSync(`${tmp}/desk-data/ours`), all = Buffer.concat(heard)
+  T("a new device joins, and is where the first one was", r.code === 0 && await page("tablet") === 4, r.said.trim().slice(0, 80)); T("both have the same secret, and only their owner can read it", secret.equals(readFileSync(`${tmp}/tablet-data/ours`)) && (statSync(`${tmp}/tablet-data/ours`).mode & 0o77) === 0)
+  T("whoever listened heard no secret, no link and no name", all.length > 5000 && !all.includes(secret) && !all.includes(key) && !/GET |PUT |pair|place/.test(all.toString("latin1")), `${all.length} bytes heard`) }
+{ const r = await ferry("stranger", "join", join); T("the link doesn't work twice", r.code === 2 && !existsSync(`${tmp}/stranger-data/ours`), r.said.trim().slice(0, 90)) }
+
+const both = async () => { const r = await ferry("tablet", "sync"); return r.code === 0 ? r.is.devices : r.said }
+{ await ferry("tablet", "read", await release("tablet", 5), "--page", "5"); await ferry("tablet", "mark", await release("tablet", 3), "--page", "2"); const r = await both(); T("what you read on one is on the other", await page("desk") === 5 && r.length === 1, JSON.stringify(r)); T("so is what you marked", (await ferry("desk", "marks")).is.marks?.length === 1) }
+{ await ferry("desk", "read", await release("desk", 5), "--off"); await both(); T("taking it back sticks on both", await page("tablet") === null && await page("desk") === null); await both(); await both(); T("and it stays taken back", await page("tablet") === null && await page("desk") === null) }
+{ const id = async who => (await ferry(who, "series")).is.series[0].id; await ferry("tablet", "turn", await id("tablet"), "rtl"); await both(); const at = await ferry("desk", "works", "--series", await id("desk")); const way = await ferry("desk", "pages", await release("desk", 3)); T("a choice for a series finds it under another folder name", way.is.way === "rtl", JSON.stringify(way.is.way ?? at.is).slice(0, 60)) }
+
+// Somebody who can reach the desk but isn't one of its devices.
+{ const plain = await fetch(`http://127.0.0.1:${new URL(link).port}/by/${key}.json`, { method: "PUT", body: "{}" }).then(r => r.status, () => 0); T("nobody can give it anything in the open", plain === 404 || plain === 405, plain)
+  const r = await ferry("tablet", "join", link.replace("/#", `/?pair=${"ab".repeat(32)}#`)); T("a guessed link gets nothing, and leaves your devices as they were", r.code === 2 && (await both()).length === 1, r.said.trim().slice(0, 90)) }
+
+// A folder that something else carries, for devices that are never on together.
+{ const notes = `${tmp}/cloud`; mkdirSync(notes); await ferry("desk", "sync", "--folder", notes); await ferry("tablet", "sync", "--folder", notes); await stops.get("desk")()
+  await ferry("tablet", "read", await release("tablet", 3), "--page", "2"); const away = await ferry("tablet", "sync"); T("when the other one's off, it says so and leaves a note", away.code === 1 && away.is.devices.some(d => d.heard === null) && away.is.devices.some(d => d.name.endsWith("cloud") && d.heard !== null), away.is.devices?.map(d => d.why || "ok").join("; "))
+  await ferry("desk", "sync"); T("the note is there when it wakes up", await page("desk", 3) === 2)
+  const files = readdirSync(notes, { recursive: true }).filter(f => statSync(`${notes}/${f}`).isFile()), all = Buffer.concat(files.map(f => readFileSync(`${notes}/${f}`))).toString("latin1"); T("whoever carries the folder sees one note and one notice, and can't read them", files.length === 2 && !/place|mark|http/.test(all), files.map(f => f.slice(0, 8) + "…").join(", ")) }
+
+// Losing the tablet.
+{ await share("desk", new URL(link).port); const again = await ferry("desk", "pair", "--again"); await ferry("phone", "join", again.is.link); await ferry("desk", "read", await release("desk", 5), "--page", "3"); const lost = await ferry("tablet", "sync"), kept = await ferry("phone", "sync")
+  T("starting again leaves the lost one out", lost.code === 1 && await page("tablet") === null && /Pair them again/.test(lost.said)); T("and the new one is up to date", kept.code === 0 && await page("phone") === 3) }
+// Nobody presses anything.
+{ await share("phone"); await ferry("phone", "read", await release("phone", 5), "--page", "2"); let took = 0; while (await page("desk") !== 2 && took < 80) { await wait(1000); took++ } T("while they share, it happens by itself", await page("desk") === 2, `${took} s`) }
+
+tap.close(); for (const stop of stops.values()) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); process.exit(bad ? 1 : 0)

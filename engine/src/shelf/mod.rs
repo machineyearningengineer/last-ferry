@@ -18,7 +18,7 @@ use std::{
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
-pub(crate) use yours::{Mark, Way};
+pub(crate) use yours::{Fact, Mark, Way};
 
 /// The way from one folder to another, like `../Comics`. A phone moves an app's folders each time it's updated, but they
 /// move together, so this stays the same and nothing has to be read again.

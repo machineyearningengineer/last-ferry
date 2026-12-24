@@ -35,6 +35,8 @@ pub enum Thing {
     File(Print),
     /// Which pages of a release are here.
     Have(Print),
+    /// The way in for one more device of yours. It works once.
+    Pair(Print),
 }
 impl Thing {
     /// From the path in a request. Anything that isn't exactly one of ours is nothing.
@@ -57,6 +59,7 @@ impl Thing {
                     ("f", print) => Thing::File(print),
                     ("have", print) => Thing::Have(print),
                     ("work", print) => Thing::Work(print),
+                    ("pair", print) => Thing::Pair(print),
                     _ => return None,
                 }
             }
@@ -75,6 +78,7 @@ impl Thing {
             Thing::Work(print) => format!("/work/{print}"),
             Thing::File(print) => format!("/f/{print}"),
             Thing::Have(print) => format!("/have/{print}"),
+            Thing::Pair(print) => format!("/pair/{print}"),
         }
     }
     /// Named after its own bytes, so it can be kept for ever.
@@ -90,6 +94,8 @@ pub struct Request {
     pub thing: Option<Thing>,
     /// Where to carry on from, in a long list.
     pub after: String,
+    /// They're giving us something this long, for one of your other devices.
+    pub gives: Option<u64>,
     /// Skip this many bytes, because they already have them.
     pub from: u64,
     /// They want to know about it, not have it.
@@ -176,9 +182,11 @@ pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, 
     else {
         return Err(Refusal::Nonsense);
     };
-    let has_body =
-        field(head, "content-length").is_some_and(|n| n != "0") || field(head, "transfer-encoding").is_some();
-    if !matches!(method, "GET" | "HEAD") || has_body {
+    let long = field(head, "content-length").filter(|n| *n != "0");
+    let gives = (method == "PUT").then(|| long?.parse().ok()).flatten();
+    if (long.is_some() || !matches!(method, "GET" | "HEAD")) && gives.is_none()
+        || field(head, "transfer-encoding").is_some()
+    {
         return Err(Refusal::OnlyReading);
     }
     let Some(host) = field(head, "host").filter(|host| welcome(host, owner)) else { return Err(Refusal::WrongName) };
@@ -189,8 +197,13 @@ pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, 
     let after = query.split('&').find_map(|pair| pair.strip_prefix("after=")).unwrap_or("");
     let from = field(head, "range").and_then(|r| r.strip_prefix("bytes=")?.strip_suffix('-')?.parse().ok());
     let close = field(head, "connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
+    let thing = path.and_then(Thing::read);
+    if gives.is_some() && !matches!(thing, Some(Thing::Newest(_))) {
+        return Err(Refusal::OnlyReading);
+    }
     Ok(Request {
-        thing: path.and_then(Thing::read),
+        thing,
+        gives,
         after: after.into(),
         from: from.unwrap_or(0),
         only_head: method == "HEAD",
@@ -237,6 +250,10 @@ pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64, sites: &[Stri
 pub fn ask(thing: Thing, host: &str, from: u64) -> String {
     let part = if from > 0 { format!("range: bytes={from}-\r\n") } else { String::new() };
     format!("GET {} HTTP/1.1\r\nhost: {host}\r\n{part}\r\n", thing.path())
+}
+/// The words to give another ferry of yours what's new, before the `size` bytes of it.
+pub fn give(thing: Thing, host: &str, size: u64) -> String {
+    format!("PUT {} HTTP/1.1\r\nhost: {host}\r\ncontent-length: {size}\r\n\r\n", thing.path())
 }
 /// Where the bytes start and how many are coming, from the top of another ferry's reply. Never past `most`. A ferry that
 /// can't send part of something sends all of it, and then it starts at 0.
