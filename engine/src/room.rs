@@ -103,8 +103,11 @@ fn remove(a: &Asked) -> R<Answer> {
 /// Takes one chapter off this disk if it can come back, or says why it has to stay.
 fn let_go(shelf: &Shelf, work: &Work, others: &mut [Other]) -> R<Option<&'static str>> {
     let files = shelf.files_of(work.id)?;
-    let (Some(release), [at]) = (work.release, files.as_slice()) else {
-        return Ok(Some("it isn't one file that Ferry can make again"));
+    let Some(release) = work.release else {
+        return Ok(Some("it has never been shared, so nobody else can have it"));
+    };
+    let [at] = files.as_slice() else {
+        return Ok(Some("it's loose pictures, and Ferry couldn't put them back the way they were"));
     };
     // A file with its list inside can be made again from its pages. Anything else is yours, and it may be the only one.
     let Some(raw) = shelf.seal_in(at)? else { return Ok(Some("you added it yourself, so only you can delete it")) };

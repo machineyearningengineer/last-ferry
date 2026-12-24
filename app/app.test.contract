@@ -442,6 +442,13 @@ test "a chapter leaves this device if another of yours has it, and says so if no
   clock data
   clock +10
   expect tree has "stays"
+  back
+  clock settle
+  expect tree missing "stays"
+  tap "others-r2"
+  clock settle
+  clock data
+  expect tree missing "stays"
   answer call "remove" with ""
   answer call "editions" with [{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":null,"pages":8,"done":false,"away":"asleep"}]
   tap "remove-one"
