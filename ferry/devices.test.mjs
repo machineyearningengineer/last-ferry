@@ -33,7 +33,7 @@ const page = async (who, n = 5) => (await works(who)).find(w => w.pages === n).p
 const link = await share("desk"), key = link.split("#")[1]
 await ferry("desk", "read", await release("desk", 5), "--page", "4")
 const pair = await ferry("desk", "pair"), join = pair.is.link
-T("a pairing link is one line, and works for ten minutes", pair.code === 0 && /^http:\/\/[^/]+\/\?pair=[^#]+#/.test(join), join.replace(/pair=[^#]+/, "pair=…").slice(0, 40) + "…")
+T("a pairing link is one line, and works for ten minutes", pair.code === 0 && /^ferry:\/\/[^/]+\/\?pair=[^#]+#/.test(join), join.replace(/pair=[^#]+/, "pair=…").slice(0, 40) + "…")
 
 // Somebody listening while a new device joins.
 const heard = [], tap = createServer(a => { const b = connect(+new URL(link).port, "127.0.0.1"); for (const [x, y] of [[a, b], [b, a]]) { x.on("data", d => heard.push(d)); x.on("error", () => {}); x.pipe(y) } })
@@ -50,7 +50,7 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 
 // Somebody who can reach the desk but isn't one of its devices.
 { const plain = await fetch(`http://127.0.0.1:${new URL(link).port}/by/${key}.json`, { method: "PUT", body: "{}" }).then(r => r.status, () => 0); T("nobody can give it anything in the open", plain === 404 || plain === 405, plain)
-  const r = await ferry("tablet", "join", link.replace("/#", `/?pair=${"ab".repeat(32)}#`)); T("a guessed link gets nothing, and leaves your devices as they were", r.code === 2 && (await both()).length === 1, r.said.trim().slice(0, 90)) }
+  const r = await ferry("tablet", "join", link.replace("http:", "ferry:").replace("/#", `/?pair=${"ab".repeat(32)}#`)); T("a guessed link gets nothing, and leaves your devices as they were", r.code === 2 && (await both()).length === 1, r.said.trim().slice(0, 90)) }
 
 // A folder that something else carries, for devices that are never on together.
 { const notes = `${tmp}/cloud`; mkdirSync(notes); await ferry("desk", "sync", "--folder", notes); await ferry("tablet", "sync", "--folder", notes); await stops.get("desk")()

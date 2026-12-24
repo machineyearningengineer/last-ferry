@@ -41,7 +41,7 @@ Folding or unfolding keeps your page, and what you were searching for.
 | See what’s arriving | The lamp at the top. It’s lit while something is, and one button pauses all of it |
 | Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
 | Change how it looks | **⋯**, then **Theme and layout**. Pick a theme, or open a file somebody sent you |
-| Read on several devices | **⋯**, then **Your devices**. On a computer with Ferry, run `ferry pair` and paste its link. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
+| Read on several devices | **⋯**, then **Your devices**. On a computer with Ferry, run `ferry pair` and point the phone’s camera at the code, or paste the link. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
 | Read with no internet | Open a series and press **Save all**. It says how many are saved |
 | Pick whose version you read | “+2” beside a chapter means two more people made it. You can always open one maker’s |
 
@@ -59,4 +59,4 @@ cd app && exact test      # every screen, without a phone, in under a second
 
 ## Not done yet
 
-Tried on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone, a computer or Android. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. Copying stops while the app is closed, and carries on when you open it. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet, so it calls your other devices and they can’t call it. What you add on the phone stays on the phone for now. It can’t remove a chapter to make room yet. iOS will ask to use your local network in its own words, because Exact can’t carry ours.
+Tried on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone, a computer or Android. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. Copying stops while the app is closed, and carries on when you open it. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet, so it calls your other devices and they can’t call it. What you add on the phone stays on the phone for now. It can’t remove a chapter to make room yet.

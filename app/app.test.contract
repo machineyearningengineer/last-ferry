@@ -331,7 +331,7 @@ test "another device of yours joins with a link, and no account":
   clock settle
   expect tree has "no-devices"
   expect disabled "pair-go"
-  type "pair-link" "http://192.168.1.4:7077/?pair=ab#key"
+  type "pair-link" "ferry://192.168.1.4:7077/?pair=ab#key"
   answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":"http://192.168.1.4:7077/#key","heard":0,"why":null},{"id":"k2","name":"Phone","link":null,"heard":null,"why":null}],"news":0}
   tap "pair-go"
   clock data
@@ -414,3 +414,13 @@ test "a series that's mostly on another device says what's saved, and one button
   clock +10
   clock data
   expect tree missing "keep"
+
+test "a scanned code opens the app with the link filled in, and waits for a yes":
+  size 466x678
+  clock data
+  type "app" "/join?link=ferry%3A%2F%2F192.168.1.4%3A7077%2F%3Fpair%3Dab%23key"
+  clock settle
+  clock data
+  clock +10
+  expect state pairing == "ferry://192.168.1.4:7077/?pair=ab#key"
+  expect enabled "pair-go"

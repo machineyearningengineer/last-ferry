@@ -18,6 +18,8 @@ use std::{fmt::Write, net::TcpStream, path::Path, thread, time::Duration};
 
 /// How long a pairing link works for.
 const MINUTES: u64 = 10;
+/// What a pairing link starts with, so a phone that reads one from a screen opens the app.
+const SCHEME: &str = "ferry://";
 
 /// How often devices that can reach each other swap what's new. If nothing is, it's one small question.
 const OFTEN: Duration = Duration::from_secs(60);
@@ -133,8 +135,9 @@ pub(crate) fn pair(a: &Asked) -> R<Answer> {
     let once = Print::from_bytes(once);
     let until = now() + MINUTES * 60;
     shelf.set("pair", &format!("{} {until}", Print::of(once.as_bytes())))?;
-    let (at, key) = door.split_once("/#").ok_or("a link has a key")?;
-    let join = format!("{at}/?pair={once}#{key}");
+    // It never starts with http, because a browser would send the secret part where anybody on the network can read it.
+    let (at, key) = door.strip_prefix("http://").and_then(|door| door.split_once("/#")).ok_or("a link has a key")?;
+    let join = format!("{SCHEME}{at}/?pair={once}#{key}");
     let text =
         format!("On your other device, within {MINUTES} minutes:\n  ferry join '{join}' FOLDER\n\nIt works once.");
     Ok(Answer::new(json!({ "link": join, "until": until }), text))
@@ -150,9 +153,10 @@ fn paired(shelf: &Shelf, home: &Path, once: Print) -> R<Option<Vec<u8>>> {
 }
 pub(crate) fn join(a: &Asked) -> R<Answer> {
     let wrong = "That isn't a pairing link. Copy the whole line that `ferry pair` printed";
-    let (at, rest) = a.text("link").and_then(|l| l.split_once("/?pair=")).ok_or(wrong)?;
+    let said = a.text("link").and_then(|link| link.strip_prefix(SCHEME));
+    let (at, rest) = said.and_then(|link| link.split_once("/?pair=")).ok_or(wrong)?;
     let (once, key) = rest.split_once('#').ok_or(wrong)?;
-    let (once, door) = (Print::read(once).ok_or(wrong)?, format!("{at}/#{key}"));
+    let (once, door) = (Print::read(once).ok_or(wrong)?, format!("http://{at}/#{key}"));
     let shelf = a.shelf()?;
     let to: Place = link(&door).map_err(|_| wrong)?;
     let secret = Line::new(to).get(Thing::Pair(once), 32);

@@ -17,7 +17,14 @@
       "deviceFamily": [
         "iphone",
         "ipad"
-      ]
+      ],
+      "localNetworking": "Ferry talks to your other devices and to people you copy from, straight over your own network."
     }
-  }
+  },
+  "protocol_handlers": [
+    {
+      "protocol": "ferry",
+      "url": "/join?link=%s"
+    }
+  ]
 }

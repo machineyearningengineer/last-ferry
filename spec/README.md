@@ -159,7 +159,7 @@ For each `about`, `what` and `spot`, the largest `(at, value)` wins. That’s th
 
 To swap, read the notice at `GET /by/KEY.json`. If its print is yours, that’s all. If not, get the note, keep what’s newer and give yours back with `PUT /by/KEY.json`. **A ferry takes a `PUT` only on a private line, and only for that one name.** A folder works too, laid out like any dock. Whatever carries it sees the size of one closed note, and when it changed.
 
-**Pairing** is a link that works once, for ten minutes: `http://HOST/?pair=ONCE#KEY`. The new device opens a private line, checks that the ferry has that `KEY`, and only then asks for `GET /pair/ONCE`. It gets the 32 bytes back. To leave a device out, make new bytes and pair the others again.
+**Pairing** is a link that works once, for ten minutes: `ferry://HOST/?pair=ONCE#KEY`. It never starts with `http`, because a browser would send `ONCE` in the open. It can be shown as a QR code, and the phone’s own camera then opens the app. The new device opens a private line, checks that the ferry has that `KEY`, and only then asks for `GET /pair/ONCE`. It gets the 32 bytes back. To leave a device out, make new bytes and pair the others again.
 
 ### The same library
 

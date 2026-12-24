@@ -25,6 +25,8 @@ routes nav:
   marks "/marks" modal
   copy "/copy" modal
   devices "/devices" modal detents="medium,large"
+  // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
+  join "/join" modal detents="medium,large"
   arriving "/arriving" modal detents="medium,70%"
 
 component App:
@@ -162,6 +164,12 @@ component App:
   mutation joined as shape Joined then paired
   action typePair(value: string):
     pairing = value
+  derive scanned = top(nav).name == "join" ? searchParam(top(nav), "link") : ""
+  task scan when scanned != "" key=scanned:
+    after(1, takeScanned)
+  action takeScanned:
+    pairing = scanned
+    adding = true
   action pairNow:
     send joined = join(pairing.trim())
   action paired:
@@ -284,6 +292,9 @@ component App:
     nav = push(nav, path("settings"))
   action toDress:
     nav = push(nav, path("dress"))
+  // Somebody opened a link that belongs to this app.
+  action follow(url: string):
+    nav = go(nav, url)
   action toDevices:
     adding = false
     nav = push(nav, path("devices"))
@@ -306,7 +317,7 @@ component App:
       scrollIntoView("contents", release)
 
   view:
-    main(navigationKey=`${top(nav).id}`, navigationBack="back", width="100%", height="100%", background-color=look.bg, color=look.ink, accent-color=look.tint, font-family=look.font):
+    main(navigationKey=`${top(nav).id}`, navigationBack="back", navigate=follow, testId="app", width="100%", height="100%", background-color=look.bg, color=look.ink, accent-color=look.tint, font-family=look.font):
       for e in stack(nav) key=e.id:
         if e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
@@ -446,7 +457,7 @@ component App:
         elif e.name == "arriving":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             Arriving(all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
-        elif e.name == "devices":
+        elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             Yours(it=mine, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), adding=adding, more=addDevice, typed=typePair, join=pairNow)
         elif e.name == "copy":

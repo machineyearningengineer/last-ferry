@@ -1,6 +1,7 @@
 //! ferry: opens, checks, shares and copies a folder of comics. Looking, checking and sharing never change your files.
 //!
 //! This file turns words into one of the actions in `actions.rs` and prints the answer.
+mod code;
 mod mcp;
 
 use ferry_engine::{
@@ -9,7 +10,7 @@ use ferry_engine::{
     disk,
 };
 use serde_json::{Map, Value};
-use std::{env, path::PathBuf, process::ExitCode, thread};
+use std::{env, io::IsTerminal, path::PathBuf, process::ExitCode, thread};
 
 /// Edge and release builds are told what they are by `ship.yml`. Anything else was built by hand.
 pub(crate) const VERSION: &str = match option_env!("FERRY_VERSION") {
@@ -84,7 +85,11 @@ fn run() -> R<ExitCode> {
     if json {
         println!("{}", answer.data)
     } else {
-        println!("{}", answer.text)
+        println!("{}", answer.text);
+        if name == "pair" && std::io::stdout().is_terminal() {
+            let code = answer.data["link"].as_str().and_then(code::drawn).unwrap_or_default();
+            println!("\nOr point your phone’s camera at this. It needs the app.\n\n{code}");
+        }
     }
     if answer.stay {
         loop {
