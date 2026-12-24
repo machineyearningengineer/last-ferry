@@ -4,7 +4,7 @@
 //! signs the line itself, with the key in the link. Somebody in the middle has two lines, and neither is the one signed.
 use crate::{
     R,
-    line::Place,
+    line::{Place, Stop},
     wire::{Timed, Wire},
 };
 use ferry_core::{Fault, Print, SecretKey, format::Line, list};
@@ -163,6 +163,14 @@ pub(crate) fn answer(mut s: Timed, config: &Arc<ServerConfig>) -> R<(impl Wire +
 /// Opens a private line. Whoever answers still has to prove who they are, with [`proved`].
 pub(crate) fn call(mut s: Timed) -> R<(impl Wire + Send + use<>, Print)> {
     let mut line = ClientConnection::new(client()?, ServerName::try_from("ferry")?)?;
+    while line.wants_write() {
+        line.write_tls(&mut s)?;
+    }
+    // A ferry with no room says so in the open, or only hangs up. So does anything that isn't a ferry.
+    let reset = |e: &io::Error| e.kind() == io::ErrorKind::ConnectionReset;
+    if s.first().map_or_else(|e| if reset(&e) { Ok(None) } else { Err(e) }, Ok)?.is_none_or(|b| b == b'H') {
+        return Err(Stop::Full.into());
+    }
     hello(&mut line, &mut s).map_err(|e| match e.kind() {
         // Never a word about plain links here. Anybody in the way could make this happen, to get us to ask in the open.
         io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {

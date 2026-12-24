@@ -103,6 +103,8 @@ type Open = {
   way: string,
   chosen: bool,
   start: number,
+  // Which time you opened it. An older answer has an older one.
+  opening: number?,
   marks: number[5000],
   others: Edition[200],
   before: Edition?,

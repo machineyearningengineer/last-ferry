@@ -9,7 +9,7 @@
 use ferry_core::{
     Fault, Picture, Print, SecretKey,
     format::{Item, Latest, Library, Release},
-    http::{self, Refusal, Thing, welcome},
+    http::{self, Heard, Refusal, Thing, welcome},
     list, name,
     picture::look,
     verdict::{Verdict, fits, follows, judge, next_number},
@@ -240,12 +240,13 @@ fn requests_are_read_exactly() {
     let (head, from) = http::reply(&asked, Thing::File(print), "image/webp", 100, &[]);
     assert!(from == 10 && head.contains("content-range: bytes 10-99/100\r\n") && head.ends_with("\r\n\r\n"));
     assert_eq!(http::answer(head.as_bytes(), 10, 99), Err(Fault::TooBig));
-    assert_eq!(http::answer(head.as_bytes(), 10, 100), Ok(Some((10, 90))));
+    assert_eq!(http::answer(head.as_bytes(), 10, 100), Ok(Heard::Here(10, 90)));
     assert_eq!(http::answer(head.as_bytes(), 9, 100), Err(Fault::Damaged), "it answered something else");
     asked.from = 100;
     let (head, from) = http::reply(&asked, Thing::File(print), "image/webp", 100, &[]);
-    assert_eq!((from, http::answer(head.as_bytes(), 100, 100)), (0, Ok(Some((0, 100)))));
-    assert_eq!(http::answer(Refusal::NotHere.reply().as_bytes(), 0, 100), Ok(None));
+    assert_eq!((from, http::answer(head.as_bytes(), 100, 100)), (0, Ok(Heard::Here(0, 100))));
+    assert_eq!(http::answer(Refusal::NotHere.reply().as_bytes(), 0, 100), Ok(Heard::Missing));
+    assert_eq!(http::answer(Refusal::Busy.reply().as_bytes(), 0, 100), Ok(Heard::Full));
 }
 
 #[test]

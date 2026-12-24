@@ -40,6 +40,8 @@ struct Ferry {
     awake: (u64, u64),
     /// Its line drops after this many bytes, the first few times. Nothing at all twice at most.
     drops: Vec<usize>,
+    /// It's full until then.
+    full: u64,
 }
 const PAGE: usize = 8;
 fn page(n: usize) -> Vec<u8> {
@@ -126,6 +128,7 @@ fn play(pages: usize, ferries: &mut [Ferry], reading: Option<usize>) -> Played {
             let pace = (ends - began) * 1000 / 8;
             let went = match f.kind {
                 _ if ends < f.awake.0 || ends >= f.awake.1 => Went::Away,
+                _ if ends < f.full => Went::Full,
                 Kind::Boaster => Went::Missing,
                 Kind::Honest if !f.has[n] => Went::Missing,
                 Kind::Trickler if part.len() + 1 < PAGE => {
@@ -170,8 +173,9 @@ fn ferry(pages: usize) -> impl Strategy<Value = Ferry> {
         some.extend(vec![0; none]);
         some
     });
-    (kind, vec(any::<bool>(), pages), any::<bool>(), 1..400u64, awake, drops)
-        .prop_map(|(kind, has, plain, slow, awake, drops)| Ferry { kind, has, plain, slow, awake, drops })
+    let full = prop_oneof![3 => Just(0), 1 => 0..8000u64];
+    (kind, vec(any::<bool>(), pages), any::<bool>(), 1..400u64, awake, drops, full)
+        .prop_map(|(kind, has, plain, slow, awake, drops, full)| Ferry { kind, has, plain, slow, awake, drops, full })
 }
 /// Pages that somebody honest has, and who's there from beginning to end.
 fn sure(pages: usize, ferries: &[Ferry]) -> BTreeSet<usize> {
@@ -198,7 +202,15 @@ proptest! {
     }
 }
 fn ready(pages: usize, slow: u64) -> Ferry {
-    Ferry { kind: Kind::Honest, has: vec![true; pages], plain: false, slow, awake: (0, u64::MAX), drops: vec![] }
+    Ferry {
+        kind: Kind::Honest,
+        has: vec![true; pages],
+        plain: false,
+        slow,
+        awake: (0, u64::MAX),
+        drops: vec![],
+        full: 0,
+    }
 }
 
 #[test]

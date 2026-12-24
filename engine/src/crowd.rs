@@ -263,6 +263,7 @@ impl Copier<'_> {
                             Ok(match e.downcast_ref::<Stop>() {
                                 Some(Stop::Slow) => (Went::Part(pace), None),
                                 Some(Stop::Missing) => (Went::Missing, why),
+                                Some(Stop::Full) => (Went::Full, why),
                                 Some(Stop::Held | Stop::Disk(_)) => return Err(e),
                                 None if e.is::<Lie>() => return Err(e),
                                 None if matches!(e.downcast_ref(), Some(Fault::Changed | Fault::TooBig)) => {

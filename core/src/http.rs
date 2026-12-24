@@ -255,9 +255,19 @@ pub fn ask(thing: Thing, host: &str, from: u64) -> String {
 pub fn give(thing: Thing, host: &str, size: u64) -> String {
     format!("PUT {} HTTP/1.1\r\nhost: {host}\r\ncontent-length: {size}\r\n\r\n", thing.path())
 }
+/// What another ferry's reply says, before any of the bytes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Heard {
+    /// Where they start, and how many are coming.
+    Here(u64, u64),
+    /// It has too many guests, or it's paused. Ask again soon.
+    Full,
+    /// It doesn't have that.
+    Missing,
+}
 /// Where the bytes start and how many are coming, from the top of another ferry's reply. Never past `most`. A ferry that
 /// can't send part of something sends all of it, and then it starts at 0.
-pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Option<(u64, u64)>> {
+pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Heard> {
     let head = core::str::from_utf8(head).map_err(|_| Fault::Damaged)?;
     let long: u64 = field(head, "content-length").and_then(|n| n.parse().ok()).ok_or(Fault::Damaged)?;
     let start = match head.split(' ').nth(1) {
@@ -266,10 +276,11 @@ pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Option<(u64, u64)>> {
             let start = field(head, "content-range").and_then(|r| r.strip_prefix("bytes ")?.split('-').next());
             start.and_then(|n| n.parse().ok()).filter(|n| *n == from).ok_or(Fault::Damaged)?
         }
-        _ => return Ok(None),
+        Some("503") => return Ok(Heard::Full),
+        _ => return Ok(Heard::Missing),
     };
     if start.checked_add(long).is_none_or(|end| end > most) {
         return Err(Fault::TooBig);
     }
-    Ok(Some((start, long)))
+    Ok(Heard::Here(start, long))
 }

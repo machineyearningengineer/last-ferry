@@ -5,7 +5,7 @@ use crate::{
 };
 use ferry_core::{
     Fault, PublicKey, format,
-    http::{self, Thing},
+    http::{self, Heard, Thing},
     list::List,
 };
 use std::{
@@ -59,6 +59,8 @@ pub(crate) enum Stop {
     Slow,
     /// They answered, and don't have it.
     Missing,
+    /// They answered, and have too many guests just now.
+    Full,
     /// We couldn't save it.
     Disk(String),
 }
@@ -68,6 +70,7 @@ impl fmt::Display for Stop {
             Stop::Held => "it's paused",
             Stop::Slow => "somebody else is quicker",
             Stop::Missing => "it doesn't have that",
+            Stop::Full => "it may be busy, or it isn't a ferry",
             Stop::Disk(why) => why,
         })
     }
@@ -174,7 +177,11 @@ impl Line {
                 Err(e) => wait(e, heard, to)?,
             }
         }
-        let (start, size) = http::answer(&head, from, most)?.ok_or(Stop::Missing)?;
+        let (start, size) = match http::answer(&head, from, most)? {
+            Heard::Here(start, size) => (start, size),
+            Heard::Full => return Err(Stop::Full.into()),
+            Heard::Missing => return Err(Stop::Missing.into()),
+        };
         if start != from {
             to.empty()?;
         }
@@ -217,7 +224,8 @@ impl Line {
         let mut open = if self.to.plain {
             wrap(Box::new(s) as Box<dyn Wire + Send>)
         } else {
-            let (s, secret) = tls::call(s)?;
+            let (s, secret) =
+                tls::call(s).inspect_err(|e| self.picked_up = matches!(e.downcast_ref(), Some(Stop::Full)))?;
             let (mut s, mut raw) = (wrap(Box::new(s)), vec![]);
             self.over(&mut s, Thing::Line, format::Line::MOST, &mut raw, false)?;
             tls::proved(&raw, secret, &self.to)?;

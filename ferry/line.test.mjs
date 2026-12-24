@@ -56,7 +56,7 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
 
 // A plain file server can't open a private line. The link has to say so, and nothing falls back to it by itself.
 { let asked = 0; const port = await listen(web((q, a) => { asked++; fetch(`http://127.0.0.1:${ann.port}${q.url}`).then(async r => a.writeHead(r.status, { "content-length": r.headers.get("content-length") }).end(Buffer.from(await r.arrayBuffer()))) }))
-  const no = await copy(at(port)), quiet = asked, yes = await copy(at(port, ann.key, "?plain")); T("a plain server isn't used by accident", no.code === 2 && quiet === 0 && /didn't open a private line/.test(no.said) && !no.said.includes("?plain"), no.said.trim().split("\n").at(-1)); T("and it's used when the link says it's plain", yes.code === 0 && yes.here === 1 && asked > 0) }
+  const no = await copy(at(port)), quiet = asked, yes = await copy(at(port, ann.key, "?plain")); T("a plain server isn't used by accident", no.code === 2 && quiet === 0 && /may be busy, or it isn't a ferry/.test(no.said) && !no.said.includes("?plain"), no.said.trim().split("\n").at(-1)); T("and it's used when the link says it's plain", yes.code === 0 && yes.here === 1 && asked > 0) }
 
 // A plain server you've copied from before. It would help, but asking it would tell everybody on the way what you're copying.
 { let asked = 0; const port = await listen(web((q, a) => { asked++; a.writeHead(404, { "content-length": 0 }).end() })), known = at(port, ann.key.replace(/^./, c => c === "A" ? "B" : "A"), "?plain")
@@ -69,6 +69,8 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
   T("they get 15 seconds to ask, the same as anybody", took !== null && took < 20_000, `${(took / 1000).toFixed(0)} s`) }
 { const held = Array.from({ length: 40 }, () => { const s = connect(ann.port, "127.0.0.1"); s.on("error", () => {}); s.write("GET /"); return s }); await new Promise(ok => setTimeout(ok, 300)); const r = await copy(ann.link); for (const s of held) s.destroy()
   T("a ferry that's full doesn't make anybody ask in the open", r.code === 2 && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
+{ let calls = 0, until = 0; const port = await listen(createServer(a => { a.on("error", () => {}); if (calls++ === 1) until = Date.now() + 3000; if (calls > 1 && Date.now() < until) return a.end("HTTP/1.1 503 Busy\r\ncontent-length: 0\r\nretry-after: 1\r\nconnection: close\r\n\r\n"); const b = connect(ann.port, "127.0.0.1"); b.on("error", () => {}); a.pipe(b); b.pipe(a) }))
+  const from = Date.now(), r = await copy(at(port)); T("one that's full for a moment is waited for", r.code === 0 && r.here === 1 && calls > 4, `${calls} calls, ${((Date.now() - from) / 1000).toFixed(1)} s`) }
 { const rebound = connect(ann.port, "127.0.0.1"), said = await new Promise(ok => { let b = ""; rebound.on("data", d => b += d); rebound.on("end", () => ok(b)); rebound.write("GET /works HTTP/1.1\r\nhost: evil.local\r\nconnection: close\r\n\r\n") }); T("a website can't point its own name here and be taken for the owner", said.startsWith("HTTP/1.1 403")) }
 
 // Somebody copies Eve's whole computer. She has her spare code somewhere else.

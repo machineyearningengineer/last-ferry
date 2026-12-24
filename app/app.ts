@@ -75,7 +75,7 @@ export async function chapters(series: string, words: string, newest: boolean, _
     return { ...edition(c), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet", ends: words ? "top bottom" : `${i === 0 ? "top" : ""} ${i === all.length - 1 ? "bottom" : ""}` };
   });
 }
-export async function chapter(release: string) {
+export async function chapter(release: string, opening: number) {
   const { series_id, rows, pages, before, after, others, way, way_chosen, marks, ...it } = await act("pages", { release });
   // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
   if (it.away === "asleep") await act("resume", { id: release, ahead: 2 });
@@ -87,7 +87,7 @@ export async function chapter(release: string) {
   // Somebody who finished it is reading it again, so they start from the beginning.
   const start = it.page === null || (it.done && it.page >= all.length) ? 1 : it.page;
   return {
-    release: it.release, gaps: it.missing, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: JSON.stringify(book), way, chosen: way_chosen, start, marks,
+    release: it.release, gaps: it.missing, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: JSON.stringify(book), way, chosen: way_chosen, start, opening, marks,
     others: others.map(edition), before: before && edition(before), after: after && edition(after), missing: after?.missing ?? 0,
     elsewhere: it.elsewhere.at(0) ?? null,
   };

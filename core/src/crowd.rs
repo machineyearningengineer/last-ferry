@@ -14,6 +14,9 @@ pub const HANDS: usize = 16;
 pub const PATIENCE: u32 = 4;
 /// Milliseconds to leave somebody alone after one let-down. It doubles each time.
 const REST: u64 = 250;
+/// After being told this often in a row that a ferry is full, it isn't asked for this release again. That's about ten
+/// seconds.
+pub const FULL: u32 = 8;
 /// How many times quicker somebody has to be before the rest of a page is taken to them.
 const QUICKER: u64 = 3;
 
@@ -38,6 +41,8 @@ pub enum Went {
     Spared,
     /// They answered, and nothing came.
     Nothing,
+    /// They answered, and have too many guests just now.
+    Full,
     /// They don't have this page after all.
     Missing,
     /// They can't be reached.
@@ -74,6 +79,8 @@ struct Ferry {
     /// Their line dropped in the middle of the last page.
     broke: bool,
     downs: u32,
+    /// How often in a row they were full.
+    full: u32,
     /// Resting until then.
     until: u64,
 }
@@ -115,6 +122,7 @@ impl Crowd {
             pace: None,
             broke: false,
             downs: 0,
+            full: 0,
             until: 0,
         });
         self.ferries.len().saturating_sub(1)
@@ -196,6 +204,7 @@ impl Crowd {
             Went::Sent(pace) | Went::Part(pace) => {
                 f.broke = matches!(went, Went::Part(_));
                 f.pace = Some(f.pace.map_or(pace, |old| old.midpoint(pace)));
+                f.full = 0;
                 // Something good that was already on its way doesn't make up for something wrong.
                 if !f.over() {
                     f.downs = 0;
@@ -203,6 +212,15 @@ impl Crowd {
                 return;
             }
             Went::Spared => return,
+            // It's no let-down. They're there, and somebody will leave soon.
+            Went::Full => {
+                if f.until <= now {
+                    f.until = now.saturating_add(REST << f.full.min(3));
+                    f.full = f.full.saturating_add(1);
+                    f.downs = if f.full >= FULL { PATIENCE } else { f.downs };
+                }
+                return;
+            }
             Went::Changed => f.downs = PATIENCE,
             Went::Missing => {
                 f.lacks.add(page);

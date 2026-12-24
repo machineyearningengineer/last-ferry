@@ -14,8 +14,11 @@ members App:
   state pair = true persist
 
   derive release = first(params(nav, "release")) ?? ""
-  resource it = chapter(release) as shape Open else empty() when release != ""
-  derive ready = it.release == some(release)
+  // Asked again each time you open it, because you may have read on somewhere else since. Until that’s answered, nothing
+  // is shown, or your old place would be written down as your newest.
+  state opening = 0
+  resource it = chapter(release, opening) as shape Open else empty() when release != ""
+  derive ready = it.release == some(release) && (it.opening ?? opening) == opening
   // Pages still on their way. Opening a chapter asks for the ones you're looking at first.
   resource left_out = gaps(release) as shape Gaps else empty() when ready && !it.gaps.isEmpty()
   derive absent = left_out.release == some(release) ? left_out.pages : it.gaps
@@ -49,6 +52,7 @@ members App:
   mutation chosen as shape bool refreshes it, story
   action fresh(from: number):
     target = from
+    opening = opening + 1
     jumps = jumps + 1
     here = 0
     last = 0
