@@ -18,6 +18,9 @@ The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](
 | Write under a hidden name, save, check, then name it | Killed 29 times mid-copy, and no half-finished CBZ was ever visible | **Tested** |
 | Mend a damaged file by writing a whole new one beside it, proving every page, then swapping them in one step | It’s the only time Ferry replaces a file of yours. Killed again and again halfway, and the file was always the old one or a whole new one | **Tested** |
 | Read a thirtieth of the shelf each day while sharing, and at least 64 MB | Pages rot quietly, and the people who could mend them drift away. A small shelf is read whole every day, and a terabyte takes a few minutes | **Tested** on a small one |
+| Look for new files every five seconds while sharing, and never for more than a hundredth of the time | A network drive never tells anybody that something changed. Asking works everywhere, and a slow drive is asked less often | **Tested** on one Mac. A look at 20,000 chapters took less than a tenth of a second |
+| Wait until a folder has been still for two looks before signing what’s in it | Half a chapter should never go out as a whole one | **Tested**, one picture every two seconds |
+| Leave the shelf as it was if the folder is suddenly empty | A drive that isn’t plugged in looks just like that | **Tested** |
 | Mend by itself only when nothing would be left out | A damaged note beside the pages can’t be proved, so that file waits until you ask | **Tested** |
 | Check past the computer’s own memory | Otherwise a check can miss a failing disk | Built |
 

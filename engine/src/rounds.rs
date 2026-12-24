@@ -7,6 +7,7 @@ use crate::{
     copy::{KEEP, busy, sweep, turn},
     repair, scan,
     shelf::Shelf,
+    watch,
 };
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
@@ -25,12 +26,15 @@ const LEAST: u64 = 64_000_000;
 const SOON: Duration = Duration::from_secs(5);
 const OFTEN: Duration = Duration::from_secs(600);
 
-/// Starts looking after it, for as long as `open` has somebody holding it.
-pub(crate) fn start<T: Send + Sync + 'static>(shelf: &Shelf, home: &Path, open: Weak<T>) {
-    let home = home.to_path_buf();
-    match shelf.again(&home) {
-        Ok(shelf) => drop(spawn(move || keep(&shelf, &home, &|| open.strong_count() > 0))),
-        Err(e) => eprintln!("ferry: {e}"),
+/// Starts looking after it, for as long as `open` has somebody holding it. An app looks for new files itself, whenever it
+/// comes to the front.
+pub(crate) fn start<T: Send + Sync + 'static>(shelf: &Shelf, home: &Path, app: bool, open: &Weak<T>) {
+    for job in [keep, watch::keep].into_iter().take(if app { 1 } else { 2 }) {
+        let (home, open) = (home.to_path_buf(), open.clone());
+        match shelf.again(&home) {
+            Ok(shelf) => drop(spawn(move || job(&shelf, &home, &|| open.strong_count() > 0))),
+            Err(e) => eprintln!("ferry: {e}"),
+        }
     }
 }
 fn keep(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) {

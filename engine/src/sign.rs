@@ -1,6 +1,6 @@
 //! Signs the shelf, so anybody who copies it can check it.
 use crate::{
-    R, coming,
+    R, coming, disk,
     shelf::{Shelf, same},
 };
 use ferry_core::{
@@ -9,8 +9,12 @@ use ferry_core::{
     list,
     verdict::next_number,
 };
-use std::time::SystemTime;
+use std::{path::Path, time::SystemTime};
 
+/// Signs it again as whoever you are here, under the name it has.
+pub(crate) fn refresh(shelf: &Shelf, home: &Path) -> R<()> {
+    publish(shelf, &disk::key(home)?, &shelf.own("name")?.unwrap_or("My shelf".into()))
+}
 /// Signs what's new, and one shelf that points at everything. A publisher's own seal is passed on untouched. If nothing
 /// changed since last time, this does nothing.
 pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {

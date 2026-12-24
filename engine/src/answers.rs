@@ -90,7 +90,7 @@ pub(crate) fn look(a: &Asked) -> R<Answer> {
     gone::settle(&shelf)?;
     let r = scan::scan(&shelf, if a.yes("again") { Look::Again } else { Look::New }, hands(a))?;
     // Signed now, so every work has a name that `pages` understands, whether or not it's ever shared.
-    sign::publish(&shelf, &disk::key(a.home)?, &shelf.own("name")?.unwrap_or("My shelf".into()))?;
+    sign::refresh(&shelf, a.home)?;
     let (data, text) = found(&shelf, &r)?;
     Ok(Answer::new(data, text))
 }
@@ -258,7 +258,7 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     let (page, link) = (format!("http://localhost:{port}/"), format!("http://{me}:{port}/#{}", key.public()));
     let (data, found) = found(&shelf, &r)?;
     let who = if open {
-        "Anyone on your network can copy it"
+        "Anyone on your network can copy it, and whatever you add to the folder"
     } else {
         "Only this computer can see it. Add --network to share it. From here"
     };

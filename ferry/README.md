@@ -2,6 +2,8 @@
 
 The program. It opens, checks, mends, shares and copies a folder of comics on Mac and Linux. Looking and checking never change your files. Copying only adds new ones. Mending replaces a damaged file, once every page in the new one has been proved. It happens by itself while you’re sharing, and a file you changed yourself is never put back.
 
+While you’re sharing, whatever you add to the folder, change or take out reaches people within about ten seconds.
+
 ```sh
 cargo build --release
 ./target/release/ferry help

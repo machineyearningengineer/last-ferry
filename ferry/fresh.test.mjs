@@ -1,0 +1,59 @@
+// A shelf that keeps up with its folder, checked from outside: what you add, change or take out while Ferry is sharing reaches people without starting it again. node ferry/fresh.test.mjs
+import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { DatabaseSync } from "node:sqlite"
+import { zip } from "../prototype/onefile.mjs"
+
+const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const tmp = mkdtempSync(tmpdir() + "/ferry-fresh-"), up = []
+let bad = 0
+process.on("exit", () => { for (const p of up) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
+const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
+const nap = ms => new Promise(ok => setTimeout(ok, ms))
+const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
+const chapter = (n = 4) => zip(Array.from({ length: n }, (_, i) => [`${i + 1}.png`, picture()]))
+const run = (...a) => new Promise(ok => { const p = spawn(FERRY, a); p.on("exit", ok) })
+const share = who => new Promise(ok => {
+  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${who}-data`]); let said = ""; up.push(p)
+  p.stdout.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok(link) })
+})
+// Read from the index itself, because asking Ferry to look would be cheating.
+const index = (who, f) => { const at = `${tmp}/${who}-data`, db = new DatabaseSync(`${at}/${readdirSync(at).find(x => /^[0-9a-f]+-.*\.db$/.test(x))}`, { readOnly: true }); try { return f(db) } finally { db.close() } }
+const own = (who, name) => index(who, db => db.prepare("select value from own where name = ?").get(name)?.value)
+// What a stranger would be told right now.
+const told = who => JSON.parse(JSON.parse(own(who, "library")).body)
+const titles = who => told(who).items.map(i => i.title).sort().join()
+const until = async (ok, ms = 25000) => { for (const end = Date.now() + ms; Date.now() < end; await nap(150)) try { if (await ok()) return true } catch {} return false }
+const home = async (who, ...names) => { mkdirSync(`${tmp}/${who}`); for (const n of names) writeFileSync(`${tmp}/${who}/${n}.cbz`, chapter()); return share(who) }
+
+await Promise.all([
+  (async () => {
+    const link = await home("ann", "Low Tide"); const first = own("ann", "number"); await nap(12000)
+    T("nothing is signed again while nothing changes", own("ann", "number") === first && titles("ann") === "Low Tide", titles("ann"))
+    writeFileSync(`${tmp}/ann/Paper Fox.cbz`, chapter()); const at = Date.now()
+    T("a new comic is on the shelf without starting again", await until(() => titles("ann") === "Low Tide,Paper Fox"), `${((Date.now() - at) / 1000).toFixed(1)} s`)
+    await run("copy", link, `${tmp}/ben`, "--keep-free", "0", "--data", `${tmp}/ben-data`)
+    T("and somebody with the same link gets it", readdirSync(`${tmp}/ben`).filter(f => f.endsWith(".cbz")).sort().join() === "Low Tide.cbz,Paper Fox.cbz")
+    const was = JSON.stringify(told("ann")); writeFileSync(`${tmp}/ann/Paper Fox.cbz`, chapter(5))
+    T("a comic you replaced is signed again", await until(() => JSON.stringify(told("ann")) !== was && titles("ann") === "Low Tide,Paper Fox" && index("ann", db => db.prepare("select count(*) n from page").get().n) === 9))
+    rmSync(`${tmp}/ann/Low Tide.cbz`); T("one you took out isn't offered any more", await until(() => titles("ann") === "Paper Fox"))
+  })(),
+  (async () => {
+    await home("cat", "Low Tide"); const dir = `${tmp}/cat/Night Garden`; mkdirSync(dir); let half = false
+    for (let n = 1; n <= 9; n++) { writeFileSync(`${dir}/${n}.png`, picture()); for (let i = 0; i < 10; i++) { await nap(200); half ||= titles("cat") !== "Low Tide" } }
+    T("half a chapter is never signed, however slowly it lands", !half)
+    writeFileSync(`${tmp}/cat/Paper Fox.cbz`, chapter())
+    T("then the whole of it is, in one go", await until(() => titles("cat") === "Low Tide,Night Garden,Paper Fox") && index("cat", db => db.prepare("select count(*) n from page").get().n) === 17)
+  })(),
+  (async () => {
+    await home("dan", "Low Tide", "Paper Fox"); const was = own("dan", "library")
+    renameSync(`${tmp}/dan`, `${tmp}/dan-away`); await nap(12000); const gone = own("dan", "library")
+    mkdirSync(`${tmp}/dan`); await nap(12000)
+    T("a drive that's unplugged doesn't empty your shelf", gone === was && own("dan", "library") === was)
+    rmSync(`${tmp}/dan`, { recursive: true }); renameSync(`${tmp}/dan-away`, `${tmp}/dan`); writeFileSync(`${tmp}/dan/Night Garden.cbz`, chapter())
+    T("and it carries on when it's back", await until(() => titles("dan") === "Low Tide,Night Garden,Paper Fox"))
+  })(),
+])
+process.exit(bad ? 1 : 0)

@@ -34,8 +34,8 @@ Each step ends with something you can see working. We don’t start the next one
 | 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people you’ve copied from | Done. While you’re sharing, it reads the whole shelf about once a month and mends what went bad |
 | 5 | **Many sources at once.** Different pages from everybody who has them | Done |
 | 6 | **[Private lines between ferries](../spec/README.md#private-lines).** Post-quantum, with nothing weaker to fall back to | Done. A browser on another computer still reads over plain HTTP |
-| 7 | **A daily limit on sharing** | Done in the program. The apps don’t show it yet |
-| 8 | **[Replacing a lost or stolen key](../spec/README.md#replacing-a-key).** `ferry spare` and `ferry restore` | Done in the program |
+| 7 | **A daily limit on sharing** | Done in the program. The phone app sends nothing to other people, so it has nothing to limit |
+| 8 | **[Replacing a lost or stolen key](../spec/README.md#replacing-a-key).** `ferry spare` and `ferry restore` | Done in the program. The phone app doesn’t need it until it can publish |
 | 9 | **[What you’ve read, on all your devices](../spec/README.md#your-own-devices).** `ferry pair`, `ferry join` and `ferry sync` | Done in the program and the phone app, with [the same library on each](../spec/README.md#the-same-library). A phone joins by scanning a code, and `ferry remove` makes room, or takes something off all of them with 30 days to undo it. Devices that are never on together can share a folder. Next: a phone’s own files on the others |
 | 10 | **Two real homes.** One switches off, and the other still opens everything | Next. It finishes step 1 |
 
@@ -60,7 +60,6 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 
 | | Why |
 |---|---|
-| Publish new files while sharing | Today you start `ferry share` again |
 | Search beyond your own shelf | `ferry find` looks through yours. People you follow come next, then communities |
 | Search between scripts | 龍 doesn’t find 竜 or “ryu” unless the comic lists that name too |
 | Send only what changed in a big shelf | One new chapter shouldn’t send the whole list |

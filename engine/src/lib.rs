@@ -39,6 +39,7 @@ mod spare;
 mod spread;
 mod tls;
 mod turns;
+mod watch;
 mod whoami;
 mod wire;
 

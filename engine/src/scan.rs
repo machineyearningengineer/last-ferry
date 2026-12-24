@@ -12,7 +12,7 @@ use ferry_core::{
     verdict::{Verdict, judge},
 };
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     fs::{self, File},
     panic,
     path::{Path, PathBuf},
@@ -178,7 +178,28 @@ struct Job {
     before: Option<Stamp>,
 }
 
+/// Every file that isn't as the index has it, and what it's like now. `None` is a file that's gone.
+pub(crate) type Changes = HashMap<PathBuf, Option<Stamp>>;
+/// What changed since the last scan, without reading any of it. Lists of what's coming look after themselves.
+pub(crate) fn changes(shelf: &Shelf) -> R<Changes> {
+    let mut known = shelf.stamps()?;
+    known.retain(|path, _| !coming::is_list(path));
+    let (files, _) = walk(&shelf.root)?;
+    // A drive that isn't plugged in can look like an empty folder. Nobody takes out everything at once by accident.
+    if files.is_empty() && !known.is_empty() {
+        return Err("The folder is empty now, so what you share stays as it was".into());
+    }
+    let mut out: Changes =
+        files.into_iter().filter(|(at, now)| known.remove(at) != Some(*now)).map(|(at, now)| (at, Some(now))).collect();
+    out.extend(known.into_keys().map(|at| (at, None)));
+    Ok(out)
+}
+
 pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report> {
+    scan_only(shelf, look, hands, None)
+}
+/// The same, for these changes and nothing else. One that has changed again since is left for the next look.
+pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: Option<&Changes>) -> R<Report> {
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
     let (files, later) = walk(&shelf.root)?;
     let mut known = shelf.stamps()?;
@@ -191,6 +212,7 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
         .into_iter()
         .chain(lists)
         .map(|(path, now)| Job { before: known.remove(&path), path, now })
+        .filter(|j| only.is_none_or(|only| only.get(&j.path) == Some(&Some(j.now))))
         .filter(|j| (look != Look::New && !coming::is_list(&j.path)) || j.before != Some(j.now))
         .collect();
     // Biggest first, so nobody is left with a huge file at the end. On a spinning disk, in the order they sit.
@@ -241,8 +263,8 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
                 continue;
             }
             // Written while we were reading, or so recently that a second change could hide behind the same time.
-            // Look again next time.
-            if stamp != job.now || now - stamp.changed < 2_000_000_000 {
+            // Look again next time. `only` has already waited longer than that.
+            if stamp != job.now || only.is_none() && now - stamp.changed < 2_000_000_000 {
                 stamp.changed = -1;
             }
             o.trouble.dedup();
@@ -253,7 +275,7 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
                 saved = Instant::now();
             }
         }
-        for path in known.keys() {
+        for path in known.keys().filter(|at| only.is_none_or(|only| only.get(*at) == Some(&None))) {
             shelf.forget(path)?;
             r.gone += usize::from(!coming::is_list(path));
         }

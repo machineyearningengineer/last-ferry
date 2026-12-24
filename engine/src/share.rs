@@ -320,7 +320,7 @@ pub(crate) fn run(
         turns: Turns::default(),
         pass,
     });
-    rounds::start(&lock(&site.first), &site.home, Arc::downgrade(&site));
+    rounds::start(&lock(&site.first), &site.home, site.pass.is_some(), &Arc::downgrade(&site));
     let mut failed = 0;
     for s in listener.incoming() {
         let Ok(mut s) = s else {

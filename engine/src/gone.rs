@@ -7,7 +7,7 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Kind, Need},
     answers::{hex, many, now, unhex},
-    coming, disk, room,
+    coming, room,
     scan::{self, Look},
     shelf::{Shelf, Work, numbered},
     sign, size,
@@ -170,9 +170,6 @@ pub(crate) fn settle(shelf: &Shelf) -> R<()> {
     why.map_or(Ok(()), Err)
 }
 
-fn publish(shelf: &Shelf, home: &Path) -> R<()> {
-    sign::publish(shelf, &disk::key(home)?, &shelf.own("name")?.unwrap_or("My shelf".into()))
-}
 /// How much is in there.
 fn weight(at: &Path) -> u64 {
     let Ok(m) = fs::symlink_metadata(at) else { return 0 };
@@ -196,7 +193,7 @@ pub(crate) fn everywhere(a: &Asked, shelf: &Shelf, works: &[Work]) -> R<Answer> 
     }
     let at = shelf.say_gone(&all)?;
     let done = settle(shelf);
-    publish(shelf, a.home)?;
+    sign::refresh(shelf, a.home)?;
     let mut text = format!(
         "Removed {} from all your devices. The others hear it when they're next on\nFor {DAYS} days, `ferry undo {at}` brings it back",
         many(all.len() as u64, "chapter")
@@ -272,7 +269,7 @@ fn undo(a: &Asked) -> R<Answer> {
     let here = all.iter().filter(|r| place(&shelf.root, &r.same).exists()).count();
     shelf.say_gone(&all.iter().map(|r| (r.same, String::new())).collect::<Vec<_>>())?;
     settle(&shelf)?;
-    publish(&shelf, a.home)?;
+    sign::refresh(&shelf, a.home)?;
     let n = |n: usize| many(n as u64, "chapter");
     let text = match all.len() - here {
         0 => format!("{} back on this shelf. Your other devices follow", n(here)),
@@ -325,7 +322,7 @@ mod tests {
             fs::write(&at, &file).unwrap();
             let shelf = Shelf::open(&home, &root).unwrap();
             scan::scan(&shelf, Look::New, None).unwrap();
-            publish(&shelf, &home).unwrap();
+            sign::refresh(&shelf, &home).unwrap();
             let same = shelf.works(&[], 1).unwrap()[0].same().unwrap();
             shelf.say_gone(&[(same, "Low Tide\nOne".into())]).unwrap();
             let dir = place(&root, &same);
@@ -350,7 +347,7 @@ mod tests {
             settle(&shelf).unwrap();
             assert_eq!(fs::read(&at).unwrap(), file, "stopped at {stop}");
             scan::scan(&shelf, Look::New, None).unwrap();
-            publish(&shelf, &home).unwrap();
+            sign::refresh(&shelf, &home).unwrap();
             assert!(!dir.exists() && !shelf.removed(&same).unwrap() && shelf.like(&same).unwrap().len() == 1);
         }
         fs::remove_dir_all(&base).unwrap();
