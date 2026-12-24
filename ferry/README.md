@@ -5,9 +5,11 @@ The program. It opens, checks, mends, shares and copies a folder of comics on Ma
 While you’re sharing, whatever you add to the folder, change or take out reaches people within about ten seconds.
 
 ```sh
-cargo build --release
-./target/release/ferry help
+curl -fsSL https://lastferry.page/install.sh | sh
+ferry
 ```
+
+`ferry` on its own shows where to start, `ferry help` lists everything, and `ferry help share` explains one thing. To build it yourself, run `cargo build --release`.
 
 ```sh
 ferry find "nihgt gardn" ~/Comics     # Night Garden (3 works)

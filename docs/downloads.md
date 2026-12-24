@@ -1,27 +1,62 @@
 # Downloads
 
-None of these exist yet. This is what we’re aiming for.
+`ferry` is one file. It shares, copies, checks and mends, with an action for each.
 
-**One program does it all.** `ferry` is a dock, a ferry and a beacon, with switches for each. Most people will never need it, because reading works in a browser.
+## Mac and Linux
 
-| You are | You get | Step |
+```sh
+curl -fsSL https://lastferry.page/install.sh | sh
+```
+
+It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a Raspberry Pi. [The script](../site/online/install.sh) fetches the newest build from GitHub, checks its SHA-256 and puts it in `~/.local/bin`.
+
+| To | Do this |
+|---|---|
+| Update | Run the same line again. A ferry that’s running carries on with the old one until you restart it |
+| Put it somewhere else | `curl -fsSL https://lastferry.page/install.sh \| FERRY_DIR=/some/folder sh` |
+| Get one particular build | The same, with `FERRY_TAG=v0.1.0` |
+| Remove it | Delete `~/.local/bin/ferry` |
+| Make it forget everything | Delete its own folder too: `~/Library/Application Support/ferry` on a Mac, `~/.local/share/ferry` on Linux. **Your key is in there**, so keep your spare code if you want your name back |
+
+Until `v0.1.0`, you get [an edge build](releases.md): last night’s work, with every test passed.
+
+## By hand
+
+1. Fetch the file for your computer from [Releases](https://github.com/machineyearningengineer/last-ferry/releases).
+2. Check that GitHub built it from this repository: `gh attestation verify ferry-*.tar.gz --repo machineyearningengineer/last-ferry`
+3. Unpack it, and run `./ferry`.
+
+The Mac build isn’t signed with Apple yet. If you fetch it with a browser, your Mac will refuse to open it. The line above doesn’t have that problem.
+
+## What it asks for
+
+| | |
+|---|---|
+| Password or administrator | Never |
+| Your files | Only the folder you name. It reads them, and only adds new ones when you copy |
+| Network | Only when you share, copy, pair or sync. `share` is for this computer alone until you add `--network` |
+| Running by itself | Never. It stops when you stop it |
+| Calling home | Never. It doesn’t even look for updates |
+
+## Everything else
+
+| You are | You get | Now |
 |---|---|---|
-| A reader | A link. Nothing to install | 1 |
-| A site owner | One small file, `ferry.js`, and one tag | 1 |
-| Keeping comics on a Mac | `ferry` for Apple and Intel chips, from Homebrew or as a download | 1 |
-| Running a home server, NAS or Raspberry Pi | `ferry` for Linux on 64-bit Intel and ARM, or a container | 1 |
-| On Windows | `ferry.exe` | 2 |
-| A creator | Studio, in the browser | 1 basic, 2 full |
-| Reading on a phone | iPhone and Android apps | 2 |
+| Reading somebody’s shelf | A link. Nothing to install | Works |
+| A site owner | One small file, `ferry.js`, and one tag | [A test version](https://lastferry.page/docs) |
+| Reading on an iPhone or iPad | An app | Works, and isn’t in the App Store yet |
+| Reading on Android | An app | Not started |
+| On Windows | `ferry.exe` | Not started |
+| Using Homebrew or a container | The same program | After `v0.1.0` |
 
 ## What each one must do
 
 | Goal | How we check |
 |---|---|
 | The web reader stays under 50 KB | Measured on every change |
-| `ferry` is one file, with nothing else to install | A clean machine with only that file |
+| `ferry` is one file, with nothing else to install | The finished file is tested on each kind of computer before it goes out |
 | It idles under 20 MB of memory | Measured on the cheapest server we support |
-| Anyone can rebuild a download and get the same file | Built twice on different machines, then compared |
+| Anyone can rebuild a download and get the same file | Not checked yet. It needs building twice, on different machines |
 | Unpacking a stranger’s file can’t touch the rest of your computer | An attack test on each system |
 
-On Linux the last one uses Landlock and seccomp, and has been [tested](../research/metal/hostile.txt). Mac and Windows need their own versions, so Linux is the safest place for a public ferry at first.
+**The last one isn’t done.** Locking `ferry` in with Landlock and seccomp [worked in a test on Linux](../research/metal/hostile.txt), but it isn’t in the program yet. Until it is, `ferry` relies on being written in Rust with no unsafe code, on limits for everything it opens, and on [attack tests](../engine). Don’t run it on a public server.

@@ -1,0 +1,9 @@
+# Last Ferry
+
+> A network for publishing and keeping files, such as comics. Anyone can carry a copy, and every copy can be checked. Early, open source (Apache 2.0), for Mac and Linux.
+
+- [Docs in Markdown](https://lastferry.page/docs.md): read, publish and carry a library from code
+- [The program](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md): the `ferry` command. `ferry help` lists everything, `--json` answers a program, and `ferry mcp FOLDER` is the same for an agent
+- [The format](https://github.com/machineyearningengineer/last-ferry/blob/main/spec/README.md)
+- [The paper](https://lastferry.page/last-ferry.pdf): the whole idea, with the proof behind each claim
+- [Install](https://lastferry.page/install.sh): `curl -fsSL https://lastferry.page/install.sh | sh`

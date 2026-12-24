@@ -1,0 +1,76 @@
+#!/bin/sh
+# Installs ferry on Mac or Linux:  curl -fsSL https://lastferry.page/install.sh | sh
+# It fetches one program from GitHub, checks its SHA-256 and puts it in ~/.local/bin. It never asks for a password.
+#   FERRY_DIR=/some/folder   puts it somewhere else
+#   FERRY_TAG=v0.1.0         picks a build. Otherwise it's the newest release, or tonight's build until there is one
+# To update, run it again. To remove it, delete the file.
+set -eu
+
+stop() { echo "ferry: $*" >&2; exit 1; }
+# Colours only for a person at a terminal who hasn't asked for none.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then sail=$(printf '\033[38;5;221m') quiet=$(printf '\033[2m') plain=$(printf '\033[0m'); else sail='' quiet='' plain=''; fi
+get() { curl -fsSL --proto '=https' --retry 3 "$@"; }
+
+# Everything is in here, so a download that's cut short does nothing.
+main() {
+  code=https://github.com/machineyearningengineer/last-ferry
+  dir=${FERRY_DIR:-$HOME/.local/bin}
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) target=aarch64-apple-darwin ;;
+    # An Intel program running on an Apple chip is told it's on Intel.
+    Darwin-x86_64) if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then target=aarch64-apple-darwin; else target=x86_64-apple-darwin; fi ;;
+    Linux-x86_64 | Linux-amd64) target=x86_64-unknown-linux-musl ;;
+    Linux-aarch64 | Linux-arm64) target=aarch64-unknown-linux-musl ;;
+    *) stop "there's no build for $(uname -s) on $(uname -m) yet. You can build it yourself: $code" ;;
+  esac
+  command -v curl >/dev/null || stop "this needs curl"
+
+  tag=${FERRY_TAG:-}
+  if [ -z "$tag" ]; then
+    # GitHub sends /releases/latest to the newest full release, or to the plain list if there isn't one.
+    tag=$(get -o /dev/null -w '%{url_effective}' "$code/releases/latest" | sed -n 's|.*/releases/tag/||p')
+  fi
+  if [ -z "$tag" ]; then
+    tag=$(get "https://api.github.com/repos/${code#https://github.com/}/releases?per_page=1" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
+  fi
+  case "$tag" in v[0-9]*) ;; *) stop "couldn't find a build. Look at $code/releases" ;; esac
+
+  name=ferry-${tag#v}-$target
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  trap 'exit 1' HUP INT TERM
+  printf '\n   █████▌%s▐██%s\n   █████ %s███%s\n  ▄▄▄▄▄▄▄▄▄▄▄   Last Ferry\n  ▜█████████▛   %s%s%s\n\n' "$sail" "$plain" "$sail" "$plain" "$quiet" "${tag#v}" "$plain"
+  get -o "$tmp/ferry.tar.gz" "$code/releases/download/$tag/$name.tar.gz" || stop "couldn't fetch $name"
+  get -o "$tmp/sums" "$code/releases/download/$tag/SHA256SUMS" || stop "couldn't fetch the list of fingerprints"
+
+  want=$(awk -v f="$name.tar.gz" '{ sub(/^\.\//, "", $2) } $2 == f { print $1 }' "$tmp/sums")
+  if command -v sha256sum >/dev/null; then have=$(sha256sum "$tmp/ferry.tar.gz"); else have=$(shasum -a 256 "$tmp/ferry.tar.gz"); fi
+  [ -n "$want" ] && [ "$want" = "${have%% *}" ] || stop "the download isn't what was published, so nothing was installed"
+
+  tar -xzf "$tmp/ferry.tar.gz" -C "$tmp"
+  "$tmp/$name/ferry" version >/dev/null || stop "it doesn't run on this computer, so nothing was installed"
+  mkdir -p "$dir"
+  # Put beside the old one, then swapped in one step. A ferry that's running carries on.
+  cp "$tmp/$name/ferry" "$dir/.ferry-new"
+  chmod 755 "$dir/.ferry-new"
+  mv -f "$dir/.ferry-new" "$dir/ferry"
+
+  here=$dir; case "$dir" in "$HOME"/*) here="~${dir#"$HOME"}" ;; esac
+  size=$(wc -c <"$dir/ferry" | awk '{ printf "%.1f MB", $1 / 1000000 }')
+  echo "  It's aboard: one file, $size, at $here/ferry"
+  echo "  ${quiet}Checked against its SHA-256. Nothing else was added, and nothing is running.$plain"
+  echo
+  case ":$PATH:" in
+    *":$dir:"*) run=ferry ;;
+    *)
+      run=$here/ferry
+      case "${SHELL:-}" in */zsh) rc='~/.zshrc' ;; */bash) rc='~/.bashrc' ;; *) rc='~/.profile' ;; esac
+      echo "  To type just ferry from now on, run this and open a new window:"
+      echo "  echo 'export PATH=\"$dir:\$PATH\"' >> $rc"
+      echo
+      ;;
+  esac
+  echo "  Start with:  $run"
+  echo
+}
+main "$@"

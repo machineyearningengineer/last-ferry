@@ -51,4 +51,8 @@ That proves GitHub built the file from this repository. `SHA256SUMS` only proves
 
 There’s one long-lived branch, `main`, and it always works. Ferry never updates itself or calls home.
 
+## The website
+
+[lastferry.page](https://lastferry.page) is `npm run site`, put on GitHub Pages by the last job in [`test.yml`](../.github/workflows/test.yml). It goes out when `main` changes and everything else in that file has passed. No password or key is kept anywhere for it.
+
 **Not yet:** Windows, Homebrew, a Mac build signed with Apple, and channels for the phone apps. TestFlight and Google Play’s testing tracks will be edge there.

@@ -2,11 +2,12 @@
 //!
 //! This file turns words into one of the actions in `actions.rs` and prints the answer.
 mod code;
+mod help;
 mod mcp;
 
 use ferry_engine::{
     R,
-    actions::{self, ALL, Asked, Kind},
+    actions::{self, Asked, Kind},
     disk,
     shelf::Shelf,
 };
@@ -19,19 +20,6 @@ pub(crate) const VERSION: &str = match option_env!("FERRY_VERSION") {
     None => concat!(env!("CARGO_PKG_VERSION"), "-dev"),
 };
 
-fn help() -> String {
-    let mut out = String::from("ferry ACTION FOLDER\n");
-    for a in ALL {
-        let musts: String = a.needs.iter().filter(|n| n.must).map(|n| format!("{} ", n.name.to_uppercase())).collect();
-        out += &format!("\n  {:<18}{}\n", format!("{} {musts}", a.name).trim_end().to_string(), a.says);
-        for n in a.needs.iter().filter(|n| !n.must) {
-            out += &format!("    --{:<14}{}\n", n.name, n.says);
-        }
-    }
-    out + "\n  mcp               Let an AI agent do all of this in one folder, over MCP\n  version           Which build this is\n\n  \
-           --json            Answer with JSON\n  --data FOLDER     Where Ferry keeps its key and index\n"
-}
-
 /// Strangers name their own comics, and a terminal obeys some letters. Those never reach it.
 fn tame(text: &str) -> String {
     let tricks =
@@ -41,19 +29,22 @@ fn tame(text: &str) -> String {
 
 fn run() -> R<ExitCode> {
     let mut words = env::args().skip(1);
-    let Some(name) = words.next().filter(|w| !matches!(w.as_str(), "help" | "--help" | "-h")) else {
-        print!("{}", help());
+    let Some(name) = words.next() else {
+        print!("{}", help::hello());
         return Ok(ExitCode::SUCCESS);
     };
+    if matches!(name.as_str(), "help" | "--help" | "-h") {
+        print!("{}", words.find_map(|w| actions::find(&w)).map_or_else(help::all, help::one));
+        return Ok(ExitCode::SUCCESS);
+    }
     if matches!(name.as_str(), "version" | "--version" | "-V") {
         println!("ferry {VERSION}");
         return Ok(ExitCode::SUCCESS);
     }
-    let unknown = || format!("I don't know “{name}”\n\n{}", help());
     let needs = match actions::find(&name) {
         Some(a) => a.needs,
         None if name == "mcp" => &[],
-        None => return Err(unknown().into()),
+        None => return Err(format!("I don't know “{name}”. {}", help::after(&name)).into()),
     };
     let (mut told, mut plain, mut json, mut home) = (Map::new(), vec![], false, None);
     while let Some(word) = words.next() {
@@ -65,7 +56,7 @@ fn run() -> R<ExitCode> {
         match (option, needs.iter().find(|n| n.name == option && !n.must).map(|n| n.kind)) {
             ("json", _) => json = true,
             ("data", _) => home = Some(PathBuf::from(value()?)),
-            (_, None) => return Err(format!("{name} doesn't take --{option}\n\n{}", help()).into()),
+            (_, None) => return Err(format!("{name} doesn't take --{option}\n\n{}", help::after(&name)).into()),
             (_, Some(Kind::Yes)) => drop(told.insert(option.into(), true.into())),
             (_, Some(Kind::Text)) => drop(told.insert(option.into(), value()?.into())),
             (_, Some(Kind::Number)) => {
@@ -76,11 +67,11 @@ fn run() -> R<ExitCode> {
     }
     let mut plain = plain.into_iter();
     for need in needs.iter().filter(|n| n.must) {
-        let word = plain.next().ok_or_else(|| format!("{name} needs a {}\n\n{}", need.name, help()))?;
+        let word = plain.next().ok_or_else(|| format!("{name} needs a {}\n\n{}", need.name, help::after(&name)))?;
         told.insert(need.name.into(), Value::String(word));
     }
     let (Some(folder), None) = (plain.next(), plain.next()) else {
-        return Err(format!("{name} needs one folder\n\n{}", help()).into());
+        return Err(format!("{name} needs one folder\n\n{}", help::after(&name)).into());
     };
     let (folder, home) = (PathBuf::from(folder), home.map_or_else(disk::home, Ok)?);
     let Some(action) = actions::find(&name) else {

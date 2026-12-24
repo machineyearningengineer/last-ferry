@@ -1,0 +1,73 @@
+//! What to type. The start is short, and everything else is one step away.
+use ferry_engine::actions::{ALL, Action};
+use std::{env, io::IsTerminal};
+
+const SAIL: &str = "\u{1b}[38;5;221m";
+const QUIET: &str = "\u{1b}[2m";
+const PLAIN: &str = "\u{1b}[0m";
+
+/// What most people do first. Each has to be something Ferry can really do, and a test keeps it so.
+const START: [(&str, &str); 4] = [
+    ("share ~/Comics", "Read them in your browser"),
+    ("copy 'LINK' ~/Comics", "Keep a copy of somebody’s shelf"),
+    ("pair ~/Comics", "Add another device of yours"),
+    ("mcp ~/Comics", "Let an AI agent help"),
+];
+
+/// Colours only for a person at a terminal who hasn't asked for none.
+fn colours() -> bool {
+    std::io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
+}
+
+/// `ferry` on its own.
+pub(crate) fn hello() -> String {
+    let (sail, quiet, plain) = if colours() { (SAIL, QUIET, PLAIN) } else { ("", "", "") };
+    let start: String = START.iter().map(|(what, why)| format!("  ferry {what:<24}{quiet}{why}{plain}\n")).collect();
+    format!(
+        "\n   █████▌{sail}▐██{plain}\n   █████ {sail}███{plain}\n  ▄▄▄▄▄▄▄▄▄▄▄   Your library is yours.\n  ▜█████████▛   Nobody can take it from you.\n\n\
+         {start}\n  ferry {:<24}{quiet}Everything it can do{plain}\n\n\
+         Your files stay where they are. Nothing leaves this computer until you say so.\n",
+        "help"
+    )
+}
+
+/// One action, and what it can be told.
+pub(crate) fn one(a: &Action) -> String {
+    let musts: String = a.needs.iter().filter(|n| n.must).map(|n| format!("{} ", n.name.to_uppercase())).collect();
+    let mut out = format!("  {:<18}{}\n", format!("{} {musts}", a.name).trim_end(), a.says);
+    for n in a.needs.iter().filter(|n| !n.must) {
+        out += &format!("    --{:<14}{}\n", n.name, n.says);
+    }
+    out
+}
+
+/// All of it.
+pub(crate) fn all() -> String {
+    let each: Vec<String> = ALL.iter().map(one).collect();
+    format!(
+        "ferry ACTION FOLDER\n\n{}\n  mcp               Let an AI agent do all of this in one folder, over MCP\n  \
+         help ACTION       One action on its own\n  version           Which build this is\n\n  \
+         --json            Answer with JSON\n  --data FOLDER     Where Ferry keeps its key and index\n",
+        each.join("\n")
+    )
+}
+
+/// What to say after somebody got one wrong. Only the part they need.
+pub(crate) fn after(name: &str) -> String {
+    ALL.iter().find(|a| a.name == name).map_or_else(|| "`ferry help` lists everything it can do".into(), one)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_start_only_offers_what_ferry_can_do() {
+        for (what, _) in START {
+            let name = what.split(' ').next().unwrap_or_default();
+            assert!(name == "mcp" || ALL.iter().any(|a| a.name == name), "{name}");
+        }
+        assert!(hello().lines().count() < 20, "the start should fit on any screen");
+        assert!(hello().lines().all(|l| l.chars().count() <= 80), "and in any window");
+    }
+}

@@ -8,9 +8,9 @@
 
 This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The source sends 12 pages and goes offline. The eight boats finish by sharing with each other.
 
-> **We’re building this in the open, and it’s early.** The first real program works on Mac and Linux. You build it yourself for now.
+> **We’re building this in the open, and it’s early.** The program works on Mac and Linux. The phone app works too, but isn’t in any store yet.
 
-**Try it in a browser.** Run `npm run site`, then open `site/dist/play.html`. Publish a comic, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
+**[Try it in a browser](https://lastferry.page/play).** Publish a comic, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
 
 ## Three words
 
@@ -24,12 +24,13 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 
 | I want to | Read |
 |---|---|
-| See how every part works, with things to press | Run `npm run site`, then open `site/dist/how.html` |
+| See how every part works, with things to press | [How it works](https://lastferry.page/how) |
 | Know what’s being built, and when | [The plan](docs/plan.md) |
-| Get today’s build, or a steady one | [Edge and releases](docs/releases.md) |
+| Install it, update it or remove it | [Downloads](docs/downloads.md) |
+| Know how a build is made and checked | [Edge and releases](docs/releases.md) |
 | Know what was chosen, and what was turned down | [Decisions](docs/decisions.md) |
 | Use it with my site, app or community | [Fitting in](docs/fitting-in.md) |
-| Write code with it | Run `npm run site`, then open `site/dist/docs.html` |
+| Write code with it | [The docs](https://lastferry.page/docs) |
 | Write my own version | [The format](spec/README.md) |
 | Know about phones and desktops | [Clients](docs/clients.md) |
 | Know how it copes with a crowd or an attack | [Overload and spam](docs/overload.md) |
@@ -37,16 +38,21 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 | See what comic readers ask for | [What readers ask for](docs/readers.md) |
 | Help | [Contributing](CONTRIBUTING.md) |
 
-## Try it
+## Get it
 
-The first piece opens, checks, shares and copies a folder of comics, and never changes your files. You need [Rust](https://rustup.rs).
+For Mac and Linux. It’s one file of about 4 MB. It never asks for a password, and nothing runs until you start it.
 
 ```sh
-cargo build --release
-./target/release/ferry share ~/Comics    # then open the address it prints
-./target/release/ferry help              # everything it can do
-./target/release/ferry mcp ~/Comics      # the same, for an AI agent
+curl -fsSL https://lastferry.page/install.sh | sh
 ```
+
+```sh
+ferry share ~/Comics    # then open the address it prints
+ferry help              # everything it can do
+ferry mcp ~/Comics      # the same, for an AI agent
+```
+
+Your files stay as they are. [Read the installer](site/online/install.sh) first if you like, or [do it by hand](docs/downloads.md). To build it yourself, get [Rust](https://rustup.rs) and run `cargo build --release`.
 
 ## The map
 

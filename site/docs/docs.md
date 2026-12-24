@@ -8,9 +8,21 @@ The examples are comics. The format only sees files in an order.
 
 You need two ideas. A **dock** is a set of plain files on any web host. A **signed list** says which pages belong to a release, in what order, and who published it. Because every page is named by its fingerprint, you can take it from anyone and still know it’s right.
 
-> **These are test programs.** They run today on Node 22 or newer with no packages to install. The names will change before the first real release.
+> **It’s early.** The examples below are small test programs. They run on Node 24.8 or newer with no packages to install, and their names will change before the first release.
 
 <ul class="where"><li><b>Dock</b>Where pages sit. A folder, a cloud bucket or a USB stick</li><li><b>Ferry</b>Carries copies, checks them and replaces lost ones</li><li><b>Beacon</b>Shows what exists. It holds no pages</li></ul>
+
+## Get the program
+
+`ferry` opens, checks, shares and copies a folder of comics on Mac and Linux. It never changes your files.
+
+```sh
+curl -fsSL https://lastferry.page/install.sh | sh
+ferry share ~/Comics    # then open the address it prints
+ferry help              # everything it can do
+```
+
+[Other ways to get it](https://github.com/machineyearningengineer/last-ferry/blob/main/docs/downloads.md), and [what every command does](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md).
 
 ## Try it
 
@@ -183,4 +195,6 @@ These tables come from the same file our tests check the programs against. A fie
 
 ## For AI agents
 
-This page also exists as [plain Markdown](docs.md), with the same examples and outputs. An assistant can use the MCP server in `prototype/agent.mjs` to find, compare, copy and check. It can’t publish, share or delete.
+This page also exists as [plain Markdown](docs.md), with the same examples and outputs. [`llms.txt`](https://lastferry.page/llms.txt) lists the rest.
+
+`ferry mcp ~/Comics` gives an assistant the same actions as the command line. You choose the folder, and it can’t reach any other.
