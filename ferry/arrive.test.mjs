@@ -113,11 +113,14 @@ const home = name => {
 { const s = await serve(() => ({ lie: true })), h = home("liar"), r = await h.run("copy", s.link, "--keep-free", "0")
   T("a changed page is never kept", r.code === 2 && /changed on the way/.test(r.said) && h.parts().every(x => x.part && x.size === 0) && !existsSync(h.folder + "/Blue Hour"), r.said.trim().split("\n").at(-1)); T("and `coming` says why it stopped", /changed on the way/.test((await h.run("coming")).coming[0].stuck)); s.off() }
 
-// Two sources. One goes away halfway through a page, and the other finishes it.
-{ const good = await serve(), h = home("two"), dying = await serve(() => ({ cut: 200_000 }))
-  await h.run("copy", good.link, "--later", "--keep-free", "0"); await h.run("forget", (await h.run("coming")).coming[0].id)
-  await h.run("copy", dying.link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify([{ link: dying.link }, { link: good.link }]))
-  const r = await h.run("resume", "--keep-free", "0"); T("when one source stops, another carries on from the same byte", r.code === 0 && await h.right() && good.asked.some(a => a.from > 0), `${good.asked.filter(a => a.from > 0).length} pages taken over`)
+// Two sources. One goes away halfway through a page, and the other finishes it. Whom to ask first is a coin toss, so it's done until the one that dies was asked.
+{ const good = await serve(), dying = await serve(() => ({ cut: 200_000 })), over = () => good.asked.filter(a => a.from > 0).length; let right = true
+  for (let n = 0; n < 12 && right && !over(); n++) {
+    const h = home(`two-${n}`); await h.run("copy", good.link, "--later", "--keep-free", "0"); await h.run("forget", (await h.run("coming")).coming[0].id)
+    await h.run("copy", dying.link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify([{ link: dying.link }, { link: good.link }]))
+    right = (await h.run("resume", "--keep-free", "0")).code === 0 && await h.right()
+  }
+  T("when one source stops, another carries on from the same byte", right && over() > 0, `${over()} pages taken over`)
   good.off(); dying.off() }
 
 // Everybody at once. One long chapter, so there's enough for all of them.
