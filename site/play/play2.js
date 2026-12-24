@@ -40,14 +40,14 @@ function draw() {
   $("#sample").textContent = now.by ? "Start again with the sample" : "Use the sample comic"; $("#carry").disabled = !now.by || now.kept && !busy; $("#carry").textContent = busy ? "Stop" : now.kept ? "You have every page" : now.had ? "Fetch what changed" : now.have ? "Carry on" : "Keep a copy"
   $("#power").disabled = $("#bend").disabled = !now.by; $("#power").textContent = now.off ? "Switch it back on" : "Switch it off"; $("#bend").textContent = now.bent ? "Undo the damage" : "Damage a page at the source"
   $("#fix").disabled = !now.by || now.off || busy || now.number > 1; $("#fix").textContent = now.number > 1 ? "The fix is published" : now.by && now.off ? "Switch the source on first" : "Publish the fix"
-  $("#back").disabled = $("#next").disabled = !comic; $("#count").textContent = comic ? `${at + 1} of ${comic.pages.length}` : ""; places()
+  $("#back").disabled = $("#next").disabled = !comic; $("#count").textContent = comic ? `${at + 1} of ${comic.files.length}` : ""; places()
 }
 /** The reader. It knows nothing the real reader wouldn't: a key and some places to look. */
 async function show() {
   if (!now.by) { comic = null; draw(); return }
   const turn = shown = now.by + at + Math.random()
   try {
-    comic = await open(now.by, docks()); at = Math.min(at, comic.pages.length - 1); const p = comic.pages[at], why = [], places = docks(), b = await pull(places, p.print, p.bytes, { why, tries: 1 }); if (turn !== shown) return
+    comic = await open(now.by, docks()); at = Math.min(at, comic.files.length - 1); const p = comic.files[at], why = [], places = docks(), b = await pull(places, p.print, p.bytes, { why, tries: 1 }); if (turn !== shown) return
     const from = new URL(places.find(d => !why.some(w => w.startsWith(d + ":"))) ?? places[0]).host; URL.revokeObjectURL($("#pic").src); $("#pic").src = URL.createObjectURL(new Blob([b], { type: p.type })); $("#pic").alt = p.alt || `Page ${at + 1}`; $("#pic").hidden = false; $("#empty").hidden = true
     status(why.some(w => w.includes("changed page")) ? `A damaged page was thrown away. This one came from ${named(from)}.` : `This page came from ${named(from)}.`)
   } catch { if (turn !== shown) return; $("#pic").hidden = true; $("#empty").hidden = false; const bad = now.bent && now.bent === now.pages[at]?.print && !now.off; $("#empty").textContent = bad ? "This page was damaged, and there’s no good copy yet." : "Nobody who’s switched on has this page."; status(bad ? "Ferry never shows a page it can’t prove." : comic ? "Keep a copy first, then switch the source off." : "Every copy is out of reach.") }
@@ -71,7 +71,7 @@ $("#fix").onclick = act(async () => {
   const blob = await new Promise(ok => c.toBlob(ok, "image/webp", .9)), was = now.pages; await publish(now.title, [{ b: new Uint8Array(await blob.arrayBuffer()), type: blob.type, alt: p.alt }, ...was.slice(1)], true); at = 0; await refresh()
   const d = diff({ pages: was }, { pages: now.pages }); status(`Page ${d.redrawn.join(", ")} changed and ${d.same} stayed the same. That’s ${Math.round(d.bytes / 1024)} KB to fetch.`)
 })
-$("#next").onclick = act(() => { at = (at + 1) % comic.pages.length; return show() }); $("#back").onclick = act(() => { at = (at + comic.pages.length - 1) % comic.pages.length; return show() })
+$("#next").onclick = act(() => { at = (at + 1) % comic.files.length; return show() }); $("#back").onclick = act(() => { at = (at + comic.files.length - 1) % comic.files.length; return show() })
 $("#clear").onclick = act(async () => { say({ kind: "cleared" }); air?.close(); db.close(); await new Promise(ok => { const q = indexedDB.deleteDatabase("last-ferry-play"); q.onsuccess = q.onblocked = q.onerror = ok }); sessionStorage.removeItem("ferry"); location.reload() })
 addEventListener("pagehide", () => say({ kind: "bye" })); setInterval(() => { hello(); for (const [t, c] of crew) if (Date.now() - c.at > 150000) crew.delete(t) }, 20000) // a sleeping tab may only wake once a minute
 

@@ -211,8 +211,8 @@ fn requests_are_read_exactly() {
     let (print, key) = (Print::of(b"a"), SecretKey::from_bytes([[7; 32]; 2]).public());
     for thing in [
         Thing::Home,
-        Thing::Script(http::SCRIPTS[0]),
-        Thing::Script(http::SCRIPTS[3]),
+        Thing::Part(http::PARTS[0]),
+        Thing::Part(http::PARTS[4]),
         Thing::Newest(key),
         Thing::Who,
         Thing::Line,
@@ -242,7 +242,7 @@ fn requests_are_read_exactly() {
     assert!(!plain.only_head);
     // Only our own page may run anything, and only things named after their bytes are kept for ever.
     for (thing, runs, kept) in
-        [(Thing::Home, true, false), (Thing::Script("/ferry.js"), false, false), (Thing::File(print), false, true)]
+        [(Thing::Home, true, false), (Thing::Part("/ferry.js"), false, false), (Thing::File(print), false, true)]
     {
         let (head, _) = http::reply(&plain, thing, "x", 1, &[]);
         assert_eq!(

@@ -6,8 +6,8 @@ use core::net::IpAddr;
 /// The most bytes a request or the top of a reply may take.
 pub const HEAD: usize = 8 << 10;
 
-/// What our own page is made of: the shelf, the web client that checks every page itself, and its signatures.
-pub const SCRIPTS: [&str; 4] = ["/shelf.js", "/ferry.js", "/keys.js", "/mldsa.js"];
+/// What our own page is made of: the shelf, the web client that checks every page itself, its signatures, and its lettering.
+pub const PARTS: [&str; 5] = ["/shelf.js", "/ferry.js", "/keys.js", "/mldsa.js", "/words.woff2"];
 
 /// Tells a browser to keep this from every website that isn't let in.
 const ALOOF: &str = "cross-origin-resource-policy: same-origin\r\nvary: origin\r\n";
@@ -17,8 +17,8 @@ const ALOOF: &str = "cross-origin-resource-policy: same-origin\r\nvary: origin\r
 pub enum Thing {
     /// The page for reading in a browser.
     Home,
-    /// A part of that page. One of [`SCRIPTS`].
-    Script(&'static str),
+    /// A part of that page. One of [`PARTS`].
+    Part(&'static str),
     /// This ferry's key.
     Who,
     /// Proof that this ferry is on the other end of a private line.
@@ -48,8 +48,8 @@ impl Thing {
             "/state" => Thing::State,
             "/works" => Thing::Works,
             _ => {
-                if let Some(script) = SCRIPTS.iter().find(|s| **s == path) {
-                    return Some(Thing::Script(script));
+                if let Some(part) = PARTS.iter().find(|s| **s == path) {
+                    return Some(Thing::Part(part));
                 }
                 let (kind, name) = path.strip_prefix('/')?.split_once('/')?;
                 if kind == "by" {
@@ -69,7 +69,7 @@ impl Thing {
     pub fn path(self) -> String {
         match self {
             Thing::Home => "/".into(),
-            Thing::Script(path) => path.into(),
+            Thing::Part(path) => path.into(),
             Thing::Who => "/who".into(),
             Thing::Line => "/line".into(),
             Thing::Newest(key) => format!("/by/{key}.json"),
@@ -225,7 +225,7 @@ pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64, sites: &[Stri
     let keep = if thing.forever() { "public, max-age=31536000, immutable" } else { "no-cache" };
     // Our own page may run our own code, WebAssembly included, and talk to this ferry. Nothing else may do anything.
     let policy = if thing == Thing::Home {
-        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src blob:; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     } else {
         "default-src 'none'; sandbox"
     };

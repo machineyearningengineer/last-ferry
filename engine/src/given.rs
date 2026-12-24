@@ -35,7 +35,10 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, 
     let text = |s: &str, kind| Ok(Some((Body::Bytes(s.as_bytes().to_vec()), kind)));
     match thing {
         Thing::Home => text(&dress::page(&site.home), "text/html; charset=utf-8"),
-        Thing::Script(path) => {
+        Thing::Part("/words.woff2") => {
+            Ok(Some((Body::Bytes(include_bytes!("../../site/words.woff2").to_vec()), "font/woff2")))
+        }
+        Thing::Part(path) => {
             let script = match path {
                 "/shelf.js" => include_str!("web/shelf.js"),
                 "/ferry.js" => include_str!("../../prototype/ferry.js"),

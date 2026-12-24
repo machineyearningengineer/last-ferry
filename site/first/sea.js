@@ -11,32 +11,57 @@ const SEA = (() => {
   const hoist = art => { const k = art.width / SAIL[2], out = Object.assign(document.createElement("canvas"), { width: art.width + 2 * EDGE * k, height: art.height + 2 * EDGE * k }); out.getContext("2d").drawImage(art, EDGE * k, EDGE * k); return out }
   /** Where a boat's cover is on the screen, so it can lift off from there. */
   const sail = b => { const k = b.size / 64; return { x: b.x + (SAIL[0] - 32) * k, y: b.y + (SAIL[1] - 54) * k, w: SAIL[2] * k, h: SAIL[3] * k } }
-  /** The logo as a boat. With a picture it carries that instead of its cargo. x and y are where it meets the water. */
-  function boat(c, b, t) {
-    const k = b.size / 64; c.save(); c.globalAlpha = b.alpha ?? 1; const own = b.own ?? 0; c.translate(b.x, b.y + Math.sin(t * .8 + own) * 1.4 * k - (b.hop ?? 0) * 22 * k); c.rotate(Math.sin(t * .55 + own * 2) * .018 + (b.tilt ?? 0)); c.scale(k, k); c.translate(-32, -54)
-    const body = mix(b.night ?? WOOD, b.day ?? PALE, b.body)
-    if (b.art) { if (!b.bare) c.drawImage(b.art, SAIL[0] - EDGE, SAIL[1] - EDGE, SAIL[2] + 2 * EDGE, SAIL[3] + 2 * EDGE) } else { if (b.body > .01 || !b.lampOnly) poly(c, body, CRATE); c.shadowColor = AMBER; c.shadowBlur = 26 * k * b.lamp; poly(c, mix(b.night ?? WOOD, AMBER, b.lamp), LAMP); c.shadowBlur = 0 }
-    if (b.body > .01 || !b.lampOnly) poly(c, body, HULL); c.restore()
+  /** How the water lifts, tips and pushes a boat. Three waves of different lengths, so it never quite repeats. `way` is how fast it's going, from 0 to 1. */
+  const ride = (b, t) => {
+    const own = b.own ?? 0, way = b.way ?? 0, a = t * .95 + own * 2.1 + (b.gone ?? 0), big = (.75 + way * .55) * (b.dry ? .25 : 1)
+    return { lift: (Math.sin(a) * 1.5 + Math.sin(a * 1.73 + 1.1) * .7 + Math.sin(a * .41 + 2) * .8) * big, tip: (Math.cos(a - .35) * .021 + Math.cos(a * 1.73 + .7) * .011 + Math.sin(a * .37 + own) * .009) * big - way * .05 + (b.tilt ?? 0) }
   }
-  /** The sea is grains of light in rows that spread out as they come closer. How bright a place is decides how many grains show there, like the dots in a printed picture. */
+  /** The parts of a boat, in the logo's own numbers. */
+  function parts(c, b, glow) {
+    const body = mix(b.night ?? WOOD, b.day ?? PALE, b.body), lit = (top, x0, y0, r) => { if (!glow || b.dry) return top; const g = c.createRadialGradient(46, 24, 4, x0, y0, r); g.addColorStop(0, mix2(b, .62 * b.lamp)); g.addColorStop(.45, body); g.addColorStop(1, shade(b)); return g }
+    if (b.art) { if (!b.bare) c.drawImage(b.art, SAIL[0] - EDGE, SAIL[1] - EDGE, SAIL[2] + 2 * EDGE, SAIL[3] + 2 * EDGE) } else { if (b.body > .01 || !b.lampOnly) poly(c, lit(body, 40, 26, 52), CRATE); if (glow) { c.shadowColor = AMBER; c.shadowBlur = glow * b.lamp } poly(c, mix(b.night ?? WOOD, AMBER, b.lamp), LAMP); c.shadowBlur = 0 }
+    if (b.body > .01 || !b.lampOnly) poly(c, lit(body, 40, 34, 56), HULL)
+  }
+  const tone = (a, b, t) => { const m = mix(a, b, t).match(/\d+/g); return "#" + m.map(v => (+v).toString(16).padStart(2, "0")).join("") }
+  const mix2 = (b, t) => mix(tone(b.night ?? WOOD, b.day ?? PALE, b.body), "#ffe2a0", t), shade = b => mix(tone(b.night ?? WOOD, b.day ?? PALE, b.body), "#33535a", .34)
+  /** The logo as a boat. With a picture it carries that instead of its cargo. x and y are where it meets the water, which covers the bottom of the hull. */
+  function boat(c, b, t) {
+    const k = b.size / 64, { lift, tip } = ride(b, t), hop = (b.hop ?? 0) * 22 * k; c.save(); c.globalAlpha = b.alpha ?? 1
+    if (hop < 3 * k && !b.dry) { c.beginPath(); c.moveTo(b.x - 70 * k, b.y - 130 * k); c.lineTo(b.x + 70 * k, b.y - 130 * k); for (let x = 70; x >= -70; x -= 5) c.lineTo(b.x + x * k, b.y + (1.8 + Math.sin(x * .31 + t * 1.9 + (b.own ?? 0)) * .42 + Math.sin(x * .13 - t * 1.2) * .38) * k); c.closePath(); c.clip() }
+    c.translate(b.x, b.y + lift * k - hop); c.rotate(tip); c.scale(k * (b.turn ?? 1), k); c.translate(-32, -54); parts(c, b, 26 * k); c.restore()
+  }
+  /** The same boat upside down in the water, broken into strips that drift apart as they come towards you. */
+  function mirror(c, b, t, much = .3) {
+    const k = b.size / 64, { lift, tip } = ride(b, t); if (b.size < 12 || (b.alpha ?? 1) < .05) return; const n = b.size > 60 ? 30 : 9, deep = 62 * k
+    for (let i = 0; i < n; i++) {
+      const u = i / n, y = b.y + (u ** 1.25) * deep + 1.5 * k, next = b.y + (((i + 1) / n) ** 1.25) * deep + 1.5 * k, a = much * (b.alpha ?? 1) * (1 - u) ** 1.5 * (.75 + .25 * Math.sin(t * 2.1 + i * 1.9)); if (a < .012) continue
+      const push = (Math.sin(t * 1.6 - i * .55 + (b.own ?? 0)) * .55 + Math.sin(t * 2.7 - i * 1.31) * .25 + (rnd(i, b.own ?? 0) - .5) * .9) * (1.2 + u * 11) * k
+      c.save(); c.globalAlpha = a; c.beginPath(); c.rect(b.x - 80 * k, y, 160 * k, (next - y) * (.62 - u * .3)); c.clip(); c.translate(b.x + push, b.y - lift * k * .6 + 2 * k); c.rotate(-tip); c.scale(k * (b.turn ?? 1), -k * .86); c.translate(-32, -56); parts(c, b, 0); c.restore()
+    }
+  }
+  /** The sea is grains of light in rows that spread out as they come closer. How bright a place is decides how many grains show there, like the dots in a printed picture. Swell runs through the rows, and a boat under way leaves a wake. */
   function water(c, s) {
-    const a = 80, q = 36, rows = q * Math.log(1 + (s.H - s.horizon) / a), part = s.trip % 1, base = Math.floor(s.trip), far = Math.hypot(s.W, s.H) * s.spread, e = s.quiet
+    const a = 80, q = 36, rows = q * Math.log(1 + (s.H - s.horizon) / a), part = s.trip % 1, base = Math.floor(s.trip), far = Math.hypot(s.W, s.H) * s.spread, e = s.quiet, soft = ease(.5, 1, s.spread) // how much of the sea can be seen, and not only what the lamp touches
     const lamps = [[lampOf(s.ours).x, s.ours.y, s.ours.size, s.warm * 1.1], ...s.crew.filter(b => !b.bare).map(b => [b.x + b.size * .1, b.y, b.size, (b.alpha ?? 1) * .5])]
+    // Where the wake is, for every few pixels across.
+    const COL = 6, trail = []; if (s.wake) for (let i = 1; i < s.wake.length; i++) { const n = s.wake[i - 1], o = s.wake[i]; if (n.x - o.x < .01) continue; for (let x = Math.ceil(o.x / COL); x * COL <= n.x; x++) if (x >= 0) { const f = (n.x - x * COL) / (n.x - o.x); trail[x] = { y: n.y + (o.y - n.y) * f, size: n.size + (o.size - n.size) * f, age: n.age + (o.age - n.age) * f, way: n.way + (o.way - n.way) * f } } }
     for (let n = 0; n < rows + 1; n++) {
       const z = a * (Math.exp((n + part) / q) - 1), y = s.horizon + z; if (y > s.H + 4) break
-      const id = n - base, gap = (z + a) / q, w = gap * 2.7, drift = (rnd(id, 4) + s.t * .012 * (rnd(id, 5) - .3)) * 8, lines = [[], [], [], []], lift = Math.sin(s.t * .5 + id * .6) * gap * .16
+      const id = n - base, gap = (z + a) / q, w = gap * 2.7, drift = (rnd(id, 4) + s.t * .012 * (rnd(id, 5) - .3)) * 8, lines = Array.from({ length: 20 }, () => []), mist = ease(-2 - 4 * soft, 26 - 19 * soft, z), long = .006 * 40 / (gap + 1.5)
       // Each lamp lays a narrow path of light that widens towards you.
-      const paths = []; for (const [x, top, size, power] of lamps) { const v = (y - top) / size; if (v > -.1) paths.push([x, size * (.2 + .17 * Math.max(v, 0)), power * Math.exp(-v * v * .34)]) }
+      const paths = []; for (const [x, top, size, power] of lamps) { const v = (y - top) / size; if (v > -.35) paths.push([x + Math.sin(s.t * .9 + id * .55) * gap * .5, size * (.2 + .17 * Math.max(v, 0)), power * Math.exp(-v * v * .34) * ease(-.35, .05, v)]) }
       for (let k = Math.floor(-s.ours.x / w - drift) - 1; ; k++) {
         const x = s.ours.x + (k + .5 + drift) * w; if (x - w > s.W) break
-        const away = Math.hypot(x - s.ours.x, (y - s.ours.y) * 1.6); if (away > far) continue
-        let l = ease(.16, 0, (far - away) / Math.max(far, 1)) * .4 * (s.spread < 1); for (const [px, wide, power] of paths) { const u = (x - px) / wide; if (u * u < 16) l += power * (.8 * Math.exp(-u * u) + .24 * Math.exp(-u * u * .22)) }
-        const clear = e ? ease(4, 70, Math.hypot(Math.max(e.left - x, x - e.right, 0), Math.max(e.top - y, y - e.bottom, 0))) : 1, h = rnd(k, id), show = ease(0, .3, (.3 + l * .75 + s.rush * .1) * clear - h * .92 - Math.sin(s.t * 1.3 + h * 40) * .05); if (show < .04) continue
-        const half = w * (.44 * show + .22 * s.rush), tone = l + (rnd(k, id + .5) - .5) * .34 * Math.min(1, l * 4)
-        lines[tone < .07 ? 0 : tone < .24 ? 1 : tone < .46 ? 2 : 3].push(x - half, x + half)
+        const away = Math.hypot(x - s.ours.x, (y - s.ours.y) * 1.7) / far, near = soft + (1 - soft) * Math.exp(-away * away * 4.2); if (near * mist < .03) continue
+        const swell = Math.sin(x * long + id * .32 - s.t * .8) + .55 * Math.sin(x * long * 2.3 - id * .5 + s.t * 1.15)
+        let l = Math.max(0, swell - .7) * .09 * near; for (const [px, wide, power] of paths) { const u = (x - px) / wide; if (u * u < 16) l += power * (.8 * Math.exp(-u * u) + .24 * Math.exp(-u * u * .22)) }
+        const h = rnd(k, id); let foam = 0; const at = trail[Math.round(x / COL)]; if (at) { const d = Math.abs(y - at.y) / at.size * 3.4, arm = .1 + at.age * .3; foam = 1.5 * at.way * Math.exp(-at.age * .5) * (.85 * Math.exp(-(((d - arm) / (.09 + at.age * .05)) ** 2)) + .5 * Math.exp(-((d / arm) ** 2) * 2) * (h > .35)) }
+        const clear = e ? ease(4, 70, Math.hypot(Math.max(e.left - x, x - e.right, 0), Math.max(e.top - y, y - e.bottom, 0))) : 1, show = ease(0, .3, (.3 + l * .75 + foam * .9 + swell * .05 + s.rush * .1) * clear - h * .92 - Math.sin(s.t * 1.3 + h * 40) * .05); if (show < .04) continue
+        const half = w * (.44 * show + .22 * s.rush), warm = l + (rnd(k, id + .5) - .5) * .34 * Math.min(1, l * 4), hue = foam > .12 && foam > l * .7 ? 2 : warm < .07 ? 0 : warm < .24 ? 1 : warm < .46 ? 2 : 3, clarity = Math.min(4, Math.floor(near * mist * 5))
+        lines[hue * 5 + clarity].push(x - half, x + half, y + swell * gap * .24)
       }
-      c.lineWidth = Math.max(gap * .17, .9); c.lineCap = "round"
-      lines.forEach((xs, tone) => { if (!xs.length) return; c.strokeStyle = [DEEP, MID, PALE, AMBER][tone]; c.beginPath(); for (let i = 0; i < xs.length; i += 2) { c.moveTo(xs[i], y + lift); c.lineTo(xs[i + 1], y + lift) } c.stroke() })
+      c.lineWidth = Math.max(gap * .17, .9); c.lineCap = "round"; const was = c.globalAlpha
+      lines.forEach((xs, i) => { if (!xs.length) return; c.globalAlpha = was * (i % 5 + .6) / 4.6; c.strokeStyle = [DEEP, MID, PALE, AMBER][Math.floor(i / 5)]; c.beginPath(); for (let j = 0; j < xs.length; j += 3) { c.moveTo(xs[j], xs[j + 2]); c.lineTo(xs[j + 1], xs[j + 2]) } c.stroke() }); c.globalAlpha = was
     }
   }
   /** Fog, curling round the lamp and lit by it. It's thickest where the sea meets the sky, and thins out behind the words. Far boats sit in it and near ones stand in front. */
@@ -51,8 +76,9 @@ const SEA = (() => {
   }
   /** The lamp's own light, in the air and lying on the water. It swells as you set off. */
   function shine(c, s, lamp) {
-    const z = s.ours.size, pool = (x, y, wide, tall, much, ...stops) => { c.save(); c.translate(x, y); c.scale(wide, tall); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); [much, ...stops, 0].forEach((a, i, all) => g.addColorStop(i === 1 && all.length > 2 ? .35 : i ? 1 : 0, `rgba(255,200,69,${a})`)); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore() }
-    const R = z * (2.1 + s.rush * 1.5); pool(lamp.x, lamp.y, R, R, .27 * s.warm, .09 * s.warm); pool(lamp.x, s.ours.y + z * 1.1, z * .9, z * 1.15, .15 * s.warm * s.spread)
+    const z = s.ours.size, live = s.warm * (1 + Math.sin(s.t * 7.3) * .018 + Math.sin(s.t * 3.1) * .025)
+    const pool = (x, y, wide, tall, much, hard) => { c.save(); c.globalCompositeOperation = "screen"; c.translate(x, y); c.scale(wide, tall); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); for (let i = 0; i <= 12; i++) { const r = i / 12; g.addColorStop(r, `rgba(255,${Math.round(178 - r * 50)},${Math.round(64 - r * 34)},${much * (1 - r * r) ** 2 / (1 + r * r * hard)})`) } c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore() }
+    const R = z * (3.6 + s.rush * 1.6); pool(lamp.x, lamp.y, R, R, .3 * live, 14); pool(lamp.x, lamp.y, z * 1.1, z * 1.1, .26 * live, 5); pool(lamp.x, s.ours.y + z * .7, z * 1.5, z * 1.1, .1 * live, 3)
   }
   /** Fine grain, so soft light doesn't show steps. */
   let grain
@@ -80,10 +106,10 @@ const SEA = (() => {
     if (s.dawn < 1) {
       c.fillStyle = mix("#060d0f", INK, s.spread); c.fillRect(0, 0, s.W, s.H)
       if (s.spread > 0) { air(c, s); water(c, s) }
-      const lamp = lampOf(s.ours); neighbours(c, s); if (s.spread > 0) haze(c, s, lamp); shine(c, s, lamp); streams(c, s, lamp); if (s.spread > 0) film(c, s)
+      const lamp = lampOf(s.ours); for (const b of [...s.crew.map(b => ({ ...b, body: .92, lamp: 1 })), { ...s.ours, body: s.body, lamp: s.warm }]) mirror(c, b, s.t, .3 * s.spread); neighbours(c, s); if (s.spread > 0) haze(c, s, lamp); shine(c, s, lamp); streams(c, s, lamp); if (s.spread > 0) film(c, s)
       if (s.dawn > 0) { c.globalAlpha = s.dawn; c.fillStyle = s.shelf; c.fillRect(0, 0, s.W, s.H); c.globalAlpha = 1 }
     }
-    const fade = 1 - s.dawn; [...s.crew.map(b => ({ ...b, body: .92, lamp: 1, alpha: (b.alpha ?? 1) * fade })), { ...s.ours, body: s.body, lamp: s.warm, alpha: s.ours.keep ? 1 : fade }].sort((a, b) => a.y - b.y).forEach(b => b.alpha > .01 && boat(c, b, s.t))
+    const fade = 1 - s.dawn; [...s.crew.map(b => ({ ...b, body: .92, lamp: 1, alpha: (b.alpha ?? 1) * fade })), { ...s.ours, dry: !s.spread, body: s.body, lamp: s.warm, alpha: s.ours.keep ? 1 : fade }].sort((a, b) => a.y - b.y).forEach(b => b.alpha > .01 && boat(c, b, s.t))
     for (const f of s.flying) { c.save(); c.beginPath(); c.roundRect(f.x, f.y, f.w, f.h, 6 * f.w / 180 + 1); c.clip(); c.drawImage(f.art, f.x, f.y, f.w, f.h); c.restore() }
   }
   return { draw, sail, hoist }

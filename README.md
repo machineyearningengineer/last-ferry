@@ -12,6 +12,12 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 
 **[Try it in a browser](https://lastferry.page/play).** Publish a comic, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
 
+## The first time you open it
+
+<img src="brand/opening.webp" width="100%" alt="A Mac's screen goes dark. A small ferry with a lit lamp sails in from the left, its light passing over a folder of comics. The light grows into Ferry's window, which says: Your library is yours. Nobody can take it from you. Then twelve comics sail in, each on its own boat.">
+
+This is how the Mac app will open. It isn’t built yet, but [the same start already works in a browser](https://lastferry.page/first).
+
 ## Three words
 
 | | |
