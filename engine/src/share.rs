@@ -9,6 +9,7 @@ use crate::{
     ours, reading,
     shelf::{Shelf, Stamp},
     sites, tls,
+    turns::Turns,
     wire::{Timed, Wire},
 };
 use ferry_core::{
@@ -48,6 +49,7 @@ struct Site {
     door: Mutex<Door>,
     guests: Mutex<Guests>,
     day: Mutex<Day>,
+    turns: Turns,
     pass: Option<String>,
 }
 impl Site {
@@ -267,12 +269,15 @@ fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire) -> io:
             let (head, from) = http::reply(&asked, thing, kind, body.size(), &sites);
             let n = head.len() as u64 + if asked.only_head { 0 } else { body.size() - from };
             let Some(day) = site.may_send(who, n) else { return s.write_all(Refusal::Busy.reply().as_bytes()) };
+            let page = matches!(thing, Thing::File(_)) && kind != JSON && !owner && !asked.only_head;
+            let turn = page.then(|| site.turns.wait(who));
             let before = s.sent();
             let done =
                 s.write_all(head.as_bytes()).and_then(|()| if asked.only_head { Ok(()) } else { body.send(from, s) });
             site.sent(day, who, n.saturating_sub(s.sent() - before));
+            drop(turn);
             done?;
-            if let (Thing::File(page), false, false, true) = (thing, owner, asked.only_head, kind != JSON) {
+            if let (Thing::File(page), true) = (thing, page) {
                 // Bound to a name, so the lock is let go before the index is written.
                 let news = lock(&site.guests).gave(who, page);
                 if let Some(pages) = news {
@@ -311,6 +316,7 @@ pub(crate) fn run(
         door,
         guests: Mutex::default(),
         day,
+        turns: Turns::default(),
         pass,
     });
     let mut failed = 0;

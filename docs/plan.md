@@ -45,14 +45,14 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 
 | Kind of proof | Have | Missing |
 |---|---|---|
-| Formal models, in TLA+ | Copying from several ferries, repair, new versions, reading on several devices, and stolen keys | The real program checked against a model |
+| Formal models, in TLA+ | Copying from several ferries, repair, new versions, reading on several devices, and stolen keys. [What the real program does while copying](../ferry/trace.mjs) is checked against the model | The same check for repair |
 | Proofs about the idea, for any size, in Lean | A copy is only what was published, one honest ferry is enough, and order doesn’t matter | The same for overlap and repair |
 | Proofs about the real code | The core’s reading of ZIPs, picture sizes, letters and numbers, for every input up to a set size | Inputs of any length |
 | Planted bugs | The core | The program |
 | Random tests | Every rule in the core, the index, and thousands of made-up networks | The finished program on a bad line, for days |
 | Killed at any moment | Copying | The index, publishing and repair |
 | Speed | One Mac, and a check that every question to the index does work in proportion to its answer | A cheap server, a Raspberry Pi, a spinning disk, and a fixed set of tests run on every change |
-| Is sharing close to the best possible? | Compared with two simpler ways | Compared with the shortest time arithmetic allows |
+| Is sharing close to the best possible? | [Within twice the shortest time arithmetic allows](../core/laws/spread.rs), for up to 31 people starting at once, in a pretend network | The same on real lines |
 | A standard | [A paper](../paper/last-ferry.pdf) where every claim names its proof, a first draft, two programs that understand each other, and [test cases](../spec/cases.json) both must pass | Cases for every kind of list |
 | Someone else’s eyes | Nothing | An outside security review before any public server |
 

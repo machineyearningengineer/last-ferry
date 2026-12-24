@@ -29,16 +29,17 @@ Bad(p) == /\ job[p] # None /\ Len(part[p]) = 2 /\ part[p] # <<"right", "right">>
              THEN over' = over \cup {job[p]} /\ job' = [job EXCEPT ![p] = None] /\ UNCHANGED alone
              ELSE alone' = [alone EXCEPT ![p] = TRUE] /\ UNCHANGED <<over, job>>
           /\ UNCHANGED <<kept, whole, up, paused, n>>
-\* Every page is read back and checked before the file gets its name.
+\* Every page is read back and checked before the file gets its name. If one is wrong, it's asked for in a new round, and
+\* everybody gets another chance.
 Settle == /\ whole = "no" /\ \A p \in Pages : kept[p] # "no"
-          /\ IF \A p \in Pages : kept[p] = "right" THEN whole' = "right" /\ UNCHANGED kept
-             ELSE kept' = [p \in Pages |-> IF kept[p] = "right" THEN "right" ELSE "no"] /\ UNCHANGED whole
-          /\ UNCHANGED <<part, alone, job, over, up, paused, n>>
+          /\ IF \A p \in Pages : kept[p] = "right" THEN whole' = "right" /\ UNCHANGED <<kept, over>>
+             ELSE kept' = [p \in Pages |-> IF kept[p] = "right" THEN "right" ELSE "no"] /\ over' = {} /\ UNCHANGED whole
+          /\ UNCHANGED <<part, alone, job, up, paused, n>>
 Drop(p) == /\ Trouble /\ job[p] # None /\ job' = [job EXCEPT ![p] = None]
            /\ UNCHANGED <<part, alone, kept, whole, over, up, paused>>
-\* The last bytes may not have reached the disk.
+\* The last bytes of any page may not have reached the disk.
 Crash == /\ Trouble /\ job' = [p \in Pages |-> None] /\ alone' = [p \in Pages |-> FALSE] /\ over' = {}
-         /\ \E p \in Pages, k \in 0..2 : part' = [part EXCEPT ![p] = SubSeq(@, 1, IF k > Len(@) THEN Len(@) ELSE k)]
+         /\ \E k \in [Pages -> 0..2] : part' = [p \in Pages |-> SubSeq(part[p], 1, IF k[p] > Len(part[p]) THEN Len(part[p]) ELSE k[p])]
          /\ UNCHANGED <<kept, whole, up, paused>>
 Rot(p) == /\ Trouble /\ kept[p] = "right" /\ kept' = [kept EXCEPT ![p] = "wrong"]
           /\ UNCHANGED <<part, alone, job, whole, over, up, paused>>

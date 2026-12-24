@@ -14,6 +14,8 @@ use std::{
 pub(crate) trait Wire: Read + Write {
     /// How long everything they send from now on may take, until this is said again.
     fn give(&mut self, time: Duration);
+    /// How long they may say nothing before a read gives up. It can be tried again.
+    fn hush(&mut self, most: Duration);
     /// Every byte that has left so far.
     fn sent(&self) -> u64;
     /// Sends part of a file, in large pieces.
@@ -80,6 +82,9 @@ impl Wire for Timed {
     fn give(&mut self, time: Duration) {
         self.until = Instant::now() + time;
     }
+    fn hush(&mut self, most: Duration) {
+        self.quiet = most;
+    }
     fn sent(&self) -> u64 {
         self.sent
     }
@@ -99,6 +104,9 @@ where
 {
     fn give(&mut self, time: Duration) {
         self.sock.give(time);
+    }
+    fn hush(&mut self, most: Duration) {
+        self.sock.hush(most);
     }
     fn sent(&self) -> u64 {
         self.sock.sent()

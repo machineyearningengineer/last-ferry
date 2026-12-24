@@ -5,6 +5,7 @@
 | What happens | What we do | State |
 |---|---|---|
 | Everyone wants a new chapter at once | Pages pass between ferries as they arrive. In a test with 40, the source sent about 3 copies | **Tested** on one computer |
+| Thirty people ask one home for pages at the same time | Two pages go out at a time, and whoever has had the least goes next. Somebody slow stops holding up the others after 5 seconds | **Tested** |
 | A source is full | It says “busy” straight away, and the reader asks the next one | **Tested** |
 | One address opens hundreds of connections | It gets 32 places of 256. The rest are refused at the door | **Tested** |
 | Thousands of addresses do that | A home can’t absorb that alone. Put a cache in front | Not solved by us |

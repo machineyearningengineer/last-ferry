@@ -2,6 +2,7 @@
 // typst compile --root . --ignore-system-fonts --creation-timestamp 0 paper/last-ferry.typ paper/last-ferry.pdf
 #let claims = json("claims.json")
 #let results = json("results.json")
+#let spread = json("spread.json")
 #let format = json("../spec/format.json")
 #let ink = rgb("#141b3c")
 #let lamp = rgb("#c98a1b")
@@ -180,7 +181,7 @@ When several ferries have the same release, we ask all of them at once, for diff
 
 + Ask everybody what they have, and again every few seconds. Somebody who’s still copying has more each time.
 + Give each page to one ferry: whoever should get it here soonest, counting what they’re already sending. #sure("asked-once")
-+ If somebody’s reading, fetch the page they need next. If nobody is, fetch the page with the fewest copies, as BitTorrent does #cite(<rarest>). #sure("rarest")
++ If somebody’s reading, fetch the page they need next. If nobody is, fetch the page with the fewest copies, as BitTorrent does #cite(<rarest>). #sure("rarest") Everybody breaks ties in an order of their own, or they’d all ask for the same page and have nothing to swap.
 + If somebody free would be much quicker, let them send the rest of the page. #sure("handover")
 + If nothing came, leave that ferry alone for a quarter of a second, then twice as long each time. After four in a row, stop asking it for this release.
 + If a whole page came from one ferry and it’s wrong, stop asking it at once. #sure("liars")
@@ -244,6 +245,8 @@ The decisions live in a core of under 1,600 lines that can’t open a file, use 
 
 Three models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
 
+We also check that the program does what the model says, a method Microsoft used for a ledger #cite(<traces>). The real program copies chapters from three ferries we play ourselves. We drop its lines, lie to it, kill it and spoil its files, and write down only what those ferries saw. Then the checker has to find a way for the model to do the same. #sure("allowed") It turns down recordings we’ve changed into something forbidden. The first run found that the program forgets who lied when it has to start a second round. That does no harm, and now the model says so too.
+
 The pretend network earned its place on its first run. A plain web host can’t say which pages it has, and we were giving up on one after four misses, even though it held a page nobody else had.
 
 == What we take on trust
@@ -251,7 +254,7 @@ The pretend network earned its place on its first run. A plain web host can’t 
 - Nobody can make other bytes with the same SHA-256, or sign with a key they don’t have.
 - The disk keeps what it says it has kept.
 - Seven small libraries for hashing, signing, unzipping and reading JSON, two for private lines, and the Rust compiler.
-- The proofs in Lean and TLA+ are about the idea. Tests tie the program to them, and tests can miss things.
+- The proofs in Lean and TLA+ are about the idea. Recordings and tests tie the program to them, and those can miss things.
 
 No one outside the project has reviewed it yet.
 
@@ -270,6 +273,21 @@ No one outside the project has reviewed it yet.
 )
 
 Fetching the rarest page first matters when ferries leave. We made up #results.leaving.tried small networks where four ferries each had about half of a chapter, and one left for good partway through. Reading order saved the whole chapter in #results.leaving.reading_order of them. Rarest first saved it in #results.leaving.rarest_first. These numbers come from the real decisions on a pretend network, not from people’s homes. We haven’t measured those yet.
+
+== When everybody wants it at once
+
+A new chapter starts in one home, and that home’s line is the slowest part. If one page takes one round to send, nobody can get #spread.pages pages to #spread.people.last() people in fewer than #(spread.pages + 4) rounds, whatever they do #cite(<makespan>). Sent by that home alone, it takes #spread.one_source_alone times as long.
+
+#figure(
+  table(
+    columns: spread.people.len() + 1,
+    table.header([*People*], ..spread.people.map(n => [*#n*])),
+    [Times the best there is], ..spread.times_the_best.map(n => [#n]),
+  ),
+  caption: [The real decisions, in a pretend network where every home can send one page of 500 KB in 0.4 seconds.],
+)
+
+We only learned to do this by measuring it. Our first version took #spread.one_source_alone times the best, exactly as if nobody shared, because everybody asked for the same page in the same order. Two changes fixed it: an order of your own, and sending two pages at a time while the rest wait their turn. Sending thirty pages at once takes as long as sending them one after another, but until the end nobody has a whole one to pass on.
 
 = What it can’t do
 

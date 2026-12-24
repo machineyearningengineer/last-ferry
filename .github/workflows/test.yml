@@ -61,6 +61,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
       - run: npm run ferry
+      - name: What the program does is something the model allows
+        if: matrix.os == 'ubuntu-latest'
+        run: research/proofs/trace/check.sh
       - name: The Linux program people download is built this way
         if: matrix.os == 'ubuntu-latest'
         env: { TARGET: x86_64-unknown-linux-musl, CC: musl-gcc }

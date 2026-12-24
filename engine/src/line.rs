@@ -12,10 +12,12 @@ use std::{
     fmt,
     io::{self, BufRead, BufReader, Read, Write},
     net::{TcpStream, ToSocketAddrs},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const PATIENCE: Duration = Duration::from_secs(20);
+/// How often to think again while nothing comes. They may be busy sending to somebody else.
+const MOMENT: Duration = Duration::from_secs(1);
 /// How long one piece may take, however it dribbles in. It's at most 16 KB, so this is still a very slow line.
 const PIECE: Duration = Duration::from_secs(120);
 /// Somebody who's gone shouldn't hold up everybody else.
@@ -29,6 +31,10 @@ pub(crate) trait Fill {
     fn empty(&mut self) -> R<()>;
     /// The next few.
     fn add(&mut self, some: &[u8]) -> R<()>;
+    /// Nothing came for a moment. An error stops waiting.
+    fn wait(&mut self) -> R<()> {
+        Ok(())
+    }
 }
 impl Fill for Vec<u8> {
     fn size(&self) -> u64 {
@@ -154,20 +160,35 @@ impl Line {
             }
         };
         let mut head = vec![];
+        let mut heard = Instant::now();
+        // Whether to go on after a moment with nothing in it. The proof that begins a private line is waited for once.
+        let wait = |e: io::Error, heard: Instant, to: &mut dyn Fill| -> R<()> {
+            let again = long && e.kind() == io::ErrorKind::WouldBlock && heard.elapsed() < PATIENCE;
+            if again { to.wait() } else { Err(e.into()) }
+        };
         while http::end(&head, head.len().saturating_sub(4)).is_none() {
             let left = (http::HEAD + 1).saturating_sub(head.len());
-            if s.by_ref().take(left as u64).read_until(b'\n', &mut head)? == 0 {
-                return Err("it hung up".into());
+            match s.by_ref().take(left as u64).read_until(b'\n', &mut head) {
+                Ok(0) => return Err("it hung up".into()),
+                Ok(_) => heard = Instant::now(),
+                Err(e) => wait(e, heard, to)?,
             }
         }
-        let (start, long) = http::answer(&head, from, most)?.ok_or(Stop::Missing)?;
+        let (start, size) = http::answer(&head, from, most)?.ok_or(Stop::Missing)?;
         if start != from {
             to.empty()?;
         }
-        let mut left = long;
+        let mut left = size;
         while left > 0 {
             more(s);
-            let some = s.fill_buf()?;
+            let some = match s.fill_buf() {
+                Err(e) => {
+                    wait(e, heard, to)?;
+                    continue;
+                }
+                Ok(some) => some,
+            };
+            heard = Instant::now();
             let some = some.get(..some.len().min(usize::try_from(left).unwrap_or(usize::MAX))).ok_or(Fault::Damaged)?;
             if some.is_empty() {
                 return Err("it hung up".into());
@@ -193,7 +214,7 @@ impl Line {
         })?;
         let s = Timed::new(s, PATIENCE)?;
         let wrap = |s| BufReader::with_capacity(64 << 10, s);
-        let open = if self.to.plain {
+        let mut open = if self.to.plain {
             wrap(Box::new(s) as Box<dyn Wire + Send>)
         } else {
             let (s, secret) = tls::call(s)?;
@@ -202,6 +223,7 @@ impl Line {
             tls::proved(&raw, secret, &self.to)?;
             s
         };
+        open.get_mut().hush(MOMENT);
         self.picked_up = true;
         Ok(open)
     }

@@ -3,13 +3,11 @@
 # It needs Java 17 or newer, and Lean if you have it: set LEAN to the program. TLA+ is fetched once and checked.
 set -eu
 cd "$(dirname "$0")"
-work=${WORK:-$(mktemp -d)}; jar="$work/tla2tools.jar"; bad=0
-[ -f "$jar" ] || curl -sSfLo "$jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
-echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $jar" | shasum -a 256 -c - >/dev/null
+. ./tlc.sh; bad=0
 
 for config in *.cfg; do
   name=${config%.cfg}; model=$(echo "$name" | tr -d 0-9)
-  if ${JAVA:-java} -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -metadir "$work/$name" -config "$config" "$model.tla" >"$work/$name.log" 2>&1
+  if tlc -metadir "$work/$name" -config "$config" "$model.tla" >"$work/$name.log" 2>&1
   then ended=held; else ended=broke; fi
   want=held; rule=$(sed -n 's/^\\\* Meant to fail: \([A-Za-z]*\).*/\1/p' "$config")
   if [ -n "$rule" ]; then want=broke; grep -q "Invariant $rule is violated" "$work/$name.log" || ended="broke in the wrong place"; fi

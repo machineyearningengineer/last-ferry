@@ -29,10 +29,11 @@ async function serve(line = () => ({}), at = dock, have) {
     if (have && q.url.startsWith("/have/")) return a.writeHead(200, { "content-length": have.length }).end(have)
     let b; try { b = readFileSync(at + q.url) } catch { return a.writeHead(404, { "content-length": 0 }).end() }
     const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? "")?.[1] ?? 0), page = q.url.startsWith("/f/") && b[0] !== 123 /* lists always arrive */
-    const { cut = Infinity, slow = 0, whole = false, lie = false } = page ? s.line(q.url.slice(3), from) : {}
+    const { cut = Infinity, slow = 0, whole = false, lie = false, silent = 0 } = page ? s.line(q.url.slice(3), from) : {}
     if (page) asked.push({ print: q.url.slice(3), from })
     const start = whole ? 0 : from, rest = Buffer.from(b.subarray(start)); if (lie) rest[rest.length - 1] ^= 1
     a.writeHead(start ? 206 : 200, { "content-length": rest.length, ...(start && { "content-range": `bytes ${start}-${b.length - 1}/${b.length}` }) })
+    if (silent) { a.flushHeaders(); await nap(silent) }
     for (let i = 0; i < rest.length && !a.destroyed; i += 20_000) {
       if (i >= cut) { await nap(20); return a.destroy() }
       a.write(rest.subarray(i, i + 20_000)); if (slow) await nap(slow)
@@ -125,6 +126,8 @@ const home = name => {
     T("whoever is quickest sends the most", x.right && b.asked.length > a.asked.length * 2, `${b.asked.length} and ${a.asked.length}`); a.off(); b.off() }
   { const a = await serve(speed(1500), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("crawl", a, b)
     T("somebody much quicker takes over in the middle of a page", x.right && x.ms < 6000 && b.asked.some(q => q.from > 0), `${x.ms} ms, where one page from the slow one takes 7500`); a.off(); b.off() }
+  { const a = await serve(() => ({ silent: 9000 }), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("queue", a, b)
+    T("nobody waits long for a busy one while somebody else is free", x.right && x.ms < 6000, `${x.ms} ms, where the busy one takes 9000 to begin`); a.off(); b.off() }
   { const a = await serve(speed(20), wide), b = await serve(speed(3), wide, bits(n => n % 2)), x = await go("part", a, b)
     T("somebody with half of it is only asked for that half", x.right && b.asked.length > 5 && b.asked.every(q => prints.indexOf(q.print) % 2), `${b.asked.length} pages`); a.off(); b.off() }
   { const a = await serve(speed(20), wide), b = await serve(() => ({ lie: true }), wide, bits(() => true)), x = await go("mixed", a, b)

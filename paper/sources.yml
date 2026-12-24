@@ -76,3 +76,15 @@ siv:
   author: ["Gueron, Shay", "Langley, Adam", "Lindell, Yehuda"]
   date: 2019-04
   url: https://www.rfc-editor.org/rfc/rfc8452
+makespan:
+  type: report
+  title: "Optimal Scheduling of Peer-to-Peer File Dissemination"
+  author: ["Mundinger, Jochen", "Weber, Richard", "Weiss, Gideon"]
+  date: 2006
+  url: https://arxiv.org/abs/cs/0606110
+traces:
+  type: report
+  title: "Smart Casual Verification of the Confidential Consortium Framework"
+  author: ["Howard, Heidi", "Kuppe, Markus A.", "Ashton, Edward", "Chamayou, Amaury", "Crooks, Natacha"]
+  date: 2024
+  url: https://arxiv.org/abs/2406.17455

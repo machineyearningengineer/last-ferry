@@ -71,7 +71,8 @@ struct Played {
 /// Copies one release from all of them, the way the engine does.
 fn play(pages: usize, ferries: &mut [Ferry], reading: Option<usize>) -> Played {
     let prints: Vec<Print> = (0..pages).map(|n| Print::of(&page(n))).collect();
-    let (mut crowd, mut parts, mut kept) = (Crowd::new(pages, Have::none(pages)), vec![vec![]; pages], BTreeSet::new());
+    let (mut crowd, mut parts, mut kept) =
+        (Crowd::new(pages, Have::none(pages), 7), vec![vec![]; pages], BTreeSet::new());
     let ids: Vec<usize> = ferries.iter().map(|_| crowd.join()).collect();
     let mut jobs: Vec<Job> = vec![];
     let (mut now, mut looked, mut first) = (0, None, None);
@@ -238,7 +239,7 @@ fn more_ferries_are_quicker_and_the_slow_ones_cost_nothing() {
 
 #[test]
 fn the_rest_of_a_page_goes_to_somebody_much_quicker() {
-    let mut crowd = Crowd::new(3, Have::none(3));
+    let mut crowd = Crowd::new(3, Have::none(3), 0);
     let (slow, quick) = (crowd.join(), crowd.join());
     assert_eq!(crowd.next(0, None), Next::Wait, "nobody has answered yet");
     crowd.says(slow, Said::Has(Have::all(3)));
@@ -258,7 +259,7 @@ fn the_rest_of_a_page_goes_to_somebody_much_quicker() {
 
 #[test]
 fn being_stopped_is_nobodys_fault() {
-    let mut crowd = Crowd::new(2, Have::none(2));
+    let mut crowd = Crowd::new(2, Have::none(2), 0);
     let who = crowd.join();
     crowd.says(who, Said::Has(Have::all(2)));
     for _ in 0..20 {

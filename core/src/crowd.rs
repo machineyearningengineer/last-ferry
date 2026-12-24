@@ -96,11 +96,14 @@ pub struct Crowd {
     taken: Have,
     pages: usize,
     ferries: Vec<Ferry>,
+    dice: u64,
 }
 impl Crowd {
-    /// For a release with this many pages, when these are here already.
-    pub const fn new(pages: usize, here: Have) -> Crowd {
-        Crowd { taken: here, pages, ferries: Vec::new() }
+    /// For a release with this many pages, when these are here already. `dice` is any number, and a different one each
+    /// time. When a chapter is new, everybody wants all of it at once from the only one who has it. If they all asked for
+    /// the same page first, none of them would ever have something the others need.
+    pub const fn new(pages: usize, here: Have, dice: u64) -> Crowd {
+        Crowd { taken: here, pages, ferries: Vec::new(), dice }
     }
     /// Somebody who might have it. They aren't asked for anything until they've [said](Crowd::says) what they have.
     pub fn join(&mut self) -> usize {
@@ -135,13 +138,13 @@ impl Crowd {
 
     /// The next page to ask for, and who would get it here soonest. If somebody is reading, that's the page they need
     /// next. If nobody is, it's the first page, for a cover, and then whichever the fewest ferries have, so that one of
-    /// them leaving takes nothing with it.
+    /// them leaving takes nothing with it. Pages with as few copies as each other go in an order of our own.
     pub fn next(&mut self, now: u64, reading: Option<usize>) -> Next {
         let left = || (0..self.pages).filter(|n| !self.taken.has(*n));
         let order = |n: usize| match reading {
             Some(at) => (usize::from(n < at), n),
             None if n == 0 => (0, 0),
-            None => (self.ferries.iter().filter(|f| f.could(n)).count(), n),
+            None => (self.ferries.iter().filter(|f| f.could(n)).count(), self.shuffled(n)),
         };
         let best = left().filter_map(|n| Some((order(n), n, self.soonest(n, now)?))).min();
         if let Some((_, page, who)) = best {
@@ -156,6 +159,13 @@ impl Crowd {
         }
         let hope = |f: &Ferry| f.busy > 0 || (f.have.is_none() && !f.over()) || left().any(|n| f.could(n));
         if self.ferries.iter().any(hope) { Next::Wait } else { Next::Stuck }
+    }
+    /// Where a page comes in our own order. It only has to look different from everybody else's.
+    fn shuffled(&self, page: usize) -> usize {
+        let n = u64::try_from(page).unwrap_or(u64::MAX);
+        let mixed = (self.dice ^ n).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mixed = (mixed ^ (mixed >> 29)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        usize::try_from(mixed >> 33).unwrap_or(page)
     }
     /// Somebody slow is only asked if waiting for somebody quick would take even longer. Whoever just hung up may do it
     /// again, so anybody else goes first.

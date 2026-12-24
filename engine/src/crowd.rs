@@ -23,7 +23,7 @@ use std::{
 };
 
 /// How often everybody is asked again what they have. Somebody who's still copying has more each time.
-const LOOK: Duration = Duration::from_secs(5);
+const LOOK: Duration = Duration::from_secs(2);
 /// How long somebody gets before we look for somebody quicker.
 const CHANCE: Duration = Duration::from_secs(1);
 
@@ -40,7 +40,8 @@ impl std::error::Error for Dark {}
 /// Somebody who might have it.
 struct Ferry {
     at: Place,
-    asking: bool,
+    /// To ask what they have. It isn't here while they're being asked.
+    line: Option<Line>,
 }
 struct State {
     crowd: Crowd,
@@ -64,7 +65,9 @@ fn pace(took: Duration, bytes: u64) -> u64 {
 }
 impl Sources {
     fn new(release: Print, here: Have, pages: usize) -> Arc<Sources> {
-        let state = State { crowd: Crowd::new(pages, here), ferries: vec![], looked: None, why: None, dark: false };
+        let dice = getrandom::u64().unwrap_or(0);
+        let state =
+            State { crowd: Crowd::new(pages, here, dice), ferries: vec![], looked: None, why: None, dark: false };
         Arc::new(Sources { release, pages, began: Instant::now(), state: Mutex::new(state), moved: Condvar::new() })
     }
     fn state(&self) -> MutexGuard<'_, State> {
@@ -83,15 +86,14 @@ impl Sources {
         state.looked = Some(Instant::now());
         for at in places {
             let who = state.ferries.iter().position(|f| f.at == at).unwrap_or_else(|| {
-                state.ferries.push(Ferry { at: at.clone(), asking: false });
+                state.ferries.push(Ferry { line: Some(Line::new(at.clone())), at: at.clone() });
                 state.crowd.join()
             });
             let over = state.crowd.over(who);
-            let Some(ferry) = state.ferries.get_mut(who).filter(|f| !f.asking && !over) else { continue };
-            ferry.asking = true;
+            let line = state.ferries.get_mut(who).filter(|_| !over).and_then(|f| f.line.take());
+            let Some(mut line) = line else { continue };
             let all = Arc::clone(self);
             thread::spawn(move || {
-                let mut line = Line::new(at);
                 let bits = line.get(Thing::Have(all.release), all.pages.div_ceil(8) as u64);
                 let said = match bits.as_ref().ok().and_then(|bits| Have::read(bits, all.pages)) {
                     Some(have) => Said::Has(have),
@@ -106,7 +108,9 @@ impl Sources {
                 }
                 state.dark = if who == 0 { said == Said::Gone } else { state.dark };
                 state.crowd.says(who, said);
-                state.ferries.iter_mut().skip(who).take(1).for_each(|f| f.asking = false);
+                if let Some(f) = state.ferries.get_mut(who) {
+                    f.line = Some(line);
+                }
                 drop(state);
                 all.moved.notify_all();
             });
@@ -171,6 +175,10 @@ impl Fill for Watched<'_> {
     fn add(&mut self, some: &[u8]) -> R<()> {
         ours(self.part.add(some))?;
         self.sent += some.len() as u64;
+        self.wait()
+    }
+    /// Is it still worth waiting for them?
+    fn wait(&mut self) -> R<()> {
         if self.looked.elapsed() > CHANCE {
             self.looked = Instant::now();
             if self.all.state().crowd.better(self.all.now(), self.page, self.who, self.pace()) {
