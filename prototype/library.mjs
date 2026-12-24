@@ -1,12 +1,18 @@
 // A library is one signed list that points at other people's releases. Copying from one never re-signs anything.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, renameSync, statSync } from "node:fs"
-import { get, signed, sha, any, more, newest, sound, newer } from "./ferry.js"; import * as dock from "./pack.mjs"
+import { get, signed, sha, any, more, shelf, sound, newer } from "./ferry.js"; import * as dock from "./pack.mjs"
 const PRINT = /^[0-9a-f]{64}$/, KEY = /^[\w-]{43}$/, MB = 1 << 20
 const put = (path, b) => { writeFileSync(path + ".part", b); renameSync(path + ".part", path) }
 const same = print => async b => { if (await sha(b) !== print) throw Error("changed"); return b }
-export function share(dir, key, { name, number, items }) { dock.put(dir, key, { kind: "library", by: key.id, name, number, items }) }
+/** Signs a shelf. A long one is put down in parts. Any cut will do, and Ferry's own program makes cleverer ones. */
+export function share(dir, key, { name, number, items }) {
+  if (items.length <= 256) return dock.put(dir, key, { kind: "library", by: key.id, name, number, items })
+  mkdirSync(`${dir}/f`, { recursive: true }); const parts = []
+  for (let i = 0; i < items.length; i += 256) { const raw = JSON.stringify(items.slice(i, i + 256)), print = dock.sha(raw); put(`${dir}/f/${print}`, raw); parts.push(print) }
+  return dock.put(dir, key, { kind: "library", by: key.id, name, number, items: [], parts })
+}
 export async function visit(at, by) {
-  const it = await newest(by, [at])
+  const it = await shelf(by, [at])
   if (it.kind !== "library" || !it.items.every(i => KEY.test(i.from) && PRINT.test(i.release))) throw Error("Not a library")
   return { ...it, items: it.items.map(i => ({ ...i, docks: more([at], i.docks) })) }
 }

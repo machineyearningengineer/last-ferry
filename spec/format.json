@@ -83,7 +83,8 @@
         "by": { "type": "key", "what": "Whoever owns the shelf" },
         "name": { "type": "text", "what": "What people see" },
         "number": { "type": "count", "what": "Goes up with every change" },
-        "items": { "list": "item", "what": "In the owner’s order. Never sorted by label" }
+        "items": { "list": "item", "what": "In the owner’s order. Never sorted by label" },
+        "parts": { "list": "print", "optional": true, "least": 1, "most": 4096, "what": "The rest of a long shelf, in order. Each one is a bare list of entries, under f/" }
       }
     },
     "item": {

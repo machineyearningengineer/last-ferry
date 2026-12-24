@@ -1,11 +1,11 @@
 //! Signs the shelf, so anybody who copies it can check it.
 use crate::{
-    R, coming, disk,
+    R, coming, disk, parts,
     shelf::{Shelf, same},
 };
 use ferry_core::{
     Print, SecretKey,
-    format::{Latest, Library, Release},
+    format::{Item, Latest, Library, Release},
     list,
     verdict::next_number,
 };
@@ -44,7 +44,8 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
     if !own("signer", &signer)? || !own("changed", "0")? || !own("name", name)? || shelf.own("newest")?.is_none() {
         let last = shelf.own("number")?.and_then(|n| n.parse().ok()).unwrap_or(0);
         let number = next_number(last, SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs());
-        let raw = list::seal(&Library { by, name: name.into(), number, items: shelf.items()? }, key)?;
+        let (items, parts) = in_parts(shelf, shelf.items()?)?;
+        let raw = list::seal(&Library { by, name: name.into(), number, items, parts }, key)?;
         let now = Latest { by, number, list: Print::of(&raw) };
         shelf.set("library", std::str::from_utf8(&raw)?)?;
         shelf.set("newest", std::str::from_utf8(&list::seal(&now, key)?)?)?;
@@ -55,4 +56,15 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
         shelf.set("signer", &signer)?;
     }
     shelf.commit()
+}
+
+/// A long shelf is kept in parts, so somebody who has the last one only asks for what changed.
+fn in_parts(shelf: &Shelf, items: Vec<Item>) -> R<(Vec<Item>, Option<Vec<Print>>)> {
+    if items.len() <= parts::SHORT {
+        shelf.keep_parts(&[])?;
+        return Ok((items, None));
+    }
+    let cut: Vec<_> = parts::cut(&items)?.into_iter().map(|raw| (Print::of(&raw), raw)).collect();
+    shelf.keep_parts(&cut)?;
+    Ok((vec![], Some(cut.into_iter().map(|(print, _)| print).collect())))
 }

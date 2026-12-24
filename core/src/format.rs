@@ -140,12 +140,18 @@ pub struct Library {
     pub number: u64,
     /// In the owner’s order. Never sorted by label.
     pub items: Vec<Item>,
+    /// The rest of a long shelf, in order. Each one is a bare list of entries, under f/.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<Print>>,
 }
 impl List for Library {
     const KIND: &'static str = "library";
     const MOST: u64 = 16777216;
     fn by(&self) -> PublicKey {
         self.by
+    }
+    fn sound(&self) -> bool {
+        self.parts.as_ref().is_none_or(|it| (1..=4096).contains(&it.len()))
     }
 }
 

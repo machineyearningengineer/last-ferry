@@ -168,8 +168,8 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
             if let Some((f, size, picture)) = coming::page(&site.with(|s| Ok(s.root.clone()))?, &print) {
                 return Ok(Some((Body::Part(f, 0, size), picture.mime())));
             }
-            if site.with(|s| s.own("list"))?.is_some_and(|list| list == print.to_string()) {
-                return text(&site.with(|s| s.own("library"))?.unwrap_or_default(), JSON);
+            if let Some(mine) = site.with(|s| s.mine(&print))? {
+                return text(&mine, JSON);
             }
             Ok(site.with(|s| listed(s, &print))?.map(|(raw, _)| (Body::Bytes(raw), JSON)))
         }

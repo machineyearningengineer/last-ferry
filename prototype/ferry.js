@@ -46,6 +46,13 @@ export async function newest(by, docks, why) {
   const { list } = heads[0]; if (heads.some(h => !newer(h, heads[0]) && h.list !== list)) throw Error("This publisher signed two different versions. Its key may be stolen")
   const [[raw, it]] = await any(docks, "f/" + list, 16 << 20, async b => { if (await sha(b) !== list) throw Error("changed"); return [b, await signed(b, by)] }, why); return { ...it, print: list, raw }
 }
+/** Everything on somebody's shelf. The end of a long one is in parts, and each only counts because the signed list named it. */
+export async function shelf(by, docks, why) {
+  const { parts = [], ...it } = await newest(by, docks, why), items = [...it.items ?? []]; let left = (64 << 20) - it.raw.length
+  if (!it.items || parts.length > 4096 || !parts.every(p => PRINT.test(p))) throw Error("Not a library")
+  for (const p of parts) { const [raw] = await any(docks, "f/" + p, Math.min(1 << 20, left), async b => { if (await sha(b) !== p) throw Error("changed"); return b }, why); left -= raw.length; items.push(...JSON.parse(text(raw))) }
+  return { ...it, items }
+}
 export async function open(by, docks, why) {
   const release = await newest(by, docks, why); if (!sound(release.files)) throw Error("Not something this reader can show")
   return { ...release, docks: more(docks, release.docks) }

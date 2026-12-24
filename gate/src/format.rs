@@ -66,8 +66,12 @@ fn sound(shape: &str, lists: &Value) -> Option<String> {
         let (own, list) = (safe(field), about.get("list"));
         let (least, most) = (about["least"].as_u64(), about["most"].as_u64());
         if let (Some(least), Some(most)) = (least, most) {
-            let what = if list.is_some() { format!("{own}.len()") } else { own.to_string() };
-            all.push(format!("({least}..={most}).contains(&self.{what})"));
+            let len = if list.is_some() { ".len()" } else { "" };
+            all.push(if about["optional"] == true {
+                format!("self.{own}.as_ref().is_none_or(|it| ({least}..={most}).contains(&it{len}))")
+            } else {
+                format!("({least}..={most}).contains(&self.{own}{len})")
+            });
         }
         let inside = list.and_then(Value::as_str).filter(|l| SHAPES.contains(l));
         if let Some(inside) = inside.filter(|inside| sound(inside, lists).is_some()) {

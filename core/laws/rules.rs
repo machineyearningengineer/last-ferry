@@ -111,7 +111,7 @@ fn every_list_can_be_signed_and_a_huge_one_cant() {
     let key = SecretKey::from_bytes([[7; 32]; 2]);
     let (by, release) = (key.public(), Print::of(b"a"));
     let item = Item { from: by, release, title: None, series: None, label: None, date: None, docks: None };
-    let library = Library { by, name: "Shelf".into(), number: 1, items: vec![item] };
+    let library = Library { by, name: "Shelf".into(), number: 1, items: vec![item], parts: None };
     assert_eq!(list::open::<Library>(&list::seal(&library, &key).unwrap(), by), Ok(library));
     let latest = Latest { by, number: 1, list: release };
     let mut raw = list::seal(&latest, &key).unwrap();
@@ -119,6 +119,22 @@ fn every_list_can_be_signed_and_a_huge_one_cant() {
     assert_eq!(list::open::<Latest>(&raw, by), Ok(latest));
     raw.push(b' ');
     assert_eq!(list::open::<Latest>(&raw, by), Err(Fault::TooBig));
+}
+
+/// Nobody signed a part by itself, so its print is all that makes it count.
+#[test]
+fn a_part_is_what_the_shelf_named() {
+    let (from, release) = (SecretKey::from_bytes([[7; 32]; 2]).public(), Print::of(b"a"));
+    let item = Item { from, release, title: None, series: None, label: None, date: None, docks: None };
+    let mut raw = serde_json::to_vec(&[&item]).unwrap();
+    assert_eq!(list::part(&raw, Print::of(&raw)), Ok(vec![item]));
+    assert_eq!(list::part(&raw, release), Err(Fault::Changed));
+    raw.resize(1 << 20, b' ');
+    assert!(list::part(&raw, Print::of(&raw)).is_ok());
+    raw.push(b' ');
+    assert_eq!(list::part(&raw, Print::of(&raw)), Err(Fault::TooBig));
+    assert_eq!(list::part(b"{}", Print::of(b"{}")), Err(Fault::BadList));
+    assert_eq!(list::WHOLE, 64 << 20);
 }
 
 #[test]

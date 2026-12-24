@@ -1,5 +1,5 @@
 //! Signed lists. The signature covers the exact text, so it's checked before anything inside is believed.
-use crate::{Fault, PublicKey, Sure, key::SecretKey};
+use crate::{Fault, Print, PublicKey, Sure, format::Item, key::SecretKey};
 use alloc::{string::String, vec::Vec};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -64,6 +64,20 @@ pub fn open_with<L: List>(raw: &[u8], by: PublicKey) -> Sure<(u8, L)> {
     }
     let list = serde_json::from_str(&envelope.body).ok().filter(|list: &L| label.kind == L::KIND && list.sound());
     list.map(|list| (lock, list)).ok_or(Fault::BadList)
+}
+/// The most bytes one part of a long shelf may take up.
+pub const PART: u64 = 1 << 20;
+/// The most for a shelf and its parts together.
+pub const WHOLE: u64 = 64 << 20;
+/// What's in one part. Nobody signed it by itself, so it only counts if a signed shelf named it.
+pub fn part(raw: &[u8], print: Print) -> Sure<Vec<Item>> {
+    if !u64::try_from(raw.len()).is_ok_and(|n| n <= PART) {
+        return Err(Fault::TooBig);
+    }
+    if Print::of(raw) != print {
+        return Err(Fault::Changed);
+    }
+    serde_json::from_slice(raw).map_err(|_| Fault::BadList)
 }
 fn small<L: List>(raw: &[u8]) -> bool {
     u64::try_from(raw.len()).is_ok_and(|n| n <= L::MOST)

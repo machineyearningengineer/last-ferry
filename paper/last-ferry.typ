@@ -119,7 +119,7 @@ A folder on a plain web host can’t do this. Its link says so, and then anybody
 
 With prints alone, you could prove a page but never hear about a new one. With keys alone, every page would need its own signature, and only the publisher could make a copy that counts. You need something fixed to check against, and something that moves to follow.
 
-We began with four kinds of address. A shelf had its own, and could be any size, so asking “is there anything new?” meant fetching all of it. Pointing at it with a notice means that question costs the same for ten works or a million.
+We began with four kinds of address. A shelf had its own, and could be any size, so asking “is there anything new?” meant fetching all of it. Pointing at it with a notice means that question costs the same for ten works or a million. When the answer is yes, a long shelf comes in parts with a print each, and you only fetch the parts you don’t have. With 10,000 chapters on it, one more sends 74 KB instead of 1.75 MB. #sure("parts")
 
 == One shortcut
 

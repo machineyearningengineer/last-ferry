@@ -3,12 +3,13 @@
 use crate::{
     R, answers,
     coming::{self, Note},
-    copy::{Copier, Done, link, newest, room},
+    copy::{Copier, Done, link, room},
     known,
     line::Line,
     page,
     part::Part,
     shelf::same,
+    theirs::newest,
 };
 use ferry_core::{
     Fault, Print,
@@ -30,7 +31,7 @@ impl Copier<'_> {
         let (key, seen) = (place.by, known::seen(self.home, place.by));
         place.lock = seen.as_ref().map_or(0, |(lock, _)| *lock);
         let mut line = Line::new(place);
-        let (now, name, items) = newest(&mut line, key, seen.as_ref())?;
+        let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
         done.name = name::clean(&name);
         shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         let (mark, list) = (format!("follow {key}"), now.1.list.to_string());

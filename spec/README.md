@@ -22,6 +22,10 @@ A **notice** is the only file that ever changes. It’s under 8 KB and says “m
 
 A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists files. Today they’re all pictures, so we call them pages everywhere else.
 
+**A long shelf comes in parts,** so one new chapter doesn’t send the whole list again. `items` is the start of the shelf, and `parts` names the rest, in order. Each part is a file under its own print: a bare JSON list of entries, up to 1 MB. Nobody signs it, because the signed shelf already names its exact bytes. A shelf and its parts are never more than 64 MB together. Keep the parts you have, and you only ask for the ones you don’t.
+
+Where to cut is the owner’s choice. Ours cuts a shelf of more than 256 entries after each one whose `release` starts with `00`, so adding a chapter in the middle leaves the other parts as they were.
+
 There’s one shortcut. `GET /have/PRINT` says which pages of a release somebody has right now. It saves asking for each one, and nothing breaks without it: ask for a page, and either it comes or it doesn’t. That’s why it isn’t signed.
 
 Naming bytes by their fingerprint and following a key to the newest version aren’t new ideas. Git does it with objects and refs, IPFS with IPNS, and BitTorrent with mutable items. What’s Ferry’s own is what goes in the lists, and that a plain folder is enough to take part.

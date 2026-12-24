@@ -5,20 +5,21 @@ use crate::{
     coming::{self, Note},
     crowd::Dark,
     disk, known,
-    line::{Line, Place, Stop},
+    line::{Line, Place},
     page::Lie,
     scan::{self, Look},
     shelf::{Shelf, Stamp, numbered, own, same},
     size,
+    theirs::newest,
 };
 use ferry_core::{
     Fault, Print, PublicKey,
     archive::{self, Writer},
-    format::{Item, Latest, Library, Release},
+    format::Release,
     http::Thing,
     list::{self, List},
     name,
-    verdict::{fits, follows},
+    verdict::fits,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -70,43 +71,6 @@ pub(crate) fn link(text: &str) -> R<Place> {
     let host = host.trim_end_matches('/');
     Ok(Place { host: if host.contains(':') { host.to_string() } else { format!("{host}:80") }, by, lock: 0, plain })
 }
-/// The newest thing this key has signed: a whole shelf, or one release.
-pub(crate) fn newest(
-    line: &mut Line,
-    key: PublicKey,
-    seen: Option<&(u8, Latest)>,
-) -> R<((u8, Latest), String, Vec<Item>)> {
-    // It may be published again between the two questions, and then the first answer points at something that's gone.
-    let mut again = true;
-    loop {
-        let signed: (u8, Latest) = list::open_with(&line.get(Thing::Newest(key), Latest::MOST)?, key)?;
-        follows(seen, &signed)?;
-        let now = &signed.1;
-        let raw = match line.get(Thing::File(now.list), Library::MOST) {
-            Err(e) if again && matches!(e.downcast_ref(), Some(Stop::Missing)) => {
-                again = false;
-                continue;
-            }
-            raw => raw?,
-        };
-        if Print::of(&raw) != now.list {
-            return Err(Fault::Changed.into());
-        }
-        return Ok(match list::open::<Library>(&raw, key) {
-            Err(Fault::BadList) => {
-                let Release { title, .. } = list::open(&raw, key)?;
-                let title = Some(title);
-                let one =
-                    Item { from: key, release: now.list, title, series: None, label: None, date: None, docks: None };
-                (signed, one.title.clone().unwrap_or_default(), vec![one])
-            }
-            theirs => {
-                let theirs = theirs?;
-                (signed, theirs.name, theirs.items)
-            }
-        });
-    }
-}
 pub(crate) fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
     let free = disk::free(dir)?;
     if fits(need, keep, free) {
@@ -125,7 +89,7 @@ impl Copier<'_> {
         place.lock = seen.as_ref().map_or(0, |(lock, _)| *lock);
         scan::scan(self.shelf, Look::New, None)?;
         let mut line = Line::new(place);
-        let (now, name, items) = newest(&mut line, key, seen.as_ref())?;
+        let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
         done.name = name::clean(&name);
         self.shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         let coming = coming::all(self.shelf)?;

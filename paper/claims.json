@@ -19,6 +19,10 @@
   { "id": "asked-once", "claim": "No page is asked of two ferries at once, or fetched twice", "proofs": [
     { "kind": "Model", "file": "research/proofs/Copy.tla", "name": "AskedOnce" },
     { "kind": "Core", "file": "core/laws/crowd.rs", "name": "one page was asked for twice at once" } ] },
+  { "id": "parts", "claim": "A small change to a long shelf sends a small part of it, and a part nobody named is refused", "proofs": [
+    { "kind": "Core", "file": "core/laws/rules.rs", "name": "a_part_is_what_the_shelf_named" },
+    { "kind": "Program", "file": "engine/src/parts.rs", "name": "a_small_change_stays_small" },
+    { "kind": "Program", "file": "ferry/parts.test.mjs", "name": "a part that isn't the one that was named is refused" } ] },
   { "id": "never-back", "claim": "Nobody can show you an old shelf and say it’s new, once you’ve seen a newer one", "proofs": [
     { "kind": "Lean", "file": "research/proofs/Copy.lean", "name": "never_back" },
     { "kind": "Core", "file": "core/laws/rules.rs", "name": "an_old_notice_and_a_stolen_key_are_noticed" },

@@ -1,0 +1,98 @@
+//! Somebody's shelf, as they last signed it. Its lists are kept, so if nothing changed that's one small question, and if a
+//! little changed, only that is sent.
+use crate::{
+    R,
+    line::{Line, Stop},
+};
+use ferry_core::{
+    Fault, Print, PublicKey,
+    format::{Item, Latest, Library, Release},
+    http::Thing,
+    list::{self, List},
+    verdict::follows,
+};
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path, PathBuf},
+};
+
+/// How often to begin again if they publish while we're reading. What came the last time is already here.
+const TRIES: usize = 4;
+
+/// The lists somebody's shelf is made of, in a folder of their own.
+struct Kept {
+    dir: PathBuf,
+    used: HashSet<String>,
+}
+impl Kept {
+    fn get(&mut self, line: &mut Line, print: Print, most: u64) -> R<Vec<u8>> {
+        let (name, right) = (print.to_string(), |raw: &Vec<u8>| Print::of(raw) == print);
+        let at = self.dir.join(&name);
+        let raw = match fs::read(&at).ok().filter(right) {
+            Some(raw) => raw,
+            None => {
+                let raw = Some(line.get(Thing::File(print), most)?).filter(right).ok_or(Fault::Changed)?;
+                // Only to save time later, so it doesn't matter if it can't be kept.
+                let part = self.dir.join(format!("{name}.{}", std::process::id()));
+                let _ = fs::create_dir_all(&self.dir)
+                    .and_then(|()| fs::write(&part, &raw))
+                    .and_then(|()| fs::rename(&part, &at));
+                raw
+            }
+        };
+        self.used.insert(name);
+        Ok(raw)
+    }
+    /// Lets go of what isn't in it any more.
+    fn tidy(&self) {
+        for e in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            if !self.used.contains(e.file_name().to_string_lossy().as_ref()) {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
+/// The newest thing this key has signed, a whole shelf or one release: what it's called, and what's on it.
+pub(crate) fn newest(
+    line: &mut Line,
+    home: &Path,
+    key: PublicKey,
+    seen: Option<&(u8, Latest)>,
+) -> R<((u8, Latest), String, Vec<Item>)> {
+    let mut tries = 0..TRIES;
+    loop {
+        let signed: (u8, Latest) = list::open_with(&line.get(Thing::Newest(key), Latest::MOST)?, key)?;
+        follows(seen, &signed)?;
+        let mut kept = Kept { dir: home.join("shelves").join(key.to_string()), used: HashSet::new() };
+        match whole(line, &mut kept, key, signed.1.list) {
+            // It was published again after we asked, so the answer points at something that's gone.
+            Err(e) if tries.next().is_some() && matches!(e.downcast_ref(), Some(Stop::Missing)) => {}
+            got => {
+                let (name, items) = got?;
+                kept.tidy();
+                return Ok((signed, name, items));
+            }
+        }
+    }
+}
+fn whole(line: &mut Line, kept: &mut Kept, key: PublicKey, print: Print) -> R<(String, Vec<Item>)> {
+    let raw = kept.get(line, print, Library::MOST)?;
+    let theirs = match list::open::<Library>(&raw, key) {
+        Err(Fault::BadList) => {
+            let Release { title, .. } = list::open(&raw, key)?;
+            let title = Some(title);
+            let one = Item { from: key, release: print, title, series: None, label: None, date: None, docks: None };
+            return Ok((one.title.clone().unwrap_or_default(), vec![one]));
+        }
+        theirs => theirs?,
+    };
+    let (mut items, mut left) = (theirs.items, list::WHOLE.saturating_sub(raw.len() as u64));
+    for part in theirs.parts.unwrap_or_default() {
+        let raw = kept.get(line, part, list::PART.min(left))?;
+        left = left.checked_sub(raw.len() as u64).ok_or(Fault::TooBig)?;
+        items.extend(list::part(&raw, part)?);
+    }
+    Ok((theirs.name, items))
+}

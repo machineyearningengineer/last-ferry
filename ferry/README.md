@@ -29,7 +29,7 @@ ferry sync --folder ~/Cloud ~/Comics  # for devices that are never on together
 ferry sync --shelves ~/Comics         # lists the whole library here too, without its pages
 ```
 
-**Listing a library is quick, and small.** `ferry copy 'LINK' --opened ~/Comics` does the same with somebody else’s. Every chapter is on your shelf at once, and you can find it, open it or bookmark it. Its pages come when you ask: `ferry resume --id ID` fetches a chapter or a whole series. Listing 2,000 chapters took 11 seconds and 21 MB between two folders on one Mac.
+**Listing a library is quick, and small.** `ferry copy 'LINK' --opened ~/Comics` does the same with somebody else’s. Every chapter is on your shelf at once, and you can find it, open it or bookmark it. Its pages come when you ask: `ferry resume --id ID` fetches a chapter or a whole series. A long shelf is sent in parts, so later you only get what changed. Listing 2,000 chapters took 11 seconds and 21 MB between two folders on one Mac.
 
 There’s no account. While `ferry share --network` runs, it keeps up by itself. `ferry pair --again` leaves a lost device out.
 
