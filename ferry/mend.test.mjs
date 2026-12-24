@@ -48,7 +48,7 @@ T("a file that went bad is mended by itself, with every page right", await until
 // The file is put right first, and it's written down a moment later.
 const both = async () => { const kinds = (await ferry("ben", "news")).is.news.map(n => n.kind); return kinds.includes("page.damaged") && kinds.includes("page.mended") && (await ferry("ben", "state")).is.troubles.length === 0 }
 T("and it says both things happened", await until(both))
-T("a small shelf is read whole on the first day", state.last_check > Date.now() / 1000 - 60)
+T("a small shelf is read whole on the first day", (await ferry("ben", "state")).is.last_check > Date.now() / 1000 - 60)
 await stop("ben")
 
 rot("ben", "Night Garden", 3000); const rotten = print(file("ben", "Night Garden")); await share("ben"); await nap(7000)
