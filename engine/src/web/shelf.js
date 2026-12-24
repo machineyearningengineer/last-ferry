@@ -14,10 +14,20 @@ const near = (margin, run) => new IntersectionObserver((all, eye) => all.forEach
 const covers = near("300px", async e => { try { await draw(await open(e.item), 0, e) } catch (x) { e.title = x.message; console.warn(`ferry: no cover for ${e.item.title}: ${x.message}`) } })
 const cover = i => { const e = el("div", "", "cover"); e.item = i; covers.observe(e); return e }
 
-/* Where you are. Kept in this browser, for this address. */
-const KEEP = "ferry-places"; let places = {}
-try { places = JSON.parse(localStorage.getItem(KEEP)) ?? {} } catch { }
-const keep = (i, at, of) => { const was = places[i.release]; places[i.release] = { at, of, done: at >= of || was?.done === true, when: Date.now() }; try { localStorage.setItem(KEEP, JSON.stringify(places)) } catch { } }
+/* Where you are. On your own computer it's kept with everything else you did, so your other devices hear about it. Anybody else's
+   stays in their browser, and so does yours if the ferry has stopped, until it's back. */
+const KEEP = "ferry-places"; let places = {}, mine = false, late, held = {}
+const kept = () => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? {} } catch { return {} } }, hold = all => { try { if (Object.keys(all).length) localStorage.setItem(KEEP, JSON.stringify(all)); else localStorage.removeItem(KEEP) } catch { } }
+const tell = async (release, p) => { try { return (await fetch(here + "/places", { method: "PUT", body: JSON.stringify({ release, page: p.at }), keepalive: true })).ok } catch { return false } }
+/** Tells the ferry where you got to. Turning quickly past ten pages only sends the last. */
+const send = async () => { clearTimeout(late); const now = held; held = {}; for (const [release, p] of Object.entries(now)) if (!await tell(release, p)) hold({ ...kept(), [release]: p }) }
+const keep = (i, at, of) => { const p = places[i.release] = { at, of, done: at >= of || places[i.release]?.done === true, when: Date.now() }; if (!mine) return hold(places); held[i.release] = p; clearTimeout(late); late = setTimeout(send, 600) }
+/** Reads where you are everywhere. What this browser kept by itself goes to the ferry first, unless another device got further since. */
+async function catchUp() {
+  const r = await fetch(here + "/places").catch(() => null), own = kept(); mine = !!r?.ok; if (!mine) { places = own; return }
+  let all = await r.json(), left = {}; for (const [release, p] of Object.entries(own)) if (!(all[release]?.[3] >= p.when)) { if (await tell(release, p)) all[release] = [p.at, p.of, p.done, p.when]; else if (shelf.items.some(i => i.release === release)) left[release] = p }
+  hold(left); places = Object.fromEntries(Object.entries(all).map(([release, [at, of, done, when]]) => [release, { at, of, done, when }]))
+}
 const place = i => places[i.release], started = i => place(i) && !(place(i).at >= place(i).of), done = i => place(i)?.done === true
 const route = far => { const e = el("span", "", "route"); e.style.setProperty("--far", `${Math.round(far * 100)}%`); return e }
 
@@ -71,5 +81,7 @@ async function health() {
 try {
   if (!globalThis.crypto?.subtle) throw Error("Browsers only check pages on a secure address. Open this on the computer that’s sharing, or run ferry copy on this one")
   const by = new TextDecoder().decode(await get(here + "/who", 64)); [shelf] = await Promise.all([whole(by, [here]), health().catch(() => {})]); groups = Map.groupBy(shelf.items, i => i.series || i.release)
-  addEventListener("hashchange", follow); follow()
+  await catchUp(); addEventListener("hashchange", follow); follow()
+  // Leaving sends the last page you saw. Coming back asks where you got to somewhere else.
+  addEventListener("pagehide", send); document.addEventListener("visibilitychange", async () => { if (document.hidden) return send(); if (!mine || !$("#read").hidden) return; const was = JSON.stringify(places); await catchUp(); if (JSON.stringify(places) !== was && $("#read").hidden) follow() })
 } catch (e) { $("h1").textContent = "This shelf didn’t open"; $("[role=status]").textContent = e.message }

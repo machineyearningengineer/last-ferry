@@ -8,7 +8,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 | Bring my list in, take it out, change many at once. Export was removed, then asked for again | Your list is a file you own, in and out from the first version | Step 1 |
 | Merge the doubles: works, chapters, authors, tags, comment threads | A community can sign “these are the same”. Your reader decides whose word to take | [Not decided](decisions.md) |
 | Tell me when a chapter’s missing, and let me report a broken one | Missing pages show by themselves. Two people reporting a fault puts it on the page | Tested |
-| Put me back where I was, even after I close it | Your place is saved on your device | Works in the app |
+| Put me back where I was, even after I close it | Your place is saved on your device, and your others hear about it | Works in the app, and in a browser on the computer that has the comics |
 | Two pages, right to left, fit to height, a widest width, page numbers, a cursor that hides | The first reader does all of these | The app does the first two. The rest is step 1 |
 | Load everything now, and cut very long pictures up | Keep a chapter whole before the signal goes. Long pictures load in parts | Loading is tested. Cutting up is step 1 |
 | Tell me when someone replies. Let me remove a comment. Sort by newest or best liked | You can take a comment back today | Replies and sorting are step 2 |

@@ -5,7 +5,7 @@ use crate::{
     actions::{Answer, Asked},
     answers::{self, hex, many, more, most, one_series, sending, unhex},
     chapter, coming,
-    shelf::{Chapter, Elsewhere, Series, Shelf, Way, Work},
+    shelf::{At, Chapter, Elsewhere, Reached, Series, Shelf, Way, Work},
     spread,
 };
 use ferry_core::{Print, picture::Size};
@@ -139,14 +139,31 @@ fn laid_out(out: &mut Value, prints: impl Iterator<Item = Print>, sizes: &[Size]
     out["way"] = way(chosen, leftward, sizes).name().into();
 }
 
+/// Where you are in everything you've opened, for our own page in a browser.
+pub(crate) fn places(shelf: &Shelf) -> R<Value> {
+    let row = |(release, page, of, done, seen): &Reached| (release.to_string(), json!([page, of, done, seen]));
+    Ok(Value::Object(shelf.opened()?.iter().map(row).collect()))
+}
+/// Takes in where you are from that page: `{"release": "…", "page": 3}`.
+pub(crate) fn placed(shelf: &Shelf, given: &[u8]) -> R<()> {
+    let at: Value = serde_json::from_slice(given)?;
+    let release = at["release"].as_str().and_then(Print::read).ok_or("which chapter?")?;
+    let page = at["page"].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0).ok_or("which page?")?;
+    let work = shelf.work_of(&release)?.ok_or("There's no such work on this shelf")?;
+    reached(shelf, &work, page, false).map(drop)
+}
+fn reached(shelf: &Shelf, work: &Work, page: u32, skipped: bool) -> R<At> {
+    let at = shelf.read_to(work, page, skipped)?;
+    if let (Some(page), Some(note)) = (at.page, work.release.and_then(|p| coming::find(&shelf.root, &p))) {
+        note.read_to(&shelf.root, page.saturating_sub(1) as usize)?; // so those pages come first
+    }
+    Ok(at)
+}
 pub(crate) fn read(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let work = work(a, &shelf)?;
     let page = a.number("page").map_or(u32::MAX, |n| u32::try_from(n).unwrap_or(u32::MAX));
-    let at = if a.yes("off") { shelf.unread(&work)? } else { shelf.read_to(&work, page, a.yes("skipped"))? };
-    if let (Some(page), Some(note)) = (at.page, work.release.and_then(|p| coming::find(&shelf.root, &p))) {
-        note.read_to(&shelf.root, page.saturating_sub(1) as usize)?; // so those pages come first
-    }
+    let at = if a.yes("off") { shelf.unread(&work)? } else { reached(&shelf, &work, page, a.yes("skipped"))? };
     let text = match (at.page, at.done) {
         (None, _) => format!("{} is unread again", work.title),
         (Some(_), true) => format!("You've read {}", work.title),

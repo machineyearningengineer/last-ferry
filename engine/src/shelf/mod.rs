@@ -23,7 +23,7 @@ use rows::{FOUND, SERIES, WORK, bytes, path};
 use rusqlite::{Row, params};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-pub(crate) use yours::{Fact, Mark, Way, same};
+pub(crate) use yours::{At, Fact, Mark, Reached, Way, same};
 
 /// The way from one folder to another, like `../Comics`. A phone moves an app's folders each time it's updated, but they
 /// move together, so this stays the same and nothing has to be read again.

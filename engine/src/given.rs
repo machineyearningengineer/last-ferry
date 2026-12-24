@@ -58,6 +58,7 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, 
         Thing::Newest(_) => Ok(None),
         Thing::State => text(&site.with(answers::how)?.0.to_string(), JSON),
         Thing::Works => text(&site.with(|s| answers::screen(s, after, 60))?.to_string(), JSON),
+        Thing::Places => text(&site.with(reading::places)?.to_string(), JSON),
         Thing::Work(print) => match site.with(|s| one_work(s, &print))? {
             Some(chapter) => text(&chapter.to_string(), JSON),
             None => Ok(None),

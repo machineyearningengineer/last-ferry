@@ -218,6 +218,7 @@ fn requests_are_read_exactly() {
         Thing::Line,
         Thing::State,
         Thing::Works,
+        Thing::Places,
         Thing::Work(print),
         Thing::File(print),
         Thing::Have(print),
@@ -236,6 +237,12 @@ fn requests_are_read_exactly() {
     assert_eq!(get("POST / HTTP/1.1", "host: localhost\r\n"), Err(Refusal::OnlyReading));
     assert_eq!(get("GET / HTTP/1.1", "host: localhost\r\ncontent-length: 5\r\n"), Err(Refusal::OnlyReading));
     assert_eq!(get("GET /", "host: localhost\r\n"), Err(Refusal::Nonsense));
+    // Only two things can be given: a note, and where you are. `may` says who by.
+    for (path, fits) in [(Thing::Places, true), (Thing::Newest(key), true), (Thing::Works, false), (Thing::Home, false)]
+    {
+        let given = get(&format!("PUT {} HTTP/1.1", path.path()), "host: localhost\r\ncontent-length: 5\r\n");
+        assert_eq!(given.map(|asked| asked.gives), if fits { Ok(Some(5)) } else { Err(Refusal::OnlyReading) });
+    }
 
     assert!(get("HEAD / HTTP/1.1", "host: localhost\r\n").unwrap().only_head && http::HEAD == 8192);
     let plain = get("GET / HTTP/1.1", "host: localhost\r\n").unwrap();
@@ -267,7 +274,8 @@ fn requests_are_read_exactly() {
 
 #[test]
 fn a_website_reads_only_what_it_was_let_read() {
-    let (page, owns) = (Thing::File(Print::of(b"a")), [Thing::State, Thing::Works, Thing::Work(Print::of(b"a"))]);
+    let page = Thing::File(Print::of(b"a"));
+    let owns = [Thing::State, Thing::Works, Thing::Places, Thing::Work(Print::of(b"a"))];
     let from = |site: &str, thing: Thing| {
         let head = format!("GET {} HTTP/1.1\r\nhost: localhost:7077\r\norigin: {site}\r\n\r\n", thing.path());
         http::request(head.as_bytes(), None, true).unwrap()

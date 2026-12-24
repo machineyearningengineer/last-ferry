@@ -6,7 +6,7 @@ use crate::{
     guests::{Guests, write_down},
     handover::{self, Busy, Desk},
     limit::{self, Day},
-    ours, rounds,
+    ours, reading, rounds,
     shelf::Shelf,
     sites, tls,
     turns::Turns,
@@ -29,6 +29,8 @@ pub(crate) const JSON: &str = "application/json";
 const GUESTS: usize = 256;
 /// A browser uses about 6 at once and `ferry copy` uses 5.
 const EACH: usize = 32;
+/// The most that saying where you are may take.
+const SMALL: u64 = 1 << 10;
 const PATIENCE: Duration = Duration::from_secs(15);
 
 /// A thread that crashed can't leave anything half done in these, so carry on with what's inside.
@@ -161,6 +163,17 @@ fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire, guest:
                 }
                 continue;
             }
+        }
+        // Where you are, from our own page on your own computer. A website open there isn't the owner.
+        if let (Some(size @ ..=SMALL), Some(Thing::Places)) = (asked.gives, asked.may(owner)) {
+            let taken = given(s, &mut kept, size).and_then(|raw| site.with(|shelf| reading::placed(shelf, &raw)));
+            let ok = taken.inspect_err(|e| eprintln!("ferry: {e}")).is_ok();
+            let (head, _) = http::reply(&asked, Thing::Places, JSON, 0, &[]);
+            s.write_all(if ok { head } else { Refusal::NotHere.reply() }.as_bytes())?;
+            if !ok || !asked.stay || site.desk.leaving() {
+                return Ok(());
+            }
+            continue;
         }
         if asked.gives.is_some() {
             return s.write_all(Refusal::NotHere.reply().as_bytes());

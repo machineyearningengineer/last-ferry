@@ -37,6 +37,8 @@ pub(crate) struct At {
     /// You got to the end once.
     pub(crate) done: bool,
 }
+/// A chapter you've opened: its page, out of how many, whether you finished it, and when.
+pub(crate) type Reached = (Print, u32, u32, bool, i64);
 /// A page you marked.
 pub(crate) struct Mark {
     pub(crate) work: Work,
@@ -161,6 +163,13 @@ impl Shelf {
         let done = page >= pages && !skipped;
         let all = [("place", page.to_string()), ("done", "1".into())];
         self.did(work, all.into_iter().take(if done { 2 } else { 1 }))
+    }
+    /// Where you are in everything on this shelf you've opened: which chapter, which page of how
+    /// many, whether you finished it, and when.
+    pub(crate) fn opened(&self) -> R<Vec<Reached>> {
+        let sql = "select work.release, work.page, work.pages, work.done, p.at from yours.fact p join work on work.same = p.about
+            where p.what = 'place' and p.spot = 0 and p.value <> '' and work.release is not null and work.page is not null";
+        self.db.all(sql, [], |r| Ok((Print::from_bytes(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
     }
     /// As if you'd never opened it, whichever edition you read.
     pub(crate) fn unread(&self, work: &Work) -> R<At> {

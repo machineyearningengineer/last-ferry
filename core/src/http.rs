@@ -29,6 +29,8 @@ pub enum Thing {
     State,
     /// One screen of the shelf, for an app on this computer to draw.
     Works,
+    /// Where you are in everything, for our own page. It gives back where you are now.
+    Places,
     /// One work's title and pages, for an app on this computer to draw.
     Work(Print),
     /// Whatever has this fingerprint: a shelf, a release or a page.
@@ -47,6 +49,7 @@ impl Thing {
             "/line" => Thing::Line,
             "/state" => Thing::State,
             "/works" => Thing::Works,
+            "/places" => Thing::Places,
             _ => {
                 if let Some(part) = PARTS.iter().find(|s| **s == path) {
                     return Some(Thing::Part(part));
@@ -75,6 +78,7 @@ impl Thing {
             Thing::Newest(key) => format!("/by/{key}.json"),
             Thing::State => "/state".into(),
             Thing::Works => "/works".into(),
+            Thing::Places => "/places".into(),
             Thing::Work(print) => format!("/work/{print}"),
             Thing::File(print) => format!("/f/{print}"),
             Thing::Have(print) => format!("/have/{print}"),
@@ -94,7 +98,7 @@ pub struct Request {
     pub thing: Option<Thing>,
     /// Where to carry on from, in a long list.
     pub after: String,
-    /// They're giving us something this long, for one of your other devices.
+    /// They're giving us something this long: a note for one of your other devices, or where you are.
     pub gives: Option<u64>,
     /// Skip this many bytes, because they already have them.
     pub from: u64,
@@ -109,7 +113,7 @@ impl Request {
     /// What this guest may have. The owner's own screens are for programs on their computer. A website open there is
     /// still a stranger. Strangers get signed lists they can check.
     pub fn may(&self, owner: bool) -> Option<Thing> {
-        let private = |thing: &Thing| matches!(thing, Thing::State | Thing::Works | Thing::Work(_));
+        let private = |thing: &Thing| matches!(thing, Thing::State | Thing::Works | Thing::Places | Thing::Work(_));
         self.thing.filter(|thing| !private(thing) || (owner && self.site.is_none()))
     }
 }
@@ -198,7 +202,7 @@ pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, 
     let from = field(head, "range").and_then(|r| r.strip_prefix("bytes=")?.strip_suffix('-')?.parse().ok());
     let close = field(head, "connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
     let thing = path.and_then(Thing::read);
-    if gives.is_some() && !matches!(thing, Some(Thing::Newest(_))) {
+    if gives.is_some() && !matches!(thing, Some(Thing::Newest(_) | Thing::Places)) {
         return Err(Refusal::OnlyReading);
     }
     Ok(Request {
