@@ -13,5 +13,5 @@ To make it again, with Typst 0.15.1:
 
 ```sh
 MAKE=1 cargo test -p ferry-core --test crowd --test spread
-typst compile --root . --ignore-system-fonts --creation-timestamp 0 paper/last-ferry.typ paper/last-ferry.pdf
+cargo gate make
 ```
