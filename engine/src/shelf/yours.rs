@@ -46,7 +46,7 @@ pub(crate) struct Mark {
 }
 
 /// What a work is known by, whatever it's called and wherever it is.
-pub(super) fn same(pages: impl IntoIterator<Item = Print>) -> Print {
+pub(crate) fn same(pages: impl IntoIterator<Item = Print>) -> Print {
     Print::of(&pages.into_iter().flat_map(|p| *p.as_bytes()).collect::<Vec<u8>>())
 }
 

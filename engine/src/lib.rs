@@ -15,6 +15,7 @@ pub mod disk;
 mod door;
 mod dress;
 mod find;
+mod follow;
 mod guests;
 mod known;
 mod limit;

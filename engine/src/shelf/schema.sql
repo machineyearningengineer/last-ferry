@@ -9,6 +9,7 @@ create table series(
   works integer not null default 0,
   chapters integer not null default 0, -- fewer than works, if some have several editions
   done integer not null default 0,     -- how many chapters you've finished
+  away integer not null default 0,     -- how many of its works aren't here yet
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
   seen integer,                        -- when you last opened one
   way text not null default '', maker text not null default '' -- what you chose for it. Copied from yours.db
@@ -50,6 +51,7 @@ create table work(
   same blob,                           -- its pages, whatever it's called. How yours.db knows it
   page integer, done integer not null default 0, seen integer, -- where you are. Copied from yours.db
   sealed integer not null default 0,   -- the publisher's own seal came with it
+  away integer not null default 0,     -- 0 is here, 1 is on its way, 2 comes when you open it
   "by" text, release blob, raw blob    -- the signed list we hand out. Empty until it's signed
 );
 create index work_spot on work(spot);
@@ -62,6 +64,8 @@ create index work_release on work(release);
 create index work_same on work(same);
 create index work_seen on work(part, seen);
 create index work_unsigned on work(id) where "by" is null;
+create index work_shared on work(spot) where release is not null and away = 0;
+create index work_away on work(away) where away > 0;
 
 -- Everything a series or a work is called, and who made it. A name stays for as long as some work says it.
 create table name(
@@ -105,7 +109,9 @@ create table page(
   work integer not null,
   name text not null,
   print blob not null, kind text not null, bytes integer not null, wide integer not null, tall integer not null,
-  start integer not null, packed integer not null, squeezed integer not null,
+  start integer not null,
+  packed integer not null,             -- 0 means it isn't here yet. Its list is, so we know what it'll be
+  squeezed integer not null,
   primary key(file, spot)
 ) without rowid;
 create index page_print on page(print);
@@ -114,12 +120,16 @@ create index page_print on page(print);
 create table total(works integer not null, pages integer not null, bytes integer not null, twice integer not null);
 insert into total values(0, 0, 0, 0);
 create trigger work_in after insert on work begin
-  update total set works = works + 1;
-  update series set works = works + 1, stale = 1 where id = new.part;
+  update total set works = works + (new.away = 0);
+  update series set works = works + 1, away = away + (new.away > 0), stale = 1 where id = new.part;
+end;
+create trigger work_came after update of away on work when (old.away > 0) <> (new.away > 0) begin
+  update total set works = works + (new.away = 0) - (old.away = 0);
+  update series set away = away + (new.away > 0) - (old.away > 0), stale = 1 where id = new.part;
 end;
 create trigger work_out after delete on work begin
-  update total set works = works - 1;
-  update series set works = works - 1, stale = 1 where id = old.part;
+  update total set works = works - (old.away = 0);
+  update series set works = works - 1, away = away - (old.away > 0), stale = 1 where id = old.part;
   update chapter set done = exists(select 1 from work where chapter = old.chapter and done = 1) where id = old.chapter;
   delete from chapter where id = old.chapter and not exists(select 1 from work where chapter = old.chapter);
   delete from series where id = old.part and works = 0;
@@ -142,14 +152,18 @@ create trigger chapter_out after delete on chapter begin
   update series set chapters = chapters - 1, done = done - old.done where id = old.part;
 end;
 create trigger page_in after insert on page begin
-  update total set pages = pages + 1, bytes = bytes + new.bytes, twice = twice +
-    iif(exists(select 1 from page where print = new.print and (file <> new.file or spot <> new.spot)), new.bytes, 0);
   update work set pages = pages + 1, bytes = bytes + new.bytes where id = new.work;
 end;
+create trigger page_here after insert on page when new.packed > 0 begin
+  update total set pages = pages + 1, bytes = bytes + new.bytes, twice = twice +
+    iif(exists(select 1 from page where print = new.print and packed > 0 and (file <> new.file or spot <> new.spot)), new.bytes, 0);
+end;
 create trigger page_out after delete on page begin
-  update total set pages = pages - 1, bytes = bytes - old.bytes, twice = twice -
-    iif(exists(select 1 from page where print = old.print), old.bytes, 0);
   update work set pages = pages - 1, bytes = bytes - old.bytes where id = old.work;
+end;
+create trigger page_gone after delete on page when old.packed > 0 begin
+  update total set pages = pages - 1, bytes = bytes - old.bytes, twice = twice -
+    iif(exists(select 1 from page where print = old.print and packed > 0), old.bytes, 0);
 end;
 
 -- What changed, for people and agents who follow along.

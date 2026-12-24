@@ -139,7 +139,7 @@ final class LeafController: UIViewController {
                 return
               }
               if number == nil, let sheet { number = Self.number(page.at, on: sheet, dark: white < 0.5) }
-              try? await Task.sleep(for: .seconds(1))
+              try? await Task.sleep(for: .milliseconds(400))
             }
           }
         }

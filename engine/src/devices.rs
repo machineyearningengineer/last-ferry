@@ -3,7 +3,7 @@ use crate::{
     R,
     action::{Answer, Asked},
     answers::{many, now},
-    copy::link,
+    copy::{Copier, Done, KEEP, link},
     disk,
     line::{Line, Place},
     ours::{self, Closed, Device, Folder, Ours},
@@ -34,7 +34,7 @@ pub(crate) fn keep_up(shelf: &Shelf, home: &Path, door: impl Fn() -> Option<Stri
 fn once(shelf: &Shelf, home: &Path, door: Option<String>) -> R<()> {
     shelf.set("door", door.as_deref().unwrap_or_default())?;
     let Some(ours) = ours::ours(home)? else { return Ok(()) };
-    round(shelf, home, &ours).map(drop)
+    round(shelf, home, &ours, None).map(drop)
 }
 /// What only one of your own devices may ask, on a private line. Nothing, if it's not that. `note` is the last one we
 /// closed for this guest, because they ask about it first and for it next.
@@ -83,19 +83,27 @@ struct Met {
     /// A phone has none, because nobody can call it. It calls the others.
     link: Option<String>,
     heard: Option<R<usize>>,
+    /// How much came onto this shelf from theirs.
+    listed: usize,
 }
 /// Swaps with everybody who's there: the devices that said where they are, and a folder if you chose one. Somebody who
 /// isn't there will hear it later, or from somebody else.
-fn round(shelf: &Shelf, home: &Path, ours: &Ours) -> R<Vec<Met>> {
+fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R<Vec<Met>> {
     let (me, mut all) = (here(shelf, home)?, vec![]);
     for (key, name) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
         let link = shelf.said_of(key.as_bytes(), "ferry")?;
-        let heard = link.as_ref().map(|link| ours.swap(shelf, &mut Device::at(link)?));
-        all.push(Met { id: key, name, link, heard });
+        let mut heard = link.as_ref().map(|link| ours.swap(shelf, &mut Device::at(link)?));
+        let mut done = Done::default();
+        if let (Some(copier), Some(link), Some(Ok(_))) = (shelves, &link, &heard)
+            && let Err(e) = copier.follow(link, &mut done)
+        {
+            heard = Some(Err(e));
+        }
+        all.push(Met { id: key, name, link, heard, listed: done.queued });
     }
     if let Some(folder) = shelf.own("notes")?.filter(|f| !f.is_empty()) {
         let heard = Some(ours.swap(shelf, &mut Folder(folder.clone().into())));
-        all.push(Met { id: folder.clone(), name: folder, link: None, heard });
+        all.push(Met { id: folder.clone(), name: folder, link: None, heard, listed: 0 });
     }
     Ok(all)
 }
@@ -163,14 +171,16 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
         ours::secret(a.home, false)?;
         shelf.set("notes", &at)?;
     }
-    let met = ours::ours(a.home)?.map_or(Ok(vec![]), |ours| round(&shelf, a.home, &ours))?;
+    let copier = Copier { shelf: &shelf, home: a.home, keep: KEEP, say: a.say };
+    let shelves = a.yes("shelves").then_some(&copier);
+    let met = ours::ours(a.home)?.map_or(Ok(vec![]), |ours| round(&shelf, a.home, &ours, shelves))?;
     let (mut text, mut all, mut well) = (String::new(), vec![], true);
     let mut news = 0;
-    for Met { id, name, link, heard } in met {
+    for Met { id, name, link, heard, listed } in met {
         let why = heard.as_ref().and_then(|how| how.as_ref().err()).map(ToString::to_string);
         well &= why.is_none();
         let heard = heard.and_then(Result::ok);
-        if heard.is_some_and(|n| n > 0) {
+        if listed > 0 || heard.is_some_and(|n| n > 0) {
             news = shelf.tick()?;
         }
         let said = match (&why, heard) {
@@ -179,7 +189,7 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
             (None, None) => "it calls here by itself".into(),
         };
         writeln!(text, "{name}: {said}")?;
-        all.push(json!({ "id": id, "name": name, "link": link, "heard": heard, "why": why }));
+        all.push(json!({ "id": id, "name": name, "link": link, "heard": heard, "listed": listed, "why": why }));
     }
     if all.is_empty() {
         text = "Only this device is yours so far. `ferry pair` adds another".into();

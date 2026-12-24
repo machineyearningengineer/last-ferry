@@ -81,6 +81,7 @@ component App:
   state changes = 0
   resource wakes = woke() as shape number else empty()
   derive visit = changes + wakes
+  state filling = 0
   resource at = home(visit) as shape string else empty()
   derive opened = at != ""
 
@@ -91,7 +92,7 @@ component App:
   derive card = beside ? slot * 2 + 24 : going.length > 1 ? room - 24 : room
   derive carried = beside && !listed ? (slot * 880 / 600 - 28) * 600 / 880 : 104
 
-  resource shelves = shelf(after ?? "", visit)
+  resource shelves = shelf(after ?? "", visit + filling)
     pages after: string
     next (page, prev) => page.next
     limit 16
@@ -102,8 +103,8 @@ component App:
   // or ends. A chapter finishing only changes the list it's in.
   resource moving = coming(visit) as shape Series[60] else empty() when opened
   derive busy = moving.some(s => match s.coming { case some(c) => !c.paused, case none => false })
-  derive tide = moving.map(s => `${s.id} ${s.chapters} ${s.first ?? ""}`).join(",")
-  derive afloat = moving.map(s => `${s.id} ${s.chapters > 0}`).join(",")
+  derive tide = moving.map(s => `${s.id} ${s.here} ${s.first ?? ""}`).join(",")
+  derive afloat = moving.map(s => `${s.id} ${s.here > 0}`).join(",")
   state tide_seen = ""
   state afloat_seen = ""
   state grown = 0
@@ -122,12 +123,22 @@ component App:
     afloat_seen = afloat
   mutation hushed as shape bool then lookOut
   mutation dropped_it as shape bool then lookOut
+  mutation kept as shape bool then began
+  // Opening a chapter that's only listed sets it moving, and so does saving a whole series.
+  task set_off when ready key=release:
+    after(200, lookOut)
+  action began:
+    grown = grown + 1
+    refresh moving
   action hush(id: string, paused: bool):
     haptic("selection")
     if paused:
       send hushed = resume(id)
     else:
       send hushed = hold(id)
+  action keepAll(id: string):
+    haptic("selection")
+    send kept = resume(id)
   action drop(id: string):
     send dropped_it = forget(id)
 
@@ -137,6 +148,11 @@ component App:
     every(20000, askDevices)
   action askDevices:
     refresh mine
+  // A big library takes a few seconds to list the first time, so the shelf fills while you watch.
+  task fill_up when pending(mine):
+    every(1500, fillUp)
+  action fillUp:
+    filling = filling + 1
   task news when mine.news > 0 key=mine.news:
     after(1, looked)
   state pairing = ""
@@ -229,8 +245,7 @@ component App:
 
   action open(s: Series):
     let work = match s.matched { case some(m) => m.release ?? "", case none => "" }
-    let whole = s.coming == none || s.chapters == 0
-    if work != "" || (whole && s.chapters <= 1):
+    if work != "" || s.chapters <= 1:
       read(work != "" ? work : s.first ?? "")
     else:
       words = ""
@@ -256,7 +271,7 @@ component App:
     nav = back(nav)
   // From the sheet, so it closes first.
   action openArriving(s: Series):
-    if s.chapters == 0:
+    if s.chapters <= 1:
       swap(s.first ?? "")
     else:
       words = ""
@@ -373,16 +388,16 @@ component App:
             row(flex=1, min-height=0):
               if beside:
                 scroll(flex=1, min-width=0, min-height=0, padding=`8px 0 0 ${max(0, side - 16)}px`):
-                  Hero(it=story, title=called, at=at, wide=true, open=read)
+                  Hero(it=story, title=called, at=at, wide=true, open=read, keep=keepAll)
               list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=64, testId="chapters"):
                 for l in (!beside && words.trim() == "" ? [Line(id="about", chapter=none, mark=0)].concat(lines) : lines) key=l.id:
                   column(width="100%"):
                     match l.chapter:
                       some(c):
-                        ChapterRow(c=c, newest=newest, now=current, open=read, choose=toEditions)
+                        ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=read, choose=toEditions)
                       none:
                         if l.id == "about":
-                          Hero(it=story, title=called, at=at, wide=false, open=read)
+                          Hero(it=story, title=called, at=at, wide=false, open=read, keep=keepAll)
                         else:
                           text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
         elif e.name == "contents":
@@ -397,7 +412,7 @@ component App:
                 column(width="100%"):
                   match l.chapter:
                     some(c):
-                      ChapterRow(c=c, newest=newest, now=current, open=swap, choose=toEditions)
+                      ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=swap, choose=toEditions)
                     none:
                       if l.mark > 0:
                         button(press=toPage(l.mark), appearance="none", width="100%", testId=l.id):
@@ -450,7 +465,7 @@ component App:
             if ready:
               Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=style, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
               if bars:
-                Bars(it=it, whole=absent.isEmpty(), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack)
+                Bars(it=it, stuck=stuck, at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack)
               else:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):

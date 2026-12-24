@@ -17,7 +17,8 @@ const HANDS: Need = may("hands", Kind::Number, "How many files to read at once")
 const RELEASE: Need =
     Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
 const SERIES: Need = Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
-const COMING: Need = may("id", Kind::Text, "One `id` from `coming`. Everything, unless you say");
+const COMING: Need =
+    may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
@@ -210,7 +211,10 @@ pub const ALL: &[Action] = &[
     Action {
         name: "sync",
         says: "Swap what you've read with your other devices now. While sharing, it happens by itself",
-        needs: &[may("folder", Kind::Text, "Leave notes in this folder too, for devices that are never on together")],
+        needs: &[
+            may("folder", Kind::Text, "Leave notes in this folder too, for devices that are never on together"),
+            may("shelves", Kind::Yes, "List what's on their shelves here too. Each chapter comes when you open it"),
+        ],
         changes: true,
         run: sync,
     },
@@ -249,6 +253,7 @@ pub const ALL: &[Action] = &[
         needs: &[
             Need { name: "link", kind: Kind::Text, must: true, says: "The link that `ferry share` printed" },
             may("later", Kind::Yes, "Only make the queue. `resume` starts it"),
+            may("opened", Kind::Yes, "List all of it now, and fetch each chapter when you open it"),
             KEEP_FREE,
         ],
         changes: true,
@@ -270,8 +275,13 @@ pub const ALL: &[Action] = &[
     },
     Action {
         name: "resume",
-        says: "Carry on with what was arriving, from the same byte",
-        needs: &[COMING, may("later", Kind::Yes, "Only end the pause. Nothing is fetched yet"), KEEP_FREE],
+        says: "Carry on with what was arriving, from the same byte. It also fetches a chapter or a series that's only listed",
+        needs: &[
+            COMING,
+            may("ahead", Kind::Number, "How many chapters after this one to fetch too"),
+            may("later", Kind::Yes, "Only end the pause. Nothing is fetched yet"),
+            KEEP_FREE,
+        ],
         changes: true,
         run: resume,
     },

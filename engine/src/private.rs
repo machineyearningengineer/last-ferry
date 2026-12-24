@@ -118,8 +118,7 @@ impl Room {
         let mut wait = FIRST;
         loop {
             self.worker.now.lock().unwrap_or_else(PoisonError::into_inner).1 = false;
-            let moved = catch_unwind(AssertUnwindSafe(|| self.once())).unwrap_or(false);
-            let more = coming::all(&self.folder).iter().any(|n| !n.held(&self.folder));
+            let (moved, more) = catch_unwind(AssertUnwindSafe(|| self.once())).unwrap_or((false, true));
             let mut now = self.worker.now.lock().unwrap_or_else(PoisonError::into_inner);
             if !more && !now.1 {
                 now.0 = false;
@@ -132,14 +131,15 @@ impl Room {
             wait = if now.1 { FIRST } else { (wait * 2).min(LONGEST) };
         }
     }
-    /// Goes round everybody once. True if anything came.
-    fn once(&self) -> bool {
+    /// Goes round everybody once. Says whether anything came, and whether there's more to come.
+    fn once(&self) -> (bool, bool) {
         let mut done = Done::default();
         let Ok(shelf) = self.folder.canonicalize().map_err(Into::into).and_then(|f| Shelf::open(&self.home, &f)) else {
-            return false;
+            return (false, true);
         };
         // Why it stopped is written beside the chapter, where `coming` finds it.
         let _ = Copier { shelf: &shelf, home: &self.home, keep: KEEP, say: &|_| {} }.carry_on(&mut done);
-        done.fetched > 0
+        let more = coming::all(&shelf).is_ok_and(|all| all.iter().any(|n| !n.held(&shelf.root)));
+        (done.fetched > 0, more)
     }
 }

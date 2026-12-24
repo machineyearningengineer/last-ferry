@@ -171,13 +171,8 @@ fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static st
 }
 /// A signed list and the pages on it, whether the chapter is finished or still arriving.
 fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Print>)>> {
-    if let Some(raw) = shelf.release(print)? {
-        let Some(work) = shelf.work_of(print)? else { return Ok(None) };
-        return Ok(Some((raw, shelf.pages_of(work.id)?.iter().map(|f| f.print).collect())));
-    }
-    let Some(note) = coming::find(&shelf.root, print) else { return Ok(None) };
-    let (raw, list) = note.list(&shelf.root)?;
-    Ok(Some((raw, list.pages.iter().map(|p| p.print).collect())))
+    let (Some(raw), Some(work)) = (shelf.release(print)?, shelf.work_of(print)?) else { return Ok(None) };
+    Ok(Some((raw, shelf.pages_of(work.id)?.iter().map(|f| f.print).collect())))
 }
 
 /// Reads one request, up to 8 KB and 15 seconds. Nothing means they left.

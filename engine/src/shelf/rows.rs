@@ -88,6 +88,15 @@ pub(crate) struct Opened {
     /// What it says about itself, which nobody checked. Loose pictures say nothing.
     pub(crate) about: Option<About>,
     pub(crate) trouble: Vec<String>,
+    /// It's only a list, for a chapter that isn't here yet.
+    pub(crate) away: Option<Away>,
+}
+/// A chapter that isn't here yet.
+pub(crate) struct Away {
+    /// Where its file will go, if nothing has that name by then.
+    pub(crate) lands: PathBuf,
+    /// Nobody asked for it. It comes when you open it.
+    pub(crate) asleep: bool,
 }
 
 /// One work on the shelf. `spot` is where to carry on from.
@@ -122,6 +131,8 @@ pub(crate) struct Work {
     pub(super) same: Option<Vec<u8>>,
     /// When you last opened it.
     pub(super) seen: Option<i64>,
+    /// 0 is here, 1 is on its way, 2 comes when you open it.
+    away: i64,
 }
 /// Somewhere on this disk that holds a page.
 pub(crate) struct Place {
@@ -156,6 +167,8 @@ pub(crate) struct Series {
     pub(crate) title: String,
     pub(crate) works: u64,
     pub(crate) chapters: u64,
+    /// How many of its works aren't here yet.
+    pub(crate) away: u64,
     pub(crate) cover: Option<Print>,
     /// The first work, which is the only one if there's just one.
     pub(crate) first: Option<Print>,
@@ -168,7 +181,7 @@ pub(super) const SERIES: &str = "select id, place, spot, title, works,
     (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
      order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
     (select release from work where part = series.id order by spot limit 1), done,
-    coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters from series";
+    coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters, away from series";
 impl Series {
     pub(super) fn read(r: &Row) -> rusqlite::Result<Series> {
         Ok(Series {
@@ -182,11 +195,19 @@ impl Series {
             done: r.get::<_, i64>(7)? as u64,
             blurb: r.get(8)?,
             chapters: r.get::<_, i64>(9)? as u64,
+            away: r.get::<_, i64>(10)? as u64,
         })
     }
 }
-pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen from work";
+pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away from work";
 impl Work {
+    pub(crate) fn here(&self) -> bool {
+        self.away == 0
+    }
+    /// Why its pages aren't all here, in one word. Nothing, if they are.
+    pub(crate) fn away(&self) -> &'static str {
+        ["", "coming", "asleep"].get(self.away as usize).copied().unwrap_or("")
+    }
     pub(super) fn read(r: &Row) -> rusqlite::Result<Work> {
         Ok(Work {
             id: r.get(0)?,
@@ -211,6 +232,7 @@ impl Work {
             chapter: r.get(20)?,
             same: r.get(21)?,
             seen: r.get(22)?,
+            away: r.get(23)?,
         })
     }
 }

@@ -3,10 +3,10 @@ import { ask, open } from "local/ferry";
 
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
-  volume: string | null; number: string | null; release: string | null; page: number | null; pages: number; done: boolean;
+  volume: string | null; number: string | null; release: string | null; page: number | null; pages: number; done: boolean; away: string;
 };
 type Series = {
-  id: string; title: string; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
+  id: string; title: string; here: number; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
   matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null;
 };
 type Coming = { release: string; title: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean };
@@ -31,11 +31,11 @@ const tongue = (code: string) => TONGUES.get(code) ?? code.toUpperCase();
 const act = async (name: string, told: object) => read(await ask({ name, told: JSON.stringify(told) }));
 const edition = (e: Edition): Edition => ({
   title: e.title, label: e.label, name: e.name, date: e.date, maker: e.maker, lang: tongue(e.lang), revision: e.revision,
-  volume: e.volume, number: e.number, release: e.release, page: e.page, pages: e.pages, done: e.done,
+  volume: e.volume, number: e.number, release: e.release, page: e.page, pages: e.pages, done: e.done, away: e.away,
 });
 
 const row = (s: Series): Series => ({
-  id: s.id, title: s.title, chapters: s.chapters, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
+  id: s.id, title: s.title, here: s.here, chapters: s.chapters, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
   matched: s.matched ?? null, now: s.now ? edition(s.now) : null, coming: null,
 });
 
@@ -77,6 +77,9 @@ export async function chapters(series: string, words: string, newest: boolean, _
 }
 export async function chapter(release: string) {
   const { series_id, rows, pages, before, after, others, way, way_chosen, marks, ...it } = await act("pages", { release });
+  // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
+  if (it.away === "asleep") await act("resume", { id: release, ahead: 2 });
+  else if (after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
   const all: Page[] = pages.map((p: Page, i: number) => ({ at: i + 1, print: p.print, wide: p.wide, tall: p.tall }));
   // Which pages sit side by side was decided by the core. This only cuts the list where it said.
   let from = 0;
@@ -117,14 +120,15 @@ export async function stay(series: string, maker: string): Promise<boolean> {
 // Series with something on its way. They look like any other, with how much is here.
 export async function coming(_visit: number): Promise<Series[]> {
   const { coming: all } = await act("coming", { most: 60 });
-  return all.map((c: Coming & { id: string; series: string | null; cover: string | null; here: number; read: number }) => ({
-    id: c.id, title: c.series ?? c.title, chapters: c.here, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null,
+  return all.map((c: Coming & { id: string; series: string | null; cover: string | null; here: number; chapters: number; read: number }) => ({
+    id: c.id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null,
     coming: { release: c.release, title: c.title, have: c.have, pages: c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck) },
   }));
 }
-// Pages that aren't here yet, in a chapter that's still arriving.
-export async function gaps(release: string): Promise<{ release: string; pages: number[] }> {
-  return { release, pages: (await act("pages", { release })).missing };
+// Pages that aren't here yet, in a chapter that's still arriving, and whether nobody who has them can be reached.
+export async function gaps(release: string): Promise<{ release: string; pages: number[]; stuck: boolean }> {
+  const { missing, stuck } = await act("pages", { release });
+  return { release, pages: missing, stuck: Boolean(stuck) };
 }
 // One series, or everything if you don't say which.
 const which = (id: string) => (id ? { id } : {});
@@ -143,7 +147,7 @@ export async function copyFrom(link: string): Promise<{ from: string; queued: nu
 // Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
 type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null };
 export async function devices(_visit: number): Promise<{ all: Device[]; news: number }> {
-  const { devices: all, news } = await act("sync", {});
+  const { devices: all, news } = await act("sync", { shelves: true });
   return { all, news };
 }
 export async function join(link: string): Promise<{ with: string; heard: number }> {

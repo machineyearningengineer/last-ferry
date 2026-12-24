@@ -141,7 +141,7 @@ pub(crate) fn sending(shelf: &Shelf) -> R<Vec<i64>> {
 }
 pub(crate) fn one_series(s: &Series, sending: &[i64]) -> Value {
     json!({
-        "id": hex(&s.place), "title": s.title, "works": s.works, "chapters": s.chapters, "cover": s.cover.map(|p| p.to_string()),
+        "id": hex(&s.place), "title": s.title, "works": s.works, "here": s.works - s.away, "chapters": s.chapters, "cover": s.cover.map(|p| p.to_string()),
         "first": s.first.map(|p| p.to_string()), "read": s.done, "sending": sending.contains(&s.id)
     })
 }
@@ -186,7 +186,7 @@ pub(crate) fn works(a: &Asked) -> R<Answer> {
 }
 /// One screen of the shelf. An app asks for the next one as you get near the end.
 pub(crate) fn screen(shelf: &Shelf, after: &str, most: usize) -> R<Value> {
-    listed(shelf, &shelf.works(&spot(after)?, most)?, most)
+    listed(shelf, &shelf.shared(&spot(after)?, most)?, most)
 }
 pub(crate) fn find(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));

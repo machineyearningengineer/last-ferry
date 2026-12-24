@@ -1,24 +1,27 @@
 //! What Ferry remembers about a folder. It can be thrown away and rebuilt, because the files are the truth.
+mod away;
 mod chapters;
 mod db;
 mod names;
 mod rows;
+mod signed;
 mod yours;
 
 use crate::{R, chapter, order, scan};
+pub(crate) use away::numbered;
 pub(crate) use chapters::Chapter;
 use db::Db;
-use ferry_core::{Print, PublicKey, format};
+use ferry_core::Print;
 pub use rows::News;
+pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, Work};
 use rows::{FOUND, SERIES, WORK, bytes, path};
-pub(crate) use rows::{Found, Opened, Place, Sealed, Series, Stamp, Total, Work};
 use rusqlite::{Row, params};
 use serde_json::Value;
 use std::{
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
-pub(crate) use yours::{Fact, Mark, Way};
+pub(crate) use yours::{Fact, Mark, Way, same};
 
 /// The way from one folder to another, like `../Comics`. A phone moves an app's folders each time it's updated, but they
 /// move together, so this stays the same and nothing has to be read again.
@@ -69,7 +72,11 @@ impl Shelf {
         let short = self.short(at);
         let was =
             self.db.one("select id, work from file where path = ?", [bytes(short)], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        let (id, old): (Option<i64>, Option<i64>) = was.map_or((None, None), |(id, work)| (Some(id), work));
+        let (id, mut old): (Option<i64>, Option<i64>) = was.map_or((None, None), |(id, work)| (Some(id), work));
+        let lands = o.away.as_ref().map(|away| self.free(away, o.sealed.as_ref())).transpose()?;
+        if let Some(s) = o.sealed.as_ref().filter(|_| id.is_none() && lands.is_none()) {
+            old = self.came(&Print::of(&s.raw), short)?;
+        }
         // Looking again at a file that's still the same mustn't take back a list that people are using.
         let same = self.pages(at)?.iter().map(|f| f.print).eq(o.pages.iter().map(|f| f.print))
             && o.sealed.as_ref().is_none_or(|s| matches!(self.release(&Print::of(&s.raw)), Ok(Some(_))));
@@ -79,7 +86,7 @@ impl Shelf {
         let work = match old {
             _ if o.pages.is_empty() => None,
             Some(work) if same => Some(work),
-            _ => Some(self.work(short, o.sealed.as_ref())?),
+            _ => Some(self.work(lands.as_deref().unwrap_or(short), o.sealed.as_ref(), o.away.as_ref())?),
         };
         self.db.run(
             "insert into file(path, spot, work, size, changed, touched, inode, trouble) values(?, ?, ?, ?, ?, ?, ?, ?)
@@ -133,7 +140,7 @@ impl Shelf {
         self.tidy(old.filter(|old| Some(*old) != work))
     }
     /// The work this file belongs to, ready to be signed again unless the publisher already did.
-    fn work(&self, file: &Path, sealed: Option<&Sealed>) -> R<i64> {
+    fn work(&self, file: &Path, sealed: Option<&Sealed>, away: Option<&Away>) -> R<i64> {
         let name = |p: Option<&Path>| p.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
         let mut up = file.parent();
         let (place, title, series) = if scan::archive(file) {
@@ -159,10 +166,20 @@ impl Shelf {
         let folder = if scan::archive(file) { up } else { up.and_then(Path::parent) };
         let folder = folder.map(bytes).filter(|f| !f.is_empty()).map(|f| [f, b"/"].concat());
         let (whole, called) = (folder.as_ref().unwrap_or(&place), series.as_ref().unwrap_or(&title));
-        self.set("changed", "1")?;
-        if let Some(id) = self.db.one("select id from work where place = ?", [&place], |r| r.get(0))? {
-            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ? where id = ?";
-            self.db.run(sql, params![title, raw.is_some(), by, print, raw, id])?;
+        let away = away.map_or(0, |a| if a.asleep { 2 } else { 1 });
+        // People are only told about what's here.
+        let tell = || {
+            self.set("changed", "1")?;
+            self.tell("work.added", &serde_json::json!({ "title": title, "series": series }))
+        };
+        let was: Option<(i64, i64)> =
+            self.db.one("select id, away from work where place = ?", [&place], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        if let Some((id, was)) = was {
+            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ?, away = ? where id = ?";
+            self.db.run(sql, params![title, raw.is_some(), by, print, raw, away, id])?;
+            if away == 0 {
+                if was == 0 { self.set("changed", "1")? } else { tell()? }
+            }
             self.db.run("update series set title = ? where place = ?", params![called, whole])?;
             return Ok(id);
         }
@@ -170,25 +187,27 @@ impl Shelf {
         let sql = "insert into series(place, spot, title) values(?, ?, ?) on conflict do nothing";
         self.db.run(sql, params![whole, spot(whole), called])?;
         let part: Option<i64> = self.db.one("select id from series where place = ?", [whole], |r| r.get(0))?;
-        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, raw) values(?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        self.db.run(sql, params![place, spot(&place), part, title, series, raw.is_some(), by, print, raw])?;
+        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, raw, away) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        self.db.run(sql, params![place, spot(&place), part, title, series, raw.is_some(), by, print, raw, away])?;
         let id = self.db.last_id();
-        self.tell("work.added", &serde_json::json!({ "title": title, "series": series }))?;
+        if away == 0 {
+            tell()?;
+        }
         Ok(id)
     }
     /// A work with no files left isn't a work.
     fn tidy(&self, work: Option<i64>) -> R<()> {
         let Some(id) = work else { return Ok(()) };
-        self.set("changed", "1")?;
         self.db.run("update work set sealed = 0, \"by\" = null, release = null, raw = null where id = ?", [id])?;
-        let sql =
-            "delete from work where id = ?1 and not exists(select 1 from file where work = ?1) returning title, series";
-        let gone = self.db.one(sql, [id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
-        match gone {
-            Some((title, series)) => {
+        let sql = "delete from work where id = ?1 and not exists(select 1 from file where work = ?1) returning title, series, away";
+        let read = |r: &Row| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)? > 0));
+        match self.db.one(sql, [id], read)? {
+            Some((.., true)) => Ok(()),
+            Some((title, series, _)) => {
+                self.set("changed", "1")?;
                 self.tell("work.removed", &serde_json::json!({ "title": title, "series": series }))
             }
-            None => Ok(()),
+            None => self.set("changed", "1"),
         }
     }
     pub(crate) fn forget(&self, at: &Path) -> R<()> {
@@ -219,7 +238,7 @@ impl Shelf {
     /// Every place on this disk that holds a page.
     pub(crate) fn places(&self, print: &Print) -> R<Vec<Place>> {
         let sql = format!(
-            "select path, size, changed, touched, inode, {FOUND} from page join file on file.id = page.file where print = ?"
+            "select path, size, changed, touched, inode, {FOUND} from page join file on file.id = page.file where print = ? and packed > 0"
         );
         let place = |r: &Row| {
             Ok(Place { path: self.root.join(path(r, 0)?), stamp: Stamp::read(r, 1)?, found: Found::read(r, 5)? })
@@ -228,7 +247,8 @@ impl Shelf {
     }
     /// Whether a page is in a file that isn't known to be damaged.
     pub(crate) fn holds(&self, print: &Print) -> R<bool> {
-        let sql = "select 1 from page join file on file.id = page.file where print = ? and hurt = 0 limit 1";
+        let sql =
+            "select 1 from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0 limit 1";
         Ok(self.db.one(sql, [print.as_bytes()], |_| Ok(()))?.is_some())
     }
     /// Something is wrong with this file. It's forgotten when the file is next saved, or gone.
@@ -282,39 +302,6 @@ impl Shelf {
     pub(crate) fn work_of(&self, release: &Print) -> R<Option<Work>> {
         self.db.one(&format!("{WORK} where release = ? limit 1"), [release.as_bytes()], Work::read)
     }
-    /// A few works that nobody has signed yet.
-    pub(crate) fn unsigned(&self, most: usize) -> R<Vec<Work>> {
-        self.db.all(&format!("{WORK} where \"by\" is null order by id limit ?"), [most as i64], Work::read)
-    }
-    /// The signed list for a work. With nothing in it, the work isn't shared.
-    pub(crate) fn sign(&self, work: i64, pages: &[Found], by: PublicKey, raw: Option<&[u8]>) -> R<()> {
-        self.recall(work, &yours::same(pages.iter().map(|f| f.print)))?;
-        let print = raw.map(|raw| *Print::of(raw).as_bytes());
-        let sql = "update work set \"by\" = ?, release = ?, raw = ? where id = ?";
-        self.db.run(sql, params![by.to_string(), print, raw, work]).map(drop)
-    }
-    /// Everything that's shared, for the signed shelf.
-    pub(crate) fn items(&self) -> R<Vec<format::Item>> {
-        let sql = "select \"by\", release, title, series from work where release is not null order by spot";
-        let rows = self.db.all(sql, [], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
-        let item = |(by, print, title, series): (String, _, _, _)| {
-            let from = PublicKey::read(&by)?;
-            Some(format::Item {
-                from,
-                release: Print::from_bytes(print),
-                title,
-                series,
-                label: None,
-                date: None,
-                docks: None,
-            })
-        };
-        Ok(rows.into_iter().filter_map(item).collect())
-    }
-    pub(crate) fn release(&self, print: &Print) -> R<Option<Vec<u8>>> {
-        self.db.one("select raw from work where release = ? limit 1", [print.as_bytes()], |r| r.get(0))
-    }
-
     /// Writes something down for people and agents who follow along. The first look at a folder isn't news.
     pub(crate) fn tell(&self, kind: &str, about: &Value) -> R<()> {
         if self.own("known")?.is_none() {

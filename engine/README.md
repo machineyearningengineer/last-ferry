@@ -20,7 +20,8 @@ Everything Ferry does with files and other ferries, as a library. The command li
 | [`copy.rs`](src/copy.rs), [`page.rs`](src/page.rs), [`line.rs`](src/line.rs) | Fetch somebody’s shelf |
 | [`tls.rs`](src/tls.rs), [`wire.rs`](src/wire.rs) | Private lines to other ferries, and the clock underneath them |
 | [`crowd.rs`](src/crowd.rs) | Who has a chapter, and which page to ask each of them for |
-| [`coming.rs`](src/coming.rs), [`arriving.rs`](src/arriving.rs) | What’s half here: counting it, pausing it, and reading it already |
+| [`coming.rs`](src/coming.rs), [`arriving.rs`](src/arriving.rs) | What isn’t all here yet: counting it, pausing it and waking it up |
+| [`follow.rs`](src/follow.rs), [`away.rs`](src/shelf/away.rs) | Somebody’s whole library on your shelf, without its pages |
 | [`private.rs`](src/private.rs) | The engine inside an app: a private way to its pictures, and a worker that keeps copying |
 | [`repair.rs`](src/repair.rs), [`known.rs`](src/known.rs) | Mend damaged files, and remember who to ask |
 | [`disk.rs`](src/disk.rs) | Asks the computer for bytes, a key and free space |

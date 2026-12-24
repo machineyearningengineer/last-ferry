@@ -30,6 +30,7 @@ Everything you see is a list compared with what’s here:
 
 | You see | Because |
 |---|---|
+| Listed | Only the list is here. Its files come when you open it |
 | Arriving | Some files are here, and more are coming |
 | Whole | Every file is here |
 | Damaged | A file was here, and its fingerprint is wrong now |
@@ -159,6 +160,16 @@ For each `about`, `what` and `spot`, the largest `(at, value)` wins. That’s th
 To swap, read the notice at `GET /by/KEY.json`. If its print is yours, that’s all. If not, get the note, keep what’s newer and give yours back with `PUT /by/KEY.json`. **A ferry takes a `PUT` only on a private line, and only for that one name.** A folder works too, laid out like any dock. Whatever carries it sees the size of one closed note, and when it changed.
 
 **Pairing** is a link that works once, for ten minutes: `http://HOST/?pair=ONCE#KEY`. The new device opens a private line, checks that the ferry has that `KEY`, and only then asks for `GET /pair/ONCE`. It gets the 32 bytes back. To leave a device out, make new bytes and pair the others again.
+
+### The same library
+
+A shelf is a signed list of signed lists, so having somebody’s library doesn’t mean having their pages. A device fetches the newest `library`, then each `release` in it, and puts them on its own shelf with nothing behind them. It’s the same check as ever, because every page is named in a list that’s here. The pages come when you open a chapter.
+
+- **It shares only what it has.** A chapter with no pages here isn’t in this device’s own `library`.
+- **The same pages are the same chapter, whoever signed them.** If you already have them under another name, nothing is listed twice.
+- **If something leaves their shelf, it leaves yours too, unless you have its pages.** Nothing on your disk is removed because of somebody else.
+
+This works for anybody’s shelf. Your own devices do it for each other.
 
 ## Between ferries
 

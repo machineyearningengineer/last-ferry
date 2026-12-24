@@ -1,0 +1,108 @@
+//! Having somebody's whole shelf on yours, without its pages. Only the signed lists and a cover for each series come at
+//! first. A chapter's pages come when you open it. That's how the same library is on all your devices, even a small one.
+use crate::{
+    R,
+    coming::{self, Note, Part},
+    copy::{Copier, Done, link, newest, room},
+    known,
+    line::Line,
+    page,
+    shelf::same,
+};
+use ferry_core::{
+    Fault, Print,
+    format::{Item, Release},
+    http::Thing,
+    list::{self, List},
+    name,
+};
+use std::collections::{BTreeSet, HashSet};
+
+/// How many lists to fetch before showing them.
+const SOME: usize = 50;
+
+impl Copier<'_> {
+    /// Lists everything on somebody's shelf that isn't here, and forgets whatever they took off it. If nothing changed
+    /// since last time, that's one small question.
+    pub(crate) fn follow(&self, from: &str, done: &mut Done) -> R<()> {
+        let (shelf, mut place) = (self.shelf, link(from)?);
+        let (key, seen) = (place.by, known::seen(self.home, place.by));
+        place.lock = seen.as_ref().map_or(0, |(lock, _)| *lock);
+        let mut line = Line::new(place);
+        let (now, name, items) = newest(&mut line, key, seen.as_ref())?;
+        done.name = name::clean(&name);
+        let (mark, list) = (format!("follow {key}"), now.1.list.to_string());
+        if shelf.own(&mark)?.as_ref() == Some(&list) {
+            return Ok(());
+        }
+        known::remember(self.home, from, &now)?;
+
+        let theirs: HashSet<Print> = items.iter().map(|item| item.release).collect();
+        shelf.begin()?;
+        for note in shelf.asleep()?.iter().filter(|p| !theirs.contains(p)).filter_map(|p| coming::find(&shelf.root, p))
+        {
+            if link(&note.from).is_ok_and(|place| place.by == key) {
+                coming::drop(shelf, &note)?;
+            }
+        }
+        shelf.commit()?;
+
+        let mut turn = 0;
+        for some in items.chunks(SOME) {
+            let mut new = vec![];
+            for item in some {
+                turn += 1;
+                if let Some((raw, title)) = self.wanted(&mut line, item, done)? {
+                    let series = item.series.as_deref().map(name::clean);
+                    let (release, by, from) = (item.release, item.from, from.to_string());
+                    new.push((Note { release, by, from, title, series, turn, asleep: true }, raw));
+                }
+            }
+            room(&shelf.root, new.iter().map(|(_, raw)| raw.len() as u64 * 2).sum(), self.keep)?;
+            self.save(&new)?;
+            done.queued += new.len();
+            self.covers(&mut line, &new)?;
+        }
+        shelf.set(&mark, &list)
+    }
+    /// Its list, unless it's here already. The same pages signed by somebody else are the same chapter.
+    fn wanted(&self, line: &mut Line, item: &Item, done: &mut Done) -> R<Option<(Vec<u8>, String)>> {
+        let (shelf, twin) = (self.shelf, format!("same {}", item.release));
+        let known = shelf.own(&twin)?.and_then(|same| Print::read(&same));
+        if shelf.release(&item.release)?.is_some() || known.map(|p| shelf.knows(&p)).transpose()? == Some(true) {
+            done.had += 1;
+            return Ok(None);
+        }
+        let raw = line.get(Thing::File(item.release), Release::MOST)?;
+        if Print::of(&raw) != item.release {
+            return Err(Fault::Changed.into());
+        }
+        let list: Release = list::open(&raw, item.from)?;
+        let print = same(list.pages.iter().map(|p| p.print));
+        if shelf.knows(&print)? {
+            shelf.set(&twin, &print.to_string())?; // so its list isn't fetched again each time their shelf changes
+            done.had += 1;
+            return Ok(None);
+        }
+        Ok(Some((raw, name::clean(&list.title))))
+    }
+    /// The first page of each series that has nothing to show yet.
+    fn covers(&self, line: &mut Line, new: &[(Note, Vec<u8>)]) -> R<()> {
+        let works = new.iter().filter_map(|(note, _)| self.shelf.work_of(&note.release).transpose());
+        let ids: Vec<i64> = works.map(|w| w.map(|w| w.id)).collect::<R<_>>()?;
+        for id in self.shelf.series_with(&ids)?.into_iter().collect::<BTreeSet<_>>() {
+            let Some(work) = self.shelf.first_in(id)? else { continue };
+            let Some(first) = self.shelf.pages_of(work.id)?.into_iter().next().map(|f| f.page()) else { continue };
+            let Some(note) = work.release.and_then(|p| coming::find(&self.shelf.root, &p)) else { continue };
+            if coming::shows(self.shelf, &first.print) {
+                continue;
+            }
+            let mut part = Part::open(&self.shelf.root, &note, &first.print)?;
+            // It's only a cover, so a shelf without one is still a shelf.
+            if page::one(line, &first, &mut part).is_ok() {
+                part.finish(None)?;
+            }
+        }
+        Ok(())
+    }
+}

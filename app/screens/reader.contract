@@ -19,6 +19,7 @@ members App:
   // Pages still on their way. Opening a chapter asks for the ones you're looking at first.
   resource left_out = gaps(release) as shape Gaps else empty() when ready && !it.gaps.isEmpty()
   derive absent = left_out.release == some(release) ? left_out.pages : it.gaps
+  derive stuck = !absent.isEmpty() && left_out.stuck
   task fill when ready && !absent.isEmpty():
     every(1000, lookAgain)
   action lookAgain:
@@ -194,7 +195,7 @@ component Reader:
 component Bars:
   props:
     it: Open
-    whole: bool
+    stuck: bool
     at: string
     screen_top: number
     screen_right: number
@@ -222,16 +223,20 @@ component Bars:
   derive n = drag > 0 ? drag : on
   view:
     column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${screen_top + 8}px ${max(12, screen_right)}px ${max(16, screen_bottom)}px 12px`):
-      row(gap=8, align-items="center", pointer-events="none"):
-        Round(icon="symbol:icon.back", says="Back", press=back, off=false, id="back")
-        row(flex=1, min-width=0):
-          // Only as wide as its words, and never over the crease.
-          column(min-width=0, max-width=(wide ? "46%" : "100%"), box-sizing="border-box", min-height=48, justify-content="center", padding="4px 18px", border-radius=24, background-color=look.night):
-            text(it.label == "" ? it.title : it.name == "" || it.name == it.title ? it.label : `${it.label}: ${it.name}`, class=Small, font-weight=700, color=look.pale, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading")
-            if it.series != none && it.label != "":
-              text(it.series ?? "", class=Small, color=look.mist, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading-series")
-        Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=(!whole), id="bookmark")
-        Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
+      column(gap=8, width="100%", align-items="flex-start", pointer-events="none"):
+        row(gap=8, align-items="center", pointer-events="none"):
+          Round(icon="symbol:icon.back", says="Back", press=back, off=false, id="back")
+          row(flex=1, min-width=0):
+            // Only as wide as its words, and never over the crease.
+            column(min-width=0, max-width=(wide ? "46%" : "100%"), box-sizing="border-box", min-height=48, justify-content="center", padding="4px 18px", border-radius=24, background-color=look.night):
+              text(it.label == "" ? it.title : it.name == "" || it.name == it.title ? it.label : `${it.label}: ${it.name}`, class=Small, font-weight=700, color=look.pale, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading")
+              if it.series != none && it.label != "":
+                text(it.series ?? "", class=Small, color=look.mist, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading-series")
+          Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=false, id="bookmark")
+          Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
+        if stuck:
+          column(border-radius=24, padding="12px 18px", max-width="22rem", background-color=look.night):
+            text("Whoever has these pages can’t be reached now. They come by themselves when that changes.", role="status", class=Small, color=look.pale, testId="stuck")
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if drag > 0:
           column(width=(wide ? "46%" : "100%"), align-items="center"):

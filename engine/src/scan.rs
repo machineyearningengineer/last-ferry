@@ -2,6 +2,7 @@
 use crate::{
     R,
     about::{self, About},
+    coming,
     disk::{self, Bytes},
     order,
     shelf::{Found, Opened, Sealed, Shelf, Stamp},
@@ -69,6 +70,9 @@ fn page(b: &[u8], name: &str, start: u64, packed: u64, squeezed: bool) -> Result
     Ok(Found { name, print: Print::of(b), picture, size, bytes, start, packed, squeezed })
 }
 pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
+    if coming::is_list(path) {
+        return coming::open(path);
+    }
     let (mut o, from) = (Opened::default(), Bytes(f, len));
     if about::beside(path) {
         let raw = archive::Source::read(&from, 0, len.min(about::MOST as u64 + 1)).ok_or(Fault::Damaged)?;
@@ -180,10 +184,12 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
     let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);
     let hands = hands.unwrap_or_else(|| if slow { 1 } else { cores() }).max(1);
     let mut r = Report { files: files.len(), later, hands, ..Report::default() };
+    let lists = coming::lists(&shelf.root);
     let mut todo: Vec<Job> = files
         .into_iter()
+        .chain(lists)
         .map(|(path, now)| Job { before: known.remove(&path), path, now })
-        .filter(|j| look != Look::New || j.before != Some(j.now))
+        .filter(|j| (look != Look::New && !coming::is_list(&j.path)) || j.before != Some(j.now))
         .collect();
     // Biggest first, so nobody is left with a huge file at the end. On a spinning disk, in the order they sit.
     todo.sort_by_key(|j| if slow { j.now.inode } else { -j.now.size });
@@ -216,8 +222,16 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
         for (job, got) in hear {
             let (mut o, mut stamp) =
                 got.unwrap_or_else(|e| (Opened { trouble: vec![e], ..Opened::default() }, job.now));
-            r.read += 1;
-            r.bytes += job.now.size as u64;
+            if let Some(note) = o.sealed.as_ref().filter(|_| o.away.is_some()).map(|s| Print::of(&s.raw)) {
+                // The plug was pulled after the file was finished, and before its list was put away.
+                if shelf.here(&note)? {
+                    coming::find(&shelf.root, &note).map(|note| coming::drop(shelf, &note)).transpose()?;
+                    continue;
+                }
+            } else {
+                r.read += 1;
+                r.bytes += job.now.size as u64;
+            }
             if look == Look::Check && job.before.is_some() && !same(shelf, job, stamp, &o, &mut r)? {
                 continue;
             }
@@ -236,7 +250,7 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
         }
         for path in known.keys() {
             shelf.forget(path)?;
-            r.gone += 1;
+            r.gone += usize::from(!coming::is_list(path));
         }
         shelf.set("known", "1")?;
         shelf.commit()

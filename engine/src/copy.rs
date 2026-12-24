@@ -8,7 +8,7 @@ use crate::{
     line::{Line, Place, Stop},
     page::Lie,
     scan::{self, Look},
-    shelf::Shelf,
+    shelf::{Shelf, Stamp, numbered},
     size,
 };
 use ferry_core::{
@@ -69,7 +69,11 @@ pub(crate) fn link(text: &str) -> R<Place> {
     Ok(Place { host: if host.contains(':') { host.to_string() } else { format!("{host}:80") }, by, lock: 0, plain })
 }
 /// The newest thing this key has signed: a whole shelf, or one release.
-fn newest(line: &mut Line, key: PublicKey, seen: Option<&(u8, Latest)>) -> R<((u8, Latest), String, Vec<Item>)> {
+pub(crate) fn newest(
+    line: &mut Line,
+    key: PublicKey,
+    seen: Option<&(u8, Latest)>,
+) -> R<((u8, Latest), String, Vec<Item>)> {
     // It may be published again between the two questions, and then the first answer points at something that's gone.
     let mut again = true;
     loop {
@@ -121,16 +125,22 @@ impl Copier<'_> {
         let mut line = Line::new(place);
         let (now, name, items) = newest(&mut line, key, seen.as_ref())?;
         done.name = name::clean(&name);
-        let coming = coming::all(root);
+        let coming = coming::all(self.shelf)?;
         let known: HashSet<Print> = coming.iter().map(|n| n.release).collect();
-        let (mut new, mut turn) = (vec![], coming.last().map_or(0, |n| n.turn));
+        let (mut new, mut woken, mut turn) = (vec![], vec![], coming.last().map_or(0, |n| n.turn));
         let (mut need, mut biggest) = (0u64, 0);
         for item in items {
             if known.contains(&item.release) {
                 continue;
             }
-            if self.shelf.release(&item.release)?.is_some() {
+            if self.shelf.here(&item.release)? {
                 done.had += 1;
+                continue;
+            }
+            if let Some(note) = coming::find(root, &item.release) {
+                let (raw, list) = note.list(root)?;
+                need = need.saturating_add(weight(&raw, &list));
+                woken.push(note);
                 continue;
             }
             let raw = line.get(Thing::File(item.release), Release::MOST)?;
@@ -141,7 +151,10 @@ impl Copier<'_> {
             let size = weight(&raw, &list);
             (need, biggest, turn) = (need.saturating_add(size), size.max(biggest), turn + 1);
             let (title, series) = (name::clean(&list.title), item.series.map(|s| name::clean(&s)));
-            new.push((Note { release: item.release, by: item.from, from: from.into(), title, series, turn }, raw));
+            new.push((
+                Note { release: item.release, by: item.from, from: from.into(), title, series, turn, asleep: false },
+                raw,
+            ));
         }
         known::remember(self.home, from, &now)?;
         // Pages wait beside the queue until their chapter is whole, so for a moment one of them is here twice.
@@ -149,8 +162,21 @@ impl Copier<'_> {
         if !new.is_empty() {
             (self.say)(&format!("{} to copy, {}. {} free", new.len(), size(need), size(disk::free(root)?)));
         }
-        done.queued = new.len();
-        new.iter().try_for_each(|(note, raw)| note.save(root, raw))
+        done.queued = new.len() + woken.len();
+        woken.iter().try_for_each(|note| note.wake(self.shelf))?;
+        self.save(&new)
+    }
+
+    /// Puts them on the shelf, with none of their pages yet.
+    pub(crate) fn save(&self, new: &[(Note, Vec<u8>)]) -> R<()> {
+        let root = &self.shelf.root;
+        new.iter().try_for_each(|(note, raw)| note.save(root, raw))?;
+        self.shelf.begin()?;
+        for (note, _) in new {
+            let at = note.at(root);
+            self.shelf.save(&at, Stamp::of(&fs::metadata(&at)?), &coming::open(&at)?)?;
+        }
+        self.shelf.commit()
     }
 
     /// Fetches everything that's coming and isn't paused, in the order it was asked for. If somebody can't be reached,
@@ -166,7 +192,7 @@ impl Copier<'_> {
         let (mut why, mut dark): (_, HashMap<String, String>) = (None, HashMap::new());
         loop {
             let before = done.copied;
-            for note in coming::all(root) {
+            for note in coming::all(self.shelf)? {
                 if note.held(root) {
                     continue;
                 }
@@ -177,7 +203,7 @@ impl Copier<'_> {
                 note.stuck(root, None);
                 if let Err(e) = self.chapter(&note, done) {
                     if e.is::<Lie>() {
-                        coming::drop(root, &note, &note.list(root)?.1)?;
+                        coming::drop(self.shelf, &note)?;
                     } else {
                         note.stuck(root, Some(&e.to_string()));
                         if e.is::<Dark>() {
@@ -188,7 +214,7 @@ impl Copier<'_> {
                 }
             }
             if done.copied == before {
-                coming::tidy(root);
+                coming::tidy(self.shelf)?;
                 return why.map_or(Ok(()), Err);
             }
         }
@@ -198,7 +224,7 @@ impl Copier<'_> {
     fn chapter(&self, note: &Note, done: &mut Done) -> R<()> {
         let (shelf, root) = (self.shelf, &self.shelf.root);
         let (raw, list) = note.list(root)?;
-        if shelf.release(&note.release)?.is_none() {
+        if !shelf.here(&note.release)? {
             let dir = note.series.as_ref().map_or_else(|| root.clone(), |s| root.join(s));
             let to = loop {
                 room(root, weight(&raw, &list).saturating_mul(2), self.keep)?; // something else may be filling the disk too
@@ -216,14 +242,10 @@ impl Copier<'_> {
             if !scan::add(shelf, &to)? {
                 return Err("what was saved isn't what was sent".into());
             }
-            // Somebody may have started reading before it was all here.
-            if let (Some(n), Some(work)) = (note.reading(root), shelf.work_of(&note.release)?) {
-                shelf.read_to(&work, u32::try_from(n + 1)?, true)?;
-            }
             done.copied += 1;
             (self.say)(&format!("  {}", to.strip_prefix(root).unwrap_or(&to).display()));
         }
-        coming::drop(root, note, &list)
+        coming::drop(shelf, note)
     }
 }
 
@@ -253,7 +275,8 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
 /// Gives a finished file its name in one step, without ever replacing something that's already there.
 fn settle(part: &Path, dir: &Path, title: &str) -> R<PathBuf> {
     for n in 1..10_000 {
-        let to = dir.join(if n == 1 { format!("{title}.cbz") } else { format!("{title} ({n}).cbz") });
+        let first = dir.join(format!("{title}.cbz"));
+        let to = if n == 1 { first } else { numbered(&first, n) };
         // A hard link fails if the name is taken. Some USB sticks can't do links, so there we look first.
         match fs::hard_link(part, &to) {
             Ok(()) => {

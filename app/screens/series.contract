@@ -7,7 +7,7 @@ type Said = { says: string, all: string[40] }
 
 fn begin(it: About) -> string = match it.now { case some(now) => now.page == none ? `Next: ${now.label}` : `Continue ${where(now)}`, case none => it.read > 0 ? "Read it again" : "Start reading" }
 // What a row says besides its name.
-fn beside(c: Chapter) -> string = [who(c.maker, c.lang), c.date, c.done ? "" : match c.page { case some(p) => `page ${p} of ${c.pages}`, case none => many(c.pages, "page") }].filter(s => s != "").join(" · ")
+fn beside(c: Chapter, mixed: bool) -> string = [who(c.maker, c.lang), c.date, c.done ? "" : match c.page { case some(p) => `page ${p} of ${c.pages}`, case none => many(c.pages, "page") }, mixed && c.away == "" ? "saved" : c.away == "coming" ? "on its way" : ""].filter(s => s != "").join(" · ")
 
 // What it is, how far you are, and one big button.
 component Hero:
@@ -17,6 +17,7 @@ component Hero:
     at: string
     wide: bool
     open: action
+    keep: action
   inject:
     look: Look
   state whole = false
@@ -37,6 +38,11 @@ component Hero:
           Route(part=it.read, whole=it.chapters, size=16)
           text(`${it.read} of ${it.chapters} read`, class=Small, color=look.sub, testId="read")
       Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+      // The rest is on another device of yours, and each chapter comes when you open it.
+      if it.here < it.chapters:
+        button(press=keep(it.id), appearance="none", width="100%", min-height=44, display="flex", align-items="center", justify-content="space-between", gap=16, testId="keep", aria-label=`${it.here} of ${it.chapters} saved. Save them all`):
+          text(it.here == 0 ? "They come when you open them" : `${it.here} of ${it.chapters} saved`, class=Small, color=look.sub, text-align="left")
+          text("Save all", class=Strong, color=look.ink, text-decoration="underline", flex-shrink=0)
       if it.blurb != "" || !lists.isEmpty():
         button(press=more, appearance="none", width="100%", testId="more", aria-expanded=whole):
           column(gap=10, width="100%", align-items="flex-start"):
@@ -60,6 +66,7 @@ component ChapterRow:
     c: Chapter
     newest: bool
     now: string
+    mixed: bool
     open: action
     choose: action
   inject:
@@ -74,10 +81,10 @@ component ChapterRow:
           text(c.heading, class=Name, role="heading", aria-level=3, color=look.ink, padding="18px 0 6px")
       row(gap=16, align-items="stretch"):
         Rail(is=stop(c, now), above=above(c, now, newest), below=below(c, now, newest))
-        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=68, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c), c.done ? "read" : ""].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
+        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=68, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : ""].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
           column(width="100%", min-width=0, gap=2, align-items="flex-start", padding="10px 0"):
             text(c.name == "" ? c.label : `${c.label}: ${c.name}`, class=Strong, color=(c.done ? look.sub : look.ink), line-clamp=2, text-align="left")
-            text(beside(c), class=Small, color=look.sub, line-clamp=1, text-align="left")
+            text(beside(c, mixed), class=Small, color=look.sub, line-clamp=1, text-align="left")
         button(press=choose(c.release ?? ""), appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", testId=`others-${c.release ?? ""}`, aria-label=(c.others.isEmpty() ? `More about ${c.label}` : `${many(c.others.length + 1, "edition")} of ${c.label}`)):
           if c.others.isEmpty():
             image("symbol:more", aria-hidden=true, width=20, height=20, color=look.sub)

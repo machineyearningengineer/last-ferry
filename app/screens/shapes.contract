@@ -17,12 +17,15 @@ type Edition = {
   page: number?,
   pages: number,
   done: bool,
+  // Empty if it’s here, “coming” if it’s on its way, or “asleep” if it comes when you open it.
+  away: string,
 }
 // Which of its names was found: the series, a work, another name, a person or a tag.
 type Matched = { kind: string, name: string, release: string? }
 type Series = {
   id: string,
   title: string,
+  here: number,
   chapters: number,
   read: number,
   cover: string?,
@@ -34,13 +37,14 @@ type Series = {
 }
 // The chapter that's arriving, how much of it is here, and how many come after it.
 type Coming = { release: string, title: string, have: number, pages: number, after: number, paused: bool, stuck: bool }
-type Gaps = { release: string?, pages: number[5000] }
+type Gaps = { release: string?, pages: number[5000], stuck: bool }
 type Found = { series: Series[60], guess: bool }
 type Shelf = { series: Series[60], next: string? }
 type Shelfful = { id: string, series: Series[] }
 type About = {
   id: string,
   title: string,
+  here: number,
   chapters: number,
   read: number,
   cover: string?,
@@ -69,6 +73,7 @@ type Chapter = {
   page: number?,
   pages: number,
   done: bool,
+  away: string,
   cover: string?,
   sending: bool,
   missing: number,
@@ -127,7 +132,7 @@ fn thumb(covers: string) -> number = covers == "large" ? 88 : covers == "small" 
 fn rowsOf(all: Series[60], n: number) -> Shelfful[60] = range(60).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
 
 // How much of a cover is here. One that has a whole chapter behind it is whole.
-fn filled(s: Series) -> number = match s.coming { case some(c) => s.chapters > 0 ? 1 : c.have / max(1, c.pages), case none => 1 }
+fn filled(s: Series) -> number = match s.coming { case some(c) => s.here > 0 ? 1 : c.have / max(1, c.pages), case none => 1 }
 fn partly(s: Series) -> bool = s.read > 0 && s.read < s.chapters
 // Under a cover: how far you are, how many there are, or why it was found.
 fn count(s: Series) -> string = partly(s) ? `${s.read} of ${s.chapters} read` : s.read > 0 && s.read == s.chapters ? "Read" : many(s.chapters, "chapter")

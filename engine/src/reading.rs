@@ -4,7 +4,7 @@ use crate::{
     about::Kind,
     actions::{Answer, Asked},
     answers::{hex, many, more, most, one_series, sending, unhex},
-    arriving, chapter,
+    chapter, coming,
     shelf::{Chapter, Series, Shelf, Way, Work},
     spread,
 };
@@ -38,7 +38,8 @@ fn link(work: &Work) -> Value {
     json!({
         "title": work.title, "label": work.label, "name": work.name, "date": work.date, "maker": work.maker,
         "lang": work.lang, "revision": work.revision, "volume": number(work.volume), "number": number(work.number),
-        "release": work.release.map(|p| p.to_string()), "page": work.at.page, "pages": work.pages, "done": work.at.done
+        "release": work.release.map(|p| p.to_string()), "page": work.at.page, "pages": work.pages, "done": work.at.done,
+        "away": work.away()
     })
 }
 pub(crate) fn one_work(w: &Work, sending: &[i64]) -> Value {
@@ -79,10 +80,7 @@ pub(crate) fn chapters(all: &[Chapter], next: Option<String>, sending: &[i64]) -
 
 pub(crate) fn pages(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let work = match work(a, &shelf) {
-        Ok(work) => work,
-        Err(_) => return arriving::pages(a, &shelf),
-    };
+    let work = work(a, &shelf)?;
     let data = chapter(&shelf, &work)?;
     let mut text =
         format!("{}, {}", data["title"], many(data["pages"].as_array().map_or(0, |p| p.len() as u64), "page"));
@@ -105,10 +103,19 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
         row["missing"] = missing.into();
         row
     });
+    // Which pages are still to come. The reader shows a gap there, and looks again now and then.
+    let missing: Vec<usize> = if !work.here() {
+        let have = coming::have(shelf, found.iter().map(|f| f.print))?;
+        (0..found.len()).filter(|n| !have.has(*n)).map(|n| n + 1).collect()
+    } else {
+        vec![]
+    };
+    let note = work.release.filter(|_| !work.here()).and_then(|p| coming::find(&shelf.root, &p));
     let mut out = link(work);
     let more = json!({
         "series": work.series, "series_id": series.map(|s| hex(&s.place)), "others": others.iter().map(link).collect::<Vec<_>>(),
-        "way_chosen": chosen.is_some(), "missing": [],
+        "way_chosen": chosen.is_some(), "missing": missing,
+        "stuck": note.and_then(|note| note.why(&shelf.root)),
         "marks": shelf.marks_in(work)?, "before": before.as_ref().map(link), "after": after
     });
     if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
@@ -118,13 +125,7 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     Ok(out)
 }
 /// The pages in reading order, which of them share a row, and which way they turn.
-pub(crate) fn laid_out(
-    out: &mut Value,
-    prints: impl Iterator<Item = Print>,
-    sizes: &[Size],
-    chosen: Option<Way>,
-    leftward: bool,
-) {
+fn laid_out(out: &mut Value, prints: impl Iterator<Item = Print>, sizes: &[Size], chosen: Option<Way>, leftward: bool) {
     let row = |(print, s): (Print, &Size)| json!({ "print": print.to_string(), "wide": s.wide, "tall": s.tall });
     out["pages"] = prints.zip(sizes).map(row).collect();
     out["rows"] = json!(spread::rows(sizes));
@@ -133,12 +134,12 @@ pub(crate) fn laid_out(
 
 pub(crate) fn read(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let work = match work(a, &shelf) {
-        Ok(work) => work,
-        Err(_) => return arriving::read(a, &shelf),
-    };
+    let work = work(a, &shelf)?;
     let page = a.number("page").map_or(u32::MAX, |n| u32::try_from(n).unwrap_or(u32::MAX));
     let at = if a.yes("off") { shelf.unread(&work)? } else { shelf.read_to(&work, page, a.yes("skipped"))? };
+    if let (Some(page), Some(note)) = (at.page, work.release.and_then(|p| coming::find(&shelf.root, &p))) {
+        note.read_to(&shelf.root, page.saturating_sub(1) as usize)?; // so those pages come first
+    }
     let text = match (at.page, at.done) {
         (None, _) => format!("{} is unread again", work.title),
         (Some(_), true) => format!("You've read {}", work.title),

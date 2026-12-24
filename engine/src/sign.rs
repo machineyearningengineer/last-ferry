@@ -1,5 +1,8 @@
 //! Signs the shelf, so anybody who copies it can check it.
-use crate::{R, shelf::Shelf};
+use crate::{
+    R, coming,
+    shelf::{Shelf, same},
+};
 use ferry_core::{
     Print, SecretKey,
     format::{Latest, Library, Release},
@@ -24,6 +27,10 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
             let release = Release { by, title: w.title, number: 1, docks: vec![], pages };
             // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
             shelf.sign(w.id, &found, by, list::seal(&release, key).ok().as_deref())?;
+            // You had these pages all along, or just added them, so there's nothing left to fetch.
+            for listed in shelf.asleep_like(&same(found.iter().map(|f| f.print)))? {
+                coming::find(&shelf.root, &listed).map(|note| coming::drop(shelf, &note)).transpose()?;
+            }
         }
     }
     let own =

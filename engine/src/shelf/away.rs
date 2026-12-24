@@ -1,0 +1,93 @@
+//! Chapters that aren't here yet. Their signed lists are, so they have a place on the shelf like any other: you can find
+//! them, open them and mark a page. Only the pages have to come.
+use super::{
+    Shelf,
+    rows::{Away, Sealed, Series, WORK, Work, bytes},
+};
+use crate::R;
+use ferry_core::Print;
+use rusqlite::params;
+use std::path::{Path, PathBuf};
+
+fn prints(rows: Vec<[u8; 32]>) -> Vec<Print> {
+    rows.into_iter().map(Print::from_bytes).collect()
+}
+impl Shelf {
+    /// Whether every page of this is on the disk.
+    pub(crate) fn here(&self, release: &Print) -> R<bool> {
+        let sql = "select 1 from work where release = ? and away = 0 limit 1";
+        Ok(self.db.one(sql, [release.as_bytes()], |_| Ok(()))?.is_some())
+    }
+    /// Whether these same pages are here or listed, whoever signed them.
+    pub(crate) fn knows(&self, same: &Print) -> R<bool> {
+        Ok(self.db.one("select 1 from work where same = ? limit 1", [same.as_bytes()], |_| Ok(()))?.is_some())
+    }
+    /// What's on its way, in the order it was listed.
+    pub(crate) fn coming(&self) -> R<Vec<Print>> {
+        self.db.all("select release from work where away = 1 order by id", [], |r| r.get(0)).map(prints)
+    }
+    /// What comes when you open it.
+    pub(crate) fn asleep(&self) -> R<Vec<Print>> {
+        self.db.all("select release from work where away = 2 order by id", [], |r| r.get(0)).map(prints)
+    }
+    /// The ones asleep in a series.
+    pub(crate) fn asleep_in(&self, series: &Series) -> R<Vec<Print>> {
+        let sql = "select release from work where part = ? and away = 2 order by spot";
+        self.db.all(sql, [series.id], |r| r.get(0)).map(prints)
+    }
+    /// The first work in a series, which is the one its cover comes from.
+    pub(crate) fn first_in(&self, series: i64) -> R<Option<Work>> {
+        self.db.one(&format!("{WORK} where part = ? order by spot limit 1"), [series], Work::read)
+    }
+    /// The ones asleep with exactly these pages. They're here after all, under another name.
+    pub(crate) fn asleep_like(&self, same: &Print) -> R<Vec<Print>> {
+        let sql = "select release from work where same = ? and away = 2";
+        self.db.all(sql, [same.as_bytes()], |r| r.get(0)).map(prints)
+    }
+    pub(crate) fn wake(&self, release: &Print) -> R<()> {
+        self.db.run("update work set away = 1 where release = ? and away = 2", [release.as_bytes()]).map(drop)
+    }
+    /// One screen of what's really here, for people who look at your shelf.
+    pub(crate) fn shared(&self, spot: &[u8], most: usize) -> R<Vec<Work>> {
+        let sql = format!("{WORK} where spot > ? and release is not null and away = 0 order by spot limit ?");
+        self.db.all(&sql, params![spot, most as i64], Work::read)
+    }
+
+    /// Where its file will go. If something else has that name, it gets a number, the same as the file will.
+    pub(super) fn free(&self, away: &Away, sealed: Option<&Sealed>) -> R<PathBuf> {
+        let mine = sealed.map(|s| *Print::of(&s.raw).as_bytes());
+        for n in 1.. {
+            let to = if n == 1 { away.lands.clone() } else { numbered(&away.lands, n) };
+            let sql = "select release from work where place = ?";
+            match self.db.one(sql, [bytes(&to)], |r| r.get::<_, Option<[u8; 32]>>(0))? {
+                Some(other) if other != mine => {}
+                _ => return Ok(to),
+            }
+        }
+        Ok(away.lands.clone())
+    }
+    /// The file for a chapter we only had the list of. It's still the same work, so nothing that points at it moves.
+    pub(super) fn came(&self, release: &Print, to: &Path) -> R<Option<i64>> {
+        let sql = "select file.id, work.id from work join file on file.work = work.id where release = ? and away > 0";
+        let Some((file, work)) =
+            self.db.one(sql, [release.as_bytes()], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
+        else {
+            return Ok(None);
+        };
+        self.db.run("delete from file where id = ?", [file])?;
+        // Somebody may have put it in another folder themselves. Then it's a new work there.
+        let sql = "select place from work where id = ?";
+        let was: Option<Vec<u8>> = self.db.one(sql, [work], |r| r.get(0))?;
+        let folder =
+            |place: &[u8]| place.iter().rposition(|b| *b == b'/').and_then(|n| place.get(..n)).map(<[u8]>::to_vec);
+        if was.is_some_and(|was| folder(&was) == folder(bytes(to))) {
+            self.db.run("update work set place = ? where id = ?", params![bytes(to), work])?;
+        }
+        Ok(Some(work))
+    }
+}
+/// `Chapter 1 (2).cbz`.
+pub(crate) fn numbered(to: &Path, n: usize) -> PathBuf {
+    let name = to.file_stem().unwrap_or_default().to_string_lossy();
+    to.with_file_name(format!("{name} ({n}).cbz"))
+}

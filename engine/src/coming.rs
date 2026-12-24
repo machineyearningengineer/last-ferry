@@ -1,19 +1,18 @@
-//! Copies that aren't finished. Each has a hidden folder with its signed list, and every page that arrives waits beside
+//! Chapters that aren't here yet. Each has a hidden folder with its signed list, and every page that arrives waits beside
 //! them under its own fingerprint. What's here is always counted from those files, so nothing can remember it wrongly,
-//! and pulling the plug loses nothing.
+//! and pulling the plug loses nothing. A folder that says `asleep` only wants its list: it wakes up when you open it.
 //!
 //! Pausing is only a file called `held`. It's your choice on your own disk, so no other ferry is told.
 use crate::{
     R,
-    answers::hex,
+    answers::{hex, unhex},
     line::{Fill, Stop},
     page::Piece,
-    shelf::Shelf,
+    shelf::{Away, Found, Opened, Sealed, Shelf, Stamp},
 };
-use ferry_core::{Have, Picture, Print, PublicKey, format::Release, list};
+use ferry_core::{Fault, Have, Picture, Print, PublicKey, format::Release, list, picture::Size};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
     fs::{self, File, OpenOptions},
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
@@ -22,6 +21,8 @@ use std::{
 /// Hidden, so nothing that reads the folder sees half a chapter.
 const PLACE: &str = ".ferry-coming";
 const HELD: &str = "held";
+const ASLEEP: &str = "asleep";
+const LIST: &str = "list.json";
 const READING: &str = "reading";
 /// Why it isn't moving, until somebody tries again.
 const STUCK: &str = "stuck";
@@ -49,22 +50,28 @@ pub(crate) struct Note {
     pub(crate) series: Option<String>,
     /// Which came first.
     pub(crate) turn: u64,
+    /// Nobody asked for its pages. They come when you open it.
+    pub(crate) asleep: bool,
 }
 impl Note {
-    /// Where its series is on the shelf, or will be.
-    fn series_at(&self) -> Option<Vec<u8>> {
-        self.series.as_ref().map(|s| format!("{s}/").into_bytes())
-    }
     /// Chapters of one series are shown, paused and carried on together. It's the same id the shelf uses.
     pub(crate) fn group(&self) -> String {
-        self.series_at().map_or_else(|| self.release.to_string(), |at| hex(&at))
+        hex(self.series.as_ref().map_or_else(|| format!("{}.cbz", self.title), |s| format!("{s}/")).as_bytes())
+    }
+    /// `id` is a series, or this one chapter.
+    pub(crate) fn is(&self, id: &str) -> bool {
+        self.group() == id || self.release.to_string() == id
     }
     fn dir(&self, root: &Path) -> PathBuf {
         place(root).join(self.release.to_string())
     }
+    /// Its list, which stands in for the file until that's here.
+    pub(crate) fn at(&self, root: &Path) -> PathBuf {
+        self.dir(root).join(LIST)
+    }
     /// The signed list, checked again, because it's been lying on a disk.
     pub(crate) fn list(&self, root: &Path) -> R<(Vec<u8>, Release)> {
-        let raw = fs::read(self.dir(root).join("list.json"))?;
+        let raw = fs::read(self.at(root))?;
         let list = list::open(&raw, self.by)?;
         Ok((raw, list))
     }
@@ -81,17 +88,28 @@ impl Note {
     pub(crate) fn read_to(&self, root: &Path, page: usize) -> R<()> {
         Ok(fs::write(self.dir(root).join(READING), page.to_string())?)
     }
+    pub(crate) fn why(&self, root: &Path) -> Option<String> {
+        fs::read_to_string(self.dir(root).join(STUCK)).ok()
+    }
     /// Says why it can't go on, or that it's moving again. Only words to show, so it doesn't matter if they're lost.
     pub(crate) fn stuck(&self, root: &Path, why: Option<&str>) {
         let at = self.dir(root).join(STUCK);
         let _ = why.map_or_else(|| fs::remove_file(&at), |why| fs::write(&at, why));
     }
-    /// Puts it in the queue. It appears whole or not at all.
+    /// Somebody wants it after all.
+    pub(crate) fn wake(&self, shelf: &Shelf) -> R<()> {
+        gone(fs::remove_file(self.dir(&shelf.root).join(ASLEEP)))?;
+        shelf.wake(&self.release)
+    }
+    /// Writes it down. It appears whole or not at all.
     pub(crate) fn save(&self, root: &Path, raw: &[u8]) -> R<()> {
         let part = place(root).join(format!("{}-{}", self.release, std::process::id()));
         fs::create_dir_all(&part)?;
         let about = json!({ "by": self.by.to_string(), "from": self.from, "title": self.title, "series": self.series, "turn": self.turn });
-        fs::write(part.join("list.json"), raw)?;
+        fs::write(part.join(LIST), raw)?;
+        if self.asleep {
+            fs::write(part.join(ASLEEP), "")?;
+        }
         fs::write(part.join("about.json"), about.to_string())?;
         match fs::rename(&part, self.dir(root)) {
             Err(_) if self.dir(root).is_dir() => Ok(fs::remove_dir_all(part)?), // somebody else just asked for it too
@@ -99,7 +117,8 @@ impl Note {
         }
     }
     fn open(root: &Path, release: Print) -> Option<Note> {
-        let raw = fs::read(place(root).join(release.to_string()).join("about.json")).ok()?;
+        let dir = place(root).join(release.to_string());
+        let raw = fs::read(dir.join("about.json")).ok()?;
         let v: Value = serde_json::from_slice(&raw).ok()?;
         let text = |name: &str| v[name].as_str().map(String::from);
         let by = PublicKey::read(v["by"].as_str()?)?;
@@ -110,17 +129,57 @@ impl Note {
             title: text("title")?,
             series: text("series"),
             turn: v["turn"].as_u64()?,
+            asleep: dir.join(ASLEEP).exists(),
         })
     }
 }
 
-/// Everything that's coming, in the order it was asked for.
-pub(crate) fn all(root: &Path) -> Vec<Note> {
+/// Every list that's waiting, for whoever looks through the folder.
+pub(crate) fn lists(root: &Path) -> Vec<(PathBuf, Stamp)> {
     let names = fs::read_dir(place(root)).into_iter().flatten().flatten();
-    let prints = names.filter_map(|e| Print::read(e.file_name().to_str()?));
-    let mut notes: Vec<Note> = prints.filter_map(|p| Note::open(root, p)).collect();
-    notes.sort_by_key(|n| (n.turn, n.release.to_string()));
-    notes
+    let lists = names.filter(|e| e.file_name().to_str().and_then(Print::read).is_some()).map(|e| e.path().join(LIST));
+    lists.filter_map(|at| Some((at.clone(), Stamp::of(&fs::metadata(at).ok()?)))).collect()
+}
+/// Whether this is one of those, and not a file of yours.
+pub(crate) fn is_list(at: &Path) -> bool {
+    at.ends_with(LIST) && at.ancestors().nth(2).is_some_and(|up| up.ends_with(PLACE))
+}
+/// What a list says will be here, as if it were a file with every page still missing.
+pub(crate) fn open(at: &Path) -> R<Opened> {
+    let odd = "this isn't a list Ferry wrote";
+    let (dir, root) = (at.parent().ok_or(odd)?, at.ancestors().nth(3).ok_or(odd)?);
+    let release = dir.file_name().and_then(|n| Print::read(n.to_str()?)).ok_or(odd)?;
+    let note = Note::open(root, release).ok_or(odd)?;
+    let (raw, list) = note.list(root)?;
+    if Print::of(&raw) != release {
+        return Err(Fault::Changed.into());
+    }
+    let side = |n: Option<u64>, or| n.and_then(|n| u32::try_from(n).ok()).unwrap_or(or);
+    let page = |(i, p): (usize, &ferry_core::format::Page)| Found {
+        name: format!("{:04}.{}", i + 1, p.picture.ending()),
+        print: p.print,
+        picture: p.picture,
+        size: Size { wide: side(p.wide, 1000), tall: side(p.tall, 1467) },
+        bytes: p.bytes,
+        start: 0,
+        packed: 0,
+        squeezed: false,
+    };
+    let file = format!("{}.cbz", note.title);
+    let lands = note.series.as_ref().map_or_else(|| PathBuf::from(&file), |s| Path::new(s).join(&file));
+    Ok(Opened {
+        pages: list.pages.iter().enumerate().map(page).collect(),
+        sealed: Some(Sealed { raw, list }),
+        away: Some(Away { lands, asleep: note.asleep }),
+        ..Opened::default()
+    })
+}
+
+/// Everything that's coming: what you're reading, then the rest in the order it was asked for.
+pub(crate) fn all(shelf: &Shelf) -> R<Vec<Note>> {
+    let mut notes: Vec<Note> = shelf.coming()?.iter().filter_map(|p| Note::open(&shelf.root, *p)).collect();
+    notes.sort_by_key(|n| (n.reading(&shelf.root).is_none(), n.turn, n.release.to_string()));
+    Ok(notes)
 }
 pub(crate) fn find(root: &Path, release: &Print) -> Option<Note> {
     Note::open(root, *release)
@@ -134,6 +193,10 @@ pub(crate) fn have(shelf: &Shelf, prints: impl ExactSizeIterator<Item = Print>) 
         }
     }
     Ok(have)
+}
+/// Whether there's a picture to show for this.
+pub(crate) fn shows(shelf: &Shelf, print: &Print) -> bool {
+    waiting(&shelf.root, print) || shelf.holds(print).unwrap_or(false)
 }
 pub(crate) fn waiting(root: &Path, print: &Print) -> bool {
     waits(root, print).is_file()
@@ -156,26 +219,31 @@ pub(crate) fn take(root: &Path, print: &Print) -> R<Option<Vec<u8>>> {
     gone(fs::remove_file(at))?;
     Ok(None)
 }
-/// Takes a chapter off the queue. Pages that others are waiting for too are found on the shelf, or fetched again.
-pub(crate) fn drop(root: &Path, note: &Note, list: &Release) -> R<()> {
-    for p in &list.pages {
+/// Forgets a chapter that isn't here, or that has just arrived. Pages that others are waiting for too are found on the
+/// shelf, or fetched again.
+pub(crate) fn drop(shelf: &Shelf, note: &Note) -> R<()> {
+    let root = &shelf.root;
+    for p in note.list(root).map(|(_, list)| list.pages).unwrap_or_default() {
         gone(fs::remove_file(waits(root, &p.print)))?;
         gone(fs::remove_file(Part::at(root, &p.print)))?;
     }
+    shelf.forget(&note.at(root))?;
     gone(fs::remove_dir_all(note.dir(root)))
 }
 /// Nothing's coming any more, so nothing is left behind. A folder with something in it stays.
-pub(crate) fn tidy(root: &Path) {
-    if all(root).is_empty() {
-        let _ = fs::remove_file(place(root).join(HELD));
-        let _ = fs::remove_dir(place(root).join("pages"));
-        let _ = fs::remove_dir(place(root));
+pub(crate) fn tidy(shelf: &Shelf) -> R<()> {
+    if all(shelf)?.is_empty() {
+        let _ = fs::remove_file(place(&shelf.root).join(HELD));
+        let _ = fs::remove_dir(place(&shelf.root).join("pages"));
+        let _ = fs::remove_dir(place(&shelf.root));
     }
+    Ok(())
 }
 /// Pauses one group, or everything. `off` carries on again.
-pub(crate) fn hold(root: &Path, group: Option<&str>, off: bool) -> R<usize> {
-    let (notes, everything) = (all(root), place(root).join(HELD));
-    let mine = |n: &&Note| group.is_none_or(|g| n.group() == g);
+pub(crate) fn hold(shelf: &Shelf, group: Option<&str>, off: bool) -> R<usize> {
+    let root = &shelf.root;
+    let (notes, everything) = (all(shelf)?, place(root).join(HELD));
+    let mine = |n: &&Note| group.is_none_or(|g| n.is(g));
     if group.is_none() && !off && !notes.is_empty() {
         fs::write(&everything, "")?;
     }
@@ -191,6 +259,28 @@ pub(crate) fn hold(root: &Path, group: Option<&str>, off: bool) -> R<usize> {
         if off { gone(fs::remove_file(at))? } else { fs::write(at, "")? }
     }
     Ok(notes.iter().filter(mine).count())
+}
+/// Wakes one chapter and `ahead` more after it, or a whole series. Says how many were asleep.
+pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: u64) -> R<usize> {
+    let mut some = vec![];
+    if let Some(mut work) = Print::read(id).map(|p| shelf.work_of(&p)).transpose()?.flatten() {
+        some.extend(work.release);
+        for _ in 0..ahead.min(20) {
+            let Some((next, _)) = shelf.beside(&work)?.1 else { break };
+            some.extend(next.release);
+            work = next;
+        }
+    } else if let Some(series) = unhex(id).map(|at| shelf.series_at(&at)).transpose()?.flatten() {
+        some = shelf.asleep_in(&series)?;
+    }
+    let notes: Vec<Note> = some.iter().filter_map(|p| find(&shelf.root, p)).filter(|n| n.asleep).collect();
+    for n in &notes {
+        n.wake(shelf)?;
+        if n.release.to_string() == id && n.reading(&shelf.root).is_none() {
+            n.read_to(&shelf.root, 0)?; // somebody has it open, so it comes before anything else
+        }
+    }
+    Ok(notes.len())
 }
 
 /// One page arriving. Every byte is on the disk as soon as it's here, so it carries on from there after anything.
@@ -240,34 +330,4 @@ impl Piece for Part {
     fn bytes(&self) -> R<Vec<u8>> {
         Ok(fs::read(&self.at)?)
     }
-}
-
-/// One cover on its way: the chapter that's arriving now, and how many of its series come after it.
-pub(crate) fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
-    let mut groups: BTreeMap<String, usize> = BTreeMap::new();
-    let mut firsts: Vec<Note> = vec![];
-    for n in all(&shelf.root) {
-        let waiting = groups.entry(n.group()).or_default();
-        *waiting += 1;
-        if *waiting == 1 {
-            firsts.push(n);
-        }
-    }
-    let row = |n: Note| {
-        let (_, list) = n.list(&shelf.root)?;
-        let have = have(shelf, list.pages.iter().map(|p| p.print))?;
-        // A series with a chapter here already has a cover, and that one's whole.
-        let here = n.series_at().map(|at| shelf.series_at(&at)).transpose()?.flatten();
-        let cover = here.as_ref().and_then(|s| s.cover);
-        let cover = cover.or_else(|| list.pages.first().filter(|_| have.has(0)).map(|p| p.print));
-        let after = groups.get(&n.group()).map_or(0, |n| n - 1);
-        Ok(json!({
-            "id": n.group(), "series": n.series, "title": n.title, "release": n.release.to_string(), "after": after,
-            "cover": cover.map(|p| p.to_string()), "here": here.as_ref().map_or(0, |s| s.chapters),
-            "read": here.map_or(0, |s| s.done),
-            "stuck": fs::read_to_string(n.dir(&shelf.root).join(STUCK)).ok(),
-            "have": have.count(), "pages": list.pages.len(), "paused": n.held(&shelf.root)
-        }))
-    };
-    firsts.into_iter().take(most).map(row).collect()
 }
