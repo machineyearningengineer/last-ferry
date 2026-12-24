@@ -52,7 +52,7 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 | Planted bugs | The core | The program |
 | Random tests | Every rule in the core, the index, and thousands of made-up networks | The finished program on a bad line, for days |
 | Killed at any moment | Copying | The index, publishing and repair |
-| Speed | One Mac, and a check that every question to the index does work in proportion to its answer | A cheap server, a Raspberry Pi, a spinning disk, and a fixed set of tests run on every change |
+| Speed | One Mac, where [almost every everyday question takes under a millisecond](../ferry/speed.txt) with 10,000 chapters. A misspelt search takes about three, and a check that every question to the index does work in proportion to its answer | A cheap server, a Raspberry Pi, a spinning disk, and a fixed set of tests run on every change |
 | Is sharing close to the best possible? | [Within twice the shortest time arithmetic allows](../core/laws/spread.rs), for up to 31 people starting at once, in a pretend network | The same on real lines |
 | A standard | [A paper](../paper/last-ferry.pdf) where every claim names its proof, a first draft, two programs that understand each other, and [test cases](../spec/cases.json) both must pass | Cases for every kind of list |
 | Someone else’s eyes | Nothing | An outside security review before any public server |

@@ -9,8 +9,21 @@ use ferry_core::{
     list,
     verdict::next_number,
 };
-use std::{path::Path, time::SystemTime};
+use std::{path::Path, thread, time::SystemTime};
 
+/// How many are signed before they're written down.
+const SOME: usize = 256;
+
+/// Signs each of these, on every core. It's the slowest part of adding a big folder. They come back in the same order.
+fn seal_all(all: Vec<&Release>, key: &SecretKey) -> R<Vec<Option<Vec<u8>>>> {
+    let cores = thread::available_parallelism().map_or(4, |n| n.get());
+    thread::scope(|s| {
+        let some = |some| s.spawn(move || Vec::from_iter(<[&Release]>::iter(some).map(|r| list::seal(*r, key).ok())));
+        let hands: Vec<_> = all.chunks(all.len().div_ceil(cores).max(1)).map(some).collect();
+        let done = hands.into_iter().map(|h| h.join().map_err(|_| "signing was cut off".into()));
+        done.collect::<R<Vec<_>>>().map(|all| all.into_iter().flatten().collect())
+    })
+}
 /// Signs it again as whoever you are here, under the name it has.
 pub(crate) fn refresh(shelf: &Shelf, home: &Path) -> R<()> {
     publish(shelf, &disk::key(home)?, &shelf.own("name")?.unwrap_or("My shelf".into()))
@@ -21,16 +34,21 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
     let by = key.public();
     shelf.begin()?;
     loop {
-        let some = shelf.unsigned(100)?;
+        let some = shelf.unsigned(SOME)?;
         if some.is_empty() {
             break;
         }
+        let mut new = vec![];
         for w in some {
             let found = shelf.pages_of(w.id)?;
             let files = found.iter().map(|f| f.page()).collect();
             let release = Release { by, title: w.title, number: 1, docks: vec![], files, about: shelf.told_by(w.id)? };
+            new.push((w.id, found, release));
+        }
+        let sealed = seal_all(new.iter().map(|(.., release)| release).collect(), key)?;
+        for ((work, found, _), raw) in new.into_iter().zip(sealed) {
             // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
-            shelf.sign(w.id, &found, by, list::seal(&release, key).ok().as_deref())?;
+            shelf.sign(work, &found, by, raw.as_deref())?;
             // You had these pages all along, or just added them, so there's nothing left to fetch.
             for listed in shelf.asleep_like(&same(found.iter().map(|f| f.print)))? {
                 coming::find(&shelf.root, &listed).map(|note| coming::drop(shelf, &note)).transpose()?;

@@ -30,10 +30,19 @@ const copy = (link, knows = [], to = `${tmp}/copy${homes++}`) => new Promise(ok 
 })
 const ann = await share("ann"), at = (port, key = ann.key, plain = "") => `http://127.0.0.1:${port}/${plain}#${key}`
 
-// Somebody listening to the wire. They pass everything on, and keep a copy.
-{ const heard = [], port = await listen(createServer(a => { const b = connect(ann.port, "127.0.0.1"); for (const [x, y] of [[a, b], [b, a]]) { x.on("data", d => heard.push(d)); x.on("error", () => {}); x.pipe(y) } }))
-  const r = await copy(at(port)), all = Buffer.concat(heard).toString("latin1"); T("a copy arrives through somebody who's listening", r.code === 0 && r.here === 1, r.said.trim().split("\n").at(-1))
-  T("and they learn no names, no fingerprints and nothing that was asked", all.length > 600_000 && !/GET |HTTP|Night|Garden|"body"|PNG|IHDR/.test(all) && !all.includes(ann.key), `${(all.length / 1e6).toFixed(1)} MB heard`) }
+// Somebody listening to the wire. They pass everything on, and keep a copy. Each thing they look for is at least six
+// letters, because three letters turn up by chance in one of every 27 private copies. An open copy has them all, so we
+// know they'd be found.
+{ const spied = async plain => {
+    const heard = [[], []], port = await listen(createServer(a => { const b = connect(ann.port, "127.0.0.1"); for (const [x, y, to] of [[a, b, heard[0]], [b, a, heard[1]]]) { x.on("data", d => to.push(d)); x.on("error", () => {}); x.pipe(y) } }))
+    const r = await copy(at(port, ann.key, plain)), all = heard.map(h => Buffer.concat(h).toString("latin1")).join("\n")
+    const look = { "what was asked": "GET /f/", "an answer": "HTTP/1.1 200", "a name": "Night Garden", "a signed list": '"body"', "a picture": "\x89PNG\r\n\x1a\n", "whose it is": ann.key }
+    return { r, size: all.length, found: Object.keys(look).filter(k => all.includes(look[k])), of: Object.keys(look).length }
+  }
+  const [shut, open] = [await spied(""), await spied("?plain")]
+  T("a copy arrives through somebody who's listening", shut.r.code === 0 && shut.r.here === 1, shut.r.said.trim().split("\n").at(-1))
+  T("and they learn no names, no fingerprints and nothing that was asked", shut.size > 600_000 && !shut.found.length, `${(shut.size / 1e6).toFixed(1)} MB heard${shut.found.map(f => `, with ${f}`).join("")}`)
+  T("where a copy in the open tells them all of it", open.r.here === 1 && open.found.length === open.of, open.found.join(", ")) }
 
 // Another program, written by other people, on the other end.
 const dial = more => new Promise(ok => { const s = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false, ...more }, () => ok(s)); s.on("error", e => ok({ refused: e.code ?? e.message })) })

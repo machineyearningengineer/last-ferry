@@ -48,10 +48,16 @@ impl Shelf {
         std::fs::create_dir_all(home)?;
         let home = &home.canonicalize()?;
         let called = own::called(home, root);
-        let db = Db::open(&home.join(format!("{called}-{}.db", db::shape())))?;
+        let (db, new) = Db::open(&home.join(format!("{called}-{}.db", db::shape())), &db::IDLE)?;
         let shelf = Shelf { db, called, root: root.to_path_buf() };
-        shelf.bring_choices()?;
+        if new {
+            shelf.bring_choices()?;
+        }
         Ok(shelf)
+    }
+    /// For a program that answers many questions. Say no before it ends, so everything's tidied.
+    pub fn keep_open(yes: bool) {
+        db::IDLE.keep(yes);
     }
     /// Another way into the same shelf, for another thread.
     pub(crate) fn again(&self, home: &Path) -> R<Shelf> {

@@ -8,6 +8,7 @@ use ferry_engine::{
     R,
     actions::{self, ALL, Asked, Kind},
     disk,
+    shelf::Shelf,
 };
 use serde_json::{Map, Value};
 use std::{env, io::IsTerminal, path::PathBuf, process::ExitCode, thread};
@@ -84,8 +85,10 @@ fn run() -> R<ExitCode> {
     let (folder, home) = (PathBuf::from(folder), home.map_or_else(disk::home, Ok)?);
     let Some(action) = actions::find(&name) else {
         let folder = folder.canonicalize().map_err(|_| format!("I can't find {}", folder.display()))?;
-        mcp::run(&folder, &home)?;
-        return Ok(ExitCode::SUCCESS);
+        Shelf::keep_open(true);
+        let done = mcp::run(&folder, &home);
+        Shelf::keep_open(false);
+        return done.map(|()| ExitCode::SUCCESS);
     };
     let say = |line: &str| if json { eprintln!("{line}") } else { println!("{}", tame(line)) };
     let answer = action.run(&Asked { folder: &folder, home: &home, told: &told, say: &say })?;

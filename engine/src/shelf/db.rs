@@ -1,8 +1,13 @@
 //! The only way to the database. Every question has to do work in proportion to its answer, and this is where that's checked.
+use super::rows::Stamp;
 use crate::R;
 use ferry_core::Print;
 use rusqlite::{Connection, Params, Row, Statement, StatementStatus};
-use std::path::Path;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
+};
 
 const SCHEMA: &str = include_str!("schema.sql");
 const YOURS: &str = include_str!("yours.sql");
@@ -18,10 +23,70 @@ pub(super) fn shape() -> String {
     print.chars().take(8).collect()
 }
 
-pub(super) struct Db(Connection);
+/// Opening the index takes about a millisecond, which is longer than most questions. So a program that answers many of
+/// them keeps a few open. One that runs once doesn't: closing the index is what tidies it.
+pub(super) struct Idle(Mutex<Option<Vec<(PathBuf, Same, Connection)>>>);
+pub(super) static IDLE: Idle = Idle::none();
+/// More than this at once is rare, and each holds a few files open.
+const FEW: usize = 4;
+
+/// Which two files these are. If somebody throws the index away while it's open, the new one is a different file.
+type Same = [Option<i64>; 2];
+fn files(at: &Path) -> Same {
+    [at.to_path_buf(), at.with_file_name("yours.db")].map(|at| Some(Stamp::of(&fs::metadata(at).ok()?).inode))
+}
+impl Idle {
+    pub(super) const fn none() -> Idle {
+        Idle(Mutex::new(None))
+    }
+    /// Whether to keep indexes open between questions.
+    pub(super) fn keep(&self, yes: bool) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *all = yes.then(|| all.take().unwrap_or_default());
+    }
+    fn take(&self, at: &Path, now: Same) -> Option<Connection> {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let all = all.as_mut()?;
+        all.retain(|(was, same, _)| was != at || *same == now);
+        let n = all.iter().position(|(was, ..)| was == at)?;
+        Some(all.swap_remove(n).2)
+    }
+    fn give(&self, at: PathBuf, same: Same, db: Connection) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(all) = all.as_mut().filter(|all| all.len() < FEW) {
+            all.push((at, same, db));
+        }
+    }
+}
+
+pub(super) struct Db {
+    /// Always there, until it's given back.
+    db: Option<Connection>,
+    at: PathBuf,
+    same: Same,
+    idle: &'static Idle,
+}
+impl Drop for Db {
+    fn drop(&mut self) {
+        // Half a change is never kept. Closing it takes that back.
+        if let Some(db) = self.db.take().filter(Connection::is_autocommit) {
+            self.idle.give(std::mem::take(&mut self.at), self.same, db);
+        }
+    }
+}
 
 impl Db {
-    pub(super) fn open(at: &Path) -> R<Db> {
+    /// The index at this place, and whether it had to be opened.
+    pub(super) fn open(at: &Path, idle: &'static Idle) -> R<(Db, bool)> {
+        let kept = idle.take(at, files(at));
+        let new = kept.is_none();
+        let db = Some(kept.map_or_else(|| Db::fresh(at), Ok)?);
+        Ok((Db { db, at: at.to_path_buf(), same: files(at), idle }, new))
+    }
+    fn it(&self) -> R<&Connection> {
+        self.db.as_ref().ok_or_else(|| "the index is closed".into())
+    }
+    fn fresh(at: &Path) -> R<Connection> {
         let db = Connection::open(at)?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.pragma_update(None, "journal_mode", "wal")?;
@@ -49,10 +114,10 @@ impl Db {
              primary key(shelf, name)) without rowid;",
         )?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
-        Ok(Db(db))
+        Ok(db)
     }
     pub(super) fn all<T>(&self, sql: &str, with: impl Params, read: impl Fn(&Row) -> rusqlite::Result<T>) -> R<Vec<T>> {
-        let mut ask = self.0.prepare_cached(sql)?;
+        let mut ask = self.it()?.prepare_cached(sql)?;
         let out = ask.query_map(with, read)?.collect::<Result<Vec<_>, _>>()?;
         fair(&ask, sql, out.len());
         Ok(out)
@@ -67,13 +132,13 @@ impl Db {
     }
     /// Changes something, and says how many rows it changed.
     pub(super) fn run(&self, sql: &str, with: impl Params) -> R<usize> {
-        let mut ask = self.0.prepare_cached(sql)?;
+        let mut ask = self.it()?.prepare_cached(sql)?;
         let changed = ask.execute(with)?;
         fair(&ask, sql, changed);
         Ok(changed)
     }
     pub(super) fn last_id(&self) -> i64 {
-        self.0.last_insert_rowid()
+        self.db.as_ref().map_or(0, Connection::last_insert_rowid)
     }
 }
 
@@ -82,4 +147,42 @@ fn fair(ask: &Statement, sql: &str, rows: usize) {
     let (read, sorted) = (ask.reset_status(StatementStatus::FullscanStep), ask.reset_status(StatementStatus::Sort));
     let most = i32::try_from(rows * 2 + 50).unwrap_or(i32::MAX);
     debug_assert!(read <= most && sorted == 0, "read {read} rows to return {rows}, and sorted {sorted} times: {sql}");
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
+    use super::*;
+
+    #[test]
+    fn an_index_kept_open_is_the_one_on_the_disk() {
+        static MINE: Idle = Idle::none();
+        let dir = std::env::temp_dir().join(format!("ferry-idle-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let open = || Db::open(&dir.join("a.db"), &MINE).unwrap();
+        let set = |db: &Db, n: i64| db.run("insert or replace into own values('mine', ?)", [n.to_string()]).unwrap();
+        let get = |db: &Db| db.one("select value from own where name = 'mine'", [], |r| r.get::<_, String>(0)).unwrap();
+        assert!(open().1 && open().1, "nobody asked to keep it open");
+        MINE.keep(true);
+        assert!(open().1 && !open().1);
+        set(&open().0, 1);
+        let (half, _) = open();
+        half.run("begin immediate", []).unwrap();
+        set(&half, 2);
+        drop(half);
+        assert_eq!(get(&open().0).as_deref(), Some("1"), "half a change was kept");
+        let ((one, _), (two, _)) = (open(), open());
+        set(&one, 3);
+        assert_eq!(get(&two).as_deref(), Some("3"));
+        drop((one, two));
+        for end in ["", "-wal", "-shm"] {
+            let _ = fs::remove_file(dir.join(format!("a.db{end}")));
+        }
+        let (db, new) = open();
+        assert!(new && get(&db).is_none(), "the index was thrown away");
+        MINE.keep(false);
+        drop(db);
+        assert!(MINE.0.lock().unwrap().is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

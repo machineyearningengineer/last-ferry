@@ -1,0 +1,12 @@
+Apple M5 Max, darwin. 10,000 chapters in 200 series
+read and sign all of it, the first time: 5.9 s
+a screen of 50 series: 0.92 ms, and 99 in 100 within 4.06 ms
+20 chapters of a series: 0.68 ms, and 99 in 100 within 4.74 ms
+open a chapter: 0.27 ms, and 99 in 100 within 1.84 ms
+about a series: 0.23 ms, and 99 in 100 within 0.55 ms
+find a name: 0.37 ms, and 99 in 100 within 2.10 ms
+find a misspelt name: 2.77 ms, and 99 in 100 within 14.85 ms
+what to carry on with: 0.29 ms, and 99 in 100 within 2.10 ms
+remember your page: 0.38 ms, and 99 in 100 within 2.17 ms
+bookmark a page: 0.19 ms, and 99 in 100 within 1.83 ms
+how it all is: 0.20 ms, and 99 in 100 within 1.01 ms
