@@ -2,7 +2,7 @@ use Removed, many from "./shapes.contract"
 use Plain from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
 
-fn left(r: Removed) -> string = [many(r.chapters, "chapter"), `${many(r.days, "day")} left`, r.here > 0 ? r.size : "on another device"].join(" · ")
+fn left(r: Removed) -> string = [many(r.chapters, "chapter"), `${many(r.days, "day")} left`, r.here > 0 ? r.size : "on another device"].join(", ")
 
 // Said once, right after you removed something, where you can't miss it.
 component Undo:

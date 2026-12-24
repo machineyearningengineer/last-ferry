@@ -9,6 +9,9 @@ import UniformTypeIdentifiers
   nonisolated static let lost = "null"
   static let woke = UIApplication.willEnterForegroundNotification
   var called: String { UIDevice.current.name }
+  /// A phone has no window to tidy.
+  func clear() {}
+  func bare(_ yes: Bool) {}
   private var picker: Picker?
 
   /// Every start needs a stop.

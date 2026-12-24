@@ -79,5 +79,5 @@ component Swatch:
             column(flex=2, height=2, background-color=own.ink)
             column(width=12, height=12, box-sizing="border-box", flex-shrink=0, border-radius=99, border-width=2, border-style="solid", border-color=own.ink, background-color=own.lamp)
             column(flex=3, min-width=0):
-              Dashes(color=own.ink, down=false)
+              Dashes(color=own.ink, down=false, up=false)
         text(of.name, class=Small, font-weight=(on ? 600 : 400), color=look.ink, line-clamp=1, text-align="center")

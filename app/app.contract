@@ -412,7 +412,8 @@ component App:
       scrollIntoView("contents", release)
 
   view:
-    main(navigationKey=`${top(nav).id}`, navigationBack="back", navigate=follow, testId="app", width="100%", height="100%", background-color=look.bg, color=look.ink, accent-color=look.tint, font-family=look.font):
+    // A Mac's window has no bar of its own. Everything runs to its top edge, and the buttons float over it.
+    main(viewport-fit=(mac ? "cover" : "auto"), navigationKey=`${top(nav).id}`, navigationBack="back", navigate=follow, testId="app", width="100%", height="100%", background-color=look.bg, color=look.ink, accent-color=look.tint, font-family=look.font):
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
@@ -505,9 +506,9 @@ component App:
               Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo)
             row(flex=1, min-height=0):
               if beside:
-                scroll(flex=1, min-width=0, min-height=0, padding=`8px 0 0 ${max(0, side - 16)}px`):
+                scroll(flex=1, min-width=0, min-height=0, padding=`${8 + (mac ? screen.safeAreaTop : 0)}px 0 0 ${max(0, side - 16)}px`):
                   Hero(it=story, title=called, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff)
-              list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=64, testId="chapters"):
+              list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=48, testId="chapters"):
                 for l in (!beside && words.trim() == "" ? [Line(id="about", chapter=none, mark=0)].concat(lines) : lines) key=l.id:
                   column(width="100%"):
                     match l.chapter:
@@ -528,7 +529,7 @@ component App:
               button(press=flip, aria-label=(newest ? "Oldest first" : "Newest first")):
                 image("symbol:sort")
               input(type="search", value=words, input=seek, placeholder="Chapter number or name", aria-label="Find a chapter", testId="seek-here")
-            list(id="contents", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=64, testId="contents-list"):
+            list(id="contents", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=48, testId="contents-list"):
               for l in (words.trim() == "" ? marksNow.map(n => Line(id=`mark-${n}`, chapter=none, mark=n)).concat(lines) : lines) key=l.id:
                 column(width="100%"):
                   match l.chapter:
@@ -563,7 +564,7 @@ component App:
                     image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=4, aria-label="")
                     column(flex=1, min-width=0, align-items="flex-start"):
                       text(m.series ?? m.title, class=Strong, line-clamp=1)
-                      text(m.series == none ? `Page ${m.page}` : `${m.title} · page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
+                      text(m.series == none ? `Page ${m.page}` : `${m.title}, page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
         elif e.name == "arriving":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             Arriving(all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
@@ -585,11 +586,20 @@ component App:
                 text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
               Go(says=(pending(copied) ? "Looking…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")
         else:
-          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), testId="reader"):
+          column(navigationKey=`${e.id}`, navigationBar=(mac ? "auto" : "none"), -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), testId="reader"):
+            // On a Mac these are the window's own buttons. It keeps every click up there for itself, so painted ones do nothing.
+            if mac:
+              header(padding="8px 16px"):
+                button("Back", id="back", press=back)
+                text(it.label, role="heading", aria-level=2)
+                button(press=bookmark, aria-label=(marked ? "Remove bookmark" : "Bookmark this page"), testId="bookmark"):
+                  image(marked ? "symbol:sf/bookmark.fill" : "symbol:sf/bookmark")
+                button(press=toSettings, aria-label="How it reads", testId="options"):
+                  image("symbol:sf/textformat.size")
             if ready:
               Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
               if bars:
-                Bars(it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack, go_there=goThere)
+                Bars(docked=mac, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack, go_there=goThere)
               else:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):

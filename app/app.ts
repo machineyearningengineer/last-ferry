@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, carried, folder, open, uncarry } from "local/ferry";
+import { ask, bare, carried, folder, open, uncarry } from "local/ferry";
 
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
@@ -10,8 +10,8 @@ type Series = {
   matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null;
 };
 type Coming = { release: string; title: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean };
-type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string };
-type About = Omit<Series, "matched" | "coming"> & { blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; with: { name: string; yours: boolean; works: number; when: string }[] };
+type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
+type About = Omit<Series, "matched" | "coming"> & { usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number };
 
 function read(text: string) {
@@ -57,7 +57,19 @@ export async function find(words: string, _visit: number): Promise<{ series: Ser
 export async function about(series: string, _visit: number): Promise<About> {
   const it = await act("about", { series });
   const { matched: _, coming: __, ...plain } = row(it);
-  return { ...plain, blurb: it.blurb, also: it.also, people: it.people, tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, with: it.with };
+  const { maker, lang } = await usually(series);
+  return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people, tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, with: it.with };
+}
+// Who made most of a series, and in which language. It's said once at the top, so a row only says what's different about it.
+// Nothing, if a chapter doesn't say, because then the top would be claiming it too.
+async function usually(series: string) {
+  const { works } = await act("shelf", { series, after: "", most: 500 });
+  const shared = (of: (c: Chapter) => string) => {
+    const said: string[] = works.map(of);
+    const most = said.toSorted().at(said.length >> 1) ?? "";
+    return said.every((s) => s) && said.filter((s) => s === most).length * 2 > said.length ? most : "";
+  };
+  return { maker: shared((c) => c.maker), lang: shared((c) => tongue(c.lang)) };
 }
 // Every chapter, so any of them is one flick away. Each is a few hundred bytes, and only what's on the screen is drawn.
 export async function chapters(series: string, words: string, newest: boolean, _visit: number): Promise<Chapter[]> {
@@ -68,11 +80,14 @@ export async function chapters(series: string, words: string, newest: boolean, _
     all = all.concat(works);
     after = next ?? "";
   } while (after && all.length < 5000);
+  const { maker, lang } = await usually(series);
   if (newest && !words) all.reverse();
   const volumes = !words && all.some((c) => c.volume);
   return all.map((c, i) => {
     const begins = volumes && (i === 0 || all.at(i - 1)?.volume !== c.volume);
-    return { ...edition(c), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet", ends: words ? "top bottom" : `${i === 0 ? "top" : ""} ${i === all.length - 1 ? "bottom" : ""}` };
+    const e = edition(c);
+    const credit = [e.maker === maker ? "" : e.maker, e.lang === lang ? "" : e.lang].filter(Boolean).join(", ");
+    return { ...e, credit, came: Boolean(all.at(newest ? i + 1 : Math.max(0, i - 1))?.done), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet", ends: words ? "top bottom" : `${i === 0 ? "top" : ""} ${i === all.length - 1 ? "bottom" : ""}` };
   });
 }
 export async function chapter(release: string, opening: number) {
@@ -166,6 +181,10 @@ export async function removed(_visit: number): Promise<(Omit<Removed, "bytes"> &
 }
 export async function copyFrom(link: string): Promise<{ from: string; queued: number }> {
   return await act("copy", { link });
+}
+// A Mac's own window buttons, hidden while you read.
+export async function chromeless(yes: boolean): Promise<boolean> {
+  return bare({ yes });
 }
 // Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
 type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; on: number | null; folder: boolean };

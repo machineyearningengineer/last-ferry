@@ -101,12 +101,15 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 - Covers line up. Names start level whether or not there’s a line above them.
 - A wide row is always full. The card for what you’re reading is two covers wide and as tall as one, and the shelf starts beside it.
 - Nothing sits on a crease or under a camera.
+- A Mac’s window has no bar of its own. Our page runs to its top edge and its buttons float over it. They leave with ours while you read, and come back when you move to the top.
 
 ## Words
 
 [How we talk about it](docs/words.md) has the rest. On a screen:
 
 - A button says what it does: “Carry on”, “Add comics”, “Copy”. Never “OK” or “Submit”.
+- Say what every row shares once, above them all: “In English”. A row says only what’s different about it, and most have nothing to add but their name.
+- Two facts on one line have a comma between them, never a dot. A button has one.
 - Numbers come first: “9 of 40 pages”, “3 of 8 read”.
 - When something’s wrong, say what, then what happens next: “2 pages damaged”, “Mending from another copy”.
 - “Pause” and “Resume” are for copying. “Carry on” is for reading.

@@ -11,6 +11,46 @@ import UniformTypeIdentifiers
   static let woke = NSApplication.didBecomeActiveNotification
   var called: String { Host.current().localizedName ?? "Mac" }
   private var open = false
+  /// The window's name isn't written across the top. It's still in the Window menu.
+  func clear() {
+    for window in NSApp.windows where window.styleMask.contains(.titled) && window.sheetParent == nil {
+      (window.titleVisibility, window.titlebarSeparatorStyle) = (.hidden, .none)
+      Self.part(window.toolbar)
+    }
+    guard bars == nil else { return }
+    bars = NotificationCenter.default.addObserver(forName: NSToolbar.willAddItemNotification, object: nil, queue: .main) { _ in
+      // Every button is on it by the time this runs.
+      Task { @MainActor in NSApp.windows.forEach { Self.part($0.toolbar) } }
+    }
+  }
+  private var bars: (any NSObjectProtocol)?
+
+  /// While you read, the window's own buttons fade with everything else. Moving to the top of the window brings them back.
+  func bare(_ yes: Bool) {
+    reading = yes
+    shade()
+    guard yes, near == nil else { return }
+    front?.acceptsMouseMovedEvents = true
+    near = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown]) { [weak self] event in
+      self?.shade()
+      return event
+    }
+  }
+  private var reading = false, near: Any?
+  private var front: NSWindow? { NSApp.windows.first { $0.styleMask.contains(.titled) && $0.sheetParent == nil && $0.titleVisibility == .hidden } }
+  private func shade() {
+    // The buttons and the bar are all inside one view. VoiceOver needs it.
+    guard let window = front, let bar = window.standardWindowButton(.closeButton)?.superview?.superview else { return }
+    let top = window.frame.maxY - NSEvent.mouseLocation.y, over = window.frame.contains(NSEvent.mouseLocation) && top < 64
+    let to: CGFloat = reading && !over && !NSWorkspace.shared.isVoiceOverEnabled ? 0 : 1
+    guard bar.animator().alphaValue != to else { return }
+    NSAnimationContext.runAnimationGroup { $0.duration = 0.2; bar.animator().alphaValue = to }
+  }
+  /// The name used to hold the buttons over on the right. Now a space does, with Back on the other side of it.
+  private static func part(_ bar: NSToolbar?) {
+    guard let bar, !bar.items.isEmpty, !bar.items.contains(where: { $0.itemIdentifier == .flexibleSpace }) else { return }
+    bar.insertItem(withItemIdentifier: .flexibleSpace, at: bar.items.prefix { $0.isNavigational }.count)
+  }
 
   private nonisolated static let kept = home.appending(path: "comics")
   /// Nothing, if you chose a folder and it's gone.

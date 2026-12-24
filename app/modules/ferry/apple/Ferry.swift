@@ -15,6 +15,7 @@ final class FerryModule: ExactModule {
 
   func open(context: CallContext, args: LocalFerry_OpenArgs) async throws -> String {
     let called = device.called
+    device.clear()
     guard let comics = Device.comics else { return Device.lost }
     return try await Self.say {
       ferry_open(comics.path(percentEncoded: false), Device.home.path(percentEncoded: false), called)
@@ -45,6 +46,10 @@ final class FerryModule: ExactModule {
     }
   }
 
+  func bare(context: CallContext, args: LocalFerry_BareArgs) async throws -> Bool {
+    device.bare(args.yes)
+    return args.yes
+  }
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
     await device.add(["cbz", "zip"].compactMap { UTType(filenameExtension: $0) })
   }

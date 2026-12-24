@@ -19,6 +19,8 @@ members App:
   state opening = 0
   resource it = chapter(release, opening) as shape Open else empty() when release != ""
   derive ready = it.release == some(release) && (it.opening ?? opening) == opening
+  // On a Mac the window's own buttons come and go with ours.
+  resource hidden = chromeless(top(nav).name == "read" && !bars) as shape bool else empty() when mac
   // Pages still on their way. Opening a chapter asks for the ones you're looking at first.
   resource left_out = gaps(release) as shape Gaps else empty() when ready && !it.gaps.isEmpty()
   derive absent = left_out.release == some(release) ? left_out.pages : it.gaps
@@ -205,6 +207,7 @@ component Reader:
 // They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
 component Bars:
   props:
+    docked: bool
     it: Open
     stuck: bool
     who_has: string
@@ -235,18 +238,22 @@ component Bars:
   derive rtl = it.way == "rtl"
   derive n = drag > 0 ? drag : on
   view:
-    column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${screen_top + 8}px ${max(12, screen_right)}px ${max(16, screen_bottom)}px 12px`):
+    column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${docked ? 2 : screen_top + 8}px ${max(12, screen_right)}px ${max(16, screen_bottom)}px 12px`):
       column(gap=8, width="100%", align-items="flex-start", pointer-events="none"):
         row(gap=8, width="100%", align-items="center", pointer-events="none"):
-          Round(icon="symbol:icon.back", says="Back", press=back, off=false, id="back")
+          if docked:
+            column(width=124, flex-shrink=0)
+          else:
+            Round(icon="symbol:icon.back", says="Back", press=back, off=false, id="back")
           row(flex=1, min-width=0):
             // Only as wide as its words, and never over the crease.
             column(min-width=0, max-width=(wide ? "46%" : "100%"), box-sizing="border-box", min-height=48, justify-content="center", padding="4px 18px", border-radius=24, background-color=look.night):
               text(it.label == "" ? it.title : it.name == "" || it.name == it.title ? it.label : `${it.label}: ${it.name}`, class=Small, font-weight=700, color=look.pale, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading")
               if it.series != none && it.label != "":
                 text(it.series ?? "", class=Small, color=look.mist, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading-series")
-          Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=false, id="bookmark")
-          Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
+          if !docked:
+            Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=false, id="bookmark")
+            Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
         if stuck:
           column(border-radius=24, padding="12px 18px", max-width="22rem", background-color=look.night):
             text(who_has != "" ? `These pages are on ${who_has}, which can’t be reached now. They come by themselves when it’s back.` : "Whoever has these pages can’t be reached now. They come by themselves when that changes.", role="status", class=Small, color=look.pale, testId="stuck")
@@ -296,7 +303,7 @@ component Dial:
         column(width=22, height=22, flex-shrink=0, box-sizing="border-box", border-radius=99, background-color=look.lamp, border-width=3, border-style="solid", border-color=look.pale)
         if left > 0:
           column(flex=left, min-width=0):
-            Dashes(color=look.pale, down=false)
+            Dashes(color=look.pale, down=false, up=false)
       // iOS always counts a slider from the left, so right to left it's turned around.
       // The box is what's clear, because a Mac draws its slider solid whatever it's told.
       column(position="absolute", inset=0, justify-content="center", opacity=0.02):

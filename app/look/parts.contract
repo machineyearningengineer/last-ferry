@@ -18,11 +18,17 @@ component Dashes:
   props:
     color: string
     down: bool
+    // Drawn away from the stop below it, so both halves between two stops meet evenly.
+    up: bool
   view:
-    if down:
+    if up:
+      column(flex=1, width=2, min-height=0, overflow="hidden", position="relative", aria-hidden=true):
+        svg(viewBox="0 0 2 2000", width=2, height=2000, color=color, position="absolute", left=0, bottom=0):
+          path(d="M1 1996V0", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
+    elif down:
       column(flex=1, width=2, min-height=0, overflow="hidden", position="relative", aria-hidden=true):
         svg(viewBox="0 0 2 2000", width=2, height=2000, color=color, position="absolute", left=0, top=0):
-          path(d="M1 0V2000", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
+          path(d="M1 4V2000", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
     else:
       column(width="100%", height=2, overflow="hidden", position="relative", aria-hidden=true):
         svg(viewBox="0 0 4000 2", width=4000, height=2, color=color, position="absolute", left=0, top=0):
@@ -46,7 +52,7 @@ component Route:
       Stop(is=(ahead == 0 ? "done" : "here"), size=size)
       if ahead > 0:
         column(flex=ahead, min-width=0):
-          Dashes(color=look.ink, down=false)
+          Dashes(color=look.ink, down=false, up=false)
 
 // One of our own pictures, in any colour. The words beside it say what it means.
 component Drawn:
@@ -96,9 +102,9 @@ component Cover:
               image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition="translate 1s ease-out", aria-label="")
           if part > 0:
             column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out", gap=4, aria-hidden=true):
-              Dashes(color=look.ink, down=false)
+              Dashes(color=look.ink, down=false, up=false)
               column(margin="0 6px"):
-                Dashes(color=look.ink, down=false)
+                Dashes(color=look.ink, down=false, up=false)
       else:
         image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
       if sending:
@@ -178,13 +184,13 @@ component Rail:
   view:
     column(width=16, flex-shrink=0, align-self="stretch", align-items="center", aria-hidden=true):
       if above == "dash":
-        Dashes(color=look.ink, down=true)
+        Dashes(color=look.ink, down=false, up=true)
       else:
         column(flex=1, width=2, background-color=(above == "" ? look.bg : look.ink))
       if is != "":
         Stop(is=is, size=14)
         if below == "dash":
-          Dashes(color=look.ink, down=true)
+          Dashes(color=look.ink, down=true, up=false)
         else:
           column(flex=1, width=2, background-color=(below == "" ? look.bg : look.ink))
 

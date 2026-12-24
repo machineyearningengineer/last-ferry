@@ -17,6 +17,8 @@ module:
   async folder() -> string
   async carried() -> string
   async uncarry() -> bool
+  // While you read on a Mac, the window's own buttons go away with the rest of the controls. A phone has none.
+  async bare(yes: bool) -> bool
   // The sea behind the first start. `step` is hello, bring or arrive, and `covers` are the prints of what sails in. `words`
   // is how much of the screen the words have: the height of a tall one, or the width of a wide one.
   view first-sea:
