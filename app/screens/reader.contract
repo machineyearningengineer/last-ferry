@@ -237,7 +237,7 @@ component Bars:
   view:
     column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${screen_top + 8}px ${max(12, screen_right)}px ${max(16, screen_bottom)}px 12px`):
       column(gap=8, width="100%", align-items="flex-start", pointer-events="none"):
-        row(gap=8, align-items="center", pointer-events="none"):
+        row(gap=8, width="100%", align-items="center", pointer-events="none"):
           Round(icon="symbol:icon.back", says="Back", press=back, off=false, id="back")
           row(flex=1, min-width=0):
             // Only as wide as its words, and never over the crease.
@@ -297,8 +297,9 @@ component Dial:
         if left > 0:
           column(flex=left, min-width=0, height=0, border-top-width=2, border-top-style="dashed", border-top-color=look.pale)
       // iOS always counts a slider from the left, so right to left it's turned around.
-      column(position="absolute", inset=0, justify-content="center"):
+      // The box is what's clear, because a Mac draws its slider solid whatever it's told.
+      column(position="absolute", inset=0, justify-content="center", opacity=0.02):
         if rtl:
-          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), rotate="180deg", width="100%", opacity=0.02, aria-label="Page", testId="slider")
+          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), rotate="180deg", width="100%", aria-label="Page", testId="slider")
         else:
-          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), width="100%", opacity=0.02, aria-label="Page", testId="slider")
+          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), width="100%", aria-label="Page", testId="slider")

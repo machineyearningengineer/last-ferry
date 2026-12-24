@@ -1,5 +1,6 @@
 // The parts every screen is made of. They look the same on every device, so nothing here is borrowed from one.
 // Colours, corners and lettering come from the theme, and Ferry's own is brand/look.json.
+use drawing from "./drawings.contract"
 use Look, Small, Strong, Touch from "./style.contract"
 
 // Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour.
@@ -31,6 +32,16 @@ component Route:
       if ahead > 0:
         column(flex=ahead, min-width=0, height=0, border-top-width=2, border-top-style="dashed", border-top-color=look.ink)
 
+// One of our own pictures, in any colour. The words beside it say what it means.
+component Drawn:
+  props:
+    name: string
+    size: number
+    color: string
+  view:
+    svg(viewBox="0 0 24 24", width=size, height=size, color=color, flex-shrink=0, aria-hidden=true):
+      path(d=drawing(name), fill="currentColor")
+
 // Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away
 // from the route.
 component Lamp:
@@ -40,7 +51,7 @@ component Lamp:
     look: Look
   view:
     column(width=26, height=26, box-sizing="border-box", border-radius=99, background-color=look.night, align-items="center", justify-content="center", aria-hidden=true):
-      image((lit ? "symbol:icon.lit" : "symbol:icon.lamp"), width=16, height=16, color=look.lamp)
+      Drawn(name=(lit ? "icon.lit" : "icon.lamp"), size=16, color=look.lamp)
 
 // Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the
 // bottom like the tide, and only moves when a page arrives.
@@ -85,7 +96,7 @@ component Hush:
     look: Look
   view:
     button(press=press(id, paused), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", pointer-events="auto", testId=`hush-${id}`, aria-label=`${paused ? "Resume" : "Pause"} ${called}`):
-      image((paused ? "symbol:icon.play" : "symbol:icon.pause"), width=24, height=24, color=look.ink, aria-hidden=true)
+      Drawn(name=(paused ? "icon.play" : "icon.pause"), size=24, color=look.ink)
 
 // The one main button on a screen.
 component Go:

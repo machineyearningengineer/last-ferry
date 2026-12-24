@@ -33,6 +33,7 @@ fn made(root: &Path) -> Any<Vec<(&'static str, String)>> {
         ("site/look/themes.json", look::themes(&look)?),
         ("app/app.forma", look::forma(&look)?),
         ("app/look/style.contract", look::styles(&look)?),
+        ("app/look/drawings.contract", look::drawings(&look, read)?),
     ])
 }
 

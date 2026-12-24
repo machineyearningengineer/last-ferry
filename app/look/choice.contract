@@ -1,3 +1,4 @@
+use Drawn from "./parts.contract"
 use Look, Small, Strong, wear from "./style.contract"
 
 type Pick = { id: string, says: string, icon: string }
@@ -18,7 +19,7 @@ component Choice:
       row(gap=8, width="100%"):
         for p in all key=p.id:
           button(press=pick(p.id), appearance="none", border-radius=look.card_corner, flex=1, min-width=0, min-height=84, box-sizing="border-box", padding="12px 4px 10px", display="flex", flex-direction="column", align-items="center", justify-content="center", gap=8, border-width=2, border-style="solid", border-color=(p.id == is ? look.ink : look.rule), background-color=(p.id == is ? look.ink : look.bg), role="radio", aria-checked=(p.id == is), aria-label=p.says, testId=`${id}-${p.id}`):
-            image(p.icon, width=24, height=24, color=(p.id == is ? look.bg : look.ink), aria-hidden=true)
+            Drawn(name=p.icon, size=24, color=(p.id == is ? look.bg : look.ink))
             text(p.says, class=Small, font-weight=(p.id == is ? 600 : 400), color=(p.id == is ? look.bg : look.ink), text-align="center", line-clamp=1)
 
 // The same choice with no pictures, for names. It wraps, so there can be any number of them.

@@ -184,7 +184,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
       turned(first, last)
     }
     let near = leaves[max(0, here - 2)..<min(leaves.count, here + 6)]
-    pages.soon(near.flatMap { leaf in if case .pages(let slots) = leaf.kind { slots.compactMap { $0.page?.print } } else { [String]() } })
+    pages.soon(near.flatMap(\.prints))
   }
 
   // The sides turn the page, and the middle shows the controls. On an open Duo the middle is wider, so nobody has to tap

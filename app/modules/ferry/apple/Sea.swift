@@ -1,6 +1,5 @@
 import ExactAppModules
 import MetalKit
-import UIKit
 
 /// The first time Ferry opens: a lamp warms up, you come aboard, and your covers sail in. It's site/first, on a phone.
 /// The words and buttons are in first.contract. This only says what's where, and nothing waits for it.
@@ -52,8 +51,8 @@ nonisolated struct Boat {
   var lamp: SIMD2<Float> { at + SIMD2(15, -34) / 64 * size }
 }
 
-final class Water: ExactNativeView, MTKViewDelegate {
-  private let screen = MTKView()
+/// `Board` is the part that's different on a phone and a Mac.
+final class Water: Board, MTKViewDelegate {
   private var light: Light?
   var s = Scene()
   private var moves: [Move] = []
@@ -64,34 +63,21 @@ final class Water: ExactNativeView, MTKViewDelegate {
   var covers: [MTLTexture?] = []
   private let pages = Pages()
   private var last: CFTimeInterval = 0
-  private let bump = UIImpactFeedbackGenerator(style: .soft)
-  private var calm: Bool { UIAccessibility.isReduceMotionEnabled }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
-    backgroundColor = UIColor(red: 0.024, green: 0.051, blue: 0.059, alpha: 1)
-    isUserInteractionEnabled = false
-    isAccessibilityElement = false
     screen.sampleCount = 4
     screen.colorPixelFormat = .bgra8Unorm
     screen.isPaused = true
     screen.enableSetNeedsDisplay = false
     screen.delegate = self
-    addSubview(screen)
     light = Light(samples: 4, colour: .bgra8Unorm)
     screen.device = light?.chip
   }
   required init?(coder: NSCoder) { nil }
 
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    screen.frame = bounds
-    if calm { still() }
-  }
-  override func didMoveToWindow() {
-    super.didMoveToWindow()
-    if window == nil { rest() } else { wake() }
-  }
+  override func laid() { if calm { still() } }
+  override func moved() { if window == nil { rest() } else { wake() } }
   func rest() { screen.isPaused = true }
   private func wake() {
     guard light != nil, window != nil else { return }
@@ -132,7 +118,7 @@ final class Water: ExactNativeView, MTKViewDelegate {
     case "bring":
       // The lamp swells, the boat lifts, and speed builds and fades as one long breath.
       settle()
-      bump.impactOccurred()
+      knock(1)
       move(\.hop, 0.3, 1.3, .both)
       move(\.hop, 0, 2, .both, late: 1.3, add: true)
       move(\.tilt, -0.035, 1.1, .both)
@@ -168,7 +154,7 @@ final class Water: ExactNativeView, MTKViewDelegate {
     }
     guard let chip = light?.chip else { return }
     Task { [weak self, pages] in
-      guard let image = await pages.get(name), let small = await image.byPreparingThumbnail(ofSize: CGSize(width: 240, height: 360))?.cgImage,
+      guard let small = await pages.small(name),
         let texture = try? await MTKTextureLoader(device: chip).newTexture(cgImage: small, options: [.SRGB: false]), let self
       else { return }
       self.covers[i] = texture
@@ -217,7 +203,7 @@ final class Water: ExactNativeView, MTKViewDelegate {
     // A small knock as each one comes alongside.
     for i in s.crew.indices where !s.crew[i].landed && s.crew[i].way > 0.92 {
       s.crew[i].landed = true
-      if !calm { bump.impactOccurred(intensity: 0.45) }
+      if !calm { knock(0.45) }
     }
   }
 
@@ -229,7 +215,7 @@ final class Water: ExactNativeView, MTKViewDelegate {
   private func place() -> Place {
     let w = Float(bounds.width), h = Float(bounds.height), said = Float(words.width)
     // A Duo keeps its clock down one side. Both sides give way, so your boat stays in the middle.
-    let side = Float(max(window?.safeAreaInsets.left ?? 0, window?.safeAreaInsets.right ?? 0))
+    let side = Float(sides)
     let left: Float = wide ? said : 0, across = w - left - side * (wide ? 1 : 2), tall = wide ? h : h - said, top: Float = wide ? 0 : Float(safeAreaInsets.top) * 0.5
     // Only as much as the words really take, so the light on the water runs right down to them.
     let clear = wide ? 0 : max(h - said, h - (step == "bring" ? 400 : 250))

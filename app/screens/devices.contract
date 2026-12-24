@@ -6,6 +6,7 @@ use Look, Name, Small, Strong from "../look/style.contract"
 component Yours:
   props:
     it: Devices
+    mac: bool
     asking: bool
     link: string
     joining: bool
@@ -34,12 +35,12 @@ component Yours:
         if devices.isEmpty() && !asking:
           text("What you’ve read, on all of them. There’s no account.", color=look.sub, testId="no-devices")
         if adding || (devices.isEmpty() && !asking):
-          text("On a computer with Ferry, run “ferry pair”. Point this phone’s camera at the code, or paste the link.", color=look.sub)
+          text((mac ? "On another computer with Ferry, run “ferry pair”, and paste the link here." : "On a computer with Ferry, run “ferry pair”. Point this phone’s camera at the code, or paste the link."), color=look.sub)
           input(value=link, input=typed, submit=join, enterkeyhint="go", placeholder="ferry://…", aria-label="Pairing link", autocapitalize="none", autocorrect="off", testId="pair-link")
           if wrong != "":
             text(wrong, color=look.alarm, role="alert", testId="pair-wrong")
           if leaving != "":
-            text(`This phone already shares with ${leaving}. Pairing with this one leaves them.`, color=look.ink, role="alert", testId="pair-leaving")
+            text(`This ${mac ? "Mac" : "phone"} already shares with ${leaving}. Pairing with this one leaves them.`, color=look.ink, role="alert", testId="pair-leaving")
           elif link.trim() != "":
             text("Only do this with a computer of your own. You’ll share your library and what you’ve read.", class=Small, color=look.sub)
           Go(says=(joining ? "Pairing…" : leaving != "" ? "Leave them and pair" : "Pair"), press=join, off=(link.trim() == "" || joining), id="pair-go")

@@ -13,6 +13,7 @@ component First:
     all: number
     at: string
     screen: Screen
+    mac: bool
     aboard: action
     add: action
     copy: action
@@ -33,7 +34,7 @@ component First:
             column(width="100%", max-width="22rem", gap=10, margin-top=12):
               Go(says="Come aboard", press=aboard, off=false, id="aboard")
           elif step == "bring":
-            Said(big="Bring your comics aboard", small="They stay on this phone. Nothing is sent to anybody.", wide=wide)
+            Said(big="Bring your comics aboard", small=`They stay on this ${mac ? "Mac" : "phone"}. Nothing is sent to anybody.`, wide=wide)
             column(width="100%", max-width="22rem", gap=10, margin-top=12):
               Go(says="Add comics", press=add, off=false, id="first-add")
               Pale(says="Copy somebody’s shelf", press=copy, id="first-copy")

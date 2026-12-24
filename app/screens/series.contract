@@ -1,6 +1,6 @@
 use About, Chapter, Edition, kept, many, saved, where, who from "./shapes.contract"
 use Names, Pick from "../look/choice.contract"
-use Cover, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
+use Cover, Drawn, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
 use Body, Look, Name, Small, Strong, Title, Touch from "../look/style.contract"
 
 type Said = { says: string, all: string[40] }
@@ -138,7 +138,7 @@ component Editions:
                 text(who(e.maker, e.lang) == "" ? e.title : who(e.maker, e.lang), class=Strong, color=look.ink, line-clamp=1, text-align="left")
                 text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : ""].filter(s => s != "").join(" · "), class=Small, color=look.sub, text-align="left")
               if e.release == some(now):
-                image("symbol:icon.check", width=22, height=22, aria-label="This one", color=look.ink)
+                Drawn(name="icon.check", size=22, color=look.ink)
         if !makers.isEmpty():
           column(gap=8):
             Names(says="Always open", all=[Pick(id="", says="Whoever I read last", icon="")].concat(makers.map(m => Pick(id=m, says=m, icon=""))), is=maker, pick=stay, id="stay")

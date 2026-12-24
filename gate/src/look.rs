@@ -45,6 +45,21 @@ pub(crate) fn forma(json: &str) -> Any<String> {
     }
     Ok(out)
 }
+/// Our own drawings, as shapes. A Mac can't find a picture of ours by its name, and can draw a shape.
+pub(crate) fn drawings(json: &str, svg: impl Fn(&str) -> std::io::Result<String>) -> Any<String> {
+    let look = read(json)?;
+    let mut out = "// Made from brand/look.json and app/assets/icons by `cargo gate make`. Don't edit it here.\nfn drawing(name: string) -> string = match name { ".to_string();
+    for name in look.icons.iter().filter(|(_, apple)| apple.is_none()).map(|(name, _)| name) {
+        let svg = svg(&format!("app/assets/icons/{name}.svg"))?;
+        let shapes: Vec<_> = svg.split("<path d=\"").skip(1).filter_map(|s| s.split('"').next()).collect();
+        if shapes.is_empty() {
+            return Err(format!("app/assets/icons/{name}.svg has no shapes").into());
+        }
+        write!(out, "case \"icon.{name}\" => \"{}\", ", shapes.join(" "))?;
+    }
+    writeln!(out, "case _ => \"\" }}")?;
+    Ok(out)
+}
 /// The app's lettering and shapes, as styles to put on things.
 pub(crate) fn styles(json: &str) -> Any<String> {
     let look = read(json)?;

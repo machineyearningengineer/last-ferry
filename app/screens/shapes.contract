@@ -2,6 +2,7 @@
 use Dress from "../look/choice.contract"
 
 type Screen = { width: number, height: number, safeAreaTop: number, safeAreaRight: number, safeAreaBottom: number }
+type Place = { platform: string }
 // One telling of a chapter: who made it, in which language, and which try.
 type Edition = {
   title: string,

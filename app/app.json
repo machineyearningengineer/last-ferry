@@ -20,6 +20,15 @@
         "ipad"
       ],
       "localNetworking": "Ferry talks to your other devices and to people you copy from, straight over your own network."
+    },
+    "macos": {
+      "minimumOS": "14.0",
+      "window": {
+        "width": 1120,
+        "height": 760,
+        "minWidth": 420,
+        "minHeight": 560
+      }
     }
   },
   "protocol_handlers": [

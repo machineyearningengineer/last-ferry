@@ -1,4 +1,6 @@
-import UIKit
+import CoreGraphics
+import Foundation
+import ImageIO
 
 /// One page as the engine described it.
 struct Page: Decodable {
@@ -15,6 +17,16 @@ struct Leaf {
     var page: Page?
     var half: Side?
     var hug: Side?
+    /// Which part of the drawing this shows.
+    var part: CGRect { half.map { CGRect(x: $0 == .left ? 0 : 0.5, y: 0, width: 0.5, height: 1) } ?? CGRect(x: 0, y: 0, width: 1, height: 1) }
+    /// Where it goes, as big as it fits.
+    func frame(in room: CGRect) -> CGRect? {
+      guard let page, page.tall > 0, page.wide > 0 else { return nil }
+      let shape = CGFloat(page.wide / page.tall) * (half == nil ? 1 : 0.5)
+      let size = CGSize(width: min(room.width, room.height * shape), height: min(room.height, room.width / shape))
+      let x = switch hug { case .left: room.minX; case .right: room.maxX - size.width; case nil: room.midX - size.width / 2 }
+      return CGRect(origin: CGPoint(x: x, y: room.midY - size.height / 2), size: size).integral
+    }
   }
   enum Kind {
     case pages([Slot])
@@ -26,6 +38,9 @@ struct Leaf {
   let kind: Kind
   var pages: [Int] {
     if case .pages(let slots) = kind { slots.compactMap { $0.page?.at } } else { [] }
+  }
+  var prints: [String] {
+    if case .pages(let slots) = kind { slots.compactMap { $0.page?.print } } else { [] }
   }
 
   /// Every leaf in reading order. An open book is `wide`. With `sides`, each side of it is a leaf of its own, because
@@ -62,19 +77,34 @@ struct Leaf {
   }
 }
 
+/// A picture that's ready to draw, no bigger than `most` if you say so. Unpacking one takes a while, so it isn't done on the
+/// thread that draws.
+nonisolated func unpack(_ data: Data, most: Int? = nil) async -> CGImage? {
+  await Task.detached(priority: .userInitiated) {
+    guard let file = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    guard let most else { return CGImageSourceCreateImageAtIndex(file, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
+    let small = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: most, kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+    return CGImageSourceCreateThumbnailAtIndex(file, 0, small)
+  }.value
+}
+
 /// Fetches pages from the engine and gets them ready to draw, so turning never waits for one.
 @MainActor final class Pages {
   var base = ""
-  private let ready = NSCache<NSString, UIImage>()
-  private var coming: [String: Task<UIImage?, Never>] = [:]
+  private let ready = NSCache<NSString, CGImage>()
+  private var coming: [String: Task<CGImage?, Never>] = [:]
   init() { ready.countLimit = 12 }
 
-  func now(_ print: String) -> UIImage? { ready.object(forKey: print as NSString) }
-  func get(_ print: String) async -> UIImage? {
+  func now(_ print: String) -> CGImage? { ready.object(forKey: print as NSString) }
+  private func bytes(_ print: String) async -> Data? {
+    guard let url = URL(string: "\(base)/f/\(print)") else { return nil }
+    return try? await URLSession.shared.data(from: url).0
+  }
+  func get(_ print: String) async -> CGImage? {
     if let image = now(print) { return image }
-    let task = coming[print] ?? Task { [base] in
-      guard let url = URL(string: "\(base)/f/\(print)"), let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
-      return await UIImage(data: data)?.byPreparingForDisplay()
+    let task = coming[print] ?? Task {
+      guard let data = await bytes(print) else { return nil }
+      return await unpack(data)
     }
     coming[print] = task
     let image = await task.value
@@ -82,90 +112,22 @@ struct Leaf {
     if let image { ready.setObject(image, forKey: print as NSString) }
     return image
   }
+  /// A page that may still be on its way, looked for again for as long as somebody `waits`. `late` is called once, if it
+  /// wasn't here the first time.
+  func get(_ print: String, waits: () -> Bool, late: () -> Void) async -> CGImage? {
+    var told = false
+    while waits() {
+      if let image = await get(print) { return image }
+      if !told { late() }
+      told = true
+      try? await Task.sleep(for: .milliseconds(400))
+    }
+    return nil
+  }
+  /// A cover, small enough for a sail.
+  func small(_ print: String) async -> CGImage? {
+    guard let data = await bytes(print) else { return nil }
+    return await unpack(data, most: 360)
+  }
   func soon(_ prints: [String]) { for print in prints where now(print) == nil { Task { _ = await get(print) } } }
-}
-
-final class LeafController: UIViewController {
-  let index: Int
-  private let leaf: Leaf
-  private let pages: Pages
-  private let words: String
-  private let paper: UIColor
-  private var papers: [(slot: Leaf.Slot, view: UIView)] = []
-  private let label = UILabel()
-
-  init(index: Int, leaf: Leaf, pages: Pages, words: String, paper: UIColor) {
-    (self.index, self.leaf, self.pages, self.words, self.paper) = (index, leaf, pages, words, paper)
-    super.init(nibName: nil, bundle: nil)
-  }
-  required init?(coder: NSCoder) { nil }
-
-  override func viewDidLoad() {
-    view.backgroundColor = paper
-    var white: CGFloat = 0
-    paper.getWhite(&white, alpha: nil)
-    switch leaf.kind {
-    case .beyond: break
-    case .end:
-      label.text = words
-      label.numberOfLines = 0
-      label.textAlignment = .center
-      label.font = .preferredFont(forTextStyle: .title3)
-      label.adjustsFontForContentSizeCategory = true
-      label.textColor = white < 0.5 ? .white : .black
-      view.addSubview(label)
-    case .pages(let slots):
-      for slot in slots {
-        let sheet = UIView()
-        view.addSubview(sheet)
-        papers.append((slot, sheet))
-        guard let page = slot.page else { continue }
-        sheet.backgroundColor = UIColor(white: white < 0.5 ? 0.12 : 0.92, alpha: 1)
-        sheet.isAccessibilityElement = true
-        sheet.accessibilityTraits = .image
-        sheet.accessibilityLabel = "Page \(page.at)"
-        sheet.accessibilityIdentifier = "page-\(page.at)"
-        sheet.layer.contentsRect = slot.half.map { CGRect(x: $0 == .left ? 0 : 0.5, y: 0, width: 0.5, height: 1) } ?? CGRect(x: 0, y: 0, width: 1, height: 1)
-        if let image = pages.now(page.print) {
-          sheet.layer.contents = image.cgImage
-        } else {
-          // It may still be on its way, so the number holds its place and it's looked for again while somebody waits.
-          Task { [weak sheet, pages] in
-            var number: UILabel?
-            while sheet != nil {
-              if let image = await pages.get(page.print) {
-                sheet?.layer.contents = image.cgImage
-                number?.removeFromSuperview()
-                return
-              }
-              if number == nil, let sheet { number = Self.number(page.at, on: sheet, dark: white < 0.5) }
-              try? await Task.sleep(for: .milliseconds(400))
-            }
-          }
-        }
-      }
-    }
-  }
-  private static func number(_ n: Int, on sheet: UIView, dark: Bool) -> UILabel {
-    let label = UILabel(frame: sheet.bounds)
-    label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    label.text = "\(n)"
-    label.textAlignment = .center
-    label.font = .preferredFont(forTextStyle: .title3)
-    label.textColor = UIColor(white: dark ? 0.6 : 0.4, alpha: 1)
-    sheet.addSubview(label)
-    return label
-  }
-  override func viewDidLayoutSubviews() {
-    label.frame = view.bounds.insetBy(dx: 32, dy: 32)
-    let across = view.bounds.width / CGFloat(max(1, papers.count))
-    for (i, (slot, sheet)) in papers.enumerated() {
-      let room = CGRect(x: across * CGFloat(i), y: 0, width: across, height: view.bounds.height)
-      guard let page = slot.page, page.tall > 0, page.wide > 0 else { continue }
-      let shape = CGFloat(page.wide / page.tall) * (slot.half == nil ? 1 : 0.5)
-      let size = CGSize(width: min(room.width, room.height * shape), height: min(room.height, room.width / shape))
-      let x = switch slot.hug { case .left: room.minX; case .right: room.maxX - size.width; case nil: room.midX - size.width / 2 }
-      sheet.frame = CGRect(origin: CGPoint(x: x, y: room.midY - size.height / 2), size: size).integral
-    }
-  }
 }
