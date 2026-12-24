@@ -117,6 +117,9 @@ type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
 type Mark = { title: string, series: string?, release: string?, page: number, print: string }
 type Copied = { from: string, queued: number }
+// Something you removed from all your devices, and how long it can still come back. `here` is how much of it this one has.
+type Removed = { id: string, title: string, chapters: number, days: number, here: number, size: string }
+type Gone = { id: string, removed: number, title: string }
 // Another device of yours. A phone has no link, because it does the calling.
 // Or a folder that something else carries between them.
 type Device = { id: string, name: string, link: string?, heard: number?, why: string?, on: number?, folder: bool }

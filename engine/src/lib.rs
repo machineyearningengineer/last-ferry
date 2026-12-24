@@ -16,6 +16,7 @@ mod door;
 mod dress;
 mod find;
 mod follow;
+mod gone;
 mod guests;
 mod known;
 mod limit;

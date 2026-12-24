@@ -8,7 +8,7 @@ use crate::{
     line::{Line, Place, Stop},
     page::Lie,
     scan::{self, Look},
-    shelf::{Shelf, Stamp, numbered},
+    shelf::{Shelf, Stamp, numbered, same},
     size,
 };
 use ferry_core::{
@@ -51,6 +51,8 @@ pub(crate) struct Done {
     pub(crate) queued: usize,
     pub(crate) copied: usize,
     pub(crate) had: usize,
+    /// Left out, because you removed them from all your devices.
+    pub(crate) gone: usize,
     pub(crate) fetched: u64,
     pub(crate) reused: u64,
 }
@@ -149,6 +151,10 @@ impl Copier<'_> {
                 return Err(Fault::Changed.into());
             }
             let list: Release = list::open(&raw, item.from)?;
+            if self.shelf.removed(&same(list.pages.iter().map(|p| p.print)))? {
+                done.gone += 1;
+                continue;
+            }
             let size = weight(&raw, &list);
             (need, biggest, turn) = (need.saturating_add(size), size.max(biggest), turn + 1);
             let (title, series) = (name::clean(&list.title), item.series.map(|s| name::clean(&s)));
@@ -235,6 +241,10 @@ impl Copier<'_> {
                 fs::create_dir_all(&dir)?;
                 let part = dir.join(format!("{PART}{}.part", std::process::id()));
                 if write(root, &part, note, &list, &raw).inspect_err(|_| drop(fs::remove_file(&part)))? {
+                    // You removed it while it was arriving. Finishing it now would look like you'd put it back.
+                    if coming::find(root, &note.release).is_none() {
+                        return Ok(fs::remove_file(&part)?);
+                    }
                     break settle(&part, &dir, &note.title)?;
                 }
                 fs::remove_file(&part)?; // a page went bad while it waited, so fetch that one again

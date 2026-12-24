@@ -117,6 +117,7 @@ component Editions:
     busy: bool
     stays: string
     take_off: action
+    all_of_them: action
     keep: action
     makers: string[50]
     maker: string
@@ -152,3 +153,5 @@ component Editions:
               text("It stays on your shelf, and comes back when you open it.", class=Small, color=look.sub)
           if stays != "":
             text(stays, class=Small, color=look.sub, role="alert", testId="stays")
+          Plain(says=(roomy ? "Remove from all your devices" : "Remove"), press=all_of_them(now), id="remove-everywhere")
+          text("You can undo it for 30 days.", class=Small, color=look.sub)

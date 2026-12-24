@@ -71,7 +71,7 @@ impl Copier<'_> {
     fn wanted(&self, line: &mut Line, item: &Item, done: &mut Done) -> R<Option<(Vec<u8>, String)>> {
         let (shelf, twin) = (self.shelf, format!("same {}", item.release));
         let known = shelf.own(&twin)?.and_then(|same| Print::read(&same));
-        if shelf.release(&item.release)?.is_some() || known.map(|p| shelf.knows(&p)).transpose()? == Some(true) {
+        if shelf.release(&item.release)?.is_some() || known.map(|p| shelf.settled(&p)).transpose()? == Some(true) {
             done.had += 1;
             return Ok(None);
         }
@@ -81,7 +81,8 @@ impl Copier<'_> {
         }
         let list: Release = list::open(&raw, item.from)?;
         let print = same(list.pages.iter().map(|p| p.print));
-        if shelf.knows(&print)? {
+        // What you removed from all your devices isn't listed again because somebody still has it.
+        if shelf.settled(&print)? {
             shelf.set(&twin, &print.to_string())?; // so its list isn't fetched again each time their shelf changes
             done.had += 1;
             return Ok(None);

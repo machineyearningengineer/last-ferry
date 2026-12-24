@@ -507,3 +507,46 @@ test "a cover that isn't saved here says so, whatever the layout hides":
   expect name "series-1" == "Blue Hour, Not saved here, 1 of 10 read"
   expect name "series-2" == "Low Tide, 3 of 4 saved"
   expect name "series-3" == "Moth Season, 4 chapters"
+
+test "a series can go from all your devices, and one tap brings it back":
+  answer call "removeEverywhere" with {"id":"77","removed":10,"title":"Blue Hour"}
+  answer call "undo" with true
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  tap "remove-all"
+  clock data
+  clock settle
+  clock data
+  expect tree has "undo-bar"
+  expect tree has "going"
+  tap "undo-now"
+  clock data
+  clock +10
+  clock data
+  expect tree missing "undo-bar"
+
+test "what you removed waits for you, and deleting it now asks first":
+  answer call "removed" with [{"id":"77","title":"Blue Hour","chapters":10,"days":26,"here":10,"size":"12 MB"},{"id":"70","title":"Chapter 3","chapters":1,"days":2,"here":0,"size":"0 KB"}]
+  answer call "emptyBin" with true
+  answer call "undo" with true
+  size 466x678
+  clock data
+  tap "other"
+  tap "removed-open"
+  clock settle
+  clock data
+  expect name "undo-77" == "Bring back Blue Hour"
+  tap "empty"
+  clock settle
+  expect state sure == true
+  answer call "removed" with []
+  tap "empty"
+  clock data
+  clock +10
+  clock data
+  expect state sure == false
+  expect tree has "none-removed"

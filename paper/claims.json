@@ -69,6 +69,12 @@
     { "kind": "Model", "file": "research/proofs/Room.tla", "name": "Kept" },
     { "kind": "Meant to fail", "file": "research/proofs/Room2.cfg", "name": "Meant to fail: Kept" },
     { "kind": "Program", "file": "ferry/room.test.mjs", "name": "two that let go of it at the same moment never both do" } ] },
+  { "id": "gone", "claim": "What you remove from all your devices is kept for a while, and a device that was off can’t bring it back", "proofs": [
+    { "kind": "Model", "file": "research/proofs/Gone.tla", "name": "StaysGone" },
+    { "kind": "Model", "file": "research/proofs/Gone.tla", "name": "KeptAWhile" },
+    { "kind": "Meant to fail", "file": "research/proofs/Gone2.cfg", "name": "Meant to fail: StaysGone" },
+    { "kind": "Program", "file": "ferry/gone.test.mjs", "name": "and it brings nothing back" },
+    { "kind": "Program", "file": "ferry/gone.test.mjs", "name": "after thirty days it's deleted, and not before" } ] },
   { "id": "notes", "claim": "Whoever carries what your devices say to each other can’t read it", "proofs": [
     { "kind": "Program", "file": "engine/src/ours.rs", "name": "a_note_opens_only_for_your_own_devices" },
     { "kind": "Program", "file": "ferry/devices.test.mjs", "name": "whoever carries the folder sees one note and one notice, and can't read them" } ] },

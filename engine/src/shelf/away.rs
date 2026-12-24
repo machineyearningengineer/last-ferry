@@ -35,10 +35,6 @@ impl Shelf {
         let sql = "select release from work where part = ? and away = 2 order by spot";
         self.db.all(sql, [series.id], |r| r.get(0)).map(prints)
     }
-    /// The ones in a series that are really here.
-    pub(crate) fn here_in(&self, series: &Series) -> R<Vec<Work>> {
-        self.db.all(&format!("{WORK} where part = ? and away = 0 order by spot"), [series.id], Work::read)
-    }
     /// The files a work is in. A folder of loose pictures has many.
     pub(crate) fn files_of(&self, work: i64) -> R<Vec<PathBuf>> {
         self.db.all("select path from file where work = ? order by spot", [work], |r| Ok(self.root.join(path(r, 0)?)))
@@ -101,5 +97,6 @@ impl Shelf {
 /// `Chapter 1 (2).cbz`.
 pub(crate) fn numbered(to: &Path, n: usize) -> PathBuf {
     let name = to.file_stem().unwrap_or_default().to_string_lossy();
-    to.with_file_name(format!("{name} ({n}).cbz"))
+    let kind = to.extension().unwrap_or_default().to_string_lossy();
+    to.with_file_name(format!("{name} ({n}).{kind}"))
 }

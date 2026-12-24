@@ -208,6 +208,8 @@ A shelf is a signed list of signed lists, so a small device can hold a big libra
 
 Making room is the dangerous part. A phone wants to delete a chapter because the computer still has it. If the computer is deciding the same thing at the same moment, both hear yes and the chapter is gone. git-annex checks other copies before it drops one too, and has them lock theirs #cite(<annex>). We don’t need a lock. *A device first says it doesn’t have the chapter, and only then asks who does.* Suppose every device in a circle let go because the next one still had it. Each must have asked before the next one spoke up, and spoken up before it asked. Follow that round the circle and somebody asked before they asked. So it can’t happen, for any number of devices. #sure("one-left") Two that ask at the same moment may both be told no, and then both keep it.
 
+Removing something everywhere is the opposite wish, and it’s one more fact. Every device that hears it hides its files, and deletes them once it has been on for thirty days. *The files go in the end. The fact never does.* A device that was off for a year still has the chapter and still offers it to the others, and only that fact stops them from taking it back. #sure("gone") Until the days are over, taking the fact back brings the files back.
+
 = When things go wrong
 
 #show figure.where(kind: table): set block(breakable: true)

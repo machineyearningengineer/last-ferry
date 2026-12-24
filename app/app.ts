@@ -147,6 +147,23 @@ export async function remove(id: string): Promise<string> {
   const { kept } = await act("remove", { id });
   return kept.length > 0 ? `${kept[0].title} stays, because ${kept[0].why}.` : "";
 }
+// A chapter or a whole series, off the shelf on every device of yours.
+export async function removeEverywhere(id: string, title: string): Promise<{ id: string; removed: number; title: string }> {
+  const { id: at, removed: n } = await act("remove", { id, everywhere: true });
+  return { id: at ?? "", removed: n, title };
+}
+export async function undo(id: string): Promise<boolean> {
+  await act("undo", { id });
+  return true;
+}
+export async function emptyBin(): Promise<boolean> {
+  return (await act("empty", {})).deleted > 0;
+}
+type Removed = { id: string; title: string; chapters: number; days: number; here: number; bytes: number };
+export async function removed(_visit: number): Promise<(Omit<Removed, "bytes"> & { size: string })[]> {
+  const { removed: all } = await act("removed", {});
+  return all.map(({ bytes, ...r }: Removed) => ({ ...r, size: bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} KB` : `${Math.round(bytes / 1e6)} MB` }));
+}
 export async function copyFrom(link: string): Promise<{ from: string; queued: number }> {
   return await act("copy", { link });
 }

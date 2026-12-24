@@ -148,7 +148,7 @@ What you’ve read isn’t published, so no other program has to understand this
 | | Is |
 |---|---|
 | `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter. For a device, a number it picks for itself: 32 random hex digits, as text |
-| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. Keep one you don’t know, and pass it on |
+| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. Keep one you don’t know, and pass it on |
 | `spot` | The page, for a mark. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
 | `at` | Milliseconds since 1970, but always later than every fact this device has seen |
@@ -171,6 +171,8 @@ A shelf is a signed list of signed lists, so having somebody’s library doesn�
 - **The same pages are the same chapter, whoever signed them.** If you already have them under another name, nothing is listed twice.
 - **If something leaves their shelf, it leaves yours too, unless you have its pages.** Nothing on your disk is removed because of somebody else.
 - **To make room, say you don’t have it, then ask.** A device stops answering `GET /have/RELEASE` for that chapter. Only then does it ask your other devices, and it deletes its pages if one of them has them all. Asking first isn’t safe: two devices would each let go because the other one had it.
+- **Removing something everywhere is a fact, `gone`.** A device that hears it moves its files to `.ferry-removed/` beside your comics, and doesn’t list that chapter from anybody again. Taking the fact back moves them back. After 30 days they’re deleted. Each device counts only days it was on, so a wrong clock can’t hurry it.
+- **The fact itself is never deleted.** Otherwise a device that was off for a year would bring everything back.
 
 This works for anybody’s shelf. Your own devices do it for each other.
 

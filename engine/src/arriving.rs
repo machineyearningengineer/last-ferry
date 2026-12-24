@@ -13,7 +13,7 @@ use std::{collections::BTreeMap, fmt::Write, fs};
 
 fn copied(done: &Done, left: usize) -> Value {
     json!({
-        "from": done.name, "queued": done.queued, "copied": done.copied, "already_had": done.had,
+        "from": done.name, "queued": done.queued, "copied": done.copied, "already_had": done.had, "removed": done.gone,
         "bytes_fetched": done.fetched, "bytes_reused": done.reused, "left": left
     })
 }
@@ -53,6 +53,9 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
     );
     if done.had > 0 {
         write!(text, ", and {} you already had", many(done.had as u64, "work"))?;
+    }
+    if done.gone > 0 {
+        write!(text, ". {} left out, because you removed them", many(done.gone as u64, "work"))?;
     }
     let left = coming::all(&shelf)?.len();
     paused(&mut text, left)?;

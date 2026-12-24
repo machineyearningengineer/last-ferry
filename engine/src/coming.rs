@@ -231,12 +231,18 @@ pub(crate) fn take(root: &Path, print: &Print) -> R<Option<Vec<u8>>> {
 /// shelf, or fetched again.
 pub(crate) fn drop(shelf: &Shelf, note: &Note) -> R<()> {
     let root = &shelf.root;
-    for p in note.list(root).map(|(_, list)| list.pages).unwrap_or_default() {
+    toss(root, &note.dir(root))?;
+    shelf.forget(&note.at(root))?;
+    gone(fs::remove_dir_all(note.dir(root)))
+}
+/// The pages that wait for the list in this folder aren't needed any more.
+pub(crate) fn toss(root: &Path, dir: &Path) -> R<()> {
+    let list = fs::read(dir.join(LIST)).ok().and_then(|raw| list::open_claimed::<Release>(&raw).ok());
+    for p in list.map(|list| list.pages).unwrap_or_default() {
         gone(fs::remove_file(waits(root, &p.print)))?;
         gone(fs::remove_file(Part::at(root, &p.print)))?;
     }
-    shelf.forget(&note.at(root))?;
-    gone(fs::remove_dir_all(note.dir(root)))
+    Ok(())
 }
 /// Nothing's coming any more, so nothing is left behind. A folder with something in it stays.
 pub(crate) fn tidy(shelf: &Shelf) -> R<()> {

@@ -4,7 +4,7 @@ use crate::{
     about::Kind,
     actions::{Answer, Asked},
     copy::KEEP,
-    devices, disk, guests,
+    devices, disk, gone, guests,
     reading::{chapters, one_work},
     repair,
     scan::{self, Look, Report},
@@ -87,6 +87,7 @@ fn hands(a: &Asked) -> Option<usize> {
 
 pub(crate) fn look(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
+    gone::settle(&shelf)?;
     let r = scan::scan(&shelf, if a.yes("again") { Look::Again } else { Look::New }, hands(a))?;
     // Signed now, so every work has a name that `pages` understands, whether or not it's ever shared.
     sign::publish(&shelf, &disk::key(a.home)?, &shelf.own("name")?.unwrap_or("My shelf".into()))?;

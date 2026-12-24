@@ -2,6 +2,7 @@
 mod away;
 mod chapters;
 mod db;
+mod gone;
 mod names;
 mod places;
 mod rows;

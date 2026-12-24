@@ -4,7 +4,7 @@ use crate::{
     action::{Answer, Asked},
     answers::{many, now},
     copy::{Copier, Done, KEEP, link},
-    disk,
+    disk, gone,
     line::{Line, Place},
     ours::{self, Closed, Device, Folder, Ours},
     shelf::Shelf,
@@ -37,6 +37,7 @@ pub(crate) fn keep_up(shelf: &Shelf, home: &Path, door: impl Fn() -> Option<Stri
 }
 fn once(shelf: &Shelf, home: &Path, door: Option<String>) -> R<()> {
     shelf.set("door", door.as_deref().unwrap_or_default())?;
+    gone::settle(shelf)?;
     let Some(ours) = ours::ours(home)? else { return Ok(()) };
     round(shelf, home, &ours, None).map(drop)
 }
@@ -55,6 +56,7 @@ pub(crate) fn answer(
             let Some(ours) = ours::ours(home)?.filter(|ours| ours.name() == key) else { return Ok(None) };
             if let Some(size) = asked.gives {
                 shelf.hear(&ours.open(body(size)?)?)?;
+                gone::settle(shelf)?;
                 return Ok(Some(vec![]));
             }
             Some(note.insert(ours.close(&shelf.facts()?)?).notice.clone())
@@ -127,6 +129,7 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
         let heard = Some(ours.swap(shelf, &mut Folder(folder.clone().into())));
         all.push(Met { id: folder.clone(), name: folder, link: None, heard, on: None, listed: 0 });
     }
+    gone::settle(shelf)?;
     Ok(all)
 }
 

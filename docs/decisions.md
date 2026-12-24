@@ -34,7 +34,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | One small home screen for whoever shares | It says if anything needs you. Only that computer can see it. There’s no dashboard |
 | [Maps of every screen](../site/map/map.mjs) are checked against the program | A new action with no place on a map stops the build |
 | Ordinary HTTPS first | Works in every browser and on every host |
-| AI assistants can find, compare, copy and check | They can’t publish, share or delete |
+| AI assistants can find, compare, copy and check | They work in the one folder you gave them. Anything that shares or removes says so, and a program can ask you first |
 | Every claim is signed by the ferry that makes it | Without that, a stranger could take a live copy off the list |
 | Shelves point at other shelves | One new chapter among 200,000 costs 83 KB, not 7.8 MB |
 | `number` is the version. `label` is the chapter | One word was doing two jobs |
@@ -78,6 +78,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | If another of your devices was somewhere else in a chapter, you’re told once: “Tablet was on page 30” | Your place is always the latest one, and nobody has to choose. But the latest isn’t always the one you meant. Each device keeps one small fact about where it is, however much you read |
 | Any folder can carry notes between your devices, and iCloud is only one of them | It works on every kind of device and needs no account with us. It also needs no paid Apple account, because iOS lets an app keep a folder you chose |
 | To make room, a device says it doesn’t have a chapter before it asks who does | However many let go at once, [one of them still has it](../research/proofs/Room.tla). Only your own devices count, because anybody else can go dark. A file you added yourself is never deleted, because it may be the only one |
+| Removing something from all your devices can be undone for 30 days, on any of them | A slip shouldn’t cost you a series. Each device keeps its own files until it has been on for 30 days, so [a clock that jumps, or a device that was off for a year, can’t hurry it or bring something back](../research/proofs/Gone.tla). An undo that reaches a device after its 30 days is too late there |
+| A file you put back yourself counts as an undo | You clearly want it, and the other choice is a file that keeps vanishing |
 | Notes between your devices are closed with AES-256-GCM-SIV | It’s a standard, and `aws-lc-rs` was already here for private lines. The same facts always make the same note, so “is anything new?” is one small question. Quantum computers don’t break it |
 | Every list says which version of the format it’s in | A reader refuses one it doesn’t know, before looking at anything else. New fields don’t need a new version, because readers ignore what they don’t know |
 | [Ferries talk over TLS 1.3 with one way to agree on a key](../spec/README.md#private-lines): X25519 and ML-KEM-768 together | It’s a standard, and so is the way we tie it to the ferry’s own key. With nothing weaker allowed, nobody can talk two ferries down to it. It costs about a fifth of the speed when both are on one Mac, which no home connection would notice |

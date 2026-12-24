@@ -127,7 +127,7 @@ fn tool(a: &Action) -> Value {
         "name": a.name,
         "description": a.says,
         "inputSchema": { "type": "object", "properties": properties, "required": must, "additionalProperties": false },
-        "annotations": { "readOnlyHint": !a.changes, "destructiveHint": a.name == "repair", "openWorldHint": matches!(a.name, "copy" | "repair") }
+        "annotations": { "readOnlyHint": !a.changes, "destructiveHint": matches!(a.name, "repair" | "remove" | "empty"), "openWorldHint": matches!(a.name, "copy" | "repair") }
     })
 }
 /// News of one kind since a cursor. The cursor is the number of the last news seen, so nothing is remembered here.

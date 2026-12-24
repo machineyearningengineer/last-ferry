@@ -41,6 +41,19 @@ Never stored as a word like “complete”. Count the pages on disk against the 
 
 [`ferry/arrive.test.mjs`](../ferry/arrive.test.mjs) breaks a copy at each of these and checks that it comes back.
 
+## A chapter on one of your devices
+
+Which files are there says it, so nothing can remember it wrongly.
+
+| State | How we know | Can become |
+|---|---|---|
+| Saved | Its file is on this disk | Listed, Removed |
+| Listed | Only its signed list is here. The app says “not saved here”, who has it and when they last said so | Arriving, Removed |
+| Removed | It’s in `.ferry-removed/`, with where it was | Saved or Listed if you undo it, Deleted after 30 days that this device was on |
+| Deleted | Nothing’s here, and the fact that you removed it stays | Listed, if you undo it and another device still has it |
+
+A chapter never goes from Saved to Deleted in one step, and [`research/proofs/Gone.tla`](../research/proofs/Gone.tla) checks that with one of three devices off for as long as it likes. [`ferry/gone.test.mjs`](../ferry/gone.test.mjs) does it with real ones.
+
 ## Another ferry, as we see it
 
 One record for each ferry, kept while a chapter is copied. It’s [`core/src/crowd.rs`](../core/src/crowd.rs), and it runs against a pretend network of up to sixty ferries in [`core/laws/crowd.rs`](../core/laws/crowd.rs).

@@ -3,7 +3,7 @@
 -- back from another device. research/proofs/Sync.tla is the model of it.
 create table yours.fact(
   about blob not null,                 -- a work, by its pages, so moving or renaming a file changes nothing. Or a device
-  what text not null,                  -- place, done, mark, way or maker. The last two are for the whole series it's in.
+  what text not null,                  -- place, done, mark, gone, way or maker. The last two are for the whole series it's in.
                                        -- For a device: ferry, which is its link, and name
   spot integer not null default 0,     -- which page, for a mark
   value text not null,                 -- empty if it was taken back
@@ -13,3 +13,4 @@ create table yours.fact(
 create index yours.fact_at on fact(at);
 create index yours.fact_name on fact(about) where what = 'name' and value <> '';
 create index yours.fact_mark on fact(at) where what = 'mark' and value <> '';
+create index yours.fact_gone on fact(at) where what = 'gone' and value <> '';

@@ -123,7 +123,7 @@ component Carry:
             Cover(src=`${at}/f/${s.cover ?? ""}`, sending=s.sending, part=1, small=false)
           column(flex=1, min-width=0, gap=4, align-items="flex-start"):
             text(s.title, class=Name, color=look.ink, line-clamp=2, text-align="left")
-            text(where(now), class=Small, color=look.sub, line-clamp=1, text-align="left")
+            text(`${where(now)}${now.away == "" ? "" : now.away == "coming" ? " · on its way" : " · not saved here"}`, class=Small, color=look.sub, line-clamp=2, text-align="left")
             Route(part=(now.page ?? 0), whole=now.pages, size=14)
             button(press=read(now.release ?? ""), appearance="none", border-radius=look.pill_corner, margin-top=8, min-height=48, box-sizing="border-box", padding="0 20px", display="flex", align-items="center", background-color=(main ? look.lamp : look.panel), border-width=2, border-style="solid", border-color=(main ? look.lamp : look.ink), testId=`carry-${s.id}`, aria-label=`Carry on with ${s.title}, ${where(now)}`):
               text("Carry on", class=Strong, color=(main ? look.on : look.ink))

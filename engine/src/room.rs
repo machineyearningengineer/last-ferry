@@ -5,10 +5,11 @@
 //! chapter any more before it asks. research/proofs/Room.tla shows why that's enough for any number of them.
 use crate::{
     R,
-    action::{Answer, Asked},
+    action::{Action, Answer, Asked, Kind, Need, may},
     answers::{many, unhex},
     coming::{self, Note},
     copy::link,
+    gone,
     line::Line,
     page,
     scan::{self, Look},
@@ -17,7 +18,10 @@ use crate::{
 };
 use ferry_core::{Have, Print, format::Release, http::Thing, list};
 use serde_json::json;
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 fn mark(release: &Print) -> String {
     format!("leaving {release}")
@@ -40,7 +44,7 @@ impl Other {
     }
 }
 /// Only your own devices count. Anybody else can go dark.
-fn others(shelf: &Shelf, home: &std::path::Path) -> R<Vec<Other>> {
+fn others(shelf: &Shelf, home: &Path) -> R<Vec<Other>> {
     let (me, mut all) = (whoami::device(home)?, vec![]);
     for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
         if let Some(link) = shelf.said_of(key.as_bytes(), "ferry")? {
@@ -50,15 +54,33 @@ fn others(shelf: &Shelf, home: &std::path::Path) -> R<Vec<Other>> {
     Ok(all)
 }
 
-pub(crate) fn remove(a: &Asked) -> R<Answer> {
+pub(crate) const REMOVE: Action = Action {
+    name: "remove",
+    says: "Make room on this device. The chapter stays on the shelf and comes back when you open it, because another of your devices has it. If none has, it stays",
+    needs: &[
+        Need { name: "id", kind: Kind::Text, must: true, says: "A `release`, or the `id` of a series for all of it" },
+        may(
+            "everywhere",
+            Kind::Yes,
+            "Take it off the shelf on all your devices instead. `undo` brings it back for 30 days",
+        ),
+    ],
+    changes: true,
+    run: remove,
+};
+fn remove(a: &Asked) -> R<Answer> {
     let (shelf, id) = (a.shelf()?, a.text("id").ok_or("Remove what? It needs a `release`, or the `id` of a series")?);
     scan::scan(&shelf, Look::New, None)?;
-    let works = match Print::read(id) {
-        Some(release) => shelf.work_of(&release)?.into_iter().collect(),
+    // A series can have an id that looks like a release, if its folder's name is just that long.
+    let works = match Print::read(id).map(|release| shelf.work_of(&release)).transpose()?.flatten() {
+        Some(work) => vec![work],
         None => {
-            unhex(id).map(|at| shelf.series_at(&at)).transpose()?.flatten().map_or(Ok(vec![]), |s| shelf.here_in(&s))?
+            unhex(id).map(|at| shelf.series_at(&at)).transpose()?.flatten().map_or(Ok(vec![]), |s| shelf.all_in(&s))?
         }
     };
+    if a.yes("everywhere") {
+        return gone::everywhere(a, &shelf, &works);
+    }
     let (mut others, mut gone, mut bytes, mut kept) = (others(&shelf, a.home)?, 0, 0, vec![]);
     for work in works.iter().filter(|w| w.here()) {
         match let_go(&shelf, work, &mut others)? {
@@ -96,10 +118,15 @@ fn let_go(shelf: &Shelf, work: &Work, others: &mut [Other]) -> R<Option<&'static
     shelf.unset(&mark(&release))?;
     done
 }
+/// Whether a file isn't what it was when we read it.
+pub(crate) fn changing(shelf: &Shelf, at: &Path) -> R<bool> {
+    let now = Stamp::of(&fs::metadata(at)?);
+    Ok(shelf.stamp(at)?.is_none_or(|was| was.size != now.size || (was.changed != -1 && was != now)))
+}
 /// The file goes, and its list takes its place. If the plug is pulled between the two, the next `sync` lists it again.
 fn away(shelf: &Shelf, at: &PathBuf, note: Note, raw: &[u8], list: &Release) -> R<Option<&'static str>> {
-    let (root, now) = (&shelf.root, Stamp::of(&fs::metadata(at)?));
-    if shelf.stamp(at)?.is_none_or(|was| was.size != now.size || (was.changed != -1 && was != now)) {
+    let root = &shelf.root;
+    if changing(shelf, at)? {
         return Ok(Some("its file is being changed"));
     }
     // A series still needs its cover.

@@ -12,6 +12,6 @@
     "test": "node prototype/check.mjs",
     "site": "node site/first/test.mjs && node site/build.mjs",
     "crossing": "node site/crossing.mjs",
-    "ferry": "cargo test --workspace && cargo build --release -p ferry && node ferry/test.mjs && node ferry/arrive.test.mjs && node ferry/line.test.mjs && node ferry/devices.test.mjs && node ferry/shelves.test.mjs && node ferry/room.test.mjs"
+    "ferry": "cargo test --workspace && cargo build --release -p ferry && node ferry/test.mjs && node ferry/arrive.test.mjs && node ferry/line.test.mjs && node ferry/devices.test.mjs && node ferry/shelves.test.mjs && node ferry/room.test.mjs && node ferry/gone.test.mjs"
   }
 }

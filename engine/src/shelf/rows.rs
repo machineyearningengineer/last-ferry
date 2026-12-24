@@ -206,6 +206,10 @@ impl Work {
     pub(crate) fn here(&self) -> bool {
         self.away == 0
     }
+    /// What its pages are known by. Nothing, until it's signed.
+    pub(crate) fn same(&self) -> Option<Print> {
+        Some(Print::from_bytes(self.same.as_deref()?.try_into().ok()?))
+    }
     /// Why its pages aren't all here, in one word. Nothing, if they are.
     pub(crate) fn away(&self) -> &'static str {
         ["", "coming", "asleep"].get(self.away as usize).copied().unwrap_or("")

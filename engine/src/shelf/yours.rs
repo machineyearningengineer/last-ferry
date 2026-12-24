@@ -77,7 +77,8 @@ impl Shelf {
     /// The index keeps a copy of where you are, so a screen of covers can be drawn without counting.
     pub(super) fn recall(&self, work: i64, same: &Print) -> R<()> {
         self.db.run("update work set same = ? where id = ?", params![same.as_bytes(), work])?;
-        self.db.run(RECALL, [same.as_bytes()]).map(drop)
+        self.db.run(RECALL, [same.as_bytes()])?;
+        self.put_back(work, same)
     }
     fn same_as(&self, work: i64) -> R<Vec<u8>> {
         let same = self.db.one("select same from work where id = ?", [work], |r| r.get::<_, Option<Vec<u8>>>(0))?;
@@ -119,6 +120,7 @@ impl Shelf {
                                 self.chosen(part)?;
                             }
                         }
+                        "gone" => self.moves(&f.about)?,
                         _ => {}
                     }
                 }
