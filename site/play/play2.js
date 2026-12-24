@@ -54,7 +54,8 @@ async function show() {
   draw()
 }
 const hello = () => say({ kind: "here", have: now.have, of: now.of }), refresh = async () => { await facts(); draw(); hello(); if (!busy) await show(); const { usage } = await navigator.storage?.estimate?.() ?? {}; $("#room").textContent = usage ? `This demo is using about ${Math.max(1, Math.round(usage / 1048576))} MB of this browser’s storage.` : "" }
-const act = f => async () => { try { await f() } catch (e) { busy = false; status(e?.name === "QuotaExceededError" ? "This browser has run out of room for the demo." : e.message) } }
+const opened = Promise.withResolvers() // the browser takes a moment to open its storage, and somebody quick can press a button first
+const act = f => async () => { await opened.promise; try { await f() } catch (e) { busy = false; status(e?.name === "QuotaExceededError" ? "This browser has run out of room for the demo." : e.message) } }
 
 $("#sample").onclick = act(async () => { at = 0; await publish("The Last Ferry", SAMPLE.map((s, i) => ({ b: Uint8Array.from(atob(s), c => c.charCodeAt(0)), type: "image/webp", alt: `Page ${i + 1} of The Last Ferry` }))); await refresh() })
 $("#files").onchange = e => act(async () => {
@@ -76,5 +77,5 @@ $("#clear").onclick = act(async () => { say({ kind: "cleared" }); air?.close(); 
 addEventListener("pagehide", () => say({ kind: "bye" })); setInterval(() => { hello(); for (const [t, c] of crew) if (Date.now() - c.at > 150000) crew.delete(t) }, 20000) // a sleeping tab may only wake once a minute
 
 $("#friend").href = location.href.split("#")[0]
-try { if (!globalThis.crypto?.subtle) throw Error("insecure"); await start(); await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]); say({ kind: "here", have: 0, of: 0 }); await refresh() }
+try { if (!globalThis.crypto?.subtle) throw Error("insecure"); await start(); await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]); say({ kind: "here", have: 0, of: 0 }); await refresh(); opened.resolve() }
 catch (e) { $("#play").hidden = true; $(".end").hidden = true; $("#cant").hidden = false; $("#cant").textContent = e?.message === "insecure" ? "This needs a secure address, or the file opened from your own disk." : "This browser is too old for the demo, or it’s blocking storage. Try a normal window in an up-to-date browser." }
