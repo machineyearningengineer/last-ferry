@@ -76,7 +76,7 @@ A _print_ names bytes. If you know the print, you can take the bytes from anyone
 
 A _key_ names somebody. What it leads to is called a _notice_: a signed line of under #(format.lists.latest.most / 1024) KB that says “the newest list I’ve signed is this print, and it’s number 7”. It’s the only file that ever changes.
 
-Everything else is a _list_ of prints. A _release_ lists pages, in reading order. A _shelf_ lists releases. Both are signed, and both are named by their own print, so they can be kept for ever and passed on by anybody.
+Everything else is a _list_ of prints. A _release_ lists files, in order. For a comic they’re its pages. A _shelf_ lists releases. Both are signed, and both are named by their own print, so they can be kept for ever and passed on by anybody.
 
 #let step(title, name, body, colour: soft) = box(width: 100%, height: 17mm, inset: 7pt, radius: 3pt, fill: colour, stroke: 0.5pt + line-colour)[
   #set par(justify: false, leading: 0.5em)
@@ -349,7 +349,7 @@ If you can write a program that opens a release from @two and the lists below, y
 = Every list
 
 Read from `spec/format.json`, which the code is made from. A `?` means it can be left out.
-#for kind in ("latest", "library", "item", "release", "page") {
+#for kind in ("latest", "library", "item", "release", "file") {
   let list = format.lists.at(kind)
   [== #list.name]
   [#list.what.#if "most" in list [ At most #if list.most < 1048576 [#(list.most / 1024) KB] else [#(list.most / 1048576) MB].]]

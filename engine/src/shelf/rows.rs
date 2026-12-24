@@ -63,8 +63,8 @@ impl Found {
             squeezed: r.get(at + 8)?,
         })
     }
-    pub(crate) fn page(&self) -> format::Page {
-        format::Page {
+    pub(crate) fn page(&self) -> format::File {
+        format::File {
             print: self.print,
             picture: self.picture,
             bytes: self.bytes,

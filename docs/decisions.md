@@ -88,6 +88,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | A plain file server’s link says `?plain` | A folder on a web host is still enough to take part. A ferry never falls back to it or suggests it, because then somebody in the way could make that happen |
 | Browsers check ML-DSA with [15 KB of our own Rust](../prototype/mldsa/src/lib.rs) | Chrome 153 and Safari on macOS 27 don’t have it. Node does, from OpenSSL, so our tests sign with one and check with the other |
 | Two names make the whole protocol: a print for bytes that never change, and a key for the newest thing somebody signed | [It was four kinds of address and three kinds of thing](../spec/README.md#two-names). A shelf had its own address and could be any size, so asking “anything new?” meant fetching all of it. Now that’s one small notice |
+| [A release lists `files`](../spec/README.md#two-names), each with a type, not `pages` | A novel, a recording and a film have none. “Page” is a word for the reader. It was free to change before anybody published, and never would be again |
 | Who to ask for what is decided in the core, with no clock and no network in it | So the exact code that runs on a phone also runs against thousands of made-up networks. The first run found a dock being given up on that had pages nobody else had |
 | [Each ferry fetches pages in an order of its own](../core/laws/spread.rs), and sends two at a time while others wait their turn | With 31 people starting at once, sharing used to take as long as if nobody shared: 28 times the shortest time possible. Now it’s about twice |
 | The program is checked against its model on every change | [It copies chapters while everything goes wrong](../research/proofs/trace/check.sh), and the model has to be able to do the same. A model nobody compares with the program can be right about something else |
@@ -120,7 +121,6 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Question | Leaning towards |
 |---|---|
 | How do we point inside a release? | [One “place”](../spec/README.md#two-names) for bookmarks, comments, links and where you were: which file, then how far into it |
-| What do we call the things in a release? | `files`, each with a type, instead of `pages`. “Page” is then a word for the reader, not the format. Change it in step 1, before anyone depends on it |
 | How do we know two releases are the same work? | A community signs “these are the same”, and you choose whose word to take. Names and spellings won’t do it |
 | How do requests travel between communities? | Each shares signed totals, shown side by side. They’re never added up, because one person can be in many |
 | How do people say a publisher’s name? | A web address that points at their key, remembered after the first visit |

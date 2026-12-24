@@ -34,7 +34,7 @@ pub(crate) const PART: &str = ".ferry-";
 
 /// What it will take up, with room for the names and lists around the pages.
 fn weight(raw: &[u8], list: &Release) -> u64 {
-    let pages = list.pages.iter().map(|p| p.bytes.saturating_add(160)).fold(0, u64::saturating_add);
+    let pages = list.files.iter().map(|p| p.bytes.saturating_add(160)).fold(0, u64::saturating_add);
     pages.saturating_add(raw.len() as u64).saturating_add(4096)
 }
 /// What copying needs to know, wherever it's started from.
@@ -151,7 +151,7 @@ impl Copier<'_> {
                 return Err(Fault::Changed.into());
             }
             let list: Release = list::open(&raw, item.from)?;
-            if self.shelf.removed(&same(list.pages.iter().map(|p| p.print)))? {
+            if self.shelf.removed(&same(list.files.iter().map(|p| p.print)))? {
                 done.gone += 1;
                 continue;
             }
@@ -267,7 +267,7 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
         out.write_all(&writer.add(name, data)?)?;
         Ok(out.write_all(data)?)
     };
-    for (i, p) in list.pages.iter().enumerate() {
+    for (i, p) in list.files.iter().enumerate() {
         let Some(b) = coming::take(root, &p.print)? else { return Ok(false) };
         add(&format!("{:04}.{}", i + 1, p.picture.ending()), &b)?;
     }
@@ -275,7 +275,7 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
     let title: String = note.title.chars().map(safe).collect();
     let about = format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo><Title>{title}</Title><PageCount>{}</PageCount></ComicInfo>",
-        list.pages.len()
+        list.files.len()
     );
     add("ComicInfo.xml", about.as_bytes())?;
     add(archive::SEAL, raw)?;

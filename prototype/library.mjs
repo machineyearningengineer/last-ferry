@@ -11,12 +11,12 @@ export async function visit(at, by) {
   return { ...it, items: it.items.map(i => ({ ...i, docks: more([at], i.docks) })) }
 }
 /** The manifest for one item, checked against its fingerprint and its own publisher's seal, not the library's. */
-const manifest = async i => { const [raw] = await any(i.docks, "f/" + i.release, 4 * MB, same(i.release)), r = await signed(raw, i.from); if (!sound(r.pages)) throw Error("bad manifest"); return { raw, ...r } }
+const manifest = async i => { const [raw] = await any(i.docks, "f/" + i.release, 4 * MB, same(i.release)), r = await signed(raw, i.from); if (!sound(r.files)) throw Error("bad manifest"); return { raw, ...r } }
 /** How much of these works is already here? Reads fingerprints only, never pages. */
 export async function compare(dir, items) {
   const works = [], seen = new Set
-  for (const i of items) { const r = await manifest(i), w = { item: i, r, title: r.title, pages: r.pages.length, have: 0, need: [], bytes: 0 }
-    for (const p of r.pages) if (existsSync(`${dir}/f/${p.print}`) || seen.has(p.print)) w.have++; else { seen.add(p.print); w.need.push(p); w.bytes += p.bytes }
+  for (const i of items) { const r = await manifest(i), w = { item: i, r, title: r.title, pages: r.files.length, have: 0, need: [], bytes: 0 }
+    for (const p of r.files) if (existsSync(`${dir}/f/${p.print}`) || seen.has(p.print)) w.have++; else { seen.add(p.print); w.need.push(p); w.bytes += p.bytes }
     works.push(w) }
   return { works, pages: works.reduce((n, w) => n + w.pages, 0), have: works.reduce((n, w) => n + w.have, 0), bytes: works.reduce((n, w) => n + w.bytes, 0) }
 }
@@ -35,7 +35,7 @@ export async function copy(dir, items, limit = Infinity) {
 }
 /** Does that dock really hold it? Ask for a few random pages and check them, instead of believing it. */
 export async function audit(at, item, sample = 5) {
-  const r = await manifest(item), pick = r.pages.map(p => [Math.random(), p]).sort((a, b) => a[0] - b[0]).slice(0, sample).map(x => x[1])
+  const r = await manifest(item), pick = r.files.map(p => [Math.random(), p]).sort((a, b) => a[0] - b[0]).slice(0, sample).map(x => x[1])
   const good = await Promise.all(pick.map(p => get(`${at}/f/${p.print}`, p.bytes).then(same(p.print)).then(() => 1, () => 0))); return { asked: pick.length, good: good.reduce((a, b) => a + b, 0) }
 }
 export const size = (dir, prints) => [...new Set(prints)].reduce((n, p) => n + (existsSync(`${dir}/f/${p}`) ? statSync(`${dir}/f/${p}`).size : 0), 0)

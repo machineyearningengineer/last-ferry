@@ -15,5 +15,5 @@ export function put(dir, key, body) {
 export function pack(dir, key, { title, number, pages, docks }) {
   mkdirSync(`${dir}/f`, { recursive: true })
   const list = pages.map(p => { const print = sha(p.bytes); w(`${dir}/f/${print}`, p.bytes); return { print, type: p.type, bytes: p.bytes.length, alt: p.alt } })
-  return put(dir, key, { kind: "release", by: key.id, title, number, docks, pages: list })
+  return put(dir, key, { kind: "release", by: key.id, title, number, docks, files: list })
 }

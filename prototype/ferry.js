@@ -47,12 +47,12 @@ export async function newest(by, docks, why) {
   const [[raw, it]] = await any(docks, "f/" + list, 16 << 20, async b => { if (await sha(b) !== list) throw Error("changed"); return [b, await signed(b, by)] }, why); return { ...it, print: list, raw }
 }
 export async function open(by, docks, why) {
-  const release = await newest(by, docks, why); if (!sound(release.pages)) throw Error("Not something this reader can show")
+  const release = await newest(by, docks, why); if (!sound(release.files)) throw Error("Not something this reader can show")
   return { ...release, docks: more(docks, release.docks) }
 }
-export const page = async (release, i, why) => { const p = release.pages[i], from = []; const b = await pull(release.docks.map(d => d), p.print, p.bytes, { why: { push: m => { why?.push(m); from.push(m) } } }); return [new Blob([b], { type: p.type }), release.docks.find(d => !from.some(m => m.startsWith(d + ":"))) ?? release.docks[0]] }
+export const page = async (release, i, why) => { const p = release.files[i], from = []; const b = await pull(release.docks.map(d => d), p.print, p.bytes, { why: { push: m => { why?.push(m); from.push(m) } } }); return [new Blob([b], { type: p.type }), release.docks.find(d => !from.some(m => m.startsWith(d + ":"))) ?? release.docks[0]] }
 if (globalThis.customElements) customElements.define("ferry-reader", class extends HTMLElement {
   async connectedCallback() { const root = this.attachShadow({ mode: "open" }), img = new Image(), bar = document.createElement("p"), next = document.createElement("button"); next.textContent = "Next page"; next.part = "next"; bar.setAttribute("role", "status"); img.style = "display:block;width:100%;height:auto"; root.append(img, bar, next); let at = 0, r
-    const show = async () => { const [blob, from] = await page(r, at); URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(blob); await img.decode(); img.alt = r.pages[at].alt ?? ""; bar.textContent = `${r.title}, page ${at + 1} of ${r.pages.length}, from ${new URL(from).host}`; this.dispatchEvent(new CustomEvent("page", { detail: { page: at + 1, from } })) }
-    const fail = e => { bar.textContent = e.message }; next.onclick = () => { at = (at + 1) % r.pages.length; show().catch(fail) }; try { r = await open(this.getAttribute("from"), this.getAttribute("at").split(/\s+/)); await show() } catch (e) { fail(e) } }
+    const show = async () => { const [blob, from] = await page(r, at); URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(blob); await img.decode(); img.alt = r.files[at].alt ?? ""; bar.textContent = `${r.title}, page ${at + 1} of ${r.files.length}, from ${new URL(from).host}`; this.dispatchEvent(new CustomEvent("page", { detail: { page: at + 1, from } })) }
+    const fail = e => { bar.textContent = e.message }; next.onclick = () => { at = (at + 1) % r.files.length; show().catch(fail) }; try { r = await open(this.getAttribute("from"), this.getAttribute("at").split(/\s+/)); await show() } catch (e) { fail(e) } }
 })

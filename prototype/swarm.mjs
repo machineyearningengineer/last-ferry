@@ -36,7 +36,7 @@ export async function ferry({ dir, beacon, slots = 4, pace = 0, lie = false, lea
   me.carry = async (release, by, { docks = [], hands = 4, on } = {}) => {
     const fleet = async () => (await fetch(`${beacon}/fleet/${release}`).then(r => r.json()).catch(() => [])).filter(u => u !== me.url); let raw = existsSync(`${dir}/f/${release}`) ? readFileSync(`${dir}/f/${release}`) : null; if (raw && await sha(raw) !== release) raw = null
     while (!raw && me.live) { for (const u of [...docks, ...await fleet()]) try { const b = await get(`${u}/f/${release}`, 4 << 20); if (await sha(b) === release) { raw = b; break } } catch {} if (!raw) await nap(50) } if (!raw) return
-    const { pages } = await signed(raw, by); if (!sound(pages)) throw Error("bad manifest"); writeFileSync(`${dir}/f/${release}`, raw); lists.add(release)
+    const { files: pages } = await signed(raw, by); if (!sound(pages)) throw Error("bad manifest"); writeFileSync(`${dir}/f/${release}`, raw); lists.add(release)
     const m = { bits: Buffer.alloc(Math.ceil(pages.length / 8)), left: 0 }, got = i => m.bits[i >> 3] >> (i & 7) & 1, mark = i => { m.bits[i >> 3] |= 1 << (i & 7) }
     for (let i = 0; i < pages.length; i++) if (existsSync(`${dir}/f/${pages[i].print}`) && await sha(readFileSync(`${dir}/f/${pages[i].print}`)) === pages[i].print) mark(i); else m.left++
     mine.set(release, m); const claim = () => fetch(`${beacon}/claim/${release}`, { method: "POST", body: me.say("claim", release) }).catch(() => {}); await claim(); beat.push(setInterval(claim, lease / 3))

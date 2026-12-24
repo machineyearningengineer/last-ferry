@@ -22,7 +22,7 @@ export async function examples() {
   const tmp = mkdtempSync(tmpdir() + "/ferry-docs-"), dock = tmp + "/dock", key = newKey(), owner = newKey(), art = n => ({ bytes: readFileSync(`${proto}/page${n}.webp`), type: "image/webp", alt: `Page ${n}` })
   const chapters = [["1", [1, 2]], ["1.5", [2, 3]], ["Extra", [3, 1]], ["2", [1, 2, 3]]].map(([label, pages], i) => ({ label, print: pack(dock, key, { title: "The Last Ferry", number: i + 1, docks: [], pages: pages.map(art) }) }))
   share(dock, owner, { name: "Harbour shelf", number: 1, items: chapters.map(c => ({ from: key.id, release: c.print, title: "The Last Ferry", series: "The Last Ferry", label: c.label })) })
-  const release = chapters.at(-1).print, page = JSON.parse(JSON.parse(readFileSync(`${dock}/f/${release}`)).body).pages[0]
+  const release = chapters.at(-1).print, page = JSON.parse(JSON.parse(readFileSync(`${dock}/f/${release}`)).body).files[0]
   mkdirSync(tmp + "/my-library/f", { recursive: true }); copyFileSync(`${dock}/f/${page.print}`, `${tmp}/my-library/f/${page.print}`) // one page is already here
   symlinkSync(proto, tmp + "/prototype"); writeFileSync(tmp + "/package.json", '{"type":"module"}')
   const good = await serve(dock), gone = await serve(dock, 9000)

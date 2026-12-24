@@ -159,7 +159,7 @@ pub(crate) fn open(at: &Path) -> R<Opened> {
         return Err(Fault::Changed.into());
     }
     let side = |n: Option<u64>, or| n.and_then(|n| u32::try_from(n).ok()).unwrap_or(or);
-    let page = |(i, p): (usize, &ferry_core::format::Page)| Found {
+    let page = |(i, p): (usize, &ferry_core::format::File)| Found {
         name: format!("{:04}.{}", i + 1, p.picture.ending()),
         print: p.print,
         picture: p.picture,
@@ -173,7 +173,7 @@ pub(crate) fn open(at: &Path) -> R<Opened> {
     let file = format!("{}.cbz", note.title);
     let lands = note.series.as_ref().map_or_else(|| PathBuf::from(&file), |s| Path::new(s).join(&file));
     Ok(Opened {
-        pages: list.pages.iter().enumerate().map(page).collect(),
+        pages: list.files.iter().enumerate().map(page).collect(),
         sealed: Some(Sealed { raw, list }),
         away: Some(Away { lands, asleep: note.asleep, source }),
         ..Opened::default()
@@ -241,7 +241,7 @@ pub(crate) fn drop(shelf: &Shelf, note: &Note) -> R<()> {
 /// The pages that wait for the list in this folder aren't needed any more.
 pub(crate) fn toss(root: &Path, dir: &Path) -> R<()> {
     let list = fs::read(dir.join(LIST)).ok().and_then(|raw| list::open_claimed::<Release>(&raw).ok());
-    for p in list.map(|list| list.pages).unwrap_or_default() {
+    for p in list.map(|list| list.files).unwrap_or_default() {
         gone(fs::remove_file(waits(root, &p.print)))?;
         gone(fs::remove_file(Part::at(root, &p.print)))?;
     }

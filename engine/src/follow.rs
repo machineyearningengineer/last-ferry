@@ -81,7 +81,7 @@ impl Copier<'_> {
             return Err(Fault::Changed.into());
         }
         let list: Release = list::open(&raw, item.from)?;
-        let print = same(list.pages.iter().map(|p| p.print));
+        let print = same(list.files.iter().map(|p| p.print));
         // What you removed from all your devices isn't listed again because somebody still has it.
         if shelf.settled(&print)? {
             shelf.set(&twin, &print.to_string())?; // so its list isn't fetched again each time their shelf changes

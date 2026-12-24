@@ -109,7 +109,7 @@ impl Shelf {
         let file = id.unwrap_or_else(|| self.db.last_id());
         if let Some(work) = work {
             if let Some(s) = &o.sealed {
-                self.recall(work, &yours::same(s.list.pages.iter().map(|p| p.print)))?;
+                self.recall(work, &yours::same(s.list.files.iter().map(|p| p.print)))?;
             }
             // A folder of loose pictures is called the same however many it holds, so it's only named once.
             if o.about.is_some() {

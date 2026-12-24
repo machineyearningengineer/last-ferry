@@ -37,7 +37,7 @@ impl List for Line {
     }
 }
 
-/// The pages of one release, in reading order.
+/// The files of one release, in order.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Release {
     /// The publisher.
@@ -48,8 +48,8 @@ pub struct Release {
     pub number: u64,
     /// Other places to look. Only HTTPS addresses are followed.
     pub docks: Vec<String>,
-    /// In reading order.
-    pub pages: Vec<Page>,
+    /// In order.
+    pub files: Vec<File>,
 }
 impl List for Release {
     const KIND: &'static str = "release";
@@ -58,21 +58,21 @@ impl List for Release {
         self.by
     }
     fn sound(&self) -> bool {
-        (1..=5000).contains(&self.pages.len()) && self.pages.iter().all(Page::sound)
+        (1..=5000).contains(&self.files.len()) && self.files.iter().all(File::sound)
     }
 }
 
-/// One picture in a release.
+/// One file in a release. Only pictures, for now.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
-pub struct Page {
-    /// The picture’s SHA-256, and its file name under f/.
+pub struct File {
+    /// Its SHA-256, and its file name under f/.
     pub print: Print,
     /// image/avif, image/webp, image/png or image/jpeg.
     #[serde(rename = "type")]
     pub picture: Picture,
     /// Exact size. A dock that sends more is cut off.
     pub bytes: u64,
-    /// Pixels across, so a reader can leave the right space before the page arrives.
+    /// Pixels across, so a reader can leave the right space before it arrives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wide: Option<u64>,
     /// Pixels down.
@@ -82,7 +82,7 @@ pub struct Page {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alt: Option<String>,
 }
-impl Page {
+impl File {
     fn sound(&self) -> bool {
         (1..=67108864).contains(&self.bytes)
     }

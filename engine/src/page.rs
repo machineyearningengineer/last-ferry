@@ -6,7 +6,7 @@ use crate::{
     line::{Fill, Line, Place},
     shelf::Shelf,
 };
-use ferry_core::{Fault, Picture, Print, archive::Entry, format::Page, http::Thing};
+use ferry_core::{Fault, Picture, Print, archive::Entry, format::File as Page, http::Thing};
 use std::{fmt, fs::File, thread::sleep, time::Duration};
 
 /// Already on this disk, in any chapter? Then don't fetch it, but do check it.

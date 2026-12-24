@@ -20,7 +20,7 @@ That’s the whole protocol. A dock is a folder with those two kinds of file in 
 
 A **notice** is the only file that ever changes. It’s under 8 KB and says “my newest list is this print, and it’s number 7”. So asking “anything new?” costs the same for a shelf of ten works or a million, and everything it leads to can be kept for ever.
 
-A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists pages.
+A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists files. Today they’re all pictures, so we call them pages everywhere else.
 
 There’s one shortcut. `GET /have/PRINT` says which pages of a release somebody has right now. It saves asking for each one, and nothing breaks without it: ask for a page, and either it comes or it doesn’t. That’s why it isn’t signed.
 

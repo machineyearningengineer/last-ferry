@@ -110,7 +110,7 @@ fn let_go(shelf: &Shelf, work: &Work, others: &mut [Other]) -> R<Option<&'static
     let Some(raw) = shelf.seal_in(at)? else { return Ok(Some("you added it yourself, so only you can delete it")) };
     let list: Release = list::open_claimed(&raw)?;
     shelf.set(&mark(&release), "1")?;
-    let from = others.iter_mut().find_map(|o| o.has(&release, list.pages.len()).then(|| o.link.clone()));
+    let from = others.iter_mut().find_map(|o| o.has(&release, list.files.len()).then(|| o.link.clone()));
     let done = from.map_or(Ok(Some("none of your other devices that can be reached has all of it")), |from| {
         let (by, title, series) = (list.by, work.title.clone(), work.series.clone());
         away(shelf, at, Note { release, by, from, title, series, turn: 0, asleep: true }, &raw, &list)
@@ -130,7 +130,7 @@ fn away(shelf: &Shelf, at: &PathBuf, note: Note, raw: &[u8], list: &Release) -> 
         return Ok(Some("its file is being changed"));
     }
     // A series still needs its cover.
-    let cover = list.pages.first().and_then(|p| Some((p.print, page::local(shelf, &p.print)?)));
+    let cover = list.files.first().and_then(|p| Some((p.print, page::local(shelf, &p.print)?)));
     shelf.unfollow()?;
     fs::remove_file(at)?;
     at.parent().filter(|dir| dir != root).map(fs::remove_dir); // only if nothing's left in it

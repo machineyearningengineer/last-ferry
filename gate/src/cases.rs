@@ -11,13 +11,11 @@ pub(crate) fn all() -> Any<String> {
     let ([key, second, last, many], other) = ([0, 1, 15, 16].map(Pair::nth), Pair::of(99));
     let by = key.name();
     let page = json!({ "print": "ab".repeat(32), "type": "image/webp", "bytes": 1234 });
-    let release = json!({ "v": 1, "kind": "release", "by": by, "title": "The Last Ferry", "number": 1, "docks": [], "pages": [page] });
-    let with = |path: &str, value: Value| {
+    let release = json!({ "v": 1, "kind": "release", "by": by, "title": "The Last Ferry", "number": 1, "docks": [], "files": [page] });
+    let with = |path: &str, value: Value| -> Any<Value> {
         let mut list = release.clone();
-        if let Some(place) = list.pointer_mut(path) {
-            *place = value;
-        }
-        list
+        *list.pointer_mut(path).ok_or_else(|| format!("a release has no {path}"))? = value;
+        Ok(list)
     };
     let sign = |body: &str, key: &Pair| -> Any<String> {
         Ok(json!({ "body": body, "key": letters(&key.full()), "sig": letters(&key.sign(body)?.concat()) }).to_string())
@@ -42,15 +40,15 @@ pub(crate) fn all() -> Any<String> {
         ("a page with its size and a description", {
             let mut list = release.clone();
             for (field, value) in [("wide", json!(800)), ("tall", json!(1200)), ("alt", json!("A ferry at night"))] {
-                list["pages"][0][field] = value;
+                list["files"][0][field] = value;
             }
             good(&list)?
         }),
         ("a field from the future is ignored", good(&more("mood", json!("stormy")))?),
-        ("a title in any language", good(&with("/title", json!("最後の渡し船 ⛴")))?),
+        ("a title in any language", good(&with("/title", json!("最後の渡し船 ⛴"))?)?),
         ("signed with the second key they ever had", sign(&text, &second)?),
         ("signed with their last key", sign(&text, &last)?),
-        ("the largest page allowed", good(&with("/pages/0/bytes", json!(64 << 20)))?),
+        ("the largest page allowed", good(&with("/files/0/bytes", json!(64 << 20))?)?),
     ];
     let raw = good(&release)?;
     let refuse = [
@@ -66,22 +64,22 @@ pub(crate) fn all() -> Any<String> {
         ("no signature", json!({ "body": release.to_string() }).to_string()),
         ("a signature with padding", raw.replace("\"}", "==\"}")),
         ("cut short", raw.chars().take(raw.chars().count() / 2).collect()),
-        ("says it's from somebody else", good(&with("/by", json!(other.name())))?),
-        ("no pages", good(&with("/pages", json!([])))?),
-        ("a page of no bytes", good(&with("/pages/0/bytes", json!(0)))?),
-        ("a page over the limit", good(&with("/pages/0/bytes", json!((64 << 20) + 1)))?),
-        ("a page of a negative size", good(&with("/pages/0/bytes", json!(-1)))?),
-        ("half a byte", good(&with("/pages/0/bytes", json!(1.5)))?),
-        ("a page that isn't a picture", good(&with("/pages/0/type", json!("text/html")))?),
-        ("a fingerprint in capitals", good(&with("/pages/0/print", json!("AB".repeat(32))))?),
-        ("a fingerprint that is a path", good(&with("/pages/0/print", json!("../".repeat(21) + "x")))?),
-        ("too many pages", good(&with("/pages", Value::Array(vec![page.clone(); 5001])))?),
+        ("says it's from somebody else", good(&with("/by", json!(other.name()))?)?),
+        ("no pages", good(&with("/files", json!([]))?)?),
+        ("a page of no bytes", good(&with("/files/0/bytes", json!(0))?)?),
+        ("a page over the limit", good(&with("/files/0/bytes", json!((64 << 20) + 1))?)?),
+        ("a page of a negative size", good(&with("/files/0/bytes", json!(-1))?)?),
+        ("half a byte", good(&with("/files/0/bytes", json!(1.5))?)?),
+        ("a page that isn't a picture", good(&with("/files/0/type", json!("text/html"))?)?),
+        ("a fingerprint in capitals", good(&with("/files/0/print", json!("AB".repeat(32)))?)?),
+        ("a fingerprint that is a path", good(&with("/files/0/print", json!("../".repeat(21) + "x"))?)?),
+        ("too many pages", good(&with("/files", Value::Array(vec![page.clone(); 5001]))?)?),
         ("a key with one it never had before it", sign(&text, &Pair { before: vec![[3; 32]], ..Pair::nth(0) })?),
         ("a key with another one to come than its name says", sign(&text, &Pair { after: [3; 32], ..Pair::nth(0) })?),
         ("more keys than a name can have", sign(&text, &many)?),
-        ("a later version", good(&with("/v", json!(2)))?),
+        ("a later version", good(&with("/v", json!(2))?)?),
         ("no version", good(&without_version)?),
-        ("a different kind of list", good(&with("/kind", json!("library")))?),
+        ("a different kind of list", good(&with("/kind", json!("library"))?)?),
     ];
     let lines = |all: &[(&str, String)]| {
         let lines: Vec<String> = all.iter().map(|(why, raw)| format!("    {}", json!([why, raw]))).collect();

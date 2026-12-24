@@ -133,17 +133,17 @@ fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
     }
     let row = |n: Note| {
         let (_, list) = n.list(&shelf.root)?;
-        let have = coming::have(shelf, list.pages.iter().map(|p| p.print))?;
+        let have = coming::have(shelf, list.files.iter().map(|p| p.print))?;
         let series = shelf.work_of(&n.release)?.map(|w| shelf.series_of(w.id)).transpose()?.flatten();
         let cover = series.as_ref().and_then(|s| s.cover).filter(|p| coming::shows(shelf, p));
-        let cover = cover.or_else(|| list.pages.first().filter(|_| have.has(0)).map(|p| p.print));
+        let cover = cover.or_else(|| list.files.first().filter(|_| have.has(0)).map(|p| p.print));
         let after = groups.get(&n.group()).map_or(0, |n| n - 1);
         Ok(json!({
             "id": n.group(), "series": n.series, "title": n.title, "release": n.release.to_string(), "after": after,
             "cover": cover.map(|p| p.to_string()), "here": series.as_ref().map_or(0, |s| s.saved),
             "chapters": series.as_ref().map_or(1, |s| s.chapters), "read": series.map_or(0, |s| s.done),
             "stuck": n.why(&shelf.root),
-            "have": have.count(), "pages": list.pages.len(), "paused": n.held(&shelf.root)
+            "have": have.count(), "pages": list.files.len(), "paused": n.held(&shelf.root)
         }))
     };
     firsts.into_iter().take(most).map(row).collect()

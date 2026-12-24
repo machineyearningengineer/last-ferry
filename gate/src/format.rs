@@ -3,7 +3,7 @@ use crate::Any;
 use serde_json::{Map, Value};
 
 /// The lists the core opens and signs, and what's inside them.
-const SHAPES: [&str; 6] = ["latest", "line", "release", "page", "library", "item"];
+const SHAPES: [&str; 6] = ["latest", "line", "release", "file", "library", "item"];
 
 pub(crate) fn rust(format: &str) -> Any<String> {
     let format: Value = serde_json::from_str(format)?;

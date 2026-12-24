@@ -131,7 +131,7 @@ fn sealed(raw: Vec<u8>, pages: &[Found]) -> Result<Sealed, String> {
     let list: Release = list::open_claimed(&raw)
         .map_err(|_| "the seal inside is broken, so nobody can say who published this".to_string())?;
     let here: BTreeSet<Print> = pages.iter().map(|f| f.print).collect();
-    match list.pages.iter().filter(|p| !here.contains(&p.print)).count() {
+    match list.files.iter().filter(|p| !here.contains(&p.print)).count() {
         0 => Ok(Sealed { raw, list }),
         n => Err(format!("{n} of the publisher's pages are missing or changed")),
     }

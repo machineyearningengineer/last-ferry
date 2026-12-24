@@ -16,7 +16,7 @@
     "release": {
       "name": "Release",
       "path": "f/PRINT",
-      "what": "The pages of one release, in reading order",
+      "what": "The files of one release, in order",
       "most": 4194304,
       "fields": {
         "v": { "type": "count", "what": "Always 1. A reader refuses a version it doesn’t know" },
@@ -25,7 +25,7 @@
         "title": { "type": "text", "what": "What people see" },
         "number": { "type": "count", "what": "Which edition this is. Goes up when it’s published again" },
         "docks": { "list": "web", "what": "Other places to look. Only HTTPS addresses are followed" },
-        "pages": { "list": "page", "what": "In reading order", "least": 1, "most": 5000 }
+        "files": { "list": "file", "what": "In order", "least": 1, "most": 5000 }
       }
     },
     "line": {
@@ -40,15 +40,15 @@
         "line": { "type": "print", "what": "Fingerprint of a secret only the two ends of this line know" }
       }
     },
-    "page": {
-      "name": "Page entry",
+    "file": {
+      "name": "File entry",
       "inside": "release",
-      "what": "One picture in a release",
+      "what": "One file in a release. Only pictures, for now",
       "fields": {
-        "print": { "type": "print", "what": "The picture’s SHA-256, and its file name under f/" },
+        "print": { "type": "print", "what": "Its SHA-256, and its file name under f/" },
         "type": { "type": "picture", "what": "image/avif, image/webp, image/png or image/jpeg" },
         "bytes": { "type": "count", "what": "Exact size. A dock that sends more is cut off", "least": 1, "most": 67108864 },
-        "wide": { "type": "count", "optional": true, "what": "Pixels across, so a reader can leave the right space before the page arrives" },
+        "wide": { "type": "count", "optional": true, "what": "Pixels across, so a reader can leave the right space before it arrives" },
         "tall": { "type": "count", "optional": true, "what": "Pixels down" },
         "alt": { "type": "text", "optional": true, "what": "Description for people who can’t see it" }
       }

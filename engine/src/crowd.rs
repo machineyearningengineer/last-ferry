@@ -204,7 +204,7 @@ struct Told {
 impl Copier<'_> {
     /// Fetches every page of a chapter that anybody has. False means somebody paused it.
     pub(crate) fn gather(&self, note: &Note, list: &Release, done: &mut Done) -> R<bool> {
-        let (root, pages) = (&self.shelf.root, &list.pages);
+        let (root, pages) = (&self.shelf.root, &list.files);
         let (mut here, mut seen) = (Have::none(pages.len()), HashSet::new());
         for (n, p) in pages.iter().enumerate() {
             if note.held(root) {

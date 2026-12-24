@@ -23,8 +23,8 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
         }
         for w in some {
             let found = shelf.pages_of(w.id)?;
-            let pages = found.iter().map(|f| f.page()).collect();
-            let release = Release { by, title: w.title, number: 1, docks: vec![], pages };
+            let files = found.iter().map(|f| f.page()).collect();
+            let release = Release { by, title: w.title, number: 1, docks: vec![], files };
             // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
             shelf.sign(w.id, &found, by, list::seal(&release, key).ok().as_deref())?;
             // You had these pages all along, or just added them, so there's nothing left to fetch.
