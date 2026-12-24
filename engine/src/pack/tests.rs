@@ -56,18 +56,23 @@ fn a_pack_past_four_gigabytes_is_read_back() {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(200))]
-    /// Whatever is in a file, and wherever its pages seem to be, it comes back the same.
+    /// Whatever is in a file, and wherever its pages are or seem to be, it comes back the same.
     #[test]
-    fn any_file_comes_back(bytes in prop::collection::vec(any::<u8>(), 0..5000), jpeg: bool, name in "[a-z]{1,8}") {
+    fn any_file_comes_back(parts in prop::collection::vec((prop::collection::vec(any::<u8>(), 0..900), 0..4usize, 0..12000usize), 0..5), jpeg: bool, name in "[a-z]{1,8}") {
+        // Noise, whole pages, pages cut short, and the marks a page is made of.
+        let page = include_bytes!("../../../ferry/page.jpg");
+        let bytes: Vec<u8> = parts.iter().flat_map(|(noise, kind, cut)| match kind {
+            0 => noise.clone(),
+            1 => page.to_vec(),
+            2 => page[..page.len().min(*cut)].to_vec(),
+            _ => noise.iter().map(|b| [0xff, 0xd8, 0xda, 0xd9, 0, 2, 0xe0, *b][usize::from(b % 8)]).collect(),
+        }).collect();
         let (at, file) = scratch(&format!("any-{name}"));
         let bytes = if jpeg { [&[0xff, 0xd8, 0xff], &bytes[..]].concat() } else { bytes };
         file.write_all_at(&bytes, 0).unwrap();
         let (mut out, mut seen) = (vec![], Vec::<u8>::new());
-        for kind in ["a.jpg", "a.cbz"] {
-            (out, seen) = (vec![], vec![]);
-            small::shrink(Path::new(kind), &disk::Bytes(&file, bytes.len() as u64), &mut out, |b| seen.extend(b)).unwrap();
-            prop_assert_eq!(&seen, &bytes);
-        }
+        small::shrink(&disk::Bytes(&file, bytes.len() as u64), &mut out, |b| seen.extend(b)).unwrap();
+        prop_assert_eq!(&seen, &bytes);
         file.set_len(0).unwrap();
         file.write_all_at(&out, 0).unwrap();
         seen.clear();

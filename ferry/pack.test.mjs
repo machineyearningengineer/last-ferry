@@ -19,7 +19,7 @@ const book = (...pages) => zip(pages.map((p, n) => [`${n + 1}.${p[0] === 0xff ? 
 mkdirSync(`${at("old")}/夜の庭`, { recursive: true }); mkdirSync(`${at("old")}/Loose/Chapter 1`, { recursive: true })
 for (const n of [1, 2, 3]) writeFileSync(`${at("old")}/夜の庭/Chapter ${n}.cbz`, book(photo, picture(), Buffer.concat([photo, randomBytes(n)]), photo.subarray(0, 30000)))
 for (const n of [1, 2]) writeFileSync(`${at("old")}/Loose/Chapter 1/${n}.png`, picture())
-writeFileSync(`${at("old")}/broken.cbz`, randomBytes(3000)); writeFileSync(`${at("old")}/empty.jpg`, ""); writeFileSync(`${at("old")}/later.pdf`, "%PDF"); writeFileSync(`${at("old")}/diary.txt`, "private"); writeFileSync(`${at("old")}/.hidden.cbz`, "x")
+writeFileSync(`${at("old")}/broken.cbz`, randomBytes(3000)); writeFileSync(`${at("old")}/empty.jpg`, ""); writeFileSync(`${at("old")}/later.pdf`, Buffer.concat([Buffer.from("%PDF-1.7\nstream\n"), photo, Buffer.from("\nendstream\n"), photo, randomBytes(400)])); writeFileSync(`${at("old")}/diary.txt`, "private"); writeFileSync(`${at("old")}/.hidden.cbz`, "x")
 const old = new Date(Date.now() - 1e7); for (const f of files("old")) utimesSync(`${at("old")}/${f}`, old, old)
 ferry("old", "look"); const night = who => ferry(who, "series").is.series.find(s => s.title === "夜の庭"), of = who => ferry(who, "shelf", "--series", night(who).id).is.works
 const [one, two] = of("old"); ferry("old", "read", one.release); ferry("old", "read", two.release, "--page", "3"); ferry("old", "mark", two.release, "--page", "2"); ferry("old", "turn", night("old").id, "rtl"); ferry("old", "restyle", "--shelf", "list"); ferry("old", "limit", "--gigabytes", "7"); ferry("old", "allow", "https://reader.example")
@@ -29,6 +29,7 @@ const plain = ferry("old", "pack", at("shelf.ferry")), small = ferry("old", "pac
 T("a shelf goes into one file, and the folder isn't touched", plain.code === 0 && small.code === 0 && plain.is.files === 8 && prints("old") === before, plain.said.trim())
 T("it says what it couldn't take", plain.is.other === 1)
 T("--small is smaller", statSync(at("small.ferry")).size < statSync(at("shelf.ferry")).size * .95, `${statSync(at("shelf.ferry")).size} to ${statSync(at("small.ferry")).size}`)
+{ mkdirSync(at("scans")); copyFileSync(`${at("old")}/later.pdf`, `${at("scans")}/later.pdf`); ferry("scans", "pack", at("scans.ferry"), "--small"); ferry("scanned", "unpack", at("scans.ferry")); const [was, now] = [`${at("scans")}/later.pdf`, at("scans.ferry")].map(f => statSync(f).size); T("pages inside a PDF get smaller too, and come back the same", now < was * .9 && prints("scanned") === prints("scans"), `${was} to ${now}`) }
 T("only you can open it, and nothing secret is in it", (statSync(at("shelf.ferry")).mode & 0o777) === 0o600 && !["key", "spare", "device"].some(f => { const at_ = `${at("old-data")}/${f}`; if (!existsSync(at_)) return false; const b = readFileSync(at_), part = b.subarray(0, 32); return raw.includes(part) || raw.includes(part.toString("hex")) }) && !raw.includes("reader.example") && !raw.includes("diary"))
 { mkdirSync(at("unzipped")); const r = spawnSync("unzip", ["-q", at("shelf.ferry"), "-d", at("unzipped")]); T("any unzip tool opens it", r.error ? true : r.status === 0 && sha(readFileSync(`${at("unzipped")}/comics/broken.cbz`)) === sha(readFileSync(`${at("old")}/broken.cbz`)), r.error ? "no unzip here" : "") }
 

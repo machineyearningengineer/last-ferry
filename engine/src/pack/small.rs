@@ -4,14 +4,13 @@
 //! A file becomes pieces, one after another: how many bytes the piece takes here, how many it was, and then the piece. If
 //! those two are the same, it's stored as it was.
 use super::zip;
-use crate::{R, disk::Bytes, scan};
+use crate::{R, disk::Bytes};
 use ferry_core::archive::{self, Source};
 use lepton_jpeg::{EnabledFeatures, SingleThreadPool, decode_lepton, encode_lepton};
 use std::{
     fs::File,
     io::{Cursor, Write},
     panic::{AssertUnwindSafe, catch_unwind},
-    path::Path,
     thread,
 };
 
@@ -52,33 +51,72 @@ fn bigger(small: &[u8], size: usize) -> Option<Vec<u8>> {
     room.is_empty().then_some(out)
 }
 
-/// Where to cut a file: each page by itself, and what's between them.
-fn cuts(at: &Path, from: &Bytes) -> Vec<(u64, u64)> {
-    let mut pages: Vec<(u64, u64)> = if scan::archive(at) {
-        let inside = archive::list(from).unwrap_or_default();
-        inside.iter().filter(|e| !e.squeezed && e.packed > 0).map(|e| (e.start, e.packed)).collect()
-    } else {
-        vec![(0, from.size())].into_iter().filter(|(_, long)| (1..=archive::PAGE).contains(long)).collect()
-    };
-    pages.sort_unstable();
-    let (mut out, mut done) = (vec![], 0);
-    for (start, long) in pages.into_iter().chain([(from.size(), 0)]) {
-        while done < start {
-            let step = STEP.min(start - done);
-            out.push((done, step));
-            done += step;
+/// Reads along a file one byte at a time, without holding all of it.
+struct Along<'a>(&'a Bytes<'a>, u64, Vec<u8>);
+impl Along<'_> {
+    fn at(&mut self, n: u64) -> Option<u8> {
+        if n < self.1 || n - self.1 >= self.2.len() as u64 {
+            (self.1, self.2) = (n, self.0.read(n, STEP.min(self.0.size().checked_sub(n)?))?);
         }
-        if long > 0 {
-            out.push((start, long));
-            done = start + long;
-        }
+        self.2.get(usize::try_from(n - self.1).ok()?).copied()
     }
+    /// If a whole JPEG starts here, where it ends. If not, where to carry on looking, so nothing is ever read twice over.
+    fn page(&mut self, start: u64) -> Result<u64, u64> {
+        let mut n = start + 2;
+        while n - start < archive::PAGE - 1 {
+            let (Some(0xff), Some(kind)) = (self.at(n), self.at(n + 1)) else { return Err(n) };
+            match kind {
+                0xd9 => return Ok(n + 2),
+                0xff => n += 1,
+                0xc0..=0xcf | 0xda..=0xfe => {
+                    let (Some(a), Some(b)) = (self.at(n + 2), self.at(n + 3)) else { return Err(n) };
+                    n += 2 + u64::from(u16::from_be_bytes([a, b])).max(2);
+                    // The picture itself. A 0xff in it is followed by a zero, or by one of eight marks that count along.
+                    while kind == 0xda && n - start < archive::PAGE - 1 {
+                        match (self.at(n), self.at(n + 1)) {
+                            (Some(0xff), Some(0 | 0xd0..=0xd7)) => n += 2,
+                            (Some(0xff), Some(_)) => break,
+                            (Some(_), Some(_)) => n += 1,
+                            _ => return Err(n),
+                        }
+                    }
+                }
+                _ => return Err(n),
+            }
+        }
+        Err(n)
+    }
+}
+
+/// Where to cut a file: each JPEG by itself, and what's between them. It only looks for pages, so it's the same for a CBZ, a
+/// PDF or anything else that keeps them as they are.
+fn cuts(from: &Bytes) -> Vec<(u64, u64)> {
+    let (mut along, mut out, mut done, mut n) = (Along(from, 0, vec![]), vec![], 0, 0);
+    let until = |done: u64, n: u64, out: &mut Vec<_>| {
+        out.extend((done..n).step_by(STEP as usize).map(|at| (at, STEP.min(n - at))));
+    };
+    while let Some(first) = along.at(n) {
+        if first != 0xff || along.at(n + 1) != Some(0xd8) || along.at(n + 2) != Some(0xff) {
+            n += 1;
+            continue;
+        }
+        n = match along.page(n) {
+            Ok(end) => {
+                until(done, n, &mut out);
+                out.push((n, end - n));
+                done = end;
+                end
+            }
+            Err(on) => on,
+        };
+    }
+    until(done, from.size(), &mut out);
     out
 }
 
 /// Writes a file as pieces. `seen` gets the bytes as they were, in order.
-pub(super) fn shrink(at: &Path, from: &Bytes, out: &mut dyn Write, mut seen: impl FnMut(&[u8])) -> R<()> {
-    for some in cuts(at, from).chunks(hands()) {
+pub(super) fn shrink(from: &Bytes, out: &mut dyn Write, mut seen: impl FnMut(&[u8])) -> R<()> {
+    for some in cuts(from).chunks(hands()) {
         let done = each(some, |&(start, long)| {
             let was = from.read(start, long).ok_or("it's being changed")?;
             let small = if was.starts_with(&[0xff, 0xd8]) { smaller(&was) } else { None };

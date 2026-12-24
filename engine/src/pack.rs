@@ -3,7 +3,7 @@
 //! Your key stays behind, because whoever has it can be you. So do the links to your other devices. Unpacking only adds:
 //! it never changes a file that's there, and a pack from a stranger can't do anything but add comics and places in them.
 use crate::{
-    R,
+    R, about,
     action::{Action, Answer, Asked, Kind, Need, may},
     answers::{hex, keep_free, many},
     coming,
@@ -38,7 +38,7 @@ pub(crate) const PACK: Action = Action {
         may(
             "small",
             Kind::Yes,
-            "Make JPEG pages about a fifth smaller. They come back exactly as they were, but only Ferry can unpack them",
+            "Make JPEG pages about a fifth smaller, in a CBZ, CBT or PDF too. They come back exactly as they were, but only Ferry can unpack them",
         ),
         KEEP_FREE,
     ],
@@ -234,12 +234,12 @@ fn one(zip: &mut zip::Zip, at: &Path, inside: &Path, stamp: &Stamp, small: bool)
         inside.to_str().filter(|p| safe(p).is_some()).ok_or("another computer couldn't have a file with this name")?;
     let (file, long) = (File::open(at)?, stamp.size as u64);
     let from = disk::Bytes(&file, long);
-    let small = small && scan::holds_pages(at);
+    let small = small && !about::beside(at);
     let mut sum = digest::Context::new(&digest::SHA256);
     let mut packed = Packed { path: path.into(), print: Print::of(&[]), bytes: long, small, start: 0, size: 0 };
     zip.put(&packed.name(), long, |pen| {
         if small {
-            small::shrink(at, &from, pen, |b| sum.update(b))?;
+            small::shrink(&from, pen, |b| sum.update(b))?;
         } else {
             for start in (0..long).step_by(small::STEP as usize) {
                 let mut b = vec![0; small::STEP.min(long - start) as usize];
