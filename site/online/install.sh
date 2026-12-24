@@ -51,8 +51,8 @@ main() {
   get -o "$tmp/sums" "$code/releases/download/$tag/SHA256SUMS" || stop "couldn't fetch the list of fingerprints"
 
   want=$(awk -v f="$name.tar.gz" '{ sub(/^\.\//, "", $2) } $2 == f { print $1 }' "$tmp/sums")
-  if command -v sha256sum >/dev/null; then have=$(sha256sum "$tmp/ferry.tar.gz"); else have=$(shasum -a 256 "$tmp/ferry.tar.gz"); fi
-  [ -n "$want" ] && [ "$want" = "${have%% *}" ] || stop "the download isn't what was published, so nothing was installed"
+  if command -v sha256sum >/dev/null; then came=$(sha256sum "$tmp/ferry.tar.gz"); else came=$(shasum -a 256 "$tmp/ferry.tar.gz"); fi
+  [ -n "$want" ] && [ "$want" = "${came%% *}" ] || stop "the download isn't what was published, so nothing was installed"
 
   tar -xzf "$tmp/ferry.tar.gz" -C "$tmp"
   "$tmp/$name/ferry" version >/dev/null || stop "it doesn't run on this computer, so nothing was installed"

@@ -1,7 +1,7 @@
 // A new version takes over while people are being served, checked from outside. node ferry/update.test.mjs
 import { spawn, spawnSync } from "node:child_process"
-import { randomBytes } from "node:crypto"
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { createHash, randomBytes } from "node:crypto"
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { Agent, get } from "node:http"
 import { connect } from "node:net"
 import { tmpdir } from "node:os"
@@ -44,5 +44,13 @@ T("an update goes to the newest release", pick("0.1.0", "v0.1.1") === "0.1.1" &&
 T("it does nothing if you have it", pick("0.1.1", "v0.1.1") === "newest")
 T("it never goes back to an older one by itself", pick("0.2.0-edge.20270101.gabc0000", "v0.1.1") === "0.2.0-edge.20270102.gabc1234")
 T("you can choose last night’s, or any one", pick("0.1.0", "v0.1.1", { FERRY_EDGE: "1" }) === "0.2.0-edge.20270102.gabc1234" && pick("0.1.1", "v0.1.1", { FERRY_TAG: "v0.1.0" }) === "0.1.0")
+// A whole install, first the one that was published and then one that isn't.
+const [os, cpu] = spawnSync("uname", ["-sm"], { encoding: "utf8" }).stdout.trim().split(" "), kind = `${/arm64|aarch64/.test(cpu) ? "aarch64" : "x86_64"}-${os === "Darwin" ? "apple-darwin" : "unknown-linux-musl"}`, name = `ferry-0.1.1-${kind}`
+mkdirSync(`${tmp}/out/${name}`, { recursive: true }); copyFileSync(FERRY, `${tmp}/out/${name}/ferry`); spawnSync("tar", ["-czf", `${tmp}/out/${name}.tar.gz`, "-C", `${tmp}/out`, name])
+writeFileSync(`${tmp}/out/SHA256SUMS`, `${createHash("sha256").update(readFileSync(`${tmp}/out/${name}.tar.gz`)).digest("hex")}  ./${name}.tar.gz\n`)
+writeFileSync(`${tmp}/bin/curl`, `#!/bin/sh\nfor a; do case "$last" in -o) to=$a ;; esac; last=$a; done\ncase "$last" in */latest) echo "https://x/releases/tag/v0.1.1" ;; *) cp "${tmp}/out/\${last##*/}" "$to" ;; esac\n`, { mode: 0o755 })
+const install = (more = {}) => spawnSync("sh", [SH], { encoding: "utf8", env: { PATH: `${tmp}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: `${tmp}/new`, SHELL: "/bin/zsh", ...more } }), put = `${tmp}/new/.local/bin/ferry`
+const once = install(), again = install({ FERRY_HAVE: "0.1.0" }); T("a first install says where it went, and an update says what you had", once.status === 0 && /It's aboard: one file, [\d.]+ MB, at ~\/\.local\/bin\/ferry/.test(once.stdout) && !/You had/.test(once.stdout) && /You had 0\.1\.0\./.test(again.stdout) && existsSync(put), once.stderr)
+rmSync(put); writeFileSync(`${tmp}/out/SHA256SUMS`, `${"0".repeat(64)}  ./${name}.tar.gz\n`); const wrong = install(); T("one that isn't what was published is never installed", wrong.status === 1 && /isn't what was published/.test(wrong.stderr) && !existsSync(put))
 const mine = spawnSync(FERRY, ["update"], { encoding: "utf8" }); T("one you built yourself is left alone", !/-dev/.test(spawnSync(FERRY, ["version"], { encoding: "utf8" }).stdout) || mine.status === 2 && /git pull/.test(mine.stderr))
 console.log(bad ? `${bad} failed` : "Every update went through"); process.exit(bad ? 1 : 0)
