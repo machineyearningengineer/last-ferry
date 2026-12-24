@@ -29,7 +29,7 @@ for (const [who, name] of [["desk", "Night Garden"], ["tablet", "night_garden (s
 const works = async who => (await ferry(who, "works")).is.works, release = async (who, n) => (await works(who)).find(w => w.pages === n).release
 const page = async (who, n = 5) => (await works(who)).find(w => w.pages === n).page ?? null
 
-{ const early = await ferry("desk", "pair"); T("pairing says what it needs first", early.code === 2 && /share --network/.test(early.said)); const alone = await ferry("desk", "sync"); T("and with one device there's nothing to swap", alone.code === 2 && /ferry pair/.test(alone.said)) }
+{ const early = await ferry("desk", "pair"); T("pairing says what it needs first", early.code === 2 && /share --network/.test(early.said)); const alone = await ferry("desk", "sync"); T("and with one device there's nobody to ask", alone.code === 0 && alone.is.devices.length === 0) }
 const link = await share("desk"), key = link.split("#")[1]
 await ferry("desk", "read", await release("desk", 5), "--page", "4")
 const pair = await ferry("desk", "pair"), join = pair.is.link
@@ -44,7 +44,7 @@ await new Promise(ok => tap.listen(0, "127.0.0.1", ok))
 { const r = await ferry("stranger", "join", join); T("the link doesn't work twice", r.code === 2 && !existsSync(`${tmp}/stranger-data/ours`), r.said.trim().slice(0, 90)) }
 
 const both = async () => { const r = await ferry("tablet", "sync"); return r.code === 0 ? r.is.devices : r.said }
-{ await ferry("tablet", "read", await release("tablet", 5), "--page", "5"); await ferry("tablet", "mark", await release("tablet", 3), "--page", "2"); const r = await both(); T("what you read on one is on the other", await page("desk") === 5 && r.length === 1, JSON.stringify(r)); T("so is what you marked", (await ferry("desk", "marks")).is.marks?.length === 1) }
+{ await ferry("tablet", "read", await release("tablet", 5), "--page", "5"); await ferry("tablet", "mark", await release("tablet", 3), "--page", "2"); const r = await both(); T("each knows the other is there", r.every(d => d.name && d.link) && (await ferry("desk", "sync")).is.devices.every(d => d.name && d.link === null)); T("what you read on one is on the other", await page("desk") === 5 && r.length === 1, JSON.stringify(r)); T("so is what you marked", (await ferry("desk", "marks")).is.marks?.length === 1) }
 { await ferry("desk", "read", await release("desk", 5), "--off"); await both(); T("taking it back sticks on both", await page("tablet") === null && await page("desk") === null); await both(); await both(); T("and it stays taken back", await page("tablet") === null && await page("desk") === null) }
 { const id = async who => (await ferry(who, "series")).is.series[0].id; await ferry("tablet", "turn", await id("tablet"), "rtl"); await both(); const at = await ferry("desk", "works", "--series", await id("desk")); const way = await ferry("desk", "pages", await release("desk", 3)); T("a choice for a series finds it under another folder name", way.is.way === "rtl", JSON.stringify(way.is.way ?? at.is).slice(0, 60)) }
 

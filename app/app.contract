@@ -1,6 +1,6 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, pick, woke } from "local/ferry"
-use About, Chapter, Closet, Copied, Edition, Found, Line, Mark, Open, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use About, Chapter, Closet, Copied, Devices, Edition, Found, Joined, Line, Mark, Open, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Go, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Arriving, Book, Carry, Listed from "./screens/shelf.contract"
@@ -8,6 +8,7 @@ use ChapterRow, Editions, Hero from "./screens/series.contract"
 use Bars, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
 use Wardrobe from "./screens/dress.contract"
+use Yours from "./screens/devices.contract"
 
 font "Ferry Words"
   400 800 = "assets/words.ttf"
@@ -23,6 +24,7 @@ routes nav:
   dress "/dress" modal detents="medium,large"
   marks "/marks" modal
   copy "/copy" modal
+  devices "/devices" modal detents="medium,large"
   arriving "/arriving" modal detents="medium,70%"
 
 component App:
@@ -128,6 +130,28 @@ component App:
       send hushed = hold(id)
   action drop(id: string):
     send dropped_it = forget(id)
+
+  // Your other devices are asked now and then while the app is open, and straight after you close a chapter.
+  resource mine = devices(visit) as shape Devices else empty() when opened
+  task keep_up when opened:
+    every(20000, askDevices)
+  action askDevices:
+    refresh mine
+  task news when mine.news > 0 key=mine.news:
+    after(1, looked)
+  state pairing = ""
+  state adding = false
+  action addDevice:
+    adding = true
+  mutation joined as shape Joined then paired
+  action typePair(value: string):
+    pairing = value
+  action pairNow:
+    send joined = join(pairing.trim())
+  action paired:
+    pairing = ""
+    adding = false
+    changes = changes + 1
 
   state query = ""
   derive asked = query.trim()
@@ -245,6 +269,9 @@ component App:
     nav = push(nav, path("settings"))
   action toDress:
     nav = push(nav, path("dress"))
+  action toDevices:
+    adding = false
+    nav = push(nav, path("devices"))
   action toMarks:
     nav = push(nav, path("marks"))
   action toContents:
@@ -291,6 +318,7 @@ component App:
                 column(width="100%", max-width="22rem", gap=12, margin-top=16):
                   Go(says="Add comics", press=choose, off=false, id="first-add")
                   Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
+                  Plain(says="I read on another device", press=toDevices, id="first-devices")
             elif missed:
               column(flex=1, align-items="center", justify-content="center", padding=32, testId="missed"):
                 text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
@@ -328,6 +356,8 @@ component App:
             column(id="other", popover="auto", role="menu"):
               button(press=toMarks, popovertarget="other", popovertargetaction="hide", testId="marks"):
                 text("Bookmarks")
+              button(press=toDevices, popovertarget="other", popovertargetaction="hide", testId="devices-open"):
+                text("Your devices")
               button(press=toDress, popovertarget="other", popovertargetaction="hide", testId="dress-open"):
                 text("Theme and layout")
               button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
@@ -401,6 +431,9 @@ component App:
         elif e.name == "arriving":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             Arriving(all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
+        elif e.name == "devices":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
+            Yours(it=mine, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), adding=adding, more=addDevice, typed=typePair, join=pairNow)
         elif e.name == "copy":
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             column(gap=16, padding=`28px ${20 + gutter}px 28px 20px`):

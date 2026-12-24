@@ -14,7 +14,10 @@ final class FerryModule: ExactModule {
   private var picker: Picker?
 
   func open(context: CallContext, args: LocalFerry_OpenArgs) async throws -> String {
-    try await Self.say { ferry_open(Self.comics.path(percentEncoded: false), Self.home.path(percentEncoded: false)) }
+    let called = await UIDevice.current.name
+    return try await Self.say {
+      ferry_open(Self.comics.path(percentEncoded: false), Self.home.path(percentEncoded: false), called)
+    }
   }
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
     try await Self.say { ferry_ask(args.name, args.told) }

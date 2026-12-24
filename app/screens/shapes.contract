@@ -105,6 +105,10 @@ type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
 type Mark = { title: string, series: string?, release: string?, page: number, print: string }
 type Copied = { from: string, queued: number }
+// Another device of yours. A phone has no link, because it does the calling.
+type Device = { id: string, name: string, link: string?, heard: number?, why: string? }
+type Devices = { all: Device[20], news: number }
+type Joined = { with: string, heard: number }
 
 // What you're wearing, and everything else there is.
 type Closet = { wearing: string, look: string[16], covers: string, under: string, shelf: string, themes: Dress[60] }

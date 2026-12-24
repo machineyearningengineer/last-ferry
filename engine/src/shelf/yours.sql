@@ -11,5 +11,5 @@ create table yours.fact(
   primary key(about, what, spot)
 ) without rowid;
 create index yours.fact_at on fact(at);
-create index yours.fact_ferry on fact(about) where what = 'ferry' and value <> '';
+create index yours.fact_name on fact(about) where what = 'name' and value <> '';
 create index yours.fact_mark on fact(at) where what = 'mark' and value <> '';

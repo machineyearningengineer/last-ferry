@@ -140,6 +140,15 @@ export async function forget(id: string): Promise<boolean> {
 export async function copyFrom(link: string): Promise<{ from: string; queued: number }> {
   return await act("copy", { link });
 }
+// Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
+type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null };
+export async function devices(_visit: number): Promise<{ all: Device[]; news: number }> {
+  const { devices: all, news } = await act("sync", {});
+  return { all, news };
+}
+export async function join(link: string): Promise<{ with: string; heard: number }> {
+  return await act("join", { link });
+}
 // Everything a theme can change, as one list in the order `Look` has it in look/style.contract.
 type Side = Record<string, string>;
 type Worn = { name: string; mine: boolean; light: Side; dark: Side; corner: Record<string, number>; lettering: string };

@@ -11,11 +11,11 @@ use std::{
 /// The app has one folder open at a time.
 static OPEN: Mutex<Option<Private>> = Mutex::new(None);
 
-fn open(folder: &str, home: &str) -> R<Value> {
+fn open(folder: &str, home: &str, called: &str) -> R<Value> {
     let (folder, home) = (PathBuf::from(folder), PathBuf::from(home));
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     let same = open.take().filter(|mine| mine.is(&folder, &home));
-    Ok(Value::String(open.insert(same.unwrap_or_else(|| Private::new(folder, home))).open()?))
+    Ok(Value::String(open.insert(same.unwrap_or_else(|| Private::new(folder, home))).open(called)?))
 }
 fn act(name: &str, told: &str) -> R<Value> {
     // The lock is let go first, so a long copy doesn't stop anybody reading.
@@ -43,15 +43,16 @@ unsafe fn words(text: *const c_char) -> R<String> {
     Ok(unsafe { CStr::from_ptr(text) }.to_str()?.to_string())
 }
 
-/// Opens a folder, and answers with where its pictures are. Do it again after adding files or waking up.
+/// Opens a folder, and answers with where its pictures are. Do it again after adding files or waking up. `called` is
+/// this device's name, for your others.
 ///
 /// # Safety
-/// Both are null, or end with a zero byte and outlive this call.
+/// All three are null, or end with a zero byte and outlive this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ferry_open(folder: *const c_char, home: *const c_char) -> *mut c_char {
-    // SAFETY: the caller promised it for both.
-    let (folder, home) = (unsafe { words(folder) }, unsafe { words(home) });
-    answer(std::panic::AssertUnwindSafe(|| open(&folder?, &home?)))
+pub unsafe extern "C" fn ferry_open(folder: *const c_char, home: *const c_char, called: *const c_char) -> *mut c_char {
+    // SAFETY: the caller promised it for all three.
+    let (folder, home, called) = (unsafe { words(folder) }, unsafe { words(home) }, unsafe { words(called) });
+    answer(std::panic::AssertUnwindSafe(|| open(&folder?, &home?, &called?)))
 }
 /// Does one action. `told` is a JSON object, such as `{"most": 50}`.
 ///
@@ -83,9 +84,11 @@ mod tests {
 
     fn say(open: bool, a: &str, b: &str) -> Value {
         let (a, b) = (CString::new(a).unwrap(), CString::new(b).unwrap());
-        let ask = if open { ferry_open } else { ferry_ask };
-        // SAFETY: both live until the end of this function.
-        let got = unsafe { ask(a.as_ptr(), b.as_ptr()) };
+        let (a, b, called) = (a.as_ptr(), b.as_ptr(), c"Phone".as_ptr());
+        // SAFETY: all of them live until the end of this function.
+        let ask = || unsafe { ferry_ask(a, b) };
+        // SAFETY: the same.
+        let got = if open { unsafe { ferry_open(a, b, called) } } else { ask() };
         // SAFETY: it's an answer that hasn't been given back.
         let text = unsafe { words(got) }.unwrap();
         // SAFETY: given back once.

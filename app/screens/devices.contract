@@ -1,0 +1,37 @@
+use Devices from "./shapes.contract"
+use Go, Plain from "../look/parts.contract"
+use Look, Name, Small, Strong from "../look/style.contract"
+
+// Your other devices, and the way to add this one to them. There's no account, so there's nothing to sign in to.
+component Yours:
+  props:
+    it: Devices
+    asking: bool
+    link: string
+    joining: bool
+    wrong: string
+    edge: number
+    adding: bool
+    more: action
+    typed: action
+    join: action
+  inject:
+    look: Look
+  view:
+    scroll(id="devices-list", flex=1, min-height=0, keyboardDismissMode="interactive", testId="devices"):
+      column(gap=16, padding=`28px ${edge}px 40px 20px`):
+        text("Your devices", role="heading", aria-level=2, class=Name, color=look.ink)
+        for d in it.all key=d.id:
+          column(gap=2, width="100%"):
+            text(d.name, class=Strong, color=look.ink, line-clamp=1)
+            text(d.why != none ? "Can’t reach it now. It’ll catch up later" : d.link == none ? "It calls when it’s open" : "Up to date", class=Small, color=look.sub)
+        if it.all.isEmpty() && !asking:
+          text("What you’ve read, on all of them. There’s no account.", color=look.sub, testId="no-devices")
+        if adding || (it.all.isEmpty() && !asking):
+          text("On a computer with Ferry, run “ferry pair”. Paste the link it gives you.", color=look.sub)
+          input(value=link, input=typed, submit=join, enterkeyhint="go", placeholder="http://…", aria-label="Pairing link", autocapitalize="none", autocorrect="off", testId="pair-link")
+          if wrong != "":
+            text(wrong, color=look.alarm, role="alert", testId="pair-wrong")
+          Go(says=(joining ? "Pairing…" : "Pair"), press=join, off=(link.trim() == "" || joining), id="pair-go")
+        elif !it.all.isEmpty():
+          Plain(says="Add another", press=more, id="devices-more")

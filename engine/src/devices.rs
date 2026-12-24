@@ -4,8 +4,9 @@ use crate::{
     action::{Answer, Asked},
     answers::{many, now},
     copy::link,
+    disk,
     line::{Line, Place},
-    ours::{self, Closed, Device, Folder, Ours, Spot},
+    ours::{self, Closed, Device, Folder, Ours},
     shelf::Shelf,
 };
 use ferry_core::{
@@ -33,8 +34,7 @@ pub(crate) fn keep_up(shelf: &Shelf, home: &Path, door: impl Fn() -> Option<Stri
 fn once(shelf: &Shelf, home: &Path, door: Option<String>) -> R<()> {
     shelf.set("door", door.as_deref().unwrap_or_default())?;
     let Some(ours) = ours::ours(home)? else { return Ok(()) };
-    door.map_or(Ok(()), |door| here(shelf, &door))?;
-    round(shelf, &ours).map(drop)
+    round(shelf, home, &ours).map(drop)
 }
 /// What only one of your own devices may ask, on a private line. Nothing, if it's not that. `note` is the last one we
 /// closed for this guest, because they ask about it first and for it next.
@@ -60,37 +60,44 @@ pub(crate) fn answer(
     })
 }
 
-/// Tells your other devices where this one is. Only when it changed, or every start would look like news.
-fn here(shelf: &Shelf, link: &str) -> R<()> {
-    let (_, key) = link.split_once('#').ok_or("a link has a key")?;
-    let name = rustix::system::uname().nodename().to_string_lossy().trim_end_matches(".local").to_string();
-    for (what, value) in [("ferry", link), ("name", &name)] {
-        shelf.say(key.as_bytes(), what, value)?;
+/// Tells your other devices what this one is called, and where it is if they can reach it. Only when that changed, or every
+/// start would look like news.
+fn here(shelf: &Shelf, home: &Path) -> R<String> {
+    let me = disk::key(home)?.public().to_string();
+    // An app says what its device is called, because a phone tells programs it's called “localhost”.
+    let name = shelf
+        .own("called")?
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| rustix::system::uname().nodename().to_string_lossy().trim_end_matches(".local").to_string());
+    shelf.say(me.as_bytes(), "name", if name.is_empty() { "A device" } else { &name })?;
+    if let Some(door) = shelf.own("door")?.filter(|door| !door.is_empty()) {
+        shelf.say(me.as_bytes(), "ferry", &door)?;
     }
-    Ok(())
+    Ok(me)
 }
-type Each<T> = Vec<(String, R<T>)>;
-/// Every place your notes can be: the devices that said where they are, and a folder if you chose one.
-fn everywhere(shelf: &Shelf) -> R<Each<Box<dyn Spot>>> {
-    let mine = shelf.own("door")?.and_then(|link| Some(link.split_once('#')?.1.to_string()));
-    let mut all: Each<Box<dyn Spot>> = vec![];
-    for (key, link) in shelf.devices()? {
-        if Some(&key) != mine.as_ref() {
-            let name = shelf.said_of(key.as_bytes(), "name")?.unwrap_or_else(|| link.clone());
-            all.push((name, Device::at(&link).map(|to| Box::new(to) as _)));
-        }
+/// Somewhere our notes can be, and how it went there.
+struct Met {
+    /// Its key, because two phones can both be called “iPhone”. A folder's is where it is.
+    id: String,
+    name: String,
+    /// A phone has none, because nobody can call it. It calls the others.
+    link: Option<String>,
+    heard: Option<R<usize>>,
+}
+/// Swaps with everybody who's there: the devices that said where they are, and a folder if you chose one. Somebody who
+/// isn't there will hear it later, or from somebody else.
+fn round(shelf: &Shelf, home: &Path, ours: &Ours) -> R<Vec<Met>> {
+    let (me, mut all) = (here(shelf, home)?, vec![]);
+    for (key, name) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
+        let link = shelf.said_of(key.as_bytes(), "ferry")?;
+        let heard = link.as_ref().map(|link| ours.swap(shelf, &mut Device::at(link)?));
+        all.push(Met { id: key, name, link, heard });
     }
     if let Some(folder) = shelf.own("notes")?.filter(|f| !f.is_empty()) {
-        all.push((folder.clone(), Ok(Box::new(Folder(folder.into())))));
+        let heard = Some(ours.swap(shelf, &mut Folder(folder.clone().into())));
+        all.push(Met { id: folder.clone(), name: folder, link: None, heard });
     }
     Ok(all)
-}
-/// Swaps with everybody who's there. Somebody who isn't will hear it later, or from somebody else.
-fn round(shelf: &Shelf, ours: &Ours) -> R<Each<usize>> {
-    Ok(everywhere(shelf)?
-        .into_iter()
-        .map(|(name, to)| (name, to.and_then(|mut to| ours.swap(shelf, to.as_mut()))))
-        .collect())
 }
 
 pub(crate) fn pair(a: &Asked) -> R<Answer> {
@@ -106,12 +113,13 @@ pub(crate) fn pair(a: &Asked) -> R<Answer> {
     )?;
     if a.yes("again") {
         // Whoever isn't paired again stops hearing, and nobody goes looking for them.
-        for (key, _) in shelf.devices()?.into_iter().filter(|(_, link)| *link != door) {
+        for (key, _) in shelf.devices()? {
             shelf.say(key.as_bytes(), "ferry", "")?;
+            shelf.say(key.as_bytes(), "name", "")?;
         }
     }
     ours::secret(a.home, a.yes("again"))?;
-    here(&shelf, &door)?;
+    here(&shelf, a.home)?;
     let mut once = [0; 32];
     getrandom::fill(&mut once).map_err(|_| "couldn't make a link")?;
     let once = Print::from_bytes(once);
@@ -138,10 +146,11 @@ pub(crate) fn join(a: &Asked) -> R<Answer> {
     let (once, key) = rest.split_once('#').ok_or(wrong)?;
     let (once, door) = (Print::read(once).ok_or(wrong)?, format!("{at}/#{key}"));
     let shelf = a.shelf()?;
-    let to: Place = link(&door)?;
+    let to: Place = link(&door).map_err(|_| wrong)?;
     let secret = Line::new(to).get(Thing::Pair(once), 32);
     let secret = secret.map_err(|e| format!("Couldn't pair: {e}. A link works once, and for {MINUTES} minutes"))?;
     let ours = ours::join(a.home, &secret)?;
+    here(&shelf, a.home)?;
     let heard = ours.swap(&shelf, &mut Device::at(&door)?)?;
     let name = shelf.said_of(key.as_bytes(), "name")?.unwrap_or_else(|| "your other device".into());
     let text = format!("Paired with {name}. {} came across", many(heard as u64, "thing"));
@@ -154,20 +163,26 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
         ours::secret(a.home, false)?;
         shelf.set("notes", &at)?;
     }
-    let ours = ours::ours(a.home)?.ok_or("Only this device is yours so far. `ferry pair` adds another")?;
+    let met = ours::ours(a.home)?.map_or(Ok(vec![]), |ours| round(&shelf, a.home, &ours))?;
     let (mut text, mut all, mut well) = (String::new(), vec![], true);
-    for (name, how) in round(&shelf, &ours)? {
-        let (heard, why) = match how {
-            Ok(heard) => (Some(heard), String::new()),
-            Err(e) => (None, e.to_string()),
+    let mut news = 0;
+    for Met { id, name, link, heard } in met {
+        let why = heard.as_ref().and_then(|how| how.as_ref().err()).map(ToString::to_string);
+        well &= why.is_none();
+        let heard = heard.and_then(Result::ok);
+        if heard.is_some_and(|n| n > 0) {
+            news = shelf.tick()?;
+        }
+        let said = match (&why, heard) {
+            (Some(why), _) => format!("not now: {why}"),
+            (None, Some(n)) => format!("{} new", many(n as u64, "thing")),
+            (None, None) => "it calls here by itself".into(),
         };
-        well &= heard.is_some();
-        let said = heard.map_or_else(|| format!("not now: {why}"), |n| format!("{} new", many(n as u64, "thing")));
         writeln!(text, "{name}: {said}")?;
-        all.push(json!({ "name": name, "heard": heard, "why": why }));
+        all.push(json!({ "id": id, "name": name, "link": link, "heard": heard, "why": why }));
     }
     if all.is_empty() {
-        text = "Nobody else to ask yet".into();
+        text = "Only this device is yours so far. `ferry pair` adds another".into();
     }
-    Ok(Answer { well, ..Answer::new(json!({ "devices": all }), text.trim_end().into()) })
+    Ok(Answer { well, ..Answer::new(json!({ "devices": all, "news": news }), text.trim_end().into()) })
 }

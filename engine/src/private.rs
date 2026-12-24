@@ -30,11 +30,12 @@ impl Private {
     /// Looks at what changed in the folder, and says where its pictures are, like `http://127.0.0.1:5000/a1b2`.
     ///
     /// Do this at the start, after adding files, and whenever the app comes back to the front. A phone shuts the door
-    /// while an app sleeps, so this opens another if it has to.
-    pub fn open(&mut self) -> R<String> {
+    /// while an app sleeps, so this opens another if it has to. `called` is what your other devices show for this one.
+    pub fn open(&mut self, called: &str) -> R<String> {
         let Room { folder, home, .. } = &self.room;
         std::fs::create_dir_all(folder)?;
         let shelf = Shelf::open(home, &folder.canonicalize()?)?;
+        shelf.set("called", called)?;
         scan::scan(&shelf, Look::New, None)?;
         let (key, name) = (disk::key(home)?, shelf.own("name")?);
         sign::publish(&shelf, &key, name.as_deref().unwrap_or("My shelf"))?;

@@ -85,7 +85,7 @@ impl Shelf {
     }
     /// Later than everything that was here before, even if this computer's clock is slow. So what you do now always beats
     /// what you can see.
-    fn tick(&self) -> R<i64> {
+    pub(crate) fn tick(&self) -> R<i64> {
         let sql = "select max(cast(unixepoch('subsec') * 1000 as integer), coalesce((select max(at) + 1 from yours.fact), 0))";
         Ok(self.db.one(sql, [], |r| r.get(0))?.unwrap_or_default())
     }
@@ -141,10 +141,10 @@ impl Shelf {
         let sql = "select value from yours.fact where about = ? and what = ? and spot = 0 and value <> ''";
         self.db.one(sql, params![about, what], |r| r.get(0))
     }
-    /// Every device of yours that others can reach: its key and its link.
+    /// Every device of yours: its key and its name.
     pub(crate) fn devices(&self) -> R<Vec<(String, String)>> {
         let sql =
-            "select cast(about as text), value from yours.fact where what = 'ferry' and value <> '' order by about";
+            "select cast(about as text), value from yours.fact where what = 'name' and value <> '' order by about";
         self.db.all(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
     }
     /// Forgets the way in for a new device if it's still this one, and says whether it was. Two can't both use it.
