@@ -33,6 +33,8 @@ ferry sync --shelves ~/Comics         # lists the whole library here too, withou
 
 There’s no account. While `ferry share --network` runs, it keeps up by itself. `ferry pair --again` leaves a lost device out.
 
+Some Linux computers have a firewall that turns everybody away. If a copy says nothing answered, let Ferry in on the computer that’s sharing. With `ufw` that’s `sudo ufw allow from 192.168.0.0/16 to any port 7077 proto tcp`, with your own network and port.
+
 ```sh
 ferry restyle --theme Kelp --covers large ~/Comics
 ```

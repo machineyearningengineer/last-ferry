@@ -216,8 +216,13 @@ impl Line {
         let mut last = None;
         let reach = |at| TcpStream::connect_timeout(&at, RING).map_err(|e| last = Some(e)).ok();
         let s = self.to.host.to_socket_addrs()?.find_map(reach);
-        let s = s.ok_or_else(|| {
-            last.map_or("that address doesn't lead anywhere".into(), |e| format!("can't reach {}: {e}", self.to.host))
+        let s = s.ok_or_else(|| match last {
+            None => "that address doesn't lead anywhere".into(),
+            // A computer that's on says no straight away. Silence is one that's off, or a firewall.
+            Some(e) if e.kind() == io::ErrorKind::TimedOut => {
+                format!("nothing answered at {}. It may be off, or its firewall may not let Ferry in", self.to.host)
+            }
+            Some(e) => format!("can't reach {}: {e}", self.to.host),
         })?;
         let s = Timed::new(s, PATIENCE)?;
         let wrap = |s| BufReader::with_capacity(64 << 10, s);

@@ -98,16 +98,16 @@ mod tests {
 
     #[test]
     fn an_app_can_open_a_folder_and_ask() {
-        assert_eq!(say(false, "works", "{}")["error"], "Nothing is open");
+        assert_eq!(say(false, "shelf", "{}")["error"], "Nothing is open");
         let dir = std::env::temp_dir().join(format!("ferry-door-{}", std::process::id()));
         let (folder, home) = (dir.join("comics"), dir.join("data"));
         let at = say(true, folder.to_str().unwrap(), home.to_str().unwrap());
         assert!(at.as_str().unwrap().starts_with("http://127.0.0.1:"));
         assert_eq!(say(true, folder.to_str().unwrap(), home.to_str().unwrap()), at, "the same door is still open");
-        assert_eq!(say(false, "works", "{}")["works"], json!([]));
-        assert!(say(false, "works", r#"{"folder": "/"}"#)["error"].is_string());
+        assert_eq!(say(false, "shelf", "{}")["works"], json!([]));
+        assert!(say(false, "shelf", r#"{"folder": "/"}"#)["error"].is_string());
         assert!(say(false, "delete", "{}")["error"].is_string());
-        assert!(say(false, "works", "nonsense")["error"].is_string());
+        assert!(say(false, "shelf", "nonsense")["error"].is_string());
 
         // Somebody else's shelf is copied while the app does other things. Nobody waits for it.
         let (theirs, key) = (dir.join("theirs/Blue Hour/Chapter 1"), dir.join("their-data"));
@@ -124,7 +124,7 @@ mod tests {
         assert_eq!((&said["queued"], &said["copied"]), (&json!(1), &json!(0)));
         let arrived = || say(false, "coming", "{}")["coming"] == json!([]);
         assert!((0..500).any(|_| arrived() || (std::thread::sleep(std::time::Duration::from_millis(20)), false).1));
-        assert_eq!(say(false, "works", "{}")["works"][0]["pages"], 9);
+        assert_eq!(say(false, "shelf", "{}")["works"][0]["pages"], 9);
         assert_eq!(say(false, "resume", "{}")["left"], 0);
 
         // SAFETY: null is allowed, and says so.

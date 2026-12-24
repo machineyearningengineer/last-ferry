@@ -51,12 +51,12 @@ impl Copier<'_> {
         }
         shelf.commit()?;
 
-        let mut turn = 0;
+        let (mut turn, mut listed) = (0, HashSet::new());
         for some in items.chunks(SOME) {
             let mut new = vec![];
             for item in some {
                 turn += 1;
-                if let Some((raw, title)) = self.wanted(&mut line, item, done)? {
+                if let Some((raw, title)) = self.wanted(&mut line, item, &mut listed, done)? {
                     let series = item.series.as_deref().map(name::clean);
                     let (release, by, from) = (item.release, item.from, from.to_string());
                     new.push((Note { release, by, from, title, series, turn, asleep: true }, raw));
@@ -70,10 +70,20 @@ impl Copier<'_> {
         shelf.set(&mark, &list)
     }
     /// Its list, unless it's here already. The same pages signed by somebody else are the same chapter.
-    fn wanted(&self, line: &mut Line, item: &Item, done: &mut Done) -> R<Option<(Vec<u8>, String)>> {
+    /// One chapter can be in two series there, so `listed` is what this list already had.
+    fn wanted(
+        &self,
+        line: &mut Line,
+        item: &Item,
+        listed: &mut HashSet<Print>,
+        done: &mut Done,
+    ) -> R<Option<(Vec<u8>, String)>> {
         let (shelf, twin) = (self.shelf, format!("same {}", item.release));
         let known = shelf.own(&twin)?.and_then(|same| Print::read(&same));
-        if shelf.release(&item.release)?.is_some() || known.map(|p| shelf.settled(&p)).transpose()? == Some(true) {
+        if !listed.insert(item.release)
+            || shelf.release(&item.release)?.is_some()
+            || known.map(|p| shelf.settled(&p)).transpose()? == Some(true)
+        {
             done.had += 1;
             return Ok(None);
         }
@@ -84,7 +94,7 @@ impl Copier<'_> {
         let list: Release = list::open(&raw, item.from)?;
         let print = same(list.files.iter().map(|p| p.print));
         // What you removed from all your devices isn't listed again because somebody still has it.
-        if shelf.settled(&print)? {
+        if shelf.settled(&print)? || !listed.insert(print) {
             shelf.set(&twin, &print.to_string())?; // so its list isn't fetched again each time their shelf changes
             done.had += 1;
             return Ok(None);

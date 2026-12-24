@@ -48,6 +48,7 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 | Formal models, in TLA+ | Copying from several ferries, repair, new versions, reading on several devices, making room, and stolen keys. [What the real program does while copying](../ferry/trace.mjs) is checked against the model | The same check for repair |
 | Proofs about the idea, for any size, in Lean | A copy is only what was published, one honest ferry is enough, and order doesn’t matter | The same for overlap and repair |
 | Proofs about the real code | The core’s reading of ZIPs, picture sizes, letters and numbers, for every input up to a set size | Inputs of any length |
+| Rules the compiler keeps | Everything on a shelf you copy ends one of five ways, and each is counted. Leaving one out doesn’t compile | Most of the engine’s other rules are only tested |
 | Planted bugs | The core | The program |
 | Random tests | Every rule in the core, the index, and thousands of made-up networks | The finished program on a bad line, for days |
 | Killed at any moment | Copying | The index, publishing and repair |

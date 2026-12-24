@@ -60,6 +60,13 @@ await Promise.all([
     T("an update that makes the index again keeps you paused, limited and called the same", before === "true,7000000000" && await all() === before && now.name === "Eve's shelf" && now.number > was.number && existsSync(`${at}/yours.db`), await all())
   })(),
   (async () => {
+    for (const s of ["Low Tide", "Best of"]) { mkdirSync(`${tmp}/fay/${s}`, { recursive: true }); mkdirSync(`${tmp}/fay/${s}/One`) }
+    for (let n = 1; n <= 3; n++) { const p = picture(); for (const s of ["Low Tide", "Best of"]) writeFileSync(`${tmp}/fay/${s}/One/${n}.png`, p) }
+    const link = await share("fay"), copy = (who, ...a) => new Promise(ok => { const p = spawn(FERRY, ["copy", link, `${tmp}/${who}`, ...a, "--keep-free", "0", "--json", "--data", `${tmp}/${who}-data`]); let said = ""; p.stdout.on("data", d => said += d); p.on("close", () => { const v = JSON.parse(said); ok([v.queued, v.already_had, v.removed, v.coming].join()) }) })
+    const all = [await copy("gus"), await copy("gus"), await copy("hal", "--opened"), await copy("hal")]
+    T("a chapter in two series comes once, and the counts add up to what they have", told("fay").items.length === 2 && all.join(" ") === "1,1,0,0 0,2,0,0 1,1,0,0 1,1,0,0", all.join(" "))
+  })(),
+  (async () => {
     await home("dan", "Low Tide", "Paper Fox"); const was = own("dan", "library")
     renameSync(`${tmp}/dan`, `${tmp}/dan-away`); await nap(12000); const gone = own("dan", "library")
     mkdirSync(`${tmp}/dan`); await nap(12000)

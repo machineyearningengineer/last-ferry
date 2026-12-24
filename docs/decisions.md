@@ -118,6 +118,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | WebAssembly for checking pages | The browser’s own SHA-256 took 0.33 ms for a 500 KB page. A WebAssembly one took 2.17 ms, measured in Node on one Mac. We’d use it only for something browsers can’t do |
 | Points or payment for keeping copies | Keeping a shelf should be reason enough |
 | One score for a person or a comic across every community | Fake accounts are free, so the number would mean nothing |
+| Lua, or any scripting language inside Ferry | A theme is only data, so opening a stranger’s is harmless. A script wouldn’t be. For everything else, a script in any language can call `ferry … --json`, and agents already do. We’d look again if people want something to happen inside the app that a theme, a layout or a script outside can’t do |
 | ACP, the protocol between editors and agents | It’s for programs that are agents. Ferry is something agents use, and that’s MCP |
 | A general backup tool | Copying to another dock already is a backup. Other tools do the rest well |
 | Splitting drawings into layers for you | That’s a drawing tool’s job. Ferry carries the finished layers |

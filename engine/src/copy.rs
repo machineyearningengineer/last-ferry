@@ -15,7 +15,7 @@ use crate::{
 use ferry_core::{
     Fault, Print, PublicKey,
     archive::{self, Writer},
-    format::Release,
+    format::{Item, Release},
     http::Thing,
     list::{self, List},
     name,
@@ -46,12 +46,24 @@ pub(crate) struct Copier<'a> {
     pub(crate) keep: u64,
     pub(crate) say: &'a dyn Fn(&str),
 }
+/// What becomes of each chapter on their shelf. It's always exactly one of these, and each is counted, so the numbers we
+/// show add up to what they have.
+enum Fate {
+    New(Vec<u8>, Box<Release>),
+    /// Its list is here. Now somebody wants its pages too.
+    Asleep(Note),
+    Coming,
+    Had,
+    Gone,
+}
 #[derive(Default)]
 pub(crate) struct Done {
     pub(crate) name: String,
     pub(crate) queued: usize,
     pub(crate) copied: usize,
     pub(crate) had: usize,
+    /// Asked for before, and still on their way.
+    pub(crate) coming: usize,
     /// Left out, because you removed them from all your devices.
     pub(crate) gone: usize,
     pub(crate) fetched: u64,
@@ -95,37 +107,27 @@ impl Copier<'_> {
         let coming = coming::all(self.shelf)?;
         let known: HashSet<Print> = coming.iter().map(|n| n.release).collect();
         let (mut new, mut woken, mut turn) = (vec![], vec![], coming.last().map_or(0, |n| n.turn));
-        let (mut need, mut biggest) = (0u64, 0);
+        let (mut need, mut biggest, mut listed) = (0u64, 0, HashSet::new());
         for item in items {
-            if known.contains(&item.release) {
-                continue;
+            // One chapter can be in two series there. It's kept once here.
+            let fate = if listed.insert(item.release) { self.fate(&mut line, &item, &known)? } else { Fate::Had };
+            match fate {
+                Fate::New(raw, list) => {
+                    let size = weight(&raw, &list);
+                    (need, biggest, turn) = (need.saturating_add(size), size.max(biggest), turn + 1);
+                    let (title, series) = (name::clean(&list.title), item.series.map(|s| name::clean(&s)));
+                    let (release, by, from) = (item.release, item.from, from.into());
+                    new.push((Note { release, by, from, title, series, turn, asleep: false }, raw));
+                }
+                Fate::Asleep(note) => {
+                    let (raw, list) = note.list(root)?;
+                    need = need.saturating_add(weight(&raw, &list));
+                    woken.push(note);
+                }
+                Fate::Coming => done.coming += 1,
+                Fate::Had => done.had += 1,
+                Fate::Gone => done.gone += 1,
             }
-            if self.shelf.here(&item.release)? {
-                done.had += 1;
-                continue;
-            }
-            if let Some(note) = coming::find(root, &item.release) {
-                let (raw, list) = note.list(root)?;
-                need = need.saturating_add(weight(&raw, &list));
-                woken.push(note);
-                continue;
-            }
-            let raw = line.get(Thing::File(item.release), Release::MOST)?;
-            if Print::of(&raw) != item.release {
-                return Err(Fault::Changed.into());
-            }
-            let list: Release = list::open(&raw, item.from)?;
-            if self.shelf.removed(&same(list.files.iter().map(|p| p.print)))? {
-                done.gone += 1;
-                continue;
-            }
-            let size = weight(&raw, &list);
-            (need, biggest, turn) = (need.saturating_add(size), size.max(biggest), turn + 1);
-            let (title, series) = (name::clean(&list.title), item.series.map(|s| name::clean(&s)));
-            new.push((
-                Note { release: item.release, by: item.from, from: from.into(), title, series, turn, asleep: false },
-                raw,
-            ));
         }
         known::remember(self.home, from, &now)?;
         // Pages wait beside the queue until their chapter is whole, so for a moment one of them is here twice.
@@ -136,6 +138,25 @@ impl Copier<'_> {
         done.queued = new.len() + woken.len();
         woken.iter().try_for_each(|note| note.wake(self.shelf))?;
         self.save(&new)
+    }
+
+    fn fate(&self, line: &mut Line, item: &Item, known: &HashSet<Print>) -> R<Fate> {
+        if known.contains(&item.release) {
+            return Ok(Fate::Coming);
+        }
+        if self.shelf.here(&item.release)? {
+            return Ok(Fate::Had);
+        }
+        if let Some(note) = coming::find(&self.shelf.root, &item.release) {
+            return Ok(Fate::Asleep(note));
+        }
+        let raw = line.get(Thing::File(item.release), Release::MOST)?;
+        if Print::of(&raw) != item.release {
+            return Err(Fault::Changed.into());
+        }
+        let list: Release = list::open(&raw, item.from)?;
+        let gone = self.shelf.removed(&same(list.files.iter().map(|p| p.print)))?;
+        Ok(if gone { Fate::Gone } else { Fate::New(raw, Box::new(list)) })
     }
 
     /// Puts them on the shelf, with none of their pages yet.

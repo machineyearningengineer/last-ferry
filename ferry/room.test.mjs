@@ -23,7 +23,7 @@ const share = (who, port = "0") => new Promise(ok => {
 })
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL") })
 const files = who => readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => f.endsWith(".cbz")).sort().join()
-const id = async who => (await ferry(who, "series")).is.series[0].id, chapters = async who => (await ferry(who, "works", "--series", await id(who))).is.works
+const id = async who => (await ferry(who, "series")).is.series[0].id, chapters = async who => (await ferry(who, "shelf", "--series", await id(who))).is.works
 
 mkdirSync(`${tmp}/desk/Low Tide`, { recursive: true }); for (const who of ["tablet", "laptop"]) mkdirSync(`${tmp}/${who}`)
 for (const n of [1, 2, 3]) writeFileSync(`${tmp}/desk/Low Tide/Chapter ${n}.cbz`, book())

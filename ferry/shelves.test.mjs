@@ -28,7 +28,7 @@ const told = (maker, pages) => zip([...pages, ["ComicInfo.xml", Buffer.from(abou
 writeFileSync(`${tmp}/desk/Night Garden/Chapter 1.cbz`, told("Moth", first))
 for (const who of ["tablet", "guest"]) mkdirSync(`${tmp}/${who}`)
 const link = await share("desk"), files = who => readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => f.endsWith(".cbz")).sort()
-const series = async (who, n) => (await ferry(who, "series")).is.series.find(s => s.title === names[n]), chapters = async (who, n) => (await ferry(who, "works", "--series", (await series(who, n)).id)).is.works
+const series = async (who, n) => (await ferry(who, "series")).is.series.find(s => s.title === names[n]), chapters = async (who, n) => (await ferry(who, "shelf", "--series", (await series(who, n)).id)).is.works
 const missing = async (who, w) => (await ferry(who, "pages", w.release)).is.missing.length
 
 { await ferry("tablet", "join", (await ferry("desk", "pair")).is.link); const plain = await ferry("tablet", "sync"); T("only what you did is swapped, unless you ask for more", plain.code === 0 && (await ferry("tablet", "series")).is.series.length === 0)

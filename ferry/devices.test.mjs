@@ -27,7 +27,7 @@ const book = zip([1, 2, 3, 4, 5].map(n => [`${n}.png`, picture()])), other = zip
 for (const [who, name] of [["desk", "Night Garden"], ["tablet", "night_garden (scans)"], ["phone", "NG"], ["stranger", "Night Garden"]]) {
   mkdirSync(`${tmp}/${who}/${name}`, { recursive: true }); writeFileSync(`${tmp}/${who}/${name}/Chapter 1.cbz`, book); writeFileSync(`${tmp}/${who}/${name}/Chapter 2.cbz`, other); await ferry(who, "look")
 }
-const works = async who => (await ferry(who, "works")).is.works, release = async (who, n) => (await works(who)).find(w => w.pages === n).release
+const works = async who => (await ferry(who, "shelf")).is.works, release = async (who, n) => (await works(who)).find(w => w.pages === n).release
 const page = async (who, n = 5) => (await works(who)).find(w => w.pages === n).page ?? null
 
 { const early = await ferry("desk", "pair"); T("pairing says what it needs first", early.code === 2 && /share --network/.test(early.said)); const alone = await ferry("desk", "sync"); T("and with one device there's nobody to ask", alone.code === 0 && alone.is.devices.length === 0) }
@@ -47,7 +47,7 @@ await new Promise(ok => tap.listen(0, "127.0.0.1", ok))
 const both = async () => { const r = await ferry("tablet", "sync"); return r.code === 0 ? r.is.devices : r.said }
 { await ferry("tablet", "read", await release("tablet", 5), "--page", "5"); await ferry("tablet", "mark", await release("tablet", 3), "--page", "2"); const r = await both(); T("each knows the other is there", r.every(d => d.name && d.link) && (await ferry("desk", "sync")).is.devices.every(d => d.name && d.link === null)); T("what you read on one is on the other", await page("desk") === 5 && r.length === 1, JSON.stringify(r)); T("so is what you marked", (await ferry("desk", "marks")).is.marks?.length === 1) }
 { await ferry("desk", "read", await release("desk", 5), "--off"); await both(); T("taking it back sticks on both", await page("tablet") === null && await page("desk") === null); await both(); await both(); T("and it stays taken back", await page("tablet") === null && await page("desk") === null) }
-{ const id = async who => (await ferry(who, "series")).is.series[0].id; await ferry("tablet", "turn", await id("tablet"), "rtl"); await both(); const at = await ferry("desk", "works", "--series", await id("desk")); const way = await ferry("desk", "pages", await release("desk", 3)); T("a choice for a series finds it under another folder name", way.is.way === "rtl", JSON.stringify(way.is.way ?? at.is).slice(0, 60)) }
+{ const id = async who => (await ferry(who, "series")).is.series[0].id; await ferry("tablet", "turn", await id("tablet"), "rtl"); await both(); const at = await ferry("desk", "shelf", "--series", await id("desk")); const way = await ferry("desk", "pages", await release("desk", 3)); T("a choice for a series finds it under another folder name", way.is.way === "rtl", JSON.stringify(way.is.way ?? at.is).slice(0, 60)) }
 
 // Each of them was somewhere else. The latest wins, and the other place is offered once.
 { const at = async who => (await ferry(who, "pages", await release(who, 5))).is.elsewhere; await ferry("tablet", "read", await release("tablet", 5), "--page", "2"); await ferry("desk", "read", await release("desk", 5), "--page", "4"); await both()
@@ -75,7 +75,7 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 { await share("phone"); await ferry("phone", "read", await release("phone", 5), "--page", "2"); let took = 0; while (await page("desk") !== 2 && took < 80) { await wait(1000); took++ } T("while they share, it happens by itself", await page("desk") === 2, `${took} s`) }
 // Enough read that the note is in pieces.
 { mkdirSync(`${tmp}/desk/Long`); for (let n = 1; n <= 270; n++) writeFileSync(`${tmp}/desk/Long/Chapter ${n}.cbz`, zip([["1.png", picture()]])); cpSync(`${tmp}/desk/Long`, `${tmp}/phone/Long`, { recursive: true }); await Promise.all([ferry("desk", "look"), ferry("phone", "look")])
-  const all = async who => (await ferry(who, "works", "--most", "500")).is.works.filter(w => w.pages === 1), todo = await all("desk"), count = todo.length
+  const all = async who => (await ferry(who, "shelf", "--most", "500")).is.works.filter(w => w.pages === 1), todo = await all("desk"), count = todo.length
   await Promise.all(Array.from({ length: 6 }, async () => { for (let w; w = todo.pop();) await ferry("desk", "read", w.release) })); await ferry("phone", "sync"); const done = (await all("phone")).filter(w => w.done).length
   T("a long note crosses in pieces, and nothing's missed", count === 270 && done === count, `${done} chapters`) }
 

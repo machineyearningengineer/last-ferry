@@ -24,7 +24,7 @@ const share = (who, port = "0") => new Promise(ok => {
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL"); delete up[who] })
 const files = who => readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => !f.startsWith(".") && /\.(cbz|png)$/.test(f)).sort().join()
 const titles = async who => (await ferry(who, "series")).is.series.map(s => s.title).join(), series = async (who, name) => (await ferry(who, "series")).is.series.find(s => s.title === name)
-const chapters = async (who, name) => (await ferry(who, "works", "--series", (await series(who, name)).id)).is.works
+const chapters = async (who, name) => (await ferry(who, "shelf", "--series", (await series(who, name)).id)).is.works
 const bin = who => existsSync(`${tmp}/${who}/.ferry-removed`) ? readdirSync(`${tmp}/${who}/.ferry-removed`) : [], sync = who => ferry(who, "sync", "--shelves")
 
 for (const name of ["Low Tide", "Night Garden"]) { mkdirSync(`${tmp}/desk/${name}`, { recursive: true }); for (const n of [1, 2]) writeFileSync(`${tmp}/desk/${name}/Chapter ${n}.cbz`, book()) }

@@ -64,7 +64,7 @@ export async function chapters(series: string, words: string, newest: boolean, _
   let all: Chapter[] = [];
   let after = "";
   do {
-    const { works, next } = await act("works", words ? { series, words, most: 60 } : { series, after, most: 500 });
+    const { works, next } = await act("shelf", words ? { series, words, most: 60 } : { series, after, most: 500 });
     all = all.concat(works);
     after = next ?? "";
   } while (after && all.length < 5000);

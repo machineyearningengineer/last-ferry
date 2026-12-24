@@ -13,6 +13,14 @@ There are two channels, and both come from `main`.
 
 `ferry version` says which one you have. A build you made yourself ends in `-dev`.
 
+## The first release
+
+`v0.1.0` waits until all of it works end to end, on real things:
+
+- Two homes share a shelf over the internet, with a router in the way. One switches off, and the other still opens everything.
+- A real phone joins, reads, and keeps its place.
+- Somebody who isn’t us sets it up using only the README.
+
 ## Making a release
 
 1. Use the edge build for a few days.

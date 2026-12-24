@@ -13,7 +13,7 @@ use std::{collections::BTreeMap, fmt::Write, fs};
 
 fn copied(done: &Done, left: usize) -> Value {
     json!({
-        "from": done.name, "queued": done.queued, "copied": done.copied, "already_had": done.had, "removed": done.gone,
+        "from": done.name, "queued": done.queued, "copied": done.copied, "already_had": done.had, "removed": done.gone, "coming": done.coming,
         "bytes_fetched": done.fetched, "bytes_reused": done.reused, "left": left
     })
 }
