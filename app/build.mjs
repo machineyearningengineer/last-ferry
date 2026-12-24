@@ -1,6 +1,6 @@
 // Builds the engine for a phone, then the app around it. node app/build.mjs [simulator|device]
 // Exact is built from its own source, so say where that is: EXACT=~/dev/exact
-import { spawnSync } from "node:child_process"; import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"; import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 const here = new URL(".", import.meta.url).pathname, where = process.argv[2] ?? "simulator", exact = process.env.EXACT
 if (!exact) throw Error("Set EXACT to a checkout of github.com/expo/exact")
 const [target, sdk] = where === "device" ? ["aarch64-apple-ios", "iphoneos"] : ["aarch64-apple-ios-sim", "iphonesimulator"]
@@ -12,3 +12,9 @@ rmSync(kit, { recursive: true, force: true }); for (const d of ["Headers", "Modu
 copyFileSync(`${here}../target/${target}/release/libferry_door.a`, `${kit}/FerryDoor`); copyFileSync(`${here}door/ferry.h`, `${kit}/Headers/FerryDoor.h`)
 writeFileSync(`${kit}/Modules/module.modulemap`, `framework module FerryDoor {\n  umbrella header "FerryDoor.h"\n  export *\n}\n`)
 run(exact, "cargo", "run", "--locked", "-q", "-p", "exact-apple-tool", "--", "build", where, "--app", here + "app.contract")
+
+// Exact's builder leaves two things out: why the app asks to use your network, and Apple's privacy form.
+const app = `${exact}/target/skelios/${where}-app-core-release/Ferry.app`, why = JSON.parse(readFileSync(here + "app.json", "utf8")).host.ios.localNetworking
+run(here, "plutil", "-replace", "NSLocalNetworkUsageDescription", "-string", why, `${app}/Info.plist`)
+copyFileSync(here + "PrivacyInfo.xcprivacy", `${app}/PrivacyInfo.xcprivacy`)
+if (where === "simulator") run(here, "codesign", "--force", "--sign", "-", app)

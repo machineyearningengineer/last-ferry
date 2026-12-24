@@ -27,5 +27,29 @@
       "protocol": "ferry",
       "url": "/join?link=%s"
     }
-  ]
+  ],
+  "icons": [
+    {
+      "src": "assets/app/icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/app/icon-mono.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "monochrome"
+    }
+  ],
+  "color_scheme_dark": {
+    "icons": [
+      {
+        "src": "assets/app/icon-dark.png",
+        "sizes": "1024x1024",
+        "type": "image/png",
+        "purpose": "any maskable"
+      }
+    ]
+  }
 }

@@ -60,4 +60,8 @@ cd app && exact test      # every screen, without a phone, in under a second
 
 ## Not done yet
 
+**The first time you open it,** a lamp warms up, you come aboard, and your own covers sail in. It asks for nothing until you press the button that needs it. There’s no account, no notifications and no tracking. The one thing iOS asks is whether Ferry may use your network, and only when you copy from somebody or pair a device. The sea is drawn by the graphics chip in [`Sea.swift`](modules/ferry/apple/Sea.swift) and [`Light.swift`](modules/ferry/apple/Light.swift), and holds still if your phone is set to reduce motion.
+
+**Ready for a store, and not in one.** The icons, version, privacy form and network wording are in place, and `node app/build.mjs device` builds it for a real iPhone. Still to do: sign it, use it on a real phone for a while, answer Apple’s question about encryption, and Android. The icons come from [`brand/app-icon.mjs`](../brand/app-icon.mjs).
+
 Tried on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone, a computer or Android. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. Copying stops while the app is closed, and carries on when you open it. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet, so it calls your other devices and they can’t call it. What you add on the phone stays on the phone for now.

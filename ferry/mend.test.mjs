@@ -45,9 +45,9 @@ const whole = async name => { const c = await fromCbz(readFileSync(file("ben", n
 
 rot("ben", "Low Tide", 3000); T("one changed bit is enough to spoil it", !await whole("Low Tide")); await share("ben")
 T("a file that went bad is mended by itself, with every page right", await until(() => whole("Low Tide")))
-await until(() => own("ben", "round")?.endsWith("0") === false || own("ben", "checked"))
-const kinds = (await ferry("ben", "news")).is.news.map(n => n.kind), state = (await ferry("ben", "state")).is
-T("and it says both things happened", kinds.includes("page.damaged") && kinds.includes("page.mended") && state.troubles.length === 0)
+// The file is put right first, and it's written down a moment later.
+const both = async () => { const kinds = (await ferry("ben", "news")).is.news.map(n => n.kind); return kinds.includes("page.damaged") && kinds.includes("page.mended") && (await ferry("ben", "state")).is.troubles.length === 0 }
+T("and it says both things happened", await until(both))
 T("a small shelf is read whole on the first day", state.last_check > Date.now() / 1000 - 60)
 await stop("ben")
 
