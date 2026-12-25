@@ -1,4 +1,4 @@
-use About, Chapter, Edition, kept, many, saved, who from "./shapes.contract"
+use About, Chapter, Edition, kept, many, mended, saved, who from "./shapes.contract"
 use Names, Pick from "../look/choice.contract"
 use Cover, Drawn, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
 use Body, Look, Name, Small, Strong, Title, Touch from "../look/style.contract"
@@ -8,6 +8,9 @@ type Said = { says: string, all: string[40] }
 fn begin(it: About) -> string = match it.now { case some(now) => now.page == none ? `Next: ${now.label}` : `Continue ${now.label}`, case none => it.read > 0 ? "Read it again" : "Start reading" }
 // What a row says besides its name. Often that's nothing, and then it's only the name.
 fn beside(c: Chapter, mixed: bool) -> string = [c.credit, c.date, c.done ? "" : match c.page { case some(p) => p < c.pages ? `${many(c.pages - p, "page")} left` : "last page", case none => "" }, mixed && c.away == "" ? "saved" : c.away == "coming" ? "on its way" : ""].filter(s => s != "").join(", ")
+
+// What its publisher put right. If you finished it, opening it goes straight there.
+fn news(c: Chapter) -> string = mended(c.fixed) != "" ? (c.done ? `${mended(c.fixed)}. Open it there` : mended(c.fixed)) : c.newer != none ? "A fixed one is listed, and isn’t saved here yet" : ""
 
 // What it is, how far you are, and one big button.
 component Hero:
@@ -97,11 +100,13 @@ component ChapterRow:
           text(c.heading, class=Name, role="heading", aria-level=3, color=look.ink, padding="20px 0 8px")
       row(gap=16, align-items="stretch"):
         Rail(is=stop(c, now), above=above(c, newest), below=below(c, newest))
-        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : ""].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
+        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : "", news(c)].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
           column(width="100%", min-width=0, gap=2, align-items="flex-start", padding="12px 0"):
             text(c.name == "" ? c.label : `${c.label}: ${c.name}`, class=Strong, color=(c.done ? look.sub : look.ink), line-clamp=2, text-align="left")
             if beside(c, mixed) != "":
               text(beside(c, mixed), class=Small, color=look.sub, line-clamp=1, text-align="left")
+            if news(c) != "":
+              text(news(c), class=Small, color=look.ink, line-clamp=2, text-align="left", testId=`fixed-${c.release ?? ""}`)
         button(press=choose(c.release ?? ""), appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", testId=`others-${c.release ?? ""}`, aria-label=(c.others.isEmpty() ? `More about ${c.label}` : `${many(c.others.length + 1, "edition")} of ${c.label}`)):
           if c.others.isEmpty():
             image("symbol:more", aria-hidden=true, width=20, height=20, color=look.sub)
@@ -140,9 +145,14 @@ component Editions:
               Stop(is=(e.done ? "done" : e.release == some(now) ? "here" : "ahead"), size=16)
               column(flex=1, min-width=0, gap=2, align-items="flex-start"):
                 text(who(e.maker, e.lang) == "" ? e.title : who(e.maker, e.lang), class=Strong, color=look.ink, line-clamp=1, text-align="left")
-                text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, text-align="left")
+                text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : "", e.newer != none ? "fixed since" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, text-align="left", testId=`try-${e.release ?? ""}`)
+                if e.note != none:
+                  text(e.note ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`note-${e.release ?? ""}`)
               if e.release == some(now):
                 Drawn(name="icon.check", size=22, color=look.ink)
+            // Only once the fixed one is here too, or there'd be nothing left to read.
+            if e.newer != none && all.some(o => o.release == e.newer && o.away == ""):
+              Plain(says="Remove the old one", press=all_of_them(e.release ?? ""), id=`remove-${e.release ?? ""}`)
         if !makers.isEmpty():
           column(gap=8):
             Names(says="Always open", all=[Pick(id="", says="Whoever I read last", icon="")].concat(makers.map(m => Pick(id=m, says=m, icon=""))), is=maker, pick=stay, id="stay")

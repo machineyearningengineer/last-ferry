@@ -20,6 +20,11 @@ type Edition = {
   done: bool,
   // Empty if it’s here, “coming” if it’s on its way, or “asleep” if it comes when you open it.
   away: string,
+  // A newer version of it that isn’t here yet, and which pages were fixed since you read them.
+  newer: string?,
+  fixed: number[500]?,
+  // What was fixed, in its publisher’s words.
+  note: string?,
 }
 // Which of its names was found: the series, a work, another name, a person or a tag.
 type Matched = { kind: string, name: string, release: string? }
@@ -83,6 +88,9 @@ type Chapter = {
   pages: number,
   done: bool,
   away: string,
+  newer: string?,
+  fixed: number[500]?,
+  note: string?,
   cover: string?,
   sending: bool,
   missing: number,
@@ -173,6 +181,9 @@ fn why(s: Series) -> string = match s.matched { case some(m) => m.kind == "serie
 
 // The route shows how far you are, so somebody who can’t see it is told.
 fn aloud(s: Series) -> string = s.here < s.chapters && partly(s) ? `${under(s)}, ${s.read} of ${s.chapters} read` : under(s)
+
+// Which pages were put right since you read them. Up to three are named, and more are counted.
+fn mended(pages: number[500]?) -> string = match pages { case some(all) => all.isEmpty() ? "" : all.length == 1 ? `Page ${all.join("")} was fixed` : all.length <= 3 ? `Pages ${all.slice(0, all.length - 1).join(", ")} and ${all.slice(all.length - 1).join("")} were fixed` : `${all.length} pages were fixed`, case none => "" }
 
 // Who made it and in what language, as much as anybody said.
 fn who(maker: string, lang: string) -> string = [maker, lang].filter(s => s != "").join(", ")

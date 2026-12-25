@@ -4,6 +4,7 @@ import { ask, bare, carried, folder, open, uncarry } from "local/ferry";
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
   volume: string | null; number: string | null; release: string | null; page: number | null; pages: number; done: boolean; away: string;
+  newer: string | null; fixed: number[] | null; note: string | null;
 };
 type Series = {
   id: string; title: string; here: number; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
@@ -32,6 +33,7 @@ const act = async (name: string, told: object) => read(await ask({ name, told: J
 const edition = (e: Edition): Edition => ({
   title: e.title, label: e.label, name: e.name, date: e.date, maker: e.maker, lang: tongue(e.lang), revision: e.revision,
   volume: e.volume, number: e.number, release: e.release, page: e.page, pages: e.pages, done: e.done, away: e.away,
+  newer: e.newer ?? null, fixed: e.fixed ?? null, note: e.note ?? null,
 });
 
 const row = (s: Series): Series => ({
@@ -100,8 +102,8 @@ export async function chapter(release: string, opening: number) {
   // Which pages sit side by side was decided by the core. This only cuts the list where it said.
   let from = 0;
   const book: Page[][] = rows.map((n: number) => all.slice(from, (from += n)));
-  // Somebody who finished it is reading it again, so they start from the beginning.
-  const start = it.page === null || (it.done && it.page >= all.length) ? 1 : it.page;
+  // Somebody who finished it is reading it again, so they start from the beginning, or at a page that was fixed since.
+  const start = it.done && it.fixed?.length ? it.fixed[0] : it.page === null || (it.done && it.page >= all.length) ? 1 : it.page;
   return {
     release: it.release, gaps: it.missing, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: JSON.stringify(book), way, chosen: way_chosen, start, opening, marks,
     others: others.map(edition), before: before && edition(before), after: after && edition(after), missing: after?.missing ?? 0,
