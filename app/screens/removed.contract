@@ -8,14 +8,12 @@ fn left(r: Removed) -> string = [many(r.chapters, "chapter"), `${many(r.days, "d
 component Undo:
   props:
     says: string
-    // How far down the window's own buttons come.
-    top: number
     press: action
     hide: action
   inject:
     look: Look
   view:
-    row(width="100%", box-sizing="border-box", padding=`${top}px 16px 8px`, role="status", testId="undo-bar"):
+    row(width="100%", box-sizing="border-box", padding="var(--exact-safe-area-inset-top) max(16px, var(--exact-safe-area-inset-right)) 8px 16px", role="status", testId="undo-bar"):
       row(flex=1, min-width=0, gap=8, padding="0 4px 0 16px", align-items="center", border-radius=look.card_corner, background-color=look.panel):
         text(says, class=Small, color=look.ink, flex=1, min-width=0, line-clamp=2)
         button(press=press, appearance="none", class=Touch, padding="0 12px", display="flex", align-items="center", testId="undo-now"):

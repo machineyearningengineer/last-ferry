@@ -546,7 +546,7 @@ component App:
               if !empty:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if undoable != "":
-              Undo(says=undo_says, top=bar_top, press=undoIt(undoable), hide=hideUndo)
+              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo)
             if broken:
               column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
                 text("Ferry couldn’t open your comics", class=Name, color=look.ink, text-align="center")
@@ -566,7 +566,7 @@ component App:
                 text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
             else:
               if asked != "" && hits.guess:
-                text(`Nothing is called “${asked}”. These are close.`, padding=`${8 + (undoable == "" ? bar_top : 0)}px ${side}px 8px`, class=Small, color=look.sub, testId="guess")
+                text(`Nothing is called “${asked}”. These are close.`, padding=`calc(8px + var(--exact-safe-area-inset-top)) ${side}px 8px`, class=Small, color=look.sub, testId="guess")
               // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
               list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", testId="shelf"):
                 for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=stock.slice(0, lead))].concat(rows) : rows) key=r.id:
@@ -619,7 +619,7 @@ component App:
                 image("symbol:more")
               input(type="search", value=words, input=seek, placeholder="Chapter number or name", aria-label="Find a chapter", testId="seek")
             if undoable != "":
-              Undo(says=undo_says, top=bar_top, press=undoIt(undoable), hide=hideUndo)
+              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo)
             row(flex=1, min-height=0):
               if beside:
                 scroll(flex=1, min-width=0, min-height=0, padding=`${8 + (undoable == "" ? bar_top : 0)}px 0 0 ${max(0, side - 16)}px`):

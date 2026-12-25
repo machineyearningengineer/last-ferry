@@ -95,7 +95,7 @@ fn value(rest: &str) -> String {
     });
     rest[..ends.map_or(rest.len(), |(at, _)| at)].to_string()
 }
-/// Every plain number in it is on the scale. 0, a share such as `10%` and anything in `${…}` are fine.
+/// Every plain number in it is on the scale. 0, a share such as `10%`, a `--name` and anything in `${…}` are fine.
 fn on(value: &str, scale: &std::collections::BTreeMap<u32, String>) -> bool {
     let mut plain = String::new();
     let mut rest = value;
@@ -106,7 +106,7 @@ fn on(value: &str, scale: &std::collections::BTreeMap<u32, String>) -> bool {
     }
     plain += rest;
     let words = plain.split(|c: char| !(c.is_ascii_alphanumeric() || "%.-_".contains(c)));
-    words.filter(|w| w.starts_with(|c: char| c.is_ascii_digit() || c == '-')).all(|w| {
+    words.filter(|w| !w.starts_with("--") && w.starts_with(|c: char| c.is_ascii_digit() || c == '-')).all(|w| {
         w.ends_with('%') || w.trim_end_matches("px").parse().is_ok_and(|n: u32| n == 0 || scale.contains_key(&n))
     })
 }
@@ -179,6 +179,7 @@ mod tests {
             "row(gap=8, padding=\"0 16px\")",
             "row(gap=(wide ? 24 : 16), margin=\"0 auto\")",
             "row(padding=`8px ${edge - 14}px 20%`)",
+            "row(padding=\"var(--safe-top) max(16px, var(--safe-right)) 8px\")",
             "row(border-radius=look.pill_corner)",
             "row(width=20, height=20, border-radius=99)",
             "text(a, transition=\"opacity 700ms ease 1s\")",
@@ -192,6 +193,8 @@ mod tests {
             "row(padding=\"0 18px\")",
             "row(padding=`8px ${edge}px 28px`)",
             "row(margin-top=7)",
+            "row(padding=\"calc(9px + var(--safe-top)) 8px\")",
+            "row(margin-top=-9)",
             "row(border-radius=24)",
             "row(border-radius=99)",
             "text(a, transition=\"opacity 300ms ease\")",
