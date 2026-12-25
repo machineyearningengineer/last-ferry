@@ -28,8 +28,12 @@ import UniformTypeIdentifiers
       // Every button is on it by the time this runs.
       Task { @MainActor in NSApp.windows.forEach { Self.part($0.toolbar) } }
     }
+    // A Mac won't quit, or turn off, while a sheet is open. Nothing on ours is worth waiting for.
+    sheets = NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { _ in
+      Task { @MainActor in NSApp.windows.forEach { $0.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
+    }
   }
-  private var bars: (any NSObjectProtocol)?, outside: Any?
+  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, outside: Any?
 
   func hung() -> Bool {
     if panels == nil {
