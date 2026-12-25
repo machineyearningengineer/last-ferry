@@ -13,7 +13,7 @@ use std::{fs, io::Write, path::Path};
 const LAYOUT: [(&str, &[&str]); 3] = [
     ("covers", &["medium", "small", "large"]),
     ("under", &["everything", "name", "nothing"]),
-    ("shelf", &["grid", "list"]),
+    ("shelf", &["grid", "list", "flow", "spines"]),
 ];
 /// Enough for anybody, and few enough to look through.
 const MOST: usize = 50;

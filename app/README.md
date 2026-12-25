@@ -42,7 +42,7 @@ Folding or unfolding keeps your page, and what you were searching for.
 | Open a comic like a book | It’s already on. The cover lifts off the shelf and opens at your page. When you go back it closes, and lands on its cover. A tap skips it, **Open like a book** in the same settings turns it off, and it doesn’t run with reduced motion or VoiceOver. A long strip has no book to open, so its cover only lifts |
 | See what’s arriving | The lamp at the top. It’s lit while something is, and one button pauses all of it |
 | Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
-| Change how it looks | **⋯**, then **Theme and layout**. Pick a theme, or open a file somebody sent you |
+| Change how it looks | **⋯**, then **Theme and layout**. Pick a theme, or open a file somebody sent you. **Shelf** is covers, a list, **Flow** (one cover in front of you) or **Spines** (books standing side by side) |
 | Make room | **⋯** beside a chapter, then **Remove from this device**. It stays on your shelf and comes back when you open it. You only see this if another device of yours could have it, and Ferry asks that device first |
 | Read on several devices | **⋯**, then **Your devices**. On a computer with Ferry, run `ferry pair` and point the phone’s camera at the code, or paste the link. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
 | Read with no internet | Open a series and press **Save all**. It says how many are saved |

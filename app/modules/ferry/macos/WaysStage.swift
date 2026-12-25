@@ -31,8 +31,9 @@ class FlowStage: ExactNativeView {
   @objc private func calmed() { reel.calm = calm }
   private var dark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
 
-  /// `go` is a series to bring to the middle, each time `jump` goes up.
-  func show(_ all: [FlowCover], _ look: FlowLook, go: String, jump: Double) {
+  /// `go` is a series to bring to the middle, each time `jump` goes up. `now` is the one the screen around it names, which
+  /// is told again if it missed it. A screen with a panel over it hears nothing.
+  func show(_ all: [FlowCover], _ look: FlowLook, go: String, jump: Double, now: String) {
     let held = reel.all.isEmpty ? go : reel.all[reel.middle].id
     self.look = look
     if all != reel.all {
@@ -52,6 +53,7 @@ class FlowStage: ExactNativeView {
       self.jump = jump
       if let to = all.firstIndex(where: { $0.id == go }) { move(to: to, slowly: !first) }
     }
+    told = now
     tell()
   }
   func close() {

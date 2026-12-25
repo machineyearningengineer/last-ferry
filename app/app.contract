@@ -3,6 +3,7 @@ use { add, hung, pick, put, take, woke } from "local/ferry"
 use About, Chapter, Closet, Copied, Devices, Edition, Found, Joined, Line, Gone, Mark, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
+use Flow, Rack, racks from "./screens/ways.contract"
 use Arriving, Book, Carry, Listed from "./screens/shelf.contract"
 use ChapterRow, Editions, Hero from "./screens/series.contract"
 use Bars, Reader from "./screens/reader.contract"
@@ -55,7 +56,7 @@ component App:
   // Closed, the camera and clock take a strip down the right.
   derive gutter = beside ? 0 : screen.safeAreaRight
   derive room = screen.width - 2 * side - gutter
-  derive each = across(screen.width, room, covers, listed)
+  derive each = across(screen.width, room, covers, shape != "grid")
   // The most a sheet can scroll, under its own title.
   derive tall = screen.height * 0.9 - 68
   // A sheet on a Mac is as wide as it reads well. A phone gives it the whole width.
@@ -111,7 +112,7 @@ component App:
   derive latest = first(going.map(g => g.id)) ?? ""
   derive slot = (room - 24 * (each - 1)) / each
   derive card = beside ? slot * 2 + 24 : going.length > 1 ? room - 24 : room
-  derive carried = beside && !listed ? (slot * 880 / 600 - 28) * 600 / 880 : 104
+  derive carried = beside && shape == "grid" ? (slot * 880 / 600 - 28) * 600 / 880 : 104
 
   resource shelves = shelf(after ?? "")
     pages after: string
@@ -316,7 +317,12 @@ component App:
   derive stock = (beside ? going.slice(1) : []).concat(fresh_in).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat().filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
   derive lead = beside && !going.isEmpty() ? each - 2 : 0
   derive blocks = range(17).map(i => stock.slice(lead + i * 60).slice(0, 60))
-  derive rows = asked != "" ? rowsOf(hits.series.slice(0, 60), each) : blocks.map(b => rowsOf(b, each)).flat()
+  // Flow draws its own, and spines are packed by how thick they are.
+  derive rows = shape == "flow" ? [] : shape == "spines" ? racks(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, covers) : asked != "" ? rowsOf(hits.series.slice(0, 60), each) : blocks.map(b => rowsOf(b, each)).flat()
+  // The spine that has slid out to show its cover.
+  state out = ""
+  action slide(id: string):
+    out = id
   derive missed = asked != "" && !pending(hits) && hits.series.isEmpty()
   action search(value: string):
     query = value
@@ -533,7 +539,7 @@ component App:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
             First(step=stage, shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
         elif e.name == "home":
-          column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
+          column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
               text("Shelf", role="heading", aria-level=2, flex=1)
               button(press=toArriving, aria-label="What’s arriving", testId="arriving"):
@@ -567,28 +573,44 @@ component App:
             else:
               if asked != "" && hits.guess:
                 text(`Nothing is called “${asked}”. These are close.`, padding=`calc(8px + var(--exact-safe-area-inset-top)) ${side}px 8px`, class=Small, color=look.sub, testId="guess")
-              // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
-              list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", testId="shelf"):
-                for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=stock.slice(0, lead))].concat(rows) : rows) key=r.id:
-                  column(width="100%"):
-                    if r.id == "going" && !beside:
-                      scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
-                        row(gap=24, padding=`8px ${side}px 20px`):
-                          for s in going key=s.id:
-                            Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read)
-                    else:
-                      row(gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
-                        if r.id == "going":
-                          for s in going.slice(0, 1) key=s.id:
-                            Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read)
-                        for s in r.series key=s.id:
-                          if listed:
-                            Listed(s=s, at=at, size=thumb(covers), says=under(s), more="", line=true, id="series", open=open, hush=hush)
-                          else:
-                            Book(s=s, at=at, beneath=beneath, open=open, hush=hush)
-                        // A short row keeps its covers the same size.
-                        for gap in range(min(12, (r.id == "going" ? lead : each) - r.series.length)) key=gap:
-                          column(flex=1, min-width=0)
+              if shape == "flow":
+                // It starts below the bar, so it all fits without scrolling unless the words are very big or the window very
+                // short. Anything said above it has already left room for the bar.
+                column(width="100%", flex=1, min-height=0, box-sizing="border-box", padding=`${undoable == "" && !(asked != "" && hits.guess) ? bar_top : 0}px 0 0`):
+                  scroll(id="shelf", flex=1, min-height=0, testId="shelf"):
+                    column(width="100%", min-height="100%"):
+                      if asked == "" && !going.isEmpty():
+                        scroll(overflow-x="auto", overflow-y="hidden", width="100%", flex-shrink=0, testId="going"):
+                          row(gap=24, padding=`8px ${side}px 20px`):
+                            for s in (beside ? going.slice(0, 1) : going) key=s.id:
+                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read)
+                      Flow(all=(asked != "" ? hits.series.slice(0, 60) : stock), at=at, side=side, open=open, hush=hush, onward=onward)
+              else:
+                // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
+                list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", testId="shelf"):
+                  for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=stock.slice(0, lead))].concat(rows) : rows) key=r.id:
+                    column(width="100%"):
+                      if r.id == "going" && !beside:
+                        scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
+                          row(gap=24, padding=`8px ${side}px 20px`):
+                            for s in going key=s.id:
+                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read)
+                      elif shape == "spines" && r.id != "going":
+                        column(width="100%", box-sizing="border-box", padding=`0 ${side}px`):
+                          Rack(all=r.series, at=at, room=room, covers=covers, out=out, mac=mac, slide=slide, open=open, hush=hush)
+                      else:
+                        row(gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
+                          if r.id == "going":
+                            for s in going.slice(0, 1) key=s.id:
+                              Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read)
+                          for s in r.series key=s.id:
+                            if listed:
+                              Listed(s=s, at=at, size=thumb(covers), says=under(s), more="", line=true, id="series", open=open, hush=hush)
+                            else:
+                              Book(s=s, at=at, beneath=beneath, open=open, hush=hush)
+                          // A short row keeps its covers the same size.
+                          for gap in range(min(12, (r.id == "going" ? lead : each) - r.series.length)) key=gap:
+                            column(flex=1, min-width=0)
             // iOS hangs a menu on a button in the bar only when both belong to this screen.
             column(id="new", popover="auto", role="menu"):
               button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):

@@ -19,14 +19,17 @@ component Flow:
   inject:
     look: Look
   state middle = ""
+  state place = 0
   state aim = ""
   state jumps = 0
   derive shown = all.map(s => Shown(id=s.id, says=whole(s), cover=(s.cover ?? ""), part=filled(s), sending=s.sending))
   derive found = all.map(s => s.id).indexOf(middle)
-  derive on = max(0, found)
+  // If the one in the middle has gone, the next one is there now.
+  derive on = found >= 0 ? found : max(0, min(place, all.length - 1))
   derive last = max(1, all.length - 1)
   action seen(id: string):
     middle = id
+    place = max(0, all.map(s => s.id).indexOf(id))
   action near(nothing: string):
     onward()
   action chosen(id: string):
@@ -39,8 +42,8 @@ component Flow:
     aim = first(all.slice(n, n + 1).map(s => s.id)) ?? ""
     jumps = jumps + 1
   view:
-    column(width="100%", flex=1, min-height=360):
-      cover-flow(all=shown, base=at, go=aim, jump=jumps, bg=look.bg, rule=look.rule, ink=look.ink, sub=look.sub, night=look.night, lamp=look.lamp, lit=drawing("icon.lit"), corner=look.cover_corner, middle=seen, chosen=chosen, near=near, width="100%", flex=1, min-height=200, testId="flow")
+    column(width="100%", flex=1, min-height=288):
+      cover-flow(all=shown, base=at, go=aim, jump=jumps, now=middle, bg=look.bg, rule=look.rule, ink=look.ink, sub=look.sub, night=look.night, lamp=look.lamp, lit=drawing("icon.lit"), corner=look.cover_corner, middle=seen, chosen=chosen, near=near, width="100%", flex=1, min-height=136, testId="flow")
       for s in all.slice(on, on + 1) key="middle":
         row(width="100%", max-width=(520 + 2 * side), align-self="center", box-sizing="border-box", padding=`4px ${side}px 0`, align-items="center"):
           // As wide as the pause, so the name stays in the middle.

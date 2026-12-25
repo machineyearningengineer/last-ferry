@@ -554,6 +554,57 @@ test "a list has one row for each, and two columns that miss the crease":
   expect layout "series-2" right <= 475
   expect layout "series-3" left >= 476
 
+test "Flow says what's in the middle, and why a search found it":
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"flow","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  size 466x678
+  clock data
+  clock settle
+  expect tree has "flow"
+  expect tree has "going"
+  // What you're in the middle of has its own place, so the first one here is the next.
+  expect text "flow-name" == "Low Tide"
+  expect tree has "flow-slider"
+  answer call "find" with {"series":[{"id":"4","title":"Tin Whale","here":2,"chapters":2,"read":0,"cover":"dd","first":"w1","sending":false,"matched":{"kind":"person","name":"Ann","release":null},"coming":null,"now":null}],"guess":false}
+  type "search" "ann"
+  clock data
+  expect text "flow-name" == "Tin Whale"
+  expect text "flow-says" == "by Ann"
+  expect tree missing "going"
+  expect tree missing "flow-slider"
+
+test "Flow never hides what's arriving, and it can be paused there":
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"flow","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  size 951x669
+  prefer safe-area "0 85 0 0"
+  clock data
+  clock settle
+  expect text "flow-says" == "12 of 40 pages"
+  expect name "hush-9" == "Pause Night Garden"
+  expect layout "flow" left == 0
+  expect layout "flow-slider" right <= 866
+
+// Hostless tests run as a Mac, where a click opens a spine. A finger slides it out first.
+test "spines stand in order, say what's arriving, and open with a click":
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"spines","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  size 951x669
+  prefer safe-area "0 85 0 0"
+  clock data
+  clock settle
+  expect tree has "carry-1"
+  expect name "series-9" == "Night Garden, 12 of 40 pages"
+  expect name "series-2" == "Low Tide, 1 chapter, being sent to somebody"
+  expect layout "series-9" left == 85
+  expect layout "series-9" height >= 48
+  expect layout "series-2" left >= layout "series-9" right
+  expect layout "series-4" right <= 866
+  expect tree missing "spine-name"
+  tap "series-2"
+  clock settle
+  clock data
+  expect state release == "s1"
+
 test "a theme that breaks a rule is refused, and says so":
   size 466x678
   clock data

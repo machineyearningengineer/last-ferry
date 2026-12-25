@@ -38,6 +38,12 @@ fn a_theme_is_picked_added_worn_and_taken_off() {
     let said = restyle(json!({ "covers": "large", "shelf": "list" })).unwrap();
     assert_eq!((&said["wearing"], &said["layout"]["shelf"]), (&json!("Sea"), &json!("list")));
     assert!(page(&home).contains("covers-large under-everything shelf-list"));
+    // The app has two more. A browser shows covers for both.
+    for way in ["flow", "spines"] {
+        assert_eq!(restyle(json!({ "shelf": way })).unwrap()["layout"]["shelf"], way);
+        assert!(page(&home).contains(&format!("shelf-{way}")));
+    }
+    assert!(restyle(json!({ "shelf": "pile" })).unwrap_err().contains("spines"));
 
     assert_eq!(restyle(json!({ "remove": "sea" })).unwrap()["wearing"], "Ferry");
     assert!(restyle(json!({ "remove": "Kelp" })).is_err());

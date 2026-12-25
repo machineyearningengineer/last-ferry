@@ -5,7 +5,7 @@ There are three ways, from a minute’s work to as much as you like. They mix.
 | You want | You change | You need |
 |---|---|---|
 | Other colours | A **theme** | One small file |
-| Bigger covers, or a list | The **layout** | A choice in the app |
+| Bigger covers, a list, or spines on a shelf | The **layout** | A choice in the app |
 | Something we didn’t think of | Your **own front end** | Any language |
 
 ## A theme
@@ -55,7 +55,7 @@ It’s separate, so any theme goes with any layout.
 |---|---|
 | `--covers` | `small`, `medium` or `large` |
 | `--under` | `everything`, `name` or `nothing`, under each cover |
-| `--shelf` | `grid` or `list` |
+| `--shelf` | `grid`, `list`, `flow` or `spines`. A browser shows a grid for the last two |
 
 A layout never hides that something’s still arriving or paused.
 

@@ -12,6 +12,7 @@ final class FerryModule: ExactModule {
     [
       Book.tag: Book.factory { _, events in Book(events: events) }, Sea.tag: Sea.factory { _, events in Sea(events: events) },
       CoverPlace.tag: CoverPlace.factory { _, events in CoverPlace(events: events) },
+      Flow.tag: Flow.factory { _, events in Flow(events: events) }, Spine.tag: Spine.factory { _, events in Spine(events: events) },
       StripPlace.tag: StripPlace.factory { _, events in StripPlace(events: events) },
     ]
   }
@@ -108,4 +109,56 @@ final class FerryModule: ExactModule {
     }
     return folder.path(percentEncoded: false)
   }
+}
+
+/// Covers side by side. `Ways` draws them, and the screen around them says the rest.
+final class Flow: LocalFerry_CoverFlow {
+  private let stage = FlowStage()
+  /// So the book in the middle can be taken from here, like any other.
+  private var slip = Slip()
+  override var view: ExactNativeView { stage }
+  override init(events: ExactNativeEvents) {
+    super.init(events: events)
+    stage.addSubview(slip)
+    stage.middle = { [weak self] in try? self?.emitMiddle($0) }
+    stage.open = { [weak self] in try? self?.emitChosen($0) }
+    stage.near = { [weak self] in try? self?.emitNear("") }
+    stage.reel.placed = { [weak self] in self?.lay() }
+  }
+  private var base = "", round: CGFloat = 0
+  private func lay() {
+    let reel = stage.reel
+    let cover = reel.all.isEmpty ? "" : "\(base)/f/\(reel.all[reel.middle].cover)"
+    // A book on its way back keeps to the place it found, so another cover is another place.
+    if cover != slip.cover {
+      slip.removeFromSuperview()
+      slip = Slip()
+      (slip.cover, slip.round) = (cover, round)
+      stage.addSubview(slip)
+    }
+    slip.frame = reel.all.isEmpty ? .zero : reel.frame(reel.middle)
+  }
+  override func update(_ props: Props) {
+    base = props.base
+    round = CGFloat(Double(props.corner.dropLast(2)) ?? 0)
+    slip.round = round
+    stage.show(
+      props.all.map { FlowCover(id: $0.id, says: $0.says, cover: $0.cover, part: $0.part, sending: $0.sending) },
+      FlowLook(base: props.base, bg: props.bg, rule: props.rule, ink: props.ink, sub: props.sub, night: props.night, lamp: props.lamp, lit: props.lit, corner: props.corner),
+      go: props.go, jump: props.jump, now: props.now)
+  }
+  override func destroy() { stage.close() }
+}
+
+/// The back of a book.
+final class Spine: LocalFerry_BookSpine {
+  private let stage = SpineStage()
+  override var view: ExactNativeView { stage }
+  override func update(_ props: Props) {
+    stage.painter.show(
+      SpineLook(
+        title: props.called, more: props.more, cover: props.cover, part: props.here, top: props.clear, ink: props.ink, sub: props.sub, rule: props.rule, pale: props.pale, night: props.night,
+        font: props.family, corner: props.corner))
+  }
+  override func destroy() { stage.painter.close() }
 }

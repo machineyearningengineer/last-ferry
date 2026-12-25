@@ -29,8 +29,10 @@ component Wardrobe:
               Swatch(of=t, on=(t.name == it.wearing), pick=pick)
           if wrong != "":
             text(wrong, class=Small, color=look.alarm, role="alert", testId="dress-wrong")
-        Names(says="Shelf", all=[Pick(id="grid", says="Covers", icon=""), Pick(id="list", says="List", icon="")], is=it.shelf, pick=set_shelf, id="as")
-        Names(says="Cover size", all=[Pick(id="small", says="Small", icon=""), Pick(id="medium", says="Medium", icon=""), Pick(id="large", says="Large", icon="")], is=it.covers, pick=set_covers, id="covers")
+        Names(says="Shelf", all=[Pick(id="grid", says="Covers", icon=""), Pick(id="list", says="List", icon=""), Pick(id="flow", says="Flow", icon=""), Pick(id="spines", says="Spines", icon="")], is=it.shelf, pick=set_shelf, id="as")
+        // Flow is as big as the screen lets it be.
+        if it.shelf != "flow":
+          Names(says="Cover size", all=[Pick(id="small", says="Small", icon=""), Pick(id="medium", says="Medium", icon=""), Pick(id="large", says="Large", icon="")], is=it.covers, pick=set_covers, id="covers")
         if it.shelf == "grid":
           Names(says="Under a cover", all=[Pick(id="everything", says="Name and chapters", icon=""), Pick(id="name", says="Name", icon=""), Pick(id="nothing", says="Nothing", icon="")], is=it.under, pick=set_under, id="under")
         column(gap=12):

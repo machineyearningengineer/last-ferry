@@ -153,6 +153,8 @@ Somebody can change the colours, the corners and the lettering with one small fi
 
 Three things stay the same in every theme: what the marks mean, words you can read, and buttons you can press. A layout may leave out a name, but never that something’s arriving, paused or wrong.
 
+The shelf has four layouts: covers, a list, Flow and Spines. In Flow and Spines a series that isn’t all here fills from the bottom, like its cover does. A spine takes its colour from the cover, so it’s the one place a colour isn’t the theme’s, and its words are dark or light, whichever is easier to read. It’s thicker the more chapters there are, up to a point.
+
 ## Who we learn from
 
 - **How things behave:** [Apple’s Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines). When this page says nothing, do what they say.

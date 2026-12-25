@@ -338,7 +338,7 @@ pub const ALL: &[Action] = &[
             may("remove", Kind::Text, "Forget a theme you added, by its name"),
             may("covers", Kind::Text, "How big covers are: small, medium or large"),
             may("under", Kind::Text, "What's under a cover: everything, name or nothing"),
-            may("shelf", Kind::Text, "How the shelf is laid out: grid or list"),
+            may("shelf", Kind::Text, "How the shelf is laid out: grid, list, flow or spines"),
         ],
         does: Does::Changes,
         run: restyle,

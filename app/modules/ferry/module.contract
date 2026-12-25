@@ -1,6 +1,9 @@
 // The pages you can see: the first and the last.
 type Spot = { at: number, last: number }
 
+// One cover in Flow. `part` is how much of it is here.
+type Shown = { id: string, says: string, cover: string, part: number, sending: bool }
+
 // The engine, carried inside the app. Every answer is JSON, straight from the list of actions.
 module:
   // Opens the folder, and says where its pictures are. Do it again after adding comics or coming back to the app.
@@ -63,3 +66,38 @@ module:
     // Past the end is 1, and before the start is -1.
     event beyond(way: number)
     event middle(nothing: string)
+  // Covers side by side, with the middle one facing you. `jump` goes up to bring `go` to the middle.
+  view cover-flow:
+    prop all: Shown[]
+    prop base: string
+    prop go: string
+    prop jump: number
+    // The one the screen names.
+    prop now: string
+    // The theme: its page, lines, words, quieter words, night, lamp and corners. `lit` is the drawing of a lamp.
+    prop bg: string
+    prop rule: string
+    prop ink: string
+    prop sub: string
+    prop night: string
+    prop lamp: string
+    prop lit: string
+    prop corner: string
+    event middle(id: string)
+    event chosen(id: string)
+    // There may be more to ask for.
+    event near(nothing: string)
+  // The back of a book. `here` is how much of it is here, and `more` is said after its name. `clear` is how much of its head to leave empty.
+  view book-spine:
+    prop called: string
+    prop more: string
+    prop cover: string
+    prop here: number
+    prop clear: number
+    prop ink: string
+    prop sub: string
+    prop rule: string
+    prop pale: string
+    prop night: string
+    prop family: string
+    prop corner: string
