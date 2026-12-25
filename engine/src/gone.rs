@@ -55,10 +55,16 @@ impl Kept {
         fs::write(&part, about)?;
         Ok(fs::rename(part, dir.join("about.json"))?)
     }
-    /// The files that are really in it, and where they go.
-    fn files(&self, dir: &Path) -> Vec<(PathBuf, &PathBuf)> {
-        let all = self.was.iter().enumerate().map(|(n, was)| (dir.join(n.to_string()), was));
-        all.filter(|(at, _)| at.exists()).collect()
+    /// The files that are really in it, and where they go. One that can't be looked at right now isn't gone.
+    fn files(&self, dir: &Path) -> R<Vec<(PathBuf, &PathBuf)>> {
+        let mut all = vec![];
+        for (n, was) in self.was.iter().enumerate() {
+            let at = dir.join(n.to_string());
+            if fs::exists(&at)? {
+                all.push((at, was));
+            }
+        }
+        Ok(all)
     }
 }
 fn place(root: &Path, same: &Print) -> PathBuf {
@@ -111,7 +117,7 @@ fn put(shelf: &Shelf, same: &Print) -> R<()> {
 fn back(shelf: &Shelf, same: &Print) -> R<usize> {
     let (root, dir) = (&shelf.root, place(&shelf.root, same));
     let Some(kept) = Kept::read(&dir) else { return Ok(0) };
-    let files = kept.files(&dir);
+    let files = kept.files(&dir)?;
     for (at, was) in &files {
         // This was lying on a disk, and it mustn't lead us anywhere else.
         if !was.components().all(|part| matches!(part, Component::Normal(_))) {
@@ -120,10 +126,15 @@ fn back(shelf: &Shelf, same: &Print) -> R<usize> {
         let first = root.join(was);
         let free = |n| if n == 1 { first.clone() } else { numbered(&first, n) };
         // A list that's here already is the same list.
-        let Some(to) = (1..10_000).map(free).find(|to| !to.exists()).filter(|_| !(at.is_dir() && first.exists()))
-        else {
+        if at.is_dir() && fs::exists(&first)? {
             continue;
-        };
+        }
+        // A name that can't be looked at right now may be somebody's, so this stops and it's tried again later.
+        let mut n = 1;
+        while fs::exists(free(n))? {
+            n += 1;
+        }
+        let to = free(n);
         to.parent().map(fs::create_dir_all).transpose()?;
         moved(at, &to)?;
     }
@@ -133,7 +144,7 @@ fn back(shelf: &Shelf, same: &Print) -> R<usize> {
 }
 /// Deletes what's in one of them. There's no way back from this on this device.
 fn delete(root: &Path, dir: &Path) -> R<()> {
-    for (at, _) in Kept::read(dir).iter().flat_map(|kept| kept.files(dir)).filter(|(at, _)| at.is_dir()) {
+    for (at, _) in Kept::read(dir).iter().flat_map(|kept| kept.files(dir)).flatten().filter(|(at, _)| at.is_dir()) {
         coming::toss(root, &at)?;
     }
     fs::remove_dir_all(dir)?;
@@ -342,7 +353,7 @@ mod tests {
             shelf.say_gone(&[(same, String::new())]).unwrap();
             if stop % 2 == 1 {
                 fs::create_dir_all(at.parent().unwrap()).unwrap();
-                fs::rename(Kept::read(&dir).unwrap().files(&dir)[0].0.clone(), &at).unwrap();
+                fs::rename(Kept::read(&dir).unwrap().files(&dir).unwrap()[0].0.clone(), &at).unwrap();
             }
             settle(&shelf).unwrap();
             assert_eq!(fs::read(&at).unwrap(), file, "stopped at {stop}");
@@ -364,6 +375,32 @@ mod tests {
             let shelf = Shelf::open(&home, &root).unwrap();
             assert!(back(&shelf, &same).is_err() && dir.join("0").exists(), "{odd}");
         }
+        fs::remove_dir_all(&base).unwrap();
+    }
+    /// The disk drops out for a moment, just as something is brought back. A link in a circle can't be looked at either.
+    #[test]
+    fn a_file_that_cant_be_looked_at_isnt_deleted() {
+        let base = std::env::temp_dir().join(format!("ferry-gone-away-{}", std::process::id()));
+        let (home, root) = (base.join("home"), base.join("shelf"));
+        let (same, dir) = (Print::of(b"x"), place(&root, &Print::of(b"x")));
+        Kept { days: 0, day: 0, was: vec!["One.cbz".into()] }.write(&dir).unwrap();
+        std::os::unix::fs::symlink("0", dir.join("0")).unwrap();
+        let shelf = Shelf::open(&home, &root).unwrap();
+        assert!(back(&shelf, &same).is_err() && fs::symlink_metadata(dir.join("0")).is_ok());
+        fs::remove_file(dir.join("0")).unwrap();
+        fs::write(dir.join("0"), b"y").unwrap();
+        assert_eq!((back(&shelf, &same).unwrap(), fs::read(root.join("One.cbz")).unwrap()), (1, b"y".to_vec()));
+
+        // The same, when it's the old name that can't be looked at. Another comic has it by now.
+        Kept { days: 0, day: 0, was: vec!["Two.cbz".into()] }.write(&dir).unwrap();
+        fs::write(dir.join("0"), b"y").unwrap();
+        std::os::unix::fs::symlink("Two.cbz", root.join("Two.cbz")).unwrap();
+        assert!(back(&shelf, &same).is_err() && fs::symlink_metadata(root.join("Two.cbz")).unwrap().is_symlink());
+        assert_eq!(fs::read(dir.join("0")).unwrap(), b"y", "and it's still in there");
+        fs::remove_file(root.join("Two.cbz")).unwrap();
+        fs::write(root.join("Two.cbz"), b"z").unwrap();
+        back(&shelf, &same).unwrap();
+        assert_eq!(["Two.cbz", "Two (2).cbz"].map(|name| fs::read(root.join(name)).unwrap()), [b"z", b"y"]);
         fs::remove_dir_all(&base).unwrap();
     }
 }
