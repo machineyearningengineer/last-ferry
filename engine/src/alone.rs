@@ -15,7 +15,7 @@ use std::{
 };
 
 pub(crate) const PLACE: &str = ".ferry-devices";
-const SAYS: &str = "One of your devices keeps its comics here, and Ferry looks at this before it makes room. Only delete it if no other device uses this folder, and no program copies it to another computer\n";
+const SAYS: &str = "One of your devices keeps its comics here, and Ferry looks at this before it makes room. Only delete it if no other device uses this folder, and no program copies it anywhere else\n";
 const DAY: Duration = Duration::from_secs(86_400);
 /// A device that hasn't been here for this long doesn't stop the others from counting on each other.
 const LONG: Duration = Duration::from_secs(30 * 86_400);

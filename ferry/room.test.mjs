@@ -233,12 +233,12 @@ await get(lap, lone)
   // The last one here is the lap, with a copy of its own. A device that moved out of the folder doesn't matter for good, if somebody else has the chapter.
   await on(lap); const other = `${tmp}/nas/comics/.ferry-devices/${number(second1)}`, month = new Date(Date.now() - 31 * 86_400_000), early = await drop(first1, lone)
   T("it stays while the other device was in the folder lately", early.is.removed === 0 && existsSync(file("nas")), why(early)); back("nas")
-  // A program that copies the folder to another computer may give the number another name until it has come.
+  // A program that copies the folder anywhere else may give the number another name until it has come.
   const cloud = `${tmp}/nas/comics/.ferry-devices/.${number(second1)}.icloud`; if (existsSync(other)) renameSync(other, cloud); const hid = await drop(first1, lone); T("or its number is there under a longer name", existsSync(cloud) && hid.is.removed === 0 && existsSync(file("nas")), why(hid)); back("nas"); if (existsSync(cloud)) renameSync(cloud, other)
   if (existsSync(other)) utimesSync(other, month, month)
   // The lap's own folder may be a copy of this one that a program keeps the same, and the lap was off for a month.
   const its = `${tmp}/nas/comics/.ferry-devices/${number(lap)}`; mkdirSync(`${tmp}/nas/comics/.ferry-devices`, { recursive: true }); writeFileSync(its, ""); utimesSync(its, month, month)
-  const old = await drop(first1, lone); T("a device whose number is in the folder never counts, however old that is", old.is.removed === 0 && existsSync(file("nas")), why(old)); T("and it says what to do if the folder isn't shared any more", /no other device uses that folder, and no program copies it to another computer, delete .*\.ferry-devices/.test(why(old))); back("nas"); rmSync(its)
+  const old = await drop(first1, lone); T("a device whose number is in the folder never counts, however old that is", old.is.removed === 0 && existsSync(file("nas")), why(old)); T("and it says what to do if the folder isn't shared any more", /no other device uses that folder, and no program copies it anywhere else, delete .*\.ferry-devices/.test(why(old))); back("nas"); rmSync(its)
   // The lap can't leave its number, so it can't promise anything.
   rmSync(`${tmp}/lap/.ferry-devices`, { recursive: true, force: true }); chmodSync(`${tmp}/lap`, 0o555); const shut = await drop(first1, lone); chmodSync(`${tmp}/lap`, 0o755)
   T("one that can't write to its folder doesn't count, and that's what it says", shut.is.removed === 0 && existsSync(file("nas")) && /can't write to its comics folder/.test(why(shut)), why(shut)); back("nas")
