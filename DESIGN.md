@@ -30,7 +30,7 @@ Each has one job, so all three fit on one cover. Each has its own shape and come
 
 **Nothing moves unless something happened.** No spinners and no shimmer. Movement is short, and stops when somebody has asked their device for less of it.
 
-Every movement takes one of these times. A drawing of the sea keeps its own, and so does a book opening: half a second to lift, one more to open. Nothing waits for it, a tap skips it, and it has a switch.
+Every movement takes one of these times. A drawing of the sea keeps its own, and so does a book opening: half a second to lift, one more to open. It closes the same way in about a second, when you go back. Nothing waits for it, a tap skips it, and it has a switch.
 
 <!-- made: pace -->
 | Thousandths of a second | For |

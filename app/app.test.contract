@@ -16,6 +16,7 @@ answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"Fo
 answer call "chapter" with {"release":"r2","gaps":[],"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467},{"at":2,"print":"p2","wide":1000,"tall":1467},{"at":3,"print":"p3","wide":1000,"tall":1467},{"at":4,"print":"p4","wide":2000,"tall":1467},{"at":5,"print":"p5","wide":1000,"tall":1467},{"at":6,"print":"p6","wide":1000,"tall":1467},{"at":7,"print":"p7","wide":1000,"tall":1467},{"at":8,"print":"p8","wide":1000,"tall":1467}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null},"missing":2,"elsewhere":null}
 answer call "readTo" with true
 answer call "take" with true
+answer call "put" with true
 answer call "hung" with false
 answer call "finish" with true
 answer call "turn" with true
@@ -203,7 +204,7 @@ test "how you like to read is remembered":
   clock data
   expect state style == "slide"
 
-test "a book that can't be drawn opening still opens":
+test "a book that can't be drawn opening or closing still does both":
   fail call "take" as unavailable times 1
   size 466x678
   clock data
@@ -212,6 +213,13 @@ test "a book that can't be drawn opening still opens":
   clock settle
   clock data
   expect state release == "s1"
+  // And if it can't be drawn closing, Back is still Back, once.
+  fail call "put" as unavailable times 1
+  tap "leave"
+  clock data
+  clock settle
+  expect state release == ""
+  expect state in_hand == ""
 
 test "you can turn the opening off, and the reader comes straight away":
   size 466x678

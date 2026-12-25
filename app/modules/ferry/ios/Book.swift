@@ -103,12 +103,18 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     adopt()
     setNeedsLayout()
     turn(to: leaf(with: at), animated: false)
+    Taken.open(on: self)
+  }
+  /// What's on the screen, if it's pages and you haven't zoomed in on them.
+  var spread: Spread? {
+    guard !leaves.isEmpty, zoom.zoomScale == 1 else { return nil }
     let slots = leaves[here..<min(leaves.count, here + (look.sides ? 2 : 1))].flatMap { leaf -> [Leaf.Slot] in
       if case .pages(let slots) = leaf.kind { return slots }
       return []
     }
-    Taken.open(look.sides && look.rtl ? slots.reversed() : slots, of: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base, on: self)
+    return slots.isEmpty ? nil : Spread(slots: look.sides && look.rtl ? slots.reversed() : slots, leaves: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base)
   }
+  var there: Bool { window != nil }
   private var paper: UIColor { look.paper == "white" ? .white : .black }
   /// UIKit wants to know which screen a book is on.
   private func adopt() {

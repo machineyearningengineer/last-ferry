@@ -1,5 +1,5 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
-use { add, hung, pick, take, woke } from "local/ferry"
+use { add, hung, pick, put, take, woke } from "local/ferry"
 use About, Chapter, Closet, Copied, Devices, Edition, Found, Joined, Line, Gone, Mark, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
@@ -47,7 +47,9 @@ component App:
   derive beside = halves(screen.width)
   // Two pages side by side need a screen that’s wider than it’s tall. Upright, one page fills it better.
   derive facing = beside && screen.width > screen.height
-  derive edges = beside ? "left right" : "auto"
+  // A list keeps clear of the bar at the top by itself. Whatever sits above a list doesn’t, so then the whole screen starts lower.
+  derive bar_top = mac ? screen.safeAreaTop : 0
+  derive edges = !beside ? "auto" : undoable != "" || (asked != "" && hits.guess) ? "top left right" : "left right"
   // The Duo keeps its buttons down one side. The same room on the other side keeps the crease in the middle.
   derive side = beside ? max(16, screen.safeAreaRight) : 16
   // Closed, the camera and clock take a strip down the right.
@@ -423,14 +425,18 @@ component App:
     openBook(release, its_cover ?? "")
   // The book comes off the shelf first, and the reader gets ready beneath it.
   state next_up = ""
+  // The cover of the book that’s open, if it came off the shelf.
+  state in_hand = ""
   mutation lifted as shape bool then goRead
     on failed(e):
       goRead()
   action openBook(release: string, cover: string):
     if opens && cover != "":
       next_up = release
+      in_hand = cover
       send lifted = take(cover=`${at}/f/${cover}`)
     else:
+      in_hand = ""
       turnTo(release)
   action goRead:
     let its_release = next_up
@@ -448,9 +454,11 @@ component App:
     if reading_now != "":
       nav = replace(back(nav), path("read", release))
     else:
+      in_hand = ""
       nav = push(back(nav), path("read", release))
   action toMark(release: string, page: number):
     fresh(page)
+    in_hand = ""
     bars = true
     nav = push(back(nav), path("read", release))
   action toPage(n: number):
@@ -492,8 +500,22 @@ component App:
     nav = push(nav, path("contents"))
   action toEditions(release: string):
     nav = push(nav, path("editions", release))
-  action back:
+  mutation put_back as shape bool then putDown
+    on failed(e):
+      putDown()
+  // You may have left some other way by now.
+  action putDown:
     if top(nav).name == "read":
+      leave()
+  action back:
+    if top(nav).name == "read" && opens && in_hand != "":
+      if !pending(put_back):
+        send put_back = put(cover=`${at}/f/${in_hand}`)
+    else:
+      leave()
+  action leave:
+    if top(nav).name == "read":
+      in_hand = ""
       changes = changes + 1
     nav = back(nav)
   // The chapter you're on is already on the screen when the list opens.
@@ -524,7 +546,7 @@ component App:
               if !empty:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if undoable != "":
-              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo)
+              Undo(says=undo_says, top=bar_top, press=undoIt(undoable), hide=hideUndo)
             if broken:
               column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
                 text("Ferry couldn’t open your comics", class=Name, color=look.ink, text-align="center")
@@ -544,7 +566,7 @@ component App:
                 text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
             else:
               if asked != "" && hits.guess:
-                text(`Nothing is called “${asked}”. These are close.`, padding=`8px ${side}px`, class=Small, color=look.sub, testId="guess")
+                text(`Nothing is called “${asked}”. These are close.`, padding=`${8 + (undoable == "" ? bar_top : 0)}px ${side}px 8px`, class=Small, color=look.sub, testId="guess")
               // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
               list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", testId="shelf"):
                 for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=stock.slice(0, lead))].concat(rows) : rows) key=r.id:
@@ -587,7 +609,7 @@ component App:
               button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
                 text("Reading settings")
         elif e.name == "series":
-          column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(beside ? "left" : "auto"), position="absolute", inset=0, background-color=look.bg):
+          column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(!beside ? "auto" : undoable != "" ? "top left" : "left"), position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
               button("Back", id="back", press=back)
               text(opened ? many(story.chapters, "chapter") : "", role="heading", aria-level=2)
@@ -597,10 +619,10 @@ component App:
                 image("symbol:more")
               input(type="search", value=words, input=seek, placeholder="Chapter number or name", aria-label="Find a chapter", testId="seek")
             if undoable != "":
-              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo)
+              Undo(says=undo_says, top=bar_top, press=undoIt(undoable), hide=hideUndo)
             row(flex=1, min-height=0):
               if beside:
-                scroll(flex=1, min-width=0, min-height=0, padding=`${8 + (mac ? screen.safeAreaTop : 0)}px 0 0 ${max(0, side - 16)}px`):
+                scroll(flex=1, min-width=0, min-height=0, padding=`${8 + (undoable == "" ? bar_top : 0)}px 0 0 ${max(0, side - 16)}px`):
                   Hero(it=story, title=called, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff)
               list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=48, testId="chapters"):
                 for l in (!beside && words.trim() == "" ? [Line(id="about", chapter=none, mark=0)].concat(lines) : lines) key=l.id:
@@ -701,7 +723,7 @@ component App:
             // On a Mac these are the window's own buttons. It keeps every click up there for itself, so painted ones do nothing.
             if mac:
               header(padding="8px 16px"):
-                button("Back", id="back", press=back)
+                button("Back", id="back", press=back, testId="leave")
                 text(it.label, role="heading", aria-level=2)
                 button(press=bookmark, aria-label=(marked ? "Remove bookmark" : "Bookmark this page"), testId="bookmark"):
                   image(marked ? "symbol:sf/bookmark.fill" : "symbol:sf/bookmark")

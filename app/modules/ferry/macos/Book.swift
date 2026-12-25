@@ -102,8 +102,14 @@ final class Stage: ExactNativeView {
     (busy, waiting, pull) = (false, 0, nil)
     zoom.magnification = 1
     turn(to: leaf(with: at), animated: false)
-    if case .pages(let slots) = leaves[here].kind { Taken.open(slots, of: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base, on: self) }
+    Taken.open(on: self)
   }
+  /// What's on the screen, if it's pages and you haven't zoomed in on them.
+  var spread: Spread? {
+    guard leaves.indices.contains(here), !zoom.near, case .pages(let slots) = leaves[here].kind else { return nil }
+    return Spread(slots: slots, leaves: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base)
+  }
+  var there: Bool { window != nil && !isHiddenOrHasHiddenAncestor }
   private var paper: CGColor { CGColor(gray: look.paper == "white" ? 1 : 0, alpha: 1) }
 
   override func layout() {

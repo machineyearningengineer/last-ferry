@@ -25,6 +25,9 @@ module:
   // Takes the book with this cover off the shelf, and says whether it did. It opens at your page once the reader has one, and
   // takes itself away. Open the reader either way.
   async take(cover: string) -> bool
+  // Closes the book that's open, and says whether it did. It goes back to where that cover is on the next screen. Leave the
+  // reader either way, once this has answered.
+  async put(cover: string) -> bool
   // Where a cover is. It draws nothing. `round` is how round its corners are.
   view cover-place:
     prop cover: string

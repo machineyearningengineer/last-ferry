@@ -56,6 +56,7 @@ final class FerryModule: ExactModule {
   }
   func hung(context: CallContext, args: LocalFerry_HungArgs) async throws -> Bool { await device.hung() }
   func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
+  func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool { await Taken.put(args.cover) }
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
     await device.add(["cbz", "zip"].compactMap { UTType(filenameExtension: $0) })
   }

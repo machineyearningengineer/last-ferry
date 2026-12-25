@@ -20,22 +20,22 @@ final class Slip: ExactNativeView {
   }
 }
 
-/// A picture of the window as it was, with the book on it. A click or a key takes it away.
+/// A picture of the window as it was, with the book on it. A click or a key takes it away. On its way back there’s no picture,
+/// and the click goes to what’s underneath.
 final class Table: Sheet {
   static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || NSWorkspace.shared.isVoiceOverEnabled }
   let board = MTKView()
-  let cover: String
+  let cover: String, back: Bool
   var pressed: () -> Void = {}
-  private let photo: NSBitmapImageRep
   private var keys: Any?
 
-  init?(over slip: Slip, chip: MTLDevice) {
-    guard let all = slip.window?.contentView, let photo = all.bitmapImageRepForCachingDisplay(in: all.bounds) else { return nil }
-    all.cacheDisplay(in: all.bounds, to: photo)
-    (self.photo, cover) = (photo, slip.cover)
+  init?(over view: NSView, cover: String, back: Bool, chip: MTLDevice) {
+    guard let all = view.window?.contentView, let photo = all.bitmapImageRepForCachingDisplay(in: all.bounds) else { return nil }
+    if !back { all.cacheDisplay(in: all.bounds, to: photo) }
+    (self.cover, self.back) = (cover, back)
     super.init(frame: all.bounds)
     wantsLayer = true
-    layer?.contents = photo.cgImage
+    if !back { layer?.contents = photo.cgImage }
     setAccessibilityElement(false)
     (board.device, board.colorPixelFormat, board.depthStencilPixelFormat, board.sampleCount) = (chip, .bgra8Unorm, .depth32Float, 4)
     (board.clearColor, board.preferredFramesPerSecond) = (MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0), 120)
@@ -44,7 +44,7 @@ final class Table: Sheet {
     board.frame = bounds
     addSubview(board)
     all.addSubview(self, positioned: .above, relativeTo: nil)
-    keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+    keys = NSEvent.addLocalMonitorForEvents(matching: back ? [.keyDown, .leftMouseDown, .rightMouseDown] : .keyDown) { [weak self] event in
       self?.pressed()
       return event
     }
@@ -52,9 +52,13 @@ final class Table: Sheet {
   required init?(coder: NSCoder) { nil }
 
   /// The colour just beside a cover, for the gap it leaves.
-  func beside(_ slot: CGRect) -> SIMD4<Float> {
-    let much = CGFloat(photo.pixelsWide) / max(bounds.width, 1), x = slot.minX > 6 ? slot.minX - 4 : slot.maxX + 4
-    guard let at = photo.colorAt(x: Int(x * much), y: Int(slot.midY * much))?.usingColorSpace(.sRGB) else { return .zero }
+  func beside(_ slot: CGRect, of slip: Slip) -> SIMD4<Float> {
+    var page: NSView = slip
+    while let up = page.superview, up !== superview { page = up }
+    let dot = page.convert(CGRect(x: slot.minX > 6 ? slot.minX - 4 : slot.maxX + 4, y: slot.midY, width: 1, height: 1), from: self)
+    guard let photo = page.bitmapImageRepForCachingDisplay(in: dot) else { return .zero }
+    page.cacheDisplay(in: dot, to: photo)
+    guard let at = photo.colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB), at.alphaComponent > 0.9 else { return .zero }
     return SIMD4(Float(at.redComponent), Float(at.greenComponent), Float(at.blueComponent), 1)
   }
   func leave(_ long: TimeInterval) {
@@ -74,7 +78,7 @@ final class Table: Sheet {
     autoresizingMask = [.width, .height]
   }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-  override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) && keys != nil ? self : nil }
+  override func hitTest(_ point: NSPoint) -> NSView? { !back && frame.contains(point) && keys != nil ? self : nil }
   override func mouseDown(with event: NSEvent) { pressed() }
   override func scrollWheel(with event: NSEvent) {}
 }
