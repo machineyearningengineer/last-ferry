@@ -42,10 +42,6 @@ pub(crate) struct Timed {
     until: Instant,
     sent: u64,
 }
-/// A Mac says “invalid argument” when you set a time on a line the other end has closed.
-fn left_us(e: io::Error) -> io::Error {
-    if e.kind() == io::ErrorKind::InvalidInput { io::ErrorKind::ConnectionReset.into() } else { e }
-}
 impl Timed {
     pub(crate) fn new(s: TcpStream, quiet: Duration) -> io::Result<Timed> {
         s.set_write_timeout(Some(quiet * 2))?;
@@ -57,7 +53,12 @@ impl Timed {
         if left.is_zero() {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        self.s.set_read_timeout(Some(left.min(self.quiet))).map_err(left_us)
+        match self.s.set_read_timeout(Some(left.min(self.quiet))) {
+            // A Mac says “invalid argument” on a line the other end has closed. Reading never waits on one, and what they
+            // said last is still there.
+            Err(e) if e.kind() == io::ErrorKind::InvalidInput => Ok(()),
+            set => set,
+        }
     }
     /// The first byte they sent, still there to be read.
     pub(crate) fn first(&self) -> io::Result<Option<u8>> {
