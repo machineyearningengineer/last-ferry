@@ -1,6 +1,6 @@
 # Clients, and sharing in the background
 
-A website is one client. So is a phone, a Mac, an e-reader or a script. **They all use the same engine, and none of them is special.**
+A website is one client. So is a phone, a Mac or a script. **None of them is special.** The program and the apps use the same engine, and a web page has a small one of its own.
 
 ## The shape
 
@@ -51,7 +51,9 @@ Both scrolled without a blank page. These are single runs on a simulator, so sma
 
 ## Computers serve. Phones post
 
-Sharing is on by default for things you’ve kept, and the first run says so with a switch. A phone can’t wait in the background for strangers to ask for pages. It can send pages somewhere that’s always on.
+**Today, only a computer shares with other people,** and only once you run `ferry share`. The phone app sends to your own devices. The rest of this part is the plan.
+
+Sharing will be on by default for things you’ve kept, and the first run will say so with a switch. A phone can’t wait in the background for strangers to ask for pages. It can send pages somewhere that’s always on.
 
 | Client | How it shares |
 |---|---|
@@ -60,7 +62,24 @@ Sharing is on by default for things you’ve kept, and the first run says so wit
 | iPhone | Posts pages when iOS allows. Serves only while the app is open |
 | A browser tab | Posts while the tab is open |
 
-Defaults: Wi-Fi only, charging only on phones, a daily limit, and never something you only glanced at. Sharing shows your internet address, and what you share, to whoever fetches from you. The first run has to say that.
+Planned defaults: Wi-Fi only, charging only on phones, a daily limit, and never something you only glanced at.
+
+Sharing shows your internet address, and what you share, to the people you invited, or to anybody if you make the shelf public. The first run has to say that. [Who learns what](privacy.md).
+
+## E-readers
+
+**Ferry doesn’t run on a Kindle, a Kobo or a reMarkable.** What works today is copying the file over yourself, because a chapter Ferry copies is an ordinary CBZ.
+
+| | Does it open a CBZ? |
+|---|---|
+| Kobo | [Its list of files](https://help.kobo.com/hc/en-us/articles/360017763713-File-formats-your-Kobo-eReader-and-Kobo-Books-app-support) has CBZ and CBR |
+| Kindle | CBZ isn’t on [Amazon’s list for Send to Kindle](https://www.amazon.com/gp/help/customer/display.html?nodeId=G5WYD9SAF7PGXRNA) |
+| reMarkable | [Its list](https://support.remarkable.com/s/article/Which-file-types-are-supported-on-reMarkable) has PDF and EPUB, not CBZ |
+| Any of them with KOReader | [KOReader](https://github.com/koreader/koreader#main-features) opens CBZ, and runs on all three. It’s a separate reader you install yourself |
+
+We haven’t tried Ferry’s files on any of them.
+
+**OPDS with KOReader is planned.** KOReader can [browse an OPDS list and download from it](https://koreader.rocks/user_guide/), so chapters could come over Wi-Fi. No ferry serves one yet. To Ferry, an e-reader on your Wi-Fi is another computer, so it’s a stranger. An invitation is proved by another ferry, and KOReader isn’t one. How it gets in isn’t decided.
 
 ## Seeing it on your shelf
 

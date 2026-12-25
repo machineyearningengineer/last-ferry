@@ -36,7 +36,7 @@ A Ferry link is like a magnet link that can stay up to date. **Tested**
 | `ferry:KEY/RELEASE?page=PRINT` | The same, at one page |
 | `https://any-reader.example/#ferry:KEY` | The same thing in a browser |
 
-Add `?at=https://my-dock.example` to say where to look first. If that dock has gone, any other copy will do.
+Add `?at=https://my-dock.example` to say where to look first. If that dock has gone, any other copy will do, but you need its address. Ferry can’t find one for you yet.
 
 ## I run a community or a translation group
 
@@ -83,5 +83,5 @@ No site can ever have your reading place, your bookmarks or your list of damaged
 | CBZ | In and out. **Tested** |
 | RSS, OPDS | Out. **Tested as files** |
 | Komga, Kavita | Share the same folder. Step 2 |
-| Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2 |
+| Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2. [E-readers today](clients.md#e-readers) |
 | BitTorrent | Export public work as a torrent. Step 3 |
