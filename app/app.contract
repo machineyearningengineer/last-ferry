@@ -595,8 +595,8 @@ component App:
                       text(m.series == none ? `Page ${m.page}` : `${m.title}, page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
         elif e.name == "arriving":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
-            Head(says="Arriving", edge=20, close=back)
-            Arriving(tall=tall, all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
+            Head(says="Arriving", edge=(20 + gutter), close=back)
+            Arriving(tall=tall, all=moving, at=at, edge=(20 + gutter), open=openArriving, hush=hush, drop=drop)
         elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your devices", edge=(20 + gutter), close=back)
