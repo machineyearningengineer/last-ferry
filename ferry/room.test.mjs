@@ -1,7 +1,7 @@
 // Making room, checked from outside: a chapter only leaves a device while another of yours has it, even if both let go at once. node ferry/room.test.mjs
 import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { createHash, randomBytes } from "node:crypto"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
 import { toCbz, unzip } from "../prototype/cbz.mjs"
@@ -16,6 +16,11 @@ process.on("exit", () => { for (const p of Object.values(up)) p.kill("SIGKILL");
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
 const book = () => zip(Array.from({ length: 4 }, (_, n) => [`${n + 1}.png`, picture()]))
+
+// What's in a CBZ, by the list at its end. Ferry never squeezes what it writes.
+const inside = z => { let at = z.readUInt32LE(z.length - 6); return Array.from({ length: z.readUInt16LE(z.length - 12) }, () => {
+  const size = z.readUInt32LE(at + 24), long = z.readUInt16LE(at + 28), head = z.readUInt32LE(at + 42), name = z.toString("utf8", at + 46, at + 46 + long), from = head + 30 + z.readUInt16LE(head + 26) + z.readUInt16LE(head + 28)
+  at += 46 + long + z.readUInt16LE(at + 30) + z.readUInt16LE(at + 32); return [name, z.subarray(from, from + size)] }) }
 
 const ferry = (who, name, ...a) => new Promise(ok => {
   const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
@@ -117,13 +122,17 @@ const mini = "mini"; mkdirSync(`${tmp}/mini`); await ferry(mini, "join", (await 
   await stop(lap); const r = await get(mini, lone); T("but anybody can still copy those pages", r.code === 0 && has(mini, lone), r.said.trim().slice(0, 90)) }
 { await get(pad, lone); const r = await drop(lap, lone); T("and it can leave once the other one has it", has(pad, lone) && r.is.removed === 1 && !has(lap, lone)) }
 
+// The same file Ferry makes from a list. Our other program also writes a number in it.
+const made = (sealed, parts) => zip(unzip(toCbz(sealed, print => parts.find(b => sha(b) === print))).map(([name, b]) => [name, name === "ComicInfo.xml" ? Buffer.from(b.toString().replace(/<Number>.*<\/Number>/, "")) : b])), strange = []
 // Not a comic: two pages, a book, and a film that's a little over 64 MB, so it comes in five pieces.
 { const MB = 1 << 20, film = randomBytes(64 * MB + 10), cut = Array.from({ length: 5 }, (_, n) => film.subarray(n * 16 * MB, (n + 1) * 16 * MB))
   const parts = [picture(), picture(), Buffer.from("%PDF-1.7\nnot really"), ...cut], types = ["image/png", "image/png", "application/pdf", ...cut.map(() => "video/x-next-year")]
   const maker = newKey(), dock = `${tmp}/dock`, about = { title: "Premiere", number: 1, docks: [] }, first = pack(dock, maker, { ...about, pages: parts.map((bytes, i) => ({ bytes, type: types[i], alt: "" })) })
   const list = JSON.parse(JSON.parse(readFileSync(`${dock}/f/${first}`)).body).files; list[3].whole = { print: sha(film), bytes: film.length }
   const release = put(dock, maker, { kind: "release", by: maker.id, ...about, files: list }), sealed = readFileSync(`${dock}/f/${release}`), go = () => ferry(lap, "remove", release)
-  writeFileSync(`${tmp}/lap/Premiere.cbz`, toCbz(sealed, print => parts.find(b => sha(b) === print)))
+  writeFileSync(`${tmp}/lap/Premiere.cbz`, made(sealed, parts))
+  const paper = pack(dock, maker, { title: "Paper", number: 1, docks: [], pages: [{ bytes: parts[2], type: types[2], alt: "" }] })
+  strange.push(["a film in pieces", release, made(sealed, parts)], ["a release with one file", paper, made(readFileSync(`${dock}/f/${paper}`), parts)])
   const there = () => files(lap).split(",").includes("Premiere.cbz"), state = async () => (await ferry(pad, "pages", release)).is.away
   await share(lap); for (let n = 0; n < 20 && await state() !== "asleep"; n++) { await ferry(lap, "sync"); await ferry(pad, "sync", "--shelves") }
   await stop(lap); await ferry(pad, "resume", "--id", release, "--later")
@@ -135,5 +144,98 @@ const mini = "mini"; mkdirSync(`${tmp}/mini`); await ferry(mini, "join", (await 
   await ferry(pad, "resume", "--id", release); { const now = await state(), r = await go(); T("it can leave once the other one has finished it", now === "" && r.is.removed === 1 && !there(), `${now}, ${r.said.trim().slice(0, 90)}`) }
   await ferry(lap, "resume", "--id", release); const held = there() ? new Set(unzip(readFileSync(`${tmp}/lap/Premiere.cbz`)).map(([, b]) => sha(b))) : new Set()
   T("and every piece of it comes back", parts.every(b => held.has(sha(b)))) }
+
+// What a device remembers. The index of its folder, or the file with what your devices told each other.
+const nap = ms => new Promise(ok => setTimeout(ok, ms)), number = who => readFileSync(`${tmp}/${who}-data/device`, "utf8").split(" ")[0]
+const asks = (who, what, f) => { const home = `${tmp}/${who}-data`, db = new DatabaseSync(`${home}/${what === "yours" ? "yours.db" : readdirSync(home).find(x => /^[0-9a-f]+-.*\.db$/.test(x))}`); try { db.exec("pragma busy_timeout = 5000"); return f(db) } finally { db.close() } }
+const door = (who, other) => asks(who, "yours", db => db.prepare("select value from fact where what = 'ferry' and cast(about as text) = ?").get(number(other))?.value ?? "")
+// `who` has to know where `other` is now, or a chapter that stays proves nothing.
+const knows = async (who, other, link) => { const port = /:(\d+)\//.exec(link)[1]; for (let n = 0; n < 30; n++) { if (door(who, other).includes(`:${port}`)) return true; await ferry(other, "sync"); await ferry(who, "sync"); await nap(300) } return false }
+const why = r => r.is.kept?.[0]?.why ?? r.said.trim().slice(0, 90)
+
+// The plug was pulled after the file went and before the index heard. Only the page it kept for a cover is there, and that's every page.
+const lapped = await share(lap)
+{ T("they know where each other are again", await knows(pad, lap, lapped)); await get(lap, lone)
+  const at = `${tmp}/pad/${lone}.cbz`, page = inside(readFileSync(at))[0][1], wait = `${tmp}/pad/.ferry-coming/pages`, kept = `${wait}/${createHash("sha256").update(page).digest("hex")}`
+  T("both have it", has(pad, lone) && has(lap, lone)); renameSync(at, `${tmp}/lone`); mkdirSync(wait, { recursive: true }); writeFileSync(kept, page)
+  const r = await drop(lap, lone); T("a chapter stays if the other one only has its pages left, and not its file", r.is.removed === 0 && has(lap, lone), why(r))
+  rmSync(kept); renameSync(`${tmp}/lone`, at); await ferry(pad, "look"); if (!has(lap, lone)) await get(lap, lone) }
+// The plug is pulled while the pad waits for an answer. It never let go, so the other one can still count on it.
+{ up[lap].kill("SIGSTOP"); const home = `${tmp}/pad-data`, p = spawn(FERRY, ["remove", its[lone].release, `${tmp}/pad`, "--json", "--data", home], { stdio: "ignore" }), over = new Promise(ok => p.on("exit", ok))
+  const marked = () => asks(pad, "index", db => db.prepare("select count(*) as n from own where name like 'leaving %'").get().n) > 0
+  let saw = false; for (let n = 0; n < 500 && !saw && p.exitCode === null; n++) { saw = marked(); await nap(20) }
+  p.kill("SIGKILL"); await over; up[lap].kill("SIGCONT"); T("making room was cut off halfway", saw && marked() && has(pad, lone))
+  const r = await drop(lap, lone); T("a device that was cut off while making room still counts", r.is.removed === 1 && !has(lap, lone) && has(pad, lone), why(r)) }
+
+// Nothing is written where a drive should be. If a number is there from before, that doesn't make it the drive.
+{ const at = `${tmp}/${mini}`, on = async () => { const w = (await all(mini))[lone]; return !!w && !w.away }, was = await on(); renameSync(at, `${at}-away`); mkdirSync(at)
+  await ferry(mini, "sync"); T("nothing is written where a drive should be", !readdirSync(at).length, readdirSync(at).join())
+  mkdirSync(`${at}/.ferry-devices`, { recursive: true }); writeFileSync(`${at}/.ferry-devices/${number(mini)}`, "")
+  const s = await ferry(mini, "sync"), r = await ferry(mini, "look"); T("a drive that's away leaves the shelf as it was, even if devices left their numbers there", s.code === 0 && r.code === 2 && was && await on(), r.said.trim().slice(0, 90))
+  rmSync(at, { recursive: true }); renameSync(`${at}-away`, at) }
+
+// What somebody put in a chapter after it came can't come back, so it stays. These two are new to each other.
+const [yard, shed] = ["yard", "shed"], names = ["Same", "Page", "Note", "Said", "Comment"].map(n => `Tides/${n}`); mkdirSync(`${tmp}/yard/Tides`, { recursive: true }); mkdirSync(`${tmp}/shed`)
+for (const name of names) writeFileSync(`${tmp}/yard/${name}.cbz`, book())
+mkdirSync(`${tmp}/yard/Quick`); for (const n of ["A", "B"]) writeFileSync(`${tmp}/yard/Quick/${n}.cbz`, book())
+await share(yard); await ferry(shed, "join", (await ferry(yard, "pair")).is.link); await ferry(shed, "sync", "--shelves"); Object.assign(its, await all(shed)); for (const name of names) await get(shed, name)
+T("the shed has all of them", names.every(n => has(shed, n)), files(shed))
+const change = (name, f) => { const at = `${tmp}/shed/${name}.cbz`; writeFileSync(at, f(inside(readFileSync(at)))) }
+change("Tides/Same", all => zip(all))
+change("Tides/Page", all => zip([...all, ["0005.png", picture()]]))
+change("Tides/Note", all => zip([...all, ["my notes.txt", Buffer.from("The lamp on page 3!")]]))
+change("Tides/Said", all => zip(all.map(([name, b]) => [name, name === "ComicInfo.xml" ? Buffer.from(b.toString().replace("</ComicInfo>", "<Notes>mine</Notes></ComicInfo>")) : b])))
+change("Tides/Comment", all => { const z = zip(all), say = Buffer.from("mine"); z.writeUInt16LE(say.length, z.length - 2); return Buffer.concat([z, say]) })
+for (const [name, what] of [["Page", "a page"], ["Note", "a note"], ["Said", "something about it"], ["Comment", "a comment"]]) { const r = await drop(shed, `Tides/${name}`); T(`a chapter you added ${what} to stays`, r.is.removed === 0 && has(shed, `Tides/${name}`), why(r)) }
+{ const says = value => asks(shed, "yours", db => db.prepare("update fact set value = ? where what = 'alone' and cast(about as text) = ?").run(value, number(yard)).changes)
+  says(""); const r = await drop(shed, "Tides/Same"); T("an older Ferry doesn't count, because it can't tell if you share a folder", r.is.removed === 0 && has(shed, "Tides/Same"), why(r))
+  says("1"); if (!has(shed, "Tides/Same")) await get(shed, "Tides/Same")
+  // The yard can't tell who asks. It may be the older one, and that one never looks for others in its folder.
+  const fact = (what, value) => asks(yard, "yours", db => { const me = number(shed), was = db.prepare("select value from fact where what = ? and cast(about as text) = ?").get(what, me)?.value; db.prepare("update fact set value = ? where what = ? and cast(about as text) = ?").run(value, what, me); return was })
+  const looks = fact("alone", ""), no = await drop(shed, "Tides/Same"); T("nobody is told yes while one of your devices has an older Ferry", looks === "1" && no.is.removed === 0 && has(shed, "Tides/Same"), why(no)); if (!has(shed, "Tides/Same")) await get(shed, "Tides/Same")
+  fact("alone", ""); const on = fact("on", String(Math.floor(Date.now() / 86_400_000) - 31)); T("unless that one hasn't been on for a month", !!on); const now = await drop(shed, "Tides/Same"); T("one you changed nothing in can leave", now.is.removed === 1 && !has(shed, "Tides/Same"), why(now)); fact("alone", looks ?? "1"); fact("on", on ?? "") }
+// B was written a moment ago, and it changes while the shed is still asking about A. Its size stays the same.
+{ for (const n of ["A", "B"]) await get(shed, `Quick/${n}`); const at = `${tmp}/shed/Quick/B.cbz`, b = readFileSync(at), quick = (await ferry(shed, "series")).is.series.find(s => s.title === "Quick").id
+  up[yard].kill("SIGSTOP"); writeFileSync(at, b); let said = ""; const p = spawn(FERRY, ["remove", quick, `${tmp}/shed`, "--json", "--data", `${tmp}/shed-data`]), over = new Promise(ok => p.on("close", ok)); p.stdout.on("data", d => said += d)
+  const marked = () => asks(shed, "index", db => db.prepare("select count(*) as n from own where name like 'leaving %'").get().n) > 0; let saw = false; for (let n = 0; n < 500 && !saw && p.exitCode === null; n++) { saw = marked(); await nap(20) }
+  b[b.indexOf(inside(b)[1][1]) + 9000] ^= 1; writeFileSync(at, b); up[yard].kill("SIGCONT"); await over
+  T("a page you changed while others were leaving stays", saw && !has(shed, "Quick/A") && has(shed, "Quick/B"), said.trim().slice(-160)) }
+
+// Two devices with one folder, like a drive on the network. What they both have is one file.
+const [first1, second1, outer, inner] = ["first1", "second1", "outer", "inner"]
+mkdirSync(`${tmp}/nas/comics`, { recursive: true }); for (const who of [first1, second1]) symlinkSync(`${tmp}/nas/comics`, `${tmp}/${who}`)
+mkdirSync(`${tmp}/big/comics`, { recursive: true }); symlinkSync(`${tmp}/big`, `${tmp}/outer`); symlinkSync(`${tmp}/big/comics`, `${tmp}/inner`)
+for (const who of [first1, inner]) { await ferry(who, "join", (await ferry(pad, "pair")).is.link); await ferry(who, "sync", "--shelves"); await get(who, lone) }
+for (const [who, other] of [[second1, first1], [outer, inner]]) { await ferry(who, "join", (await ferry(pad, "pair")).is.link); await ferry(who, "look"); T(`${who} sees what ${other} fetched`, files(who).includes("Chapter 1.cbz")) }
+await get(lap, lone)
+// Everybody hears where the others are while the pad is up. After that, only the ones a test is about are on.
+{ const links = { [lap]: lapped }; for (const who of [first1, second1, outer, inner]) links[who] = await share(who)
+  let know = true; for (const [who, other] of [[first1, second1], [second1, first1], [outer, inner], [inner, outer], [first1, lap]]) know &&= await knows(who, other, links[other])
+  T("all of them know where each other are", know); for (const who of [pad, lap, first1, second1, outer, inner]) await stop(who)
+  const on = who => share(who, /:(\d+)\//.exec(links[who])[1])
+
+  const file = folder => `${tmp}/${folder}/comics/${lone}.cbz`, saved = readFileSync(file("nas")), back = folder => { if (!existsSync(file(folder))) { mkdirSync(`${tmp}/${folder}/comics/Lone`, { recursive: true }); writeFileSync(file(folder), saved) } }
+  await on(first1); await on(second1)
+  { const r = await drop(first1, lone); T("two devices with one folder don't count as each other, because it's one file", r.is.removed === 0 && existsSync(file("nas")), why(r)); back("nas") }
+  { const both = await Promise.all([first1, second1].map(who => drop(who, lone))); T("and not when both make room at once", both.every(r => r.is.removed === 0) && existsSync(file("nas")), both.map(why).join(" / ")); back("nas") }
+   for (const [what, release, bytes] of strange) { const at = `${tmp}/nas/comics/Strange.cbz`; writeFileSync(at, bytes); for (const who of [first1, second1]) await ferry(who, "look")
+     const r = await ferry(first1, "remove", release); T(`and not for ${what}`, r.is.removed === 0 && existsSync(at) && /same folder/.test(why(r)), why(r)); rmSync(at, { force: true }) }
+  await stop(first1); await stop(second1); await on(outer); await on(inner)
+  for (const who of [inner, outer]) { const r = await drop(who, lone); T(`${who} keeps it when one has a part of the other's folder`, r.is.removed === 0 && existsSync(file("big")), why(r)); back("big") }
+  await stop(outer); await stop(inner)
+
+  // The last one here is the lap, with a copy of its own. A device that moved out of the folder doesn't matter for good, if somebody else has the chapter.
+  await on(lap); const other = `${tmp}/nas/comics/.ferry-devices/${number(second1)}`, month = new Date(Date.now() - 31 * 86_400_000), early = await drop(first1, lone)
+  T("it stays while the other device was in the folder lately", early.is.removed === 0 && existsSync(file("nas")), why(early)); back("nas")
+  // A program that copies the folder to another computer may give the number another name until it has come.
+  const cloud = `${tmp}/nas/comics/.ferry-devices/.${number(second1)}.icloud`; if (existsSync(other)) renameSync(other, cloud); const hid = await drop(first1, lone); T("or its number is there under a longer name", existsSync(cloud) && hid.is.removed === 0 && existsSync(file("nas")), why(hid)); back("nas"); if (existsSync(cloud)) renameSync(cloud, other)
+  if (existsSync(other)) utimesSync(other, month, month)
+  // The lap's own folder may be a copy of this one that a program keeps the same, and the lap was off for a month.
+  const its = `${tmp}/nas/comics/.ferry-devices/${number(lap)}`; mkdirSync(`${tmp}/nas/comics/.ferry-devices`, { recursive: true }); writeFileSync(its, ""); utimesSync(its, month, month)
+  const old = await drop(first1, lone); T("a device whose number is in the folder never counts, however old that is", old.is.removed === 0 && existsSync(file("nas")), why(old)); T("and it says what to do if the folder isn't shared any more", /delete `\.ferry-devices`/.test(why(old))); back("nas"); rmSync(its)
+  // The lap can't leave its number, so it can't promise anything.
+  rmSync(`${tmp}/lap/.ferry-devices`, { recursive: true, force: true }); chmodSync(`${tmp}/lap`, 0o555); const shut = await drop(first1, lone); chmodSync(`${tmp}/lap`, 0o755)
+  T("one that can't write to its folder doesn't count, and that's what it says", shut.is.removed === 0 && existsSync(file("nas")) && /can't write to its comics folder/.test(why(shut)), why(shut)); back("nas")
+  const r = await drop(first1, lone); T("and can leave once that's more than a month ago", existsSync(other) && r.is.removed === 1 && !existsSync(file("nas")) && has(lap, lone), why(r)) }
 
 process.exit(bad ? 1 : 0)

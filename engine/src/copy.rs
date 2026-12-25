@@ -288,11 +288,7 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
         let Some(b) = coming::take(root, &p.print)? else { return Ok(false) };
         add(&format!("{:04}.{}", i + 1, p.kind.ending()), &b)?;
     }
-    let mut about = list.about.as_ref().map(about::signed).unwrap_or_default();
-    if about.title.is_empty() {
-        about.title.clone_from(&note.title);
-    }
-    add("ComicInfo.xml", about.write(list.files.len()).as_bytes())?;
+    add(about::INSIDE, about::inside(list, &note.title).as_bytes())?;
     add(archive::SEAL, raw)?;
     out.write_all(&writer.finish()?)?;
     out.into_inner().map_err(|e| e.into_error())?.sync_all()?;

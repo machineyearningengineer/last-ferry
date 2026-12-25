@@ -49,6 +49,10 @@ impl Shelf {
     pub(crate) fn unset(&self, name: &str) -> R<()> {
         self.db.run("delete from own where name = ?", [name]).map(drop)
     }
+    /// Everything whose name starts like this. The same as above: not for choices.
+    pub(crate) fn unset_all(&self, start: &str) -> R<()> {
+        self.db.run("delete from own where substr(name, 1, length(?1)) = ?1", [start]).map(drop)
+    }
     /// The pages in a list that somebody else signed, if you had them already when it was read.
     pub(crate) fn twin(&self, release: &Print) -> R<Option<Print>> {
         Ok(self.own(&format!("same {release}"))?.and_then(|same| Print::read(&same)))
