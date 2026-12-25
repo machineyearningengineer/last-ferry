@@ -1,7 +1,7 @@
 // A shelf that looks after itself, checked from outside: what goes bad on the disk is noticed and mended while Ferry is sharing, and nothing you changed is ever undone. node ferry/mend.test.mjs
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
 import { fromCbz } from "../prototype/cbz.mjs"
@@ -96,5 +96,8 @@ r = await before("Extra", extra, gone); T("so are a GIF and a note, and an older
 await ferry("ben", "look"); const packed = await new Promise(ok => { const p = spawn(FERRY, ["pack", `${tmp}/all.ferry`, `${tmp}/ben`, "--keep-free", "0", "--data", `${tmp}/ben-data`]); let said = ""; p.stdout.on("data", d => said += d); p.stderr.on("data", d => said += d); p.on("exit", () => ok(said)) })
 T("they aren't comics on the shelf, and a pack says they aren't in it", /Not in it, because Ferry can't read them: .*Extra\.cbz \(2\)\.old/.test(packed) && !index("ben", db => db.prepare("select cast(path as text) as at from file").all()).some(f => f.at.endsWith(".old")), packed.trim().split("\n").at(-1))
 rot("ben", "Low Tide", 3000); await ferry("ben", "check"); await ferry("ben", "repair"); T("and mending something else leaves them there", old("Three").equals(ended) && old("Extra", " (2)").equals(gone))
+// A mend that stopped halfway leaves only the new file, under a name that isn't on the shelf.
+rot("ben", "Low Tide", 3000); await ferry("ben", "check"); const low = file("ben", "Low Tide"); renameSync(low, `${low}.new`); r = await ferry("ben", "repair")
+T("if a comic is missing and a mended one is beside it, mending says so", /missing, and Low Tide\.cbz\.new/.test(r.is.left?.[0]?.why) && statSync(`${low}.new`).size > 0, r.is.left?.[0]?.why); renameSync(`${low}.new`, low)
 T("nothing half-finished is left behind", readdirSync(`${tmp}/ben`).every(f => !f.includes(".part") && !f.endsWith(".new")))
 process.exit(bad ? 1 : 0)

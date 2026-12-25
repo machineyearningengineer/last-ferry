@@ -14,7 +14,10 @@ use ferry_core::{
     Print,
     archive::{self, Entry, Writer},
 };
-use rustix::fs::{CWD, RenameFlags, renameat_with};
+use rustix::{
+    fs::{CWD, RenameFlags, renameat_with},
+    io::Errno,
+};
 use std::{
     fs::{self, File, Metadata},
     io::{self, BufWriter, ErrorKind, Write},
@@ -32,8 +35,9 @@ pub(crate) enum Care {
 }
 /// So two at once never write to the same place.
 static PARTS: AtomicUsize = AtomicUsize::new(0);
-/// How much of a file's name goes into the one beside it, in bytes. Most disks stop at 255.
-const LONGEST: usize = 240;
+/// How much of a file's name goes into the one beside it, in bytes: all of it, or less if the disk says that's too long.
+/// Most stop at 255, and some encrypted folders at 143.
+const LONGEST: [usize; 3] = [usize::MAX, 240, 130];
 
 #[derive(Default)]
 pub(crate) struct Mended {
@@ -87,7 +91,14 @@ pub(crate) fn repair(
 }
 
 fn mend(shelf: &Shelf, path: &Path, keep: u64, care: Care, people: &mut People, out: &mut Mended) -> R<()> {
-    let (old, pages) = (File::open(path)?, shelf.pages(path)?);
+    let old = File::open(path).map_err(|e| match waiting(path) {
+        Some(new) if e.kind() == ErrorKind::NotFound => {
+            let new = new.file_name().unwrap_or_default().to_string_lossy();
+            format!("It's missing, and {new} beside it may be the mended one. If it is, give it the old name")
+        }
+        _ => e.to_string(),
+    })?;
+    let pages = shelf.pages(path)?;
     let about = old.metadata()?;
     if shelf.stamp(path)? != Some(Stamp::of(&about)) {
         return Err("it changed since the last check. Run `ferry check` again".into());
@@ -128,9 +139,10 @@ fn mend(shelf: &Shelf, path: &Path, keep: u64, care: Care, people: &mut People, 
         let done = replace(&part, path, &about, |new, path| fs::rename(new, path));
         if let Some((new, e)) = done.inspect_err(|_| drop(fs::remove_file(&part)))? {
             out.unsure.push(short(path));
-            let new = short(&new);
+            let (new, name) = (short(&new), path.file_name().unwrap_or_default().to_string_lossy());
             return Err(format!(
-                "The disk failed: {e}. If it's gone, the mended one is {}. Rename that",
+                "The disk failed: {e}. If {name} is gone, give its name to {}. If both are there, compare them before \
+                 you delete either",
                 new.display()
             )
             .into());
@@ -157,25 +169,41 @@ fn mend(shelf: &Shelf, path: &Path, keep: u64, care: Care, people: &mut People, 
     read.map(drop).inspect_err(|_| out.unread.push(short(path)))
 }
 
-/// Takes a free name beside a file, such as `One.cbz.new`. Ferry doesn't open or sweep away a name like that.
-fn beside(path: &Path, ending: &str) -> R<PathBuf> {
+/// A name beside a file, such as `One.cbz.new`. Ferry doesn't open or sweep away a name like that.
+fn named(path: &Path, ending: &str, longest: usize) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    if name.len() > LONGEST {
+    if name.len() > longest {
         let mut short = name.to_string_lossy().into_owned();
-        short.truncate(short.floor_char_boundary(LONGEST));
+        short.truncate(short.floor_char_boundary(longest));
         name = short.into();
     }
-    let first = path.with_file_name(name).with_added_extension(ending);
-    let mut n = 1;
+    path.with_file_name(name).with_added_extension(ending)
+}
+/// Takes a name like that, if nobody has it. `take` fails if somebody does, so an older file is never written over.
+fn beside(path: &Path, ending: &str, take: impl Fn(&Path) -> io::Result<()>) -> R<PathBuf> {
+    let (mut n, mut cut) = (1, 0);
     loop {
-        let to = if n == 1 { first.clone() } else { numbered(&first, n) };
-        // This takes the name only if nobody has it, so an older one is never written over.
-        match File::create_new(&to) {
-            Ok(_) => return Ok(to),
+        let first = named(path, ending, LONGEST[cut]);
+        let to = if n == 1 { first } else { numbered(&first, n) };
+        match take(&to) {
+            Ok(()) => return Ok(to),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => n += 1,
+            Err(e) if e.kind() == ErrorKind::InvalidFilename && cut + 1 < LONGEST.len() => cut += 1,
             Err(e) => return Err(e.into()),
         }
     }
+}
+fn take(to: &Path) -> io::Result<()> {
+    File::create_new(to).map(drop)
+}
+/// The mended file, if a mend stopped before it got its name.
+fn waiting(path: &Path) -> Option<PathBuf> {
+    LONGEST.iter().map(|&most| named(path, "new", most)).find(|new| matches!(fs::exists(new), Ok(true)))
+}
+/// Whether a disk can't sync a folder at all. One that can and fails is something else.
+fn never_syncs(e: &io::Error) -> bool {
+    let never = [Errno::NOTSUP, Errno::OPNOTSUPP, Errno::INVAL, Errno::NOSYS, Errno::NOTTY];
+    Errno::from_io_error(e).is_some_and(|e| never.contains(&e))
 }
 
 /// Puts the new file in place of the old one, when it has everything the old one had. Some disks do that in two steps,
@@ -187,10 +215,11 @@ fn replace(
     about: &Metadata,
     rename: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> R<Option<(PathBuf, io::Error)>> {
-    let new = beside(path, "new")?;
+    let new = beside(path, "new", take)?;
     let ready = || -> R<()> {
         fs::rename(part, &new)?;
-        File::open(path.parent().ok_or("it isn't in a folder")?)?.sync_all()?;
+        let dir = File::open(path.parent().ok_or("it isn't in a folder")?)?;
+        dir.sync_all().or_else(|e| if never_syncs(&e) { Ok(()) } else { Err(e) })?;
         if stays(path, about) { Ok(()) } else { Err("it changed while it was being mended".into()) }
     };
     ready().inspect_err(|_| drop(fs::remove_file(&new)))?;
@@ -210,7 +239,7 @@ fn replace(
 /// sweep away a name like that. Says where it is, and what went wrong if the disk failed halfway. Then it could be that
 /// the old file has no other name left, so nobody may delete that one.
 fn swap(part: &Path, path: &Path, old: &File, about: &Metadata) -> R<(PathBuf, io::Result<()>)> {
-    let kept = beside(path, "old")?;
+    let kept = beside(path, "old", take)?;
     let tidy = |_: &io::Error| drop(fs::remove_file(&kept));
     fs::rename(part, &kept).inspect_err(tidy)?;
     // The two change names in one step. The old one isn't read, so a bad spot in it doesn't matter.
@@ -409,10 +438,22 @@ mod tests {
 
     #[test]
     fn a_long_name_still_has_room_beside_it() {
-        let (base, ..) = halfway("long");
-        let long = base.join(format!("{}.cbz", "é".repeat(125)));
-        let new = beside(&long, "new").unwrap();
-        assert!(new.file_name().unwrap().len() <= LONGEST + 4 && new.extension().unwrap() == "new");
-        fs::remove_dir_all(&base).unwrap();
+        let one = PathBuf::from(format!("/shelf/{}.cbz", "é".repeat(68)));
+        for most in [255, 143] {
+            let fits = |to: &Path| match to.file_name().unwrap().len() {
+                n if n > most => Err(ErrorKind::InvalidFilename.into()),
+                _ if to == named(&one, "new", 130) => Err(ErrorKind::AlreadyExists.into()),
+                _ => Ok(()),
+            };
+            let new = beside(&one, "new", fits).unwrap();
+            assert!(new.extension().unwrap() == "new" && new.file_name().unwrap().len() <= most);
+            assert_eq!(new == named(&one, "new", usize::MAX), most == 255, "it's only cut if it has to be");
+        }
+    }
+
+    #[test]
+    fn only_a_disk_that_never_syncs_folders_is_let_off() {
+        assert!([Errno::NOTSUP, Errno::OPNOTSUPP, Errno::INVAL].iter().all(|&e| never_syncs(&e.into())));
+        assert!([Errno::IO, Errno::NOSPC, Errno::NODEV].iter().all(|&e| !never_syncs(&e.into())));
     }
 }
