@@ -1,5 +1,5 @@
 // Making room, checked from outside: a chapter only leaves a device while another of yours has it, even if both let go at once. node ferry/room.test.mjs
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -41,6 +41,10 @@ const [one, two, three] = await chapters("tablet")
 { const r = await ferry("tablet", "remove", await id("tablet")); T("a whole series can leave, and its place on the shelf stays", r.is.removed === 3 && files("tablet") === "" && !existsSync(`${tmp}/tablet/Low Tide`) && (await chapters("tablet")).every(w => w.away === "asleep"))
   const a = (await ferry("tablet", "about", await id("tablet"))).is; T("it says none of it is here, which device has it, and when that was heard", a.here === 0 && a.with.length === 1 && a.with[0].yours && a.with[0].name !== "" && a.with[0].works === 3 && a.with[0].ago < 600, JSON.stringify([a.here, a.with.map(w => [w.yours, w.works, w.when])]))
   const s = await ferry("tablet", "sync", "--shelves"); T("and nothing is listed twice", s.is.devices.every(d => d.why || d.listed === 0) && (await chapters("tablet")).length === 3); await ferry("tablet", "resume", "--id", await id("tablet")) }
+// An agent's list with a chapter, and then the series it's in. The first one leaves its list behind, and that mustn't stop the second.
+{ const code = `ferry.remove{id = "${one.release}"} ferry.remove{id = "${await id("tablet")}"}`, input = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "script", arguments: { code } } }) + "\n"
+  spawnSync(FERRY, ["mcp", `${tmp}/tablet`, "--data", `${tmp}/tablet-data`, "--short"], { input }); const list = (await ferry("tablet", "approve")).is, r = await ferry("tablet", "approve", "--code", list.code)
+  T("a script can remove a chapter and then the rest of its series", list.cannot_be_undone?.length === 2 && r.code === 0 && r.is.done?.length === 2 && files("tablet") === "", r.said.trim().slice(0, 300)); await ferry("tablet", "resume", "--id", await id("tablet")) }
 { await stop("desk"); const r = await ferry("tablet", "remove", two.release); T("if nobody who has it can be reached, it stays", r.code !== 0 && r.is.removed === 0 && files("tablet").includes("Chapter 2.cbz"), r.is.kept?.[0].why) }
 
 // Now the desk loses its files, so the tablet and the laptop have the only two copies.

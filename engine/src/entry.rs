@@ -5,7 +5,7 @@ use crate::{
     answers::{hex, more, most, unhex},
     find::{fit, fold},
     reading::called,
-    shelf::{Entry, Id, Says, Series, Shelf, by_link, spot},
+    shelf::{Entry, Id, Says, Series, Shelf, by_link, short, shown, spot},
 };
 use serde_json::{Value, json};
 use std::{cmp::Reverse, collections::BTreeMap, fmt::Write};
@@ -109,6 +109,12 @@ fn title(text: &str) -> String {
 fn id(text: &str) -> R<Id> {
     let id = unhex(text).and_then(|id| Id::try_from(id).ok());
     id.ok_or_else(|| "`id` isn't from `remembered`".into())
+}
+/// What an `id` is called, for a list somebody says yes to.
+pub(crate) fn known(shelf: &Shelf, text: &str) -> R<Option<String>> {
+    let Ok(id) = id(text) else { return Ok(None) };
+    let one = shelf.entries()?.into_iter().find(|one| one.every.contains(&id));
+    Ok(one.map(|one| format!("{} ({}) [{}]", shown(one.told("title")), one.told("entry"), short(text))))
 }
 
 /// Known somewhere under another id than this link says, so it's something else.

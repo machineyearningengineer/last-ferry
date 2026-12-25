@@ -12,7 +12,7 @@ create table series(
   saved integer not null default 0,    -- how many chapters are really here, in one edition or another
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
   seen integer,                        -- when you last opened one
-  way text not null default '', maker text not null default '', -- what you chose for it. Copied from yours.db
+  way text not null default '', maker text not null default '', -- not used. Taking them out rebuilds everybody's index, so do it with the next change here
   private integer not null default 1,  -- only your own devices see it. A new one is, until hidden.rs has looked
   checked integer not null default 0   -- whether it has
 );

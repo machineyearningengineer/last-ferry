@@ -15,7 +15,7 @@ use ferry_core::{
     name,
 };
 use serde_json::{Value, json};
-use std::{fs, num::NonZeroU16, path::Path};
+use std::{collections::BTreeSet, fs, num::NonZeroU16, path::Path};
 
 /// Everybody who was invited, to any shelf. It's never swapped with your devices, and it's never in the comics folder.
 const FILE: &str = "guests.json";
@@ -116,7 +116,7 @@ pub(crate) const GUESTS: Action = Action {
     name: "guests",
     says: "Who you've invited to this shelf, and whether it's public",
     needs: &[],
-    does: Does::Looks,
+    does: Does::LooksFurther,
     run: guests,
 };
 pub(crate) const UNINVITE: Action = Action {
@@ -192,6 +192,11 @@ fn guests(a: &Asked) -> R<Answer> {
     }
     let rows: Vec<Value> = all.iter().map(|row| json!({ "name": row["name"], "made": row["made"] })).collect();
     Ok(Answer::new(json!({ "guests": rows, "public": open }), text.join("\n")))
+}
+/// The invitation that `uninvite` would end.
+pub(crate) fn stands(shelf: &Shelf, home: &Path, who: &str) -> R<BTreeSet<String>> {
+    let who = name::clean(who);
+    Ok(mine(shelf, home)?.iter().filter(|row| called(row) == who).map(Value::to_string).collect())
 }
 fn uninvite(a: &Asked) -> R<Answer> {
     let (shelf, who) = (a.shelf()?, name::clean(a.text("name").unwrap_or("")));

@@ -2,12 +2,14 @@
 //! only counts if its fingerprint is right.
 use crate::{
     R,
+    action::Asked,
     disk::Bytes,
     line::{Fill, Line, Place},
     shelf::Shelf,
 };
 use ferry_core::{Fault, Picture, Print, PublicKey, archive::Entry, format::File as Page, http::Thing};
-use std::{fmt, fs::File, thread::sleep, time::Duration};
+use serde_json::Map;
+use std::{fmt, fs::File, path::Path, thread::sleep, time::Duration};
 
 /// Already on this disk, in any chapter? Then don't fetch it, but do check it.
 pub(crate) fn local(shelf: &Shelf, print: &Print) -> Option<Vec<u8>> {
@@ -17,6 +19,18 @@ pub(crate) fn local(shelf: &Shelf, print: &Print) -> Option<Vec<u8>> {
         let entry = Entry { name: found.name, start, packed, size: found.bytes, squeezed, crc: 0 };
         entry.bytes(&Bytes(&f, f.metadata().ok()?.len())).ok().filter(|b| Print::of(b) == *print)
     })
+}
+
+/// One page as a picture, for somebody who can look at it: what kind it is, its bytes, and which page of how many.
+pub fn picture(home: &Path, folder: &Path, release: &str, page: u64) -> R<(&'static str, Vec<u8>, String)> {
+    let shelf = Asked { folder, home, told: &Map::new(), say: &|_| {} }.shelf()?;
+    let release = Print::read(release).ok_or("`release` isn't from the list of works")?;
+    let work = shelf.work_of(&release)?.ok_or("There's no such work on this shelf")?;
+    let all = shelf.pages_of(work.id)?;
+    let found = usize::try_from(page).ok().and_then(|n| all.get(n.checked_sub(1)?)).ok_or("There's no such page")?;
+    let kind = found.kind.picture().ok_or("This version can't open that page yet. It isn't a picture")?;
+    let bytes = local(&shelf, &found.print).ok_or("That page isn't on this device yet, or it's damaged")?;
+    Ok((kind.mime(), bytes, format!("{}, page {page} of {}", shelf.titled(&work), all.len())))
 }
 
 /// The publisher signed something as a picture, and it isn't one. Asking anybody else won't help.

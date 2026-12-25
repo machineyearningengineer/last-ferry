@@ -70,7 +70,6 @@ impl Shelf {
         {
             self.order(id, spot)?;
             self.bring(id)?;
-            self.chosen(id)?;
             self.db.run("update series set stale = 0, checked = 0 where id = ?", [id])?;
         }
         self.veil()
@@ -217,7 +216,7 @@ impl Shelf {
     }
     /// Who you chose to stay with, if you did.
     pub(crate) fn maker(&self, series: &Series) -> R<Option<String>> {
-        self.choice(series, "maker")
+        self.choice(series.id, "maker")
     }
     pub(crate) fn stay(&self, series: &Series, maker: Option<&str>) -> R<()> {
         self.choose(series, "maker", maker.unwrap_or(""))

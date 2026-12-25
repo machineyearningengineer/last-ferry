@@ -69,7 +69,46 @@ Add `--json` to any action for an answer a program can read.
 ferry mcp ~/Comics
 ```
 
-It offers the same actions as the command line, because both come from one list. The seven that hand over what proves it’s you, or decide who gets in, are left out: `pair`, `join`, `spare`, `restore`, `invite`, `public` and `private`. Only you can run those. **You choose the folder. An agent can’t reach any other.** It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
+It offers the same actions as the command line, because both come from one list. Eight are left out, because they hand over what proves it’s you, decide who gets in, or say yes to a script: `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private` and `approve`. Only you can run those. **You choose the folder. An agent can’t reach any other.** It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
+
+`ferry mcp ~/Comics --short` gives the agent five tools in place of one for each action: `library` and `page` to look, `actions` and `do` for one thing, and `script` for many. [We gave the same ten jobs to both](agents.txt).
+
+### Many things in one script
+
+“Mark the first 40 chapters of Low Tide as read” is one script, in [Luau](https://luau.org), not 40 calls:
+
+```lua
+local series, n = ferry.find{words = "low tide"}.series[1], 0
+for _, chapter in ferry.shelf{series = series.id, most = 500}.works do
+  local number = tonumber(chapter.number)
+  if number and number <= 40 then
+    ferry.read{release = chapter.release}
+    n += 1
+  end
+end
+return n
+```
+
+**That changes nothing yet.** The script ran on a copy of what Ferry remembers. You see every change it wants, and say yes to that exact list:
+
+```sh
+ferry approve ~/Comics                    # the whole list, and a code under it
+ferry approve --code b7kx2m9q ~/Comics    # do it, once
+ferry approve --undo ~/Comics             # put your records back as they were
+```
+
+If anything on this computer that the list depends on changed since, or while the script ran, nothing is done. A script can ask for only one kind of thing that can’t be undone, so it can’t pack and then delete: you see how the first went before you say yes to the next. Each of them is looked at again just before it starts. If one goes wrong, needs a look, or isn’t what you said yes to any more, the ones after it aren’t started. A new script’s list replaces the old one, and the code with it. A script that fails, changes nothing or is cut off because Ferry stopped leaves the old one waiting. Names from your comics are in “quotes”, so a title can’t pass for the rest of a line.
+
+| | In a script | Undo |
+|---|---|---|
+| Your place, bookmarks, which way it reads, whose edition you stay with | Tried on a copy, up to 2,000 | `ferry approve --undo`, except what changed again since |
+| Copying, removing, packing, pausing, limits, websites, themes, `remember` and the rest | Only written down, up to 20 of one kind | **No.** The list says so first |
+| `look`, `check`, `share`, and others that take long | Refused. Run them on their own | |
+| `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private`, `approve` | Refused. Only you can | |
+
+Looking is cheap and changes nothing, so a script can do it 2,000 times. Your own records can be put back, so they get as many. Everything else is 20, because that’s about as many as anybody really reads before saying yes. A script gets 20 seconds, 64 MB, and 32 KB for its answer. It can’t reach files, the network, or other code, and it runs in a process of its own, so it can always be stopped.
+
+**Some things to know.** `do`, and every tool in the long list, still makes its one change at once. Your app may ask you first, and “always allow” for `do` allows every action there. An agent that can type commands as you can run `ferry approve` itself, like anything else you can. What a link leads to is on somebody else’s computer, so it can change between the list and your yes. And a bookmark that `--undo` puts back is at the top of your bookmarks again. If a chapter was fixed, your place goes along to the fixed one, so the list names both, and undo puts both back. If you've read on in either since, undo leaves your place in that chapter alone. One chapter can be in several series, and then which way one reads, or whose edition it stays with, counts for all of them, so the list names each. If one of those was chosen again since, or a chapter with such a choice came or went, undo leaves it alone and says so. Another folder of yours with the same chapter gets that choice too, but isn’t on the list, and after undo it can be back on auto. Undo only knows the versions this shelf knows: another device with a version this one never had can end up on the page undo put back, even if you were on a different page there.
 
 ## How it’s put together
 
@@ -77,6 +116,6 @@ It offers the same actions as the command line, because both come from one list.
 
 `npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
 
-Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/guests.test.mjs` asks a ferry for everything it has without an invitation, and has to get nothing. `node ferry/private.test.mjs` does the same for what you keep private, as a guest who knows its prints. `node ferry/kinds.test.mjs` passes a book and a film through three ferries that can’t open them. `node ferry/listed.test.mjs` checks that a chapter is only asked for where it was listed. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read. `node ferry/shelves.test.mjs` puts one library on two of them, and opens parts of it.
+Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/guests.test.mjs` asks a ferry for everything it has without an invitation, and has to get nothing. `node ferry/private.test.mjs` does the same for what you keep private, as a guest who knows its prints. `node ferry/kinds.test.mjs` passes a book and a film through three ferries that can’t open them. `node ferry/listed.test.mjs` checks that a chapter is only asked for where it was listed. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read. `node ferry/shelves.test.mjs` puts one library on two of them, and opens parts of it. `node ferry/script.test.mjs` tries to get past the list a script leaves.
 
 **Not yet:** HTTPS for browsers, Windows, RAR, 7z, PDF, files over 4 GB, and the lock around the opener. A browser on another computer reads a public shelf over plain HTTP, so anybody on that network can see what it reads. Reading your own shelf there needs the app, or a paired computer.

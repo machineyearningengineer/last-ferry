@@ -53,10 +53,15 @@ pub(crate) fn same(pages: impl IntoIterator<Item = Print>) -> Print {
     Print::of(&pages.into_iter().flat_map(|p| *p.as_bytes()).collect::<Vec<u8>>())
 }
 
+/// When you really read something that was put back, which is a new fact about an old time. It only counts beside a place
+/// that was written at the same moment.
+pub(super) const WHEN: &str = "when";
 /// Copies where you are from your own file into the index, for every work with these pages.
-const RECALL: &str =
-    "update work set page = cast(p.value as integer), done = d.value is not null, seen = p.at from (select 1)
+const RECALL: &str = "update work set page = cast(p.value as integer), done = d.value is not null,
+    seen = coalesce(cast(w.value as integer), p.at) from (select 1)
     left join yours.fact p on p.about = ?1 and p.what = 'place' and p.spot = 0 and p.value <> ''
+    left join yours.fact w on w.about = ?1 and w.what = 'when' and w.spot = 0 and w.at = p.at
+        and w.value glob '[1-9]*' and w.value not glob '*[^0-9]*' and length(w.value) < 17 and cast(w.value as integer) <= w.at
     left join yours.fact d on d.about = ?1 and d.what = 'done' and d.spot = 0 and d.value <> '' where same = ?1";
 
 /// One thing you did, or took back. For each `about`, `what` and `spot`, the latest one wins.
@@ -71,7 +76,7 @@ pub(crate) struct Fact {
 
 impl Fact {
     /// Small enough to be one of ours. What it's about may be something this version has never heard of.
-    fn fits(&self) -> bool {
+    pub(super) fn fits(&self) -> bool {
         self.about.len() <= 64 && self.what.len() <= 16 && self.value.len() <= 500 && (0..1 << 53).contains(&self.at)
     }
 }
@@ -118,7 +123,13 @@ impl Shelf {
     /// Takes in what another device of yours knows, and says how much of it was news.
     pub(crate) fn hear(&self, all: &[Fact]) -> R<usize> {
         let change = self.begin()?;
-        let (mut news, mut read) = (0, BTreeSet::new());
+        let news = self.take_in(all)?;
+        change.finish()?;
+        Ok(news)
+    }
+    /// The same, as part of a bigger change.
+    pub(super) fn take_in(&self, all: &[Fact]) -> R<usize> {
+        let (mut news, mut read, mut placed) = (0, BTreeSet::new(), BTreeSet::new());
         for f in all.iter().filter(|f| f.fits()) {
             if self.keep(f)? {
                 news += 1;
@@ -127,12 +138,9 @@ impl Shelf {
                     read.extend(self.db.all(sql, [&f.about], |r| r.get::<_, i64>(0))?);
                 }
                 match f.what.as_str() {
-                    "place" | "done" => self.remember(&f.about)?,
-                    "way" | "maker" => {
-                        let sql = "select part from work where same = ?";
-                        for part in self.db.all(sql, [&f.about], |r| r.get(0))? {
-                            self.chosen(part)?;
-                        }
+                    "place" | "done" | WHEN => {
+                        self.remember(&f.about)?;
+                        placed.insert(&f.about);
                     }
                     "gone" => self.moves(&f.about)?,
                     "is" | "joined" => self.unfollowed(f)?,
@@ -141,9 +149,20 @@ impl Shelf {
             }
         }
         read.into_iter().try_for_each(|chapter| self.bring_in(chapter))?;
+        // Taking something back can make a series less recent, not only more.
+        for about in placed {
+            let sql = "update series set seen = (select max(seen) from work where part = series.id)
+                where id in (select part from work where same = ?)";
+            self.db.run(sql, [about])?;
+        }
         self.veil()?;
-        change.finish()?;
         Ok(news)
+    }
+    /// When you last read what this is about, if its place was written at `at`.
+    pub(super) fn when(&self, about: &[u8], at: i64) -> R<i64> {
+        let sql = "select cast(value as integer) from yours.fact where about = ? and what = ? and spot = 0 and at = ?
+            and value glob '[1-9]*' and value not glob '*[^0-9]*' and length(value) < 17 and cast(value as integer) <= at";
+        Ok(self.db.one(sql, params![about, WHEN, at], |r| r.get(0))?.unwrap_or(at))
     }
     /// Says something about a device of yours, if it isn't what was said last.
     pub(crate) fn say(&self, about: &[u8], what: &str, value: &str) -> R<()> {
@@ -287,29 +306,24 @@ impl Shelf {
     /// device. Any of its works will do to find it again.
     pub(super) fn choose(&self, series: &Series, what: &str, value: &str) -> R<()> {
         let sql = "select same from work where part = ? and same is not null order by spot limit 1";
-        let about = self.db.one(sql, [series.id], |r| r.get(0))?.ok_or("run `ferry look` first")?;
-        self.keep(&Fact { about, what: what.into(), spot: 0, value: value.into(), at: self.tick()? })?;
-        self.chosen(series.id)
+        let about: Vec<u8> = self.db.one(sql, [series.id], |r| r.get(0))?.ok_or("run `ferry look` first")?;
+        self.keep(&Fact { about, what: what.into(), spot: 0, value: value.into(), at: self.tick()? }).map(drop)
     }
-    /// Copies the latest choices for a series into the index.
-    pub(super) fn chosen(&self, series: i64) -> R<()> {
-        for what in ["way", "maker"] {
-            let sql = "select value, max(at) from work join yours.fact on about = same and what = ? and yours.fact.spot = 0 where part = ?";
-            let value = self.db.one(sql, params![what, series], |r| r.get::<_, Option<String>>(0))?.flatten();
-            let sql = format!("update series set {what} = ?1 where id = ?2 and {what} <> ?1");
-            self.db.run(&sql, params![value.unwrap_or_default(), series])?;
-        }
-        Ok(())
-    }
-    pub(super) fn choice(&self, series: &Series, what: &str) -> R<Option<String>> {
-        let sql = format!("select {what} from series where id = ? and {what} <> ''");
-        self.db.one(&sql, [series.id], |r| r.get(0))
+    /// The latest choice on any of its chapters. It's never copied into the index, because one chapter can be in several
+    /// series, and come and go.
+    pub(super) fn choice(&self, series: i64, what: &str) -> R<Option<String>> {
+        let sql = "select value, max(at) from work join yours.fact on about = same and what = ? and yours.fact.spot = 0 where part = ?";
+        let value = self.db.one(sql, params![what, series], |r| r.get::<_, Option<String>>(0))?.flatten();
+        Ok(value.filter(|value| !value.is_empty()))
     }
     pub(crate) fn turn(&self, series: &Series, way: Option<Way>) -> R<()> {
         self.choose(series, "way", way.map_or("", Way::name))
     }
     /// The way you chose for a series, if you did.
     pub(crate) fn way(&self, series: &Series) -> R<Option<Way>> {
-        Ok(self.choice(series, "way")?.and_then(|w| Way::read(&w)))
+        Ok(self.choice(series.id, "way")?.and_then(|w| Way::read(&w)))
     }
 }
+
+#[cfg(test)]
+mod tests;

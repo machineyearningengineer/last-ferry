@@ -1,9 +1,10 @@
 //! Everything Ferry can do, in one list. The command line, MCP and the apps are all made from it, so none of them
 //! can do something the others can't. The one exception is [`Does::Keys`], which an agent isn't given.
-pub use crate::action::{Action, Answer, Asked, Does, Kind, Need};
+pub use crate::action::{Action, Answer, Asked, Does, Kind, Need, for_agent, offered};
 use crate::{
     action::may,
     answers::{check, find as search, look, mend, news, pause, series, share, state, works},
+    approve,
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
     dress::{restyle, theme},
@@ -24,24 +25,22 @@ pub(crate) const SERIES: Need =
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
+const NOTE: Need =
+    may("note", Kind::Text, "What you fixed, for whoever read it before, like \"Fixed a typo on page 9\"");
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
     Action {
         name: "look",
         says: "What's in the folder, without unpacking anything",
-        needs: &[
-            may("again", Kind::Yes, "Read every file, even ones that haven't changed"),
-            may("note", Kind::Text, "What you fixed, for whoever read it before, like \"Fixed a typo on page 9\""),
-            HANDS,
-        ],
-        does: Does::Looks,
+        needs: &[may("again", Kind::Yes, "Read every file, even ones that haven't changed"), NOTE, HANDS],
+        does: Does::LooksFurther,
         run: look,
     },
     Action {
         name: "check",
         says: "Read every page again, and say if any changed",
         needs: &[HANDS],
-        does: Does::Looks,
+        does: Does::LooksFurther,
         run: check,
     },
     Action {
@@ -113,14 +112,14 @@ pub const ALL: &[Action] = &[
             may("skipped", Kind::Yes, "You jumped there, so getting to the end doesn't finish it"),
             may("off", Kind::Yes, "Forget it, as if you'd never opened it"),
         ],
-        does: Does::Changes,
+        does: Does::Records,
         run: read,
     },
     Action {
         name: "mark",
         says: "Bookmark a page. Without one, that's the page you're on",
         needs: &[RELEASE, may("page", Kind::Number, "The first is 1"), may("off", Kind::Yes, "Take the mark off")],
-        does: Does::Changes,
+        does: Does::Records,
         run: mark,
     },
     Action {
@@ -137,14 +136,14 @@ pub const ALL: &[Action] = &[
         name: "turn",
         says: "Choose which way a series reads: ltr, rtl, down, or auto for whatever it says",
         needs: &[SERIES, Need { name: "way", kind: Kind::Text, must: true, says: "ltr, rtl, down or auto" }],
-        does: Does::Changes,
+        does: Does::Records,
         run: turn,
     },
     Action {
         name: "stay",
         says: "Stay with one maker's edition in a series, wherever they have one. Without a maker, forget that",
         needs: &[SERIES, may("maker", Kind::Text, "Somebody from `makers` in `about`")],
-        does: Does::Changes,
+        does: Does::Records,
         run: stay,
     },
     Action {
@@ -165,7 +164,7 @@ pub const ALL: &[Action] = &[
             may("name", Kind::Text, "What your shelf is called. Kept until you change it"),
             may("port", Kind::Number, "7077 unless you say otherwise"),
         ],
-        does: Does::Changes,
+        does: Does::Stays,
         run: share,
     },
     invite::INVITE,
@@ -197,7 +196,7 @@ pub const ALL: &[Action] = &[
         name: "sites",
         says: "Which websites may read what this ferry shares. None, unless you let one",
         needs: &[],
-        does: Does::Looks,
+        does: Does::LooksFurther,
         run: sites,
     },
     Action {
@@ -311,6 +310,7 @@ pub const ALL: &[Action] = &[
         does: Does::Changes,
         run: forget,
     },
+    approve::APPROVE,
     room::REMOVE,
     gone::REMOVED,
     gone::UNDO,
@@ -321,7 +321,7 @@ pub const ALL: &[Action] = &[
         name: "theme",
         says: "The theme and layout you're using, the others there are, and the colours a theme can choose",
         needs: &[],
-        does: Does::Looks,
+        does: Does::LooksFurther,
         run: theme,
     },
     Action {

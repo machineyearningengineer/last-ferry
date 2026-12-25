@@ -9,13 +9,13 @@ use crate::{
     answers::{hex, many, now, unhex},
     coming, room,
     scan::{self, Look},
-    shelf::{Shelf, Work, numbered},
+    shelf::{Removal, Shelf, Work, numbered, shown},
     sign, size,
 };
 use ferry_core::Print;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fmt::Write,
     fs,
     io::ErrorKind,
@@ -63,6 +63,50 @@ impl Kept {
 }
 fn place(root: &Path, same: &Print) -> PathBuf {
     root.join(PLACE).join(same.to_string())
+}
+/// What `empty` would delete: what's in the hidden folder, and what's about to go there.
+pub(crate) fn waiting(shelf: &Shelf) -> R<Vec<Removal>> {
+    let mut all: BTreeSet<[u8; 32]> = everything(&shelf.root).iter().map(|(same, _)| *same.as_bytes()).collect();
+    for same in shelf.to_move()? {
+        if !shelf.like(&same)?.is_empty() {
+            all.insert(*same.as_bytes());
+        }
+    }
+    let mut known = vec![];
+    for same in all.into_iter().map(Print::from_bytes) {
+        let dir = place(&shelf.root, &same);
+        match shelf.removal_of(&same)? {
+            Some(one) => known.push(one),
+            // Damaged, and nobody said it was removed. It can't go back where it was, so it goes with the rest.
+            None if dir.exists() && Kept::read(&dir).is_none() => {
+                known.push(Removal { at: 0, same, series: String::new(), title: "a damaged folder".into() });
+            }
+            None => {}
+        }
+    }
+    Ok(known)
+}
+/// What `undo` would bring back.
+pub(crate) fn undoes(shelf: &Shelf, id: &str) -> R<Vec<Removal>> {
+    id.parse().map_or(Ok(vec![]), |at| shelf.removal(at))
+}
+/// How many chapters, and from which series.
+pub(crate) fn told(all: &[Removal]) -> String {
+    let mut names = BTreeMap::<&str, usize>::new();
+    for one in all {
+        *names.entry(if one.series.is_empty() { &one.title } else { &one.series }).or_default() += 1;
+    }
+    let names: Vec<String> = names.iter().map(|(name, n)| format!("{n} of {}", shown(name))).collect();
+    let count = many(all.len() as u64, "chapter");
+    if names.is_empty() { count } else { format!("{count}: {}", names.join(" and ")) }
+}
+/// What's in the hidden folder, or about to be, in words that change when it does.
+pub(crate) fn stands(shelf: &Shelf) -> R<BTreeSet<String>> {
+    let count = |at: &Path| fs::read_dir(at).into_iter().flatten().count();
+    let mut all: BTreeSet<String> =
+        everything(&shelf.root).iter().map(|(same, at)| format!("{same} {}", count(at))).collect();
+    all.extend(shelf.to_move()?.iter().map(|same| format!("moves {same}")));
+    Ok(all)
 }
 fn everything(root: &Path) -> Vec<(Print, PathBuf)> {
     let names = fs::read_dir(root.join(PLACE)).into_iter().flatten().flatten();
@@ -209,7 +253,7 @@ pub(crate) const REMOVED: Action = Action {
     name: "removed",
     says: "What you removed from all your devices and can still bring back, the latest first",
     needs: &[],
-    does: Does::Looks,
+    does: Does::LooksFurther,
     run: removed,
 };
 fn removed(a: &Asked) -> R<Answer> {
@@ -262,7 +306,7 @@ pub(crate) const UNDO: Action = Action {
 };
 fn undo(a: &Asked) -> R<Answer> {
     let (shelf, id) = (a.shelf()?, a.text("id").ok_or("Undo what? It needs an `id` from `removed`")?);
-    let all = id.parse().map_or(Ok(vec![]), |at| shelf.removal(at))?;
+    let all = undoes(&shelf, id)?;
     if all.is_empty() {
         return Err("Nothing was removed with that `id`. `ferry removed` lists them".into());
     }
@@ -340,6 +384,7 @@ mod tests {
             assert!(!at.exists() && shelf.like(&same).unwrap().is_empty() && shelf.to_move().unwrap().is_empty());
             // Bringing it back is cut off too: once before anything moved, and once after.
             shelf.say_gone(&[(same, String::new())]).unwrap();
+            assert!(!shelf.to_move().unwrap().is_empty() && waiting(&shelf).unwrap().is_empty()); // `empty` leaves it alone
             if stop % 2 == 1 {
                 fs::create_dir_all(at.parent().unwrap()).unwrap();
                 fs::rename(Kept::read(&dir).unwrap().files(&dir)[0].0.clone(), &at).unwrap();
@@ -349,6 +394,10 @@ mod tests {
             scan::scan(&shelf, Look::New, None).unwrap();
             sign::refresh(&shelf, &home).unwrap();
             assert!(!dir.exists() && !shelf.removed(&same).unwrap() && shelf.like(&same).unwrap().len() == 1);
+            // Removed and brought back before anything moved: there's no folder, so there's nothing to delete.
+            shelf.say_gone(&[(same, "Low Tide\nOne".into())]).unwrap();
+            shelf.say_gone(&[(same, String::new())]).unwrap();
+            assert!(!shelf.to_move().unwrap().is_empty() && waiting(&shelf).unwrap().is_empty());
         }
         fs::remove_dir_all(&base).unwrap();
     }

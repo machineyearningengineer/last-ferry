@@ -4,11 +4,13 @@
 mod code;
 mod help;
 mod mcp;
+mod script;
+mod short;
 mod update;
 
 use ferry_engine::{
     R,
-    actions::{self, Asked, Kind},
+    actions::{self, Asked, Kind, Need},
     disk, handover,
     shelf::Shelf,
 };
@@ -26,6 +28,13 @@ pub(crate) const VERSION: &str = match option_env!("FERRY_VERSION") {
     Some(v) => v,
     None => concat!(env!("CARGO_PKG_VERSION"), "-dev"),
 };
+
+const MCP: &[Need] = &[Need {
+    name: "short",
+    kind: Kind::Yes,
+    must: false,
+    says: "Five tools in place of one for each action, with scripts",
+}];
 
 /// Strangers name their own comics, and a terminal obeys some letters. Those never reach it.
 fn tame(text: &str) -> String {
@@ -51,9 +60,12 @@ fn run() -> R<ExitCode> {
     if name == "update" {
         return update::run(words);
     }
+    if name == script::ALONE {
+        return script::alone(words);
+    }
     let needs = match actions::find(&name) {
         Some(a) => a.needs,
-        None if name == "mcp" => &[],
+        None if name == "mcp" => MCP,
         None => return Err(format!("I don't know “{name}”. {}", help::after(&name)).into()),
     };
     let (mut told, mut plain, mut json, mut home) = (Map::new(), vec![], false, None);
@@ -88,7 +100,7 @@ fn run() -> R<ExitCode> {
     let Some(action) = actions::find(&name) else {
         let folder = folder.canonicalize().map_err(|_| format!("I can't find {}", folder.display()))?;
         Shelf::keep_open(true);
-        let done = mcp::run(&folder, &home);
+        let done = mcp::run(&folder, &home, told.contains_key("short"));
         Shelf::keep_open(false);
         return done.map(|()| ExitCode::SUCCESS);
     };

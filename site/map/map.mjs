@@ -43,7 +43,8 @@ export const MAPS = [
         { name: "Copy a shelf", note: "Take in somebody else’s, page by checked page.", does: ["copy", "coming", "hold", "resume", "forget"], states: [["Arriving, “12 of 40 pages”", "{} of {} pages"], ["Paused, and what arrived is kept", "Everything that arrived is kept"], ["Stopped halfway, carries on from the same byte", "still to come"], ["Only listed, until you open it", "Each one comes when you open it"], ["Not wanted any more", "won't be copied"], ["Not enough room, so nothing changed", "Nothing was changed"]] }]],
       ["Keep up", [
         { name: "News", note: "What arrived, left or broke since you last looked.", does: ["news"], states: [["Nothing new", "Nothing new"], ["Work added", "work.added"], ["Work removed", "work.removed"], ["Page damaged", "page.damaged"], ["Page mended", "page.mended"]] },
-        { name: "Connect an agent", note: "It gets the same actions as you, in the one folder you pick. Adding a device and moving your spare code need you.", mcp: 1, states: [["Told when something changes", "events/poll"]] }]]
+        { name: "Connect an agent", note: "It gets the same actions as you, in the one folder you pick. Adding a device, inviting somebody and moving your spare code need you.", mcp: 1, states: [["Told when something changes", "events/poll"], ["A short list of tools", "Five tools in place of one for each action"]] },
+        { name: "Say yes to a script", note: "An agent tries many changes in one go. You see every one of them before any is real.", does: ["approve"], states: [["What it wants to change", "An agent's script wants to do this"], ["Nothing waits", "No script is waiting for you"], ["Your records, put back", "Put back "], ["Something changed since, so nothing is done", "This changed since the script was tried"], ["One went wrong, so the rest wait", "weren't started"]] }]]
     ]
   }
 ]

@@ -14,7 +14,9 @@ mod origin;
 pub(crate) mod own;
 mod places;
 mod rows;
+mod shown;
 mod signed;
+mod trial;
 mod yours;
 
 use crate::{R, chapter, order, scan};
@@ -23,14 +25,17 @@ pub(crate) use chapters::Chapter;
 use db::Db;
 pub(crate) use entries::{Entry, Id, Says, by_link, spot};
 use ferry_core::Print;
+pub(crate) use gone::Removal;
 pub(crate) use places::Elsewhere;
 pub use rows::News;
 pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, Work, told};
 use rows::{FOUND, SERIES, WORK, bytes, path};
 use rusqlite::{Row, params};
 use serde_json::Value;
+pub(crate) use shown::{quoted, short, shown};
 pub(crate) use signed::{Listed, named};
 use std::path::{Path, PathBuf};
+pub(crate) use trial::{Away as TrialHome, Put};
 pub(crate) use yours::{At, Fact, Mark, Reached, Way, same};
 
 /// The way from one folder to another, like `../Comics`. A phone moves an app's folders each time it's updated, but they
