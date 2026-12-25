@@ -6,7 +6,7 @@ export const LISTS = Object.fromEntries(Object.entries(FORMAT.lists).map(([k, l]
 export const REQUESTS = FORMAT.requests.map(r => [r.method, r.path, r.who, r.what])
 const is = {
   text: v => typeof v === "string", count: v => Number.isInteger(v) && v >= 0, key: v => /^[\w-]{43}$/.test(v), print: v => /^[0-9a-f]{64}$/.test(v),
-  web: v => { try { return /^https?:$/.test(new URL(v).protocol) } catch { return false } }, any: v => v !== undefined, picture: v => /^image\/(avif|webp|png|jpeg)$/.test(v)
+  web: v => { try { return /^https?:$/.test(new URL(v).protocol) } catch { return false } }, any: v => v !== undefined, kind: v => /^(?=.{3,100}$)[a-z0-9][a-z0-9+._-]*\/[a-z0-9][a-z0-9+._-]*$/.test(v)
 }
 /** Everything wrong with a list. An empty answer means it fits, with no missing and no undocumented fields. */
 export function problems(kind, it, where = kind) {

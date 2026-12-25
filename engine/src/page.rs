@@ -97,7 +97,8 @@ pub(crate) fn one(line: &mut Line, p: &Page, to: &mut dyn Piece) -> R<Vec<u8>> {
         to.empty()?;
         return if began > 0 { one(line, p, to) } else { Err(Fault::Changed.into()) };
     }
-    if Picture::of(&b) != Some(p.picture) {
+    // A kind we don't know can't be looked at, so there's nothing to catch anybody out on.
+    if p.kind.picture().is_some_and(|said| Picture::of(&b) != Some(said)) {
         to.empty()?;
         return Err(Lie.into());
     }

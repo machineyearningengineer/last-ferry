@@ -86,7 +86,7 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
 }
 pub(crate) fn resume(a: &Asked) -> R<Answer> {
     let (shelf, mut done) = (a.shelf()?, Done::default());
-    let woken = a.text("id").map(|id| coming::wake(&shelf, id, a.number("ahead").unwrap_or(0))).transpose()?;
+    let woken = a.text("id").map(|id| coming::wake(&shelf, id, a.number("ahead"))).transpose()?;
     let waiting = coming::hold(&shelf, a.text("id"), true)?.max(woken.unwrap_or(0));
     if waiting == 0 {
         return Ok(Answer::new(copied(&done, 0), "Nothing is waiting".into()));
@@ -159,7 +159,10 @@ fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
         let have = coming::have(shelf, list.files.iter().map(|p| p.print))?;
         let series = shelf.work_of(&n.release)?.map(|w| shelf.series_of(w.id)).transpose()?.flatten();
         let cover = series.as_ref().and_then(|s| s.cover).filter(|p| coming::shows(shelf, p));
-        let cover = cover.or_else(|| list.files.first().filter(|_| have.has(0)).map(|p| p.print));
+        let cover = cover.or_else(|| {
+            let mut all = list.files.iter().enumerate();
+            all.find(|(_, p)| p.kind.picture().is_some()).filter(|(n, _)| have.has(*n)).map(|(_, p)| p.print)
+        });
         let after = groups.get(&n.group()).map_or(0, |n| n - 1);
         let label = n.series.as_deref().map(|s| chapter::read(&n.title, Some(s), None).label);
         Ok(json!({

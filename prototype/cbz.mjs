@@ -13,7 +13,7 @@ const inOrder = (a, b) => a.localeCompare(b, "en", { numeric: true })
 /** `sealed` is the signed release exactly as published. `bytes(print)` returns one page. */
 export function toCbz(sealed, bytes) {
   const release = JSON.parse(JSON.parse(sealed).body)
-  const pages = release.files.map((p, i) => [`${String(i + 1).padStart(4, "0")}.${ending[p.type]}`, bytes(p.print)])
+  const pages = release.files.map((p, i) => [`${String(i + 1).padStart(4, "0")}.${ending[p.type] ?? "bin"}`, bytes(p.print)])
   const info = `<?xml version="1.0" encoding="utf-8"?>\n<ComicInfo><Title>${xml(release.title)}</Title><Number>${xml(release.label ?? release.number)}</Number><PageCount>${pages.length}</PageCount></ComicInfo>`
   return zip([...pages, ["ComicInfo.xml", Buffer.from(info)], [SEAL, Buffer.from(sealed)]])
 }
@@ -47,6 +47,7 @@ export async function fromCbz(b) {
   if (!sealed) return { pages, release: null }
   const release = await signed(sealed, JSON.parse(JSON.parse(sealed).body).by)
   if (!sound(release.files)) throw Error("Bad release inside")
-  const here = new Set(pages.map(p => p.print))
+  // A listed file counts whatever it is, and whatever it's called in here.
+  const here = new Set(await Promise.all(files.map(([, bytes]) => sha(bytes))))
   return { pages, sealed, release: { ...release, print: await sha(sealed) }, missing: release.files.filter(p => !here.has(p.print)).length }
 }

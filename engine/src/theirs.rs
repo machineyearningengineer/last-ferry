@@ -2,6 +2,7 @@
 //! little changed, only that is sent.
 use crate::{
     R,
+    copy::weight,
     line::{Line, Stop},
 };
 use ferry_core::{
@@ -83,7 +84,8 @@ pub(crate) fn chapter(line: &mut Line, item: &Item) -> R<Result<(Vec<u8>, Releas
             return Err(Fault::Changed.into());
         }
         let list = list::open(&raw, item.from)?;
-        Ok((raw, list))
+        // It's kept as one file, and a CBZ can't be longer than this.
+        if weight(&raw, &list) > u32::MAX.into() { Err(Fault::TooLong.into()) } else { Ok((raw, list)) }
     });
     match got {
         Err(e) if line.answers() && (e.is::<Fault>() || matches!(e.downcast_ref(), Some(Stop::Missing))) => {

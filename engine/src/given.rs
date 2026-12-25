@@ -7,7 +7,7 @@ use crate::{
     shelf::{Shelf, Stamp, named},
     wire::Wire,
 };
-use ferry_core::{Print, archive::Entry, http::Thing};
+use ferry_core::{Picture, Print, archive::Entry, http::Thing};
 use std::{fs::File, io};
 
 fn one_work(shelf: &Shelf, print: &Print) -> R<Option<serde_json::Value>> {
@@ -30,6 +30,11 @@ impl Body {
             Body::Part(mut f, start, n) => to.pour(&mut f, start + from, n - from),
         }
     }
+}
+/// What a browser is told it's getting. It only hears about pictures. A publisher can call anything else what they like, and
+/// a page they wrote mustn't run as if it were ours.
+fn kind(picture: Option<Picture>) -> &'static str {
+    picture.map_or("application/octet-stream", Picture::mime)
 }
 /// `all` is for you and your own devices. Anybody else only gets what isn't private, and can't tell that there's more.
 pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Option<(Body, &'static str)>> {
@@ -96,16 +101,16 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Opt
                 }
                 let x = p.found;
                 if !x.squeezed {
-                    return Ok(Some((Body::Part(f, x.start, x.packed), x.picture.mime())));
+                    return Ok(Some((Body::Part(f, x.start, x.packed), kind(x.kind.picture()))));
                 }
                 let entry =
                     Entry { name: x.name, start: x.start, packed: x.packed, size: x.bytes, squeezed: true, crc: 0 };
                 if let Ok(b) = entry.bytes(&Bytes(&f, now.size as u64)) {
-                    return Ok(Some((Body::Bytes(b), x.picture.mime())));
+                    return Ok(Some((Body::Bytes(b), kind(x.kind.picture()))));
                 }
             }
             if let Some((f, size, picture)) = coming::page(&site.with(|s| Ok(s.root.clone()))?, &print) {
-                return Ok(Some((Body::Part(f, 0, size), picture.mime())));
+                return Ok(Some((Body::Part(f, 0, size), kind(picture))));
             }
             if let Some(mine) =
                 site.with(|s| Ok(if all { s.mine(&print, true)? } else { None }.or(s.mine(&print, false)?)))?

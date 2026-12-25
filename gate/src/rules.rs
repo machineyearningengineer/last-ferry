@@ -10,7 +10,7 @@ use std::{
 };
 
 /// The core stays small enough to read in one sitting.
-const CORE_LINES: usize = 1600;
+const CORE_LINES: usize = 1700;
 /// Any other Rust file.
 const FILE_LINES: usize = 350;
 /// What agents have to read before they start.

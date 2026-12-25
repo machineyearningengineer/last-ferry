@@ -8,7 +8,7 @@ use crate::{
     line::Line,
     page,
     part::Part,
-    shelf::same,
+    shelf::{Found, same},
     theirs::{chapter, newest},
 };
 use ferry_core::{Print, format::Item, name};
@@ -117,14 +117,16 @@ impl Copier<'_> {
         }
         Ok(Some((raw, name::clean(&list.title))))
     }
-    /// The first page of each series that has nothing to show yet.
+    /// The first page we can show of each series that has none yet.
     fn covers(&self, line: &mut Line, new: &[(Note, Vec<u8>)]) -> R<()> {
         let works = new.iter().filter_map(|(note, _)| self.shelf.work_of(&note.release).transpose());
         let ids: Vec<i64> = works.map(|w| w.map(|w| w.id)).collect::<R<_>>()?;
         for id in self.shelf.series_with(&ids)?.into_iter().collect::<BTreeSet<_>>() {
             let Some(work) = self.shelf.first_in(id)? else { continue };
             let work = self.shelf.latest(work)?;
-            let Some(first) = self.shelf.pages_of(work.id)?.into_iter().next().map(|f| f.page()) else { continue };
+            let Some(first) = self.shelf.pages_of(work.id)?.into_iter().find(Found::opens).map(|f| f.page()) else {
+                continue;
+            };
             let Some(note) = work.release.and_then(|p| coming::find(&self.shelf.root, &p)) else { continue };
             if coming::shows(self.shelf, &first.print) {
                 continue;

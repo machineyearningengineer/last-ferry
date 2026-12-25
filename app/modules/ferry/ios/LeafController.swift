@@ -39,16 +39,18 @@ final class LeafController: UIViewController {
         sheet.backgroundColor = UIColor(white: white < 0.5 ? 0.12 : 0.92, alpha: 1)
         sheet.isAccessibilityElement = true
         sheet.accessibilityTraits = .image
-        sheet.accessibilityLabel = "Page \(page.at)"
+        sheet.accessibilityLabel = page.says
         sheet.accessibilityIdentifier = "page-\(page.at)"
         sheet.layer.contentsRect = slot.part
-        if let image = pages.now(page.print) {
+        if !page.opens {
+          _ = Self.words(Page.cant, on: sheet, dark: white < 0.5)
+        } else if let image = pages.now(page.print) {
           sheet.layer.contents = image
         } else {
           // The number holds its place until it's here.
           Task { [weak sheet, pages] in
             var number: UILabel?
-            let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.number(page.at, on: sheet, dark: white < 0.5) } })
+            let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.words("\(page.at)", on: sheet, dark: white < 0.5) } })
             guard let image else { return }
             sheet?.layer.contents = image
             number?.removeFromSuperview()
@@ -57,10 +59,11 @@ final class LeafController: UIViewController {
       }
     }
   }
-  private static func number(_ n: Int, on sheet: UIView, dark: Bool) -> UILabel {
+  private static func words(_ words: String, on sheet: UIView, dark: Bool) -> UILabel {
     let label = UILabel(frame: sheet.bounds)
     label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    label.text = "\(n)"
+    label.text = words
+    label.numberOfLines = 0
     label.textAlignment = .center
     label.font = .preferredFont(forTextStyle: .title3)
     label.textColor = UIColor(white: dark ? 0.6 : 0.4, alpha: 1)

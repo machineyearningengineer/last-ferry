@@ -3,13 +3,13 @@ use crate::Any;
 use serde_json::{Map, Value};
 
 /// The lists the core opens and signs, and what's inside them.
-const SHAPES: [&str; 7] = ["latest", "line", "release", "about", "file", "library", "item"];
+const SHAPES: [&str; 8] = ["latest", "line", "release", "about", "file", "whole", "library", "item"];
 
 pub(crate) fn rust(format: &str) -> Any<String> {
     let format: Value = serde_json::from_str(format)?;
     let mut out = String::from(
         "//! Every list a key can sign. Made from `spec/format.json` by `cargo gate make`. Don't edit it here.\n\
-         use crate::{Picture, Print, PublicKey, list::List};\n\
+         use crate::{Kind, Print, PublicKey, list::List};\n\
          use alloc::{string::String, vec::Vec};\n\
          use serde::{Deserialize, Serialize};\n",
     );
@@ -77,8 +77,14 @@ fn sound(shape: &str, lists: &Value) -> Option<String> {
         if let Some(inside) = inside.filter(|inside| sound(inside, lists).is_some()) {
             all.push(format!("self.{own}.iter().all({}::sound)", title(inside)));
         }
+        // A rule about the whole list, which the core has by this name.
+        if let Some(law) = about["law"].as_str() {
+            all.push(format!("crate::kind::{law}(&self.{own}).is_some()"));
+        }
     }
-    (!all.is_empty()).then(|| all.join(" && "))
+    // The way `cargo fmt` would write it.
+    let long = all.iter().map(|one| one.len() + 4).sum::<usize>() > 110;
+    (!all.is_empty()).then(|| all.join(if long { "\n            && " } else { " && " }))
 }
 
 fn kind(about: &Value) -> Any<String> {
@@ -87,7 +93,7 @@ fn kind(about: &Value) -> Any<String> {
         "count" => Some("u64".into()),
         "key" => Some("PublicKey".into()),
         "print" => Some("Print".into()),
-        "picture" => Some("Picture".into()),
+        "kind" => Some("Kind".into()),
         shape if SHAPES.contains(&shape) => Some(title(shape)),
         _ => None,
     };
@@ -95,7 +101,7 @@ fn kind(about: &Value) -> Any<String> {
     list.or_else(|| about["type"].as_str().and_then(rust)).ok_or_else(|| format!("no Rust type for {about}").into())
 }
 fn safe(field: &str) -> &str {
-    if field == "type" { "picture" } else { field }
+    if field == "type" { "kind" } else { field }
 }
 fn title(word: &str) -> String {
     let (first, rest) = word.split_at(1);

@@ -3,7 +3,7 @@ use crate::{
     R, about, coming,
     disk::{self, Bytes},
     order,
-    shelf::{Found, Opened, Sealed, Shelf, Stamp},
+    shelf::{Found, Opened, Sealed, Shelf, Stamp, told},
 };
 use ferry_core::{
     Fault, Print, archive,
@@ -78,8 +78,9 @@ pub(crate) fn walk(root: &Path) -> R<(Files, Files, Vec<PathBuf>)> {
 /// What one picture is, or why it can't be shown.
 fn page(b: &[u8], name: &str, start: u64, packed: u64, squeezed: bool) -> Result<Found, Fault> {
     let (picture, size) = picture::look(b)?;
+    let kind = picture.into();
     let (name, bytes) = (name.to_string(), b.len() as u64);
-    Ok(Found { name, print: Print::of(b), picture, size, bytes, start, packed, squeezed })
+    Ok(Found { name, print: Print::of(b), kind, size, bytes, start, packed, squeezed })
 }
 pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
     if coming::is_list(path) {
@@ -100,8 +101,9 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
         return Ok(o);
     }
     let mut inside = archive::list(&from)?;
-    inside.sort_by_cached_key(|e| order::key(&e.name));
-    let mut seal = None;
+    // The seal comes first, because it says what the files are that we can't open ourselves.
+    inside.sort_by_cached_key(|e| (e.name != archive::SEAL, order::key(&e.name)));
+    let (mut seal, mut strange) = (None, HashMap::new());
     for e in &inside {
         let b = match e.bytes(&from) {
             Ok(b) => b,
@@ -111,7 +113,14 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
             }
         };
         if e.name == archive::SEAL {
-            seal = Some(b);
+            match list::open_claimed::<Release>(&b) {
+                Ok(list) => {
+                    let some = list.files.iter().filter(|p| p.kind.picture().is_none());
+                    strange = some.map(|p| (p.print, (p.kind.clone(), told(p)))).collect();
+                    seal = Some(Sealed { raw: b, list });
+                }
+                Err(_) => o.trouble.push("the seal inside is broken, so nobody can say who published this".into()),
+            }
             continue;
         }
         if about::is(&e.name) {
@@ -120,20 +129,29 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
         if !e.intact(&b) {
             o.trouble.push(format!("{}: was already damaged when Ferry first read it", e.name));
         }
+        if let Some((kind, size)) = strange.get(&Print::of(&b)).cloned() {
+            let (name, print, bytes) = (e.name.clone(), Print::of(&b), b.len() as u64);
+            let (start, packed, squeezed) = (e.start, e.packed, e.squeezed);
+            o.pages.push(Found { name, print, kind, size, bytes, start, packed, squeezed });
+            continue;
+        }
         match page(&b, &e.name, e.start, e.packed, e.squeezed) {
             Ok(found) => o.pages.push(found),
             Err(Fault::NotAPicture) => {} // notes and lists sit next to the pages, and that's fine
             Err(x) => o.trouble.push(format!("{}: {x}", e.name)),
         }
     }
-    if let Some(raw) = seal {
-        match sealed(raw, &o.pages) {
-            Ok(s) => {
-                // What you wrote down yourself beats what the publisher did.
-                o.about = o.about.or_else(|| s.list.about.as_ref().map(about::signed));
-                o.sealed = Some(s);
-            }
-            Err(why) => o.trouble.push(why),
+    if let Some(s) = seal {
+        // A seal only counts if every page it lists is here.
+        let here: BTreeSet<Print> = o.pages.iter().map(|f| f.print).collect();
+        let lost = s.list.files.iter().filter(|p| !here.contains(&p.print)).count();
+        if lost == 0 {
+            // What you wrote down yourself beats what the publisher did.
+            o.about = o.about.or_else(|| s.list.about.as_ref().map(about::signed));
+            o.sealed = Some(s);
+        } else {
+            o.trouble.push(format!("{lost} of the publisher's pages are missing or changed"));
+            o.pages.retain(Found::opens); // only a whole seal can speak for the rest
         }
     }
     o.about.get_or_insert_default();
@@ -142,17 +160,6 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
     }
     Ok(o)
 }
-/// A seal only counts if it's real, and every page it lists is here.
-fn sealed(raw: Vec<u8>, pages: &[Found]) -> Result<Sealed, String> {
-    let list: Release = list::open_claimed(&raw)
-        .map_err(|_| "the seal inside is broken, so nobody can say who published this".to_string())?;
-    let here: BTreeSet<Print> = pages.iter().map(|f| f.print).collect();
-    match list.files.iter().filter(|p| !here.contains(&p.print)).count() {
-        0 => Ok(Sealed { raw, list }),
-        n => Err(format!("{n} of the publisher's pages are missing or changed")),
-    }
-}
-
 /// Reads one file that was just written, and says if it has a real seal.
 pub(crate) fn add(shelf: &Shelf, path: &Path) -> R<bool> {
     let f = File::open(path)?;

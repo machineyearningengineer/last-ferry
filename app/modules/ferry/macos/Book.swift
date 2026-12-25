@@ -328,15 +328,17 @@ final class LeafView: Sheet {
         sheet.layer?.contentsRect = slot.part
         sheet.setAccessibilityElement(true)
         sheet.setAccessibilityRole(.image)
-        sheet.setAccessibilityLabel("Page \(page.at)")
+        sheet.setAccessibilityLabel(page.says)
         sheet.setAccessibilityIdentifier("page-\(page.at)")
-        if let image = pages.now(page.print) {
+        if !page.opens {
+          _ = Self.words(Page.cant, on: sheet, dark: dark)
+        } else if let image = pages.now(page.print) {
           sheet.layer?.contents = image
         } else {
           // The number holds its place until it's here.
           Task { [weak sheet, pages] in
             var number: NSTextField?
-            let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.number(page.at, on: sheet, dark: dark) } })
+            let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.words("\(page.at)", on: sheet, dark: dark) } })
             guard let image else { return }
             sheet?.layer?.contents = image
             number?.removeFromSuperview()
@@ -346,12 +348,12 @@ final class LeafView: Sheet {
     }
   }
   required init?(coder: NSCoder) { nil }
-  private static func number(_ n: Int, on sheet: NSView, dark: Bool) -> NSTextField {
-    let label = NSTextField(labelWithString: "\(n)")
-    (label.font, label.textColor) = (.preferredFont(forTextStyle: .title2), NSColor(white: dark ? 0.6 : 0.4, alpha: 1))
+  private static func words(_ words: String, on sheet: NSView, dark: Bool) -> NSTextField {
+    let label = NSTextField(wrappingLabelWithString: words)
+    (label.alignment, label.font, label.textColor) = (.center, .preferredFont(forTextStyle: .title2), NSColor(white: dark ? 0.6 : 0.4, alpha: 1))
     label.translatesAutoresizingMaskIntoConstraints = false
     sheet.addSubview(label)
-    NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo: sheet.centerXAnchor), label.centerYAnchor.constraint(equalTo: sheet.centerYAnchor)])
+    NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo: sheet.centerXAnchor), label.centerYAnchor.constraint(equalTo: sheet.centerYAnchor), label.widthAnchor.constraint(lessThanOrEqualTo: sheet.widthAnchor, constant: -48)])
     return label
   }
   override func layout() {

@@ -1,5 +1,5 @@
 use Chapter, Edition, Gaps, Open, Page, Strip, many, where, who from "./shapes.contract"
-use Dashes, Go, Round from "../look/parts.contract"
+use Dashes, Go, Pale, Round from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use { book-pages, strip-place, Spot } from "local/ferry"
 
@@ -56,6 +56,10 @@ members App:
   mutation place as shape bool queue
   mutation marking as shape number[] then remark
   mutation chosen as shape bool refreshes it, story
+  mutation wanted as shape bool refreshes it, moving
+  action keepIt:
+    haptic("selection")
+    send wanted = resume(release)
   action fresh(from: number):
     target = from
     opening = opening + 1
@@ -194,7 +198,10 @@ component Reader:
             match s.page:
               some(p):
                 column(width="100%", position="relative"):
-                  if absent.includes(p.at):
+                  if !p.opens:
+                    column(width=(wide ? "70%" : "100%"), margin="0 auto", aspect-ratio=(p.wide / p.tall), padding=32, box-sizing="border-box", align-items="center", justify-content="center"):
+                      text("This version can’t open this yet", class=Name, color=look.mist, text-align="center", aria-hidden=true, testId=`cant-${p.at}`)
+                  elif absent.includes(p.at):
                     column(width=(wide ? "70%" : "100%"), margin="0 auto", aspect-ratio=(p.wide / p.tall), align-items="center", justify-content="center"):
                       text(`${p.at}`, class=Name, color=look.mist, aria-hidden=true)
                   else:
@@ -202,7 +209,7 @@ component Reader:
                   // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
                   row(position="absolute", inset=0, align-items="stretch"):
                     button(press=touched(-1), appearance="none", width="30%", aria-hidden=true)
-                    button(press=touched(0), appearance="none", flex=1, aria-label=`Page ${p.at}`, testId=`page-${p.at}`)
+                    button(press=touched(0), appearance="none", flex=1, aria-label=(p.opens ? `Page ${p.at}` : `Page ${p.at}. This version can’t open this yet`), testId=`page-${p.at}`)
                     button(press=touched(1), appearance="none", width="30%", aria-hidden=true, testId=`on-${p.at}`)
               none:
                 // The last 140 is kept clear for the controls that float there.
@@ -242,11 +249,13 @@ component Bars:
     next: action
     go_back: action
     go_there: action
+    keep: action
   inject:
     look: Look
   derive total = it.all.length
   derive rtl = it.way == "rtl"
   derive n = drag > 0 ? drag : on
+  derive under = first(it.all.slice(max(0, drag - 1)).slice(0, 1))
   view:
     column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${docked ? 2 : screen_top + 8}px ${max(12, screen_right)}px ${max(16, screen_bottom)}px 12px`):
       column(gap=8, width="100%", align-items="flex-start", pointer-events="none"):
@@ -267,13 +276,25 @@ component Bars:
           else:
             Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=false, id="bookmark")
             Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
-        if stuck:
+        if it.asks:
+          column(gap=12, border-radius=look.card_corner, padding="16px 20px", max-width="22rem", background-color=look.night, pointer-events="auto", testId="asks"):
+            text("This version can’t open some of this, so none of it has been copied. You can still keep it and pass it on.", role="status", class=Small, color=look.pale)
+            Pale(says="Keep it anyway", press=keep, id="keep-anyway")
+        elif stuck:
           column(border-radius=look.card_corner, padding="12px 20px", max-width="22rem", background-color=look.night):
             text(who_has != "" ? `These pages are on ${who_has}, which can’t be reached now. They come by themselves when it’s back.` : "Whoever has these pages can’t be reached now. They come by themselves when that changes.", role="status", class=Small, color=look.pale, testId="stuck")
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if drag > 0:
           column(width=(wide ? "46%" : "100%"), align-items="center"):
-            image(`${at}/f/${first(it.all.slice(drag - 1).slice(0, 1).map(p => p.print)) ?? ""}`, border-radius=look.cover_corner, height=200, aspect-ratio="600 / 880", object-fit="contain", background-color=look.night, aria-label="", testId="peek")
+            match under:
+              some(p):
+                if p.opens:
+                  image(`${at}/f/${p.print}`, border-radius=look.cover_corner, height=200, aspect-ratio="600 / 880", object-fit="contain", background-color=look.night, aria-label="", testId="peek")
+                else:
+                  column(height=200, aspect-ratio="600 / 880", padding=12, box-sizing="border-box", align-items="center", justify-content="center", border-radius=look.cover_corner, background-color=look.night, testId="peek"):
+                    text("This version can’t open this yet", class=Small, color=look.pale, text-align="center")
+              none:
+                column(height=0)
         elif back_to > 0:
           button(press=go_back, appearance="none", min-height=48, padding="0 20px", border-radius=look.pill_corner, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="go-back"):
             text(`Back to page ${back_to}`, class=Strong, color=look.pale)

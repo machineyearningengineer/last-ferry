@@ -13,7 +13,7 @@ type Series = {
 type Coming = { release: string; label: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
 type About = Omit<Series, "matched" | "coming"> & { usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
-type Page = { at: number; print: string; wide: number; tall: number };
+type Page = { at: number; print: string; wide: number; tall: number; opens: boolean };
 
 function read(text: string) {
   const answer = JSON.parse(text);
@@ -98,14 +98,14 @@ export async function chapter(release: string, opening: number) {
   // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
   if (it.away === "asleep") await act("resume", { id: release, ahead: 2 });
   else if (after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
-  const all: Page[] = pages.map((p: Page, i: number) => ({ at: i + 1, print: p.print, wide: p.wide, tall: p.tall }));
+  const all: Page[] = pages.map((p: Page, i: number) => ({ at: i + 1, print: p.print, wide: p.wide, tall: p.tall, opens: p.opens }));
   // Which pages sit side by side was decided by the core. This only cuts the list where it said.
   let from = 0;
   const book: Page[][] = rows.map((n: number) => all.slice(from, (from += n)));
   // Somebody who finished it is reading it again, so they start from the beginning, or at a page that was fixed since.
   const start = it.done && it.fixed?.length ? it.fixed[0] : it.page === null || (it.done && it.page >= all.length) ? 1 : it.page;
   return {
-    release: it.release, gaps: it.missing, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: JSON.stringify(book), way, chosen: way_chosen, start, opening, marks,
+    release: it.release, gaps: it.missing, asks: it.asks, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: JSON.stringify(book), way, chosen: way_chosen, start, opening, marks,
     others: others.map(edition), before: before && edition(before), after: after && edition(after), missing: after?.missing ?? 0,
     elsewhere: it.elsewhere.at(0) ?? null,
   };

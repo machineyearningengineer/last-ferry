@@ -6,6 +6,9 @@ use ml_dsa::{KeyExport, Keypair, MlDsa65};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256, Sha512};
 
+/// How long every piece of a long file is, but the last.
+const PIECE: u64 = 16 << 20;
+
 pub(crate) fn all() -> Any<String> {
     // Seventeen keys with one name. Only the first sixteen may use it.
     let ([key, second, last, many], other) = ([0, 1, 15, 16].map(Pair::nth), Pair::of(99));
@@ -32,6 +35,17 @@ pub(crate) fn all() -> Any<String> {
         list
     };
 
+    let kind = |name: &str| good(&with("/files/0/type", json!(name))?);
+    // Four whole pieces and seven bytes.
+    let piece = |bytes: u64| json!({ "print": "cd".repeat(32), "type": "video/mp4", "bytes": bytes });
+    let mut film: Vec<Value> = [PIECE, PIECE, PIECE, PIECE, 7].map(piece).into();
+    film[0]["whole"] = json!({ "print": "ef".repeat(32), "bytes": 4 * PIECE + 7 });
+    let pieces = |change: &dyn Fn(&mut Vec<Value>)| {
+        let mut all = film.clone();
+        change(&mut all);
+        good(&with("/files", json!(all))?)
+    };
+
     let mut without_version = release.clone();
     without_version.as_object_mut().ok_or("a release is an object")?.remove("v");
 
@@ -49,6 +63,19 @@ pub(crate) fn all() -> Any<String> {
         ("signed with the second key they ever had", sign(&text, &second)?),
         ("signed with their last key", sign(&text, &last)?),
         ("the largest page allowed", good(&with("/files/0/bytes", json!(64 << 20))?)?),
+        ("a kind this version can't open", good(&with("/files/0/type", json!("text/html"))?)?),
+        ("a kind nobody has heard of", good(&with("/files/0/type", json!("x-9/a.b_c+d-e"))?)?),
+        ("the longest kind", good(&with("/files/0/type", json!(format!("a/{}", "b".repeat(98))))?)?),
+        (
+            "a long file between two pages",
+            good(&with("/files", json!([page, film[0], film[1], film[2], film[3], film[4], page]))?)?,
+        ),
+        ("a long file whose last piece is as long as the rest", {
+            let mut whole = film.clone();
+            whole[0]["whole"]["bytes"] = json!(5 * PIECE);
+            whole[4]["bytes"] = json!(PIECE);
+            good(&with("/files", json!(whole))?)?
+        }),
     ];
     let raw = good(&release)?;
     let refuse = [
@@ -70,7 +97,33 @@ pub(crate) fn all() -> Any<String> {
         ("a page over the limit", good(&with("/files/0/bytes", json!((64 << 20) + 1))?)?),
         ("a page of a negative size", good(&with("/files/0/bytes", json!(-1))?)?),
         ("half a byte", good(&with("/files/0/bytes", json!(1.5))?)?),
-        ("a page that isn't a picture", good(&with("/files/0/type", json!("text/html"))?)?),
+        ("a kind in capitals", kind("Image/webp")?),
+        ("a kind with no slash", kind("webp")?),
+        ("a kind with two slashes", kind("image/webp/2")?),
+        ("a kind with something after it", kind("text/html;charset=utf-8")?),
+        ("a kind with a space", kind("text/html ")?),
+        ("a kind with nothing before the slash", kind("/webp")?),
+        ("a kind with nothing after the slash", kind("image/")?),
+        ("a kind that starts with a dot", kind("image/.webp")?),
+        ("a kind that's too long", kind(&format!("a/{}", "b".repeat(99)))?),
+        ("a kind in another alphabet", kind("imаge/webp")?),
+        ("a long file with a piece too few", pieces(&|all| all.truncate(4))?),
+        (
+            "a long file that's a byte longer than its pieces",
+            pieces(&|all| all[0]["whole"]["bytes"] = json!(4 * PIECE + 8))?,
+        ),
+        ("a long file with a short piece in the middle", pieces(&|all| all[2]["bytes"] = json!(PIECE - 1))?),
+        ("a long file of two kinds", pieces(&|all| all[3]["type"] = json!("video/webm"))?),
+        ("a later piece that says it's the first", pieces(&|all| all[1]["whole"] = all[0]["whole"].clone())?),
+        ("a long file with no fingerprint", pieces(&|all| all[0]["whole"] = json!({ "bytes": 4 * PIECE + 7 }))?),
+        ("a picture in pieces", pieces(&|all| all.iter_mut().for_each(|p| p["type"] = json!("image/webp")))?),
+        (
+            "a file in pieces that fits in one",
+            pieces(&|all| {
+                all.truncate(4);
+                all[0]["whole"]["bytes"] = json!(4 * PIECE);
+            })?,
+        ),
         ("a fingerprint in capitals", good(&with("/files/0/print", json!("AB".repeat(32)))?)?),
         ("a fingerprint that is a path", good(&with("/files/0/print", json!("../".repeat(21) + "x"))?)?),
         ("too many pages", good(&with("/files", Value::Array(vec![page.clone(); 5001]))?)?),

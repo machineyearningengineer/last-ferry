@@ -1,5 +1,5 @@
 //! Every list a key can sign. Made from `spec/format.json` by `cargo gate make`. Don't edit it here.
-use crate::{Picture, Print, PublicKey, list::List};
+use crate::{Kind, Print, PublicKey, list::List};
 use alloc::{string::String, vec::Vec};
 use serde::{Deserialize, Serialize};
 
@@ -54,7 +54,7 @@ pub struct Release {
     pub note: Option<String>,
     /// Other places to look. Only HTTPS addresses are followed.
     pub docks: Vec<String>,
-    /// In order.
+    /// In order. A run of pieces has to add up to what its first one says.
     pub files: Vec<File>,
     /// What it is, in the publisher’s words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -67,7 +67,9 @@ impl List for Release {
         self.by
     }
     fn sound(&self) -> bool {
-        (1..=5000).contains(&self.files.len()) && self.files.iter().all(File::sound)
+        (1..=5000).contains(&self.files.len())
+            && self.files.iter().all(File::sound)
+            && crate::kind::things(&self.files).is_some()
     }
 }
 
@@ -109,14 +111,14 @@ pub struct About {
     pub tags: Option<Vec<String>>,
 }
 
-/// One file in a release. Only pictures, for now.
+/// One file in a release, or one piece of a long one.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct File {
     /// Its SHA-256, and its file name under f/.
     pub print: Print,
-    /// image/avif, image/webp, image/png or image/jpeg.
+    /// What kind of file it is, such as image/webp: small letters, one slash, up to 100 characters. A reader says so if it can’t open one.
     #[serde(rename = "type")]
-    pub picture: Picture,
+    pub kind: Kind,
     /// Exact size. A dock that sends more is cut off.
     pub bytes: u64,
     /// Pixels across, so a reader can leave the right space before it arrives.
@@ -128,11 +130,23 @@ pub struct File {
     /// Description for people who can’t see it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alt: Option<String>,
+    /// This is the first piece of a file over 64 MB. The rest come straight after it, and none of them says this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<Whole>,
 }
 impl File {
     fn sound(&self) -> bool {
         (1..=67108864).contains(&self.bytes)
     }
+}
+
+/// What the pieces make together. Every piece is 16 MB, except the last, and they all say the same type.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Whole {
+    /// SHA-256 of all of it.
+    pub print: Print,
+    /// How long all of it is. The pieces add up to exactly this.
+    pub bytes: u64,
 }
 
 /// A list of works somebody keeps or publishes.

@@ -36,7 +36,7 @@ pub(crate) const KEEP: u64 = 2_000_000_000;
 pub(crate) const PART: &str = ".ferry-";
 
 /// What it will take up, with room for the names and lists around the pages.
-fn weight(raw: &[u8], list: &Release) -> u64 {
+pub(crate) fn weight(raw: &[u8], list: &Release) -> u64 {
     let pages = list.files.iter().map(|p| p.bytes.saturating_add(160)).fold(0, u64::saturating_add);
     pages.saturating_add(raw.len() as u64).saturating_add(4096)
 }
@@ -289,7 +289,7 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
     };
     for (i, p) in list.files.iter().enumerate() {
         let Some(b) = coming::take(root, &p.print)? else { return Ok(false) };
-        add(&format!("{:04}.{}", i + 1, p.picture.ending()), &b)?;
+        add(&format!("{:04}.{}", i + 1, p.kind.ending()), &b)?;
     }
     let mut about = list.about.as_ref().map(about::signed).unwrap_or_default();
     if about.title.is_empty() {

@@ -1,7 +1,7 @@
 //! One row of each kind, and how it's read.
 use super::{fixes::Fix, yours::At};
 use crate::about::About;
-use ferry_core::{Picture, Print, format, picture::Size};
+use ferry_core::{Kind, Print, format, picture::Size};
 use rusqlite::{Row, types::Type};
 use serde_json::Value;
 use std::{
@@ -34,12 +34,12 @@ impl Stamp {
     }
 }
 
-/// One picture, and where its bytes are in its file.
+/// One page, and where its bytes are in its file.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Found {
     pub(crate) name: String,
     pub(crate) print: Print,
-    pub(crate) picture: Picture,
+    pub(crate) kind: Kind,
     pub(crate) size: Size,
     pub(crate) bytes: u64,
     pub(crate) start: u64,
@@ -55,7 +55,7 @@ impl Found {
         Ok(Found {
             name: r.get(at)?,
             print: Print::from_bytes(r.get(at + 1)?),
-            picture: Picture::ALL.into_iter().find(|p| p.mime() == kind).ok_or_else(odd)?,
+            kind: Kind::read(&kind).ok_or_else(odd)?,
             bytes: r.get::<_, i64>(at + 3)? as u64,
             size: Size { wide: r.get(at + 4)?, tall: r.get(at + 5)? },
             start: r.get::<_, i64>(at + 6)? as u64,
@@ -66,13 +66,23 @@ impl Found {
     pub(crate) fn page(&self) -> format::File {
         format::File {
             print: self.print,
-            picture: self.picture,
+            kind: self.kind.clone(),
             bytes: self.bytes,
             wide: Some(self.size.wide.into()),
             tall: Some(self.size.tall.into()),
             alt: None,
+            whole: None,
         }
     }
+    /// Whether this version can show it.
+    pub(crate) fn opens(&self) -> bool {
+        self.kind.picture().is_some()
+    }
+}
+/// How big a page will be, going by its list. One that doesn't say gets the shape of an ordinary page.
+pub(crate) fn told(page: &format::File) -> Size {
+    let side = |n: Option<u64>, or| n.and_then(|n| u32::try_from(n).ok()).unwrap_or(or);
+    Size { wide: side(page.wide, 1000), tall: side(page.tall, 1467) }
 }
 
 /// A publisher's own signed list, found inside a CBZ and already checked.
@@ -110,7 +120,7 @@ pub(crate) struct Work {
     pub(crate) bytes: u64,
     pub(crate) spot: Vec<u8>,
     pub(crate) release: Option<Print>,
-    /// The first page.
+    /// The first page that can be shown. Without one there's nothing here to read, only to keep.
     pub(crate) cover: Option<Print>,
     /// Read from right to left.
     pub(crate) leftward: bool,
@@ -185,7 +195,7 @@ pub(crate) struct Series {
 }
 pub(super) const SERIES: &str = "select id, place, spot, title, works,
     (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
-     order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
+     and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
     (select release from work where part = series.id order by spot limit 1), done,
     coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters, saved from series";
 impl Series {
@@ -205,7 +215,7 @@ impl Series {
         })
     }
 }
-pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away, \"by\" from work";
+pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away, \"by\" from work";
 impl Work {
     pub(crate) fn here(&self) -> bool {
         self.away == 0

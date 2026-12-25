@@ -103,11 +103,14 @@ type Chapter = {
   // You’ve read the one before it.
   came: bool,
 }
-type Page = { at: number, print: string, wide: number, tall: number }
+// `opens` is whether this version can show it.
+type Page = { at: number, print: string, wide: number, tall: number, opens: bool }
 // One chapter, ready to read.
 type Open = {
   release: string?,
   gaps: number[5000],
+  // It hasn’t come, because some of it is a kind this version can’t open. It comes if you say so.
+  asks: bool,
   id: string?,
   title: string,
   label: string,

@@ -8,6 +8,11 @@ struct Page: Decodable {
   let print: String
   let wide: Double
   let tall: Double
+  /// Whether this version can show it. If not, it's never fetched, and its place says so.
+  let opens: Bool
+  static let cant = "This version can’t open this yet"
+  /// What a screen reader says for it.
+  var says: String { opens ? "Page \(at)" : "Page \(at). \(Page.cant)" }
 }
 enum Side { case left, right }
 /// What one leaf of the book shows.
@@ -40,7 +45,7 @@ struct Leaf {
     if case .pages(let slots) = kind { slots.compactMap { $0.page?.at } } else { [] }
   }
   var prints: [String] {
-    if case .pages(let slots) = kind { slots.compactMap { $0.page?.print } } else { [] }
+    if case .pages(let slots) = kind { slots.compactMap(\.page).filter(\.opens).map(\.print) } else { [] }
   }
 
   /// Every leaf in reading order. An open book is `wide`. With `sides`, each side of it is a leaf of its own, because

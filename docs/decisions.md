@@ -13,8 +13,9 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Newest means the publisher’s highest release number | Clocks are often wrong |
 | Pass each page on as soon as it’s checked, rarest first | BitTorrent proved it in 2001 |
 | Count companies, not copies | Ten copies at one company can vanish together |
-| Carrying and opening are separate | Ferry can carry any kind of file, because it only needs the fingerprint. It opens only kinds it has a safe viewer for, and it never runs one. Pictures and text today |
-| Every file says what it is, and the bytes have to agree | A program named `page-7.png` is refused |
+| Carrying and opening are separate | Ferry can carry any kind of file, because it only needs the fingerprint. It opens only kinds it has a safe viewer for, and it never runs one. Pictures today. The rest say “This version can’t open this yet”, and are fetched only if you say so |
+| A file that says it’s a picture has to be one | A program named `page-7.png` is refused. A kind we don’t know can’t be looked at, so it’s only ever handed on as bytes |
+| A file over 64 MB is cut every 16 MB, and the list says what the pieces make | Everybody who cuts the same film gets the same pieces, so any of them can send any piece |
 | Pages stay WebP, AVIF, PNG or JPEG | Browsers already open them |
 | A CBZ can carry the seal inside | It still opens in ordinary comic apps |
 | A translation is a file of words | A few hundred bytes a page, not another picture |

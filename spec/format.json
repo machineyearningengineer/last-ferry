@@ -27,7 +27,7 @@
         "replaces": { "type": "print", "optional": true, "what": "This is a fix. The first release of the same thing, by the same key. A reader opens the one with the highest number" },
         "note": { "type": "text", "optional": true, "what": "What was fixed, in a few words" },
         "docks": { "list": "web", "what": "Other places to look. Only HTTPS addresses are followed" },
-        "files": { "list": "file", "what": "In order", "least": 1, "most": 5000 },
+        "files": { "list": "file", "what": "In order. A run of pieces has to add up to what its first one says", "least": 1, "most": 5000, "law": "things" },
         "about": { "type": "about", "optional": true, "what": "What it is, in the publisher’s words" }
       }
     },
@@ -64,14 +64,24 @@
     "file": {
       "name": "File entry",
       "inside": "release",
-      "what": "One file in a release. Only pictures, for now",
+      "what": "One file in a release, or one piece of a long one",
       "fields": {
         "print": { "type": "print", "what": "Its SHA-256, and its file name under f/" },
-        "type": { "type": "picture", "what": "image/avif, image/webp, image/png or image/jpeg" },
+        "type": { "type": "kind", "what": "What kind of file it is, such as image/webp: small letters, one slash, up to 100 characters. A reader says so if it can’t open one" },
         "bytes": { "type": "count", "what": "Exact size. A dock that sends more is cut off", "least": 1, "most": 67108864 },
         "wide": { "type": "count", "optional": true, "what": "Pixels across, so a reader can leave the right space before it arrives" },
         "tall": { "type": "count", "optional": true, "what": "Pixels down" },
-        "alt": { "type": "text", "optional": true, "what": "Description for people who can’t see it" }
+        "alt": { "type": "text", "optional": true, "what": "Description for people who can’t see it" },
+        "whole": { "type": "whole", "optional": true, "what": "This is the first piece of a file over 64 MB. The rest come straight after it, and none of them says this" }
+      }
+    },
+    "whole": {
+      "name": "Whole file",
+      "inside": "file",
+      "what": "What the pieces make together. Every piece is 16 MB, except the last, and they all say the same type",
+      "fields": {
+        "print": { "type": "print", "what": "SHA-256 of all of it" },
+        "bytes": { "type": "count", "what": "How long all of it is. The pieces add up to exactly this" }
       }
     },
     "library": {

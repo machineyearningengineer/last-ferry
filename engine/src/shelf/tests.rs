@@ -29,7 +29,7 @@ pub(super) fn holds(pages: &[u32]) -> Opened {
     let page = |n: &u32| Found {
         name: format!("{n}.png"),
         print: Print::of(&n.to_le_bytes()),
-        picture: Picture::Png,
+        kind: Picture::Png.into(),
         size,
         bytes: 100,
         start: 0,
@@ -334,4 +334,13 @@ fn two_editions_here_dont_hide_a_chapter_that_isnt() {
     assert_eq!(sleep("Chapter 1", 2), (1, 2), "the other edition is still here");
     assert_eq!(sleep("Chapter 1 v2", 1), (0, 2));
     assert_eq!(sleep("Chapter 2", 0), (1, 2));
+}
+
+#[test]
+fn a_cover_can_be_any_picture_we_open() {
+    let names = Picture::ALL.map(|p| format!("'{}'", p.mime())).join(", ");
+    assert!(
+        rows::WORK.contains(&format!("page.kind in ({names})")),
+        "the shelf and the reader disagree about pictures"
+    );
 }

@@ -8,9 +8,9 @@ use crate::{
     answers::{hex, unhex},
     copy::link,
     part::Part,
-    shelf::{Away, Found, Opened, Sealed, Shelf, Stamp},
+    shelf::{Away, Found, Opened, Sealed, Shelf, Stamp, told},
 };
-use ferry_core::{Fault, Have, Picture, Print, PublicKey, format::Release, list, picture::Size};
+use ferry_core::{Fault, Have, Picture, Print, PublicKey, format::Release, list};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File},
@@ -158,12 +158,11 @@ pub(crate) fn open(at: &Path) -> R<Opened> {
     if Print::of(&raw) != release {
         return Err(Fault::Changed.into());
     }
-    let side = |n: Option<u64>, or| n.and_then(|n| u32::try_from(n).ok()).unwrap_or(or);
     let page = |(i, p): (usize, &ferry_core::format::File)| Found {
-        name: format!("{:04}.{}", i + 1, p.picture.ending()),
+        name: format!("{:04}.{}", i + 1, p.kind.ending()),
         print: p.print,
-        picture: p.picture,
-        size: Size { wide: side(p.wide, 1000), tall: side(p.tall, 1467) },
+        kind: p.kind.clone(),
+        size: told(p),
         bytes: p.bytes,
         start: 0,
         packed: 0,
@@ -207,13 +206,13 @@ pub(crate) fn shows(shelf: &Shelf, print: &Print) -> bool {
 pub(crate) fn waiting(root: &Path, print: &Print) -> bool {
     waits(root, print).is_file()
 }
-/// A page that's waiting, and what kind of picture it is.
-pub(crate) fn page(root: &Path, print: &Print) -> Option<(File, u64, Picture)> {
+/// A page that's waiting, and what kind of picture it is, if it's one.
+pub(crate) fn page(root: &Path, print: &Print) -> Option<(File, u64, Option<Picture>)> {
     let at = waits(root, print);
     let mut start = vec![];
     let mut f = File::open(&at).ok()?;
     std::io::Read::read_to_end(&mut std::io::Read::take(&mut f, 64 << 10), &mut start).ok()?;
-    Some((f, fs::metadata(at).ok()?.len(), Picture::of(&start)?))
+    Some((f, fs::metadata(at).ok()?.len(), Picture::of(&start)))
 }
 /// Keeps one page here for a chapter that isn't.
 pub(crate) fn keep(root: &Path, print: &Print, b: &[u8]) -> R<()> {
@@ -278,12 +277,13 @@ pub(crate) fn hold(shelf: &Shelf, group: Option<&str>, off: bool) -> R<usize> {
     }
     Ok(notes.iter().filter(mine).count())
 }
-/// Wakes one chapter and `ahead` more after it, or a whole series. Says how many were asleep.
-pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: u64) -> R<usize> {
+/// Wakes one chapter and `ahead` more after it, or a whole series. Says how many were asleep. With `ahead`, somebody only
+/// opened it to read. That isn't a yes to files nobody here can open, so a chapter with one of those sleeps on.
+pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<usize> {
     let mut some = vec![];
     if let Some(mut work) = Print::read(id).map(|p| shelf.work_of(&p)).transpose()?.flatten() {
         some.extend(work.release);
-        for _ in 0..ahead.min(20) {
+        for _ in 0..ahead.unwrap_or(0).min(20) {
             let Some((next, _)) = shelf.beside(&work)?.1 else { break };
             some.extend(next.release);
             work = next;
@@ -291,7 +291,10 @@ pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: u64) -> R<usize> {
     } else if let Some(series) = unhex(id).map(|at| shelf.series_at(&at)).transpose()?.flatten() {
         some = shelf.asleep_in(&series)?;
     }
-    let notes: Vec<Note> = some.iter().filter_map(|p| find(&shelf.root, p)).filter(|n| n.asleep).collect();
+    let opens =
+        |n: &Note| n.list(&shelf.root).is_ok_and(|(_, list)| list.files.iter().all(|p| p.kind.picture().is_some()));
+    let notes = some.iter().filter_map(|p| find(&shelf.root, p)).filter(|n| n.asleep);
+    let notes: Vec<Note> = notes.filter(|n| ahead.is_none() || opens(n)).collect();
     for n in &notes {
         n.wake(shelf)?;
         if n.release.to_string() == id && n.reading(&shelf.root).is_none() {

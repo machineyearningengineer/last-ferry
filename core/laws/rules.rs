@@ -7,8 +7,8 @@
     clippy::unwrap_used
 )] // a crash in a test is a failed test
 use ferry_core::{
-    Fault, Picture, Print, PublicKey, SecretKey,
-    format::{Item, Latest, Library, Release},
+    Fault, Kind, Picture, Print, PublicKey, SecretKey,
+    format::{File, Item, Latest, Library, Release},
     http::{self, welcome},
     list, name,
     picture::look,
@@ -16,6 +16,18 @@ use ferry_core::{
 };
 use proptest::{collection::vec, prelude::*};
 use serde::{Deserialize, Serialize};
+
+fn file(kind: &str, bytes: u64) -> File {
+    File {
+        print: Print::of(b"a"),
+        kind: Kind::read(kind).unwrap(),
+        bytes,
+        wide: None,
+        tall: None,
+        alt: None,
+        whole: None,
+    }
+}
 
 proptest! {
     #[test]
@@ -38,7 +50,7 @@ proptest! {
         prop_assume!(a != b);
         let (secret, other) = ([a, b], [a, a]);
         let key = SecretKey::from_bytes(secret);
-        let page = ferry_core::format::File { print: Print::of(b"a"), picture: Picture::Webp, bytes: 1, wide: Some(3), tall: None, alt: None };
+        let page = File { wide: Some(3), ..file("image/webp", 1) };
         let release = Release { by: key.public(), title, number, replaces: None, note: None, docks: vec![], files: vec![page], about: None };
         let raw = list::seal(&release, &key).unwrap();
         prop_assert_eq!(list::open::<Release>(&raw, key.public()).unwrap(), release.clone());
@@ -145,7 +157,7 @@ struct Before {
     title: String,
     number: u64,
     docks: Vec<String>,
-    files: Vec<ferry_core::format::File>,
+    files: Vec<File>,
 }
 impl list::List for Before {
     const KIND: &'static str = "release";
@@ -158,7 +170,7 @@ impl list::List for Before {
 fn an_older_reader_still_opens_a_fix() {
     let key = SecretKey::from_bytes([[7; 32]; 2]);
     let print = Print::of(b"a");
-    let page = ferry_core::format::File { print, picture: Picture::Png, bytes: 1, wide: None, tall: None, alt: None };
+    let page = file("image/png", 1);
     let (note, docks) = (Some("Page 9".into()), vec![]);
     let (by, title, files) = (key.public(), "Low Tide".into(), vec![page]);
     let fix = Release { by, title, number: 2, replaces: Some(print), note, docks, files, about: None };

@@ -22,7 +22,7 @@ use db::Db;
 use ferry_core::Print;
 pub(crate) use places::Elsewhere;
 pub use rows::News;
-pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, Work};
+pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, Work, told};
 use rows::{FOUND, SERIES, WORK, bytes, path};
 use rusqlite::{Row, params};
 use serde_json::Value;
@@ -132,7 +132,7 @@ impl Shelf {
                         work,
                         f.name,
                         f.print.as_bytes(),
-                        f.picture.mime(),
+                        f.kind.name(),
                         f.bytes as i64,
                         f.size.wide,
                         f.size.tall,

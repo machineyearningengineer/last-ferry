@@ -132,7 +132,7 @@ struct Spread {
 
     var wanted: [(print: String, most: Int)] = []
     func face(_ page: Page?, half: Side? = nil, part: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), most: Int) -> Riffle.Face {
-      guard let page, page.tall > 0, wanted.count + 1 < Press.pictures else { return Riffle.Face() }
+      guard let page, page.opens, page.tall > 0, wanted.count + 1 < Press.pictures else { return Riffle.Face() }
       wanted.append((page.print, most))
       return Riffle.Face(picture: wanted.count, part: part, shape: CGFloat(page.wide / page.tall) * (half == nil ? 1 : 0.5))
     }
@@ -143,7 +143,7 @@ struct Spread {
     let first = slots.compactMap { $0.page?.at }.min() ?? 1
     let cover = table.cover
     var before: [Page] = []
-    for case .pages(let slots) in spread.leaves.map(\.kind) { before += slots.compactMap(\.page).filter { $0.at < first && $0.tall > $0.wide && !cover.hasSuffix($0.print) } }
+    for case .pages(let slots) in spread.leaves.map(\.kind) { before += slots.compactMap(\.page).filter { $0.opens && $0.at < first && $0.tall > $0.wide && !cover.hasSuffix($0.print) } }
     // A few from all the way through what you've read. A book you've just started still has a blank page to turn.
     let count = min(3, max(1, (before.count + 1) / 2)), few = min(before.count, count * 2)
     let passing = (0..<count * 2).map { face($0 < few ? before[$0 * before.count / few] : nil, most: 900) }

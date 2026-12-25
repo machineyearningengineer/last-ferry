@@ -20,7 +20,7 @@ That’s the whole protocol. A dock is a folder with those two kinds of file in 
 
 A **notice** is the only file that ever changes. It’s under 8 KB and says “my newest list is this print, and it’s number 7”. So asking “anything new?” costs the same for a shelf of ten works or a million, and everything it leads to can be kept for ever.
 
-A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists files. Today they’re all pictures, so we call them pages everywhere else.
+A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists files. Ours are mostly pictures, so we call them pages everywhere else.
 
 **A long shelf comes in parts,** so one new chapter doesn’t send the whole list again. `items` is the start of the shelf, and `parts` names the rest, in order. Each part is a file under its own print: a bare JSON list of entries, up to 1 MB. Nobody signs it, because the signed shelf already names its exact bytes. A shelf and its parts are never more than 64 MB together. Keep the parts you have, and you only ask for the ones you don’t.
 
@@ -55,7 +55,11 @@ Every other thing here is a list with a different job.
 
 Series and chapters stay as names on purpose. Nobody owns “Chapter 5”, so nobody should be able to sign it. Your reader groups editions by their names, and you can correct it. When names aren’t enough, a community can sign “these are the same work”.
 
-Today a release can hold pictures only. The other columns need new file types and safe viewers, not new kinds of list.
+A release can hold any kind of file, so all four columns work today. What’s missing is safe viewers for the other three.
+
+**A kind this version can’t open** is still kept, checked against its print, and passed on byte for byte with the publisher’s seal. The reader shows “This version can’t open this yet” in its place, and never guesses from the bytes. It’s only fetched if you say so: copying a whole shelf or pressing Keep is a yes, and opening a chapter to read isn’t. A picture is different, because we can look: one whose bytes aren’t the kind it says is refused. To a browser, anything else is sent as plain bytes, so nothing in a release can run.
+
+**A long file comes in pieces.** One entry holds up to 64 MB. A longer file is cut every 16 MB into entries that follow each other, all with the same `type`, and only the last is shorter. The first also says `whole`: the print and the length of what they make together. So everybody who cuts the same film gets the same pieces, and a list whose pieces don’t add up is refused. That only proves the lengths. Whoever joins the pieces checks `whole.print` before using what they make. A picture is never cut. This version reads releases of up to 4 GB.
 
 **One thing is missing: a place.** A bookmark, a comment, a link and “where I was” all point inside a release, and only comments can today, by page number. A place should be the file’s number, then how far into it: nothing for a picture, a position in text, or seconds. We’ll settle it once and use it for all four.
 
@@ -115,7 +119,7 @@ Bytes are kept as they arrive, and only count once the whole file’s fingerprin
 
 A chapter is always finite, because its list is signed and never changes. A series can go on for ever, because each new chapter is one more list.
 
-**Settled, and not built, because nothing we open yet is big enough:** a film is one very big file. A wrong byte would only show at the end, and nobody could watch the start safely before then. So its entry in the list gets one more field, `pieces`. That’s the print of a small file holding one SHA-256 for every 256 KB, in order. It’s fetched like anything else, so a folder on a web host still works, and a 4 GB film needs 512 KB of them. Each piece is checked as it lands, and a bad one shows exactly who sent it. BitTorrent v2 uses [a tree of 16 KB blocks](https://www.bittorrent.org/beps/bep_0052.html). It can check smaller pieces, but it needs a new kind of request, and we don’t need pieces that small. Older readers ignore the field, so adding it later breaks nothing.
+**Settled, and not built, because nothing we open yet needs it:** checking a long file in smaller bites. [It already comes in pieces](#two-names) of 16 MB, each with its own print, so a wrong byte costs one piece and shows who sent it. To play a film before a whole piece is here, its entry can get one more field, `pieces`: the print of a small file holding one SHA-256 for every 256 KB, in order. It’s fetched like anything else, so a folder on a web host still works. BitTorrent v2 uses [a tree of 16 KB blocks](https://www.bittorrent.org/beps/bep_0052.html). It can check smaller pieces, but it needs a new kind of request, and we don’t need pieces that small. Older readers ignore the field, so adding it later breaks nothing.
 
 ## Rules
 
@@ -249,6 +253,6 @@ This works for anybody’s shelf. Your own devices do it for each other.
 
 **Every list says `"v": 1`.** It’s checked straight after the signature. Readers ignore fields they don’t know, and refuse a kind or `v` they don’t know. So a new field is safe to add, and `v` only goes up when an old reader would get something wrong. A published release is never rewritten, so an old comic stays readable by an old app.
 
-**Also proposed:** a shelf has `kinds`, such as `["image/webp", "text/plain"]`. It’s a promise, not proof. A release with a file outside its shelf’s `kinds` is refused, and a new kind needs the reader’s yes. The type of each file is already in the signed release, and its bytes have to match.
+**A new kind of file isn’t a new version.** Its name only has to be well formed, so a reader made before it existed keeps it and passes it on.
 
 **Also open:** several series per key, a shelf of shelves, several sizes of one page, the exact form of the withdrawal notice, and what to do when a dock hides a newer notice from somebody who has never seen it.

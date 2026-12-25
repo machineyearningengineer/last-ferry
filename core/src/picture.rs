@@ -4,25 +4,20 @@ use crate::{
     bytes::{be16, be32, le16, le24, le32, part},
     fault::must,
 };
-use serde::{Deserialize, Serialize};
 
 /// The most pixels a page may have. A few bytes can claim to be a picture big enough to use all of a phone's memory.
 pub const PIXELS: u64 = 100_000_000;
 
-/// The pictures we show. Anything else isn't a page.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+/// The pictures we show.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Picture {
     /// AVIF.
-    #[serde(rename = "image/avif")]
     Avif,
     /// WebP.
-    #[serde(rename = "image/webp")]
     Webp,
     /// PNG.
-    #[serde(rename = "image/png")]
     Png,
     /// JPEG.
-    #[serde(rename = "image/jpeg")]
     Jpeg,
 }
 

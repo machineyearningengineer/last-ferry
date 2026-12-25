@@ -2,7 +2,9 @@
 import { check } from "./keys.js"
 const text = b => new TextDecoder("utf-8", { fatal: true }).decode(b)
 export const sha = async b => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map(x => x.toString(16).padStart(2, "0")).join("")
-const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]), PRINT = /^[0-9a-f]{64}$/
+const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]), PRINT = /^[0-9a-f]{64}$/, KIND = /^(?=.{3,100}$)[a-z0-9][a-z0-9+._-]*\/[a-z0-9][a-z0-9+._-]*$/, ENTRY = 64 << 20, PIECE = 16 << 20
+/** Whether this version can show a file. A list may name kinds that nobody had thought of when this was written. */
+export const opens = p => PICTURES.has(p.type), CANT = "This version can’t open this yet"
 /** Read a reply into `into`, starting at `at`. Gives up only when nothing has arrived for `quiet` ms, so a slow line is fine and a dead one isn't. */
 async function drink(url, { most, headers, quiet, whole, seen, start, chunk }) {
   const stop = new AbortController, hush = () => stop.abort(Error("went quiet")), end = setTimeout(() => stop.abort(Error("too slow")), whole); let t = setTimeout(hush, quiet), n = 0
@@ -36,7 +38,17 @@ export const newer = (a, b) => a.lock - b.lock || a.number - b.number
 // A signed list can suggest more addresses. It can't point you at your own router unless you started on that network.
 const inside = u => /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)|\.(local|internal|home\.arpa)$|^[^.]+$/.test(new URL(u).hostname)
 export const more = (typed, told = []) => [...new Set([...typed, ...told.filter(u => { try { return new URL(u).protocol === "https:" && !inside(u) || /^https?:/.test(u) && typed.some(inside) } catch { return false } })])]
-export const sound = pages => Array.isArray(pages) && pages.length > 0 && pages.length <= 5000 && pages.every(p => PRINT.test(p.print) && PICTURES.has(p.type) && Number.isInteger(p.bytes) && p.bytes > 0 && p.bytes <= 64 << 20)
+/** A file over 64 MB is a run of pieces. The first one says what they make, and they have to add up to exactly that. */
+const adds = files => {
+  for (let i = 0; i < files.length;) {
+    const { whole: w, type } = files[i]; if (w == null) { i++; continue }
+    const n = Math.ceil(w.bytes / PIECE), run = files.slice(i, i += n)
+    if (!PRINT.test(w.print) || !Number.isSafeInteger(w.bytes) || w.bytes <= ENTRY || PICTURES.has(type) || run.length < n) return false
+    if (run.some((p, k) => p.type !== type || k && p.whole != null || p.bytes !== (k < n - 1 ? PIECE : w.bytes - PIECE * k))) return false
+  }
+  return true
+}
+export const sound = pages => Array.isArray(pages) && pages.length > 0 && pages.length <= 5000 && pages.every(p => PRINT.test(p.print) && KIND.test(p.type) && Number.isInteger(p.bytes) && p.bytes > 0 && p.bytes <= ENTRY) && adds(pages)
 /** Ask each dock in turn. A dock that is down, wrong or lying is skipped, and `why` says so. */
 export async function any(docks, path, most, ok, why) { for (const d of docks) try { const b = await get(`${d}/${path}`, most); return [await ok(b), d] } catch (e) { why?.push(`${d}: ${e.message}`) } throw Error("No copy can be reached") }
 /** The newest thing a key has signed, as raw bytes and as a list. It's a shelf or one release, whatever `by/KEY.json` points at. */
@@ -57,13 +69,15 @@ export async function open(by, docks, why) {
   const release = await newest(by, docks, why); if (!sound(release.files)) throw Error("Not something this reader can show")
   return { ...release, docks: more(docks, release.docks) }
 }
-export const page = async (release, i, why) => { const p = release.files[i], from = []; const b = await pull(release.docks.map(d => d), p.print, p.bytes, { why: { push: m => { why?.push(m); from.push(m) } } }); return [new Blob([b], { type: p.type }), release.docks.find(d => !from.some(m => m.startsWith(d + ":"))) ?? release.docks[0]] }
+// A browser runs some kinds of file. One we don't know is only ever handed on as bytes.
+export const page = async (release, i, why) => { const p = release.files[i], from = []; const b = await pull(release.docks.map(d => d), p.print, p.bytes, { why: { push: m => { why?.push(m); from.push(m) } } }); return [new Blob([b], { type: opens(p) ? p.type : "application/octet-stream" }), release.docks.find(d => !from.some(m => m.startsWith(d + ":"))) ?? release.docks[0]] }
 if (globalThis.customElements) customElements.define("ferry-reader", class extends HTMLElement {
   async connectedCallback() { const root = this.attachShadow({ mode: "open" }), bar = document.createElement("p"), next = document.createElement("button"); next.textContent = "Next page"; next.part = "next"; bar.setAttribute("role", "status"); let img = new Image, at = -1, lost = -1, turn = 0, r; root.append(img, bar, next)
     const fail = e => { bar.textContent = e.message }
     // The picture, its words and the page number change together, and only for the last page asked for. If that one can't be had, Next asks for it once more, and then goes on.
     const show = async () => {
       const n = at = (at + 1) % r.files.length, mine = ++turn; let pic = new Image; pic.style = "display:block;width:100%;height:auto"
+      if (!opens(r.files[n])) { pic.alt = ""; img.replaceWith(pic); img = pic; lost = -1; bar.textContent = `${r.title}, page ${n + 1} of ${r.files.length}. ${CANT}`; return }
       try {
         const [blob, from] = await page(r, n); if (mine !== turn) return; pic.src = URL.createObjectURL(blob); await pic.decode(); if (mine !== turn) return
         pic.alt = r.files[n].alt ?? ""; img.replaceWith(pic); [img, pic] = [pic, img]; lost = -1; bar.textContent = `${r.title}, page ${n + 1} of ${r.files.length}, from ${new URL(from).host}`; this.dispatchEvent(new CustomEvent("page", { detail: { page: n + 1, from } }))

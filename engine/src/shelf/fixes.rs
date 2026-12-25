@@ -163,7 +163,7 @@ impl Shelf {
             && let Some(first) = self.first_in(series.id)?
         {
             let first = self.latest(first)?;
-            (series.first, series.cover) = (first.release, first.cover);
+            (series.first, series.cover) = (first.release, first.cover.or(series.cover));
         }
         Ok(series)
     }

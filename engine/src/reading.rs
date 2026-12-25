@@ -5,7 +5,7 @@ use crate::{
     actions::{Answer, Asked},
     answers::{self, hex, many, more, most, one_series, sending, unhex},
     chapter, coming,
-    shelf::{At, Chapter, Elsewhere, Reached, Series, Shelf, Way, Work},
+    shelf::{At, Chapter, Elsewhere, Found, Reached, Series, Shelf, Way, Work},
     spread,
 };
 use ferry_core::{Print, picture::Size};
@@ -39,7 +39,7 @@ fn link(work: &Work) -> Value {
         "title": work.title, "label": work.label, "name": work.name, "date": work.date, "maker": work.maker,
         "lang": work.lang, "revision": u64::from(work.revision).max(work.fix.number), "volume": number(work.volume), "number": number(work.number),
         "release": work.release.map(|p| p.to_string()), "page": work.at.page, "pages": work.pages, "done": work.at.done,
-        "away": work.away(), "newer": work.fix.newer.map(|p| p.to_string()), "note": work.fix.note,
+        "away": work.away(), "opens": work.cover.is_some(), "newer": work.fix.newer.map(|p| p.to_string()), "note": work.fix.note,
         "fixed": (!work.fix.pages.is_empty()).then_some(&work.fix.pages)
     })
 }
@@ -112,7 +112,8 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     // Which pages are still to come. The reader shows a gap there, and looks again now and then.
     let missing: Vec<usize> = if !work.here() {
         let have = coming::have(shelf, found.iter().map(|f| f.print))?;
-        (0..found.len()).filter(|n| !have.has(*n)).map(|n| n + 1).collect()
+        let gaps = found.iter().enumerate().filter(|(n, f)| f.opens() && !have.has(*n));
+        gaps.map(|(n, _)| n + 1).collect()
     } else {
         vec![]
     };
@@ -122,7 +123,7 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     let mut out = link(work);
     let more = json!({
         "series": work.series, "series_id": series.map(|s| hex(&s.place)), "others": others.iter().map(link).collect::<Vec<_>>(),
-        "way_chosen": chosen.is_some(), "missing": missing,
+        "way_chosen": chosen.is_some(), "missing": missing, "asks": work.away() == "asleep" && !found.iter().all(Found::opens),
         "stuck": note.and_then(|note| note.why(&shelf.root)), "with": with,
         "elsewhere": shelf.elsewhere(work)?.iter().map(elsewhere).collect::<Vec<_>>(),
         "marks": shelf.marks_in(work)?, "before": before.as_ref().map(link), "after": after
@@ -130,13 +131,13 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
         out.extend(more);
     }
-    laid_out(&mut out, found.iter().map(|f| f.print), &sizes, chosen, work.leftward);
+    laid_out(&mut out, &found, &sizes, chosen, work.leftward);
     Ok(out)
 }
 /// The pages in reading order, which of them share a row, and which way they turn.
-fn laid_out(out: &mut Value, prints: impl Iterator<Item = Print>, sizes: &[Size], chosen: Option<Way>, leftward: bool) {
-    let row = |(print, s): (Print, &Size)| json!({ "print": print.to_string(), "wide": s.wide, "tall": s.tall });
-    out["pages"] = prints.zip(sizes).map(row).collect();
+fn laid_out(out: &mut Value, found: &[Found], sizes: &[Size], chosen: Option<Way>, leftward: bool) {
+    let row = |f: &Found| json!({ "print": f.print.to_string(), "wide": f.size.wide, "tall": f.size.tall, "opens": f.opens() });
+    out["pages"] = found.iter().map(row).collect();
     out["rows"] = json!(spread::rows(sizes));
     out["way"] = way(chosen, leftward, sizes).name().into();
 }

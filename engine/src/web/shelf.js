@@ -1,6 +1,6 @@
 // Shows a shelf and reads from it. Every page is checked by ferry.js before it's drawn.
 // Each screen has its own address: #SERIES for a series and #/LIST for a chapter. So Back, bookmarks and a reload all work.
-import { get, shelf as whole, signed, sha, sound, page } from "./ferry.js"
+import { get, shelf as whole, signed, sha, sound, page, opens, CANT } from "./ferry.js"
 const $ = s => document.querySelector(s), here = new URL(".", location.href).href.slice(0, -1), many = (n, one, more = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : more}`
 const el = (tag, text, name) => { const e = document.createElement(tag); if (text) e.textContent = text; if (name) e.className = name; return e }
 const button = (text, name, run) => Object.assign(el("button", text, name), { type: "button", onclick: run }), go = to => { location.hash = to }
@@ -11,7 +11,7 @@ const lists = new Map
 const open = i => { if (!lists.has(i.release)) lists.set(i.release, (async () => { const raw = await get(`${here}/f/${i.release}`, 4 << 20); if (await sha(raw) !== i.release) throw Error("This list was changed"); const r = await signed(raw, i.from); if (!sound(r.files)) throw Error("This list is broken"); return { ...r, docks: [here] } })()); return lists.get(i.release) }
 const draw = async (r, n, into) => { const [blob] = await page(r, n), img = new Image; img.src = URL.createObjectURL(blob); img.alt = r.files[n].alt ?? ""; await img.decode(); if (!into.isConnected) return URL.revokeObjectURL(img.src); into.replaceChildren(img); into.classList.add("in") }
 const near = (margin, run) => new IntersectionObserver((all, eye) => all.forEach(e => { if (e.isIntersecting) { eye.unobserve(e.target); run(e.target) } }), { rootMargin: margin })
-const covers = near("300px", async e => { try { await draw(await open(e.item), 0, e) } catch (x) { e.title = x.message; console.warn(`ferry: no cover for ${e.item.title}: ${x.message}`) } })
+const covers = near("300px", async e => { try { const r = await open(e.item), n = r.files.findIndex(opens); if (n >= 0) await draw(r, n, e) } catch (x) { e.title = x.message; console.warn(`ferry: no cover for ${e.item.title}: ${x.message}`) } })
 const cover = i => { const e = el("div", "", "cover"); e.item = i; covers.observe(e); return e }
 
 /* Where you are. On your own computer it's kept with everything else you did, so your other devices hear about it. Anybody else's
@@ -55,7 +55,7 @@ async function read(i) {
   const mine = ++turn, items = groups.get(i.series || i.release), after = items[items.indexOf(i) + 1]; $("#pages").replaceChildren(); $("#after").hidden = true; $("#bar b").textContent = document.title = i.title; $("#bar small").textContent = i.series ?? ""; $("#bar output").textContent = ""
   try {
     const r = await open(i); if (mine !== turn) return
-    const load = near("1800px", e => draw(r, e.n, e).catch(x => { e.textContent = `Page ${e.n + 1}: ${x.message}` })), start = started(i) ? place(i).at - 1 : 0
+    const load = near("1800px", e => !opens(r.files[e.n]) ? e.textContent = `Page ${e.n + 1}. ${CANT}.` : draw(r, e.n, e).catch(x => { e.textContent = `Page ${e.n + 1}: ${x.message}` })), start = started(i) ? place(i).at - 1 : 0
     const seen = new IntersectionObserver(all => all.forEach(e => { if (e.isIntersecting && mine === turn) { $("#bar output").textContent = `${e.target.n + 1} of ${r.files.length}`; keep(i, e.target.n + 1, r.files.length) } }), { rootMargin: "-45% 0px -45% 0px" }); free = [() => load.disconnect(), () => seen.disconnect()]
     for (const n of r.files.keys()) { const e = el("div", "", "page"); e.n = n; $("#pages").append(e) }
     // Start from the page you were on, with it at the top, and only then watch where you are.

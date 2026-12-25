@@ -66,3 +66,7 @@ path = "laws/spread.rs"
 [[test]]
 name = "asking"
 path = "laws/asking.rs"
+
+[[test]]
+name = "kinds"
+path = "laws/kinds.rs"
