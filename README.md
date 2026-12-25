@@ -33,6 +33,7 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 | Write code with it | [The docs](https://lastferry.page/docs) |
 | Write my own version | [The format](spec/README.md) |
 | Know about phones and desktops | [Clients](docs/clients.md) |
+| Know who can see what you read | [Privacy](docs/privacy.md) |
 | Know how it copes with a crowd or an attack | [Overload and spam](docs/overload.md) |
 | Know how it copes with bad signal | [One bar of signal](docs/weak-lines.md) |
 | See what comic readers ask for | [What readers ask for](docs/readers.md) |

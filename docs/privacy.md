@@ -1,0 +1,165 @@
+# Privacy
+
+Who learns what when you use Ferry, and what nobody can stop. **What works today** and **what’s only proposed** are kept apart, because only the first one protects you now.
+
+The rule for anything new: say who learns what before it’s built.
+
+## In short
+
+- **Nobody sees your shelf until you invite them,** or make it public.
+- **Whoever you copy from sees your internet address, what you fetch and when.** Two computers that talk directly always see each other’s address.
+- **What you’ve read stays on your own devices.** So do your place and your bookmarks.
+- **Ferry isn’t anonymous,** and we never say it is.
+
+# What works today
+
+## Whose copy is whose
+
+Everybody has a library of their own.
+
+| Who | Sees | Can change yours |
+|---|---|---|
+| You, and [devices you’ve paired](../spec/README.md#your-own-devices) | Everything, and what you’ve read. Together they’re one library | Yes. Removing something from all of them can be undone for 30 days |
+| Somebody you invited | Everything on that shelf, except series you keep private. They can copy it into a library of their own | No |
+| Anybody, if you made the shelf public | The same as somebody you invited | No |
+| A website you let in with `ferry allow` | What somebody you invited sees, and only in a browser that can reach your ferry | No |
+| Everybody else | That something answers there | No |
+
+An invitation goes one way. They see yours, and you don’t see theirs until they invite you. Taking a chapter off your shelf doesn’t take it off theirs.
+
+## Who can ask your ferry
+
+Without `--network`, `ferry share` only answers your own computer. With it, this is what each request says, and to whom. The addresses are in [the format](../spec/README.md).
+
+| Request | Who gets an answer | What it tells them |
+|---|---|---|
+| A connection, before any question | Anybody who can reach your computer | That a ferry answers there. Its made-up certificate says “ferry”. If every place is taken, it says it’s busy |
+| `/line` | People you invited, your devices, or anybody if the shelf is public | Your ferry’s permanent key |
+| `/who`, `/by/KEY.json` | The same | Your key, the shelf’s name, and its newest list |
+| `/f/PRINT` | The same | A list or a page. The lists hold every title on the shelf that isn’t private |
+| `/have/PRINT` | The same | Which pages of one release you have |
+| Your notes between devices | Your own devices | What you’ve read, closed so only they can open it |
+| `/PASS/` and everything under it | Your own computer, with the secret in the link | Everything: your shelf, your place, your bookmarks |
+
+**A stranger gets the same refusal whatever they ask,** nonsense included. So they can’t tell whose ferry it is, what’s on it, or whether you have a certain book. **Tested** with [the real program](../ferry/test.mjs), and by [the core’s own rules](../core/laws/asking.rs).
+
+- **The guest proves it first.** Until they’ve shown their invitation on that one private line, your ferry doesn’t say who it is.
+- **A private series looks like it isn’t there.** Somebody who already knows a page’s fingerprint gets “not here” for it.
+- **`ferry uninvite` works at once,** even on a line that’s open. It doesn’t take back what they copied, or the address they saw.
+- **A public shelf shows its address, its name and every title** that isn’t private, to whoever can reach that computer.
+
+## What the one you ask learns
+
+| When you | They learn |
+|---|---|
+| Copy a chapter | Your address, which chapter, when, and how far you’d got if you stopped and carried on |
+| Copy a chapter several people have | Each of them learns that you’re after it, and that you’re still at it: while pages come, everybody is asked every couple of seconds what they have. **Only people whose own shelf listed that chapter are asked** |
+| List a whole library, and open chapters later | At first, only that you took every list and some covers. Then each chapter as you open it |
+| Look for something new | Your address, and that you’re still interested. If nothing changed, it’s one small question |
+| Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
+| Copy from a plain file server, with `?plain` | The same as any website. **Anybody on the way can read it too,** because it isn’t a private line |
+| Read a dock in a browser | Your address, and each page as it’s fetched |
+| Read a public shelf in a browser, from another computer | The same. **Anybody on the way can read it too,** because browsers can’t open a private line |
+
+`ferry` doesn’t call us. It has no analytics and sends no reports. `ferry update` asks GitHub for the newest version, and only when you run it.
+
+## What’s written down
+
+| Where | What |
+|---|---|
+| On your computer | Your comics, what you’ve read, whose shelves you’ve copied from, the invitations they gave you, and the names you gave your guests. Ferry’s own folder can only be opened by you. One you chose with `--data` is left as you had it |
+| About people who copy from you | **No record of who read what.** While it runs, Ferry remembers the addresses it’s talking to: for a few seconds, which page each had last, and for a day, how much each was sent. It keeps those in memory. On disk it writes the day’s total, and how many people are being sent something now and which works, with no addresses |
+| On somebody else’s ferry or dock | Whatever they choose. A changed ferry, or an ordinary web server, can keep a log |
+
+## Who might attack a reader
+
+| Who | How | Today |
+|---|---|---|
+| A scanner | Asks every home for every book | **Closed.** It finds that a ferry is there, and nothing else, unless the shelf is public |
+| Somebody running many ferries, to watch | Waits for you to ask one of them | You only ask people who invited you, public shelves and docks you chose. Any of those could be watching |
+| A publisher marking copies | Gives you a version nobody else has, and waits for it to appear | **Open.** `ferry` notices only if it’s shown both versions, and it asks one place. The [web reader](../prototype/ferry.js) compares every dock it was given |
+| A publisher’s own server | Writes down your address, each chapter, and when you look for news | **Open.** The same as any website |
+| Somebody on the way: your provider, school or work | Watches the line | On a private line they see which address you talk to, when, and how much. Not what |
+| Somebody holding your phone or laptop | Opens the app | **Open.** There’s no lock in the app, and no way to forget everything you’ve read at once |
+| Another account on your computer | Reads Ferry’s files | **Closed,** for Ferry’s own folder. Your comics are as open as you left them |
+| Another program on your computer | Opens your own page | **Closed** to a program that isn’t you, because the link has a secret in it. A program running as you can read the file it’s in, just as it can read your comics |
+| Your own pictures | A photo or a scan can hold where and when it was taken | **Open.** Nothing takes it out, and nothing warns you yet |
+| A hostile file | Attacks the program that opens it | Partly. There are limits for everything Ferry opens, and it’s Rust with no unsafe code. [The box around it on Linux](downloads.md) isn’t in the program yet |
+| A thief with a publisher’s key | Signs a bad release | Partly. [A spare code](../spec/README.md#replacing-a-key) moves the name to a new key. Asking you when a lot disappears at once isn’t built |
+| A changed copy of the app | Reports what you read | Can’t be stopped inside somebody else’s copy. Get yours from [our downloads](downloads.md) |
+| Somebody you invited | Tells others | Can’t be stopped. End their invitation |
+
+## What we can’t stop
+
+- **Somebody you invited** sees what you shared and your address, and could pass both on.
+- **Your internet provider** sees that you use Ferry, when, and how much.
+- **A page’s name is its fingerprint,** so anybody with the same page can recognise it. Hiding the name wouldn’t help, because they can work it out too.
+- **What’s been copied stays copied.**
+
+# Proposed, not built
+
+**None of this protects you today.** It’s a plan for letting strangers help each other without a list of who reads what. It waits for homes behind a router to be reachable, for more testing, and for somebody outside to review it.
+
+## The idea
+
+Two things in every home, kept apart:
+
+- **Your shelf** is what you keep and read. Only your devices and people you invited can ask about it, as now.
+- **Your cargo** would be a set amount of space, filled with sealed pieces of other people’s public comics. You don’t choose them. So what a stranger can learn from your home is what it was given to carry, and that says nothing about what you read.
+
+Homes would never hand anything straight to a stranger. Other ferries would pass it on, so that **no single stranger’s computer knows both your address and which comic.** The ferry next to you would know your address and how much you fetch. The one at the far end would know which carrier was asked, and not who’s asking.
+
+## Two settings
+
+| | **Fast,** the default | **Friends only,** if you choose it |
+|---|---|---|
+| Your own devices and friends | Straight to them | The same |
+| The publisher’s own dock | Straight to it. It sees your address and what you fetch, like any website | Through other ferries |
+| Anybody else’s public shelf | Through other ferries | The same |
+| The ferry next to you, for cargo | A friend’s first. If every friend’s is asleep, a stranger’s steps in | Only a friend’s. If they’re all asleep, it waits |
+| When your home carries cargo | One ferry meets strangers for you | Two, so the one that meets strangers doesn’t know your address |
+| Passing things on for strangers | You’re asked once | Off |
+
+**What Fast gives up.** The one ferry that meets strangers for your home would know its address and its throwaway key, and so which pieces it holds. It wouldn’t learn what you read, or who’s asking.
+
+**A ferry that passes things on for others has to be findable,** so its address would be on a list. That’s why carrying and passing on are two switches.
+
+## Who counts as a friend
+
+Three things that stay separate:
+
+| | |
+|---|---|
+| **Your devices** | Paired. They share your secret, and they aren’t friends |
+| **Somebody you invited** | Can see and copy your shelf. It goes one way |
+| **A friend who helps** | You have an invitation between you, either way round, **and** they said yes to passing things on for you |
+
+Opening somebody’s link, or following a public shelf, never makes them a friend. Either side can stop helping at any time, and ending the invitation ends the helping too.
+
+They’d be told what it means. The friend: “Their downloads will look like they come from your home.” You: “Sam can see when you fetch, and how much.”
+
+## What a pretend network says
+
+These are from [a pretend network](../research/README.md#passing-things-on-for-strangers) of 4,000 made-up homes with made-up habits. **It isn’t the real core, and it isn’t a promise.** Somebody watching runs 30 ferries, about 1 in 20 of those that pass things on. Everybody uses the same setting, has 4 friends, and reads 10 chapters a month for three years. [All the numbers](../research/near-ferry-test.results.txt).
+
+| | Caught at least once | Narrowed to a few homes | Chapters that wait | Sent each month by a home that passes on |
+|---|---|---|---|---|
+| Fast | 10.6% | 15.7% | 8.2% | 2.0 GB |
+| Fast, fetched up to a day ahead | 11.1% | 16.0% | 0.2% | 2.3 GB |
+| Friends only | 0.0% | 10.5% | 48.9% | 1.6 GB |
+| Friends only, with 8 friends | 0.0% | 13.8% | 28.5% | 2.2 GB |
+
+**Caught** means they learnt your address and the chapter. **Narrowed** means they learnt the chapter, and that you’re one of a few homes.
+
+- **“Caught” leaves out the publisher’s dock.** On Fast, you go straight to it and it sees you.
+- **0% comes from what the word means.** Only a stranger’s ferry next to you can catch you, and there isn’t one. Your friends still see when you fetch, and how much.
+- **A small network is much worse.** Somebody with only 6 ferries caught 46.5% of readers among 100 homes, and 2.4% among 4,000. So it would stay off for strangers until the network is big.
+- **Somebody who can watch every line at once beats both settings.**
+- **Speed isn’t measured.** The test counts waiting and sending, not how long a chapter takes.
+
+## Still open
+
+- Somebody could make throwaway keys until they’re given the pieces they want. Nobody has fully solved that.
+- Where a ferry gets its list of others, and whether a crowd of fake ones could bend it.
+- Whether the timing of forty small questions gives a reader away.
+- How a friend who helps isn’t blamed for what you fetch.
