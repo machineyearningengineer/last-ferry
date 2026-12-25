@@ -82,6 +82,6 @@ No site can ever have your reading place, your bookmarks or your list of damaged
 | Any web host, S3 or R2 | It’s a dock. To copy from one with `ferry`, put `?plain` before the `#` in its link. Tested with plain file servers, not yet with S3 or R2 |
 | CBZ | In and out. **Tested** |
 | RSS, OPDS | Out. **Tested as files** |
-| Komga, Kavita | Share the same folder. Step 2 |
+| Komga, Kavita, Suwayomi | `ferry connect` it, then `browse` and `keep` a series. It’s private until you share it. **Tested with all three**, but Suwayomi only as far as browsing. Or share the folder they read |
 | Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2. [E-readers today](clients.md#e-readers) |
 | BitTorrent | Export public work as a torrent. Step 3 |

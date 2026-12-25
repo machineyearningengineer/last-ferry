@@ -144,8 +144,8 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
     Ok(all)
 }
 
-/// Before copying from one of your own devices, hears what you keep private there. Otherwise it would be shared from here
-/// until the next swap.
+/// Before putting anything from one of your own devices on this shelf, hears what you keep private there. Otherwise it would
+/// be shared from here until the next swap. Ask once you have its list, or that could hold something newer than what you heard.
 pub(crate) fn hear_first(shelf: &Shelf, home: &Path, link: &str) -> R<()> {
     let Some(ours) = ours::ours(home)? else { return Ok(()) };
     if !known::place(home, link)?.way.is_some_and(|way| way.caller == Caller::Mine) {

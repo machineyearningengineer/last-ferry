@@ -138,7 +138,7 @@ fn away(shelf: &Shelf, at: &PathBuf, note: Note, raw: &[u8], list: &Release) -> 
     shelf.unfollow()?;
     fs::remove_file(at)?;
     at.parent().filter(|dir| dir != root).map(fs::remove_dir); // only if nothing's left in it
-    note.save(root, raw)?;
+    note.save(shelf, raw)?;
     if let Some((print, bytes)) = cover {
         coming::keep(root, &print, &bytes)?;
     }

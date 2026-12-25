@@ -6,7 +6,6 @@ use crate::{
     chapter,
     coming::{self, Note},
     copy::{Copier, Done},
-    devices,
     shelf::Shelf,
     size,
 };
@@ -47,7 +46,6 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
     let (shelf, mut done) = (a.shelf()?, Done::default());
     let copier = Copier { shelf: &shelf, home: a.home, keep: keep_free(a), say: a.say };
     let link = a.text("link").ok_or("Copy what? It needs a link")?;
-    devices::hear_first(&shelf, a.home, link)?;
     if a.yes("opened") {
         copier.follow(link, &mut done)?;
         let mut text = format!(

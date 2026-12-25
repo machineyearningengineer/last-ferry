@@ -8,7 +8,7 @@ use crate::{
     answers::{hex, unhex},
     copy::link,
     part::Part,
-    shelf::{Away, Found, Opened, Sealed, Shelf, Stamp, told},
+    shelf::{Away, Found, Opened, Sealed, Shelf, Stamp, same, told},
 };
 use ferry_core::{Fault, Have, Picture, Print, PublicKey, format::Release, list};
 use serde_json::{Value, json};
@@ -101,11 +101,16 @@ impl Note {
         gone(fs::remove_file(self.dir(&shelf.root).join(ASLEEP)))?;
         shelf.wake(&self.release)
     }
-    /// Writes it down. It appears whole or not at all.
-    pub(crate) fn save(&self, root: &Path, raw: &[u8]) -> R<()> {
+    /// Writes it down. It appears whole or not at all. What another device of yours kept from a server never goes in a
+    /// folder you share here, not even while it's on its way.
+    pub(crate) fn save(&self, shelf: &Shelf, raw: &[u8]) -> R<()> {
+        let list: Release = list::open_claimed(raw)?;
+        let (root, pages) = (&shelf.root, same(list.files.iter().map(|page| page.print)));
+        let apart = shelf.apart(&pages, self.series.as_ref().unwrap_or(&self.title))?;
+        let series = apart.as_ref().or(self.series.as_ref());
         let part = place(root).join(format!("{}-{}", self.release, std::process::id()));
         fs::create_dir_all(&part)?;
-        let about = json!({ "by": self.by.to_string(), "from": self.from, "title": self.title, "series": self.series, "turn": self.turn });
+        let about = json!({ "by": self.by.to_string(), "from": self.from, "title": self.title, "series": series, "turn": self.turn });
         fs::write(part.join(LIST), raw)?;
         if self.asleep {
             fs::write(part.join(ASLEEP), "")?;

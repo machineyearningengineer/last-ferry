@@ -7,6 +7,8 @@ use crate::shelf::yours::Fact;
 use ferry_core::{Print, SecretKey};
 use std::path::{Path, PathBuf};
 
+mod servers;
+
 pub(in crate::shelf) struct Here {
     _t: Temp,
     home: PathBuf,
@@ -54,6 +56,17 @@ impl Here {
         let raw = self.shelf.own(&named(all, "newest")).unwrap().unwrap();
         let at = raw.find("number\\\":").unwrap() + 9;
         raw[at..].chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap()
+    }
+    /// The same home, with the index thrown away.
+    fn again(self) -> Here {
+        let Here { _t, home, shelf } = self;
+        drop(shelf);
+        for file in std::fs::read_dir(&home).unwrap().map(|f| f.unwrap().path()) {
+            if !file.file_name().unwrap().to_string_lossy().starts_with("yours.db") {
+                let _ = std::fs::remove_file(&file).or_else(|_| std::fs::remove_dir_all(&file));
+            }
+        }
+        Here { shelf: Shelf::open(&home, Path::new("/comics")).unwrap(), home, _t }
     }
     fn page(&self, n: u32) -> bool {
         self.shelf.shows(&Print::of(&n.to_le_bytes())).unwrap()
@@ -131,14 +144,7 @@ fn it_stays_private_when_the_index_is_thrown_away() {
     here.hide("Shy/", true);
     let series = here.shelf.series_at(b"Open/").unwrap().unwrap();
     here.shelf.turn(&series, Some(crate::shelf::Way::Down)).unwrap();
-    let Here { _t, home, shelf } = here;
-    drop(shelf);
-    for file in std::fs::read_dir(&home).unwrap().map(|f| f.unwrap().path()) {
-        if !file.file_name().unwrap().to_string_lossy().starts_with("yours.db") {
-            let _ = std::fs::remove_file(&file).or_else(|_| std::fs::remove_dir_all(&file));
-        }
-    }
-    let here = Here { shelf: Shelf::open(&home, Path::new("/comics")).unwrap(), home, _t };
+    let here = here.again();
     for (path, pages) in TWO {
         here.put(path, pages);
         assert!(!here.page(pages[0]), "shown before we know whether it's private");

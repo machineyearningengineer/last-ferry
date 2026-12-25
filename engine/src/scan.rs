@@ -100,6 +100,11 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
         o.pages.push(page(&b, "", 0, len, false)?);
         return Ok(o);
     }
+    unpack(f, len)
+}
+/// What's in an archive, whatever it's called.
+pub(crate) fn unpack(f: &File, len: u64) -> R<Opened> {
+    let (mut o, from) = (Opened::default(), Bytes(f, len));
     let mut inside = archive::list(&from)?;
     // The seal comes first, because it says what the files are that we can't open ourselves.
     inside.sort_by_cached_key(|e| (e.name != archive::SEAL, order::key(&e.name)));

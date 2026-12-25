@@ -11,16 +11,18 @@ publish.workspace = true
 [dependencies]
 ferry-core = { path = "../core" }
 ferry-look = { path = "../brand" }                     # colours, and what a theme may change
+base64 = "0.23"                                       # how the web writes a name and password
 crc32fast = "1"                                        # the checksum inside every ZIP, the same one the core uses
 getrandom = "0.4"                                      # a new key
 lepton_jpeg = "0.5.9"                                  # makes JPEG pages smaller in a pack, and gives back every byte
 rusqlite = { version = "0.44", features = ["bundled"] }
 roxmltree = { version = "0.21", default-features = false, features = ["std"] }  # what a comic says about itself
 aws-lc-rs = { version = "1.20", default-features = false }  # what rustls uses. It closes the notes your devices swap
-rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }  # a private line to another ferry
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }  # a private line to another ferry, and https to a server of comics
 rustix = { version = "1.1", features = ["fs", "system"] }  # free space, asking the disk instead of its cache, and this computer's name
 serde_json = { version = "1", features = ["preserve_order"] }
 unicode-normalization = "0.1"                          # the same name in any language, however it was typed
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }  # asks a server of comics, and trusts what this device trusts
 
 [dev-dependencies]
 proptest = "1"

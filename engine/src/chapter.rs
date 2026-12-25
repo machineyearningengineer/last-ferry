@@ -186,6 +186,14 @@ pub(crate) fn read(title: &str, series: Option<&str>, about: Option<&About>) -> 
     }
     told
 }
+/// What the series is called, going by the name of one of its files. That's whatever comes before the number.
+pub(crate) fn of_which(title: &str) -> String {
+    let text = unwrapped(title, &mut Told::default());
+    let all = numbers(&text);
+    let first = all.iter().find(|n| n.sort != Sort::Bare).or(all.last()).map_or(text.len(), |n| n.from);
+    let name = trimmed(&said(cut(&text, 0, first)).replace('_', " "));
+    if name.is_empty() { title.to_string() } else { name }
+}
 fn number(text: &[char], told: &mut Told) {
     let all = numbers(text);
     let first = |fits: fn(&Sort) -> bool| all.iter().find(|n| fits(&n.sort)).copied();

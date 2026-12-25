@@ -4,7 +4,7 @@ use crate::{
     R, about, answers,
     coming::{self, Note},
     crowd::Dark,
-    disk,
+    devices, disk,
     invite::SCHEME,
     known,
     line::{Line, Place},
@@ -135,6 +135,7 @@ impl Copier<'_> {
         let mut line = Line::new(place.clone());
         line.wait_for_a_place(self.say)?;
         let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
+        devices::hear_first(self.shelf, self.home, from)?;
         done.name = name::clean(&name);
         self.shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         let coming = coming::all(self.shelf)?;
@@ -298,7 +299,7 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
     Ok(true)
 }
 /// Gives a finished file its name in one step, without ever replacing something that's already there.
-fn settle(part: &Path, dir: &Path, title: &str) -> R<PathBuf> {
+pub(crate) fn settle(part: &Path, dir: &Path, title: &str) -> R<PathBuf> {
     for n in 1..10_000 {
         let first = dir.join(format!("{title}.cbz"));
         let to = if n == 1 { first } else { numbered(&first, n) };

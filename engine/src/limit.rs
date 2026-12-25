@@ -1,13 +1,24 @@
 //! How much this ferry sends other people in a day. Whoever owns it decides, and it starts with no limit.
 use crate::{
     R,
-    action::{Answer, Asked},
+    action::{Action, Answer, Asked, Does, Kind, may},
     answers::now,
     shelf::Shelf,
     size,
 };
 use serde_json::json;
 use std::{collections::HashMap, net::IpAddr};
+
+pub(crate) const LIMIT: Action = Action {
+    name: "limit",
+    says: "How much this ferry may send other people in a day, and how much it has. No limit, unless you set one",
+    needs: &[
+        may("gigabytes", Kind::Number, "The most to send in a day. One person can never have more than half"),
+        may("off", Kind::Yes, "Stop limiting it"),
+    ],
+    does: Does::Changes,
+    run: limit,
+};
 
 const DAY: u64 = 86_400;
 const GB: u64 = 1_000_000_000;
@@ -79,7 +90,7 @@ fn today(shelf: &Shelf) -> R<(u64, u64)> {
     Ok(if gone < DAY { (sent, DAY - gone) } else { (0, DAY) })
 }
 
-pub(crate) fn limit(a: &Asked) -> R<Answer> {
+fn limit(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     match (a.number("gigabytes"), a.yes("off")) {
         (Some(_), true) => return Err("Say how many gigabytes, or --off, not both".into()),

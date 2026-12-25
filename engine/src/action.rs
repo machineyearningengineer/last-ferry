@@ -12,6 +12,8 @@ pub enum Kind {
     Number,
     /// Said, or not said.
     Yes,
+    /// Words nobody else should see, such as a password. A person is asked for them, so they're never part of a command.
+    Secret,
 }
 /// What an action can do to your things. Each one has to choose, so a new action can't be offered to an agent by accident.
 #[derive(Clone, Copy, PartialEq)]
@@ -61,7 +63,7 @@ impl Action {
         for (name, value) in told {
             let need = self.needs.iter().find(|n| n.name == name);
             let fits = match need.ok_or_else(|| format!("{} doesn't take {name}", self.name))?.kind {
-                Kind::Text => value.is_string(),
+                Kind::Text | Kind::Secret => value.is_string(),
                 Kind::Number => value.is_u64(),
                 Kind::Yes => value.is_boolean(),
             };

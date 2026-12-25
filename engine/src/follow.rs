@@ -4,7 +4,7 @@ use crate::{
     R, answers,
     coming::{self, Note},
     copy::{Copier, Done, link, room},
-    known,
+    devices, known,
     line::Line,
     page,
     part::Part,
@@ -29,6 +29,7 @@ impl Copier<'_> {
         let mut line = Line::new(place.clone());
         line.wait_for_a_place(self.say)?;
         let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
+        devices::hear_first(self.shelf, self.home, from)?;
         done.name = name::clean(&name);
         shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         let (mark, list) = (format!("follow {key}"), now.1.list.to_string());
@@ -123,7 +124,7 @@ impl Copier<'_> {
     /// Puts them on the shelf, with none of their pages yet.
     pub(crate) fn save(&self, new: &[(Note, Vec<u8>)]) -> R<()> {
         let root = &self.shelf.root;
-        new.iter().try_for_each(|(note, raw)| note.save(root, raw))?;
+        new.iter().try_for_each(|(note, raw)| note.save(self.shelf, raw))?;
         let change = self.shelf.begin()?;
         for (note, _) in new {
             let at = note.at(root);

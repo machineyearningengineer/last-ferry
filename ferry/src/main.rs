@@ -4,6 +4,7 @@
 mod code;
 mod help;
 mod mcp;
+mod secret;
 mod update;
 
 use ferry_engine::{
@@ -56,7 +57,7 @@ fn run() -> R<ExitCode> {
         None if name == "mcp" => &[],
         None => return Err(format!("I don't know “{name}”. {}", help::after(&name)).into()),
     };
-    let (mut told, mut plain, mut json, mut home) = (Map::new(), vec![], false, None);
+    let (mut told, mut plain, mut secrets, mut json, mut home) = (Map::new(), vec![], vec![], false, None);
     while let Some(word) = words.next() {
         let Some(option) = word.strip_prefix("--") else {
             plain.push(word);
@@ -67,6 +68,7 @@ fn run() -> R<ExitCode> {
             ("json", _) => json = true,
             ("data", _) => home = Some(PathBuf::from(value()?)),
             (_, None) => return Err(format!("{name} doesn't take --{option}\n\n{}", help::after(&name)).into()),
+            (_, Some(Kind::Secret)) => secrets.push(option.to_string()),
             (_, Some(Kind::Yes)) => drop(told.insert(option.into(), true.into())),
             (_, Some(Kind::Text)) => drop(told.insert(option.into(), value()?.into())),
             (_, Some(Kind::Number)) => {
@@ -76,7 +78,7 @@ fn run() -> R<ExitCode> {
         }
     }
     let mut plain = plain.into_iter();
-    for need in needs.iter().filter(|n| n.must) {
+    for need in needs.iter().filter(|n| n.must && n.kind != Kind::Secret) {
         let word = plain.next().ok_or_else(|| format!("{name} needs a {}\n\n{}", need.name, help::after(&name)))?;
         told.insert(need.name.into(), Value::String(word));
     }
@@ -92,6 +94,9 @@ fn run() -> R<ExitCode> {
         Shelf::keep_open(false);
         return done.map(|()| ExitCode::SUCCESS);
     };
+    for need in needs.iter().filter(|n| n.kind == Kind::Secret && (n.must || secrets.iter().any(|s| s == n.name))) {
+        told.insert(need.name.into(), secret::ask(need.name)?.into());
+    }
     // Nobody may be reading any more, as in `ferry pack … | head`. The work still gets finished.
     let say = |line: &str| {
         let _ = if json { writeln!(io::stderr(), "{line}") } else { writeln!(io::stdout(), "{}", tame(line)) };

@@ -7,13 +7,9 @@ use crate::{
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
     dress::{restyle, theme},
-    entry, gone, hide, invite,
-    limit::limit,
-    pack,
+    entry, gone, hide, invite, keep, limit, pack,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
-    room,
-    sites::{allow, sites},
-    spare::{restore, spare},
+    room, servers, sites, spare,
 };
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
@@ -183,33 +179,9 @@ pub const ALL: &[Action] = &[
         does: Does::Changes,
         run: pause,
     },
-    Action {
-        name: "limit",
-        says: "How much this ferry may send other people in a day, and how much it has. No limit, unless you set one",
-        needs: &[
-            may("gigabytes", Kind::Number, "The most to send in a day. One person can never have more than half"),
-            may("off", Kind::Yes, "Stop limiting it"),
-        ],
-        does: Does::Changes,
-        run: limit,
-    },
-    Action {
-        name: "sites",
-        says: "Which websites may read what this ferry shares. None, unless you let one",
-        needs: &[],
-        does: Does::Looks,
-        run: sites,
-    },
-    Action {
-        name: "allow",
-        says: "Let one website read what this ferry shares, from its visitors' browsers. It never sees what you've read",
-        needs: &[
-            Need { name: "site", kind: Kind::Text, must: true, says: "Its address, like https://reader.example" },
-            may("off", Kind::Yes, "Stop letting it"),
-        ],
-        does: Does::Changes,
-        run: allow,
-    },
+    limit::LIMIT,
+    sites::SITES,
+    sites::ALLOW,
     Action {
         name: "pair",
         says: "Make a link that adds another device of yours. What you've read goes between them, and nobody else can read it",
@@ -237,28 +209,8 @@ pub const ALL: &[Action] = &[
         does: Does::Changes,
         run: sync,
     },
-    Action {
-        name: "spare",
-        says: "Move your spare code into a file. It gets your name back if this computer is lost or stolen",
-        needs: &[Need {
-            name: "to",
-            kind: Kind::Text,
-            must: true,
-            says: "A new file. Best on something you keep elsewhere",
-        }],
-        does: Does::Keys,
-        run: spare,
-    },
-    Action {
-        name: "restore",
-        says: "Be yourself again on this computer, from your spare code",
-        needs: &[
-            Need { name: "from", kind: Kind::Text, must: true, says: "The file with your spare code" },
-            may("stolen", Kind::Yes, "Replace the old key, so whoever has it can't change your shelf"),
-        ],
-        does: Does::Keys,
-        run: restore,
-    },
+    spare::SPARE,
+    spare::RESTORE,
     Action {
         name: "repair",
         says: "Mend files that went bad, with good pages from this disk or from people whose shelf listed them",
@@ -315,6 +267,10 @@ pub const ALL: &[Action] = &[
     gone::REMOVED,
     gone::UNDO,
     gone::EMPTY,
+    servers::CONNECT,
+    servers::DISCONNECT,
+    servers::BROWSE,
+    keep::KEEP,
     pack::PACK,
     pack::UNPACK,
     Action {
