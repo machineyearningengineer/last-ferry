@@ -40,7 +40,7 @@ An update never goes backwards by itself, even when a fix for an older version c
 2. Tag that same commit and push the tag: `git tag v0.2.0 COMMIT && git push origin v0.2.0`.
 3. Raise the version in `Cargo.toml`. Edge stops until you do, so it can never look older than the release.
 
-To fix a release after `main` has moved on, branch from its tag, raise the version, make the fix, and run **Ship** by hand on that branch. That makes the edge build to tag. Then bring the fix to `main`. Ship only marks a release as the latest when it has the highest version number, so a fix for 0.1 never replaces 0.2.
+To fix a release after `main` has moved on, branch from its tag, raise the version, make the fix, and run **Test** by hand on that branch. When it has passed, run **Ship** there the same way. That makes the edge build to tag. Then bring the fix to `main`. Ship only marks a release as the latest when it has the highest version number, so a fix for 0.1 never replaces 0.2.
 
 ## Checking a download
 
