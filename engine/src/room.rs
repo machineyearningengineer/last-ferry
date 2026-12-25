@@ -3,12 +3,16 @@
 //!
 //! Two devices could each let go because the other one has it, and then nobody would. So a device says it doesn't have a
 //! chapter any more before it asks, and one that isn't finished here never counts as all of it. research/proofs/Room.tla
-//! shows why that's enough for four devices and one chapter, if each has its own folder.
+//! shows why that's enough for four devices and one chapter, if each has its own folder. `alone` looks for the ones that
+//! don't. Whenever something can't be known for sure, the chapter stays.
 use crate::{
-    R,
+    R, about,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
-    answers::{many, unhex},
+    alone::alone,
+    answers::{many, now, unhex},
     coming::{self, Note},
+    devices::{DAY, LOOKS},
+    disk::{self, Bytes},
     gone, keeping,
     line::Line,
     ours::{self, Device},
@@ -17,23 +21,72 @@ use crate::{
     shelf::{Shelf, Stamp, Work},
     size, whoami,
 };
-use ferry_core::{Have, Print, format::Release, http::Thing, list};
+use ferry_core::{
+    Have, Print,
+    archive::{self, SEAL, Source},
+    format::Release,
+    http::Thing,
+    list, name,
+};
 use serde_json::json;
 use std::{
-    fs,
+    fs::{self, File, TryLockError},
+    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
 fn mark(release: &Print) -> String {
-    format!("leaving {release}")
+    format!("{LEAVING}{release}")
+}
+const LEAVING: &str = "leaving ";
+/// Held for as long as this shelf makes room, by one program at a time. The computer lets go of it when that program ends,
+/// however it ends, so a mark that nobody holds this for was left behind.
+fn turn(shelf: &Shelf) -> String {
+    format!("{}-leaving", shelf.folder())
 }
 /// Whether this device is letting go of it, so nobody should count on it being here.
-pub(crate) fn leaving(shelf: &Shelf, release: &Print) -> R<bool> {
-    Ok(shelf.own(&mark(release))?.is_some())
+pub(crate) fn leaving(shelf: &Shelf, home: &Path, release: &Print) -> R<bool> {
+    if shelf.own(&mark(release))?.is_none() {
+        return Ok(false);
+    }
+    let held = match File::open(home.join(turn(shelf)).with_extension("lock")) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        held => held?,
+    };
+    match held.try_lock_shared() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(e)) => Err(e.into()),
+    }
+}
+/// Whether somebody may count on all of it being here: its own files are, and not only its pages somewhere else. One of
+/// your own devices may delete its copy because of this, so for them (`ours`) it also can't be a file they have too.
+pub(crate) fn counts(shelf: &Shelf, home: &Path, release: &Print, ours: bool) -> R<bool> {
+    let Some(work) = shelf.work_of(release)?.filter(Work::here) else { return Ok(false) };
+    let files = shelf.files_of(work.id)?;
+    if files.is_empty() || files.iter().any(|at| !matches!(changing(shelf, at), Ok(false))) {
+        return Ok(false);
+    }
+    Ok(!ours || (!older(shelf, home)? && matches!(alone(shelf, home, &files, false), Ok(Some(_)))))
+}
+/// Whether one of your devices was on in the last 30 days with an older Ferry. That one can't tell that its folder is ours
+/// too, and it may be the one that asks.
+fn older(shelf: &Shelf, home: &Path) -> R<bool> {
+    let (me, today) = (whoami::device(home)?, now() / DAY);
+    for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
+        if shelf.said_of(key.as_bytes(), LOOKS)?.is_none() {
+            let on = shelf.said_of(key.as_bytes(), "on")?.and_then(|day| day.parse::<u64>().ok());
+            if on.is_none_or(|day| day.saturating_add(30) >= today) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// Another of your devices, and the link to it.
 struct Other {
+    key: String,
     link: String,
     line: Line,
 }
@@ -49,16 +102,20 @@ impl Other {
         page.is_some_and(|p| self.line.get(Thing::File(p.print), p.bytes).is_ok_and(|b| Print::of(&b) == p.print))
     }
 }
-/// Only your own devices count. Anybody else can go dark.
-fn others(shelf: &Shelf, home: &Path) -> R<Vec<Other>> {
-    let (me, mut all) = (whoami::device(home)?, vec![]);
-    let Some(ours) = ours::ours(home)? else { return Ok(all) };
+/// Only your own devices count. Anybody else can go dark. An older Ferry can't tell that its folder is ours too, so it
+/// doesn't count either, and this says if there was one.
+fn others(shelf: &Shelf, home: &Path) -> R<(Vec<Other>, bool)> {
+    let (me, mut all, mut old) = (whoami::device(home)?, vec![], false);
+    let Some(ours) = ours::ours(home)? else { return Ok((all, old)) };
     for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
-        if let Some(link) = shelf.said_of(key.as_bytes(), "ferry")? {
-            all.push(Other { line: Device::at(&link, &ours)?.0, link });
+        let Some(link) = shelf.said_of(key.as_bytes(), "ferry")? else { continue };
+        if shelf.said_of(key.as_bytes(), LOOKS)?.is_some() {
+            all.push(Other { line: Device::at(&link, &ours)?.0, key, link });
+        } else {
+            old = true;
         }
     }
-    Ok(all)
+    Ok((all, old))
 }
 
 pub(crate) const REMOVE: Action = Action {
@@ -78,6 +135,8 @@ pub(crate) const REMOVE: Action = Action {
 fn remove(a: &Asked) -> R<Answer> {
     let (shelf, id) = (a.shelf()?, a.text("id").ok_or("Remove what? It needs a `release`, or the `id` of a series")?);
     scan::plugged(&shelf)?;
+    let _turn = disk::turn(a.home, &turn(&shelf))?;
+    shelf.unset_all(LEAVING)?;
     scan::scan(&shelf, Look::New, None)?;
     // A series can have an id that looks like a release, if its folder's name is just that long.
     let works = match Print::read(id).map(|release| shelf.work_of(&release)).transpose()?.flatten() {
@@ -90,9 +149,10 @@ fn remove(a: &Asked) -> R<Answer> {
         keeping::forget_series(a.home, &shelf, id)?; // or the rest of it would still come
         return gone::everywhere(a, &shelf, &works);
     }
-    let (mut others, mut gone, mut bytes, mut kept) = (others(&shelf, a.home)?, 0, 0, vec![]);
+    let ((mut others, old), mut gone, mut bytes, mut kept) = (others(&shelf, a.home)?, 0, 0, vec![]);
+    let none = if old { OLDER } else { NONE };
     for work in works.iter().filter(|w| w.here()) {
-        match let_go(&shelf, work, &mut others)? {
+        match let_go(&shelf, a.home, work, &mut others, none)? {
             None => (gone, bytes) = (gone + 1, bytes + work.bytes),
             Some(why) => {
                 kept.push(json!({ "title": work.title, "release": work.release.map(|r| r.to_string()), "why": why }))
@@ -110,7 +170,13 @@ fn remove(a: &Asked) -> R<Answer> {
     Ok(Answer { well: kept.is_empty(), ..Answer::new(json!({ "removed": gone, "bytes": bytes, "kept": kept }), text) })
 }
 /// Takes one chapter off this disk if it can come back, or says why it has to stay.
-fn let_go(shelf: &Shelf, work: &Work, others: &mut [Other]) -> R<Option<&'static str>> {
+fn let_go(
+    shelf: &Shelf,
+    home: &Path,
+    work: &Work,
+    others: &mut [Other],
+    none: &'static str,
+) -> R<Option<&'static str>> {
     let files = shelf.files_of(work.id)?;
     let Some(release) = work.release else {
         return Ok(Some("it has never been shared, so nobody else can have it"));
@@ -121,14 +187,70 @@ fn let_go(shelf: &Shelf, work: &Work, others: &mut [Other]) -> R<Option<&'static
     // A file with its list inside can be made again from its pages. Anything else is yours, and it may be the only one.
     let Some(raw) = shelf.seal_in(at)? else { return Ok(Some("you added it yourself, so only you can delete it")) };
     let list: Release = list::open_claimed(&raw)?;
+    let was = Stamp::of(&fs::metadata(at)?);
+    if !matches!(untouched(shelf, at, &raw, &list), Ok(true)) {
+        return Ok(Some("something in its file was added or changed since it came, and that wouldn't come back"));
+    }
+    let old = match alone(shelf, home, &files, true) {
+        Ok(Some(old)) => old,
+        Ok(None) => return Ok(Some(SHARED)),
+        Err(_) => return Ok(Some(UNSURE)),
+    };
+    let (mut others, same): (Vec<_>, Vec<_>) = others.iter_mut().partition(|o| !old.contains(&o.key));
+    let none = if same.is_empty() { none } else { LEFT };
     shelf.set(&mark(&release), "1")?;
-    let from = others.iter_mut().find_map(|o| o.has(&release, &list).then(|| o.link.clone()));
-    let done = from.map_or(Ok(Some("none of your other devices that can be reached has all of it")), |from| {
+    let from = others.iter_mut().find_map(|o| o.has(&release, &list).then(|| (o.key.clone(), o.link.clone())));
+    let done = from.map_or(Ok(Some(none)), |(key, from)| {
+        // That took a while. The other one said its number is in its folder before it said yes, so now it can be seen.
+        match alone(shelf, home, &files, true) {
+            Ok(Some(old)) if !old.contains(&key) => {}
+            Ok(_) => return Ok(Some(SHARED)),
+            Err(_) => return Ok(Some(UNSURE)),
+        }
+        if Stamp::of(&fs::metadata(at)?) != was {
+            return Ok(Some(CHANGING));
+        }
         let (by, title, series) = (list.by, work.title.clone(), work.series.clone());
         away(shelf, at, Note { release, by, from, title, series, turn: 0, asleep: true }, &raw, &list)
     });
     shelf.unset(&mark(&release))?;
     done
+}
+const CHANGING: &str = "its file is being changed";
+const SHARED: &str = "another of your devices may be using this same folder, and then this is its copy too. If none does any more, delete `.ferry-devices` in it";
+const LEFT: &str = "one of your other devices used this same folder once, so its copy may be this one, and no other device can promise it has all of it. If none uses the folder any more, delete `.ferry-devices` in it";
+const UNSURE: &str = "Ferry couldn't check whether another of your devices uses this same folder";
+const NONE: &str = "none of your other devices that can be reached can promise it has all of it. One can't if it can't write to its comics folder, or if another device uses that folder too";
+const OLDER: &str = "none of your other devices that can be reached can promise it has all of it. One of them needs a newer Ferry first";
+
+/// Whether a file is just what Ferry makes from that list, so making it again brings all of it back. A page, a note or
+/// anything else that somebody put in it would be lost.
+fn untouched(shelf: &Shelf, at: &Path, raw: &[u8], list: &Release) -> R<bool> {
+    let pages = shelf.pages(at)?;
+    let ours = list.files.iter().enumerate().map(|(n, p)| (format!("{:04}.{}", n + 1, p.kind.ending()), p.print));
+    if !ours.eq(pages.into_iter().map(|p| (p.name, p.print))) {
+        return Ok(false);
+    }
+    let file = File::open(at)?;
+    let from = Bytes(&file, file.metadata()?.len());
+    // A note about the whole file comes after these last bytes, so then they aren't last.
+    let ends = from.read(from.size().saturating_sub(22), 22).is_some_and(|end| end.starts_with(b"PK\x05\x06"));
+    let inside = archive::list(&from)?;
+    let one = |name: &str| inside.iter().find(|e| e.name == name).map(|e| e.bytes(&from)).transpose();
+    // What was read just after it was written may have changed without a trace, so then the pages are read again.
+    if shelf.stamp(at)?.is_none_or(|was| was.changed == -1) {
+        for (n, p) in list.files.iter().enumerate() {
+            let page = one(&format!("{:04}.{}", n + 1, p.kind.ending()))?;
+            if page.is_none_or(|b| Print::of(&b) != p.print) {
+                return Ok(false);
+            }
+        }
+    }
+    // The name it had when it came: what its publisher called it, or what its file is still called.
+    let title = at.file_stem().unwrap_or_default().to_string_lossy();
+    let said = one(about::INSIDE)?.unwrap_or_default();
+    let known = [name::clean(&list.title).as_str(), &*title].iter().any(|t| about::inside(list, t).as_bytes() == said);
+    Ok(ends && known && inside.len() == list.files.len() + 2 && one(SEAL)?.is_some_and(|seal| seal == raw))
 }
 /// Whether a file isn't what it was when we read it.
 pub(crate) fn changing(shelf: &Shelf, at: &Path) -> R<bool> {
@@ -139,7 +261,7 @@ pub(crate) fn changing(shelf: &Shelf, at: &Path) -> R<bool> {
 fn away(shelf: &Shelf, at: &PathBuf, note: Note, raw: &[u8], list: &Release) -> R<Option<&'static str>> {
     let root = &shelf.root;
     if changing(shelf, at)? {
-        return Ok(Some("its file is being changed"));
+        return Ok(Some(CHANGING));
     }
     // A series still needs its cover.
     let cover = list.files.first().and_then(|p| Some((p.print, page::local(shelf, &p.print)?)));

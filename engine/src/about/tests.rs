@@ -1,4 +1,5 @@
 use super::*;
+use ferry_core::{Picture, Print, SecretKey, format::File};
 use proptest::prelude::*;
 
 #[test]
@@ -17,6 +18,44 @@ At night. </Summary><Year>2026</Year><Month>3</Month><Day>99</Day></ComicInfo>".
     assert_eq!([&*got.title, &*got.blurb, &*got.date], ["Salt, and iron", "A garden.\nAt night.", "2026-03"]);
     assert!(!read(b"<ComicInfo><Manga>Yes</Manga></ComicInfo>").leftward, "a manga can be printed left to right");
     assert!(is("ComicInfo.xml") && is("a/comicinfo.XML") && !is("ComicInfo.xml.png"));
+}
+/// Chapters that are already on somebody's disk say exactly this. If it has to change, accept this one too in `room`, or they
+/// can never leave to make room.
+#[test]
+fn what_ferry_writes_in_a_file_stays_the_same() {
+    let (kind, whole) = (Picture::Png.into(), None);
+    let page = File { print: Print::of(b"a"), kind, bytes: 1, wide: None, tall: None, alt: None, whole };
+    let said = format::About {
+        name: Some("Salt & iron".into()),
+        chapter: Some("10.5".into()),
+        volume: Some(2),
+        maker: Some("Bo".into()),
+        lang: Some("en".into()),
+        way: Some("rtl".into()),
+        date: Some("2026-03".into()),
+        blurb: Some("A garden.".into()),
+        also: Some(vec!["Night Garden".into()]),
+        people: Some(vec!["Ann".into(), "Cy".into()]),
+        tags: Some(vec!["Quiet".into()]),
+    };
+    let mut list = format::Release {
+        by: SecretKey::from_bytes([[7; 32]; 2]).public(),
+        title: "One".into(),
+        number: 1,
+        replaces: None,
+        note: None,
+        was: None,
+        docks: vec![],
+        files: vec![page],
+        about: None,
+    };
+    let start = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo>";
+    assert_eq!(inside(&list, "One"), format!("{start}<Title>One</Title><PageCount>1</PageCount></ComicInfo>"));
+    list.about = Some(said);
+    let all = "<Title>Salt &#38; iron</Title><Series>Night Garden</Series><Number>10.5</Number><Volume>2</Volume>\
+        <Summary>A garden.</Summary><Year>2026</Year><Month>3</Month><Writer>Ann, Cy</Writer><Translator>Bo</Translator>\
+        <Tags>Quiet</Tags><PageCount>1</PageCount><LanguageISO>en</LanguageISO><Manga>YesAndRightToLeft</Manga>";
+    assert_eq!(inside(&list, "One"), format!("{start}{all}</ComicInfo>"));
 }
 #[test]
 fn a_nasty_one_costs_nothing() {

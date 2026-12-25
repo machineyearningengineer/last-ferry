@@ -1,7 +1,7 @@
 //! Tells a drive that's away from a folder that was emptied, and a disk that won't answer from a damaged comic.
 use super::{Changes, comic, walk};
 use crate::{
-    R, coming,
+    R, alone, coming,
     copy::PART,
     disk::{self, Bytes},
     shelf::{Opened, Shelf},
@@ -16,9 +16,10 @@ use std::{
 };
 
 /// Whether nothing's in it but what a computer hides there by itself. What Ferry hides counts, because that's only on
-/// the real drive.
+/// the real drive. The numbers of your devices don't, because they may have been left where a drive should be.
 fn bare(root: &Path) -> io::Result<bool> {
-    let ours = |name: &[u8]| !name.starts_with(b".") || name.starts_with(PART.as_bytes());
+    let ours =
+        |name: &[u8]| !name.starts_with(b".") || (name.starts_with(PART.as_bytes()) && name != alone::PLACE.as_bytes());
     for e in fs::read_dir(root)? {
         if ours(e?.file_name().as_encoded_bytes()) {
             return Ok(false);

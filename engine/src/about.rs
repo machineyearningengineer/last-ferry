@@ -166,6 +166,18 @@ pub(crate) fn signed(said: &format::About) -> About {
 }
 const VOLUMES: std::ops::Range<u32> = 1..1000;
 
+/// What Ferry calls it in every CBZ it makes.
+pub(crate) const INSIDE: &str = "ComicInfo.xml";
+/// What it puts there, for a chapter that's called `title` here if its publisher gave it no name of its own.
+/// Room is only made for a file that says exactly this. If it changes, what it said before has to be accepted too, or older
+/// chapters never leave.
+pub(crate) fn inside(list: &format::Release, title: &str) -> String {
+    let mut about = list.about.as_ref().map(signed).unwrap_or_default();
+    if about.title.is_empty() {
+        about.title = title.into();
+    }
+    about.write(list.files.len())
+}
 /// Bigger than any real one.
 pub(crate) const MOST: usize = 1 << 20;
 /// Whether this file inside a CBZ is the one that says.

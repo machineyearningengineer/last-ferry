@@ -4,6 +4,7 @@
 mod about;
 mod action;
 pub mod actions;
+mod alone;
 mod answers;
 mod arriving;
 mod chapter;

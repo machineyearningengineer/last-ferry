@@ -2,6 +2,7 @@
 use crate::{
     R,
     action::{Answer, Asked},
+    alone,
     answers::{many, now},
     copy::{Copier, Done, KEEP, link},
     disk, gone,
@@ -21,7 +22,9 @@ use ferry_core::{
 use serde_json::json;
 use std::{fmt::Write, net::TcpStream, path::Path, thread, time::Duration};
 
-const DAY: u64 = 24 * 60 * 60;
+pub(crate) const DAY: u64 = 24 * 60 * 60;
+/// What a device says if it knows when it shares its folder with another one.
+pub(crate) const LOOKS: &str = "alone";
 /// How long a pairing link works for.
 const MINUTES: u64 = 10;
 
@@ -87,6 +90,10 @@ fn here(shelf: &Shelf, home: &Path) -> R<String> {
     shelf.say(me.as_bytes(), "name", if name.is_empty() { "A device" } else { &name })?;
     // Once a day, so the others can say when this one was last on.
     shelf.say(me.as_bytes(), "on", &(now() / DAY).to_string())?;
+    // The others only count on what's here if this device looks for anybody else in its folder. An older Ferry doesn't.
+    // The folder may be on a drive that isn't there now, and then it's tried again before it matters.
+    let _ = alone::stay(shelf, &me, false);
+    shelf.say(me.as_bytes(), LOOKS, "1")?;
     if let Some(door) = shelf.own("door")?.filter(|door| !door.is_empty()) {
         shelf.say(me.as_bytes(), "ferry", &door)?;
     }
