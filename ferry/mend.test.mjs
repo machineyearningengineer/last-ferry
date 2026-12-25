@@ -96,5 +96,5 @@ r = await before("Extra", extra, gone); T("so are a GIF and a note, and an older
 await ferry("ben", "look"); const packed = await new Promise(ok => { const p = spawn(FERRY, ["pack", `${tmp}/all.ferry`, `${tmp}/ben`, "--keep-free", "0", "--data", `${tmp}/ben-data`]); let said = ""; p.stdout.on("data", d => said += d); p.stderr.on("data", d => said += d); p.on("exit", () => ok(said)) })
 T("they aren't comics on the shelf, and a pack says they aren't in it", /Not in it, because Ferry can't read them: .*Extra\.cbz \(2\)\.old/.test(packed) && !index("ben", db => db.prepare("select cast(path as text) as at from file").all()).some(f => f.at.endsWith(".old")), packed.trim().split("\n").at(-1))
 rot("ben", "Low Tide", 3000); await ferry("ben", "check"); await ferry("ben", "repair"); T("and mending something else leaves them there", old("Three").equals(ended) && old("Extra", " (2)").equals(gone))
-T("nothing half-finished is left behind", readdirSync(`${tmp}/ben`).every(f => !f.includes(".part")))
+T("nothing half-finished is left behind", readdirSync(`${tmp}/ben`).every(f => !f.includes(".part") && !f.endsWith(".new")))
 process.exit(bad ? 1 : 0)

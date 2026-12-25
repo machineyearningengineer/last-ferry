@@ -32,6 +32,8 @@ pub(crate) enum Care {
 }
 /// So two at once never write to the same place.
 static PARTS: AtomicUsize = AtomicUsize::new(0);
+/// How much of a file's name goes into the one beside it, in bytes. Most disks stop at 255.
+const LONGEST: usize = 240;
 
 #[derive(Default)]
 pub(crate) struct Mended {
@@ -123,7 +125,16 @@ fn mend(shelf: &Shelf, path: &Path, keep: u64, care: Care, people: &mut People, 
     fs::set_permissions(&part, about.permissions())?;
     let short = |p: &Path| p.strip_prefix(&shelf.root).unwrap_or(p).to_path_buf();
     if lost.is_empty() {
-        fs::rename(&part, path)?;
+        let done = replace(&part, path, &about, |new, path| fs::rename(new, path));
+        if let Some((new, e)) = done.inspect_err(|_| drop(fs::remove_file(&part)))? {
+            out.unsure.push(short(path));
+            let new = short(&new);
+            return Err(format!(
+                "The disk failed: {e}. If it's gone, the mended one is {}. Rename that",
+                new.display()
+            )
+            .into());
+        }
     } else {
         let done = swap(&part, path, &old, &about);
         if !matches!(done, Ok((_, Ok(())))) {
@@ -146,21 +157,60 @@ fn mend(shelf: &Shelf, path: &Path, keep: u64, care: Care, people: &mut People, 
     read.map(drop).inspect_err(|_| out.unread.push(short(path)))
 }
 
+/// Takes a free name beside a file, such as `One.cbz.new`. Ferry doesn't open or sweep away a name like that.
+fn beside(path: &Path, ending: &str) -> R<PathBuf> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    if name.len() > LONGEST {
+        let mut short = name.to_string_lossy().into_owned();
+        short.truncate(short.floor_char_boundary(LONGEST));
+        name = short.into();
+    }
+    let first = path.with_file_name(name).with_added_extension(ending);
+    let mut n = 1;
+    loop {
+        let to = if n == 1 { first.clone() } else { numbered(&first, n) };
+        // This takes the name only if nobody has it, so an older one is never written over.
+        match File::create_new(&to) {
+            Ok(_) => return Ok(to),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+
+/// Puts the new file in place of the old one, when it has everything the old one had. Some disks do that in two steps,
+/// and one that fails in between leaves only the new file. So by then it has a name that's never swept away. If the old
+/// file may be gone, this says where the new one is and what went wrong.
+fn replace(
+    part: &Path,
+    path: &Path,
+    about: &Metadata,
+    rename: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> R<Option<(PathBuf, io::Error)>> {
+    let new = beside(path, "new")?;
+    let ready = || -> R<()> {
+        fs::rename(part, &new)?;
+        File::open(path.parent().ok_or("it isn't in a folder")?)?.sync_all()?;
+        if stays(path, about) { Ok(()) } else { Err("it changed while it was being mended".into()) }
+    };
+    ready().inspect_err(|_| drop(fs::remove_file(&new)))?;
+    match rename(&new, path) {
+        Ok(()) => Ok(None),
+        Err(e) if stays(path, about) => {
+            let _ = fs::remove_file(&new);
+            Err(e.into())
+        }
+        // The old one is gone, so there's nothing to replace any more.
+        Err(_) if matches!(fs::exists(path), Ok(false)) && rename(&new, path).is_ok() => Ok(None),
+        Err(e) => Ok(Some((new, e))),
+    }
+}
+
 /// Puts the new file in place of the old one, and keeps the old one beside it as `One.cbz.old`. Ferry doesn't open or
 /// sweep away a name like that. Says where it is, and what went wrong if the disk failed halfway. Then it could be that
 /// the old file has no other name left, so nobody may delete that one.
 fn swap(part: &Path, path: &Path, old: &File, about: &Metadata) -> R<(PathBuf, io::Result<()>)> {
-    let first = path.with_added_extension("old");
-    let mut n = 1;
-    let kept = loop {
-        let to = if n == 1 { first.clone() } else { numbered(&first, n) };
-        // This takes the name only if nobody has it, so an older one is never written over.
-        match File::create_new(&to) {
-            Ok(_) => break to,
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => n += 1,
-            Err(e) => return Err(e.into()),
-        }
-    };
+    let kept = beside(path, "old")?;
     let tidy = |_: &io::Error| drop(fs::remove_file(&kept));
     fs::rename(part, &kept).inspect_err(tidy)?;
     // The two change names in one step. The old one isn't read, so a bad spot in it doesn't matter.
@@ -283,6 +333,86 @@ mod tests {
         assert!(!stays(&one, &about), "it's gone");
         std::os::unix::fs::symlink(&one, &one).unwrap();
         assert!(!stays(&one, &about), "it can't be looked at");
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// A shelf with an old file and a finished new one, and what the old one is like.
+    fn halfway(name: &str) -> (PathBuf, PathBuf, PathBuf, Metadata) {
+        let base = std::env::temp_dir().join(format!("ferry-replace-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let (one, part) = (base.join("One.cbz"), base.join(format!("{PART}1-0.part")));
+        fs::write(&one, b"old").unwrap();
+        fs::write(&part, b"mended").unwrap();
+        let about = fs::metadata(&one).unwrap();
+        (base, one, part, about)
+    }
+    fn names(base: &Path) -> Vec<String> {
+        let mut all: Vec<_> =
+            fs::read_dir(base).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        all.sort();
+        all
+    }
+    fn failed() -> io::Result<()> {
+        Err(io::Error::other("the drive is gone"))
+    }
+
+    #[test]
+    fn a_rename_that_stops_halfway_never_costs_the_comic() {
+        let (base, one, part, about) = halfway("gone");
+        let gone = replace(&part, &one, &about, |_, to| {
+            let _ = fs::remove_file(to);
+            failed()
+        });
+        sweep(&base);
+        assert_eq!(names(&base), ["One.cbz.new"], "a sweep leaves the only copy");
+        assert_eq!(fs::read(base.join("One.cbz.new")).unwrap(), b"mended");
+        assert_eq!(gone.unwrap().unwrap().0, base.join("One.cbz.new"), "and it says where that is");
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_comic_that_went_missing_is_put_back_if_the_disk_works_again() {
+        let (base, one, part, about) = halfway("back");
+        let first = std::cell::Cell::new(true);
+        let done = replace(&part, &one, &about, |new, to| {
+            if first.take() {
+                fs::remove_file(to)?;
+                return failed();
+            }
+            fs::rename(new, to)
+        });
+        assert!(done.unwrap().is_none());
+        assert_eq!((names(&base), fs::read(&one).unwrap()), (vec!["One.cbz".to_string()], b"mended".to_vec()));
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_rename_that_did_nothing_leaves_nothing_behind() {
+        let (base, one, part, about) = halfway("same");
+        fs::write(base.join("One.cbz.new"), b"yours").unwrap();
+        assert!(replace(&part, &one, &about, |_, _| failed()).is_err());
+        assert_eq!(names(&base), ["One.cbz", "One.cbz.new"]);
+        assert_eq!(fs::read(&one).unwrap(), b"old");
+        assert_eq!(fs::read(base.join("One.cbz.new")).unwrap(), b"yours", "a file with that name isn't written over");
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_rename_that_worked_but_says_it_failed_keeps_the_new_file() {
+        let (base, one, part, about) = halfway("done");
+        let done = replace(&part, &one, &about, |new, to| fs::rename(new, to).and_then(|()| failed()));
+        assert!(done.unwrap().is_some(), "nobody can be sure");
+        assert_eq!((names(&base), fs::read(&one).unwrap()), (vec!["One.cbz".to_string()], b"mended".to_vec()));
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_long_name_still_has_room_beside_it() {
+        let (base, ..) = halfway("long");
+        let long = base.join(format!("{}.cbz", "é".repeat(125)));
+        let new = beside(&long, "new").unwrap();
+        assert!(new.file_name().unwrap().len() <= LONGEST + 4 && new.extension().unwrap() == "new");
         fs::remove_dir_all(&base).unwrap();
     }
 }
