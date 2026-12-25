@@ -97,8 +97,10 @@ pub(crate) fn look(a: &Asked) -> R<Answer> {
 
 pub(crate) fn check(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let r = scan::scan(&shelf, Look::Check, hands(a))?;
-    let (mut data, mut text) = found(&shelf, &r)?;
+    checked(&shelf, &scan::scan(&shelf, Look::Check, hands(a))?)
+}
+pub(crate) fn checked(shelf: &Shelf, r: &Report) -> R<Answer> {
+    let (mut data, mut text) = found(shelf, r)?;
     let short = |p: &PathBuf| p.strip_prefix(&shelf.root).unwrap_or(p).display().to_string();
     if r.gone > 0 {
         write!(text, "\n{} gone since last time", many(r.gone as u64, "file"))?;
@@ -106,13 +108,18 @@ pub(crate) fn check(a: &Asked) -> R<Answer> {
     for p in &r.edited {
         write!(text, "\n  ~ {}: edited since last time", short(p))?;
     }
-    shelf.set("checked", &now().to_string())?;
-    data["last_check"] = now().into();
-    let well = r.damaged.is_empty();
+    if r.missed > 0 {
+        let missed = many(r.missed as u64, "file");
+        write!(text, "\n{missed} went missing during the check. Run `ferry check` again")?;
+    } else {
+        shelf.set("checked", &now().to_string())?;
+        data["last_check"] = now().into();
+    }
+    let well = r.damaged.is_empty() && r.missed == 0;
     if well {
         text += "\nEvery page is what it was";
     }
-    data["gone"] = r.gone.into();
+    data["gone"] = (r.gone + r.missed).into();
     data["edited"] = r.edited.iter().map(short).collect();
     data["damaged"] = r.damaged.iter().map(|(p, pages)| json!({ "file": short(p), "pages": pages })).collect();
     Ok(Answer { well, ..Answer::new(data, text) })

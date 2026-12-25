@@ -24,6 +24,8 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+mod batch;
+
 const PICTURES: [&str; 5] = ["jpg", "jpeg", "png", "webp", "avif"];
 const LATER: [&str; 6] = ["cbr", "cb7", "cbt", "rar", "pdf", "epub"];
 
@@ -170,6 +172,8 @@ pub(crate) struct Report {
     pub(crate) bytes: u64,
     pub(crate) later: usize,
     pub(crate) gone: usize,
+    /// Known, but it went away before it could be written down. The next look decides.
+    pub(crate) missed: usize,
     pub(crate) hands: usize,
     pub(crate) took: Duration,
     pub(crate) edited: Vec<PathBuf>,
@@ -189,6 +193,8 @@ struct Job {
     now: Stamp,
     before: Option<Stamp>,
 }
+/// What was in it, and what the file was like after that.
+type Got = Result<(Opened, Stamp), String>;
 
 /// Every file that isn't as the index has it, and what it's like now. `None` is a file that's gone.
 pub(crate) type Changes = HashMap<PathBuf, Option<Stamp>>;
@@ -212,6 +218,15 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
 }
 /// The same, for these changes and nothing else. One that has changed again since is left for the next look.
 pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: Option<&Changes>) -> R<Report> {
+    scan_with(shelf, look, hands, only, open)
+}
+fn scan_with(
+    shelf: &Shelf,
+    look: Look,
+    hands: Option<usize>,
+    only: Option<&Changes>,
+    open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
+) -> R<Report> {
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
     let (files, later, _) = walk(&shelf.root)?;
     let mut known = shelf.stamps()?;
@@ -236,6 +251,7 @@ pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: O
         let (tell, hear) = sync_channel(hands * 2);
         for _ in 0..hands {
             let (tell, todo, next) = (tell.clone(), &todo, &next);
+            let open = &open;
             s.spawn(move || {
                 while let Some(job) = todo.get(next.fetch_add(1, Relaxed)) {
                     let read = || -> R<(Opened, Stamp)> {
@@ -253,46 +269,20 @@ pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: O
             });
         }
         drop(tell);
-        let mut change = shelf.begin()?;
-        let mut saved = Instant::now();
-        for (job, got) in hear {
-            if got.is_err() && coming::is_list(&job.path) {
-                shelf.unfollow()?; // it went bad, so it's fetched again next time
+        // Anything newer than this is looked at again next time. `only` has already waited longer than that.
+        let new = only.is_none().then_some(now - 2_000_000_000);
+        let weight = |(_, got): &(&Job, Got)| got.as_ref().map_or(0, |(o, _)| batch::weight(o));
+        batch::each(hear, weight, |some| {
+            let change = shelf.begin()?;
+            for (job, got) in some {
+                batch::save(shelf, look, job, got, new, &mut r)?;
             }
-            let (mut o, mut stamp) =
-                got.unwrap_or_else(|e| (Opened { trouble: vec![e], ..Opened::default() }, job.now));
-            if let Some(note) = o.sealed.as_ref().filter(|_| o.away.is_some()).map(|s| Print::of(&s.raw)) {
-                // The plug was pulled after the file was finished, and before its list was put away.
-                if shelf.here(&note)? {
-                    coming::find(&shelf.root, &note).map(|note| coming::drop(shelf, &note)).transpose()?;
-                    continue;
-                }
-            } else {
-                r.read += 1;
-                r.bytes += job.now.size as u64;
-            }
-            if look == Look::Check && job.before.is_some() && !same(shelf, job, stamp, &o, &mut r)? {
-                continue;
-            }
-            // Written while we were reading, or so recently that a second change could hide behind the same time.
-            // Look again next time. `only` has already waited longer than that.
-            if stamp != job.now || only.is_none() && now - stamp.changed < 2_000_000_000 {
-                stamp.changed = -1;
-            }
-            o.trouble.dedup();
-            shelf.save(&job.path, stamp, &o)?;
-            if saved.elapsed() > Duration::from_secs(1) {
-                change.commit()?;
-                change = shelf.begin()?;
-                saved = Instant::now();
-            }
-        }
-        for path in known.keys().filter(|at| only.is_none_or(|only| only.get(*at) == Some(&None))) {
-            shelf.forget(path)?;
-            r.gone += usize::from(!coming::is_list(path));
-        }
-        shelf.set("known", "1")?;
-        change.commit()
+            change.commit()
+        })?;
+        let gone = known.iter().filter(|(at, _)| only.is_none_or(|only| only.get(*at) == Some(&None)));
+        // Somebody may have put one back since we looked.
+        let gone: Vec<_> = gone.filter(|(at, _)| !batch::here(&shelf.root, at)).collect();
+        batch::forget(shelf, &gone, &mut r)
     })?;
     r.took = began.elapsed();
     Ok(r)
