@@ -127,6 +127,22 @@ A chapter is always finite, because its list is signed and never changes. A seri
 6. Skip a dock that is silent, wrong or missing, and try the next. Slow isn’t silent. Ask the next one for the rest of the page with `Range`, and check the whole page at the end.
 7. Words are plain text. Never treat them as HTML.
 
+## Fixing something
+
+A list never changes once it’s signed, so a fix is a new release. Two optional fields in it say what it’s a fix of:
+
+| Field | Is |
+|---|---|
+| `replaces` | The print of **the first release** of the same thing, by the same key. Not the one just before, so somebody who missed a few still knows it’s the same thing |
+| `note` | What was fixed, in a few words: “Fixed a typo on page 9” |
+
+- **Only the same key counts.** Two releases are versions of each other if one key signed both, and they name the same first one, or one of them is it. Somebody else’s release that says `replaces` is one more edition, and never opens instead.
+- **The highest `number` is the newest.** If two are the same, the one with the larger print is, so everybody picks the same one. Each fix gets a higher number than any version before it.
+- **A reader that doesn’t know these fields ignores them,** and shows the fix beside the old one, as it always did.
+- **Nothing is deleted.** The old release still opens, for whoever has it or asks for it.
+
+What you did in the old one belongs in the new one too. A page that’s still there is found by its print. A page that was changed is found by what’s around it, and otherwise by its number. [Your own notes](#your-own-devices) are copied with the same `at`, only ever from an older version to a newer one. So it doesn’t matter which of your devices does it, or how often, and anything you do later still wins. [Carry.tla](../research/proofs/Carry.tla) checks that.
+
 ## Private lines
 
 Two ferries talk over TLS 1.3, on the same port as everything else. Both ends allow one way to agree on a key: `X25519MLKEM768`, from [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024). **There’s nothing weaker to fall back to.** No known attack, with a quantum computer or without, opens what’s recorded today. X25519 is still there if ML-KEM turns out to have a mistake in it.
@@ -176,7 +192,7 @@ What you’ve read isn’t published, so no other program has to understand this
 | | Is |
 |---|---|
 | `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter. For a device, a number it picks for itself: 32 random hex digits, as text |
-| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. Keep one you don’t know, and pass it on |
+| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. Keep one you don’t know, and pass it on |
 | `spot` | The page, for a mark. The number of a choice, for `private`. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
 | `at` | Milliseconds since 1970, but always later than every fact this device has seen |
