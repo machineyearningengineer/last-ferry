@@ -1,5 +1,9 @@
 name: Test
-on: [push, pull_request]
+# A branch is tested by its pull request. One without can be tested by hand, which a fix to an old release needs.
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 # A newer push makes the last one's run pointless, and Macs are scarce.
