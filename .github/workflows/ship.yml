@@ -74,9 +74,16 @@ jobs:
         with: { subject-path: "*.tar.gz" }
       # Everything is attached to a draft first. Once it's published, nobody can change it, including us.
       - run: |
-          kind="--latest"; if [ "$CHANNEL" = edge ]; then kind="--prerelease --latest=false"; fi
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" --generate-notes $kind ./*.tar.gz SHA256SUMS
-          gh release edit "$TAG" --draft=false
+          kind=""; latest=false
+          if [ "$CHANNEL" = edge ]; then
+            kind="--prerelease"
+          else
+            # A fix for an old version mustn't replace a newer release as the one people are offered.
+            released=$(gh release list --limit 200 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
+            if [ "$(printf '%s\n' "$released" "$TAG" | sort -V | tail -n 1)" = "$TAG" ]; then latest=true; fi
+          fi
+          gh release create "$TAG" --draft --latest=false --target "$GITHUB_SHA" --title "$TAG" --generate-notes $kind ./*.tar.gz SHA256SUMS
+          gh release edit "$TAG" --draft=false --latest="$latest"
       - name: Keep the last 14 edge builds
         if: needs.decide.outputs.channel == 'edge'
         run: |
