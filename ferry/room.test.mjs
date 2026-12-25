@@ -1,7 +1,7 @@
 // Making room, checked from outside: a chapter only leaves a device while another of yours has it, even if both let go at once. node ferry/room.test.mjs
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 import { link as invited } from "./invited.mjs"
@@ -41,6 +41,21 @@ const [one, two, three] = await chapters("tablet")
 { const r = await ferry("tablet", "remove", await id("tablet")); T("a whole series can leave, and its place on the shelf stays", r.is.removed === 3 && files("tablet") === "" && !existsSync(`${tmp}/tablet/Low Tide`) && (await chapters("tablet")).every(w => w.away === "asleep"))
   const a = (await ferry("tablet", "about", await id("tablet"))).is; T("it says none of it is here, which device has it, and when that was heard", a.here === 0 && a.with.length === 1 && a.with[0].yours && a.with[0].name !== "" && a.with[0].works === 3 && a.with[0].ago < 600, JSON.stringify([a.here, a.with.map(w => [w.yours, w.works, w.when])]))
   const s = await ferry("tablet", "sync", "--shelves"); T("and nothing is listed twice", s.is.devices.every(d => d.why || d.listed === 0) && (await chapters("tablet")).length === 3); await ferry("tablet", "resume", "--id", await id("tablet")) }
+
+// The desk still remembers its comics, but they aren't there now, as if somebody unplugged the drive.
+const desk = `${tmp}/desk`, away = `${tmp}/away`
+const back = async () => { for (let n = 0; n < 60 && !files("tablet").includes("Chapter 2.cbz"); n++) { await ferry("tablet", "resume", "--id", two.release); await new Promise(ok => setTimeout(ok, 500)) } }
+for (const [how, go, come] of [
+  ["its folder is empty", () => { mkdirSync(away); renameSync(`${desk}/Low Tide`, `${away}/Low Tide`) }, () => { renameSync(`${away}/Low Tide`, `${desk}/Low Tide`); rmSync(away, { recursive: true }) }],
+  ["its folder is gone", () => renameSync(desk, away), () => renameSync(away, desk)],
+  ["that one file is gone", () => renameSync(`${desk}/Low Tide/Chapter 2.cbz`, `${tmp}/two`), () => renameSync(`${tmp}/two`, `${desk}/Low Tide/Chapter 2.cbz`)],
+]) {
+  go(); const r = await ferry("tablet", "remove", two.release); T(`a chapter stays if the desk had it too, but ${how}`, r.code !== 0 && r.is.removed === 0 && files("tablet").includes("Chapter 2.cbz"), r.is.kept?.[0]?.why ?? "it was deleted")
+  come(); await back()
+}
+{ let r; for (let n = 0; n < 60 && r?.is.removed !== 1; n++) { r = await ferry("tablet", "remove", two.release); await new Promise(ok => setTimeout(ok, 500)) }
+  T("and it can leave once the desk has it again", r.is.removed === 1 && !files("tablet").includes("Chapter 2.cbz")); await back() }
+
 { await stop("desk"); const r = await ferry("tablet", "remove", two.release); T("if nobody who has it can be reached, it stays", r.code !== 0 && r.is.removed === 0 && files("tablet").includes("Chapter 2.cbz"), r.is.kept?.[0].why) }
 
 // Now the desk loses its files, so the tablet and the laptop have the only two copies.

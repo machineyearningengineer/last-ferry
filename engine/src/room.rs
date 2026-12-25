@@ -38,9 +38,14 @@ struct Other {
 }
 impl Other {
     /// Whether every page of it is there right now.
-    fn has(&mut self, release: &Print, pages: usize) -> bool {
+    fn has(&mut self, release: &Print, list: &Release) -> bool {
+        let pages = list.files.len();
         let bits = self.line.get(Thing::Have(*release), pages.div_ceil(8) as u64);
-        bits.ok().and_then(|bits| Have::read(&bits, pages)).is_some_and(|have| have.count() == pages)
+        let all = bits.ok().and_then(|bits| Have::read(&bits, pages)).is_some_and(|have| have.count() == pages);
+        // An older Ferry says that without looking at its disk, but it can't send a page without the file. One from the
+        // middle, because many chapters can start or end with the same page.
+        let page = list.files.get(pages / 2).filter(|_| all);
+        page.is_some_and(|p| self.line.get(Thing::File(p.print), p.bytes).is_ok_and(|b| Print::of(&b) == p.print))
     }
 }
 /// Only your own devices count. Anybody else can go dark.
@@ -115,7 +120,7 @@ fn let_go(shelf: &Shelf, work: &Work, others: &mut [Other]) -> R<Option<&'static
     let Some(raw) = shelf.seal_in(at)? else { return Ok(Some("you added it yourself, so only you can delete it")) };
     let list: Release = list::open_claimed(&raw)?;
     shelf.set(&mark(&release), "1")?;
-    let from = others.iter_mut().find_map(|o| o.has(&release, list.files.len()).then(|| o.link.clone()));
+    let from = others.iter_mut().find_map(|o| o.has(&release, &list).then(|| o.link.clone()));
     let done = from.map_or(Ok(Some("none of your other devices that can be reached has all of it")), |from| {
         let (by, title, series) = (list.by, work.title.clone(), work.series.clone());
         away(shelf, at, Note { release, by, from, title, series, turn: 0, asleep: true }, &raw, &list)

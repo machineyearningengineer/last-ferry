@@ -278,6 +278,11 @@ impl Shelf {
             "select 1 from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0 limit 1";
         Ok(self.db.one(sql, [print.as_bytes()], |_| Ok(()))?.is_some())
     }
+    /// The files a page is in, without any that are known to be damaged.
+    pub(crate) fn holding(&self, print: &Print) -> R<Vec<PathBuf>> {
+        let sql = "select path from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0";
+        self.db.all(sql, [print.as_bytes()], |r| Ok(self.root.join(path(r, 0)?)))
+    }
     /// The publisher's own seal, if this file came with one.
     pub(crate) fn seal_in(&self, at: &Path) -> R<Option<Vec<u8>>> {
         let sql = "select raw from work join file on file.work = work.id where path = ? and sealed = 1";

@@ -4,7 +4,7 @@ use crate::{
     disk::Bytes,
     dress, reading, room,
     share::{JSON, Site},
-    shelf::{Shelf, Stamp, named},
+    shelf::{Found, Shelf, Stamp, named},
     wire::Wire,
 };
 use ferry_core::{Picture, Print, archive::Entry, http::Thing};
@@ -87,7 +87,7 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Opt
             .with(|s| {
                 listed(s, &print)?
                     .filter(|_| matches!(room::leaving(s, &print), Ok(false)))
-                    .map(|(_, prints)| coming::have(s, prints.into_iter()))
+                    .map(|(_, pages)| coming::sure(s, &pages))
                     .transpose()
             })?
             .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
@@ -122,7 +122,7 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Opt
     }
 }
 /// A signed list and the pages on it, whether the chapter is finished or still arriving.
-fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Print>)>> {
+fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Found>)>> {
     let (Some(raw), Some(work)) = (shelf.release(print)?, shelf.work_of(print)?) else { return Ok(None) };
-    Ok(Some((raw, shelf.pages_of(work.id)?.iter().map(|f| f.print).collect())))
+    Ok(Some((raw, shelf.pages_of(work.id)?)))
 }
