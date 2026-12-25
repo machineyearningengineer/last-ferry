@@ -6,9 +6,10 @@ import { Agent, get } from "node:http"
 import { connect } from "node:net"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
+import { own } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, SH = new URL("../site/online/install.sh", import.meta.url).pathname
-const tmp = mkdtempSync(tmpdir() + "/ferry-update-"), nap = ms => new Promise(ok => setTimeout(ok, ms)); let bad = 0, p
+const tmp = mkdtempSync(tmpdir() + "/ferry-update-"), nap = ms => new Promise(ok => setTimeout(ok, ms)); let bad = 0, p, why = ""
 process.on("exit", () => { p?.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
 const until = async (ok, ms = 25000) => { for (const end = Date.now() + ms; Date.now() < end; await nap(50)) if (await ok()) return true; return false }
@@ -19,16 +20,17 @@ mkdirSync(`${tmp}/bin`); mkdirSync(`${tmp}/ann`); writeFileSync(`${tmp}/ann/Low 
 const me = `${tmp}/bin/ferry`, swap = make => { make(`${me}-new`); chmodSync(`${me}-new`, 0o755); renameSync(`${me}-new`, me) }
 swap(at => copyFileSync(FERRY, at)); let said = "", moaned = ""
 p = spawn(me, ["share", `${tmp}/ann`, "--port", "0", "--data", `${tmp}/data`]); p.stdout.on("data", d => said += d); p.stderr.on("data", d => moaned += d)
-await until(() => /'http[^']*'/.test(said)); const port = +/localhost:(\d+)/.exec(said)[1], times = () => said.split("Now ferry").length - 1
-const ask = (path, agent) => new Promise(ok => get({ host: "127.0.0.1", port, path, agent }, r => { const all = []; r.on("data", d => all.push(d)); r.on("end", () => ok(r.statusCode === 200 && Buffer.concat(all))); r.on("error", () => ok(false)) }).on("error", () => ok(false)))
+await until(() => own(said)); const page = own(said), { port, pathname: way } = new URL(page), times = () => said.split("Now ferry").length - 1
+const ask = (path, agent) => new Promise(ok => get({ host: "127.0.0.1", port, path: way + path, agent }, r => { const all = []; r.on("data", d => all.push(d)); r.on("end", () => { if (r.statusCode !== 200) why = `it said ${r.statusCode}`; ok(r.statusCode === 200 && Buffer.concat(all)) }); r.on("error", e => { why = e.code; ok(false) }) }).on("error", e => { why = e.code; ok(false) }))
 const print = JSON.parse(await ask("/works")).works[0].cover
+{ const again = spawnSync(FERRY, ["share", `${tmp}/ann`, "--port", String(port), "--data", `${tmp}/data`], { encoding: "utf8" }); T("sharing it twice says where it already is", again.status === 2 && again.stderr.includes(`${page}/`), again.stderr.trim()) }
 let on = true, asked = 0, failed = 0, longest = 0
 const crowd = Array.from({ length: 8 }, async () => { while (on) { const at = Date.now(), ok = await ask("/works", false); asked++; failed += !ok; longest = Math.max(longest, Date.now() - at) } })
 // Somebody on a slow line, who's halfway through a page when it happens.
-const slow = new Promise(ok => { let n = 0; const s = connect(port, "127.0.0.1", () => s.write(`GET /f/${print} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`)); s.on("data", d => { n += d.length; s.pause(); setTimeout(() => s.resume(), 8) }); s.on("close", () => ok(n)); s.on("error", () => ok(-1)) })
+const slow = new Promise(ok => { let n = 0; const s = connect(port, "127.0.0.1", () => s.write(`GET ${way}/f/${print} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`)); s.on("data", d => { n += d.length; s.pause(); setTimeout(() => s.resume(), 8) }); s.on("close", () => ok(n)); s.on("error", () => ok(-1)) })
 await nap(300); swap(at => copyFileSync(FERRY, at))
-T("a new version takes over by itself", await until(() => times() === 1), `${asked} asked meanwhile`)
-await nap(500); T("it's the same process, on the same port", p.exitCode === null && !!await ask("/works"))
+T("a new version takes over by itself", await until(() => times() === 1), `${asked} asked meanwhile`); T("and says where your page is, in case the old one had none", said.split("Now ferry")[1].includes(`${page}/`))
+await nap(500); T("it's the same process, on the same port", p.exitCode === null && !!await ask("/works"), why)
 const got = await slow; T("somebody halfway through a page gets all of it", got > BIG, `${got} bytes`)
 swap(at => writeFileSync(at, "#!/bin/sh\necho no; exit 3\n"))
 T("one that can't open your folder never takes over, and it says so", await until(() => /can't open this folder/.test(moaned)) && times() === 1 && !!await ask("/works"))

@@ -3,11 +3,11 @@
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { connect } from "node:net"
+import { connect, createServer } from "node:net"
 import { networkInterfaces, tmpdir } from "node:os"
 import { connect as secure } from "node:tls"
 import { zip } from "../prototype/onefile.mjs"
-import { invite, keyOf, proof } from "./invited.mjs"
+import { invite, keyOf, own, proof } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-guests-"), stops = []
@@ -25,7 +25,7 @@ const run = (who, name, ...a) => new Promise(ok => {
 const share = (who, port = "0") => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
   const off = () => new Promise(gone => { p.on("exit", gone); p.kill("SIGKILL") }); stops.push(() => p.kill("SIGKILL"))
-  p.stdout.on("data", d => { said += d; const port = /localhost:(\d+)\//.exec(said)?.[1]; if (port && /ferry (invite|copy)/.test(said)) ok({ port, said, off }) })
+  p.stdout.on("data", d => { said += d; const page = own(said), port = page && new URL(page).port; if (port && /ferry (invite|copy)/.test(said)) ok({ port, page, said, off }) })
 })
 for (const who of ["ann", "desk"]) { mkdirSync(`${tmp}/${who}`); writeFileSync(`${tmp}/${who}/Night Garden.cbz`, zip([1, 2].map(n => [`${n}.png`, picture()]))) }
 const ann = await share("ann"), at = `${lan}:${ann.port}`, bens = await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, at, "Ben"), key = keyOf(bens)
@@ -45,7 +45,7 @@ const once = (s, path) => new Promise(ok => {
   s.on("data", more); s.on("close", over); s.write(`GET ${path} HTTP/1.1\r\nhost: ${at}\r\n\r\n`)
 })
 const code = said => +said.slice(9, 12)
-const mine = path => fetch(`http://localhost:${ann.port}${path}`), chapter = (await (await mine("/works")).json()).works[0].release
+const mine = path => fetch(ann.page + path), chapter = (await (await mine("/works")).json()).works[0].release
 const page = (await (await mine(`/f/${chapter}`)).text()).match(/[0-9a-f]{64}/g).find(p => p !== chapter)
 const paths = ["/", "/who", "/line", `/line/${"ab".repeat(32)}`, "/state", "/works", "/works?after=x", "/places", `/work/${chapter}`, `/by/${key}.json`, `/have/${chapter}`, `/f/${chapter}`, `/f/${page}`, `/f/${"0".repeat(64)}`, `/pair/${"ab".repeat(32)}`, "/shelf.js", "/ferry.js", "/keys.js", "/mldsa.js", "/words.woff2", "/nothing", "/%2e%2e/key"]
 const asks = [
@@ -64,6 +64,16 @@ const same = (name, heard) => T(name, heard.size === 1 && [...heard.keys()][0].s
 const quiet = await scan(), said = [...quiet.keys()][0]; same("a stranger hears the same few bytes, whatever they ask", quiet); T("and nothing in them says what this is", !/ferry|night|garden/i.test(said))
 await run("ann", "pause"); const paused = await scan(); same("they can't tell when sharing is paused", paused); T("because it's the same answer", [...paused.keys()][0] === said); await run("ann", "pause", "--off")
 { const s = await shut("127.0.0.1"); T("another program on this computer isn't the owner on a private line", await all(s, "GET /works HTTP/1.1\r\nhost: localhost\r\n\r\n") === said) }
+
+// Something here passes calls on, the way a tunnel or a web server does. They all come from this computer, and none of them is you.
+{ const way = new URL(ann.page).pathname, passed = [], pass = createServer(a => { passed.push(a); const b = connect(ann.port, "127.0.0.1"); for (const s of [a, b]) s.on("error", () => {}); a.pipe(b); b.pipe(a) }); await new Promise(ok => pass.listen(0, "127.0.0.1", ok))
+  const through = (...asks) => all(connect(pass.address().port, "127.0.0.1"), asks.join("")), get = (path, host = "localhost", more = "") => `GET ${path} HTTP/1.1\r\nhost: ${host}\r\n${more}\r\n`
+  const tries = await Promise.all([...paths.map(p => get(p)), get("/works", "127.0.0.1"), get("/works", at), get("/works", "localhost", "origin: https://reader.example\r\n"), get(`/${"0".repeat(32)}/works`), get(way + "/nothing"), get(way + "/works", "evil.example"), "nonsense\r\n\r\n"].map(ask => through(ask)))
+  T("calls passed on from outside hear what any stranger does", tries.every(t => t === said), `${tries.filter(t => t !== said).length} of ${tries.length} heard more`)
+  const mixed = await through(get(way + "/works"), get("/works")); T("and so does the next one on a line you used", mixed.startsWith("HTTP/1.1 200") && mixed.endsWith(said) && mixed.split("HTTP/1.1 ").length === 3)
+  T("your secret opens nothing from another computer", await all(await open(), get(way + "/works", at)) === said && await all(await shut(), get(way + "/works", at)) === said)
+  await run("ann", "public"); const page = await through(get("/", "localhost", "connection: close\r\n")), works = await through(get("/works", "localhost", "connection: close\r\n")); await run("ann", "public", "--off")
+  T("a public shelf is read that way too, and what's yours still isn't", code(page) === 200 && code(works) === 404); pass.close(); for (const s of passed) s.destroy() }
 
 // A guest shows they were invited, on this line and no other.
 { const one = await shut(), two = await shut(), right = proof(bens, only(one)), hello = await once(one, `/line/${right}`)

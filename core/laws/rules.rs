@@ -191,7 +191,7 @@ fn only_plain_names_get_in() {
     for good in ["localhost:7077", "192.168.1.5:7077", "[::1]:7077", "kitchen.local"] {
         assert!(welcome(good, false), "{good}");
     }
-    // Whoever comes from this computer is taken for the owner, so a name somebody else can point here isn't enough.
+    // The owner's page is on this computer, so a name somebody else can point here isn't enough.
     for (host, in_) in [
         ("localhost:7077", true),
         ("127.0.0.1", true),

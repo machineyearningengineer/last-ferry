@@ -121,7 +121,7 @@ mod tests {
         let told = serde_json::from_str(r#"{"port": 0}"#).unwrap();
         let asked = Asked { folder: &dir.join("theirs"), home: &key, told: &told, say: &|_| {} };
         let page = find("share").unwrap().run(&asked).unwrap().data["page"].clone();
-        let at = page.as_str().unwrap().trim_start_matches("http://").trim_end_matches('/');
+        let at = page.as_str().unwrap().split('/').nth(2);
         let told = json!({ "name": "Ann", "at": at });
         let asked = Asked { told: told.as_object().unwrap(), ..asked };
         let link = find("invite").unwrap().run(&asked).unwrap().data["link"].clone();

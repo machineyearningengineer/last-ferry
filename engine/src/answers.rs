@@ -4,7 +4,7 @@ use crate::{
     about::Kind,
     actions::{Answer, Asked},
     copy::KEEP,
-    devices, disk, gone, guests, handover, invite,
+    devices, disk, gone, guests, handover, invite, owner,
     reading::{chapters, one_work},
     repair,
     scan::{self, Look, Report},
@@ -15,6 +15,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::{
     fmt::Write,
+    io::ErrorKind,
     net::{TcpListener, UdpSocket},
     path::PathBuf,
     thread,
@@ -262,15 +263,19 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
         None => sign::refresh(&shelf, a.home)?,
     }
     let open = a.yes("network");
-    let port = u16::try_from(a.number("port").unwrap_or(7077)).map_err(|_| "a port is a number up to 65535")?;
+    let port =
+        u16::try_from(a.number("port").unwrap_or(owner::PORT.into())).map_err(|_| "a port is a number up to 65535")?;
     let bind = || {
-        TcpListener::bind((if open { "0.0.0.0" } else { "127.0.0.1" }, port))
-            .map_err(|e| format!("I can't use port {port}: {e}. Try --port"))
+        TcpListener::bind((if open { "0.0.0.0" } else { "127.0.0.1" }, port)).map_err(|e| {
+            let already = owner::already(&shelf, a.home, port).filter(|_| e.kind() == ErrorKind::AddrInUse);
+            format!("I can't use port {port}: {e}. Try --port{}", already.unwrap_or_default())
+        })
     };
     let door = handover::door().map_or_else(bind, Ok)?;
     let port = door.local_addr()?.port();
     let me = if open { my_address() } else { "127.0.0.1".into() };
-    let (page, link) = (format!("http://localhost:{port}/"), format!("http://{me}:{port}/#{}", key.public()));
+    shelf.set("port", &port.to_string())?;
+    let (page, link) = (owner::link(&shelf, a.home)?, format!("http://{me}:{port}/#{}", key.public()));
     let (data, found) = found(&shelf, &r)?;
     let link = (open && invite::is_public(&shelf)?).then_some(link);
     let who = match &link {
@@ -283,13 +288,16 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
         }
         None => "Only this computer can see it. Add --network to share it".into(),
     };
-    let text = format!("{found}\n\nRead it here:\n  {page}\n\n{who}");
+    let text = format!(
+        "{found}\n\nRead it here, on this computer. The link shows it's you, so keep it to yourself:\n  {page}\n\n{who}"
+    );
     let (home, private) = (a.home.to_path_buf(), tls::server()?);
+    let pass = owner::Pass { secret: owner::page(a.home)?, app: false };
     let (mine, name, at) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf());
     let here = move || open.then(|| format!("http://{}:{port}/#{name}", my_address()));
     mine.set("door", &here().unwrap_or_default())?;
     thread::spawn(move || devices::keep_up(&mine, &at, here));
-    thread::spawn(move || share::run(shelf, home, key, private, door, None));
+    thread::spawn(move || share::run(shelf, home, key, private, door, pass));
     let data = json!({ "page": page, "link": link, "network": open, "works": data["works"], "pages": data["pages"] });
     Ok(Answer { stay: true, ..Answer::new(data, text) })
 }

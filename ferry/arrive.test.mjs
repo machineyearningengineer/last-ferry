@@ -7,6 +7,7 @@ import { tmpdir } from "node:os"
 import { fromCbz } from "../prototype/cbz.mjs"
 import { share as shelf } from "../prototype/library.mjs"
 import { newKey, pack } from "../prototype/pack.mjs"
+import { own } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-arrive-"), nap = ms => new Promise(r => setTimeout(r, ms))
@@ -94,7 +95,7 @@ const home = name => {
   await h.run("read", chapters[0].release, "--page", "3"); s.line(p => ({ slow: p === chapters[0].prints[2] ? 1 : 25 })); const p = h.start("resume", "--keep-free", "0")
   await until(() => h.parts().some(x => !x.part)); await h.run("hold"); await p.done
   const it = await h.run("pages", chapters[0].release); T("a chapter that's half here opens, and says what's missing", it.pages.length === 4 && it.missing.length > 0 && it.missing.length < 4 && !it.missing.includes(3), `missing ${it.missing}`)
-  const door = spawn(FERRY, ["share", h.folder, "--port", "0", "--data", h.data]); let said = ""; door.stdout.on("data", d => said += d); const url = await until(() => /(http:\/\/localhost:\d+)\//.exec(said)?.[1])
+  const door = spawn(FERRY, ["share", h.folder, "--port", "0", "--data", h.data]); let said = ""; door.stdout.on("data", d => said += d); const url = await until(() => own(said))
   const bits = new Uint8Array(await (await fetch(`${url}/have/${chapters[0].release}`)).arrayBuffer()), has = [0, 1, 2, 3].filter(n => bits[0] >> n & 1).map(n => n + 1)
   T("`have` tells other ferries the same", bits.length === 1 && has.join() === [1, 2, 3, 4].filter(n => !it.missing.includes(n)).join(), `has ${has}`)
   const page = Buffer.from(await (await fetch(`${url}/f/${chapters[0].prints[2]}`)).arrayBuffer()); T("and they can take what's here already", page.equals(chapters[0].pages[2]))

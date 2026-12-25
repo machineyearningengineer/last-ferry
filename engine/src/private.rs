@@ -6,6 +6,7 @@ use crate::{
     coming,
     copy::{Copier, Done, KEEP},
     disk,
+    owner::{self, Pass},
     scan::{self, Look},
     share,
     shelf::Shelf,
@@ -43,12 +44,10 @@ impl Private {
         let (at, pass) = match self.door.as_ref().filter(open) {
             Some(door) => door,
             None => {
-                let mut secret = [0; 16];
-                getrandom::fill(&mut secret).map_err(|_| "couldn't make a pass")?;
-                let pass: String = secret.iter().map(|b| format!("{b:02x}")).collect();
+                let pass = owner::fresh()?;
                 let door = TcpListener::bind(("127.0.0.1", 0))?;
                 let at = door.local_addr()?;
-                let (home, private, inside) = (home.clone(), tls::server()?, Some(pass.clone()));
+                let (home, private, inside) = (home.clone(), tls::server()?, Pass { secret: pass.clone(), app: true });
                 thread::spawn(move || share::run(shelf, home, key, private, door, inside));
                 self.door.insert((at, pass))
             }

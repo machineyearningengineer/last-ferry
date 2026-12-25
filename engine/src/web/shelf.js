@@ -1,7 +1,7 @@
 // Shows a shelf and reads from it. Every page is checked by ferry.js before it's drawn.
 // Each screen has its own address: #SERIES for a series and #/LIST for a chapter. So Back, bookmarks and a reload all work.
-import { get, shelf as whole, signed, sha, sound, page } from "/ferry.js"
-const $ = s => document.querySelector(s), here = location.origin, many = (n, one, more = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : more}`
+import { get, shelf as whole, signed, sha, sound, page } from "./ferry.js"
+const $ = s => document.querySelector(s), here = new URL(".", location.href).href.slice(0, -1), many = (n, one, more = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : more}`
 const el = (tag, text, name) => { const e = document.createElement(tag); if (text) e.textContent = text; if (name) e.className = name; return e }
 const button = (text, name, run) => Object.assign(el("button", text, name), { type: "button", onclick: run }), go = to => { location.hash = to }
 

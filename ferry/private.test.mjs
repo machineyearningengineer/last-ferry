@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { networkInterfaces, tmpdir } from "node:os"
 import { connect as secure } from "node:tls"
 import { zip } from "../prototype/onefile.mjs"
-import { invite, keyOf, proof } from "./invited.mjs"
+import { invite, keyOf, own, proof } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-private-"), stops = []
@@ -26,7 +26,7 @@ const json = async (who, ...a) => JSON.parse((await run(who, ...a, "--json")).sa
 const share = (who, port = "0") => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
   stops.push(() => p.kill("SIGKILL"))
-  p.stdout.on("data", d => { said += d; const port = /localhost:(\d+)\//.exec(said)?.[1]; if (port && /ferry (invite|copy)/.test(said)) ok({ port, off: () => new Promise(gone => { p.on("exit", gone); p.kill("SIGKILL") }) }) })
+  p.stdout.on("data", d => { said += d; const page = own(said), port = page && new URL(page).port; if (port && /ferry (invite|copy)/.test(said)) ok({ port, page, off: () => new Promise(gone => { p.on("exit", gone); p.kill("SIGKILL") }) }) })
 })
 const has = who => { try { return readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => f.endsWith(".cbz")).map(f => f.split("/").at(-2)) } catch { return [] } }
 
@@ -55,7 +55,7 @@ for (let n = 0; n < 300; n++) put("ann", `Long ${n % 6}`, n)
 mkdirSync(`${tmp}/desk`)
 let ann = await share("ann"); const at = `${lan}:${ann.port}`, link = await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, at, "Ben"), key = keyOf(link), bare = `http://${at}/#${key}`
 const pair = async who => run(who, "join", /ferry:\/\/[^'\s]+pair=[^'\s]+/.exec((await run("ann", "pair")).said)[0].replace(/\/\/[^/]+/, `//${at}`))
-const near = (path, headers) => fetch(`http://localhost:${ann.port}${path}`, { headers })
+const near = (path, headers) => fetch(ann.page + path, { headers })
 const g = await guest(at, link), before = await shelf(g, key), release = before.items.find(i => i.series === "Shy").release, id = (await json("ann", "series", "--most", "99")).series.find(s => s.title === "Shy").id
 T("to start with a guest sees everything", before.items.length === 303 && code(await g.ask(`/f/${shy}`)) === 200)
 await run("ben", "copy", link, "--later")
@@ -76,8 +76,10 @@ T("a new chapter is private too, and yours at once", (await near(`/f/${more}`)).
 await new Promise(ok => setTimeout(ok, 1500)); T("a guest can't even tell that something came", (await shelf(g, key)).number === number)
 
 // Your own page, and a website you let in.
-T("your own page still opens it", (await near(`/f/${release}`)).status === 200); await run("ann", "allow", "https://reader.example")
-T("a website open on your computer doesn't", (await near(`/f/${open}`, { origin: "https://reader.example" })).status === 200 && (await near(`/f/${shy}`, { origin: "https://reader.example" })).status === 404)
+T("your own page still opens it", (await near(`/f/${release}`)).status === 200); const site = "https://reader.example", lent = (await json("ann", "allow", site)).links[0].slice(0, -1), as = path => fetch(lent + path, { headers: { origin: site } })
+{ const news = async at => { const now = JSON.parse(JSON.parse(at).body); return JSON.parse(JSON.parse(await (await near(`/f/${now.list}`)).text()).body) }, all = await news(await (await near(`/by/${key}.json`)).text()), items = [...all.items ?? [], ...(await Promise.all((all.parts ?? []).map(async p => (await near(`/f/${p}`)).json()))).flat()]
+  T("and lists it, now that it knows it's you", items.some(i => i.series === "Shy")) }
+T("a website open on your computer doesn't", (await as(`/f/${open}`)).status === 200 && (await as(`/f/${shy}`)).status === 404)
 await run("ann", "public"); { const s = await fetch(`http://${at}/f/${shy}`), o = await fetch(`http://${at}/f/${open}`); T("nor does anybody at all, when the shelf is public", s.status === 404 && o.status === 200) } await run("ann", "public", "--off")
 
 // Your own devices.

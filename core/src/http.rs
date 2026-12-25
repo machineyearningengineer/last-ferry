@@ -95,7 +95,7 @@ pub enum Caller {
     Guest,
     /// One of your own devices.
     Mine,
-    /// You, on this computer.
+    /// You, on this computer, with the secret that shows it.
     Owner,
 }
 /// One request that made sense.
@@ -117,7 +117,7 @@ pub struct Request {
     pub site: Option<String>,
 }
 impl Request {
-    /// What they may have. The owner's own screens are for programs on this computer, not for a website open on it.
+    /// What they may have. The owner's own screens are for your own page, not for a website you let in.
     pub fn may(&self, caller: Caller) -> Option<Thing> {
         let owner = caller == Caller::Owner && self.sees_all(caller);
         self.thing.filter(|thing| match thing {
@@ -181,8 +181,8 @@ fn field<'a>(head: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// Another website could point its own name at your computer to read your shelf. Only plain addresses, and names on
-/// your own network, get in. From this computer it's only this computer's own names, because whoever comes that way is
-/// taken for the owner.
+/// your own network, get in. From this computer it's only this computer's own names, because the owner's page is
+/// there.
 pub fn welcome(host: &str, owner: bool) -> bool {
     let name = match host.strip_prefix('[').and_then(|v6| v6.split_once(']')) {
         Some((inside, _)) => inside,
@@ -197,8 +197,8 @@ pub fn welcome(host: &str, owner: bool) -> bool {
 
 /// Reads the top of a request. The host is checked here, so no program can forget to.
 ///
-/// An app opens a door only for itself, and every path through it starts with a secret `pass`. Other apps on the phone
-/// find nothing there. With no pass, anybody may ask. `owner` is whether they're on this computer.
+/// Every path of the owner's starts with a secret `pass`, and so does every path through an app's own door. With none,
+/// anybody may ask. `owner` is whether they're on this computer, which proves nothing by itself.
 pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, Refusal> {
     let head = core::str::from_utf8(head).map_err(|_| Refusal::Nonsense)?;
     let first: Vec<&str> = head.split("\r\n").next().unwrap_or("").split(' ').collect();

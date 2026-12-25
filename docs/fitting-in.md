@@ -68,10 +68,12 @@ You need three plain web requests to read Ferry: the publisher’s newest note, 
 **From a web page.** Any page can read a dock that allows it. A ferry is somebody’s own computer, so its owner decides which websites may read it. It starts with none. **Tested**
 
 ```sh
-ferry allow https://reader.example ~/Comics        # one site, and only what’s shared anyway
-ferry sites ~/Comics                               # who can
+ferry allow https://reader.example ~/Comics        # one site, and only what’s shared anyway. It prints a link
+ferry sites ~/Comics                               # who can, and their links
 ferry allow https://reader.example ~/Comics --off  # changed your mind
 ```
+
+In a browser on the computer that’s sharing, give the site the link `allow` prints. It works for that site and no other. From another computer, a site can only read a [public shelf](../spec/README.md#who-may-come-in), at its usual address.
 
 No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. Ferries’ own [private lines](../spec/README.md#private-lines) don’t help here, because a browser wants a certificate from a company it knows.
 

@@ -7,7 +7,9 @@ use crate::{
     handover::{self, Busy, Desk},
     invite,
     limit::{self, Day},
-    ours, reading, rounds,
+    ours,
+    owner::{self, Pass},
+    reading, rounds,
     shelf::Shelf,
     sites, tls,
     turns::Turns,
@@ -15,7 +17,7 @@ use crate::{
 };
 use ferry_core::{
     Fault, Print, SecretKey,
-    http::{self, Caller, Refusal, Request, Thing},
+    http::{self, Caller, Refusal, Thing},
 };
 use std::{
     io::{self, Write},
@@ -82,7 +84,7 @@ pub(crate) struct Site {
     day: Mutex<Day>,
     turns: Turns,
     desk: Desk,
-    pass: Option<String>,
+    pub(crate) pass: Pass,
 }
 impl Site {
     /// Each guest borrows a way into the index and gives it back, so nobody waits for anybody else.
@@ -119,8 +121,8 @@ impl Site {
     }
 }
 
-/// Reads one request, up to 8 KB. Nothing means they left.
-fn listen(s: &mut impl Wire, kept: &mut Vec<u8>, pass: Option<&str>, owner: bool) -> Result<Option<Request>, Refusal> {
+/// Reads the top of one request, up to 8 KB. Nothing means they left.
+fn listen(s: &mut impl Wire, kept: &mut Vec<u8>) -> Result<Option<Vec<u8>>, Refusal> {
     let (mut b, mut seen) = ([0; 2048], 0);
     let end = loop {
         if let Some(end) = http::end(kept, seen) {
@@ -135,8 +137,7 @@ fn listen(s: &mut impl Wire, kept: &mut Vec<u8>, pass: Option<&str>, owner: bool
             Ok(n) => kept.extend(b.iter().take(n)),
         }
     };
-    let head: Vec<u8> = kept.drain(..end).collect();
-    http::request(&head, pass, owner).map(Some)
+    Ok(Some(kept.drain(..end).collect()))
 }
 /// Reads what one of your devices is giving us. Some of it may have come with the question.
 fn given(s: &mut impl Wire, kept: &mut Vec<u8>, size: u64) -> R<Vec<u8>> {
@@ -157,9 +158,7 @@ fn given(s: &mut impl Wire, kept: &mut Vec<u8>, size: u64) -> R<Vec<u8>> {
 }
 fn serve(site: &Site, s: TcpStream, who: Guest<'_>, guest: Busy<'_>) -> R<()> {
     let mut s = Timed::new(s, PATIENCE)?;
-    if !who.who.is_loopback() {
-        s.give(FIRST);
-    }
+    s.give(FIRST);
     if s.first()? == Some(tls::HELLO) {
         let (mut s, secret) = tls::answer(s, &site.private)?;
         return Ok(talk(site, who, Some(secret), &mut s, guest)?);
@@ -178,16 +177,12 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         if guest.is_none() {
             s.give(PATIENCE);
         }
-        let heard = match listen(s, &mut kept, site.pass.as_deref(), near) {
-            Ok(Some(asked)) => Ok(asked),
+        let (heard, caller) = match listen(s, &mut kept) {
+            Ok(Some(head)) => owner::who(site, &head, near, line, &mut way),
             Ok(None) => return Ok(()),
-            Err(no) => Err(no),
+            Err(no) => (Err(no), invite::asking(site, line, None, &mut way)),
         };
         s.give(PATIENCE);
-        let caller = match line {
-            None if near => Caller::Owner,
-            _ => invite::asking(site, line, heard.as_ref().ok(), &mut way),
-        };
         let asked = match http::admit(heard, caller) {
             Ok(asked) => asked,
             Err(no) => return s.write_all(no.reply().as_bytes()),
@@ -235,8 +230,6 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         let found = asked.may(caller).and_then(|thing| {
             let found = match (thing, line) {
                 (Thing::Line(_), Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
-                // On this computer you're told what guests are told, because that's the shelf you gave a link to.
-                (Thing::Newest(_), _) => answer(site, thing, &asked.after, caller == Caller::Mine),
                 _ => answer(site, thing, &asked.after, asked.sees_all(caller)),
             };
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
@@ -246,9 +239,9 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             let sites = asked.site.as_ref().and_then(|_| site.with(sites::all).ok()).unwrap_or_default();
             let (head, from) = http::reply(&asked, thing, kind, body.size(), &sites);
             let n = head.len() as u64 + if asked.only_head { 0 } else { body.size() - from };
-            let counted = (!near && caller == Caller::Guest).then_some(who);
+            let counted = (caller == Caller::Guest).then_some(who);
             let Some(day) = site.may_send(counted, n) else { return s.write_all(Refusal::Busy.reply().as_bytes()) };
-            let page = matches!(thing, Thing::File(_)) && kind != JSON && !near && !asked.only_head;
+            let page = matches!(thing, Thing::File(_)) && kind != JSON && caller != Caller::Owner && !asked.only_head;
             let turn = page.then(|| site.turns.wait(who));
             let before = s.sent();
             let done =
@@ -273,7 +266,7 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
     }
 }
 
-/// Lets guests in for ever. With a `pass`, only for whoever knows it.
+/// Lets guests in for ever. An app's door is only for whoever knows its `pass`.
 ///
 /// One thread for each guest. They mostly wait for the network, so a couple of hundred is fine, and past that we say
 /// we're busy.
@@ -283,7 +276,7 @@ pub(crate) fn run(
     key: SecretKey,
     private: Arc<rustls::ServerConfig>,
     listener: TcpListener,
-    pass: Option<String>,
+    pass: Pass,
 ) {
     let door = Mutex::new(Door::new(GUESTS, EACH, FEW, KNOWN));
     let day = Mutex::new(Day::last(&shelf).unwrap_or_default());
@@ -300,9 +293,9 @@ pub(crate) fn run(
         desk: Desk::default(),
         pass,
     });
-    rounds::start(&lock(&site.first), &site.home, site.pass.is_some(), &Arc::downgrade(&site));
+    rounds::start(&lock(&site.first), &site.home, site.pass.app, &Arc::downgrade(&site));
     // An app is updated by its store.
-    if site.pass.is_none() {
+    if !site.pass.app {
         match (listener.try_clone(), lock(&site.first).root.clone()) {
             (Ok(door), folder) => {
                 let site = site.clone();
@@ -320,7 +313,7 @@ pub(crate) fn run(
         let Ok(mut s) = s else {
             // A phone takes the door away while an app sleeps, and it never comes back. Anything else gets better.
             failed += 1;
-            if site.pass.is_some() && failed > 50 {
+            if site.pass.app && failed > 50 {
                 return;
             }
             thread::sleep(Duration::from_millis(20));

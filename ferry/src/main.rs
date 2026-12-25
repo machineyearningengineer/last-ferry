@@ -99,7 +99,7 @@ fn run() -> R<ExitCode> {
     if json {
         writeln!(io::stdout(), "{}", answer.data)?;
     } else if answer.stay && handover::took_over() {
-        println!("Now ferry {VERSION}");
+        println!("Now ferry {VERSION}. Your page is at {}", answer.data["page"].as_str().unwrap_or_default());
     } else {
         say(&answer.text);
         if name == "pair" && std::io::stdout().is_terminal() {

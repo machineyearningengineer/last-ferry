@@ -163,6 +163,8 @@ A browser won’t open these lines, because it only accepts certificates from th
 - **A pairing link opens the pairing and nothing else.** A guest can’t read or write the owner’s notes between devices.
 - **It never starts with `http`,** because a browser would send `SECRET` in the open.
 
+**The owner’s own page is at `http://127.0.0.1:PORT/PASS/`,** and everything on it is under that path. The link never says `localhost`, because that can also mean `[::1]`, where another program could be waiting. `PASS` is 16 random bytes in hex, in a file only the owner can read. Calling from the same computer isn’t enough, because a tunnel or a web server there calls for other people. Without `PASS`, a caller from this computer is a stranger, or a guest if the shelf is public. `PASS` opens nothing from another computer. A website the owner lets in gets a path of its own, the first 16 bytes of HMAC-SHA256 with the key `PASS` over the text `ferry website 1 ADDRESS`, in hex. It only works when the browser says that website is asking, and it shows what guests see.
+
 ## Your own devices
 
 What you’ve read isn’t published, so no other program has to understand this. It uses the same two names, and it’s written down so another program can.

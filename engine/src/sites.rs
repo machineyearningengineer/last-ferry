@@ -3,6 +3,7 @@
 use crate::{
     R,
     action::{Answer, Asked},
+    owner,
     shelf::Shelf,
 };
 use serde_json::json;
@@ -27,12 +28,16 @@ fn address(text: &str) -> Option<String> {
 pub(crate) fn all(shelf: &Shelf) -> R<Vec<String>> {
     Ok(shelf.own("sites")?.map(|kept| serde_json::from_str(&kept)).transpose()?.unwrap_or_default())
 }
-fn says(all: &[String]) -> Answer {
-    let text = if all.is_empty() { "No website can read this ferry".into() } else { all.join("\n") };
-    Answer::new(json!({ "sites": all }), text)
+/// Each one, and the link it reads this shelf at from a browser on this computer.
+fn says(a: &Asked, shelf: &Shelf, all: &[String]) -> R<Answer> {
+    let links = all.iter().map(|site| owner::link_for(shelf, a.home, site)).collect::<R<Vec<_>>>()?;
+    let lines: Vec<_> = all.iter().zip(&links).map(|(site, link)| format!("{site}  {link}")).collect();
+    let text = if all.is_empty() { "No website can read this ferry".into() } else { lines.join("\n") };
+    Ok(Answer::new(json!({ "sites": all, "links": links }), text))
 }
 pub(crate) fn sites(a: &Asked) -> R<Answer> {
-    Ok(says(&all(&a.shelf()?)?))
+    let shelf = a.shelf()?;
+    says(a, &shelf, &all(&shelf)?)
 }
 pub(crate) fn allow(a: &Asked) -> R<Answer> {
     let site = address(a.text("site").unwrap_or(""))
@@ -47,11 +52,14 @@ pub(crate) fn allow(a: &Asked) -> R<Answer> {
         all.push(site.clone());
     }
     shelf.set("sites", &serde_json::to_string(&all)?)?;
-    let mut said = says(&all);
+    let mut said = says(a, &shelf, &all)?;
     said.text = if a.yes("off") {
         format!("{site} can't read this ferry any more")
     } else {
-        format!("{site} can read what you share. `ferry allow {site} --off` stops it")
+        let link = owner::link_for(&shelf, a.home, &site)?;
+        format!(
+            "{site} can read what you share. In a browser on this computer, give it this link. It works for no other website:\n  {link}\n\n`ferry allow {site} --off` stops it"
+        )
     };
     Ok(said)
 }

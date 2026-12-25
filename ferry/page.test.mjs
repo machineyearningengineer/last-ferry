@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { crc32, deflateSync } from "node:zlib"
 import { newKey, pack } from "../prototype/pack.mjs"
 import { zip } from "../prototype/onefile.mjs"
+import { own } from "./invited.mjs"
 
 const CHROME = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(p => p && existsSync(p))
 if (!CHROME) { console.log(process.env.CI ? "FAIL there's no Chrome here" : "skipped: there's no Chrome here"); process.exit(process.env.CI ? 1 : 0) }
@@ -26,8 +27,8 @@ const drawn = (n, where = "#all") => `document.querySelectorAll("${where} .in im
 const page = readFileSync(new URL("./page.jpg", import.meta.url)), book = n => zip(Array.from({ length: n }, (_, i) => [`${i + 1}.jpg`, page]))
 for (const [name, chapters] of [["Night Garden", 2], ["Paper Fox", 1]]) { mkdirSync(`${dir}/${name}`, { recursive: true }); for (let c = 1; c <= chapters; c++) writeFileSync(`${dir}/${name}/Chapter ${c}.cbz`, book(2 + c)) }
 server = spawn(FERRY, ["share", dir, "--data", data, "--port", "0", "--name", "Quay"]); let said = ""; server.stdout.on("data", b => said += b); server.stderr.on("data", b => said += b)
-for (let i = 0; i < 100 && !/http:\/\/localhost:\d+/.test(said); i++) await wait(100)
-const at = /http:\/\/localhost:\d+/.exec(said)?.[0]; if (!at) { console.log("FAIL it never started sharing", said); process.exit(1) }
+for (let i = 0; i < 100 && !own(said); i++) await wait(100)
+const at = own(said); if (!at) { console.log("FAIL it never started sharing", said); process.exit(1) }
 
 const works = JSON.parse(spawnSync(FERRY, ["shelf", dir, "--data", data, "--json"], { encoding: "utf8" }).stdout).works, two = works.find(w => w.series === "Night Garden" && w.number === "2")
 T("the shelf shows one cover for each series, and both are drawn", (await visit(`${at}/`, `document.title === "Quay" && ${drawn(2)}`)).first)
@@ -42,7 +43,7 @@ const cli = (...a) => JSON.parse(spawnSync(FERRY, [...a, dir, "--data", data, "-
   const again = await visit(`${at}/`, `document.querySelector("#now small")?.textContent.endsWith("page 3 of 4")`); T("and the browser carries on from where another device got to", again.first)
   await again.run(`localStorage.setItem("ferry-places", JSON.stringify({ "${works.find(w => w.series !== "Night Garden").release}": { at: 2, of: 3, done: false, when: Date.now() + 5000 } })); location.reload()`); T("what a browser kept by itself is handed over once", await again.until(`localStorage.getItem("ferry-places") === null && document.querySelector("#now small")?.textContent.endsWith("page 2 of 3")`))
   // The ferry stops while the shelf is open, and comes back at the same address.
-  const look = `document.dispatchEvent(new Event("visibilitychange")), fetch("/places").catch(() => 0).then(() => new Promise(ok => setTimeout(ok, 300)))`, stopped = new Promise(ok => server.once("exit", ok)); server.kill(); await stopped; await again.run(look)
+  const look = `document.dispatchEvent(new Event("visibilitychange")), fetch("places").catch(() => 0).then(() => new Promise(ok => setTimeout(ok, 300)))`, stopped = new Promise(ok => server.once("exit", ok)); server.kill(); await stopped; await again.run(look)
   T("a ferry that stops leaves your place on the screen", await again.until(`document.querySelector("#now small")?.textContent.endsWith("page 2 of 3")`))
   server = spawn(FERRY, ["share", dir, "--data", data, "--port", new URL(at).port, "--name", "Quay"], { stdio: "ignore" }); for (let i = 0; i < 100 && !await fetch(`${at}/who`).then(r => r.ok, () => false); i++) await wait(100)
   cli("read", two.release, "--page", "2"); await again.run(look); T("and once it's back, so is what you read on another device", await again.until(`document.querySelector("#now small")?.textContent.endsWith("page 2 of 4")`))

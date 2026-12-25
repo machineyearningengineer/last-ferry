@@ -8,7 +8,7 @@ import { tmpdir } from "node:os"
 import { connect as secure, createServer as secureServer } from "node:tls"
 import { signed } from "../prototype/ferry.js"
 import { zip } from "../prototype/onefile.mjs"
-import { keyOf, link as invited, proof } from "./invited.mjs"
+import { keyOf, link as invited, near, proof } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-line-"), stops = []
@@ -31,6 +31,7 @@ const copy = (link, knows = [], to = `${tmp}/copy${homes++}`) => new Promise(ok 
 })
 const ann = await share("ann"), at = (port, key = ann.key, plain = "") => plain ? `http://127.0.0.1:${port}/${plain}#${key}` : ann.link.replace(/:\d+/, `:${port}`)
 
+const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tmp}/${who}`, "--data", `${tmp}/${who}-data`, ...off]).on("exit", ok))
 // Somebody listening to the wire. They pass everything on, and keep a copy. Each thing they look for is at least six
 // letters, because three letters turn up by chance in one of every 27 private copies. An open copy has them all, so we
 // know they'd be found.
@@ -40,7 +41,7 @@ const ann = await share("ann"), at = (port, key = ann.key, plain = "") => plain 
     const look = { "what was asked": "GET /f/", "an answer": "HTTP/1.1 200", "a name": "Night Garden", "a signed list": '"body"', "a picture": "\x89PNG\r\n\x1a\n", "whose it is": ann.key }
     return { r, size: all.length, found: Object.keys(look).filter(k => all.includes(look[k])), of: Object.keys(look).length }
   }
-  const [shut, open] = [await spied(""), await spied("?plain")]
+  const shut = await spied(""); await anybody("ann"); const open = await spied("?plain"); await anybody("ann", "--off")
   T("a copy arrives through somebody who's listening", shut.r.code === 0 && shut.r.here === 1, shut.r.said.trim().split("\n").at(-1))
   T("and they learn no names, no fingerprints and nothing that was asked", shut.size > 600_000 && !shut.found.length, `${(shut.size / 1e6).toFixed(1)} MB heard${shut.found.map(f => `, with ${f}`).join("")}`)
   T("where a copy in the open tells them all of it", open.r.here === 1 && open.found.length === open.of, open.found.join(", ")) }
@@ -56,7 +57,6 @@ const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += 
 { const weak = await Promise.all([{ ecdhCurve: "X25519" }, { ecdhCurve: "P-256" }, { ecdhCurve: "MLKEM768" }, { maxVersion: "TLSv1.2" }].map(dial)); T("anything a quantum computer could open is refused, and so is ML-KEM on its own", weak.every(s => s.refused), weak.map(s => s.refused ?? "open").join(", ")) }
 { const plain = connect(ann.port, "127.0.0.1"), said = await ask(plain, "/line"); T("there's nothing to prove on a line anybody can hear", said.startsWith("HTTP/1.1 404")) }
 
-const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tmp}/${who}`, "--data", `${tmp}/${who}-data`, ...off]).on("exit", ok))
 // Somebody in the middle, with a private line to each side.
 const der = (tag, ...parts) => { const b = Buffer.concat(parts); return Buffer.concat([Buffer.from(b.length < 128 ? [tag, b.length] : [tag, 0x81, b.length]), b]) }
 const pair = generateKeyPairSync("ed25519"), H = x => Buffer.from(x, "hex"), alg = H("300506032b6570"), name = der(0x30, der(0x31, der(0x30, H("0603550403"), der(0x0c, Buffer.from("ferry")))))
@@ -71,7 +71,7 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
   await anybody("eve"); const open = await copy(at(eve.port)); await anybody("eve", "--off"); T("and can't answer for it when it answers everybody", open.code === 2 && open.here === 0 && /isn't the ferry this link is for/.test(open.said)) }
 
 // A plain file server can't open a private line. The link has to say so, and nothing falls back to it by itself.
-{ let asked = 0; const port = await listen(web((q, a) => { asked++; fetch(`http://127.0.0.1:${ann.port}${q.url}`).then(async r => a.writeHead(r.status, { "content-length": r.headers.get("content-length") }).end(Buffer.from(await r.arrayBuffer()))) }))
+{ let asked = 0; const port = await listen(web((q, a) => { asked++; fetch(near(ann.link) + q.url).then(async r => a.writeHead(r.status, { "content-length": r.headers.get("content-length") }).end(Buffer.from(await r.arrayBuffer()))) }))
   const no = await copy(at(port)), quiet = asked, yes = await copy(at(port, ann.key, "?plain")); T("a plain server isn't used by accident", no.code === 2 && quiet === 0 && /may be busy, or it isn't a ferry/.test(no.said) && !no.said.includes("?plain"), no.said.trim().split("\n").at(-1)); T("and it's used when the link says it's plain", yes.code === 0 && yes.here === 1 && asked > 0) }
 
 // A plain server you've copied from before. It would help, but asking it would tell everybody on the way what you're copying.
@@ -87,7 +87,7 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
   T("a ferry that's full doesn't make anybody ask in the open", r.code === 2 && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
 { let calls = 0, until = 0; const port = await listen(createServer(a => { a.on("error", () => {}); if (calls++ === 1) until = Date.now() + 3000; if (calls > 1 && Date.now() < until) return a.end("HTTP/1.1 503 Busy\r\ncontent-length: 0\r\nretry-after: 1\r\nconnection: close\r\n\r\n"); const b = connect(ann.port, "127.0.0.1"); b.on("error", () => {}); a.pipe(b); b.pipe(a) }))
   const from = Date.now(), r = await copy(at(port)); T("one that's full for a moment is waited for", r.code === 0 && r.here === 1 && calls > 4, `${calls} calls, ${((Date.now() - from) / 1000).toFixed(1)} s`) }
-{ const rebound = connect(ann.port, "127.0.0.1"), said = await new Promise(ok => { let b = ""; rebound.on("data", d => b += d); rebound.on("end", () => ok(b)); rebound.write("GET /works HTTP/1.1\r\nhost: evil.local\r\nconnection: close\r\n\r\n") }); T("a website can't point its own name here and be taken for the owner", said.startsWith("HTTP/1.1 403")) }
+{ const rebound = connect(ann.port, "127.0.0.1"), said = await new Promise(ok => { let b = ""; rebound.on("data", d => b += d); rebound.on("end", () => ok(b)); rebound.write("GET /works HTTP/1.1\r\nhost: evil.local\r\nconnection: close\r\n\r\n") }); T("a website can't point its own name here and be taken for the owner", said.startsWith("HTTP/1.1 404")) }
 
 // Somebody copies Eve's whole computer. She has her spare code somewhere else.
 { const ferry = (...a) => new Promise(ok => { const p = spawn(FERRY, a); let said = ""; for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("exit", code => ok({ code, said })) }), eve = await share("eve"), code = `${tmp}/safe.txt`, home = `${tmp}/eve-data`

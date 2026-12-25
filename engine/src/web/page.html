@@ -1,5 +1,5 @@
 <!doctype html><html lang="en" class="{{layout}}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Ferry</title>
-<style>@font-face{font-family:Commissioner;src:url(/words.woff2) format("woff2");font-weight:100 900;font-display:swap}
+<style>@font-face{font-family:Commissioner;src:url(words.woff2) format("woff2");font-weight:100 900;font-display:swap}
 {{look}}
 *{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 var(--font)}h1,h2,p,ol{margin:0}p,small{color:var(--sub)}small{font-size:15px;line-height:1.35}button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--ink);outline-offset:4px;border-radius:var(--corner-cover)}h1:focus{outline:0}
 main{max-width:1240px;margin:auto;padding:max(28px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) 90px max(24px,env(safe-area-inset-left))}main>header{display:flex;gap:16px;align-items:center;margin-bottom:30px}main>header svg{width:52px;height:52px;flex:none}h1{font-size:34px;line-height:1.1;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:balance}h2{font-size:20px;line-height:1.25;overflow-wrap:anywhere}
@@ -17,4 +17,4 @@ main{max-width:1240px;margin:auto;padding:max(28px,env(safe-area-inset-top)) max
 @keyframes in{from{opacity:0}}@media(max-width:480px){#top{gap:18px}.row{gap:22px 14px}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}</style>
 <main id="shelf"><header><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" d="M10 6H36L31.5 34H10ZM3 40H61L51 58H13Z"/><path fill="#ffc845" d="M42 6H54V34H37.5Z"/></svg><div><h1 tabindex="-1">Opening…</h1><p role="status"></p></div></header><section id="how" aria-label="What needs you" hidden></section><div id="all"></div></main>
 <div id="read" hidden><div id="bar"><button id="back" class="plain" type="button">Back</button><div><b></b><small></small></div><output></output></div><div id="pages"></div><div id="after" hidden></div></div>
-<script type="module" src="/shelf.js"></script></html>
+<script type="module" src="shelf.js"></script></html>
