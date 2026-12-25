@@ -13,8 +13,8 @@ function hop(logo, ms = 1700) {
     return e.animate(steps.map(([offset, x, y, turn, w, h]) => ({ offset, transform: `translate(${x}px,${y}px) rotate(${turn}deg) scale(${w},${h})`, easing: offset === .15 ? "cubic-bezier(.2,.7,.4,1)" : offset === .29 && part === "hull" ? "cubic-bezier(.6,0,.9,.6)" : "ease-in-out" })), { duration: ms }).finished })
   return Promise.allSettled(all).then(() => { logo.hopping = false })
 }
-// On the page: as the streams of light settle on a first visit, then every half a minute or so. Pointing at it works too. Pausing the sea pauses this.
+// On the page: as the ferry comes in on a first visit, then every half a minute or so. Pointing at it works too. Pausing the sea pauses this.
 for (const link of document.querySelectorAll(".brand")) {
   const logo = link.querySelector("svg"), quiet = () => document.hidden || document.querySelector("#hold")?.dataset.on === "false"
-  link.addEventListener("pointerenter", () => hop(logo)); let next = wait => setTimeout(() => { if (!quiet()) hop(logo); next(25000 + Math.random() * 20000) }, wait); next(document.documentElement.dataset.first ? 2500 : 20000 + Math.random() * 15000)
+  link.addEventListener("pointerenter", () => hop(logo)); let next = wait => setTimeout(() => { if (!quiet()) hop(logo); next(25000 + Math.random() * 20000) }, wait); next(document.documentElement.dataset.first ? 5200 : 20000 + Math.random() * 15000)
 }

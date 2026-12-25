@@ -36,10 +36,16 @@ const fill = {
 }
 
 const NAMES = { read: "Read a comic", publish: "Publish", follow: "Follow a shelf", keep: "Keep a copy", cbz: "Make and open a CBZ", link: "Make and read a link", trace: "Trace and compare", words: "Sign a translation", comments: "One conversation, any website", vouch: "On your own server", wish: "Ask for a series", news: "Listen", weak: "Carry on after a drop", http: "With curl" }
-/** Colours for code. Comments, strings, keywords and numbers, and nothing cleverer. */
-const paint = (code, lang) => { const re = lang === "html" ? /(<!--[\s\S]*?-->)|("[^"]*")|(<\/?[\w-]+|\/?>)|(\b\B)/g : lang === "sh" ? /(^#.*$)|("[^"]*")|(\b(?:curl|shasum|wc|echo|tr)\b)|(\b\d+\b)/gm : /(\/\/.*$)|("(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)|(\b(?:import|from|const|let|await|for|of|new|process)\b)|(\b\d[\d_]*\b)/gm
-  let out = "", at = 0; for (const m of code.matchAll(re)) { out += esc(code.slice(at, m.index)) + `<span class="${m[1] ? "c" : m[2] ? "s" : m[3] ? "k" : "n"}">${esc(m[0])}</span>`; at = m.index + m[0].length } return out + esc(code.slice(at)) }
-const block = (name, code, lang, out) => `<div class="code"><header><span>${name}</span><button class="copy" type="button" aria-label="Copy the code: ${esc(name)}">Copy</button></header><pre><code>${paint(code, lang)}</code></pre>${out ? `<div class="said"><b>It prints</b><pre><samp>${esc(out)}</samp></pre></div>` : ""}</div>`
+/** Colours for code: c is a comment, s is text, k is a word of the language, n is a number, f is something that's called, p is a name in data. */
+const INKS = {
+  html: { c: /<!--[\s\S]*?-->/, s: /"[^"]*"/, k: /<\/?[\w-]+|\/?>/, p: /[\w-]+(?==)/ },
+  sh: { c: /^#.*$/, s: /"[^"]*"/, p: /https?:\/\/[^\s"]+/, k: /(?<=\s)-{1,2}[\w-]+|[|;]/, f: /(?<=^|\| |; )\w+/, n: /\b\d+\b/ },
+  js: { c: /\/\/.*$/, s: /"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/, k: /\b(?:import|from|const|let|await|async|for|of|new|if|return|true|false|null)\b|=>/, f: /\b\w+(?=\()/, p: /\b\w+(?=:)/, n: /\b\d[\d_]*\b/ },
+  out: { p: /"\w+"(?=:)/, s: /"(?:[^"\\\n]|\\.)*(?:"|$)/, n: /\b\d[\d,.]*\b/ }
+}
+const paint = (code, lang) => { const kinds = Object.entries(INKS[lang]), re = new RegExp(kinds.map(([k, r]) => `(?<${k}>${r.source})`).join("|"), "gm")
+  let out = "", at = 0; for (const m of code.matchAll(re)) { out += esc(code.slice(at, m.index)) + `<span class="${kinds.find(([k]) => m.groups[k] !== undefined)[0]}">${esc(m[0])}</span>`; at = m.index + m[0].length } return out + esc(code.slice(at)) }
+const block = (name, code, lang, out) => `<div class="code"><header><span>${name}</span><button class="copy" type="button" aria-label="Copy the code: ${esc(name)}">Copy</button></header><pre><code>${paint(code, lang)}</code></pre>${out ? `<div class="said"><b>It prints</b><pre><samp>${paint(out, "out")}</samp></pre></div>` : ""}</div>`
 const inline = s => s.split(/(`[^`]+`)/).map(x => x.startsWith("`") ? `<code>${esc(x.slice(1, -1))}</code>` : esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>')).join("")
 /** Just enough Markdown for docs.md. Code goes to the right-hand column, everything else stays on the left. */
 function render(md, side) {

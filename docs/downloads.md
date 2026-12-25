@@ -47,7 +47,7 @@ The Mac build isn’t signed with Apple yet. If you fetch it with a browser, you
 | A site owner | One small file, `ferry.js`, and one tag | [A test version](https://lastferry.page/docs) |
 | Reading on an iPhone or iPad | An app | Works, and isn’t in the App Store yet |
 | Reading on Android | An app | Not started |
-| On Windows | `ferry.exe` | Not started |
+| On Windows | `ferry.exe` | Doesn’t build yet. Nine files in the engine use calls only Mac and Linux have |
 | Using Homebrew or a container | The same program | After `v0.1.0` |
 
 ## What each one must do

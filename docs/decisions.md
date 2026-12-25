@@ -48,7 +48,8 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | The word is “library” or “work”. Comics are the example | Nothing we build should only fit comics |
 | “Sites go dark. You stay lit.” | It’s about the reader, and it doesn’t tie us to comics |
 | Only the visitor can find a lost ferry on the home page | If the light finds them by itself, there’s nothing to do. They stay lit for a week, then a new night starts |
-| The home page opens with streams of light once a week, not every time | A surprise wears out. The words are readable from the first moment, so it’s never a loading screen |
+| The home page opens in the dark, and the last ferry sails in | It starts the way the app does. The words are readable from the first moment, so it’s never a loading screen. The whole thing plays once a week, and other visits only light up |
+| The streams of light come when you’ve found all five ferries | They used to open the page, and a burst of light nobody asked for is a flash in the face. As a reward they mean something |
 | Every ferry serves OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |
 | Apache 2.0 | Free for anyone to use, change and build on |

@@ -28,13 +28,16 @@ export async function examples() {
   const good = await serve(dock), gone = await serve(dock, 9000)
   const swaps = [["https://dock.example", good.url], ["https://gone.example", gone.url], ["LIBRARY_KEY", owner.id], ["PAGE_BYTES", String(page.bytes)], ["RELEASE", release], ["PAGE", page.print], ["KEY", key.id]]
   const inward = s => swaps.reduce((t, [a, b]) => t.replaceAll(a, b), s), outward = s => swaps.filter(([a]) => a !== "PAGE_BYTES").reduce((t, [a, b]) => t.replaceAll(b, a).replaceAll(b.slice(0, 8) + "…", a + "…"), s).replaceAll(new URL(good.url).host, "dock.example")
+  // Keys and seals are thousands of characters nobody reads. Say how long each one is instead.
+  const brief = s => s.replace(/[\w-]{80,}/g, all => `${all.slice(0, 12)}… (${(all.length - 12).toLocaleString("en-GB")} more)`)
   const run = async file => {
     // Links only carry HTTPS addresses, so that example keeps its stand-in address.
     const code = readFileSync(new URL(file, here), "utf8"), real = file === "link.mjs" ? code.replaceAll("KEY", key.id) : inward(code), sh = file.endsWith(".sh"); writeFileSync(`${tmp}/${file}`, real)
     const kid = spawn(sh ? "sh" : process.execPath, [file], { cwd: tmp, timeout: 60000 }); let out = "", err = ""; kid.stdout.on("data", d => out += d); kid.stderr.on("data", d => err += d)
     const [exit] = await once(kid, "close"); if (exit || !out.trim()) throw Error(`The docs example ${file} doesn't work\n${err || "It printed nothing"}`)
     if (/127\.0\.0\.1|ferry-docs-|undefined/.test(outward(out))) throw Error(`The docs example ${file} shows something it shouldn't:\n${outward(out)}`)
-    return [file.split(".")[0], { code: code.trim(), out: outward(out).trim(), lang: sh ? "sh" : "js" }]
+    const said = brief(outward(out).trim()); if (said.length > 600 || said.split("\n").length > 12) throw Error(`The docs example ${file} prints too much to read:\n${said}`)
+    return [file.split(".")[0], { code: code.trim(), out: said, lang: sh ? "sh" : "js" }]
   }
   try { return Object.fromEntries(await Promise.all(readdirSync(here).map(run))) } finally { good.stop(); gone.stop(); rmSync(tmp, { recursive: true }) }
 }

@@ -8,7 +8,7 @@
 | `mark.svg`, `mark-dark.svg` | Mark alone |
 | `mark-mono.svg` | One colour |
 | `favicon.svg` | 16 to 48 pixels |
-| `crossing.svg`, `crossing-dark.svg` | The moving picture in the README |
+| `crossing.svg` | The moving picture in the README |
 
 **The line.** A solid stop is done. A hollow stop is ahead. An amber stop is where you are. Use it for chapters, copies and progress. The line is solid where you’ve been and dashed where you’re going, the way maps draw ferry routes.
 
@@ -25,7 +25,7 @@ How everything else looks, moves and talks is in [`DESIGN.md`](../DESIGN.md). Th
 | Not built yet | The ring beside “Planned”. Tested is filled, part tested is half filled |
 | An empty place | A box waiting for something: a missing page, a drop area, a moderator’s empty list. Class `place` |
 
-**The night.** The home page is one scene made of dashes, in `site/launch/night.js`. The fog is adapted from a field made on [OpenShaders](https://openshaders.com). It’s the only place with soft light. The page opens with streams of light, the same dashes stretched by speed, and they come back when all five ferries are found. Each ferry has its own name and cargo: comics, books, a record, a film and a letter. They drift, rock when a ripple reaches them, and slide when you push them. Rings on the water show where a lost ferry is.
+**The night.** The home page is one scene made of dashes, in `site/launch/night.js`. The fog is adapted from a field made on [OpenShaders](https://openshaders.com). It’s the only place with soft light. It opens in the dark: the lamp warms, the beam grows and the last ferry sails in. Streams of light, the same dashes stretched by speed, come only when all five ferries are found. Each ferry has its own name and cargo: comics, books, a record, a film and a letter. They drift, rock when a ripple reaches them, and slide when you push them. Rings on the water show where a lost ferry is.
 
 **Colours.** Ink `#0e1b1e`, pale `#eef2f2`, amber `#ffc845`. Amber means “now” or “the main button”, never decoration. Red, `#b3341f` on light and `#ff9b87` on dark, means something is wrong, and always comes with words. Links are underlined ink, not blue.
 
