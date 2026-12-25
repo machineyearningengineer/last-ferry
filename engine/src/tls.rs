@@ -184,6 +184,8 @@ fn no_room(s: &mut Timed) -> bool {
 }
 /// Never a word about plain links here. Anybody in the way could make this happen, to get us to ask in the open.
 const STRANGER: &str = "whoever answered isn't a ferry, or it's too old to open a private line";
+/// A ferry that's starting again behind a proxy, or that stops halfway, looks like this too. So don't say it isn't one.
+const HUNG_UP: &str = "it hung up before opening a private line. It may be starting, or too old, or it isn't a ferry";
 
 /// Opens a private line. Whoever answers still has to prove who they are, with [`proved`].
 pub(crate) fn call(mut s: Timed) -> R<(impl Wire + Send + use<>, Print)> {
@@ -203,13 +205,15 @@ pub(crate) fn call(mut s: Timed) -> R<(impl Wire + Send + use<>, Print)> {
         Err(e) if broke(&e) => return Err(Stop::Full.into()),
         Ok(None) if cut => return Err(Stop::Full.into()),
         Ok(Some(b'H')) if no_room(&mut s) => return Err(Stop::Full.into()),
-        Ok(Some(b'H') | None) => return Err(STRANGER.into()),
+        Ok(Some(b'H')) => return Err(STRANGER.into()),
+        Ok(None) => return Err(HUNG_UP.into()),
         first => {
             first?;
         }
     }
     hello(&mut line, &mut s).map_err(|e| match e.kind() {
-        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => STRANGER.into(),
+        io::ErrorKind::InvalidData => STRANGER.into(),
+        io::ErrorKind::UnexpectedEof => HUNG_UP.into(),
         _ => Box::<dyn std::error::Error + Send + Sync>::from(e),
     })?;
     let secret = secret(&line)?;
