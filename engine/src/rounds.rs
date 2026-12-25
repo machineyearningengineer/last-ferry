@@ -107,5 +107,10 @@ fn mend(shelf: &Shelf, home: &Path) -> R<()> {
     }
     sweep(&shelf.root);
     shelf.set("mended", &today)?;
-    repair::repair(shelf, home, None, KEEP, repair::Care::LoseNothing, &|_| {}).map(drop)
+    let done = repair::repair(shelf, home, None, KEEP, repair::Care::LoseNothing, &|_| {})?;
+    // The rest is as it was. For these, somebody may have to find the comic.
+    for (file, why) in done.left.iter().filter(|(file, _)| done.unsure.contains(file)) {
+        eprintln!("ferry: {} may have been replaced. {why}", file.display());
+    }
+    Ok(())
 }
