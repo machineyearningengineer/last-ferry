@@ -6,7 +6,7 @@
 
 <img src="brand/crossing.svg" width="100%" alt="A website sends pages to eight ferries. It goes dark, and the ferries finish by sharing with each other.">
 
-This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The website sends each of its 12 pages once and goes dark. The eight ferries finish by sharing with each other.
+This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The website sends each of its 12 pages once and goes dark. The eight ferries finish by sharing with each other. In the program today, copies come from people who invited you, public shelves and public docks. Strangers can’t find each other yet.
 
 > **We’re building this in the open, and it’s early.** The program works on Mac and Linux. The phone and Mac apps work too, but you have to [build them yourself](app/README.md#build-it) for now.
 

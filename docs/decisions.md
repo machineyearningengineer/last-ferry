@@ -20,25 +20,25 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | A translation is a file of words | A few hundred bytes a page, not another picture |
 | Two groups can release the same comic | Both stay, and you pick |
 | Work out where pages came from, don’t record it | The fingerprints already say, so there’s nothing to keep in step |
-| Withdrawn work stays withdrawn | Repair never brings it back |
+| A publisher can ask for work back, and your copy always stays | **Not built yet.** The request is signed. For a few releases, your ferry stops passing them on and says so. If many go at once, or a shelf suddenly empties, it asks you first, because that’s what a stolen key looks like. Repair doesn’t bring back what was withdrawn |
 | A damaged file mends itself | Waiting to be asked means finding out years later, when nobody has the page any more. It only happens when nobody edited the file, every page is proved and nothing is left out |
 | A cover on the shelf isn’t a copy, and the app says so | You’d find out when the network’s gone. It says how many chapters are really here, who has the rest, and when they last told us |
 | A device has a number of its own, apart from its key | Moving to a new phone copies the key, and then two devices would speak as one |
-| SQLite on each machine | One file, no server. It can be rebuilt from the pages |
+| SQLite on each machine | One file, no server. It can be rebuilt from the pages. Ferry looks up a few rows at a time, which is what it’s made for |
 | Rust for the core and the server, TypeScript for the web | Small, fast and safe with strangers’ files |
 | The core can’t reach files, the network or a clock | The compiler refuses, so nobody has to remember. The same input always gives the same answer |
 | [Exact for the phone and desktop apps](clients.md#what-we-saw) | One set of screens for phones and computers, on our Rust core. It beat NitroUI on size, memory and screen readers |
 | RustCrypto for signatures and fingerprints | They work in a core with no operating system, and we don’t write our own |
 | One list of actions makes the command line, `--json` and MCP | An agent can do what you can, and neither can fall behind |
-| An agent over MCP can’t `pair`, `join`, `spare` or `restore` | Those hand over what proves it’s you. A comic’s name or a comment is written by a stranger, and it could talk an agent into one. Every action says which kind it is, or it doesn’t compile. An agent that can type commands as you can still run them |
+| An agent over MCP can’t `pair`, `join`, `spare`, `restore`, `invite`, `public` or `private` | Those hand over what proves it’s you, or decide who may look. A comic’s name or a comment is written by a stranger, and it could talk an agent into one. Every action says which kind it is, or it doesn’t compile. An agent that can type commands as you can still run them |
 | An agent gets one folder, chosen by you | It can’t be talked into another one |
 | MCP Events, by asking | The program that’s started for one agent has nowhere to push to. Pushing can come with an always-on ferry |
 | One small home screen for whoever shares | It says if anything needs you. Only that computer can see it. There’s no dashboard |
 | [Maps of every screen](../site/map/map.mjs) are checked against the program | A new action with no place on a map stops the build |
 | Ordinary HTTPS first | Works in every browser and on every host |
 | AI assistants can find, compare, copy and check | They work in the one folder you gave them. Anything that shares or removes says so, and a program can ask you first |
-| Every claim is signed by the ferry that makes it | Without that, a stranger could take a live copy off the list |
-| Shelves point at other shelves | One new chapter among 200,000 costs 83 KB, not 7.8 MB |
+| Every claim is signed by the ferry that makes it | Without that, a stranger could take a live copy off the list. Only the prototype’s beacon keeps such a list. The program has none |
+| Shelves point at other shelves | One new chapter among 200,000 costs 83 KB, not 7.8 MB. Not in the program yet. [A long shelf already splits into parts](../spec/README.md#two-names) |
 | `number` is the version. `label` is the chapter | One word was doing two jobs |
 | Requests, ratings and bans belong to a community | Each one has its own members and rules. Nobody runs a global list |
 | Three answers, not five stars: loved, liked, not for me | YouTube found almost every rating was five stars. Netflix got about three times as many ratings with thumbs |
@@ -50,12 +50,12 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Only the visitor can find a lost ferry on the home page | If the light finds them by itself, there’s nothing to do. They stay lit for a week, then a new night starts |
 | The home page opens in the dark, and the last ferry sails in | It starts the way the app does. The words are readable from the first moment, so it’s never a loading screen. The whole thing plays once a week, and other visits only light up |
 | The streams of light come when you’ve found all five ferries | They used to open the page, and a burst of light nobody asked for is a flash in the face. As a reward they mean something |
-| Every ferry serves OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof |
+| Every ferry will serve OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof. **Not built yet:** today it’s a file our prototype makes |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |
 | Apache 2.0 | Free for anyone to use, change and build on |
 | Read comics inside their CBZ | Unpacking 300 GB would need another 300 GB. Sharing and checking never change your files |
 | Leave 2 GB free, and refuse before starting | A full disk halfway through is the worst time to find out |
-| Sharing is on by default, for things you’ve kept | It’s what keeps everything alive. The first run says so, with a switch |
+| Sharing is on by default, for things you’ve kept | It’s what keeps everything alive. The first run will say so, with a switch. It goes to people you invited, or to anybody if you make the shelf public. **Not built yet:** today nothing is shared until you run `ferry share` |
 | `ferry update` only runs when you ask, and a running ferry takes over from itself | A program that changes by itself has to be trusted twice. Nothing needs starting again, so asking costs one line |
 | Computers serve, phones post | Phones aren’t allowed to wait in the background for strangers. They can send pages to something that’s always on |
 | A website is one client of many | Say “source” for where something comes from. Anything can be one |
@@ -92,7 +92,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | To make room, a device says it doesn’t have a chapter before it asks who does | However many let go at once, [one of them still has it](../research/proofs/Room.tla). Only your own devices count, because anybody else can go dark. A file you added yourself is never deleted, because it may be the only one |
 | What you chose is kept beside the index: pause, the daily limit, which websites may read it, the shelf’s name | The index is thrown away whenever a new version wants another shape. They used to go with it, so an update could have started sharing again after you paused it. Old indexes are deleted once nothing has used them for a month |
 | Removing something from all your devices can be undone for 30 days, on any of them | A slip shouldn’t cost you a series. Each device keeps its own files until it has been on for 30 days, so [a clock that jumps, or a device that was off for a year, can’t hurry it or bring something back](../research/proofs/Gone.tla). An undo that reaches a device after its 30 days is too late there |
-| What you put in a folder you’re sharing goes out by itself | Sharing means the folder, not what was in it when you started. `ferry share` says so. A comic you’d rather keep to yourself belongs in another folder |
+| What you put in a folder you’re sharing goes out by itself | Sharing means the folder, not what was in it when you started. `ferry share` says so. It goes to people you invited, or to anybody if the shelf is public. A comic you’d rather keep to yourself belongs in another folder, or `ferry private` keeps its series back |
 | A file you put back yourself counts as an undo | You clearly want it, and the other choice is a file that keeps vanishing |
 | Notes between your devices are closed with AES-256-GCM-SIV | It’s a standard, and `aws-lc-rs` was already here for private lines. The same facts always make the same note, so “is anything new?” is one small question. Quantum computers don’t break it |
 | [What you’ve read is split into pieces](../spec/README.md#your-own-devices), each with its own print | Devices that differ only read the pieces that differ. After one change among 20,000, two devices read 66 KB between them, not 2 MB, and gave 120 bytes. [Rateless set reconciliation](https://arxiv.org/abs/2402.02668) would send even less, but both sides have to be there to answer, and a folder can’t |
@@ -122,6 +122,9 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | [A tree of fingerprints inside big files](../spec/README.md#stopping-and-carrying-on), as BitTorrent v2 has | A plain list of them does the same job with a request we already have. Nothing Ferry opens yet is big enough to need either |
 | Blockchain or coins | A signed list already shows who published what |
 | Postgres or a data warehouse | Nothing here needs a shared database |
+| DuckDB, ClickHouse or Parquet in place of SQLite | They’re for reading a few columns of very many rows, and Ferry looks up a few rows at a time. DuckDB is fine for reading a simulator’s results on our own computers. It doesn’t ship |
+| Asking a server for just the part of a list you need | It’s quick, and it shows the server what you searched for. A list is fetched whole and searched on your own device |
+| Analytics | [Nobody else needs to know what you read](privacy.md), and that includes us |
 | Our own picture format | Nobody else could open it |
 | Hiding a feature a shop refused behind a switch we can turn on later | Apple doesn’t allow it, and people couldn’t trust what they installed. That shop’s copy is [built without it](communities.md#the-order) |
 | Encrypting early chapters | Whoever paid can open one, so whoever paid can leak one. It would only add a way to lose a book you bought. [They sit on a shelf of their own](communities.md#paying-and-early-chapters) |

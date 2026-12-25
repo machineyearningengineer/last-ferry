@@ -42,7 +42,7 @@ There’s no limit on devices, because we’d have to track them and a changed a
 
 | Thing | Signed by | Removed by |
 |---|---|---|
-| A release | Its publisher | The publisher can ask |
+| A release | Its publisher | The publisher [can ask](decisions.md#yes). Your own copy stays |
 | A comment or picture | Whoever wrote it | Its writer, or a moderator there |
 | Members, levels, bans and what’s hidden | The group | The group |
 | Payment details | Nobody in Ferry | The payment service |

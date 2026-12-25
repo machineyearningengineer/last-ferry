@@ -27,7 +27,7 @@ If nobody would think otherwise, don’t say it. “Many languages” is enough.
 
 ## Say what’s true
 
-Never say comics “can’t be lost”. If every copy of a page is gone, it’s gone. Never say it’s “uncensorable”. Publishers can take work back, and ferries that follow the rules respect that. Say “tested” only about something in `npm test`, and say where it was tested.
+Never say comics “can’t be lost”. If every copy of a page is gone, it’s gone. Never say it’s “uncensorable”. A publisher will be able to ask for work back. Ferries that follow the rules will stop passing it on, and your own copy stays. Say “tested” only about something in `npm test`, and say where it was tested.
 
 ## Say “source”, not “website”
 

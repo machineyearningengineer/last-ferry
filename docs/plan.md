@@ -1,6 +1,17 @@
 # The plan
 
-**A comic you can open today still opens tomorrow, in any app, even if whoever served it is gone.** The one exception is a comic its publisher takes back.
+## What we optimise
+
+In this order:
+
+1. Pages are always real.
+2. Copies outlive their source.
+3. Chapters open fast.
+4. As few people as possible learn what you read.
+
+## The promise
+
+**A comic you can open today still opens tomorrow, in any app, even if whoever served it is gone.** If its publisher asks for it back, ferries will stop passing it on, and your copy stays.
 
 ## The problems
 
@@ -8,7 +19,7 @@
 |---|---|
 | A site shuts down and its comics vanish | Anyone who kept a copy can hand it on |
 | You can’t tell if a copy was changed | Every page is checked against the publisher’s signed list |
-| Popular comics are expensive to host | People who keep a copy help send it |
+| Popular comics are expensive to host | People who keep a copy help send it to anybody they’ve invited. Helping strangers comes later |
 | Your collection is stuck in one app | Pages stay ordinary pictures, in ordinary folders |
 | Half your chapter is missing | Ferry sees which pages are missing and fetches those |
 | Each language needs a full copy | A translation is a small file of words |
@@ -33,11 +44,11 @@ Each step ends with something you can see working. We don’t start the next one
 | 3 | **A pretend network.** Sixty ferries running the real core, with lost messages, full disks and dead companies. Every failure can be replayed | [Done](../core/laws/crowd.rs) for copying. Full disks and whole companies going dark are next |
 | 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people whose shelf listed it | Done. While you’re sharing, it reads the whole shelf about once a month and mends what went bad |
 | 5 | **Many sources at once.** Different pages from everybody who listed them | Done |
-| 6 | **[Private lines between ferries](../spec/README.md#private-lines).** Post-quantum, with nothing weaker to fall back to | Done. A browser on another computer still reads over plain HTTP |
+| 6 | **[Private lines between ferries](../spec/README.md#private-lines).** Post-quantum, with nothing weaker to fall back to | Done. A browser can’t open one, so from another computer it can only read a public shelf, over plain HTTP |
 | 7 | **A daily limit on sharing** | Done in the program. The phone app sends nothing to other people, so it has nothing to limit |
 | 8 | **[Replacing a lost or stolen key](../spec/README.md#replacing-a-key).** `ferry spare` and `ferry restore` | Done in the program. The phone app doesn’t need it until it can publish |
 | 9 | **[What you’ve read, on all your devices](../spec/README.md#your-own-devices).** `ferry pair`, `ferry join` and `ferry sync` | Done in the program and the phone app, with [the same library on each](../spec/README.md#the-same-library). A phone joins by scanning a code, and `ferry remove` makes room, or takes something off all of them with 30 days to undo it. Devices that are never on together can share a folder. Next: a phone’s own files on the others |
-| 10 | **Two real homes.** One switches off, and the other still opens everything | Two computers in one home do this. A home behind a router can’t be reached yet, and that finishes step 1 |
+| 10 | **Two real homes.** One switches off, and the other still opens everything | Two computers in one home do this, once one has [invited the other](../spec/README.md#who-may-come-in). A home behind a router can’t be reached yet, and that finishes step 1 |
 
 Members, early chapters and comments are planned in [Communities](communities.md), and wait for part 10.
 
