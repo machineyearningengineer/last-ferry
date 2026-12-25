@@ -41,7 +41,7 @@ impl Copier<'_> {
         known::remember(self.home, from, &now)?;
 
         let theirs: HashSet<Print> = items.iter().map(|item| item.release).collect();
-        shelf.begin()?;
+        let change = shelf.begin()?;
         for note in shelf.asleep()?.iter().filter(|p| !theirs.contains(p)).filter_map(|p| coming::find(&shelf.root, p))
         {
             if link(&note.from).is_ok_and(|place| place.by == key) {
@@ -49,7 +49,7 @@ impl Copier<'_> {
                 shelf.unfollow()?;
             }
         }
-        shelf.commit()?;
+        change.commit()?;
 
         let (mut turn, mut listed) = (0, HashSet::new());
         for some in items.chunks(SOME) {

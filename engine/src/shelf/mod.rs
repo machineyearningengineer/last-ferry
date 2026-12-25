@@ -1,5 +1,6 @@
 //! What Ferry remembers about a folder. It can be thrown away and rebuilt, because the files are the truth.
 mod away;
+mod change;
 mod chapters;
 mod db;
 mod gone;
@@ -65,13 +66,6 @@ impl Shelf {
     }
     fn short<'a>(&self, path: &'a Path) -> &'a Path {
         path.strip_prefix(&self.root).unwrap_or(path)
-    }
-    pub(crate) fn begin(&self) -> R<()> {
-        self.db.run("begin immediate", []).map(drop)
-    }
-    pub(crate) fn commit(&self) -> R<()> {
-        self.settle()?;
-        self.db.run("commit", []).map(drop)
     }
 
     pub(crate) fn stamps(&self) -> R<std::collections::HashMap<PathBuf, Stamp>> {

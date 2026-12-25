@@ -32,7 +32,7 @@ pub(crate) fn refresh(shelf: &Shelf, home: &Path) -> R<()> {
 /// changed since last time, this does nothing.
 pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
     let by = key.public();
-    shelf.begin()?;
+    let change = shelf.begin()?;
     loop {
         let some = shelf.unsigned(SOME)?;
         if some.is_empty() {
@@ -73,7 +73,7 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
         shelf.set("changed", "0")?;
         shelf.set("signer", &signer)?;
     }
-    shelf.commit()
+    change.commit()
 }
 
 /// A long shelf is kept in parts, so somebody who has the last one only asks for what changed.
