@@ -302,7 +302,7 @@ A shelf is a signed list of signed lists, so having somebody’s library doesn�
 - **It shares only what it has.** A chapter with no pages here isn’t in this device’s own `library`.
 - **The same pages are the same chapter, whoever signed them.** If you already have them under another name, nothing is listed twice.
 - **If something leaves their shelf, it leaves yours too, unless you have its pages.** Nothing on your disk is removed because of somebody else.
-- **To make room, say you don’t have it, then ask.** A device stops answering `GET /have/RELEASE` for that chapter. Only then does it ask your other devices, and it deletes its pages if one of them has them all. Asking first isn’t safe: two devices would each let go because the other one had it.
+- **To make room, say you don’t have it, then ask.** A device stops answering `GET /have/RELEASE` for that chapter. Only then does it ask your other devices, and it deletes its pages if one of them has them all. Asking first isn’t safe: two devices would each let go because the other one had it. Whoever is asked looks at its disk first, and a file that’s gone or was changed doesn’t count. Then the one asking fetches a page and checks it.
 - **Removing something everywhere is a fact, `gone`.** A device that hears it moves its files to `.ferry-removed/` beside your comics, and doesn’t list that chapter from anybody again. Taking the fact back moves them back. After 30 days they’re deleted. Each device counts only days it was on, so a wrong clock can’t hurry it.
 - **The fact itself is never deleted.** Otherwise a device that was off for a year would bring everything back.
 
