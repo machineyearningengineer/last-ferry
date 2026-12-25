@@ -31,6 +31,8 @@ enum Kind {
 #[derive(Clone, Debug)]
 struct Ferry {
     kind: Kind,
+    /// It showed us a shelf with this release on it.
+    listed: bool,
     has: Vec<bool>,
     /// A dock of plain files can't say what it has.
     plain: bool,
@@ -75,7 +77,7 @@ fn play(pages: usize, ferries: &mut [Ferry], reading: Option<usize>) -> Played {
     let prints: Vec<Print> = (0..pages).map(|n| Print::of(&page(n))).collect();
     let (mut crowd, mut parts, mut kept) =
         (Crowd::new(pages, Have::none(pages), 7), vec![vec![]; pages], BTreeSet::new());
-    let ids: Vec<usize> = ferries.iter().map(|_| crowd.join()).collect();
+    let ids: Vec<usize> = ferries.iter().map(|f| crowd.join(f.listed)).collect();
     let mut jobs: Vec<Job> = vec![];
     let (mut now, mut looked, mut first) = (0, None, None);
     let mut asked = vec![0; ferries.len()];
@@ -99,6 +101,7 @@ fn play(pages: usize, ferries: &mut [Ferry], reading: Option<usize>) -> Played {
             match crowd.next(now, reading) {
                 Next::Ask { page, who } => {
                     let f = &ferries[who];
+                    assert!(f.listed, "somebody who never listed it was asked, so now they know you want it");
                     assert!(!jobs.iter().any(|j| j.page == page), "one page was asked for twice at once");
                     assert!(!kept.contains(&page), "a page that's here was asked for again");
                     assert!(jobs.iter().filter(|j| j.who == who).count() < EACH, "one ferry was asked for too much");
@@ -174,12 +177,14 @@ fn ferry(pages: usize) -> impl Strategy<Value = Ferry> {
         some
     });
     let full = prop_oneof![3 => Just(0), 1 => 0..8000u64];
-    (kind, vec(any::<bool>(), pages), any::<bool>(), 1..400u64, awake, drops, full)
-        .prop_map(|(kind, has, plain, slow, awake, drops, full)| Ferry { kind, has, plain, slow, awake, drops, full })
+    let some = (kind, vec(any::<bool>(), pages), any::<bool>(), 1..400u64, awake, drops, full).prop_map(
+        |(kind, has, plain, slow, awake, drops, full)| Ferry { kind, has, plain, awake, drops, full, ..ready(0, slow) },
+    );
+    (prop::bool::weighted(0.8), some).prop_map(|(listed, some)| Ferry { listed, ..some })
 }
-/// Pages that somebody honest has, and who's there from beginning to end.
+/// Pages that somebody honest has, who listed them and is there from beginning to end.
 fn sure(pages: usize, ferries: &[Ferry]) -> BTreeSet<usize> {
-    let stays = |f: &&Ferry| f.kind == Kind::Honest && f.awake == (0, u64::MAX);
+    let stays = |f: &&Ferry| f.kind == Kind::Honest && f.listed && f.awake == (0, u64::MAX);
     (0..pages).filter(|n| ferries.iter().filter(stays).any(|f| f.has[*n])).collect()
 }
 
@@ -204,6 +209,7 @@ proptest! {
 fn ready(pages: usize, slow: u64) -> Ferry {
     Ferry {
         kind: Kind::Honest,
+        listed: true,
         has: vec![true; pages],
         plain: false,
         slow,
@@ -252,7 +258,7 @@ fn more_ferries_are_quicker_and_the_slow_ones_cost_nothing() {
 #[test]
 fn the_rest_of_a_page_goes_to_somebody_much_quicker() {
     let mut crowd = Crowd::new(3, Have::none(3), 0);
-    let (slow, quick) = (crowd.join(), crowd.join());
+    let (slow, quick) = (crowd.join(true), crowd.join(true));
     assert_eq!(crowd.next(0, None), Next::Wait, "nobody has answered yet");
     crowd.says(slow, Said::Has(Have::all(3)));
     assert_eq!(crowd.next(0, None), Next::Ask { page: 0, who: slow });
@@ -269,10 +275,19 @@ fn the_rest_of_a_page_goes_to_somebody_much_quicker() {
     assert_eq!(crowd.next(0, None), Next::Ask { page: 0, who: quick });
 }
 
+/// It has everything, it's quick and it says so. It's still not asked, even if that means the chapter never comes.
+#[test]
+fn whoever_never_listed_it_is_never_asked() {
+    let silent = Ferry { listed: false, ..ready(9, 1) };
+    let played = play(9, &mut [silent.clone(), ready(9, 300)], None);
+    assert_eq!((played.end, played.asked), (End::Whole, vec![0, 9]));
+    assert_eq!(play(9, &mut [silent], None).end, End::Stuck((0..9).collect()));
+}
+
 #[test]
 fn being_stopped_is_nobodys_fault() {
     let mut crowd = Crowd::new(2, Have::none(2), 0);
-    let who = crowd.join();
+    let who = crowd.join(true);
     crowd.says(who, Said::Has(Have::all(2)));
     for _ in 0..20 {
         assert_eq!(crowd.next(0, Some(0)), Next::Ask { page: 0, who });

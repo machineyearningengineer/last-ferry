@@ -31,8 +31,8 @@ Each step ends with something you can see working. We don’t start the next one
 | 1 | **[The ferry program](../ferry/README.md).** Opens, checks, shares and copies a folder | Works, between computers too. [One line installs it](downloads.md), and [`ferry update`](releases.md#updating) never stops what you’re sharing |
 | 2 | **[Split out the core](../core/README.md) and the engine.** One library that the program and every app use | Done. [The phone app](../app/README.md) carries it, and builds for a real iPhone |
 | 3 | **A pretend network.** Sixty ferries running the real core, with lost messages, full disks and dead companies. Every failure can be replayed | [Done](../core/laws/crowd.rs) for copying. Full disks and whole companies going dark are next |
-| 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people you’ve copied from | Done. While you’re sharing, it reads the whole shelf about once a month and mends what went bad |
-| 5 | **Many sources at once.** Different pages from everybody who has them | Done |
+| 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people whose shelf listed it | Done. While you’re sharing, it reads the whole shelf about once a month and mends what went bad |
+| 5 | **Many sources at once.** Different pages from everybody who listed them | Done |
 | 6 | **[Private lines between ferries](../spec/README.md#private-lines).** Post-quantum, with nothing weaker to fall back to | Done. A browser on another computer still reads over plain HTTP |
 | 7 | **A daily limit on sharing** | Done in the program. The phone app sends nothing to other people, so it has nothing to limit |
 | 8 | **[Replacing a lost or stolen key](../spec/README.md#replacing-a-key).** `ferry spare` and `ferry restore` | Done in the program. The phone app doesn’t need it until it can publish |

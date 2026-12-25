@@ -19,6 +19,10 @@
   { "id": "asked-once", "claim": "No page is asked of two ferries at once, or fetched twice", "proofs": [
     { "kind": "Model", "file": "research/proofs/Copy.tla", "name": "AskedOnce" },
     { "kind": "Core", "file": "core/laws/crowd.rs", "name": "one page was asked for twice at once" } ] },
+  { "id": "asked-listed", "claim": "A chapter is asked for only where it was listed, so nobody else learns you want it", "proofs": [
+    { "kind": "Core", "file": "core/laws/crowd.rs", "name": "whoever_never_listed_it_is_never_asked" },
+    { "kind": "Program", "file": "ferry/listed.test.mjs", "name": "a chapter arrives, and somebody who never listed it isn't asked" },
+    { "kind": "Program", "file": "ferry/listed.test.mjs", "name": "it's mended by whoever listed it, and nobody else is asked" } ] },
   { "id": "parts", "claim": "A small change to a long shelf sends a small part of it, and a part nobody named is refused", "proofs": [
     { "kind": "Core", "file": "core/laws/rules.rs", "name": "a_part_is_what_the_shelf_named" },
     { "kind": "Program", "file": "engine/src/parts.rs", "name": "a_small_change_stays_small" },

@@ -14,8 +14,7 @@ pub const HANDS: usize = 16;
 pub const PATIENCE: u32 = 4;
 /// Milliseconds to leave somebody alone after one let-down. It doubles each time.
 const REST: u64 = 250;
-/// After being told this often in a row that a ferry is full, it isn't asked for this release again. That's about ten
-/// seconds.
+/// After being full this often in a row, about ten seconds, a ferry isn't asked for this release again.
 pub const FULL: u32 = 8;
 /// How many times quicker somebody has to be before the rest of a page is taken to them.
 const QUICKER: u64 = 3;
@@ -112,8 +111,9 @@ impl Crowd {
     pub const fn new(pages: usize, here: Have, dice: u64) -> Crowd {
         Crowd { taken: here, pages, ferries: Vec::new(), dice }
     }
-    /// Somebody who might have it. They aren't asked for anything until they've [said](Crowd::says) what they have.
-    pub fn join(&mut self) -> usize {
+    /// Somebody who might have it. Asking tells them what you're after, so they're [over](Crowd::over) unless a shelf of
+    /// theirs `listed` it. Even then, they first have to [say](Crowd::says) what they have.
+    pub fn join(&mut self, listed: bool) -> usize {
         self.ferries.push(Ferry {
             have: None,
             lacks: Have::none(self.pages),
@@ -121,7 +121,7 @@ impl Crowd {
             busy: 0,
             pace: None,
             broke: false,
-            downs: 0,
+            downs: if listed { 0 } else { PATIENCE },
             full: 0,
             until: 0,
         });
@@ -139,7 +139,7 @@ impl Crowd {
             });
         }
     }
-    /// They've let us down too often, or sent something wrong. Nothing they say changes that.
+    /// They never listed it, let us down too often, or sent something wrong. Nothing they say changes that.
     pub fn over(&self, who: usize) -> bool {
         self.ferries.get(who).is_none_or(Ferry::over)
     }

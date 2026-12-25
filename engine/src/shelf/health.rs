@@ -1,5 +1,6 @@
 //! Which files are whole, which went bad, and which to read next.
-use super::{R, Shelf, Stamp, bytes, path};
+use super::{R, Shelf, Stamp, bytes, path, same};
+use ferry_core::Print;
 use rusqlite::params;
 use std::path::{Path, PathBuf};
 
@@ -12,6 +13,16 @@ impl Shelf {
     /// Files that went bad and can be mended.
     pub(crate) fn hurts(&self) -> R<Vec<PathBuf>> {
         self.db.all("select path from file where hurt = 1 order by path", [], |r| Ok(self.root.join(path(r, 0)?)))
+    }
+    /// Every signed list this file's chapter is known by. The same pages can be signed by several people.
+    pub(crate) fn releases_in(&self, at: &Path) -> R<Vec<Print>> {
+        let mut all: Vec<Print> = self.seal_in(at)?.iter().map(|raw| Print::of(raw)).collect();
+        let sql = "select work from file where path = ? and work is not null";
+        let Some(work) = self.db.one(sql, [bytes(self.short(at))], |r| r.get(0))? else { return Ok(all) };
+        let same = same(self.pages_of(work)?.iter().map(|page| page.print));
+        all.extend(self.like(&same)?.into_iter().filter_map(|work| work.release));
+        all.extend(self.twins(&same)?);
+        Ok(all)
     }
     pub(crate) fn stamp(&self, at: &Path) -> R<Option<Stamp>> {
         let sql = "select size, changed, touched, inode from file where path = ?";

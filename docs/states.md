@@ -62,6 +62,7 @@ One record for each ferry, kept while a chapter is copied. It’s [`core/src/cro
 
 | State | Can become | When |
 |---|---|---|
+| New | Over | Its shelf never listed this chapter, so it isn’t asked at all |
 | New | Ready | It says what it has, or answers without saying |
 | New, Ready | Away | It can’t be reached |
 | Ready | Resting | Nothing came. The wait doubles each time, and one good page ends the count |

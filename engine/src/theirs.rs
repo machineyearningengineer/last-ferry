@@ -54,6 +54,21 @@ impl Kept {
     }
 }
 
+fn kept(home: &Path, by: PublicKey) -> PathBuf {
+    home.join("shelves").join(by.to_string())
+}
+/// Whether any of these was on their shelf when they last showed it to us. Asking them for anything else would tell them
+/// what you read.
+pub(crate) fn listed(home: &Path, by: PublicKey, releases: &[Print]) -> bool {
+    let names: Vec<String> = releases.iter().map(Print::to_string).collect();
+    let mut files = fs::read_dir(kept(home, by)).into_iter().flatten().flatten();
+    // Somebody can share one release with no shelf around it. Then the file is the release itself.
+    files.any(|e| {
+        let list = if names.is_empty() { String::new() } else { fs::read_to_string(e.path()).unwrap_or_default() };
+        names.iter().any(|name| e.file_name() == name.as_str() || list.contains(name))
+    })
+}
+
 /// The newest thing this key has signed, a whole shelf or one release: what it's called, and what's on it.
 pub(crate) fn newest(
     line: &mut Line,
@@ -65,7 +80,7 @@ pub(crate) fn newest(
     loop {
         let signed: (u8, Latest) = list::open_with(&line.get(Thing::Newest(key), Latest::MOST)?, key)?;
         follows(seen, &signed)?;
-        let mut kept = Kept { dir: home.join("shelves").join(key.to_string()), used: HashSet::new() };
+        let mut kept = Kept { dir: kept(home, key), used: HashSet::new() };
         match whole(line, &mut kept, key, signed.1.list) {
             // It was published again after we asked, so the answer points at something that's gone.
             Err(e) if tries.next().is_some() && matches!(e.downcast_ref(), Some(Stop::Missing)) => {}

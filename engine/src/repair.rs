@@ -8,6 +8,7 @@ use crate::{
     page::{People, local},
     scan,
     shelf::{Found, Shelf, Stamp},
+    theirs,
 };
 use ferry_core::{
     Print,
@@ -51,6 +52,7 @@ pub(crate) fn repair(
     say: &dyn Fn(&str),
 ) -> R<Mended> {
     let given = from.map(link).transpose()?;
+    let by = given.as_ref().map(|place| place.by);
     let mut people = People::new(known::askable(home, given));
     let mut out = Mended::default();
     let hurts = shelf.hurts()?;
@@ -60,6 +62,9 @@ pub(crate) fn repair(
     }
     for path in hurts {
         let file = path.strip_prefix(&shelf.root).unwrap_or(&path).to_path_buf();
+        // Whoever you named, and whoever had it on their shelf. Nobody else hears what you have.
+        let releases = shelf.releases_in(&path)?;
+        people.only(|who| by == Some(who) || theirs::listed(home, who, &releases));
         match mend(shelf, &path, keep, care, &mut people, &mut out) {
             Ok(()) => {
                 shelf.tell("page.mended", &serde_json::json!({ "file": file.to_string_lossy() }))?;

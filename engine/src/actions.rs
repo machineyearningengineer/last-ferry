@@ -255,7 +255,7 @@ pub const ALL: &[Action] = &[
     },
     Action {
         name: "repair",
-        says: "Mend files that went bad, with good pages from this disk or from people you've copied from",
+        says: "Mend files that went bad, with good pages from this disk or from people whose shelf listed them",
         needs: &[may("from", Kind::Text, "A link to somebody else who might have them"), KEEP_FREE],
         does: Does::Changes,
         run: mend,

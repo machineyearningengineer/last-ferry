@@ -78,8 +78,8 @@ impl Copier<'_> {
         listed: &mut HashSet<Print>,
         done: &mut Done,
     ) -> R<Option<(Vec<u8>, String)>> {
-        let (shelf, twin) = (self.shelf, format!("same {}", item.release));
-        let known = shelf.own(&twin)?.and_then(|same| Print::read(&same));
+        let (shelf, twin) = (self.shelf, item.release);
+        let known = shelf.twin(&twin)?;
         if !listed.insert(item.release)
             || shelf.release(&item.release)?.is_some()
             || known.map(|p| shelf.settled(&p)).transpose()? == Some(true)
@@ -95,7 +95,7 @@ impl Copier<'_> {
         let print = same(list.files.iter().map(|p| p.print));
         // What you removed from all your devices isn't listed again because somebody still has it.
         if shelf.settled(&print)? || !listed.insert(print) {
-            shelf.set(&twin, &print.to_string())?; // so its list isn't fetched again each time their shelf changes
+            shelf.set_twin(&twin, &print)?; // so its list isn't fetched again each time their shelf changes
             done.had += 1;
             return Ok(None);
         }

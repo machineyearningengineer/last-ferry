@@ -1,5 +1,5 @@
 //! Looks after a shelf while it's open. Some of it is read again every day, so all of it is about once a month. What
-//! went bad is mended from this disk, or by somebody you've copied from.
+//! went bad is mended from this disk, or by somebody whose shelf listed it.
 use crate::{
     R,
     answers::now,

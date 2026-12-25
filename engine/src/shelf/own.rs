@@ -43,6 +43,21 @@ impl Shelf {
     pub(crate) fn unset(&self, name: &str) -> R<()> {
         self.db.run("delete from own where name = ?", [name]).map(drop)
     }
+    /// The pages in a list that somebody else signed, if you had them already when it was read.
+    pub(crate) fn twin(&self, release: &Print) -> R<Option<Print>> {
+        Ok(self.own(&format!("same {release}"))?.and_then(|same| Print::read(&same)))
+    }
+    pub(crate) fn set_twin(&self, release: &Print, same: &Print) -> R<()> {
+        self.set(&format!("same {release}"), &same.to_string())
+    }
+    /// All those lists for the same pages.
+    pub(crate) fn twins(&self, same: &Print) -> R<Vec<Print>> {
+        let sql = "select name, value from own where name > 'same ' and name < 'same!'";
+        let all = self.db.all(sql, [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let same = same.to_string();
+        let ours = all.into_iter().filter(|(_, pages)| *pages == same);
+        Ok(ours.filter_map(|(name, _)| Print::read(name.strip_prefix("same ")?)).collect())
+    }
     /// The first test versions kept your choices in the index.
     pub(super) fn bring_choices(&self) -> R<()> {
         for name in CHOICES {

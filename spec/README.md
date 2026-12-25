@@ -28,6 +28,8 @@ Where to cut is the owner’s choice. Ours cuts a shelf of more than 256 entries
 
 There’s one shortcut. `GET /have/PRINT` says which pages of a release somebody has right now. It saves asking for each one, and nothing breaks without it: ask for a page, and either it comes or it doesn’t. That’s why it isn’t signed.
 
+**Ask for a release only where it was listed.** Asking tells a ferry what you’re after, so ask only the ones whose newest shelf, as you last read it, has that release on it. That goes for `/have`, for its pages, and for mending a copy that went bad.
+
 Naming bytes by their fingerprint and following a key to the newest version aren’t new ideas. Git does it with objects and refs, IPFS with IPNS, and BitTorrent with mutable items. What’s Ferry’s own is what goes in the lists, and that a plain folder is enough to take part.
 
 Everything you see is a list compared with what’s here:

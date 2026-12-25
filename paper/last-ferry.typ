@@ -179,9 +179,10 @@ A chapter always ends, because its list is fixed. A series can go on for ever, b
 
 == Who to ask for what
 
-When several ferries have the same release, we ask all of them at once, for different pages. These are the rules, and the whole of them fits in about 200 lines with no clock and no network inside:
+When several ferries list the same release, we ask all of them at once, for different pages. These are the rules, and the whole of them fits in about 200 lines with no clock and no network inside:
 
-+ Ask everybody who lets you in what they have, and again every few seconds. Somebody who’s still copying has more each time.
++ Ask only ferries whose shelf listed the release. Asking tells them what you’re after, and whoever listed it could already guess. #sure("asked-listed")
++ Ask each of those what it has, and again every few seconds. Somebody whose copy is damaged or half gone says so.
 + Give each page to one ferry: whoever should get it here soonest, counting what they’re already sending. #sure("asked-once")
 + If somebody’s reading, fetch the page they need next. If nobody is, fetch the page with the fewest copies, as BitTorrent does #cite(<rarest>). #sure("rarest") Everybody breaks ties in an order of their own, or they’d all ask for the same page and have nothing to swap.
 + If somebody free would be much quicker, let them send the rest of the page. #sure("handover")

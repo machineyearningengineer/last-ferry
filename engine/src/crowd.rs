@@ -8,6 +8,7 @@ use crate::{
     line::{Fill, Line, Place, Stop},
     page::{self, Lie, Piece, local},
     part::Part,
+    theirs,
 };
 use ferry_core::{
     Crowd, Fault, Have, Print,
@@ -18,6 +19,7 @@ use ferry_core::{
 use std::{
     collections::{HashMap, HashSet},
     fmt,
+    path::Path,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
@@ -77,18 +79,20 @@ impl Sources {
     fn now(&self) -> u64 {
         u64::try_from(self.began.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
-    /// Asks everybody what they have, now and then. Nobody waits for the answers.
-    fn look(self: &Arc<Sources>, places: impl FnOnce() -> Vec<Place>) {
+    /// Asks everybody who listed it what they have, now and then. Nobody waits for the answers.
+    fn look(self: &Arc<Sources>, home: &Path, note: &Note) {
         if self.state().looked.is_some_and(|at| at.elapsed() < LOOK) {
             return;
         }
-        let places = places();
+        let from = link(&note.from).ok();
+        let by = from.as_ref().map(|place| place.by);
+        let places = known::askable(home, from);
         let mut state = self.state();
         state.looked = Some(Instant::now());
         for at in places {
             let who = state.ferries.iter().position(|f| f.at == at).unwrap_or_else(|| {
                 state.ferries.push(Ferry { line: Some(Line::new(at.clone())), at: at.clone() });
-                state.crowd.join()
+                state.crowd.join(by == Some(at.by) || theirs::listed(home, at.by, &[self.release]))
             });
             let over = state.crowd.over(who);
             let line = state.ferries.get_mut(who).filter(|_| !over).and_then(|f| f.line.take());
@@ -232,7 +236,7 @@ impl Copier<'_> {
                             break;
                         }
                         // Read again each time, so somebody you add while it's arriving helps straight away.
-                        all.look(|| known::askable(home, link(&note.from).ok()));
+                        all.look(home, note);
                         let (n, who, at) = match all.next(note.reading(root)) {
                             (Next::Ask { page, who }, Some(at)) => (page, who, at),
                             (Next::Ask { .. }, None) => break,

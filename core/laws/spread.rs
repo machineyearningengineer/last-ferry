@@ -39,7 +39,7 @@ fn spread(pages: usize, people: usize) -> f64 {
     let mut crowds: Vec<Crowd> = (0..all as u64)
         .map(|n| {
             let mut crowd = Crowd::new(pages, Have::none(pages), n.wrapping_mul(0x1234_5678_9abc_def1));
-            (0..all).for_each(|_| _ = crowd.join());
+            (0..all).for_each(|_| _ = crowd.join(true));
             crowd
         })
         .collect();

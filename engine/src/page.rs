@@ -6,7 +6,7 @@ use crate::{
     line::{Fill, Line, Place},
     shelf::Shelf,
 };
-use ferry_core::{Fault, Picture, Print, archive::Entry, format::File as Page, http::Thing};
+use ferry_core::{Fault, Picture, Print, PublicKey, archive::Entry, format::File as Page, http::Thing};
 use std::{fmt, fs::File, thread::sleep, time::Duration};
 
 /// Already on this disk, in any chapter? Then don't fetch it, but do check it.
@@ -43,10 +43,20 @@ impl Piece for Vec<u8> {
 /// How often to go round everybody again when nothing new arrives. Each wait is longer than the last.
 const ROUNDS: u32 = 3;
 /// People who might have one page, in the order to ask them.
-pub(crate) struct People(Vec<Line>);
+pub(crate) struct People(Vec<Person>);
+struct Person {
+    by: PublicKey,
+    line: Line,
+    /// They may be asked for what's being mended now.
+    asked: bool,
+}
 impl People {
     pub(crate) fn new(places: impl IntoIterator<Item = Place>) -> People {
-        People(places.into_iter().map(Line::new).collect())
+        People(places.into_iter().map(|at| Person { by: at.by, line: Line::new(at), asked: false }).collect())
+    }
+    /// Says who may be asked from here on. Until then, nobody is.
+    pub(crate) fn only(&mut self, may: impl Fn(PublicKey) -> bool) {
+        self.0.iter_mut().for_each(|person| person.asked = may(person.by));
     }
     /// The first right answer. If one of them stops halfway, the next carries on from the same byte. The first person's
     /// reason is the one worth hearing, because they're who you chose.
@@ -54,19 +64,24 @@ impl People {
         let (mut to, mut why, mut round) = (vec![], None, 0);
         loop {
             let before = to.len();
-            for line in self.0.iter_mut().filter(|line| line.answers()) {
-                match one(line, p, &mut to) {
+            for person in self.0.iter_mut().filter(|person| person.might()) {
+                match one(&mut person.line, p, &mut to) {
                     Err(e) if !e.is::<Lie>() => drop(why.get_or_insert(e)),
                     done => return done,
                 }
             }
             // Only worth waiting for somebody who started. A page nobody has won't turn up.
             round = if to.len() > before { 0 } else { round + 1 };
-            if to.is_empty() || round >= ROUNDS || !self.0.iter().any(Line::answers) {
+            if to.is_empty() || round >= ROUNDS || !self.0.iter().any(Person::might) {
                 return Err(why.unwrap_or_else(|| "nobody who might have it can be reached".into()));
             }
             sleep(Duration::from_millis(250 << round));
         }
+    }
+}
+impl Person {
+    fn might(&self) -> bool {
+        self.asked && self.line.answers()
     }
 }
 /// The page from one person, from wherever it had got to.
