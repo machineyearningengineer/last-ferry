@@ -75,7 +75,7 @@ It offers the same actions as the command line, because both come from one list.
 
 [`main.rs`](src/main.rs) turns words into an action, and [`mcp.rs`](src/mcp.rs) does the same for agents. Everything they can do is in [`engine/`](../engine), which the apps carry too.
 
-`npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
+`npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. Four suites run at a time, and `node ferry/suites.mjs` runs only those, on a program you’ve already built. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
 
 Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/guests.test.mjs` asks a ferry for everything it has without an invitation, and has to get nothing. `node ferry/private.test.mjs` does the same for what you keep private, as a guest who knows its prints. `node ferry/kinds.test.mjs` passes a book and a film through three ferries that can’t open them. `node ferry/listed.test.mjs` checks that a chapter is only asked for where it was listed. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read. `node ferry/shelves.test.mjs` puts one library on two of them, and opens parts of it.
 
