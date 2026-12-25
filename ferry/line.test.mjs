@@ -83,10 +83,12 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
     port.then(p => { const s = secure({ port: p, host: "127.0.0.1", rejectUnauthorized: false }, () => ok(ok.up)); s.on("error", () => {}) }) })
   const from = Date.now(), gone = new Promise(ok => drip.on("close", () => ok(Date.now() - from))); drip.write(Buffer.from([0x17, 3, 3, 0x41, 0])); const more = setInterval(() => drip.write(Buffer.from([7])), 2000), took = await Promise.race([gone, new Promise(ok => setTimeout(ok, 25_000, null))]); clearInterval(more)
   T("they get 15 seconds to ask, the same as anybody", took !== null && took < 20_000, `${(took / 1000).toFixed(0)} s`) }
-{ const held = Array.from({ length: 40 }, () => { const s = connect(ann.port, "127.0.0.1"); s.on("error", () => {}); s.write("GET /"); return s }); await new Promise(ok => setTimeout(ok, 300)); const r = await copy(ann.link); for (const s of held) s.destroy()
-  T("a ferry that's full doesn't make anybody ask in the open", r.code === 2 && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
+{ const held = Array.from({ length: 40 }, () => { const s = connect(ann.port, "127.0.0.1"); s.on("error", () => {}); s.write("GET /"); return s }); await new Promise(ok => setTimeout(ok, 300)); setTimeout(() => { for (const s of held) s.destroy() }, 3000); const r = await copy(ann.link)
+  T("a ferry that's full is waited for, and nobody asks in the open", r.code === 0 && r.said.includes("Waiting for a place") && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
 { let calls = 0, until = 0; const port = await listen(createServer(a => { a.on("error", () => {}); if (calls++ === 1) until = Date.now() + 3000; if (calls > 1 && Date.now() < until) return a.end("HTTP/1.1 503 Busy\r\ncontent-length: 0\r\nretry-after: 1\r\nconnection: close\r\n\r\n"); const b = connect(ann.port, "127.0.0.1"); b.on("error", () => {}); a.pipe(b); b.pipe(a) }))
   const from = Date.now(), r = await copy(at(port)); T("one that's full for a moment is waited for", r.code === 0 && r.here === 1 && calls > 4, `${calls} calls, ${((Date.now() - from) / 1000).toFixed(1)} s`) }
+{ const from = Date.now(), all = await Promise.all(Array.from({ length: 40 }, () => copy(ann.link))), bad = all.filter(r => r.code !== 0 || r.here !== 1)
+  T("forty people want the only copy at once, and all of them get it", bad.length === 0, bad[0]?.said.trim().split("\n").at(-1) ?? `${((Date.now() - from) / 1000).toFixed(1)} s`) }
 { const rebound = connect(ann.port, "127.0.0.1"), said = await new Promise(ok => { let b = ""; rebound.on("data", d => b += d); rebound.on("end", () => ok(b)); rebound.write("GET /works HTTP/1.1\r\nhost: evil.local\r\nconnection: close\r\n\r\n") }); T("a website can't point its own name here and be taken for the owner", said.startsWith("HTTP/1.1 404")) }
 
 // Somebody copies Eve's whole computer. She has her spare code somewhere else.

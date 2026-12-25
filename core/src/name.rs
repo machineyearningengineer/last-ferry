@@ -14,8 +14,7 @@ pub fn clean(name: &str) -> String {
         if kept.is_empty() {
             break;
         }
-        out.push_str(gap);
-        out.push_str(kept);
+        out.extend([gap, kept]);
         if kept.len() < word.len() {
             break;
         }

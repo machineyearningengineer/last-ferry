@@ -42,6 +42,10 @@ pub enum Fault {
 
 /// The answer, or what was wrong.
 pub type Sure<T> = Result<T, Fault>;
+/// Goes on only if this is so.
+pub(crate) const fn must(so: bool, or: Fault) -> Sure<()> {
+    if so { Ok(()) } else { Err(or) }
+}
 
 impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -17,7 +17,7 @@ use ferry_core::{
     http::Thing,
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     fmt,
     path::Path,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
@@ -43,8 +43,21 @@ impl std::error::Error for Dark {}
 /// Somebody who might have it.
 struct Ferry {
     at: Place,
-    /// To ask what they have. It isn't here while they're being asked.
-    line: Option<Line>,
+    /// Lines that are open with nothing on them. Whoever needs one next takes it, because a full ferry may not let us in
+    /// again.
+    lines: Vec<Line>,
+    /// Whether somebody is asking them what they have.
+    asking: bool,
+}
+impl Ferry {
+    fn line(&mut self) -> Line {
+        self.lines.pop().unwrap_or_else(|| Line::new(self.at.clone()))
+    }
+    fn keep(&mut self, line: Line) {
+        if line.ready() {
+            self.lines.push(line);
+        }
+    }
 }
 struct State {
     crowd: Crowd,
@@ -91,12 +104,13 @@ impl Sources {
         state.looked = Some(Instant::now());
         for at in places {
             let who = state.ferries.iter().position(|f| f.at == at).unwrap_or_else(|| {
-                state.ferries.push(Ferry { line: Some(Line::new(at.clone())), at: at.clone() });
+                state.ferries.push(Ferry { at: at.clone(), lines: vec![], asking: false });
                 state.crowd.join(by == Some(at.by) || theirs::listed(home, at.by, &[self.release]))
             });
             let over = state.crowd.over(who);
-            let line = state.ferries.get_mut(who).filter(|_| !over).and_then(|f| f.line.take());
-            let Some(mut line) = line else { continue };
+            let Some(f) = state.ferries.get_mut(who).filter(|f| !over && !f.asking) else { continue };
+            f.asking = true;
+            let mut line = f.line();
             let all = Arc::clone(self);
             thread::spawn(move || {
                 let bits = line.get(Thing::Have(all.release), all.pages.div_ceil(8) as u64);
@@ -114,22 +128,29 @@ impl Sources {
                 state.dark = if who == 0 { said == Said::Gone } else { state.dark };
                 state.crowd.says(who, said);
                 if let Some(f) = state.ferries.get_mut(who) {
-                    f.line = Some(line);
+                    f.asking = false;
+                    f.keep(line);
                 }
                 drop(state);
                 all.moved.notify_all();
             });
         }
     }
-    fn next(&self, reading: Option<usize>) -> (Next, Option<Place>) {
+    fn next(&self, reading: Option<usize>) -> (Next, Option<Line>) {
         let (now, mut state) = (self.now(), self.state());
         let next = state.crowd.next(now, reading);
-        let at = |who: usize| state.ferries.get(who).map(|f| f.at.clone());
-        (next, if let Next::Ask { who, .. } = next { at(who) } else { None })
+        let mut line = |who: usize| state.ferries.get_mut(who).map(Ferry::line);
+        (next, if let Next::Ask { who, .. } = next { line(who) } else { None })
     }
-    fn went(&self, page: usize, who: usize, went: Went, why: Option<String>) {
+    fn went(&self, page: usize, (who, line): (usize, Line), went: Went, why: Option<String>) {
         let (now, mut state) = (self.now(), self.state());
+        let full = went == Went::Full;
         state.crowd.went(now, page, who, went);
+        // They were full all this time, so don't wait as long again for each of their other chapters.
+        state.dark |= full && who == 0 && state.crowd.over(who);
+        if let Some(f) = state.ferries.get_mut(who) {
+            f.keep(line);
+        }
         if let Some(why) = why {
             state.blame(who, &why);
         }
@@ -229,7 +250,6 @@ impl Copier<'_> {
             for _ in 0..HANDS.min(pages.len()) {
                 let (all, told, home) = (&all, &told, self.home);
                 s.spawn(move || {
-                    let mut lines: HashMap<usize, Line> = HashMap::new();
                     while matches!(told().well, Ok(true)) {
                         if note.held(root) {
                             told().well = Ok(false);
@@ -237,8 +257,8 @@ impl Copier<'_> {
                         }
                         // Read again each time, so somebody you add while it's arriving helps straight away.
                         all.look(home, note);
-                        let (n, who, at) = match all.next(note.reading(root)) {
-                            (Next::Ask { page, who }, Some(at)) => (page, who, at),
+                        let (n, who, mut line) = match all.next(note.reading(root)) {
+                            (Next::Ask { page, who }, Some(line)) => (page, who, line),
                             (Next::Ask { .. }, None) => break,
                             (Next::Wait, _) => {
                                 drop(all.moved.wait_timeout(all.state(), Duration::from_millis(100)));
@@ -251,13 +271,12 @@ impl Copier<'_> {
                             }
                         };
                         let Some(p) = pages.get(n) else { break };
-                        let line = lines.entry(who).or_insert_with(|| Line::new(at));
                         let mut one = || -> R<(Went, Option<String>)> {
                             let mut part = Part::open(root, note, &p.print)?;
                             let now = Instant::now();
                             let mut to =
                                 Watched { part: &mut part, all, page: n, who, began: now, looked: now, sent: 0 };
-                            let sent = page::one(line, p, &mut to);
+                            let sent = page::one(&mut line, p, &mut to);
                             let (pace, some) = (to.pace(), to.sent > 0);
                             let Err(e) = sent else {
                                 part.finish(None)?;
@@ -280,7 +299,7 @@ impl Copier<'_> {
                         };
                         let got = one();
                         let (how, why) = got.as_ref().map_or((Went::Spared, None), Clone::clone);
-                        all.went(n, who, how, why);
+                        all.went(n, (who, line), how, why);
                         let mut told = told();
                         match got {
                             Ok((Went::Sent(_), _)) => told.fetched += p.bytes,

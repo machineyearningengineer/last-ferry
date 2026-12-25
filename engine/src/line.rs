@@ -13,6 +13,7 @@ use std::{
     fmt,
     io::{self, BufRead, BufReader, Read, Write},
     net::{TcpStream, ToSocketAddrs},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -23,6 +24,8 @@ const MOMENT: Duration = Duration::from_secs(1);
 const PIECE: Duration = Duration::from_secs(120);
 /// Somebody who's gone shouldn't hold up everybody else.
 const RING: Duration = Duration::from_secs(5);
+/// How long to wait for a place on a ferry that's full.
+const QUEUE: Duration = Duration::from_secs(90);
 
 /// Where bytes go as they arrive, so nothing is lost if the line drops halfway.
 pub(crate) trait Fill {
@@ -112,6 +115,30 @@ pub(crate) struct Line {
 impl Line {
     pub(crate) fn new(to: Place) -> Line {
         Line { to, on: None, picked_up: true }
+    }
+    /// Opens it. If they're full, this waits for a place. Each wait is longer than the last, and nobody else's is as long,
+    /// so people who were turned away together don't all come back together.
+    pub(crate) fn wait_for_a_place(&mut self, say: &dyn Fn(&str)) -> R<()> {
+        let (began, mut pause) = (Instant::now(), 250);
+        loop {
+            match self.open() {
+                Err(e) if matches!(e.downcast_ref(), Some(Stop::Full)) && began.elapsed() < QUEUE => {
+                    if pause == 250 {
+                        say("They’re busy just now. Waiting for a place");
+                    }
+                    thread::sleep(Duration::from_millis(pause / 2 + getrandom::u64()? % pause));
+                    pause = (pause * 2).min(8000);
+                }
+                got => {
+                    self.on = Some(got?);
+                    return Ok(());
+                }
+            }
+        }
+    }
+    /// Whether it's open, with nothing on it.
+    pub(crate) fn ready(&self) -> bool {
+        self.on.is_some()
     }
     /// Asks for something small, and never takes more than `most` bytes.
     pub(crate) fn get(&mut self, thing: Thing, most: u64) -> R<Vec<u8>> {
@@ -234,7 +261,8 @@ impl Line {
             }
             Some(e) => format!("can't reach {}: {e}", self.to.host),
         })?;
-        let s = Timed::new(s, PATIENCE)?;
+        // Somebody with no room may be gone before we've said a word.
+        let s = Timed::new(s, PATIENCE).map_err(|_| Stop::Full).inspect_err(|_| self.picked_up = true)?;
         let wrap = |s| BufReader::with_capacity(64 << 10, s);
         let mut open = if self.to.plain {
             wrap(Box::new(s) as Box<dyn Wire + Send>)

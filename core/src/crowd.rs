@@ -14,8 +14,8 @@ pub const HANDS: usize = 16;
 pub const PATIENCE: u32 = 4;
 /// Milliseconds to leave somebody alone after one let-down. It doubles each time.
 const REST: u64 = 250;
-/// After being full this often in a row, about ten seconds, a ferry isn't asked for this release again.
-pub const FULL: u32 = 8;
+/// After being full this often in a row, a minute or two, a ferry isn't asked for this release again.
+pub const FULL: u32 = 16;
 /// How many times quicker somebody has to be before the rest of a page is taken to them.
 const QUICKER: u64 = 3;
 
@@ -82,6 +82,8 @@ struct Ferry {
     full: u32,
     /// Resting until then.
     until: u64,
+    /// How many pages at once it had room for, and until when we ask for no more than that.
+    room: (usize, u64),
 }
 impl Ferry {
     const fn over(&self) -> bool {
@@ -124,6 +126,7 @@ impl Crowd {
             downs: if listed { 0 } else { PATIENCE },
             full: 0,
             until: 0,
+            room: (EACH, 0),
         });
         self.ferries.len().saturating_sub(1)
     }
@@ -185,7 +188,8 @@ impl Crowd {
         };
         let able = self.ferries.iter().enumerate().filter(|(_, f)| f.can(page, now));
         let best = able.min_by_key(|(_, f)| (f.broke || !f.sure, wait(f), f.busy))?;
-        (best.1.busy < EACH).then_some(best.0)
+        let (room, until) = best.1.room;
+        (best.1.busy < if now < until { room } else { EACH }).then_some(best.0)
     }
     /// Whether the rest of a page should come from somebody else, because they're free and would be much quicker. Every
     /// copy has the same bytes in the same places, so changing over costs nothing.
@@ -198,6 +202,8 @@ impl Crowd {
         if !matches!(went, Went::Sent(_)) {
             self.taken.remove(page);
         }
+        // Everybody turned away together waits a time of their own, half to one and a half, so they don't come back together.
+        let own = u64::try_from(self.shuffled(page) & 1023).unwrap_or(0).saturating_add(512);
         let Some(f) = self.ferries.get_mut(who) else { return };
         f.busy = f.busy.saturating_sub(1);
         match went {
@@ -214,8 +220,11 @@ impl Crowd {
             Went::Spared => return,
             // It's no let-down. They're there, and somebody will leave soon.
             Went::Full => {
-                if f.until <= now {
-                    f.until = now.saturating_add(REST << f.full.min(3));
+                // They let some of us in, and one line is enough to finish on. Asking for more only keeps others out.
+                if f.busy > 0 {
+                    f.room = (f.busy, now.saturating_add(REST << 4));
+                } else if f.until <= now {
+                    f.until = now.saturating_add((REST << f.full.min(5)).saturating_mul(own) >> 10);
                     f.full = f.full.saturating_add(1);
                     f.downs = if f.full >= FULL { PATIENCE } else { f.downs };
                 }
@@ -224,6 +233,7 @@ impl Crowd {
             Went::Changed => f.downs = PATIENCE,
             Went::Missing => {
                 f.lacks.add(page);
+                f.full = 0;
                 // They never said they had it.
                 if !f.sure {
                     return;

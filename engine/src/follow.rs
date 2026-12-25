@@ -24,6 +24,7 @@ impl Copier<'_> {
         let (shelf, place) = (self.shelf, known::place(self.home, from)?);
         let (key, seen) = (place.by, known::seen(self.home, place.by));
         let mut line = Line::new(place.clone());
+        line.wait_for_a_place(self.say)?;
         let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
         done.name = name::clean(&name);
         shelf.heard_from(&key.to_string(), &done.name, answers::now())?;

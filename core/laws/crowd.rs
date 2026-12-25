@@ -1,5 +1,4 @@
-//! A pretend network that runs the real core. Time is a number, lines are made up, and everything that goes wrong is
-//! chosen by the test, so any failure can be played again exactly.
+//! A pretend network that runs the real core. The test chooses all that goes wrong, so any failure can be played again.
 #![allow(
     clippy::arithmetic_side_effects,
     clippy::as_conversions,
@@ -42,8 +41,8 @@ struct Ferry {
     awake: (u64, u64),
     /// Its line drops after this many bytes, the first few times. Nothing at all twice at most.
     drops: Vec<usize>,
-    /// It's full until then.
-    full: u64,
+    /// It's full until then, and after that it has this many places.
+    room: (u64, usize),
 }
 const PAGE: usize = 8;
 fn page(n: usize) -> Vec<u8> {
@@ -57,6 +56,7 @@ struct Job {
     who: usize,
     began: u64,
     ends: u64,
+    inside: bool,
 }
 #[derive(Debug, PartialEq)]
 enum End {
@@ -109,7 +109,8 @@ fn play(pages: usize, ferries: &mut [Ferry], reading: Option<usize>) -> Played {
                     assert!(!crowd.over(who), "somebody who's over was asked");
                     first = first.or(Some(page));
                     asked[who] += 1;
-                    jobs.push(Job { page, who, began: now, ends: now + f.slow });
+                    let inside = jobs.iter().filter(|j| j.who == who && j.inside).count() < f.room.1;
+                    jobs.push(Job { page, who, began: now, ends: now + f.slow, inside });
                 }
                 Next::Wait => break,
                 Next::Done if jobs.is_empty() => {
@@ -126,12 +127,12 @@ fn play(pages: usize, ferries: &mut [Ferry], reading: Option<usize>) -> Played {
         }
         // Straight to the next thing that happens.
         now = jobs.iter().map(|j| j.ends).min().unwrap_or(u64::MAX).min(now + 100).max(now + 1);
-        for Job { page: n, who, began, ends } in jobs.extract_if(.., |j| j.ends <= now).collect::<Vec<_>>() {
+        for Job { page: n, who, began, ends, inside } in jobs.extract_if(.., |j| j.ends <= now).collect::<Vec<_>>() {
             let (f, part) = (&mut ferries[who], &mut parts[n]);
             let pace = (ends - began) * 1000 / 8;
             let went = match f.kind {
                 _ if ends < f.awake.0 || ends >= f.awake.1 => Went::Away,
-                _ if ends < f.full => Went::Full,
+                _ if ends < f.room.0 || !inside => Went::Full,
                 Kind::Boaster => Went::Missing,
                 Kind::Honest if !f.has[n] => Went::Missing,
                 Kind::Trickler if part.len() + 1 < PAGE => {
@@ -176,9 +177,9 @@ fn ferry(pages: usize) -> impl Strategy<Value = Ferry> {
         some.extend(vec![0; none]);
         some
     });
-    let full = prop_oneof![3 => Just(0), 1 => 0..8000u64];
-    let some = (kind, vec(any::<bool>(), pages), any::<bool>(), 1..400u64, awake, drops, full).prop_map(
-        |(kind, has, plain, slow, awake, drops, full)| Ferry { kind, has, plain, awake, drops, full, ..ready(0, slow) },
+    let room = (prop_oneof![3 => Just(0), 1 => 0..40_000u64], 1..=EACH);
+    let some = (kind, vec(any::<bool>(), pages), any::<bool>(), 1..400u64, awake, drops, room).prop_map(
+        |(kind, has, plain, slow, awake, drops, room)| Ferry { kind, has, plain, awake, drops, room, ..ready(0, slow) },
     );
     (prop::bool::weighted(0.8), some).prop_map(|(listed, some)| Ferry { listed, ..some })
 }
@@ -215,7 +216,7 @@ fn ready(pages: usize, slow: u64) -> Ferry {
         slow,
         awake: (0, u64::MAX),
         drops: vec![],
-        full: 0,
+        room: (0, EACH),
     }
 }
 

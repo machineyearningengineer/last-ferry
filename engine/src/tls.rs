@@ -163,12 +163,16 @@ pub(crate) fn answer(mut s: Timed, config: &Arc<ServerConfig>) -> R<(impl Wire +
 /// Opens a private line. Whoever answers still has to prove who they are, with [`proved`].
 pub(crate) fn call(mut s: Timed) -> R<(impl Wire + Send + use<>, Print)> {
     let mut line = ClientConnection::new(client()?, ServerName::try_from("ferry")?)?;
+    // A ferry with no room says so in the open, or only hangs up. So does anything that isn't a ferry. If they hung up
+    // before we'd finished, what they said is still there to read.
+    let gone = |e: &io::Error| matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe);
     while line.wants_write() {
-        line.write_tls(&mut s)?;
+        match line.write_tls(&mut s) {
+            Err(e) if gone(&e) => return Err(Stop::Full.into()),
+            sent => sent?,
+        };
     }
-    // A ferry with no room says so in the open, or only hangs up. So does anything that isn't a ferry.
-    let reset = |e: &io::Error| e.kind() == io::ErrorKind::ConnectionReset;
-    if s.first().map_or_else(|e| if reset(&e) { Ok(None) } else { Err(e) }, Ok)?.is_none_or(|b| b == b'H') {
+    if s.first().or_else(|e| if gone(&e) { Ok(None) } else { Err(e) })?.is_none_or(|b| b == b'H') {
         return Err(Stop::Full.into());
     }
     hello(&mut line, &mut s).map_err(|e| match e.kind() {

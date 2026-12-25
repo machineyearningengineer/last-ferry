@@ -2,6 +2,7 @@
 use crate::{
     Fault, Sure,
     bytes::{be16, be32, le16, le24, le32, part},
+    fault::must,
 };
 use serde::{Deserialize, Serialize};
 
@@ -83,9 +84,7 @@ pub fn look(b: &[u8]) -> Sure<(Picture, Size)> {
     }
     .filter(|(wide, tall)| *wide > 0 && *tall > 0)
     .ok_or(Fault::NotAPicture)?;
-    if u64::from(wide).saturating_mul(u64::from(tall)) > PIXELS {
-        return Err(Fault::TooManyPixels);
-    }
+    must(u64::from(wide).saturating_mul(u64::from(tall)) <= PIXELS, Fault::TooManyPixels)?;
     Ok((kind, Size { wide, tall }))
 }
 
