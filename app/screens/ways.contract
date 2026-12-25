@@ -1,0 +1,154 @@
+// Two more ways to look at a shelf. Flow puts one cover in front of you, and Spines stands them all side by side.
+use Series, Shelfful, aloud, filled, partly, under from "./shapes.contract"
+use Cover, Hush, Lamp, Route from "../look/parts.contract"
+use drawing from "../look/drawings.contract"
+use Look, Name, Small, Strong from "../look/style.contract"
+use book-spine, cover-flow, Shown from "local/ferry"
+
+fn whole(s: Series) -> string = `${s.title}, ${aloud(s)}${s.sending ? ", being sent to somebody" : ""}`
+
+// Covers side by side, with the middle one facing you. Its name and where you are sit under it.
+component Flow:
+  props:
+    all: Series[]
+    at: string
+    side: number
+    open: action
+    hush: action
+    onward: action
+  inject:
+    look: Look
+  state middle = ""
+  state aim = ""
+  state jumps = 0
+  derive shown = all.map(s => Shown(id=s.id, says=whole(s), cover=(s.cover ?? ""), part=filled(s), sending=s.sending))
+  derive found = all.map(s => s.id).indexOf(middle)
+  derive on = max(0, found)
+  derive last = max(1, all.length - 1)
+  action seen(id: string):
+    middle = id
+  action near(nothing: string):
+    onward()
+  action chosen(id: string):
+    match all.find(s => s.id == id):
+      some(s):
+        open(s)
+      none:
+        middle = id
+  action slide(n: number):
+    aim = first(all.slice(n, n + 1).map(s => s.id)) ?? ""
+    jumps = jumps + 1
+  view:
+    column(width="100%", flex=1, min-height=360):
+      cover-flow(all=shown, base=at, go=aim, jump=jumps, bg=look.bg, rule=look.rule, ink=look.ink, sub=look.sub, night=look.night, lamp=look.lamp, lit=drawing("icon.lit"), corner=look.cover_corner, middle=seen, chosen=chosen, near=near, width="100%", flex=1, min-height=200, testId="flow")
+      for s in all.slice(on, on + 1) key="middle":
+        row(width="100%", max-width=(520 + 2 * side), align-self="center", box-sizing="border-box", padding=`4px ${side}px 0`, align-items="center"):
+          // As wide as the pause, so the name stays in the middle.
+          column(width=48, flex-shrink=0)
+          column(flex=1, min-width=0, align-items="center", gap=2):
+            // Always room for two lines, or the covers would change size as you go.
+            column(width="100%", min-height="3.2rem", justify-content="flex-end"):
+              text(s.title, class=Name, color=look.ink, text-align="center", line-clamp=2, aria-hidden=true, testId="flow-name")
+            text(under(s), class=Small, color=look.sub, text-align="center", line-clamp=2, aria-hidden=true, testId="flow-says")
+            row(width="100%", max-width=220, height=20, align-items="center"):
+              if partly(s):
+                Route(part=s.read, whole=s.chapters, size=12)
+          column(width=48, height=48, flex-shrink=0):
+            match s.coming:
+              some(c):
+                Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
+              none:
+                column(width=0)
+      if all.length > 1:
+        // Thin to look at, and tall enough for a finger.
+        column(width="100%", max-width=(520 + 2 * side), height=48, align-self="center", box-sizing="border-box", padding=`0 ${side}px`, margin-bottom=8):
+          column(width="100%", height=48, position="relative", justify-content="center"):
+            row(width="100%", height=12, align-items="center", aria-hidden=true):
+              column(flex=on, min-width=0, height=2, background-color=look.ink)
+              column(width=12, height=12, flex-shrink=0, border-radius=99, background-color=look.ink)
+              column(flex=(last - on), min-width=0, height=2, background-color=look.rule)
+            // The box is what's clear, because a Mac draws its slider solid whatever it's told.
+            column(position="absolute", inset=0, justify-content="center", opacity=0.02):
+              input(type="range", min=0, max=last, step=1, value=on, input=slide, change=slide, width="100%", aria-label="Along the shelf", testId="flow-slider")
+      else:
+        column(height=16)
+
+// How thick a book is, from how many chapters it has. A long one is thicker, up to a point.
+fn thick(s: Series) -> number = 28 + min(36, s.chapters <= 10 ? s.chapters : 10 + (s.chapters - 10) * 0.3)
+fn standing(covers: string) -> number = covers == "large" ? 256 : covers == "small" ? 160 : 208
+fn facing(tall: number) -> number = tall * 600 / 880
+
+// Fills one row after another. More books at the end never move the ones before them. Each start is added up in two
+// parts, because adding from the beginning every time takes too long on a big shelf.
+fn tens(wide: number[1020]) -> number[34] = range(34).map(b => sum(wide.slice(0, b * 30)))
+fn starts(wide: number[1020], ten: number[34]) -> number[1020] = wide.map((w, i) => (ten.at(floor(i / 30)) ?? 0) + sum(wide.slice(floor(i / 30) * 30, i).slice(0, 30)))
+fn heads(from: number[1020], room: number) -> number[1020] = range(1020).slice(0, from.length).filter(i => i == 0 || floor((from.at(i) ?? 0) / room) != floor((from.at(i - 1) ?? 0) / room))
+fn stood(all: Series[1020], head: number[1020]) -> Shelfful[1020] = head.map((h, k) => Shelfful(id=(first(all.slice(h, h + 1).map(s => s.id)) ?? ""), series=all.slice(h, head.at(k + 1) ?? all.length)))
+fn racks(all: Series[1020], room: number, covers: string) -> Shelfful[1020] = stood(all, heads(starts(all.map(s => thick(s)), tens(all.map(s => thick(s)))), max(120, room - facing(standing(covers)) / 2)))
+
+// One shelf of spines. The one that's `out` shows its cover, and the shelf's edge says what it is.
+component Rack:
+  props:
+    all: Series[]
+    at: string
+    room: number
+    covers: string
+    out: string
+    // A finger slides one out first, and opens it the second time. Pointing at one has already slid it out.
+    mac: bool
+    slide: action
+    open: action
+    hush: action
+  inject:
+    look: Look
+  derive tall = standing(covers)
+  derive cover = facing(tall)
+  derive full = max(120, room - cover / 2)
+  derive long = sum(all.map(s => thick(s)))
+  // A short row at the end keeps its books as thick as they are.
+  derive spare = max(0, full - long)
+  derive which = all.map(s => s.id).indexOf(out)
+  // The others make room for the cover, a little each.
+  derive fit = (room - (which < 0 ? 0 : cover)) / (long + spare)
+  derive before = which < 0 ? 0 : sum(all.slice(0, which).map(s => thick(s))) * fit
+  // Its name sits under it when there's room to.
+  derive below = room > 600 ? min(before, room - 400) : 0
+  action touch(s: Series):
+    if mac || out == s.id:
+      open(s)
+    else:
+      slide(s.id)
+  // It stays out when you point at nothing, so you can get to what's on the shelf's edge.
+  action over(id: string, on: bool):
+    if on:
+      slide(id)
+  view:
+    column(width="100%"):
+      row(width="100%", height=(tall + 8), align-items="flex-end"):
+        for s in all key=s.id:
+          button(press=touch(s), hover=over(s.id), appearance="none", width=(thick(s) * fit + (out == s.id ? cover : 0)), flex-shrink=0, height=tall, overflow="hidden", -exact-layout-transition="250ms ease", testId=`series-${s.id}`, aria-label=whole(s)):
+            row(width="100%", height=tall):
+              column(flex=1, min-width=0, height=tall, position="relative"):
+                book-spine(called=s.title, more=(s.coming != none || s.matched != none ? under(s) : ""), cover=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), here=(s.coming == none ? s.here / max(1, s.chapters) : filled(s)), clear=(s.sending ? 30 : 0), ink=look.ink, sub=look.sub, rule=look.rule, pale=look.pale, night=look.night, family=look.font, corner=look.cover_corner, width="100%", height=tall)
+                if s.sending:
+                  row(position="absolute", top=4, left=0, right=0, justify-content="center"):
+                    Lamp(lit=true)
+              if out == s.id:
+                column(width=cover, height=tall, flex-shrink=0):
+                  Cover(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), sending=false, part=filled(s), small=false)
+      column(width="100%", height=4, background-color=look.rule, aria-hidden=true)
+      // Kept clear when nothing is out, so pointing at a book never moves the shelf under it.
+      row(width="100%", min-height=56, align-items="center"):
+        for s in all.filter(x => x.id == out) key=s.id:
+          row(margin-left=`${below}px`, flex=1, min-width=0, gap=12, align-items="center"):
+            column(min-width=0):
+              text(s.title, class=Strong, color=look.ink, line-clamp=1, aria-hidden=true, testId="spine-name")
+              text(under(s), class=Small, color=look.sub, line-clamp=1, aria-hidden=true, testId="spine-says")
+            if partly(s):
+              row(width=96, flex-shrink=0):
+                Route(part=s.read, whole=s.chapters, size=12)
+            match s.coming:
+              some(c):
+                Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
+              none:
+                column(width=0)
