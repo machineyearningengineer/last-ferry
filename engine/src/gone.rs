@@ -103,9 +103,9 @@ fn put(shelf: &Shelf, same: &Print) -> R<()> {
         moved(at, &dir.join((first + n).to_string()))?;
         let _ = at.ancestors().skip(1).take_while(|up| up != root).try_for_each(fs::remove_dir); // only empty ones
     }
-    shelf.begin()?;
+    let change = shelf.begin()?;
     lists.iter().try_for_each(|at| shelf.forget(at))?;
-    shelf.commit()
+    change.commit()
 }
 /// Back where they were. Says how many files that is, also if some had moved before a plug was pulled.
 fn back(shelf: &Shelf, same: &Print) -> R<usize> {

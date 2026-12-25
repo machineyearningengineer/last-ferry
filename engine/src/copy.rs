@@ -163,12 +163,12 @@ impl Copier<'_> {
     pub(crate) fn save(&self, new: &[(Note, Vec<u8>)]) -> R<()> {
         let root = &self.shelf.root;
         new.iter().try_for_each(|(note, raw)| note.save(root, raw))?;
-        self.shelf.begin()?;
+        let change = self.shelf.begin()?;
         for (note, _) in new {
             let at = note.at(root);
             self.shelf.save(&at, Stamp::of(&fs::metadata(&at)?), &coming::open(&at)?)?;
         }
-        self.shelf.commit()
+        change.commit()
     }
 
     /// Fetches everything that's coming and isn't paused, in the order it was asked for. If somebody can't be reached,

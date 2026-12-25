@@ -52,7 +52,7 @@ fn an_index_is_named_by_the_way_there() {
 fn work_matches_what_it_returns_on_a_big_shelf() {
     let t = Temp::new();
     let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
-    shelf.begin().unwrap();
+    let change = shelf.begin().unwrap();
     for n in 0..3000u32 {
         let path = format!("/comics/Series {}/Chapter {}.cbz", n / 50, n % 50);
         shelf.save(Path::new(&path), stamp(n.into()), &holds(&[n * 2, n * 2 + 1, 1_000_000])).unwrap();
@@ -61,7 +61,7 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     for n in 0..500u32 {
         shelf.save(Path::new(&format!("/comics/Loose/{n}.png")), stamp(1), &holds(&[n])).unwrap();
     }
-    shelf.commit().unwrap();
+    change.commit().unwrap();
 
     let screen = shelf.works(&[], 20).unwrap();
     assert_eq!((screen.len(), screen[0].title.as_str()), (20, "Loose"));
@@ -313,12 +313,12 @@ fn a_folder_of_pictures_can_say_what_it_is() {
 fn two_editions_here_dont_hide_a_chapter_that_isnt() {
     let t = Temp::new();
     let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
-    shelf.begin().unwrap();
+    let change = shelf.begin().unwrap();
     for (n, name) in ["Chapter 1", "Chapter 1 v2", "Chapter 2"].into_iter().enumerate() {
         let path = format!("/comics/Low Tide/{name}.cbz");
         shelf.save(Path::new(&path), stamp(n as i64), &holds(&[n as u32])).unwrap();
     }
-    shelf.commit().unwrap();
+    change.commit().unwrap();
     let now = || shelf.series(&[], 9).unwrap().remove(0);
     let sleep = |name: &str, away: i64| {
         shelf.db.run("update work set away = ? where title = ?", params![away, name]).unwrap();

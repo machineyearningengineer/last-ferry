@@ -142,9 +142,9 @@ fn away(shelf: &Shelf, at: &PathBuf, note: Note, raw: &[u8], list: &Release) -> 
         coming::keep(root, &print, &bytes)?;
     }
     let list = note.at(root);
-    shelf.begin()?;
+    let change = shelf.begin()?;
     shelf.forget(at)?;
     shelf.save(&list, Stamp::of(&fs::metadata(&list)?), &coming::open(&list)?)?;
-    shelf.commit()?;
+    change.commit()?;
     Ok(None)
 }

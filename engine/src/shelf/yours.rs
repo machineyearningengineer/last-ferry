@@ -108,30 +108,26 @@ impl Shelf {
     }
     /// Takes in what another device of yours knows, and says how much of it was news.
     pub(crate) fn hear(&self, all: &[Fact]) -> R<usize> {
-        self.begin()?;
-        let hear = || {
-            let mut news = 0;
-            for f in all.iter().filter(|f| f.fits()) {
-                if self.keep(f)? {
-                    news += 1;
-                    match f.what.as_str() {
-                        "place" | "done" => drop(self.db.run(RECALL, [&f.about])?),
-                        "way" | "maker" => {
-                            let sql = "select part from work where same = ?";
-                            for part in self.db.all(sql, [&f.about], |r| r.get(0))? {
-                                self.chosen(part)?;
-                            }
+        let change = self.begin()?;
+        let mut news = 0;
+        for f in all.iter().filter(|f| f.fits()) {
+            if self.keep(f)? {
+                news += 1;
+                match f.what.as_str() {
+                    "place" | "done" => drop(self.db.run(RECALL, [&f.about])?),
+                    "way" | "maker" => {
+                        let sql = "select part from work where same = ?";
+                        for part in self.db.all(sql, [&f.about], |r| r.get(0))? {
+                            self.chosen(part)?;
                         }
-                        "gone" => self.moves(&f.about)?,
-                        _ => {}
                     }
+                    "gone" => self.moves(&f.about)?,
+                    _ => {}
                 }
             }
-            Ok(news)
-        };
-        let news: R<usize> = hear();
-        self.db.run(if news.is_ok() { "commit" } else { "rollback" }, [])?;
-        news
+        }
+        change.finish()?;
+        Ok(news)
     }
     /// Says something about a device of yours, if it isn't what was said last.
     pub(crate) fn say(&self, about: &[u8], what: &str, value: &str) -> R<()> {
@@ -182,20 +178,16 @@ impl Shelf {
     /// Your own file is written first. The copy in the index follows, for every work with the same pages.
     fn did(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
         let same = self.same_as(work.id)?;
-        self.begin()?;
-        let keep = || {
-            let at = self.tick()?;
-            for (what, value) in all {
-                if let Some(page) = (what == "place").then_some(&value).and_then(|page| page.parse().ok()) {
-                    self.now_at(&same, page, at)?;
-                }
-                self.keep(&Fact { about: same.clone(), what: what.into(), spot: 0, value, at })?;
+        let change = self.begin()?;
+        let at = self.tick()?;
+        for (what, value) in all {
+            if let Some(page) = (what == "place").then_some(&value).and_then(|page| page.parse().ok()) {
+                self.now_at(&same, page, at)?;
             }
-            self.db.run(RECALL, [&same])
-        };
-        let done = keep();
-        self.db.run(if done.is_ok() { "commit" } else { "rollback" }, [])?;
-        done?;
+            self.keep(&Fact { about: same.clone(), what: what.into(), spot: 0, value, at })?;
+        }
+        self.db.run(RECALL, [&same])?;
+        change.finish()?;
         let read = |r: &Row| Ok(At { page: r.get(0)?, done: r.get(1)? });
         Ok(self.db.one("select page, done from work where id = ?", [work.id], read)?.unwrap_or_default())
     }

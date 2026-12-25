@@ -47,20 +47,16 @@ impl Shelf {
     }
     /// Removes these from all your devices, or brings them back if there's nothing in `name`. Says when.
     pub(crate) fn say_gone(&self, all: &[(Print, String)]) -> R<i64> {
-        self.begin()?;
-        let say = || {
-            let at = self.tick()?;
-            for (same, name) in all {
-                let end = (0..=name.len().min(500)).rev().find(|n| name.is_char_boundary(*n)).unwrap_or(0);
-                let value = name.get(..end).unwrap_or_default().into();
-                self.keep(&Fact { about: same.as_bytes().into(), what: "gone".into(), spot: 0, value, at })?;
-                self.moves(same.as_bytes())?;
-            }
-            Ok(at)
-        };
-        let at = say();
-        self.db.run(if at.is_ok() { "commit" } else { "rollback" }, [])?;
-        at
+        let change = self.begin()?;
+        let at = self.tick()?;
+        for (same, name) in all {
+            let end = (0..=name.len().min(500)).rev().find(|n| name.is_char_boundary(*n)).unwrap_or(0);
+            let value = name.get(..end).unwrap_or_default().into();
+            self.keep(&Fact { about: same.as_bytes().into(), what: "gone".into(), spot: 0, value, at })?;
+            self.moves(same.as_bytes())?;
+        }
+        change.finish()?;
+        Ok(at)
     }
     /// Everything that was removed since `after`, the latest first.
     pub(crate) fn removals(&self, after: i64, most: usize) -> R<Vec<Removal>> {

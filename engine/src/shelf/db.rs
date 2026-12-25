@@ -137,6 +137,12 @@ impl Db {
         fair(&ask, sql, changed);
         Ok(changed)
     }
+    /// Takes back a change that isn't finished. If there's none, or the disk took it back already, there's nothing to do.
+    pub(super) fn undo(&self) {
+        if let Some(db) = self.db.as_ref().filter(|db| !db.is_autocommit()) {
+            let _ = db.execute_batch("rollback");
+        }
+    }
     pub(super) fn last_id(&self) -> i64 {
         self.db.as_ref().map_or(0, Connection::last_insert_rowid)
     }

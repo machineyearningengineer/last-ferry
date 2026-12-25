@@ -157,9 +157,9 @@ pub(crate) fn add(shelf: &Shelf, path: &Path) -> R<bool> {
     let mut s = Stamp::of(&f.metadata()?);
     let o = open(path, &f, s.size as u64)?;
     s.changed = -1;
-    shelf.begin()?;
+    let change = shelf.begin()?;
     shelf.save(path, s, &o)?;
-    shelf.commit()?;
+    change.commit()?;
     Ok(o.sealed.is_some())
 }
 
@@ -253,7 +253,7 @@ pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: O
             });
         }
         drop(tell);
-        shelf.begin()?;
+        let mut change = shelf.begin()?;
         let mut saved = Instant::now();
         for (job, got) in hear {
             if got.is_err() && coming::is_list(&job.path) {
@@ -282,8 +282,8 @@ pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: O
             o.trouble.dedup();
             shelf.save(&job.path, stamp, &o)?;
             if saved.elapsed() > Duration::from_secs(1) {
-                shelf.commit()?;
-                shelf.begin()?;
+                change.commit()?;
+                change = shelf.begin()?;
                 saved = Instant::now();
             }
         }
@@ -292,7 +292,7 @@ pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: O
             r.gone += usize::from(!coming::is_list(path));
         }
         shelf.set("known", "1")?;
-        shelf.commit()
+        change.commit()
     })?;
     r.took = began.elapsed();
     Ok(r)

@@ -93,9 +93,9 @@ pub(crate) fn forget(a: &Asked) -> R<Answer> {
     // Paused first, so nobody is still putting pages in it.
     coming::hold(&shelf, Some(id), false)?;
     let mine: Vec<Note> = coming::all(&shelf)?.into_iter().filter(|n| n.is(id)).collect();
-    shelf.begin()?;
+    let change = shelf.begin()?;
     mine.iter().try_for_each(|note| coming::drop(&shelf, note))?;
-    shelf.commit()?;
+    change.commit()?;
     coming::tidy(&shelf)?;
     let text = format!("{} won't be copied. Finished ones are still yours", many(mine.len() as u64, "work"));
     Ok(Answer::new(json!({ "forgotten": mine.len() }), text))
