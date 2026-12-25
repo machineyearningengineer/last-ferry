@@ -50,6 +50,10 @@ const [one, two, three] = await chapters("tablet")
   const a = (await ferry("tablet", "about", await id("tablet"))).is; T("it says none of it is here, which device has it, and when that was heard", a.here === 0 && a.with.length === 1 && a.with[0].yours && a.with[0].name !== "" && a.with[0].works === 3 && a.with[0].ago < 600, JSON.stringify([a.here, a.with.map(w => [w.yours, w.works, w.when])]))
   const s = await ferry("tablet", "sync", "--shelves"); T("and nothing is listed twice", s.is.devices.every(d => d.why || d.listed === 0) && (await chapters("tablet")).length === 3); await ferry("tablet", "resume", "--id", await id("tablet")) }
 
+// What you remember about a series isn't a copy of it, so the desk doesn't count because of that. And it's still remembered after a chapter leaves.
+{ await ferry("desk", "remember", "--title", "Low Tide", "--series", await id("desk"), "--upto", "3"); await ferry("tablet", "sync", "--shelves")
+  const known = async who => (await ferry(who, "remembered", "--series", await id(who))).is.remembered?.[0]?.upto, was = [await known("desk"), await known("tablet")], r = await ferry("tablet", "remove", two.release)
+  T("what you remember about a series stays when a chapter leaves", was.every(upto => upto === "3") && r.is.removed === 1 && await known("tablet") === "3", `${was}, ${r.said.trim().slice(0, 90)}`); await ferry("tablet", "resume", "--id", two.release) }
 // The desk still remembers its comics, but they aren't there now, as if somebody unplugged the drive.
 const desk = `${tmp}/desk`, away = `${tmp}/away`
 const back = async () => { for (let n = 0; n < 60 && !files("tablet").includes("Chapter 2.cbz"); n++) { await ferry("tablet", "resume", "--id", two.release); await new Promise(ok => setTimeout(ok, 500)) } }
@@ -176,7 +180,7 @@ const lapped = await share(lap)
   rmSync(at, { recursive: true }); renameSync(`${at}-away`, at) }
 
 // What somebody put in a chapter after it came can't come back, so it stays. These two are new to each other.
-const [yard, shed] = ["yard", "shed"], names = ["Same", "Page", "Note", "Said", "Comment"].map(n => `Tides/${n}`); mkdirSync(`${tmp}/yard/Tides`, { recursive: true }); mkdirSync(`${tmp}/shed`)
+const [yard, shed] = ["yard", "shed"], names = ["Same", "Page", "Note", "Said", "Comment", "Bare"].map(n => `Tides/${n}`); mkdirSync(`${tmp}/yard/Tides`, { recursive: true }); mkdirSync(`${tmp}/shed`)
 for (const name of names) writeFileSync(`${tmp}/yard/${name}.cbz`, book())
 mkdirSync(`${tmp}/yard/Quick`); for (const n of ["A", "B"]) writeFileSync(`${tmp}/yard/Quick/${n}.cbz`, book())
 await share(yard); await ferry(shed, "join", (await ferry(yard, "pair")).is.link); await ferry(shed, "sync", "--shelves"); Object.assign(its, await all(shed)); for (const name of names) await get(shed, name)
@@ -187,7 +191,11 @@ change("Tides/Page", all => zip([...all, ["0005.png", picture()]]))
 change("Tides/Note", all => zip([...all, ["my notes.txt", Buffer.from("The lamp on page 3!")]]))
 change("Tides/Said", all => zip(all.map(([name, b]) => [name, name === "ComicInfo.xml" ? Buffer.from(b.toString().replace("</ComicInfo>", "<Notes>mine</Notes></ComicInfo>")) : b])))
 change("Tides/Comment", all => { const z = zip(all), say = Buffer.from("mine"); z.writeUInt16LE(say.length, z.length - 2); return Buffer.concat([z, say]) })
-for (const [name, what] of [["Page", "a page"], ["Note", "a note"], ["Said", "something about it"], ["Comment", "a comment"]]) { const r = await drop(shed, `Tides/${name}`); T(`a chapter you added ${what} to stays`, r.is.removed === 0 && has(shed, `Tides/${name}`), why(r)) }
+change("Tides/Bare", all => zip([...all.filter(([name]) => name !== "ferry/release.json"), ["my notes.txt", Buffer.from("The lamp on page 3!")]]))
+for (const [name, what] of [["Page", "a page"], ["Note", "a note"], ["Said", "something about it"], ["Comment", "a comment"], ["Bare", "a note to, and took the seal out of,"]]) { const r = await drop(shed, `Tides/${name}`); T(`a chapter you added ${what}${name === "Bare" ? "" : " to"} stays`, r.is.removed === 0 && has(shed, `Tides/${name}`), why(r)) }
+// Once it's signed as yours it's another release, and nobody else has that one.
+{ await ferry(shed, "look"); const tides = (await ferry(shed, "series")).is.series.find(s => s.title === "Tides").id, own = (await ferry(shed, "shelf", "--series", tides)).is.works.filter(w => w.title === "Page" && !w.away), r = await ferry(shed, "remove", own[0]?.release ?? "none")
+  T("and the one with your page stays under its new number too", own.length === 1 && own[0].release !== its["Tides/Page"].release && r.is.removed === 0 && has(shed, "Tides/Page"), why(r)) }
 { const says = value => asks(shed, "yours", db => db.prepare("update fact set value = ? where what = 'alone' and cast(about as text) = ?").run(value, number(yard)).changes)
   const said = asks(shed, "yours", db => db.prepare("select value from fact where what = 'alone' and cast(about as text) = ?").get(number(yard))?.value) ?? "1"
   says(""); const r = await drop(shed, "Tides/Same"); T("an older Ferry doesn't count, because it can't tell if you share a folder", r.is.removed === 0 && has(shed, "Tides/Same"), why(r))
