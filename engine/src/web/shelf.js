@@ -24,7 +24,7 @@ const send = async () => { clearTimeout(late); const now = held; held = {}; for 
 const keep = (i, at, of) => { const p = places[i.release] = { at, of, done: at >= of || places[i.release]?.done === true, when: Date.now() }; if (!mine) return hold(places); held[i.release] = p; clearTimeout(late); late = setTimeout(send, 600) }
 /** Reads where you are everywhere. What this browser kept by itself goes to the ferry first, unless another device got further since. */
 async function catchUp() {
-  const r = await fetch(here + "/places").catch(() => null), own = kept(); mine = !!r?.ok; if (!mine) { places = own; return }
+  const r = await fetch(here + "/places").catch(() => null), own = kept(); if (mine && (!r || r.status === 503)) return; mine = !!r?.ok; if (!mine) { places = own; return }
   let all = await r.json(), left = {}; for (const [release, p] of Object.entries(own)) if (!(all[release]?.[3] >= p.when)) { if (await tell(release, p)) all[release] = [p.at, p.of, p.done, p.when]; else if (shelf.items.some(i => i.release === release)) left[release] = p }
   hold(left); places = Object.fromEntries(Object.entries(all).map(([release, [at, of, done, when]]) => [release, { at, of, done, when }]))
 }

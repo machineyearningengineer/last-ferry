@@ -59,7 +59,16 @@ export async function open(by, docks, why) {
 }
 export const page = async (release, i, why) => { const p = release.files[i], from = []; const b = await pull(release.docks.map(d => d), p.print, p.bytes, { why: { push: m => { why?.push(m); from.push(m) } } }); return [new Blob([b], { type: p.type }), release.docks.find(d => !from.some(m => m.startsWith(d + ":"))) ?? release.docks[0]] }
 if (globalThis.customElements) customElements.define("ferry-reader", class extends HTMLElement {
-  async connectedCallback() { const root = this.attachShadow({ mode: "open" }), img = new Image(), bar = document.createElement("p"), next = document.createElement("button"); next.textContent = "Next page"; next.part = "next"; bar.setAttribute("role", "status"); img.style = "display:block;width:100%;height:auto"; root.append(img, bar, next); let at = 0, r
-    const show = async () => { const [blob, from] = await page(r, at); URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(blob); await img.decode(); img.alt = r.files[at].alt ?? ""; bar.textContent = `${r.title}, page ${at + 1} of ${r.files.length}, from ${new URL(from).host}`; this.dispatchEvent(new CustomEvent("page", { detail: { page: at + 1, from } })) }
-    const fail = e => { bar.textContent = e.message }; next.onclick = () => { at = (at + 1) % r.files.length; show().catch(fail) }; try { r = await open(this.getAttribute("from"), this.getAttribute("at").split(/\s+/)); await show() } catch (e) { fail(e) } }
+  async connectedCallback() { const root = this.attachShadow({ mode: "open" }), bar = document.createElement("p"), next = document.createElement("button"); next.textContent = "Next page"; next.part = "next"; bar.setAttribute("role", "status"); let img = new Image, at = -1, lost = -1, turn = 0, r; root.append(img, bar, next)
+    const fail = e => { bar.textContent = e.message }
+    // The picture, its words and the page number change together, and only for the last page asked for. If that one can't be had, Next asks for it once more, and then goes on.
+    const show = async () => {
+      const n = at = (at + 1) % r.files.length, mine = ++turn; let pic = new Image; pic.style = "display:block;width:100%;height:auto"
+      try {
+        const [blob, from] = await page(r, n); if (mine !== turn) return; pic.src = URL.createObjectURL(blob); await pic.decode(); if (mine !== turn) return
+        pic.alt = r.files[n].alt ?? ""; img.replaceWith(pic); [img, pic] = [pic, img]; lost = -1; bar.textContent = `${r.title}, page ${n + 1} of ${r.files.length}, from ${new URL(from).host}`; this.dispatchEvent(new CustomEvent("page", { detail: { page: n + 1, from } }))
+      } catch (e) { if (mine === turn) { if (lost !== n) at = n - 1; lost = n; fail(e) } } finally { URL.revokeObjectURL(pic.src) }
+    }
+    next.onclick = show; try { r = await open(this.getAttribute("from"), this.getAttribute("at").split(/\s+/)); await show() } catch (e) { fail(e) }
+  }
 })
