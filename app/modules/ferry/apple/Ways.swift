@@ -1,3 +1,4 @@
+import CoreImage
 import CoreText
 import ExactAppModules
 import QuartzCore
@@ -114,11 +115,21 @@ struct FlowLook: Equatable {
   var base = "", bg = "", rule = "", ink = "", sub = "", night = "", lamp = "", lit = "", corner = ""
 }
 
+/// A layer that can be asked for a picture of itself. On a Mac a picture of a window leaves out whatever is turned in space.
+final class Turned: CALayer {
+  var flat: (@MainActor (CGContext) -> Void)?
+  override func render(in paper: CGContext) {
+    guard let flat, Thread.isMainThread else { return super.render(in: paper) }
+    nonisolated(unsafe) let paper = paper
+    MainActor.assumeIsolated { flat(paper) }
+  }
+}
+
 /// Covers side by side. The middle one faces you, and the rest turn away on both sides. Where everything goes depends only
 /// on `at`, so a finger, a wheel, a key and a slider all move it the same way.
 @MainActor final class Reel {
   static let shape: CGFloat = 600 / 880
-  let root = CALayer()
+  let root = Turned()
   private(set) var all: [FlowCover] = []
   private var look = FlowLook()
   private var cards: [String: Card] = [:]
@@ -189,6 +200,33 @@ struct FlowLook: Equatable {
     let low = max(0, Int((at - side).rounded(.down))), high = min(all.count, Int((at + side).rounded(.up)) + 1)
     return min(low, high)..<high
   }
+
+  init() { root.flat = { [weak self] in self?.print(on: $0) } }
+  /// The covers you can see, drawn flat but looking just as turned. A book is lifted off a picture of the shelf.
+  private func print(on paper: CGContext) {
+    let (wide, tall) = (size.width, size.height)
+    for i in shown.sorted(by: { abs(CGFloat($0) - at) > abs(CGFloat($1) - at) }) {
+      let far = CGFloat(i) - at, seen = edges(far), t = pose(far)
+      guard seen.upperBound > 0, seen.lowerBound < bounds.maxX, let card = cards[all[i].id]?.layer,
+        let small = CGContext(data: nil, width: Int(wide * scale), height: Int(tall * scale), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)
+      else { continue }
+      small.scaleBy(x: scale, y: scale)
+      card.render(in: small)
+      guard let image = small.makeImage() else { continue }
+      func corner(_ x: CGFloat, _ y: CGFloat) -> CIVector {
+        let deep = t.m14 * x + t.m44
+        return CIVector(x: (bounds.midX + (t.m11 * x + t.m41) / deep) * scale, y: (bounds.midY + y * t.m22 / deep) * scale)
+      }
+      let turned = CIImage(cgImage: image).applyingFilter("CIPerspectiveTransform", parameters: [
+        "inputTopLeft": corner(-wide / 2, tall / 2), "inputTopRight": corner(wide / 2, tall / 2),
+        "inputBottomLeft": corner(-wide / 2, -tall / 2), "inputBottomRight": corner(wide / 2, -tall / 2),
+      ])
+      let room = turned.extent.integral
+      guard let done = Self.lens.createCGImage(turned, from: room) else { continue }
+      paper.draw(done, in: CGRect(x: room.minX / scale, y: room.minY / scale, width: room.width / scale, height: room.height / scale))
+    }
+  }
+  private static let lens = CIContext()
 
   func place() {
     CATransaction.begin()
