@@ -44,8 +44,14 @@ pub struct Release {
     pub by: PublicKey,
     /// What people see.
     pub title: String,
-    /// Which edition this is. Goes up when it’s published again.
+    /// Which version this is. The first is 1, and it goes up when it’s published again.
     pub number: u64,
+    /// This is a fix. The first release of the same thing, by the same key. A reader opens the one with the highest number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<Print>,
+    /// What was fixed, in a few words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     /// Other places to look. Only HTTPS addresses are followed.
     pub docks: Vec<String>,
     /// In order.

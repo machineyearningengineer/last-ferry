@@ -90,7 +90,16 @@ mod tests {
         let f = File::open(&at).unwrap();
         let files = scan::open(&at, &f, f.metadata().unwrap().len()).unwrap().pages.iter().map(|p| p.page()).collect();
         let (by, title) = (key.public(), "Two".to_string());
-        let list = Release { by, title: title.clone(), number: 1, docks: vec![], files, about: None };
+        let list = Release {
+            by,
+            title: title.clone(),
+            number: 1,
+            replaces: None,
+            note: None,
+            docks: vec![],
+            files,
+            about: None,
+        };
         let raw = list::seal(&list, &key).unwrap();
         let (release, from) = (Print::of(&raw), format!("http://a.example/#{by}"));
         let note = Note { release, by, from, title, series: None, turn: 0, asleep: true };

@@ -49,27 +49,18 @@ impl Picture {
         }
     }
     /// The end of a file name.
-    pub const fn ending(self) -> &'static str {
-        match self {
-            Picture::Avif => "avif",
-            Picture::Webp => "webp",
-            Picture::Png => "png",
-            Picture::Jpeg => "jpg",
-        }
+    pub fn ending(self) -> &'static str {
+        if self == Picture::Jpeg { "jpg" } else { self.mime().trim_start_matches("image/") }
     }
     /// Looks at the first few bytes.
     pub fn of(b: &[u8]) -> Option<Picture> {
-        if b.starts_with(b"\x89PNG\r\n\x1a\n") {
-            Some(Picture::Png)
-        } else if b.starts_with(b"\xff\xd8\xff") {
-            Some(Picture::Jpeg)
-        } else if b.starts_with(b"RIFF") && part(b, 8, 4) == Some(b"WEBP") {
-            Some(Picture::Webp)
-        } else if matches!(part(b, 4, 8), Some(b"ftypavif" | b"ftypavis")) {
-            Some(Picture::Avif)
-        } else {
-            None
-        }
+        Some(match b {
+            [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => Picture::Png,
+            [0xff, 0xd8, 0xff, ..] => Picture::Jpeg,
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Picture::Webp,
+            [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', b'f' | b's', ..] => Picture::Avif,
+            _ => return None,
+        })
     }
 }
 

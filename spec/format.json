@@ -23,7 +23,9 @@
         "kind": { "type": "text", "what": "Always release" },
         "by": { "type": "key", "what": "The publisher" },
         "title": { "type": "text", "what": "What people see" },
-        "number": { "type": "count", "what": "Which edition this is. Goes up when it’s published again" },
+        "number": { "type": "count", "what": "Which version this is. The first is 1, and it goes up when it’s published again" },
+        "replaces": { "type": "print", "optional": true, "what": "This is a fix. The first release of the same thing, by the same key. A reader opens the one with the highest number" },
+        "note": { "type": "text", "optional": true, "what": "What was fixed, in a few words" },
         "docks": { "list": "web", "what": "Other places to look. Only HTTPS addresses are followed" },
         "files": { "list": "file", "what": "In order", "least": 1, "most": 5000 },
         "about": { "type": "about", "optional": true, "what": "What it is, in the publisher’s words" }

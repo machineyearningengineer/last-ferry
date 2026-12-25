@@ -42,7 +42,16 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
         for w in some {
             let found = shelf.pages_of(w.id)?;
             let files = found.iter().map(|f| f.page()).collect();
-            let release = Release { by, title: w.title, number: 1, docks: vec![], files, about: shelf.told_by(w.id)? };
+            let release = Release {
+                by,
+                title: w.title,
+                number: 1,
+                replaces: None,
+                note: None,
+                docks: vec![],
+                files,
+                about: shelf.told_by(w.id)?,
+            };
             new.push((w.id, found, release));
         }
         let sealed = seal_all(new.iter().map(|(.., release)| release).collect(), key)?;

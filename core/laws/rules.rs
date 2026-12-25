@@ -7,14 +7,15 @@
     clippy::unwrap_used
 )] // a crash in a test is a failed test
 use ferry_core::{
-    Fault, Picture, Print, SecretKey,
+    Fault, Picture, Print, PublicKey, SecretKey,
     format::{Item, Latest, Library, Release},
     http::{self, welcome},
     list, name,
     picture::look,
-    verdict::{Verdict, fits, follows, judge, next_number},
+    verdict::{Verdict, fits, follows, judge, line, next_number},
 };
 use proptest::{collection::vec, prelude::*};
+use serde::{Deserialize, Serialize};
 
 proptest! {
     #[test]
@@ -38,12 +39,43 @@ proptest! {
         let (secret, other) = ([a, b], [a, a]);
         let key = SecretKey::from_bytes(secret);
         let page = ferry_core::format::File { print: Print::of(b"a"), picture: Picture::Webp, bytes: 1, wide: Some(3), tall: None, alt: None };
-        let release = Release { by: key.public(), title, number, docks: vec![], files: vec![page], about: None };
+        let release = Release { by: key.public(), title, number, replaces: None, note: None, docks: vec![], files: vec![page], about: None };
         let raw = list::seal(&release, &key).unwrap();
         prop_assert_eq!(list::open::<Release>(&raw, key.public()).unwrap(), release.clone());
         prop_assert_eq!(list::open_claimed::<Release>(&raw).unwrap(), release.clone());
         prop_assert_eq!(list::open::<Release>(&raw, SecretKey::from_bytes(other).public()), Err(Fault::NotSigned));
         prop_assert_eq!(list::seal(&release, &SecretKey::from_bytes(other)), Err(Fault::BadList));
+    }
+
+    /// Whatever anybody signs, only the same key's releases can take a release's place. Everybody who has the same ones picks
+    /// the same one, in whatever order they came, and one they never got makes no difference to the rest. A loop, a fork and
+    /// a very long line are only more of the same.
+    #[test]
+    fn only_your_own_fix_takes_your_place(
+        all in vec((0..2u8, 0..5u64, proptest::option::of(0..6u8)), 1..12), turn in any::<prop::sample::Index>(), lost in any::<prop::sample::Index>()
+    ) {
+        let keys = [1, 2].map(|n| SecretKey::from_bytes([[n; 32]; 2]).public());
+        let all: Vec<(Release, Print)> = all.iter().enumerate().map(|(n, (by, number, to))| {
+            let replaces = to.map(|to| Print::of(&[to]));
+            let title = n.to_string();
+            (Release { by: keys[usize::from(*by)], title, number: *number, replaces, note: None, docks: vec![], files: vec![], about: None }, Print::of(&[n as u8]))
+        }).collect();
+        let newest = |all: &[(Release, Print)], of: &(Release, Print)| {
+            let mine = all.iter().filter(|r| line(&r.0, r.1).0 == line(&of.0, of.1).0);
+            mine.max_by_key(|r| line(&r.0, r.1).1).cloned().unwrap()
+        };
+        let mut other = all.clone();
+        other.rotate_left(turn.index(all.len()));
+        let gone = other.remove(lost.index(all.len()));
+        for one in &all {
+            let now = newest(&all, one);
+            prop_assert_eq!(now.0.by, one.0.by, "somebody else took its place");
+            prop_assert!(now.0.number >= one.0.number);
+            prop_assert_eq!(newest(&all, &now), now.clone(), "it goes round for ever");
+            if one != &gone && now != gone {
+                prop_assert_eq!(newest(&other, one), now);
+            }
+        }
     }
 
     #[test]
@@ -104,6 +136,39 @@ fn names_are_cleaned_exactly() {
     // The last letter doesn't fit. A short word after it would, but the name has already been cut.
     let long = "x".repeat(name::LONGEST - 3);
     assert_eq!(name::clean(&format!("{long}😀 a")), long);
+}
+
+/// A release as Ferry knew it before there were fixes.
+#[derive(Serialize, Deserialize)]
+struct Before {
+    by: PublicKey,
+    title: String,
+    number: u64,
+    docks: Vec<String>,
+    files: Vec<ferry_core::format::File>,
+}
+impl list::List for Before {
+    const KIND: &'static str = "release";
+    const MOST: u64 = 4 << 20;
+    fn by(&self) -> PublicKey {
+        self.by
+    }
+}
+#[test]
+fn an_older_reader_still_opens_a_fix() {
+    let key = SecretKey::from_bytes([[7; 32]; 2]);
+    let print = Print::of(b"a");
+    let page = ferry_core::format::File { print, picture: Picture::Png, bytes: 1, wide: None, tall: None, alt: None };
+    let (note, docks) = (Some("Page 9".into()), vec![]);
+    let (by, title, files) = (key.public(), "Low Tide".into(), vec![page]);
+    let fix = Release { by, title, number: 2, replaces: Some(print), note, docks, files, about: None };
+    let raw = list::seal(&fix, &key).unwrap();
+    let old: Before = list::open(&raw, by).unwrap();
+    assert_eq!((old.title, old.number, old.files), (fix.title.clone(), 2, fix.files.clone()));
+    // And the other way round. One from before is signed exactly as it was, so its name doesn't change.
+    let plain = Release { number: 1, replaces: None, note: None, ..fix };
+    let old = Before { by, title: plain.title.clone(), number: 1, docks: vec![], files: plain.files.clone() };
+    assert_eq!(list::seal(&plain, &key), list::seal(&old, &key));
 }
 
 #[test]

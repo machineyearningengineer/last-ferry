@@ -1,5 +1,5 @@
 //! Decisions about copies: is this one still good, will it fit, and which version is newest?
-use crate::{Fault, Print, Sure, format::Latest};
+use crate::{Fault, Print, PublicKey, Sure, format::Latest, format::Release};
 use alloc::{collections::BTreeSet, vec::Vec};
 use core::cmp::Ordering;
 
@@ -16,14 +16,12 @@ pub enum Verdict {
 
 /// `touched` is whether the disk says the file was written since last time.
 pub fn judge(touched: bool, before: &[Print], now: &[Print]) -> Verdict {
-    if before == now {
-        return Verdict::Same;
-    }
-    if touched {
-        return Verdict::Edited;
-    }
     let here: BTreeSet<&Print> = now.iter().collect();
-    Verdict::Damaged(before.iter().enumerate().filter(|(_, p)| !here.contains(p)).map(|(i, _)| i).collect())
+    match touched {
+        _ if before == now => Verdict::Same,
+        true => Verdict::Edited,
+        false => Verdict::Damaged(before.iter().enumerate().filter(|p| !here.contains(p.1)).map(|p| p.0).collect()),
+    }
 }
 
 /// Whether a copy fits and still leaves `keep` bytes alone.
@@ -34,6 +32,12 @@ pub fn fits(need: u64, keep: u64, free: u64) -> bool {
 /// The number for the next version. It goes up even if the last one was forgotten, because the clock has moved on.
 pub fn next_number(last: u64, seconds_since_1970: u64) -> u64 {
     last.saturating_add(1).max(seconds_since_1970)
+}
+
+/// Which chapter a release is a fix of, and how late a fix. Out of all with the same first half, the largest second half is
+/// the one to read. The key is in it, so nobody else can replace yours. Everybody finds the same one, whatever they've missed.
+pub fn line(release: &Release, print: Print) -> ((PublicKey, Print), (u64, Print)) {
+    ((release.by, release.replaces.unwrap_or(print)), (release.number, print))
 }
 
 /// Whether a notice can be believed after the newest one we've seen from the same key. An older one means somebody is

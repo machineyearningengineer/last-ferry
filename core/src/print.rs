@@ -21,11 +21,8 @@ impl Print {
     }
     /// Reads 64 lower-case hex letters. There is only one way to write each fingerprint.
     pub fn read(text: &str) -> Option<Print> {
-        let (pairs, rest) = text.as_bytes().as_chunks::<2>();
-        let mut raw = [0; 32];
-        if pairs.len() != raw.len() || !rest.is_empty() {
-            return None;
-        }
+        let (pairs, []) = text.as_bytes().as_chunks() else { return None };
+        let (pairs, mut raw): (&[[u8; 2]; 32], _) = (pairs.try_into().ok()?, [0; 32]);
         for (byte, [high, low]) in raw.iter_mut().zip(pairs) {
             *byte = digit(*high)?.checked_mul(16)?.checked_add(digit(*low)?)?;
         }
