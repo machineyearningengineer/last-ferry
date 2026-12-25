@@ -6,7 +6,6 @@ use crate::{
     copy::KEEP,
     devices, disk, gone, guests, handover, invite, owner,
     reading::{chapters, one_work},
-    repair,
     scan::{self, Look, Report},
     share,
     shelf::{Series, Shelf, Total, Work},
@@ -21,6 +20,9 @@ use std::{
     thread,
     time::SystemTime,
 };
+
+mod mending;
+pub(crate) use mending::mend;
 
 pub(crate) fn many(n: u64, one: &str) -> String {
     format!("{n} {one}{}", if n == 1 { "" } else { "s" })
@@ -319,29 +321,6 @@ fn my_address() -> String {
     ask().map_or("YOUR-ADDRESS".into(), |x: std::net::SocketAddr| x.ip().to_string())
 }
 
-pub(crate) fn mend(a: &Asked) -> R<Answer> {
-    let shelf = a.shelf()?;
-    let done = repair::repair(&shelf, a.home, a.text("from"), keep_free(a), repair::Care::Tell, a.say)?;
-    let shown = |p: &PathBuf| p.display().to_string();
-    let mut text = match (done.files.len(), done.left.len()) {
-        (0, 0) => "Nothing is damaged, as far as the last check knows".into(),
-        (n, _) => {
-            format!("Mended {}. {} came from somebody else", many(n as u64, "file"), many(done.fetched as u64, "page"))
-        }
-    };
-    for (file, why) in &done.left {
-        write!(text, "\n  ! {} wasn't touched. {why}", file.display())?;
-    }
-    for note in &done.lost {
-        write!(text, "\n  ~ {note} was damaged too, and nobody can say what was in it, so it's left out")?;
-    }
-    let left = |(file, why): &(PathBuf, String)| json!({ "file": shown(file), "why": why });
-    let data = json!({
-        "mended": done.files.iter().map(shown).collect::<Vec<_>>(), "pages_fetched": done.fetched,
-        "left": done.left.iter().map(left).collect::<Vec<_>>(), "notes_lost": done.lost
-    });
-    Ok(Answer { well: done.left.is_empty(), ..Answer::new(data, text) })
-}
 pub(crate) fn keep_free(a: &Asked) -> u64 {
     a.number("keep-free").map_or(KEEP, |gb| gb.saturating_mul(1_000_000_000))
 }
