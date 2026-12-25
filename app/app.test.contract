@@ -215,6 +215,20 @@ test "a long strip is one column, and stays where you were when the screen folds
   clock settle
   expect state on == 1
 
+test "in a long strip, half a page is half of what's drawn, however wide the screen":
+  answer call "chapter" with {"release":"s1","gaps":[],"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":700,"tall":1400},{"at":2,"print":"p2","wide":700,"tall":1400}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 1000x700
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect layout "page-1" height == 1400
+  expect state half == 700
+  resize 500x700
+  clock settle
+  expect layout "page-1" height == 1000
+  expect state half == 500
+
 test "searching shows what was found, and why":
   answer call "find" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":0,"cover":"aa","first":"r1","sending":false,"matched":{"kind":"work","name":"Lamplighter","release":"r9"},"coming":null,"now":null}],"guess":true}
   size 466x678

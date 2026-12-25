@@ -134,8 +134,9 @@ members App:
   action moved(x: number, y: number, e: ScrollEvent):
     top_page = parseNumber(e.firstVisibleKey ?? "") ?? top_page
     gone = e.firstVisibleOffset
+  // On an open screen a page is drawn at 70% of the width.
+  derive half = first(it.all.filter(p => p.at == max(1, top_page)).map(p => p.tall / p.wide * screen.width * (facing ? 0.7 : 1) / 2)) ?? 0
   action rested:
-    let half = first(it.all.filter(p => p.at == top_page).map(p => p.tall / p.wide * screen.width / 2)) ?? 0
     let n = min(total, max(1, gone > half ? top_page + 1 : top_page))
     if n != here:
       turned(Spot(at=n, last=n))
