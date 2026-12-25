@@ -2,7 +2,8 @@
 //! back when you open it.
 //!
 //! Two devices could each let go because the other one has it, and then nobody would. So a device says it doesn't have a
-//! chapter any more before it asks. research/proofs/Room.tla shows why that's enough for any number of them.
+//! chapter any more before it asks, and one that isn't finished here never counts as all of it. research/proofs/Room.tla
+//! shows why that's enough for four devices and one chapter, if each has its own folder.
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
@@ -42,8 +43,8 @@ impl Other {
         let pages = list.files.len();
         let bits = self.line.get(Thing::Have(*release), pages.div_ceil(8) as u64);
         let all = bits.ok().and_then(|bits| Have::read(&bits, pages)).is_some_and(|have| have.count() == pages);
-        // An older Ferry says that without looking at its disk, but it can't send a page without the file. One from the
-        // middle, because many chapters can start or end with the same page.
+        // An older Ferry says that without looking at its disk, so one page has to come and be right. One from the middle,
+        // because many chapters can start or end with the same page. It can still send one it only kept for a cover.
         let page = list.files.get(pages / 2).filter(|_| all);
         page.is_some_and(|p| self.line.get(Thing::File(p.print), p.bytes).is_ok_and(|b| Print::of(&b) == p.print))
     }

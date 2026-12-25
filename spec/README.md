@@ -302,7 +302,7 @@ A shelf is a signed list of signed lists, so having somebody’s library doesn�
 - **It shares only what it has.** A chapter with no pages here isn’t in this device’s own `library`.
 - **The same pages are the same chapter, whoever signed them.** If you already have them under another name, nothing is listed twice.
 - **If something leaves their shelf, it leaves yours too, unless you have its pages.** Nothing on your disk is removed because of somebody else.
-- **To make room, say you don’t have it, then ask.** A device stops answering `GET /have/RELEASE` for that chapter. Only then does it ask your other devices, and it deletes its pages if one of them has them all. Asking first isn’t safe: two devices would each let go because the other one had it. Whoever is asked looks at its disk first, and a file that’s gone or was changed doesn’t count. Then the one asking fetches a page and checks it.
+- **To make room, say you don’t have it, then ask.** A device stops answering `GET /have/RELEASE` for that chapter. Only then does it ask your other devices, and it deletes its pages if one of them has them all. Asking first isn’t safe: two devices would each let go because the other one had it. Whoever is asked looks at its disk first, and a file that’s gone or was changed doesn’t count. Neither does a chapter that isn’t finished there: if it has every page but the chapter is asleep or still arriving, it answers 404. Then the one asking fetches a page and checks it. This can’t help two devices that share one folder, and the pages that weren’t fetched may be damaged.
 - **Removing something everywhere is a fact, `gone`.** A device that hears it moves its files to `.ferry-removed/` beside your comics, and doesn’t list that chapter from anybody again. Taking the fact back moves them back. After 30 days they’re deleted. Each device counts only days it was on, so a wrong clock can’t hurry it.
 - **The fact itself is never deleted.** Otherwise a device that was off for a year would bring everything back.
 
@@ -314,7 +314,7 @@ This works for anybody’s shelf. Your own devices do it for each other.
 |---|---|
 | Newest | `GET /by/KEY.json` |
 | Want | `GET /f/PRINT`. It’s a list or a page, and either way the print is checked |
-| Compare | `GET /have/RELEASE`, one bit per page, lowest bit first. A half-finished copy answers too, and sends the pages it has |
+| Compare | `GET /have/RELEASE`, one bit per page, lowest bit first. A half-finished copy answers too, and sends the pages it has. One with every page answers 404 until it’s finished |
 | Claim | `POST /claim/RELEASE`, signed by the ferry. `POST /leave/RELEASE` ends it. The beacon calls `GET /who` and `GET /have/RELEASE` before it believes a new one. Only a public ferry answers those |
 | Prove | `GET /f/PAGE`, a random one |
 | Withdraw | **Not built yet.** A signed request. Your own copy always stays. For a few releases, your ferry stops passing them on and says so. If many go at once, or a shelf suddenly empties, it asks you first. Repair doesn’t bring back what was withdrawn |
