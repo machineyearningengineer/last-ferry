@@ -9,7 +9,7 @@ if (!CHROME) { console.log(process.env.CI ? "FAIL there's no Chrome here" : "ski
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, tmp = mkdtempSync(tmpdir() + "/ferry-page-"), dir = `${tmp}/shelf`, data = `${tmp}/data`
 let bad = 0, server, chrome; const T = (name, ok) => { bad += ok !== true; console.log(`${ok === true ? "ok  " : "FAIL"} ${name}${ok === true ? "" : ` (${ok})`}`) }
 process.on("exit", () => { server?.kill(); chrome?.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
-const wait = ms => new Promise(ok => setTimeout(ok, ms)); chrome = spawn(CHROME, ["--headless", "--no-sandbox", "--disable-gpu", "--no-first-run", `--user-data-dir=${tmp}/chrome`, "--window-size=1200,900", "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" })
+const wait = ms => new Promise(ok => setTimeout(ok, ms)); chrome = spawn(CHROME, ["--headless", "--use-mock-keychain", "--no-sandbox", "--disable-gpu", "--no-first-run", `--user-data-dir=${tmp}/chrome`, "--window-size=1200,900", "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" })
 const port = async () => { for (let i = 0; i < 200; i++) { try { return readFileSync(`${tmp}/chrome/DevToolsActivePort`, "utf8").split("\n")[0] } catch { await wait(100) } } throw Error("Chrome didn't start") }, door = await port()
 /** Opens an address, and answers with what `look` says once it's true, or with the last thing it said. */
 async function visit(url, look) {
