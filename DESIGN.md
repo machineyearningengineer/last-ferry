@@ -28,7 +28,7 @@ Pausing keeps every page that arrived. Resuming asks only for the rest. Pages ar
 
 Each has one job, so all three fit on one cover. Each has its own shape and comes with words, so it works in black and white and with movement turned off.
 
-**Nothing moves unless something happened.** No spinners and no shimmer. Movement takes about a second, and stops when somebody has asked their device for less of it.
+**Nothing moves unless something happened.** No spinners and no shimmer. Movement is short, and stops when somebody has asked their device for less of it.
 
 Every movement takes one of these times. A drawing of the sea keeps its own.
 
@@ -155,10 +155,12 @@ Three things stay the same in every theme: what the marks mean, words you can re
 ## Who we learn from
 
 - **How things behave:** [Apple’s Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines). When this page says nothing, do what they say.
-- **How values are kept:** one file with a name and a job for each, like the [Design Tokens format](https://www.designtokens.org/tr/2025.10/). Ours is simpler. If another design tool ever has to read it, `cargo gate make` writes that format too.
+- **How values are kept:** one file with a name and a job for each, like the [Design Tokens format](https://www.designtokens.org/tr/2025.10/). Ours is simpler. If another design tool ever has to read it, `cargo gate make` could write that format too.
 
 ## Changing it
 
-Colours, sizes, gaps, times, corners and icons are in [`brand/look.json`](brand/look.json). Change one, then run `cargo gate make`. The site, the app and the tables on this page follow.
+Colours, sizes, corners and icons are in [`brand/look.json`](brand/look.json). Change one, then run `cargo gate make`. The site, the app and the tables on this page follow.
+
+Gaps and times are there too, but as a list to pick from. A screen writes the number, and `cargo gate` refuses one that isn’t on the list. It checks the app, not the site.
 
 `cargo gate` refuses words too faint to read, a colour that a theme couldn’t reach, buttons too small to press, a screen that picks its own colour, size, gap, corner or time, a word we don’t say, and a table here that’s out of date.

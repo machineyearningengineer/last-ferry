@@ -1,6 +1,6 @@
 ok   a .ferry file opens with ordinary unzip and is a dock again
 ok   its first bytes say what it is (Zip data (MIME type "application/vnd.ferry+zip"?))
-ok   a translator's words open on the publisher's art (7615 bytes of words, 25860 bytes of picture)
+ok   a translator's words open on the publisher's art (7665 bytes of words, 25860 bytes of picture)
 ok   the translator can't pass as the publisher
 ok   words for another release are refused
 ok   a line placed off the page is refused

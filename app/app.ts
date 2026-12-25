@@ -9,7 +9,7 @@ type Series = {
   id: string; title: string; here: number; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
   matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null;
 };
-type Coming = { release: string; title: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean };
+type Coming = { release: string; label: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
 type About = Omit<Series, "matched" | "coming"> & { usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number };
@@ -123,7 +123,7 @@ export async function finish(release: string, off: boolean): Promise<boolean> {
 export async function mark(release: string, page: number, off: boolean): Promise<number[]> {
   return (await act("mark", { release, page, off })).marks;
 }
-export async function marks(_visit: number): Promise<{ title: string; series: string | null; release: string | null; page: number; print: string }[]> {
+export async function marks(_visit: number): Promise<{ title: string; label: string; series: string | null; release: string | null; page: number; print: string }[]> {
   return (await act("marks", { most: 200 })).marks;
 }
 export async function turn(series: string, way: string): Promise<boolean> {
@@ -137,9 +137,9 @@ export async function stay(series: string, maker: string): Promise<boolean> {
 // Series with something on its way. They look like any other, with how much is here.
 export async function coming(_visit: number): Promise<Series[]> {
   const { coming: all } = await act("coming", { most: 60 });
-  return all.map((c: Coming & { id: string; series: string | null; cover: string | null; here: number; chapters: number; read: number }) => ({
+  return all.map((c: Coming & { id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; read: number }) => ({
     id: c.id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null,
-    coming: { release: c.release, title: c.title, have: c.have, pages: c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck) },
+    coming: { release: c.release, label: c.label, have: c.have, pages: c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck) },
   }));
 }
 // Pages that aren't here yet, in a chapter that's still arriving, and whether nobody who has them can be reached.

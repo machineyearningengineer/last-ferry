@@ -592,7 +592,7 @@ component App:
                     image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")
                     column(flex=1, min-width=0, align-items="flex-start"):
                       text(m.series ?? m.title, class=Strong, line-clamp=1)
-                      text(m.series == none ? `Page ${m.page}` : `${m.title}, page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
+                      text(m.series == none ? `Page ${m.page}` : `${m.label}, page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
         elif e.name == "arriving":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Arriving", edge=(20 + gutter), close=back)

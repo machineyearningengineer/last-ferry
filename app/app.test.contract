@@ -19,7 +19,7 @@ answer call "finish" with true
 answer call "turn" with true
 answer call "stay" with true
 answer call "mark" with [5]
-answer call "marks" with [{"title":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}]
+answer call "marks" with [{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}]
 
 test "the shelf shows every series, and what you're in the middle of":
   size 466x678
@@ -304,19 +304,19 @@ test "it says what went wrong":
   expect tree has "broken"
 
 test "what's arriving fills up on the shelf, and pausing is a button of its own":
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","title":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
   size 466x678
   clock data
   expect name "series-9" == "Night Garden, 12 of 40 pages"
   expect name "hush-9" == "Pause Night Garden"
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","title":"Chapter 1","have":26,"pages":40,"after":2,"paused":true,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":26,"pages":40,"after":2,"paused":true,"stuck":false}}]
   tap "hush-9"
   clock data
   expect name "series-9" == "Night Garden, Paused, 26 of 40"
   expect name "hush-9" == "Resume Night Garden"
 
 test "a chapter that's half here opens from its cover":
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","title":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
   size 466x678
   clock data
   tap "series-9"
@@ -324,24 +324,28 @@ test "a chapter that's half here opens from its cover":
   expect state release == "n1"
 
 test "the lamp lists everything arriving, with one pause for all of it":
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","title":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
   size 466x678
   clock data
   tap "arriving"
   clock settle
   expect tree has "arriving-9"
   expect tree missing "drop-9"
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","title":"Chapter 1","have":12,"pages":40,"after":2,"paused":true,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":true,"stuck":false}}]
   tap "hush-all"
   clock data
   expect text "hush-all" == "Resume everything"
+  // Nothing is cut off, however many lines a row has.
+  expect layout "drop-9" height >= 48
+  expect layout "drop-9" bottom <= 640
+  expect layout "hush-all" bottom <= 678
   answer call "coming" with []
   tap "drop-9"
   clock data
   expect tree has "all-here"
 
 test "a finished series joins the shelf by itself":
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","title":"Chapter 1","have":39,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":39,"pages":40,"after":2,"paused":false,"stuck":false}}]
   size 466x678
   clock data
   expect state changes == 0
@@ -477,7 +481,7 @@ test "a series that's mostly on another device says what's saved, and one button
   expect name "keep" == "3 of 10 saved. Save them all"
   expect tree has "kept"
   answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":""},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"with":[]}
-  answer call "coming" with [{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","title":"Chapter 1","have":1,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":1,"pages":40,"after":2,"paused":false,"stuck":false}}]
   tap "keep"
   clock data
   clock +10

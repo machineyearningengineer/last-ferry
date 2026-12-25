@@ -3,6 +3,7 @@ use crate::{
     R,
     actions::{Answer, Asked},
     answers::{keep_free, many, most},
+    chapter,
     coming::{self, Note},
     copy::{Copier, Done},
     shelf::Shelf,
@@ -105,7 +106,7 @@ pub(crate) fn coming(a: &Asked) -> R<Answer> {
     for r in &rows {
         let series = r["series"].as_str().map(|s| format!("{s}, ")).unwrap_or_default();
         let paused = if r["paused"] == true { ", paused" } else { "" };
-        write!(text, "{series}{}: {} of {} pages{paused}", r["title"].as_str().unwrap_or(""), r["have"], r["pages"])?;
+        write!(text, "{series}{}: {} of {} pages{paused}", r["label"].as_str().unwrap_or(""), r["have"], r["pages"])?;
         if let Some(n @ 1..) = r["after"].as_u64() {
             write!(text, ", and {n} more after it")?;
         }
@@ -138,8 +139,10 @@ fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
         let cover = series.as_ref().and_then(|s| s.cover).filter(|p| coming::shows(shelf, p));
         let cover = cover.or_else(|| list.files.first().filter(|_| have.has(0)).map(|p| p.print));
         let after = groups.get(&n.group()).map_or(0, |n| n - 1);
+        let label = n.series.as_deref().map(|s| chapter::read(&n.title, Some(s), None).label);
         Ok(json!({
-            "id": n.group(), "series": n.series, "title": n.title, "release": n.release.to_string(), "after": after,
+            "id": n.group(), "series": n.series, "title": n.title, "label": label.as_ref().unwrap_or(&n.title),
+            "release": n.release.to_string(), "after": after,
             "cover": cover.map(|p| p.to_string()), "here": series.as_ref().map_or(0, |s| s.saved),
             "chapters": series.as_ref().map_or(1, |s| s.chapters), "read": series.map_or(0, |s| s.done),
             "stuck": n.why(&shelf.root),

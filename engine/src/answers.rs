@@ -180,7 +180,8 @@ pub(crate) fn works(a: &Asked) -> R<Answer> {
     let mut text = String::new();
     for w in &all {
         let series = w.series.as_deref().map(|s| format!("{s}, ")).unwrap_or_default();
-        writeln!(text, "{series}{} ({}, {})", w.title, many(w.pages, "page"), size(w.bytes))?;
+        let name = if series.is_empty() { &w.title } else { &w.label };
+        writeln!(text, "{series}{name} ({}, {})", many(w.pages, "page"), size(w.bytes))?;
     }
     text += &more(&data["next"], all.is_empty());
     Ok(Answer::new(data, text))

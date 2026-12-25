@@ -37,7 +37,7 @@ type Series = {
   coming: Coming?,
 }
 // The chapter that's arriving, how much of it is here, and how many come after it.
-type Coming = { release: string, title: string, have: number, pages: number, after: number, paused: bool, stuck: bool }
+type Coming = { release: string, label: string, have: number, pages: number, after: number, paused: bool, stuck: bool }
 // `with` is the device of yours that has them.
 type Gaps = { release: string?, pages: number[5000], stuck: bool, with: string? }
 type Found = { series: Series[60], guess: bool }
@@ -124,7 +124,7 @@ type Elsewhere = { name: string, page: number, here: bool }
 // Rows of a long list, where a few of them aren't chapters.
 type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
-type Mark = { title: string, series: string?, release: string?, page: number, print: string }
+type Mark = { title: string, label: string, series: string?, release: string?, page: number, print: string }
 type Copied = { from: string, queued: number }
 // Something you removed from all your devices, and how long it can still come back. `here` is how much of it this one has.
 type Removed = { id: string, title: string, chapters: number, days: number, here: number, size: string }

@@ -191,11 +191,12 @@ pub(crate) fn marks(a: &Asked) -> R<Answer> {
     let all = shelf.marks(before, most)?;
     let row = |m: &crate::shelf::Mark| {
         let release = m.work.release.map(|p| p.to_string());
-        json!({ "title": m.work.title, "series": m.work.series, "release": release, "page": m.page, "print": m.print.to_string() })
+        json!({ "title": m.work.title, "label": m.work.label, "series": m.work.series, "release": release, "page": m.page, "print": m.print.to_string() })
     };
     let line = |m: &crate::shelf::Mark| {
         let series = m.work.series.as_deref().map(|s| format!("{s}, ")).unwrap_or_default();
-        format!("{series}{}, page {}\n", m.work.title, m.page)
+        let name = if series.is_empty() { &m.work.title } else { &m.work.label };
+        format!("{series}{name}, page {}\n", m.page)
     };
     let text = if all.is_empty() { "Nothing marked".into() } else { all.iter().map(line).collect::<String>() };
     let next = all.last().filter(|_| all.len() == most).map(|m| m.seen);
