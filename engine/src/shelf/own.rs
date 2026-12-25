@@ -64,18 +64,6 @@ impl Shelf {
         let ours = all.into_iter().filter(|(_, pages)| *pages == same);
         Ok(ours.filter_map(|(name, _)| Print::read(name.strip_prefix("same ")?)).collect())
     }
-    /// The first test versions kept your choices in the index.
-    pub(super) fn bring_choices(&self) -> R<()> {
-        for name in CHOICES {
-            let sql = "select value from own where name = ?";
-            if let Some(value) = self.db.one(sql, [name], |r| r.get::<_, String>(0))? {
-                let sql = "insert or ignore into yours.choice values(?, ?, ?)";
-                self.db.run(sql, params![self.called, name, value])?;
-                self.unset(name)?;
-            }
-        }
-        Ok(())
-    }
 }
 
 /// Deletes indexes that other versions of Ferry made, once nothing has used them for a month. Everything in them can be
@@ -112,8 +100,7 @@ mod tests {
         let (one, two) = (home.join("one"), home.join("two"));
         let at = home.join(format!("{}-{}.db", called(&home, &one), db::shape()));
         let shelf = Shelf::open(&home, &one).unwrap();
-        // One index from before they had a place of their own, and one from after.
-        shelf.db.run("insert into own values('limit', '5')", []).unwrap();
+        shelf.set("limit", "5").unwrap();
         shelf.set("paused", "1").unwrap();
         shelf.set("known", "1").unwrap();
         drop(shelf);

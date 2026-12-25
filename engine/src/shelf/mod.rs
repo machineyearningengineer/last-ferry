@@ -56,12 +56,8 @@ impl Shelf {
         crate::disk::make(home)?;
         let home = &home.canonicalize()?;
         let called = own::called(home, root);
-        let (db, new) = Db::open(&home.join(format!("{called}-{}.db", db::shape())), &db::IDLE)?;
-        let shelf = Shelf { db, called, root: root.to_path_buf() };
-        if new {
-            shelf.bring_choices()?;
-        }
-        Ok(shelf)
+        let (db, _) = Db::open(&home.join(format!("{called}-{}.db", db::shape())), &db::IDLE)?;
+        Ok(Shelf { db, called, root: root.to_path_buf() })
     }
     /// For a program that answers many questions. Say no before it ends, so everything's tidied.
     pub fn keep_open(yes: bool) {
