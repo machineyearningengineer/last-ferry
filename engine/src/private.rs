@@ -159,3 +159,26 @@ impl Room {
         (fetched.get() > 0 || kept > 0, more)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// An app has no command line to say so with.
+    #[test]
+    fn an_app_opens_after_its_last_comic_was_deleted() {
+        let base = std::env::temp_dir().join(format!("ferry-private-{}", std::process::id()));
+        let (folder, home) = (base.join("shelf"), base.join("home"));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("One.png"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0").unwrap();
+        let mut app = Private::new(folder.clone(), home.clone());
+        let works = || Shelf::open(&home, &folder.canonicalize().unwrap()).unwrap().total().unwrap().works;
+        app.open("A phone").unwrap();
+        assert_eq!(works(), 1);
+        fs::remove_file(folder.join("One.png")).unwrap();
+        app.open("A phone").unwrap();
+        assert_eq!(works(), 0);
+        let _ = fs::remove_dir_all(&base);
+    }
+}

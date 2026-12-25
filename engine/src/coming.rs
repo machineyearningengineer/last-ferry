@@ -8,7 +8,7 @@ use crate::{
     answers::{hex, unhex},
     copy::link,
     part::Part,
-    room,
+    room, scan,
     shelf::{Away, Found, Opened, Sealed, Shelf, Stamp, same, told},
 };
 use ferry_core::{Fault, Have, Picture, Print, PublicKey, format::Release, list};
@@ -207,11 +207,11 @@ pub(crate) fn have(shelf: &Shelf, prints: impl ExactSizeIterator<Item = Print>) 
     Ok(have)
 }
 /// The same for somebody else, looked at on the disk first. Another of your devices may delete its own copy because of
-/// this, so a file that's gone, was changed or can't be looked at doesn't count.
+/// this, so a file that's gone, was changed or can't be read doesn't count.
 pub(crate) fn sure(shelf: &Shelf, pages: &[Found]) -> R<Have> {
     let (mut have, mut seen) = (Have::none(pages.len()), HashMap::new());
-    let mut there =
-        |at: PathBuf| *seen.entry(at).or_insert_with_key(|at| matches!(room::changing(shelf, at), Ok(false)));
+    let there = |at: &PathBuf| matches!(room::changing(shelf, at), Ok(false)) && scan::reads(at);
+    let mut there = |at: PathBuf| *seen.entry(at).or_insert_with_key(there);
     for (n, page) in pages.iter().enumerate() {
         let waits = fs::metadata(waits(&shelf.root, &page.print));
         if waits.is_ok_and(|m| m.is_file() && m.len() == page.bytes)
@@ -330,7 +330,7 @@ pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::{self, Look};
+    use crate::scan::Look;
     use ferry_core::archive::Writer;
 
     #[test]

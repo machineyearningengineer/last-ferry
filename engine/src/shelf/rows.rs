@@ -100,6 +100,8 @@ pub(crate) struct Opened {
     /// What it says about itself, which nobody checked. Loose pictures say nothing.
     pub(crate) about: Option<About>,
     pub(crate) trouble: Vec<String>,
+    /// The disk couldn't give all of it, so there may be more in there.
+    pub(crate) unread: bool,
     /// It's only a list, for a chapter that isn't here yet.
     pub(crate) away: Option<Away>,
 }

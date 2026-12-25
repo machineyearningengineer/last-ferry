@@ -20,7 +20,9 @@ The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](
 | Read a thirtieth of the shelf each day while sharing, and at least 64 MB | Pages rot quietly, and the people who could mend them drift away. A small shelf is read whole every day, and a terabyte takes a few minutes | **Tested** on a small one |
 | Look for new files every five seconds while sharing, and never for more than a hundredth of the time | A network drive never tells anybody that something changed. Asking works everywhere, and a slow drive is asked less often | **Tested** on one Mac. A look at 20,000 chapters took less than a tenth of a second |
 | Wait until a folder has been still for two looks before signing what’s in it | Half a chapter should never go out as a whole one | **Tested**, one picture every two seconds |
-| Leave the shelf as it was if the folder is suddenly empty | A drive that isn’t plugged in looks just like that | **Tested** |
+| Leave the shelf as it was if the folder is missing, empty or can’t be read | A drive that isn’t plugged in looks just like that. If you emptied the folder yourself, `ferry look --again` says so | **Tested**, also with a disk image that was taken out |
+| Keep what was known of a comic that can’t be opened just then | A drive that drops out says nothing about the comic | **Tested** |
+| The same for a folder inside yours that can’t be read, and while copying or keeping | Today its comics still count as taken out, and so does everything if you copy, or keep a comic from a server, into the empty place where a drive was | Not built |
 | Mend by itself only when nothing would be left out | A damaged note beside the pages can’t be proved, so that file waits until you ask | **Tested** |
 | Check past the computer’s own memory | Otherwise a check can miss a failing disk | Built |
 

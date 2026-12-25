@@ -2,7 +2,7 @@
 use crate::{
     R, answers, coming,
     disk::Bytes,
-    dress, reading, room,
+    dress, reading, room, scan,
     share::{JSON, Site},
     shelf::{Found, Shelf, Stamp, named},
     wire::Wire,
@@ -82,10 +82,12 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Opt
             None => Ok(None),
         },
         // Half a chapter is worth sharing too. Whoever asks can see which pages are here, and checks each one.
-        // One that's leaving this device doesn't count as here.
+        // One that's leaving this device doesn't count as here, and neither does one that can't be read now. Your other
+        // devices let go of theirs when this one has it.
         Thing::Have(print) => Ok(site
             .with(|s| {
-                let listed = listed(s, &print)?.filter(|_| matches!(room::leaving(s, &print), Ok(false)));
+                let listed = listed(s, &print)?
+                    .filter(|_| matches!(room::leaving(s, &print), Ok(false)) && scan::plugged(s).is_ok());
                 let Some((_, pages)) = listed else { return Ok(None) };
                 let have = coming::sure(s, &pages)?;
                 // Only a finished chapter counts as all of it. The pages of one that's asleep or still arriving can be

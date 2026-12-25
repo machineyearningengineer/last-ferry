@@ -10,6 +10,16 @@ impl Shelf {
         self.db.run("update file set trouble = ?, hurt = 1 where path = ?", params![why, bytes(self.short(at))])?;
         Ok(())
     }
+    /// Whether the disk couldn't give all of this file last time. What was known stays, but nobody else may count on it.
+    /// Kept apart from `hurt`, because the file may be fine.
+    pub(crate) fn doubt(&self, at: &Path, yes: bool) -> R<()> {
+        let sql = if yes {
+            "insert or replace into own select 'doubt ' || id, 1 from file where path = ?"
+        } else {
+            "delete from own where name = (select 'doubt ' || id from file where path = ?)"
+        };
+        self.db.run(sql, [bytes(self.short(at))]).map(drop)
+    }
     /// Files that went bad and can be mended.
     pub(crate) fn hurts(&self) -> R<Vec<PathBuf>> {
         self.db.all("select path from file where hurt = 1 order by path", [], |r| Ok(self.root.join(path(r, 0)?)))

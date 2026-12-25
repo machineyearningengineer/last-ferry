@@ -155,6 +155,9 @@ fn delete(root: &Path, dir: &Path) -> R<()> {
 /// Does what was heard: moves files away, or back. Then lets go of whatever has been here for thirty days. Something that
 /// can't move now is tried again next time.
 pub(crate) fn settle(shelf: &Shelf) -> R<()> {
+    if scan::plugged(shelf).is_err() {
+        return Ok(()); // its drive is away, so what has to move is still written down
+    }
     let (mut came, mut why) = (0, None);
     for same in shelf.to_move()? {
         match if shelf.removed(&same)? { put(shelf, &same).map(|()| 0) } else { back(shelf, &same) } {
@@ -273,6 +276,7 @@ pub(crate) const UNDO: Action = Action {
 };
 fn undo(a: &Asked) -> R<Answer> {
     let (shelf, id) = (a.shelf()?, a.text("id").ok_or("Undo what? It needs an `id` from `removed`")?);
+    scan::plugged(&shelf)?;
     let all = id.parse().map_or(Ok(vec![]), |at| shelf.removal(at))?;
     if all.is_empty() {
         return Err("Nothing was removed with that `id`. `ferry removed` lists them".into());
@@ -299,6 +303,7 @@ pub(crate) const EMPTY: Action = Action {
 };
 fn empty(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
+    scan::plugged(&shelf)?;
     settle(&shelf)?;
     let all = everything(&shelf.root);
     let bytes: u64 = all.iter().map(|(_, dir)| weight(dir)).sum();
@@ -316,6 +321,44 @@ mod tests {
     use super::*;
     use ferry_core::archive::Writer;
 
+    fn comic(n: u8) -> Vec<u8> {
+        let (mut w, mut file) = (Writer::default(), vec![]);
+        let page = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat();
+        file.extend(w.add("1.png", &page).unwrap());
+        file.extend(&page);
+        file.extend(w.finish().unwrap());
+        file
+    }
+    /// Another device says so while this one's drive is away. The files move when it's back.
+    #[test]
+    fn what_was_heard_while_the_drive_was_away_happens_later() {
+        let base = std::env::temp_dir().join(format!("ferry-gone-later-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (home, root, away) = (base.join("home"), base.join("shelf"), base.join("away"));
+        fs::create_dir_all(&root).unwrap();
+        for (n, name) in ["One.cbz", "Two.cbz"].iter().enumerate() {
+            fs::write(root.join(name), comic(n as u8)).unwrap();
+        }
+        let shelf = Shelf::open(&home, &root).unwrap();
+        scan::scan(&shelf, Look::New, None).unwrap();
+        sign::refresh(&shelf, &home).unwrap();
+        let same = shelf.works(&[], 1).unwrap()[0].same().unwrap();
+        for (name, here) in [("One", 1), ("", 2)] {
+            fs::rename(&root, &away).unwrap();
+            fs::create_dir(&root).unwrap();
+            shelf.say_gone(&[(same, name.into())]).unwrap();
+            settle(&shelf).unwrap();
+            assert!(fs::read_dir(&root).unwrap().next().is_none(), "nothing is written where the drive should be");
+            fs::remove_dir(&root).unwrap();
+            fs::rename(&away, &root).unwrap();
+            scan::scan(&shelf, Look::New, None).unwrap(); // somebody looks first
+            settle(&shelf).unwrap();
+            assert_eq!(scan::scan(&shelf, Look::New, None).unwrap().files, here);
+            assert_eq!(shelf.removed(&same).unwrap(), !name.is_empty());
+            assert!(shelf.to_move().unwrap().is_empty());
+        }
+        fs::remove_dir_all(&base).unwrap();
+    }
     /// Every place the plug can be pulled between hearing of it and being done.
     #[test]
     fn a_pulled_plug_only_makes_it_later() {

@@ -82,6 +82,7 @@ impl Shelf {
     /// Writes down what a file holds, in place of whatever was known about it.
     pub(crate) fn save(&self, at: &Path, s: Stamp, o: &Opened) -> R<()> {
         let short = self.short(at);
+        self.doubt(at, false)?;
         let was =
             self.db.one("select id, work from file where path = ?", [bytes(short)], |r| Ok((r.get(0)?, r.get(1)?)))?;
         let (id, mut old): (Option<i64>, Option<i64>) = was.map_or((None, None), |(id, work)| (Some(id), work));
@@ -242,6 +243,7 @@ impl Shelf {
         let Some(work) = self.db.one("select work from file where path = ?", [key], |r| r.get(0))? else {
             return Ok(());
         };
+        self.doubt(at, false)?;
         self.db.run("delete from file where path = ?", [key])?;
         if let Some(beside) = self.described_by(self.short(at))? {
             self.describe(beside, None)?;
@@ -278,9 +280,10 @@ impl Shelf {
             "select 1 from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0 limit 1";
         Ok(self.db.one(sql, [print.as_bytes()], |_| Ok(()))?.is_some())
     }
-    /// The files a page is in, without any that are known to be damaged.
+    /// The files a page is in, without any that are known to be damaged or couldn't be read last time.
     pub(crate) fn holding(&self, print: &Print) -> R<Vec<PathBuf>> {
-        let sql = "select path from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0";
+        let sql = "select path from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0
+            and not exists(select 1 from own where name = 'doubt ' || file.id)";
         self.db.all(sql, [print.as_bytes()], |r| Ok(self.root.join(path(r, 0)?)))
     }
     /// The publisher's own seal, if this file came with one.
