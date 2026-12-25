@@ -60,7 +60,9 @@ async function tell(n) {
     if (kill) { await nap(10 + roll(60)); frozen = true; await nap(80); p.kill("SIGKILL") }
     code = await p.done; if (code === 0) break
     life++; frozen = false; steps.push({ saw: "killed" })
-    const kept = `${folder}/.ferry-coming/pages`, here = existsSync(kept) ? readdirSync(kept).filter(f => !f.endsWith(".part")).sort() : []
+    // Only a good page can rot. Changing the same byte twice would mend it.
+    const kept = `${folder}/.ferry-coming/pages`, good = f => prints.includes(f) && readFileSync(`${kept}/${f}`).equals(pages[prints.indexOf(f)])
+    const here = existsSync(kept) ? readdirSync(kept).filter(good).sort() : []
     if (kill && here.length && !roll(2)) { const f = here[roll(here.length)], b = readFileSync(`${kept}/${f}`); b[HALF] ^= 1; writeFileSync(`${kept}/${f}`, b); steps.push({ saw: "rotted", page: prints.indexOf(f) + 1 }) }
   }
   for (const s of all) s.off()
