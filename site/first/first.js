@@ -3,15 +3,20 @@
 {
   const $ = s => document.querySelector(s), canvas = $("#sea"), c = canvas.getContext("2d"), calm = matchMedia("(prefers-reduced-motion:reduce)").matches, light = matchMedia("(prefers-color-scheme:light)").matches
   const wait = s => new Promise(r => setTimeout(r, calm ? 0 : s * 1000)), out = t => 1 - (1 - t) ** 3, both = t => t * t * (3 - 2 * t), glide = t => 1 - (1 - t) ** 1.8
-  const s = { t: 0, W: 0, H: 0, D: 1, horizon: 0, warm: 0, body: 0, spread: 0, rush: 0, flow: 0, trip: 0, dawn: 0, ours: { x: 0, y: 0, size: 1, hop: 0, lampOnly: true }, crew: [], flying: [], others: [], quiet: null, shelf: "#0b1619" }
-  let act = "", room, moves = [], last = 0, going = false, run = 0, works = [], total = 0, own = false, clear = null
+  const s = { t: 0, W: 0, H: 0, D: 1, horizon: 0, warm: 0, body: 0, spread: 0, way: 0, run: 0, trip: 0, dawn: 0, ours: { x: 0, y: 0, size: 1, lampOnly: true }, crew: [], flying: [], others: [], quiet: null, shelf: "#0b1619" }
+  let act = "", room, log = [], moves = [], last = 0, going = false, run = 0, works = [], total = 0, own = false, clear = null
 
   /* Moving things. Each move changes one number from where it is now to where it should be. */
   const move = (what, key, goal, long, curve = out, late = 0) => new Promise(done => { moves = moves.filter(m => m.what !== what || m.key !== key); if (calm || !long) { what[key] = goal; done(); wake() } else { moves.push({ what, key, from: null, goal, long, curve, late, t: 0, done }); wake() } })
-  const step = now => { const dt = Math.min((now - last) / 1000, .05); last = now; if (!calm) { s.t += dt; s.flow += dt * s.rush * .5; s.trip += dt * (.2 + s.rush * 15) }
-    for (const m of moves) { m.t += dt; if (m.t < m.late) continue; m.from ??= m.what[m.key] ?? 0; const k = Math.min(1, (m.t - m.late) / m.long); m.what[m.key] = m.from + (m.goal - m.from) * m.curve(k); if (k === 1) { m.over = true; m.done() } } moves = moves.filter(m => !m.over); s.crew.forEach(pose)
+  const step = now => { const dt = Math.min((now - last) / 1000, .05); last = now; if (!calm) { s.t += dt; s.trip += dt * .2; s.run += dt * s.way * 11 }
+    for (const m of moves) { m.t += dt; if (m.t < m.late) continue; m.from ??= m.what[m.key] ?? 0; const k = Math.min(1, (m.t - m.late) / m.long); m.what[m.key] = m.from + (m.goal - m.from) * m.curve(k); if (k === 1) { m.over = true; m.done() } } moves = moves.filter(m => !m.over); s.crew.forEach(pose); sail()
     if (s.quiet && clear) for (const k in clear) s.quiet[k] += (clear[k] - s.quiet[k]) * (calm ? 1 : 1 - Math.exp(-dt * 4)); else s.quiet = clear && { ...clear } // the sea closes in gently, not all at once
     SEA.draw(c, s); going = !document.hidden && (moves.length > 0 || s.flying.length > 0 || !calm && s.dawn < 1); if (going) requestAnimationFrame(step) }
+  /** Your boat pulls a little ahead as it gathers speed. Its wake lies where it has just been, and the sea carries that away. */
+  const sail = () => {
+    if (!room || s.ours.keep) return; s.ours.way = s.way; s.ahead = s.way * room.unit * .15; s.ours.x = room.home + s.ahead; log.push({ t: s.t, run: s.run, way: s.way }); while (log[0].t < s.t - 5) log.shift()
+    s.wake = log.some(l => l.way > .01) ? log.map(l => ({ x: room.home + l.way * room.unit * .15 - (s.run - l.run) * SEA.grain(s.ours.y - s.horizon), y: s.ours.y, size: s.ours.size, age: s.t - l.t, way: l.way })).reverse() : null
+  }
   const wake = () => { if (!going) { going = true; last = performance.now(); requestAnimationFrame(step) } }
   document.addEventListener("visibilitychange", () => { if (document.hidden) SOUND.rest(); else { SOUND.wake(); wake() } })
 
@@ -25,7 +30,7 @@
     const W = s.W = innerWidth, H = s.H = innerHeight, f = fold(), wide = f ? f.way === "beside" : W >= 720 && W / H > .95; s.D = Math.min(devicePixelRatio || 1, 2); canvas.width = W * s.D; canvas.height = H * s.D
     const edge = Math.max(24, (W - 1240) / 2), tall = Math.max(H * .46, Math.min(H * .68, 440)), text = f ? f.way === "beside" ? f.a : f.b : wide ? { x: edge, y: 0, w: Math.min(500, W * .42), h: H } : { x: 0, y: H - tall, w: W, h: tall }, sea = f ? f.way === "beside" ? f.b : f.a : wide ? { x: edge + text.w, y: 0, w: W - 2 * edge - text.w, h: H } : { x: 0, y: 0, w: W, h: H - tall }
     for (const k of "xywh") $("#words").style.setProperty("--" + k, text[k] + "px"); document.body.classList.toggle("low", !wide)
-    const unit = Math.min(sea.w / 4.6, sea.h / (wide ? 5 : 3.9), 150); s.horizon = sea.y + sea.h * (wide ? .46 : .5); room = { sea, unit, wide, floor: sea.y + sea.h * (wide ? .9 : .97) }
+    const unit = Math.min(sea.w / 4.6, sea.h / (wide ? 5 : 3.9), 150); s.horizon = sea.y + sea.h * (wide ? .46 : .5); room = { sea, unit, wide, home: sea.x + sea.w / 2, floor: sea.y + sea.h * (wide ? .9 : .97) }
     if (!s.ours.keep) Object.assign(s.ours, { x: sea.x + sea.w / 2, ...ourPlace() }); s.crew.forEach(pose)
     s.others = [-.46, -.33, -.17, -.02, .14, .3, .45].map((x, i) => ({ x: sea.x + sea.w * (.5 + x), size: unit * (.24 + (i * 37 % 10) / 70), there: s.others[i]?.there ?? 0, lit: s.others[i]?.lit ?? 0 }))
     const width = Math.min(W, 1240) - 48, cols = Math.max(3, Math.min(8, Math.round(width / 180))); document.documentElement.style.setProperty("--cols", f?.way === "beside" ? Math.max(4, cols + cols % 2) : cols); document.documentElement.style.setProperty("--gap", (f?.way === "beside" ? Math.max(24, f.b.x - f.a.w) : W < 600 ? 14 : 22) + "px"); s.shelf = getComputedStyle(document.body).backgroundColor; hush(); wake()
@@ -46,24 +51,24 @@
     act = name; let leaving = false; for (const e of document.querySelectorAll("#words section")) { clearTimeout(e.going); const here = e.dataset.act === name; e.inert = !here; if (here) { e.classList.remove("out"); e.hidden = false } else if (!e.hidden) { if (calm || $("#words").hidden) e.hidden = true; else { leaving = true; e.classList.add("out"); e.going = setTimeout(() => { e.hidden = true; e.classList.remove("out"); hush() }, 420) } } }
     $("#words").classList.toggle("after", leaving); $("#skip").hidden = name !== "" && name !== "hello"; hush(); if (name && name !== "hello") $(`[data-act=${name}] h1`).focus({ preventScroll: true })
   }
-  const reset = () => { run++; moves = []; SHARING.stop(); document.body.classList.remove("daily"); $("#shelf").hidden = true; $("#words").hidden = false; $(".tools").hidden = false; scrollTo(0, 0); Object.assign(s, { warm: 0, body: 0, spread: 0, rush: 0, dawn: 0, crew: [], flying: [] }); s.ours = { x: 0, y: 0, size: 1, hop: 0, lampOnly: true }; s.others.forEach(o => { o.there = o.lit = 0 }) }
+  const reset = () => { run++; moves = []; log = []; SHARING.stop(); document.body.classList.remove("daily"); $("#shelf").hidden = true; $("#words").hidden = false; $(".tools").hidden = false; scrollTo(0, 0); Object.assign(s, { warm: 0, body: 0, spread: 0, way: 0, run: 0, wake: null, dawn: 0, crew: [], flying: [] }); s.ours = { x: 0, y: 0, size: 1, lampOnly: true }; s.others.forEach(o => { o.there = o.lit = 0 }) }
 
   async function hello() {
     reset(); const mine = run; show(""); act = "hello"; place(); $("#on").hidden = true
     for (const [goal, long] of [[.75, .09], [.1, .07], [.5, .05], [.06, .28], [.9, .12], [.55, .16], [1, .7]]) { await move(s, "warm", goal, long); if (mine !== run || act !== "hello") return } // an old bulb catching
     move(s, "body", 1, 1.1, both); move(s, "spread", 1, 2.6, both); await wait(1.3); if (mine === run && act === "hello") show("hello")
   }
-  /** The lamp swells, the boat lifts on the water, and speed builds and fades as one long breath. The next words arrive while it's still slowing down. */
+  /** You're under way: the bow lifts, the sea runs past and a wake opens behind, then it all settles. The next words arrive while it's still moving. */
   async function aboard() {
     SOUND.ready(); SOUND.horn(); const mine = run; show(""); act = "leaving"; moves = moves.filter(m => m.what !== s); for (const k of ["warm", "body", "spread"]) move(s, k, 1, .6)
-    move(s.ours, "hop", .3, 1.3, both).then(() => move(s.ours, "hop", 0, 2, both)); move(s.ours, "tilt", -.035, 1.1, both).then(() => move(s.ours, "tilt", 0, 2.2, both)); move(s, "rush", 1, 1.5, both).then(() => mine === run && move(s, "rush", 0, 2.4, both)); await wait(2.5); if (mine === run && act === "leaving") bring()
+    move(s, "way", 1, 2.2, both).then(() => mine === run && act !== "arrive" && move(s, "way", 0, 4.4, both, .6)); await wait(2.5); if (mine === run && act === "leaving") bring()
   }
-  const bring = () => { if (act !== "leaving") { moves = []; s.rush = 0 } s.warm = s.body = s.spread = 1; $("#trouble").hidden = true; show("bring"); wake() }
+  const bring = () => { if (act !== "leaving") { moves = []; s.way = 0 } s.warm = s.body = s.spread = 1; $("#trouble").hidden = true; show("bring"); wake() }
 
   /** Covers sail in from the horizon. Only the first twelve get a boat. The rest are on the shelf when you arrive. */
   function sailIn(w) { const i = works.push(w) - 1; if (i >= SLOTS.length) return; const b = { work: w, art: SEA.hoist(w.art), way: 0, own: i * 2.4, alpha: 0 }, late = i * .22; pose(b, i); s.crew.push(b); move(b, "way", 1, 4.6, glide, late); move(b, "alpha", 1, 1.1, both, late); wait(late + 3).then(() => SOUND.note(i)) }
   async function arrive(found) {
-    const mine = run; own = !!found; works = []; s.crew = []; total = found ? found.length : 12; $("#count").textContent = 0; $("#who").textContent = found ? "Reading the first page of each." : "These are ours, so you can look round."; $("#kind").textContent = "aboard"; $("#on").hidden = true; show("arrive"); const goal = ourPlace(); move(s.ours, "y", goal.y, 1, both); move(s.ours, "size", goal.size, 1, both)
+    const mine = run; own = !!found; works = []; s.crew = []; total = found ? found.length : 12; $("#count").textContent = 0; $("#who").textContent = found ? "Reading the first page of each." : "These are ours, so you can look round."; $("#kind").textContent = "aboard"; $("#on").hidden = true; show("arrive"); const goal = ourPlace(); move(s, "way", 0, 1.2); move(s.ours, "y", goal.y, 2.6, both); move(s.ours, "size", goal.size, 2.6, both)
     const tally = { n: 0 }, counting = move(tally, "n", total, Math.min(5.4, 1.6 + total * .32), both), tick = setInterval(() => $("#count").textContent = Math.round(tally.n).toLocaleString(), 60)
     if (found) await FOLDER.covers(found, 60, w => { if (mine === run) sailIn(w) }); else COVERS.ours().forEach(sailIn)
     await counting; clearInterval(tick); if (mine !== run) return; $("#count").textContent = total.toLocaleString(); await wait(.2); if (mine !== run) return
