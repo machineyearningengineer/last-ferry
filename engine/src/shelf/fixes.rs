@@ -212,7 +212,11 @@ impl Shelf {
         let did: Vec<(String, i64, String, i64)> = self.db.all(sql, [from.0], read)?;
         // Another length, and not one page the same: that's another book with the same name.
         let kin = from.1.len() == to.1.len() || from.1.iter().any(|print| to.1.contains(print));
-        if from.0 == to.0 || did.is_empty() || !kin {
+        if from.0 == to.0 || !kin {
+            return Ok(());
+        }
+        self.follows(from.0, to.0)?;
+        if did.is_empty() {
             return Ok(());
         }
         let map = moved(from.1, to.1);

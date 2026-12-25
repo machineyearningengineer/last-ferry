@@ -117,7 +117,10 @@ impl Db {
              primary key(shelf, name)) without rowid;",
         )?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
-        db.execute("create index if not exists yours.private_by on fact(spot) where what = 'private'", [])?;
+        for (name, on) in [("private_by", "private"), ("fact_is", "is"), ("fact_joined", "joined")] {
+            db.execute(&format!("create index if not exists yours.{name} on fact(spot) where what = '{on}'"), [])?;
+        }
+        db.execute("create index if not exists yours.fact_entry on fact(about) where what = 'entry'", [])?;
         Ok(db)
     }
     pub(super) fn all<T>(&self, sql: &str, with: impl Params, read: impl Fn(&Row) -> rusqlite::Result<T>) -> R<Vec<T>> {

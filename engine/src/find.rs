@@ -32,6 +32,11 @@ pub(crate) fn fold(name: &str) -> String {
     out.nfkd().collect()
 }
 
+/// The same name whichever computer wrote it down. Some keep an accent beside its letter, and some keep them as one.
+pub(crate) fn plain(name: &str) -> String {
+    name.nfc().collect::<String>().trim().to_lowercase().nfc().collect()
+}
+
 /// Every run of up to three letters. A letter alone counts only where it can be a whole word, as in Chinese.
 fn runs(text: &str, least: usize) -> BTreeSet<String> {
     let letters: Vec<char> = text.chars().collect();

@@ -5,6 +5,7 @@ create table yours.fact(
   about blob not null,                 -- a work, by its pages, so moving or renaming a file changes nothing. Or a device
   what text not null,                  -- place, done, mark, gone, way or maker. The last two are for the whole series it's in.
                                        -- For what you keep private, hidden.rs says what is written on what.
+                                       -- For what you remember, entries.rs does
                                        -- For a device: ferry, which is its link, and name
   spot integer not null default 0,     -- which page, for a mark. For private, which choice
   value text not null,                 -- empty if it was taken back

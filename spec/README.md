@@ -196,7 +196,7 @@ What you’ve read isn’t published, so no other program has to understand this
 | | Is |
 |---|---|
 | `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter. For a device, a number it picks for itself: 32 random hex digits, as text |
-| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. Keep one you don’t know, and pass it on |
+| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. The rest are about [what you remember](#what-you-remember). Keep one you don’t know, and pass it on |
 | `spot` | The page, for a mark. The number of a choice, for `private`. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
 | `at` | Milliseconds since 1970, but always later than every fact this device has seen |
@@ -210,10 +210,34 @@ Each series you keep private has a number, up to 2⁵³. Any will do, if the sam
 | `about` | `value` |
 |---|---|
 | The word `private`, as text | `1` while the series is private. Empty once it’s shared again |
-| SHA-256 of `private name ` and then the series’ title in lower case, with no space at either end | `name` |
+| SHA-256 of `private name ` and then the series’ [plain title](#what-you-remember) | `name` |
 | Each of its chapters | `chapter` |
 
 A series is private if its name or any of its chapters points at a number that says `1`, unless you shared that very series later. A device may also keep, with `spot` 0, which number each of its folders goes by. Only that device can read it, and the others pass it on.
+
+### What you remember
+
+A comic, a book, a film or anything else you want to remember is an entry, and nothing has to be on any device for it. Its `about` is 16 random bytes. If you gave it a link when you made it, they’re the first 16 of the SHA-256 of `ferry entry ` and then the link, so two devices given the same link make the same entry.
+
+| `what` | `spot` | `value` |
+|---|---|---|
+| `entry` | 0 | What kind of thing it is, in one word: `comic`, `book`, `audio`, `film` |
+| `title` | 0 | What it’s called |
+| `upto` | 0 | The last chapter you finished, like `43` or `10.5` |
+| `began`, `ended` | 0 | A date, as `2019`, `2019-05` or `2019-05-03` |
+| `off` | 0 | `1` once you removed it |
+| `link` | The number of its place | Where it’s known and what it goes by there, as `PLACE:ID`: `anilist:30013`, `mal/manga:13`, `isbn:9781421536255` |
+| `joined` | N, below | `1` if the series with that number is what it’s about, and empty if you said it isn’t |
+
+**The number of some text** is the first 6 bytes of its SHA-256 after a byte that’s `01`, read as one big-endian number. A place’s number is that of `PLACE`.
+
+**Entries that say the same link are one thing.** Nothing joins them. It’s worked out each time, and the latest of each fact counts. Entries that were removed only go with others that have the same `at` for `off`, so what was removed at once comes back at once.
+
+**A series is found by its chapters,** because its folder can be called something else on every device. Take the number of `entry name `, the entry’s 16 bytes and the series’ plain title, and clear its last 4 bits. That’s N, and it leaves room for 16 series with one name: take the first that no other series here goes by. Then each chapter of the series gets a fact `is`, with `spot` N and `value` `1`. A plain title is Unicode NFC, without space at either end, in lower case, and then NFC again.
+
+A series here is what the entry is about if one of its chapters points at a number of its own name, and the last thing said about any of those was `1`. Its new chapters then get the same facts. If no series here has the name, it’s one that has more than half of the chapters that point there, or is more than half made of them. That one doesn’t pass anything on, or a book of the best chapters would hand it to everything else in it. So saying “it isn’t this” counts on every device where the series has the same name, and where it has another, you say it there.
+
+For `anilist:30013` the entry is `6de5adfb9f75b7d77ad0284dc8a4b146`. The number of `anilist` is `446345481778200`, and N for a series called `One Piece` is `471881286517392`.
 
 **A note** is every fact a device knows, as `[1, [fact, fact, …]]`, sorted by `about`, `what` and `spot`, closed with the AES key, a nonce of zeros and nothing extra signed. This cipher is safe to use like that: the most it gives away is that two notes are the same. And we want them to be the same, because then devices that agree have the same print.
 

@@ -135,6 +135,7 @@ impl Shelf {
                         }
                     }
                     "gone" => self.moves(&f.about)?,
+                    "is" | "joined" => self.unfollowed(f)?,
                     _ => {}
                 }
             }

@@ -7,13 +7,13 @@ use crate::shelf::yours::Fact;
 use ferry_core::{Print, SecretKey};
 use std::path::{Path, PathBuf};
 
-struct Here {
+pub(in crate::shelf) struct Here {
     _t: Temp,
     home: PathBuf,
-    shelf: Shelf,
+    pub(in crate::shelf) shelf: Shelf,
 }
 impl Here {
-    fn new(files: &[(&str, &[u32])]) -> Here {
+    pub(in crate::shelf) fn new(files: &[(&str, &[u32])]) -> Here {
         let t = Temp::new();
         let home = t.0.join("home");
         let here = Here { shelf: Shelf::open(&home, Path::new("/comics")).unwrap(), home, _t: t };
@@ -21,13 +21,13 @@ impl Here {
         here.sign();
         here
     }
-    fn put(&self, path: &str, pages: &[u32]) {
+    pub(in crate::shelf) fn put(&self, path: &str, pages: &[u32]) {
         self.shelf.save(&Path::new("/comics").join(path), stamp(pages[0].into()), &holds(pages)).unwrap();
     }
-    fn gone(&self, path: &str) {
+    pub(in crate::shelf) fn gone(&self, path: &str) {
         self.shelf.forget(&Path::new("/comics").join(path)).unwrap();
     }
-    fn sign(&self) {
+    pub(in crate::shelf) fn sign(&self) {
         crate::sign::publish(&self.shelf, &SecretKey::from_bytes([[1; 32]; 2]), "Mine").unwrap();
     }
     fn hide(&self, place: &str, yes: bool) {

@@ -7,7 +7,7 @@ use crate::{
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
     dress::{restyle, theme},
-    gone, hide, invite,
+    entry, gone, hide, invite,
     limit::limit,
     pack,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
@@ -31,11 +31,7 @@ pub const ALL: &[Action] = &[
         says: "What's in the folder, without unpacking anything",
         needs: &[
             may("again", Kind::Yes, "Read every file, even ones that haven't changed"),
-            may(
-                "note",
-                Kind::Text,
-                "What you fixed, for people who read it before, such as \"Fixed a typo on page 9\"",
-            ),
+            may("note", Kind::Text, "What you fixed, for whoever read it before, like \"Fixed a typo on page 9\""),
             HANDS,
         ],
         does: Does::Looks,
@@ -178,6 +174,8 @@ pub const ALL: &[Action] = &[
     invite::PUBLIC,
     hide::PRIVATE,
     hide::SHOWN,
+    entry::REMEMBER,
+    entry::REMEMBERED,
     Action {
         name: "pause",
         says: "Stop sending to other people at once. You can still read everything yourself",

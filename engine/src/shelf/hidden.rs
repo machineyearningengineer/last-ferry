@@ -8,13 +8,13 @@ use super::{
     Fact, Shelf,
     rows::{SERIES, Series},
 };
-use crate::R;
+use crate::{R, find::plain};
 use ferry_core::Print;
 use rusqlite::{Row, params};
 use std::collections::BTreeMap;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 const WHAT: &str = "private";
 /// What the line that says whether a choice holds is about. Its `spot` is the choice's number.
@@ -47,7 +47,7 @@ impl<'a> Known<'a> {
     }
     /// What its name is known by. Nothing, if it has none.
     fn name(&self) -> Option<Vec<u8>> {
-        let title = self.title.trim().to_lowercase();
+        let title = plain(self.title);
         (!title.is_empty()).then(|| hash(&[b"private name ", title.as_bytes()]))
     }
 }
@@ -154,9 +154,14 @@ impl Shelf {
         loop {
             let mark = self.private_mark()?;
             let which = if self.own("veil")?.as_ref() == Some(&mark) { "where checked = 0" } else { "" };
-            let sql = format!("select id, place, title, private from series {which}");
-            let read = |r: &Row| Ok((r.get(0)?, r.get::<_, Vec<u8>>(1)?, r.get::<_, String>(2)?, r.get(3)?));
-            for (id, place, title, was) in self.db.all(&sql, [], read)? {
+            let sql = format!("select id, place, title, private, checked from series {which}");
+            let read = |r: &Row| {
+                Ok((r.get(0)?, r.get::<_, Vec<u8>>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get::<_, bool>(4)?))
+            };
+            for (id, place, title, was, checked) in self.db.all(&sql, [], read)? {
+                if !checked {
+                    self.follow(id)?;
+                }
                 let now = self.hides(&Known { id, place: &place, title: &title }, was)?;
                 self.db.run("update series set private = ?, checked = 1 where id = ?", params![now, id])?;
                 if now != was {

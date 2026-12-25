@@ -17,7 +17,7 @@ impl Change<'_> {
         self.finish()
     }
     /// The same, when nothing came or went, so every series is still in order.
-    pub(super) fn finish(self) -> R<()> {
+    pub(crate) fn finish(self) -> R<()> {
         self.0.db.run("commit", []).map(drop)
     }
 }

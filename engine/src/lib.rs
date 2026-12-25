@@ -14,6 +14,7 @@ mod devices;
 pub mod disk;
 mod door;
 mod dress;
+mod entry;
 mod find;
 mod follow;
 mod given;

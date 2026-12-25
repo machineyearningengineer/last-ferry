@@ -17,7 +17,12 @@ fn work(a: &Asked, shelf: &Shelf) -> R<Work> {
     shelf.work_of(&release)?.ok_or_else(|| "There's no such work on this shelf".into())
 }
 pub(crate) fn series(a: &Asked, shelf: &Shelf) -> R<Series> {
-    let place = a.text("series").and_then(unhex).ok_or("`series` isn't from the list of series")?;
+    called(a, shelf, "series")
+}
+/// The series that this part of what was asked is about.
+pub(crate) fn called(a: &Asked, shelf: &Shelf, name: &str) -> R<Series> {
+    let wrong = || format!("`{name}` isn't from the list of series");
+    let place = a.text(name).and_then(unhex).ok_or_else(wrong)?;
     shelf.series_at(&place)?.ok_or_else(|| "There's no such series on this shelf".into())
 }
 

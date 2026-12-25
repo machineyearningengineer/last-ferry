@@ -10,7 +10,7 @@ for config in *.cfg; do
   if tlc -metadir "$work/$name" -config "$config" "$model.tla" >"$work/$name.log" 2>&1
   then ended=held; else ended=broke; fi
   want=held; rule=$(sed -n 's/^\\\* Meant to fail: \([A-Za-z]*\).*/\1/p' "$config")
-  if [ -n "$rule" ]; then want=broke; grep -q "Invariant $rule is violated" "$work/$name.log" || ended="broke in the wrong place"; fi
+  if [ -n "$rule" ]; then want=broke; grep -qE "(Invariant|Action property) $rule is violated" "$work/$name.log" || ended="broke in the wrong place"; fi
   states=$(sed -n 's/.*generated, \([0-9]*\) distinct.*/\1/p' "$work/$name.log" | tail -1)
   if [ "$ended" = "$want" ]; then echo "ok   $name $ended, as it should. $states states"; else bad=1; echo "FAIL $name $ended"; tail -40 "$work/$name.log"; fi
 done
