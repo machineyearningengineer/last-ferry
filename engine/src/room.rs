@@ -8,7 +8,7 @@
 use crate::{
     R, about,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
-    alone::alone,
+    alone::{PLACE, alone},
     answers::{many, now, unhex},
     coming::{self, Note},
     devices::{DAY, LOOKS},
@@ -67,21 +67,51 @@ pub(crate) fn counts(shelf: &Shelf, home: &Path, release: &Print, ours: bool) ->
     if files.is_empty() || files.iter().any(|at| !matches!(changing(shelf, at), Ok(false))) {
         return Ok(false);
     }
-    Ok(!ours || (!older(shelf, home)? && matches!(alone(shelf, home, &files, false), Ok(Some(_)))))
+    Ok(!ours
+        || (!older(shelf, home)? && alone(shelf, home, &files, false).is_ok_and(|seen| !seen.iter().any(|s| s.lately))))
 }
-/// Whether one of your devices was on in the last 30 days with an older Ferry. That one can't tell that its folder is ours
-/// too, and it may be the one that asks.
+/// The day a device last said this about itself.
+fn day(shelf: &Shelf, key: &str, what: &str) -> R<Option<u64>> {
+    Ok(shelf.said_of(key.as_bytes(), what)?.and_then(|day| day.parse().ok()))
+}
+/// Whether a device looks for others in its folder. One that went back to an older Ferry goes on saying when it was on, but
+/// not that it looks.
+fn looks(shelf: &Shelf, key: &str) -> R<bool> {
+    let (looks, on) = (day(shelf, key, LOOKS)?, day(shelf, key, "on")?);
+    Ok(looks.is_some_and(|looks| on.is_none_or(|on| looks >= on)))
+}
+/// Whether one of your devices was on in the last 30 days with an older Ferry, as far as anybody told us. That one can't
+/// tell that its folder is ours too, and it may be the one that asks.
 fn older(shelf: &Shelf, home: &Path) -> R<bool> {
     let (me, today) = (whoami::device(home)?, now() / DAY);
     for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
-        if shelf.said_of(key.as_bytes(), LOOKS)?.is_none() {
-            let on = shelf.said_of(key.as_bytes(), "on")?.and_then(|day| day.parse::<u64>().ok());
-            if on.is_none_or(|day| day.saturating_add(30) >= today) {
-                return Ok(true);
-            }
+        if looks(shelf, &key)? {
+            continue;
+        }
+        let on = day(shelf, &key, "on")?;
+        let last = match on.filter(|on| *on <= today) {
+            Some(on) => on,
+            None => noticed(shelf, &key, on, today)?,
+        };
+        if last + 30 >= today {
+            return Ok(true);
         }
     }
     Ok(false)
+}
+/// The day we first heard this, for a device that never said when it was on, or said a day that hasn't come. By our own
+/// clock, so it doesn't count as on for ever.
+fn noticed(shelf: &Shelf, key: &str, on: Option<u64>, today: u64) -> R<u64> {
+    let (name, said) = (format!("noticed {key}"), on.map_or("never".into(), |on| on.to_string()));
+    let known = shelf.own(&name)?.and_then(|was| {
+        let (heard, day) = was.split_once(' ')?;
+        day.parse::<u64>().ok().filter(|day| heard == said && *day <= today)
+    });
+    if let Some(day) = known {
+        return Ok(day);
+    }
+    shelf.set(&name, &format!("{said} {today}"))?;
+    Ok(today)
 }
 
 /// Another of your devices, and the link to it.
@@ -103,19 +133,16 @@ impl Other {
     }
 }
 /// Only your own devices count. Anybody else can go dark. An older Ferry can't tell that its folder is ours too, so it
-/// doesn't count either, and this says if there was one.
-fn others(shelf: &Shelf, home: &Path) -> R<(Vec<Other>, bool)> {
-    let (me, mut all, mut old) = (whoami::device(home)?, vec![], false);
-    let Some(ours) = ours::ours(home)? else { return Ok((all, old)) };
+/// doesn't count either.
+fn others(shelf: &Shelf, home: &Path) -> R<Vec<Other>> {
+    let (me, mut all) = (whoami::device(home)?, vec![]);
+    let Some(ours) = ours::ours(home)? else { return Ok(all) };
     for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
-        let Some(link) = shelf.said_of(key.as_bytes(), "ferry")? else { continue };
-        if shelf.said_of(key.as_bytes(), LOOKS)?.is_some() {
+        if let Some(link) = shelf.said_of(key.as_bytes(), "ferry")?.filter(|_| matches!(looks(shelf, &key), Ok(true))) {
             all.push(Other { line: Device::at(&link, &ours)?.0, key, link });
-        } else {
-            old = true;
         }
     }
-    Ok((all, old))
+    Ok(all)
 }
 
 pub(crate) const REMOVE: Action = Action {
@@ -149,8 +176,8 @@ fn remove(a: &Asked) -> R<Answer> {
         keeping::forget_series(a.home, &shelf, id)?; // or the rest of it would still come
         return gone::everywhere(a, &shelf, &works);
     }
-    let ((mut others, old), mut gone, mut bytes, mut kept) = (others(&shelf, a.home)?, 0, 0, vec![]);
-    let none = if old { OLDER } else { NONE };
+    let (mut others, mut gone, mut bytes, mut kept) = (others(&shelf, a.home)?, 0, 0, vec![]);
+    let none = if older(&shelf, a.home)? { OLDER } else { NONE };
     for work in works.iter().filter(|w| w.here()) {
         match let_go(&shelf, a.home, work, &mut others, none)? {
             None => (gone, bytes) = (gone + 1, bytes + work.bytes),
@@ -170,58 +197,71 @@ fn remove(a: &Asked) -> R<Answer> {
     Ok(Answer { well: kept.is_empty(), ..Answer::new(json!({ "removed": gone, "bytes": bytes, "kept": kept }), text) })
 }
 /// Takes one chapter off this disk if it can come back, or says why it has to stay.
-fn let_go(
-    shelf: &Shelf,
-    home: &Path,
-    work: &Work,
-    others: &mut [Other],
-    none: &'static str,
-) -> R<Option<&'static str>> {
+fn let_go(shelf: &Shelf, home: &Path, work: &Work, others: &mut [Other], none: &'static str) -> R<Option<String>> {
+    let stays = |why: &str| Ok(Some(why.to_string()));
     let files = shelf.files_of(work.id)?;
     let Some(release) = work.release else {
-        return Ok(Some("it has never been shared, so nobody else can have it"));
+        return stays("it has never been shared, so nobody else can have it");
     };
     let [at] = files.as_slice() else {
-        return Ok(Some("it's loose pictures, and Ferry couldn't put them back the way they were"));
+        return stays("it's loose pictures, and Ferry couldn't put them back the way they were");
     };
     // A file with its list inside can be made again from its pages. Anything else is yours, and it may be the only one.
-    let Some(raw) = shelf.seal_in(at)? else { return Ok(Some("you added it yourself, so only you can delete it")) };
+    let Some(raw) = shelf.seal_in(at)? else { return stays("you added it yourself, so only you can delete it") };
     let list: Release = list::open_claimed(&raw)?;
     let was = Stamp::of(&fs::metadata(at)?);
     if !matches!(untouched(shelf, at, &raw, &list), Ok(true)) {
-        return Ok(Some("something in its file was added or changed since it came, and that wouldn't come back"));
+        return stays("something in its file was added or changed since it came, and that wouldn't come back");
     }
-    let old = match alone(shelf, home, &files, true) {
-        Ok(Some(old)) => old,
-        Ok(None) => return Ok(Some(SHARED)),
-        Err(_) => return Ok(Some(UNSURE)),
-    };
-    let (mut others, same): (Vec<_>, Vec<_>) = others.iter_mut().partition(|o| !old.contains(&o.key));
-    let none = if same.is_empty() { none } else { LEFT };
+    let Ok(seen) = alone(shelf, home, &files, true) else { return stays(UNSURE) };
+    if let Some(s) = seen.iter().find(|s| s.lately) {
+        return Ok(Some(shared(&s.dir)));
+    }
+    // One whose number is here may have been off since, so its copy may still be this one.
+    let used = |key: &str| seen.iter().find(|s| s.number == key);
+    let none = others.iter().find_map(|o| used(&o.key)).map_or(none.into(), |s| left(&s.dir));
+    let mut others = others.iter_mut().filter(|o| used(&o.key).is_none());
     shelf.set(&mark(&release), "1")?;
-    let from = others.iter_mut().find_map(|o| o.has(&release, &list).then(|| (o.key.clone(), o.link.clone())));
+    let from = others.find_map(|o| o.has(&release, &list).then(|| (o.key.clone(), o.link.clone())));
     let done = from.map_or(Ok(Some(none)), |(key, from)| {
         // That took a while. The other one said its number is in its folder before it said yes, so now it can be seen.
-        match alone(shelf, home, &files, true) {
-            Ok(Some(old)) if !old.contains(&key) => {}
-            Ok(_) => return Ok(Some(SHARED)),
-            Err(_) => return Ok(Some(UNSURE)),
+        let Ok(seen) = alone(shelf, home, &files, true) else { return stays(UNSURE) };
+        if let Some(s) = seen.iter().find(|s| s.lately || s.number == key) {
+            return Ok(Some(shared(&s.dir)));
         }
         if Stamp::of(&fs::metadata(at)?) != was {
-            return Ok(Some(CHANGING));
+            return stays(CHANGING);
         }
         let (by, title, series) = (list.by, work.title.clone(), work.series.clone());
         away(shelf, at, Note { release, by, from, title, series, turn: 0, asleep: true }, &raw, &list)
+            .map(|why| why.map(String::from))
     });
     shelf.unset(&mark(&release))?;
     done
 }
 const CHANGING: &str = "its file is being changed";
-const SHARED: &str = "another of your devices may be using this same folder, and then this is its copy too. If none does any more, delete `.ferry-devices` in it";
-const LEFT: &str = "one of your other devices used this same folder once, so its copy may be this one, and no other device can promise it has all of it. If none uses the folder any more, delete `.ferry-devices` in it";
 const UNSURE: &str = "Ferry couldn't check whether another of your devices uses this same folder";
-const NONE: &str = "none of your other devices that can be reached can promise it has all of it. One can't if it can't write to its comics folder, or if another device uses that folder too";
-const OLDER: &str = "none of your other devices that can be reached can promise it has all of it. One of them needs a newer Ferry first";
+const NONE: &str = "none of your other devices that can be reached can promise it has all of it. One can't if it has an older Ferry, if it can't write to its comics folder, or if another device uses that folder too";
+const OLDER: &str = "none of your other devices that can be reached can promise it has all of it. While one of them has an older Ferry, none can. Update that one, or wait until it hasn't been on for 30 days";
+fn shared(dir: &Path) -> String {
+    format!("another of your devices may be using {}, and then this is its copy too. {}", dir.display(), moved(dir))
+}
+fn left(dir: &Path) -> String {
+    let used = dir.display();
+    format!(
+        "one of your other devices has used {used}, so its copy may be this one, and no other device can promise it has all of it. {}",
+        moved(dir)
+    )
+}
+/// What to do if devices really stopped sharing a folder. A program that keeps two folders the same would delete the numbers
+/// in both, and then each could count on the other.
+fn moved(dir: &Path) -> String {
+    let at = dir.join(PLACE);
+    format!(
+        "Only if no other device uses that folder, and no program copies it to another computer, delete {}",
+        at.display()
+    )
+}
 
 /// Whether a file is just what Ferry makes from that list, so making it again brings all of it back. A page, a note or
 /// anything else that somebody put in it would be lost.

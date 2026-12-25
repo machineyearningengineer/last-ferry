@@ -15,8 +15,7 @@ use std::{
 };
 
 pub(crate) const PLACE: &str = ".ferry-devices";
-const SAYS: &str =
-    "One of your devices keeps its comics here. Ferry looks at this before it makes room. You can delete it\n";
+const SAYS: &str = "One of your devices keeps its comics here, and Ferry looks at this before it makes room. Only delete it if no other device uses this folder, and no program copies it to another computer\n";
 const DAY: Duration = Duration::from_secs(86_400);
 /// A device that hasn't been here for this long doesn't stop the others from counting on each other.
 const LONG: Duration = Duration::from_secs(30 * 86_400);
@@ -42,14 +41,21 @@ pub(crate) fn stay(shelf: &Shelf, me: &str, now: bool) -> R<SystemTime> {
     fs::rename(&part, &at)?;
     Ok(when()?)
 }
-/// The devices that left their number in this folder more than 30 days ago, or nothing if one did since, because then what's
-/// here may be its copy too. An old one may have been off all that time, so its yes doesn't count. It's an error when that
-/// can't be known.
-pub(crate) fn alone(shelf: &Shelf, home: &Path, files: &[PathBuf], now: bool) -> R<Option<BTreeSet<String>>> {
+/// Another device's number in this folder.
+pub(crate) struct Seen {
+    pub(crate) number: String,
+    /// The folder it's in.
+    pub(crate) dir: PathBuf,
+    /// In the last 30 days. Then what's here may be its copy too.
+    pub(crate) lately: bool,
+}
+/// The other devices that left their number in this folder. One that did so long ago may have been off all that time, so
+/// its yes doesn't count. It's an error when that can't be known.
+pub(crate) fn alone(shelf: &Shelf, home: &Path, files: &[PathBuf], now: bool) -> R<Vec<Seen>> {
     let (root, me) = (&shelf.root, whoami::device(home)?);
     let (mine, disk) = (stay(shelf, &me, now)?, fs::metadata(root)?.dev());
     // Another device may have opened only a part of this folder, so every folder on the way is looked at.
-    let (mut dirs, mut old) = (BTreeSet::from([root.as_path()]), BTreeSet::new());
+    let (mut dirs, mut seen) = (BTreeSet::from([root.as_path()]), vec![]);
     for at in files {
         // Another disk inside this folder may be inside somebody else's too, and they'd have left their number there.
         if fs::metadata(at)?.dev() != disk {
@@ -66,14 +72,11 @@ pub(crate) fn alone(shelf: &Shelf, home: &Path, files: &[PathBuf], now: bool) ->
             let e = e?;
             // A program that copies the folder may call it `.<number>.icloud`, or add a word to it.
             let name = e.file_name().to_string_lossy().into_owned();
-            let numbers = name.split(|c: char| !c.is_ascii_hexdigit()).filter(|n| n.len() == NUMBER && *n != me);
-            for number in numbers {
-                if e.metadata()?.modified()? + LONG >= mine {
-                    return Ok(None);
-                }
-                old.insert(number.to_string());
+            for number in name.split(|c: char| !c.is_ascii_hexdigit()).filter(|n| n.len() == NUMBER && *n != me) {
+                let lately = e.metadata()?.modified()? + LONG >= mine;
+                seen.push(Seen { number: number.into(), dir: dir.into(), lately });
             }
         }
     }
-    Ok(Some(old))
+    Ok(seen)
 }

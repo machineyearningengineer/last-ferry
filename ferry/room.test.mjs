@@ -188,12 +188,18 @@ change("Tides/Said", all => zip(all.map(([name, b]) => [name, name === "ComicInf
 change("Tides/Comment", all => { const z = zip(all), say = Buffer.from("mine"); z.writeUInt16LE(say.length, z.length - 2); return Buffer.concat([z, say]) })
 for (const [name, what] of [["Page", "a page"], ["Note", "a note"], ["Said", "something about it"], ["Comment", "a comment"]]) { const r = await drop(shed, `Tides/${name}`); T(`a chapter you added ${what} to stays`, r.is.removed === 0 && has(shed, `Tides/${name}`), why(r)) }
 { const says = value => asks(shed, "yours", db => db.prepare("update fact set value = ? where what = 'alone' and cast(about as text) = ?").run(value, number(yard)).changes)
+  const said = asks(shed, "yours", db => db.prepare("select value from fact where what = 'alone' and cast(about as text) = ?").get(number(yard))?.value) ?? "1"
   says(""); const r = await drop(shed, "Tides/Same"); T("an older Ferry doesn't count, because it can't tell if you share a folder", r.is.removed === 0 && has(shed, "Tides/Same"), why(r))
-  says("1"); if (!has(shed, "Tides/Same")) await get(shed, "Tides/Same")
+  T("and it says what to do about that", /older Ferry.*30 days/.test(why(r))); says(said); if (!has(shed, "Tides/Same")) await get(shed, "Tides/Same")
   // The yard can't tell who asks. It may be the older one, and that one never looks for others in its folder.
   const fact = (what, value) => asks(yard, "yours", db => { const me = number(shed), was = db.prepare("select value from fact where what = ? and cast(about as text) = ?").get(what, me)?.value; db.prepare("update fact set value = ? where what = ? and cast(about as text) = ?").run(value, what, me); return was })
-  const looks = fact("alone", ""), no = await drop(shed, "Tides/Same"); T("nobody is told yes while one of your devices has an older Ferry", looks === "1" && no.is.removed === 0 && has(shed, "Tides/Same"), why(no)); if (!has(shed, "Tides/Same")) await get(shed, "Tides/Same")
-  fact("alone", ""); const on = fact("on", String(Math.floor(Date.now() / 86_400_000) - 31)); T("unless that one hasn't been on for a month", !!on); const now = await drop(shed, "Tides/Same"); T("one you changed nothing in can leave", now.is.removed === 1 && !has(shed, "Tides/Same"), why(now)); fact("alone", looks ?? "1"); fact("on", on ?? "") }
+  const looks = fact("alone", ""), no = await drop(shed, "Tides/Same"); T("nobody is told yes while one of your devices has an older Ferry", !!looks && no.is.removed === 0 && has(shed, "Tides/Same"), why(no)); if (!has(shed, "Tides/Same")) await get(shed, "Tides/Same")
+  const today = Math.floor(Date.now() / 86_400_000), again = async () => { if (!has(shed, "Tides/Same")) await get(shed, "Tides/Same") }
+  fact("alone", String(today - 1)); fact("on", String(today)); const back = await drop(shed, "Tides/Same"); T("or while one went back to an older Ferry, which says it's on but not that it looks", back.is.removed === 0 && has(shed, "Tides/Same"), why(back)); await again()
+  fact("alone", ""); fact("on", String(today + 5000)); const ahead = await drop(shed, "Tides/Same"), aged = asks(yard, "index", db => db.prepare("update own set value = ? where name = ?").run(`${today + 5000} ${today - 31}`, `noticed ${number(shed)}`).changes)
+  T("or while its clock is years ahead", ahead.is.removed === 0 && has(shed, "Tides/Same"), why(ahead)); await again(); fact("alone", ""); fact("on", String(today + 5000))
+  const later = await drop(shed, "Tides/Same"); T("but not for ever, only until nothing new was heard from it for a month", aged === 1 && later.is.removed === 1, why(later)); await again()
+  fact("alone", ""); const on = fact("on", String(today - 31)); T("unless that one hasn't been on for a month", !!on); const now = await drop(shed, "Tides/Same"); T("one you changed nothing in can leave", now.is.removed === 1 && !has(shed, "Tides/Same"), why(now)); fact("alone", looks ?? "1"); fact("on", String(today)); await ferry(shed, "sync") }
 // B was written a moment ago, and it changes while the shed is still asking about A. Its size stays the same.
 { for (const n of ["A", "B"]) await get(shed, `Quick/${n}`); const at = `${tmp}/shed/Quick/B.cbz`, b = readFileSync(at), quick = (await ferry(shed, "series")).is.series.find(s => s.title === "Quick").id
   up[yard].kill("SIGSTOP"); writeFileSync(at, b); let said = ""; const p = spawn(FERRY, ["remove", quick, `${tmp}/shed`, "--json", "--data", `${tmp}/shed-data`]), over = new Promise(ok => p.on("close", ok)); p.stdout.on("data", d => said += d)
@@ -219,7 +225,7 @@ await get(lap, lone)
   { const r = await drop(first1, lone); T("two devices with one folder don't count as each other, because it's one file", r.is.removed === 0 && existsSync(file("nas")), why(r)); back("nas") }
   { const both = await Promise.all([first1, second1].map(who => drop(who, lone))); T("and not when both make room at once", both.every(r => r.is.removed === 0) && existsSync(file("nas")), both.map(why).join(" / ")); back("nas") }
    for (const [what, release, bytes] of strange) { const at = `${tmp}/nas/comics/Strange.cbz`; writeFileSync(at, bytes); for (const who of [first1, second1]) await ferry(who, "look")
-     const r = await ferry(first1, "remove", release); T(`and not for ${what}`, r.is.removed === 0 && existsSync(at) && /same folder/.test(why(r)), why(r)); rmSync(at, { force: true }) }
+     const r = await ferry(first1, "remove", release); T(`and not for ${what}`, r.is.removed === 0 && existsSync(at) && /this is its copy too/.test(why(r)), why(r)); rmSync(at, { force: true }) }
   await stop(first1); await stop(second1); await on(outer); await on(inner)
   for (const who of [inner, outer]) { const r = await drop(who, lone); T(`${who} keeps it when one has a part of the other's folder`, r.is.removed === 0 && existsSync(file("big")), why(r)); back("big") }
   await stop(outer); await stop(inner)
@@ -232,7 +238,7 @@ await get(lap, lone)
   if (existsSync(other)) utimesSync(other, month, month)
   // The lap's own folder may be a copy of this one that a program keeps the same, and the lap was off for a month.
   const its = `${tmp}/nas/comics/.ferry-devices/${number(lap)}`; mkdirSync(`${tmp}/nas/comics/.ferry-devices`, { recursive: true }); writeFileSync(its, ""); utimesSync(its, month, month)
-  const old = await drop(first1, lone); T("a device whose number is in the folder never counts, however old that is", old.is.removed === 0 && existsSync(file("nas")), why(old)); T("and it says what to do if the folder isn't shared any more", /delete `\.ferry-devices`/.test(why(old))); back("nas"); rmSync(its)
+  const old = await drop(first1, lone); T("a device whose number is in the folder never counts, however old that is", old.is.removed === 0 && existsSync(file("nas")), why(old)); T("and it says what to do if the folder isn't shared any more", /no other device uses that folder, and no program copies it to another computer, delete .*\.ferry-devices/.test(why(old))); back("nas"); rmSync(its)
   // The lap can't leave its number, so it can't promise anything.
   rmSync(`${tmp}/lap/.ferry-devices`, { recursive: true, force: true }); chmodSync(`${tmp}/lap`, 0o555); const shut = await drop(first1, lone); chmodSync(`${tmp}/lap`, 0o755)
   T("one that can't write to its folder doesn't count, and that's what it says", shut.is.removed === 0 && existsSync(file("nas")) && /can't write to its comics folder/.test(why(shut)), why(shut)); back("nas")
