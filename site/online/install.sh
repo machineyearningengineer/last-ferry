@@ -12,6 +12,12 @@ stop() { echo "ferry: $*" >&2; exit 1; }
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then sail=$(printf '\033[38;5;221m') quiet=$(printf '\033[2m') plain=$(printf '\033[0m'); else sail='' quiet='' plain=''; fi
 get() { curl -fsSL --proto '=https' --retry 3 "$@"; }
 
+# Whether $1 is an older build than $2. Only the number counts, and an edge build comes before the release with its number.
+older() {
+  if [ "${1%%-*}" = "${2%%-*}" ]; then case "$1/$2" in *-*/*-*) return 1 ;; *-*/*) return 0 ;; *) return 1 ;; esac; fi
+  [ "$(printf '%s\n%s\n' "${1%%-*}" "${2%%-*}" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" = "${1%%-*}" ]
+}
+
 # Everything is in here, so a download that's cut short does nothing.
 main() {
   code=https://github.com/machineyearningengineer/last-ferry
@@ -31,19 +37,23 @@ main() {
   if [ -z "$tag" ] && [ -z "${FERRY_EDGE:-}" ]; then
     # GitHub sends /releases/latest to the newest full release, or to the plain list if there isn't one.
     tag=$(get -o /dev/null -w '%{url_effective}' "$code/releases/latest" | sed -n 's|.*/releases/tag/||p')
-    # Somebody on edge may be past the newest release already, and an update never goes backwards.
-    mine=${have%%-*}
-    if [ -n "$tag" ] && [ -n "$mine" ] && [ "$(printf '%s\n%s\n' "$mine" "${tag#v}" | sort -V | tail -n 1)" != "${tag#v}" ]; then tag=; fi
+    # You may be past that one already: you're on edge, or it's a fix for an older version. Then look through them all.
+    if [ -n "$tag" ] && [ -n "$have" ] && older "${tag#v}" "$have"; then tag=; fi
   fi
   if [ -z "$tag" ]; then
-    # GitHub doesn't promise an order, so it's the one that was published last.
+    # The highest number wins, then a release over its edge builds, then whichever was published last. GitHub doesn't promise an order.
+    # Somebody on a release only gets an edge build by asking for one.
+    steady=; if [ -z "${FERRY_EDGE:-}" ]; then case "$have" in '' | *-*) ;; *) steady=1 ;; esac; fi
     tag=$(get "https://api.github.com/repos/${code#https://github.com/}/releases?per_page=20" | tr ',{' '\n\n' |
-      awk -F'"' '$1 !~ /^ *$/ { next } $2 == "tag_name" { tag = $4 } $2 == "published_at" { print $4, tag }' |
-      sort | tail -n 1 | sed 's/.* //')
+      awk -F'"' -v steady="$steady" '$1 !~ /^ *$/ { next } $2 == "tag_name" { tag = $4 }
+        $2 == "published_at" && tag ~ /^v[0-9]/ { edge = tag ~ /-/; if (edge && steady) next
+          n = substr(tag, 2); sub(/-.*/, "", n); split(n, v, "."); print v[1], v[2], v[3], !edge, $4, tag }' |
+      sort -k1,1n -k2,2n -k3,3n -k4,4n -k5 | tail -n 1 | sed 's/.* //')
   fi
   case "$tag" in v[0-9]*) ;; *) stop "couldn't find a build. Look at $code/releases" ;; esac
 
-  if [ "${tag#v}" = "$have" ]; then echo "You have the newest: $have"; return; fi
+  if [ "${tag#v}" = "$have" ]; then echo "You already have $have"; return; fi
+  if [ -z "${FERRY_TAG:-}" ] && [ -n "$have" ] && older "${tag#v}" "$have"; then echo "Staying on $have. All I found was ${tag#v}, which is older"; return; fi
 
   name=ferry-${tag#v}-$target
   tmp=$(mktemp -d)

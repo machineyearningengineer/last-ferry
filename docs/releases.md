@@ -32,7 +32,7 @@ There are two channels, and both come from `main`.
 
 [A test](../ferry/update.test.mjs) does it twice with eight people asking non-stop and one on a slow line. None of over 20,000 calls failed. It works however the file got there, so a package manager is fine too. [`handover.rs`](../engine/src/handover.rs) has all of it.
 
-An update never goes backwards by itself. `ferry update --only v0.1.0` does when you ask, and `--edge` gets last night’s work.
+An update never goes backwards by itself, even when a fix for an older version came out last. `ferry update --only v0.1.0` does when you ask, and `--edge` gets last night’s work.
 
 ## Making a release
 
