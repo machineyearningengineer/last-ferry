@@ -39,4 +39,4 @@ The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](
 |---|---|
 | Mapping files into memory | If the file shrinks while we read it, the whole program is killed. An ordinary read just says no |
 | io_uring | [Docker blocks it by default](https://docs.docker.com/engine/security/seccomp/), and a home connection is the slow part anyway |
-| An async library | A couple of hundred waiting threads used 7 MB. Look again at thousands of guests |
+| An async library | **The core is never async. The engine uses threads. Async needs a measured reason, and stays inside the network edge.** A couple of hundred waiting threads used 7 MB. Two things would make us look again: thousands of open connections, which passing things on for others could bring, or a library for reaching homes behind routers that needs it. Files and SQLite stay on threads either way |
