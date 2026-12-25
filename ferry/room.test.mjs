@@ -171,7 +171,8 @@ const lapped = await share(lap)
 { const at = `${tmp}/${mini}`, on = async () => { const w = (await all(mini))[lone]; return !!w && !w.away }, was = await on(); renameSync(at, `${at}-away`); mkdirSync(at)
   await ferry(mini, "sync"); T("nothing is written where a drive should be", !readdirSync(at).length, readdirSync(at).join())
   mkdirSync(`${at}/.ferry-devices`, { recursive: true }); writeFileSync(`${at}/.ferry-devices/${number(mini)}`, "")
-  const s = await ferry(mini, "sync"), r = await ferry(mini, "look"); T("a drive that's away leaves the shelf as it was, even if devices left their numbers there", s.code === 0 && r.code === 2 && was && await on(), r.said.trim().slice(0, 90))
+  // The desk is off by now, so `sync` says it couldn't reach that one. It has to reach the other two.
+  const s = await ferry(mini, "sync"), r = await ferry(mini, "look"), met = s.is.devices?.filter(d => d.heard !== null).map(d => d.id).sort().join(); T("a drive that's away leaves the shelf as it was, even if devices left their numbers there", met === [pad, lap].map(number).sort().join() && r.code === 2 && /its drive isn't plugged in/.test(r.said) && was && await on(), r.said.trim().slice(-140))
   rmSync(at, { recursive: true }); renameSync(`${at}-away`, at) }
 
 // What somebody put in a chapter after it came can't come back, so it stays. These two are new to each other.

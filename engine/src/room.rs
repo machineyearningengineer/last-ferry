@@ -219,7 +219,7 @@ fn let_go(shelf: &Shelf, home: &Path, work: &Work, others: &mut [Other], none: &
     }
     // One whose number is here may have been off since, so its copy may still be this one.
     let used = |key: &str| seen.iter().find(|s| s.number == key);
-    let none = others.iter().find_map(|o| used(&o.key)).map_or(none.into(), |s| left(&s.dir));
+    let none = others.iter().find_map(|o| used(&o.key)).map_or(none.into(), |s| left(&s.dir, none));
     let mut others = others.iter_mut().filter(|o| used(&o.key).is_none());
     shelf.set(&mark(&release), "1")?;
     let from = others.find_map(|o| o.has(&release, &list).then(|| (o.key.clone(), o.link.clone())));
@@ -246,11 +246,11 @@ const OLDER: &str = "none of your other devices that can be reached can promise 
 fn shared(dir: &Path) -> String {
     format!("another of your devices may be using {}, and then this is its copy too. {}", dir.display(), moved(dir))
 }
-fn left(dir: &Path) -> String {
-    let used = dir.display();
+/// The others were asked too, so it also says why they may have said no.
+fn left(dir: &Path, none: &str) -> String {
+    let (used, moved) = (dir.display(), moved(dir));
     format!(
-        "one of your other devices has used {used}, so its copy may be this one, and no other device can promise it has all of it. {}",
-        moved(dir)
+        "one of your other devices has used {used}, so its copy may be this one. {moved}. Apart from that one, {none}"
     )
 }
 /// What to do if devices really stopped sharing a folder. A program that keeps two folders the same would delete the numbers
