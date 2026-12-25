@@ -66,13 +66,14 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
     if disk != job.now && shelf.stamp(&job.path)? != job.before {
         return Ok(());
     }
+    if got.is_err() && disk != job.now && job.before.is_some() && !coming::is_list(&job.path) {
+        r.missed += 1; // it was away when it was opened, and it's back
+        return Ok(());
+    }
     if got.is_err() && coming::is_list(&job.path) {
         shelf.unfollow()?; // it went bad, so it's fetched again next time
     }
     let (mut o, mut stamp) = got.unwrap_or_else(|e| (Opened { trouble: vec![e], ..Opened::default() }, job.now));
-    if stamp == job.now {
-        stamp = disk;
-    }
     if let Some(note) = o.sealed.as_ref().filter(|_| o.away.is_some()).map(|s| Print::of(&s.raw)) {
         // The plug was pulled after the file was finished, and before its list was put away.
         if shelf.here(&note)? {
@@ -82,8 +83,12 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
         r.read += 1;
         r.bytes += job.now.size as u64;
     }
+    // Compared by its time when it was read. What happened to the file since doesn't explain a bad page.
     if look == Look::Check && job.before.is_some() && !same(shelf, job, stamp, &o, r)? {
         return Ok(());
+    }
+    if stamp == job.now {
+        stamp = disk;
     }
     // Written while we were reading, or so recently that a second change could hide behind the same time.
     // Look again next time.
@@ -94,7 +99,8 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
     shelf.save(&job.path, stamp, &o)
 }
 /// Whether there's a file here with exactly this name. A disk that doesn't care about case also finds it by its old name,
-/// so ask the folders what they call it. Links don't count, as in `walk`.
+/// so ask the folders what they call it. As in `walk`, links and
+/// what a Mac leaves behind don't count.
 pub(super) fn here(root: &Path, at: &Path) -> bool {
     let (Ok(name), mut dir) = (at.strip_prefix(root), root.to_path_buf()) else { return false };
     at.is_file()
@@ -102,7 +108,7 @@ pub(super) fn here(root: &Path, at: &Path) -> bool {
             let real = |e: fs::DirEntry| e.file_name() == part && e.file_type().is_ok_and(|t| !t.is_symlink());
             let found = fs::read_dir(&dir).is_ok_and(|all| all.flatten().any(real));
             dir.push(part);
-            found
+            found && part != "__MACOSX"
         })
 }
 /// Forgets files that are gone, with what was known about each. All at once, so a folder that was only half looked at is
@@ -110,10 +116,12 @@ pub(super) fn here(root: &Path, at: &Path) -> bool {
 pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report) -> R<()> {
     let change = shelf.begin()?;
     for (path, was) in gone {
-        // Somebody may have put it back and written it down since we looked.
-        if shelf.stamp(path)?.as_ref() == Some(*was) {
+        let (now, comic) = (shelf.stamp(path)?, usize::from(!coming::is_list(path)));
+        if now.as_ref() == Some(*was) {
             shelf.forget(path)?;
-            r.gone += usize::from(!coming::is_list(path));
+            r.gone += comic;
+        } else if now.is_some() {
+            r.missed += comic; // somebody put it back and wrote it down since we looked
         }
     }
     shelf.set("known", "1")?;
@@ -237,6 +245,35 @@ mod tests {
         assert!(r.damaged.is_empty() && r.edited.is_empty());
         assert!(shelf.pages(&path).unwrap() == pages && shelf.troubles().unwrap().is_empty());
     }
+    /// A backup can do this to a file at any time, and nobody edited it.
+    #[test]
+    fn a_bad_read_isnt_an_edit_because_somebody_linked_to_the_file() {
+        let (t, _, shelf) = Temp::with(&["1.cbz"]);
+        let (path, now) = known(&shelf, "1.cbz");
+        let pages = shelf.pages(&path).unwrap();
+        let mut bad = open(&path, &File::open(&path).unwrap(), now.size as u64).unwrap();
+        bad.pages[0].print = Print::of(b"a bad disk");
+        fs::hard_link(&path, t.0.join("link")).unwrap();
+        let (job, mut r) = (Job { path: path.clone(), now, before: Some(now) }, Report::default());
+        save(&shelf, Look::Check, &job, Ok((bad, now)), None, &mut r).unwrap();
+        assert_eq!((r.damaged.len(), r.edited.len()), (1, 0));
+        assert!(shelf.pages(&path).unwrap() == pages);
+    }
+    #[test]
+    fn a_comic_thats_away_when_its_opened_stays() {
+        for look in [Look::Check, Look::Again] {
+            let (t, _, shelf) = Temp::with(&["1.cbz"]);
+            let (path, now) = known(&shelf, "1.cbz");
+            let pages = shelf.pages(&path).unwrap();
+            for (from, to) in [(&path, &t.0.join("away")), (&t.0.join("away"), &path)] {
+                fs::rename(from, to).unwrap();
+            }
+            let (job, mut r) = (Job { path: path.clone(), now, before: Some(now) }, Report::default());
+            save(&shelf, look, &job, Err("gone".into()), None, &mut r).unwrap();
+            assert!(shelf.pages(&path).unwrap() == pages && shelf.troubles().unwrap().is_empty());
+            assert_eq!((r.missed, r.read, r.damaged.len(), r.edited.len()), (1, 0, 0, 0));
+        }
+    }
     #[test]
     fn a_comic_thats_put_back_just_before_its_forgotten_stays() {
         let (t, _, shelf) = Temp::with(&["1.cbz", "2.cbz"]);
@@ -244,7 +281,7 @@ mod tests {
         put_back(&t, &shelf, &back);
         let mut r = Report::default();
         forget(&shelf, &[(&back, &was), (&gone, &old)], &mut r).unwrap();
-        assert_eq!((names(&shelf), r.gone), (vec!["1.cbz".into()], 1));
+        assert_eq!((names(&shelf), r.gone, r.missed), (vec!["1.cbz".into()], 1, 1));
     }
     /// Three are there when the check starts. Then a drive drops one, and somebody takes another off the shelf.
     #[test]
@@ -264,9 +301,36 @@ mod tests {
         let said = checked(&shelf, &r).unwrap();
         assert!(!said.well && !said.text.contains("Every page is what it was"), "{}", said.text);
         assert!(shelf.own("checked").unwrap().is_none() && r.damaged.is_empty());
+        assert!(said.data["missed"] == 1 && said.data["gone"] == 0, "{}", said.data);
         // Next time it's gone from the start, like any file somebody deleted.
         let r = scan(&shelf, Look::Check, Some(1)).unwrap();
         assert!((r.missed, r.gone) == (0, 1) && checked(&shelf, &r).unwrap().well);
+    }
+    #[test]
+    fn a_check_that_skipped_a_comic_doesnt_say_all_is_well() {
+        let (t, _, shelf) = Temp::with(&["1.cbz", "2.cbz"]);
+        let (at, away) = (shelf.root.join("2.cbz"), t.0.join("away"));
+        fs::rename(&at, &away).unwrap();
+        let undo = |path: &Path, f: &File, len| {
+            fs::rename(&away, &at).unwrap();
+            open(path, f, len)
+        };
+        let r = scan_with(&shelf, Look::Check, Some(1), None, undo).unwrap();
+        let said = checked(&shelf, &r).unwrap();
+        assert_eq!((names(&shelf).len(), r.missed, r.gone, said.well), (2, 1, 0, false), "{}", said.text);
+        assert!(shelf.own("checked").unwrap().is_none());
+    }
+    /// A look never goes in there, so asking for another check wouldn't help.
+    #[test]
+    fn a_comic_where_nobody_looks_doesnt_hold_up_every_check() {
+        let (_t, _, shelf) = Temp::with(&["1.cbz", "2.cbz"]);
+        let (dir, was) = (shelf.root.join("__MACOSX"), shelf.root.join("2.cbz"));
+        fs::create_dir(&dir).unwrap();
+        fs::rename(&was, dir.join("2.cbz")).unwrap();
+        add(&shelf, &dir.join("2.cbz")).unwrap();
+        scan(&shelf, Look::New, Some(1)).unwrap();
+        let r = scan(&shelf, Look::Check, Some(1)).unwrap();
+        assert!(r.missed == 0 && names(&shelf) == ["1.cbz"] && checked(&shelf, &r).unwrap().well);
     }
     #[test]
     fn whoever_waits_gets_a_turn_after_the_last_one_too() {

@@ -110,7 +110,7 @@ pub(crate) fn checked(shelf: &Shelf, r: &Report) -> R<Answer> {
     }
     if r.missed > 0 {
         let missed = many(r.missed as u64, "file");
-        write!(text, "\n{missed} went missing during the check. Run `ferry check` again")?;
+        write!(text, "\n{missed} went unread during the check. Run `ferry check` again")?;
     } else {
         shelf.set("checked", &now().to_string())?;
         data["last_check"] = now().into();
@@ -119,7 +119,8 @@ pub(crate) fn checked(shelf: &Shelf, r: &Report) -> R<Answer> {
     if well {
         text += "\nEvery page is what it was";
     }
-    data["gone"] = (r.gone + r.missed).into();
+    data["gone"] = r.gone.into();
+    data["missed"] = r.missed.into();
     data["edited"] = r.edited.iter().map(short).collect();
     data["damaged"] = r.damaged.iter().map(|(p, pages)| json!({ "file": short(p), "pages": pages })).collect();
     Ok(Answer { well, ..Answer::new(data, text) })

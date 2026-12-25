@@ -172,7 +172,7 @@ pub(crate) struct Report {
     pub(crate) bytes: u64,
     pub(crate) later: usize,
     pub(crate) gone: usize,
-    /// Known, but it went away before it could be written down. The next look decides.
+    /// Known, but nobody read it, because it was away for some of the time. The next look decides.
     pub(crate) missed: usize,
     pub(crate) hands: usize,
     pub(crate) took: Duration,
@@ -281,7 +281,8 @@ fn scan_with(
         })?;
         let gone = known.iter().filter(|(at, _)| only.is_none_or(|only| only.get(*at) == Some(&None)));
         // Somebody may have put one back since we looked.
-        let gone: Vec<_> = gone.filter(|(at, _)| !batch::here(&shelf.root, at)).collect();
+        let (back, gone): (Vec<_>, Vec<_>) = gone.partition(|(at, _)| batch::here(&shelf.root, at));
+        r.missed += back.iter().filter(|(at, _)| !coming::is_list(at)).count();
         batch::forget(shelf, &gone, &mut r)
     })?;
     r.took = began.elapsed();
