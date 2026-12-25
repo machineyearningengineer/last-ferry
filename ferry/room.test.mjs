@@ -4,7 +4,9 @@ import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
+import { toCbz, unzip } from "../prototype/cbz.mjs"
 import { zip } from "../prototype/onefile.mjs"
+import { newKey, pack, put, sha } from "../prototype/pack.mjs"
 import { link as invited } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
@@ -114,5 +116,24 @@ const mini = "mini"; mkdirSync(`${tmp}/mini`); await ferry(mini, "join", (await 
   T("it stays while the other one is still getting it, even if every page is there", now === "coming" && b.is.removed === 0 && has(lap, lone), `${now}, ${b.is.kept?.[0]?.why ?? "it was deleted"}`)
   await stop(lap); const r = await get(mini, lone); T("but anybody can still copy those pages", r.code === 0 && has(mini, lone), r.said.trim().slice(0, 90)) }
 { await get(pad, lone); const r = await drop(lap, lone); T("and it can leave once the other one has it", has(pad, lone) && r.is.removed === 1 && !has(lap, lone)) }
+
+// Not a comic: two pages, a book, and a film that's a little over 64 MB, so it comes in five pieces.
+{ const MB = 1 << 20, film = randomBytes(64 * MB + 10), cut = Array.from({ length: 5 }, (_, n) => film.subarray(n * 16 * MB, (n + 1) * 16 * MB))
+  const parts = [picture(), picture(), Buffer.from("%PDF-1.7\nnot really"), ...cut], types = ["image/png", "image/png", "application/pdf", ...cut.map(() => "video/x-next-year")]
+  const maker = newKey(), dock = `${tmp}/dock`, about = { title: "Premiere", number: 1, docks: [] }, first = pack(dock, maker, { ...about, pages: parts.map((bytes, i) => ({ bytes, type: types[i], alt: "" })) })
+  const list = JSON.parse(JSON.parse(readFileSync(`${dock}/f/${first}`)).body).files; list[3].whole = { print: sha(film), bytes: film.length }
+  const release = put(dock, maker, { kind: "release", by: maker.id, ...about, files: list }), sealed = readFileSync(`${dock}/f/${release}`), go = () => ferry(lap, "remove", release)
+  writeFileSync(`${tmp}/lap/Premiere.cbz`, toCbz(sealed, print => parts.find(b => sha(b) === print)))
+  const there = () => files(lap).split(",").includes("Premiere.cbz"), state = async () => (await ferry(pad, "pages", release)).is.away
+  await share(lap); for (let n = 0; n < 20 && await state() !== "asleep"; n++) { await ferry(lap, "sync"); await ferry(pad, "sync", "--shelves") }
+  await stop(lap); await ferry(pad, "resume", "--id", release, "--later")
+  // Its pieces get there one by one, and half of the last one.
+  const pages = `${tmp}/pad/.ferry-coming/pages`, wait = (b, all = b) => writeFileSync(`${pages}/${sha(all)}`, b); mkdirSync(pages, { recursive: true })
+  parts.slice(0, -1).forEach(b => wait(b)); wait(cut[4].subarray(5), cut[4])
+  { const now = await state(), r = await go(); T("a film stays while the other one has only half of its last piece", now === "coming" && r.is.removed === 0 && there(), `${now}, ${r.is.kept?.[0]?.why ?? "it was deleted"}`) }
+  wait(cut[4]); { const now = await state(), r = await go(); T("and while its pieces are all there, but it isn't finished", now === "coming" && r.is.removed === 0 && there(), `${now}, ${r.is.kept?.[0]?.why ?? "it was deleted"}`) }
+  await ferry(pad, "resume", "--id", release); { const now = await state(), r = await go(); T("it can leave once the other one has finished it", now === "" && r.is.removed === 1 && !there(), `${now}, ${r.said.trim().slice(0, 90)}`) }
+  await ferry(lap, "resume", "--id", release); const held = there() ? new Set(unzip(readFileSync(`${tmp}/lap/Premiere.cbz`)).map(([, b]) => sha(b))) : new Set()
+  T("and every piece of it comes back", parts.every(b => held.has(sha(b)))) }
 
 process.exit(bad ? 1 : 0)
