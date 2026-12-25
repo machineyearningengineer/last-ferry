@@ -147,6 +147,20 @@ A list never changes once it’s signed, so a fix is a new release. Two optional
 
 What you did in the old one belongs in the new one too. A page that’s still there is found by its print. A page that was changed is found by what’s around it, and otherwise by its number. [Your own notes](#your-own-devices) are copied with the same `at`, only ever from an older version to a newer one. So it doesn’t matter which of your devices does it, or how often, and anything you do later still wins. [Carry.tla](../research/proofs/Carry.tla) checks that.
 
+## Changing somebody else’s
+
+A publisher’s seal counts only if the file holds **exactly the pages it lists, in that order**. A file with a page changed, added, moved or taken out isn’t theirs any more. Whoever has it signs it as their own, and one optional field says where it came from:
+
+| Field | Is |
+|---|---|
+| `was` | Somebody else’s release that this was changed from: `from`, their key, and `release`, its print |
+
+- **It’s only the word of whoever signed this.** They can leave it out, or name a release they never saw. So say “changed from”, and never that the first publisher agreed.
+- **Don’t fetch anything because of it.** It’s there to be shown.
+- **It isn’t a fix.** Only the same key can [fix something](#fixing-something), so this never opens instead of the first one. If both are here, open the one that wasn’t changed, unless somebody is already reading the other.
+- **A lost seal can be put back,** if it was in this very file before and every page is still the same. A friend’s list with the same pages isn’t enough. If it were, whoever copies your comic and signs it again could take your name off it.
+- **The same pages signed again are the same chapter.** Keep the list you had first, and don’t fetch it twice. If its pages haven’t come yet, whoever listed the same ones can send them. Nobody can prove who published it first, so whichever list you had first is the one that stays.
+
 ## Private lines
 
 Two ferries talk over TLS 1.3, on the same port as everything else. Both ends allow one way to agree on a key: `X25519MLKEM768`, from [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024). **There’s nothing weaker to fall back to.** No known attack, with a quantum computer or without, opens what’s recorded today. X25519 is still there if ML-KEM turns out to have a mistake in it.

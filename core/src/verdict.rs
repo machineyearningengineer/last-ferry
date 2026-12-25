@@ -48,7 +48,6 @@ pub fn follows(seen: Option<&(u8, Latest)>, now: &(u8, Latest)) -> Sure<()> {
     let (lock, now) = now;
     match lock.cmp(was) {
         Ordering::Less => Err(Fault::OldKey),
-        Ordering::Greater => Ok(()),
         Ordering::Equal if now.number < seen.number => Err(Fault::Older),
         Ordering::Equal if now.number == seen.number && now.list != seen.list => Err(Fault::TwoVersions),
         _ => Ok(()),

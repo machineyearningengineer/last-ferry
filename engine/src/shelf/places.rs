@@ -53,12 +53,12 @@ impl Shelf {
     }
     /// Who has the chapters of a series that aren't here.
     pub(crate) fn keepers(&self, series: &Series) -> R<Vec<Keeper>> {
-        let sql = "select w.source, count(*), coalesce(own.value, ''), (select n.value from yours.fact f
+        let sql = "select w.source, count(*), coalesce(c.value, ''), (select n.value from yours.fact f
                 join yours.fact n on n.about = f.about and n.what = 'name' and n.value <> ''
                 where f.what = 'ferry' and f.value like '%#' || w.source limit 1)
-            from work w left join own on own.name = 'heard ' || w.source
-            where w.part = ? and w.away > 0 and w.source <> '' group by w.source order by count(*) desc";
-        self.db.all(sql, [series.id], |r| {
+            from work w left join yours.choice c on c.shelf = ?2 and c.name = 'heard ' || w.source
+            where w.part = ?1 and w.away > 0 and w.source <> '' group by w.source order by count(*) desc";
+        self.db.all(sql, params![series.id, self.called], |r| {
             let (said, device): (String, Option<String>) = (r.get(2)?, r.get(3)?);
             let (at, name) = said.split_once(' ').unwrap_or_default();
             Ok(Keeper {

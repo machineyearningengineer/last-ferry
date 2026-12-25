@@ -25,6 +25,8 @@ type Edition = {
   fixed: number[500]?,
   // What was fixed, in its publisher’s words.
   note: string?,
+  // Whose it was before somebody else changed its pages.
+  changed: string?,
 }
 // Which of its names was found: the series, a work, another name, a person or a tag.
 type Matched = { kind: string, name: string, release: string? }
@@ -91,6 +93,7 @@ type Chapter = {
   newer: string?,
   fixed: number[500]?,
   note: string?,
+  changed: string?,
   cover: string?,
   sending: bool,
   missing: number,

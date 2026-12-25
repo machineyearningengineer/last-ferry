@@ -33,6 +33,8 @@ pub(crate) struct Fix {
     pub(crate) note: Option<String>,
     /// The pages that were fixed since you read them.
     pub(crate) pages: Vec<u32>,
+    /// Whose version somebody changed to make this one, in words.
+    pub(crate) changed: Option<String>,
 }
 struct Version {
     work: i64,
@@ -135,6 +137,7 @@ impl Shelf {
             }
         }
         for w in &mut all {
+            w.fix.changed = self.changed(w)?;
             if let (None, Some(page), Some(same)) = (w.fix.opens, w.at.page, &w.same) {
                 let fixed = self.fixed(same, w.seen)?.unwrap_or_default();
                 // Whoever is halfway will see the rest anyway.

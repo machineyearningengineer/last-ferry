@@ -12,9 +12,10 @@ use std::{
 
 /// The number of the last list you signed is here too, so it never goes back.
 const CHOICES: [&str; 8] = ["called", "limit", "name", "notes", "number", "paused", "public", "sites"];
-/// Which version a chapter of yours is counts too. If that were forgotten, a fix would look like something new.
+/// Which version a chapter of yours is counts too. If that were forgotten, a fix would look like something new. So does a
+/// publisher's seal that a file lost, or what you changed would look like yours alone, and what people are called.
 fn chosen(name: &str) -> bool {
-    CHOICES.contains(&name) || name.starts_with("fix ")
+    CHOICES.contains(&name) || ["fix ", "heard ", "seal "].iter().any(|kind| name.starts_with(kind))
 }
 /// Long enough that nobody is still going back and forth between two versions.
 const OLD: Duration = Duration::from_secs(30 * 86_400);

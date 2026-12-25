@@ -142,15 +142,19 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
         }
     }
     if let Some(s) = seal {
-        // A seal only counts if every page it lists is here.
+        // A seal only counts if every page it lists is here, and nothing else is.
         let here: BTreeSet<Print> = o.pages.iter().map(|f| f.print).collect();
         let lost = s.list.files.iter().filter(|p| !here.contains(&p.print)).count();
-        if lost == 0 {
+        if s.fits(&o.pages) {
             // What you wrote down yourself beats what the publisher did.
             o.about = o.about.or_else(|| s.list.about.as_ref().map(about::signed));
             o.sealed = Some(s);
         } else {
-            o.trouble.push(format!("{lost} of the publisher's pages are missing or changed"));
+            o.trouble.push(match lost {
+                0 => "pages were added or moved since the publisher sealed this".into(),
+                _ => format!("{lost} of the publisher's pages are missing or changed"),
+            });
+            o.broken = Some(s.raw);
             o.pages.retain(Found::opens); // only a whole seal can speak for the rest
         }
     }

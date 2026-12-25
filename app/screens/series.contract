@@ -100,11 +100,13 @@ component ChapterRow:
           text(c.heading, class=Name, role="heading", aria-level=3, color=look.ink, padding="20px 0 8px")
       row(gap=16, align-items="stretch"):
         Rail(is=stop(c, now), above=above(c, newest), below=below(c, newest))
-        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : "", news(c)].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
+        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : "", c.changed ?? "", news(c)].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
           column(width="100%", min-width=0, gap=2, align-items="flex-start", padding="12px 0"):
             text(c.name == "" ? c.label : `${c.label}: ${c.name}`, class=Strong, color=(c.done ? look.sub : look.ink), line-clamp=2, text-align="left")
             if beside(c, mixed) != "":
               text(beside(c, mixed), class=Small, color=look.sub, line-clamp=1, text-align="left")
+            if c.changed != none:
+              text(c.changed ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`changed-${c.release ?? ""}`)
             if news(c) != "":
               text(news(c), class=Small, color=look.ink, line-clamp=2, text-align="left", testId=`fixed-${c.release ?? ""}`)
         button(press=choose(c.release ?? ""), appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", testId=`others-${c.release ?? ""}`, aria-label=(c.others.isEmpty() ? `More about ${c.label}` : `${many(c.others.length + 1, "edition")} of ${c.label}`)):
@@ -146,6 +148,8 @@ component Editions:
               column(flex=1, min-width=0, gap=2, align-items="flex-start"):
                 text(who(e.maker, e.lang) == "" ? e.title : who(e.maker, e.lang), class=Strong, color=look.ink, line-clamp=1, text-align="left")
                 text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : "", e.newer != none ? "fixed since" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, text-align="left", testId=`try-${e.release ?? ""}`)
+                if e.changed != none:
+                  text(e.changed ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`changed-try-${e.release ?? ""}`)
                 if e.note != none:
                   text(e.note ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`note-${e.release ?? ""}`)
               if e.release == some(now):

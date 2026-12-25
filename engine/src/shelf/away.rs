@@ -5,7 +5,7 @@ use super::{
     rows::{Away, Sealed, Series, WORK, Work, bytes, path},
 };
 use crate::R;
-use ferry_core::Print;
+use ferry_core::{Print, PublicKey};
 use rusqlite::params;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +21,12 @@ impl Shelf {
     /// Whether these same pages are here or listed, whoever signed them.
     pub(crate) fn knows(&self, same: &Print) -> R<bool> {
         Ok(self.db.one("select 1 from work where same = ? limit 1", [same.as_bytes()], |_| Ok(()))?.is_some())
+    }
+    /// These pages with somebody else's name on them, if they're here or listed. Signing a comic again doesn't make it
+    /// another comic. From the same publisher it's a fix of what it's called.
+    pub(crate) fn by_another(&self, same: &Print, by: PublicKey) -> R<Option<Work>> {
+        let (by, all) = (Some(by.to_string()), self.like(same)?);
+        Ok(all.into_iter().filter(|w| w.by != by).min_by_key(|w| !w.here()))
     }
     /// What's on its way, in the order it was listed.
     pub(crate) fn coming(&self) -> R<Vec<Print>> {

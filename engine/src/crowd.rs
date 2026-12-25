@@ -8,6 +8,7 @@ use crate::{
     line::{Fill, Line, Place, Stop},
     page::{self, Lie, Piece, local},
     part::Part,
+    shelf::same,
     theirs,
 };
 use ferry_core::{
@@ -70,6 +71,8 @@ struct State {
 }
 struct Sources {
     release: Print,
+    /// The same pages, signed by other people. Whoever has one of those can send them too.
+    twins: Vec<Print>,
     pages: usize,
     began: Instant,
     state: Mutex<State>,
@@ -80,11 +83,18 @@ fn pace(took: Duration, bytes: u64) -> u64 {
     u64::try_from(took.as_micros()).unwrap_or(u64::MAX) / (bytes / 1024 + 1) + 1
 }
 impl Sources {
-    fn new(release: Print, here: Have, pages: usize) -> Arc<Sources> {
+    fn new((release, twins): (Print, Vec<Print>), here: Have, pages: usize) -> Arc<Sources> {
         let dice = getrandom::u64().unwrap_or(0);
         let state =
             State { crowd: Crowd::new(pages, here, dice), ferries: vec![], looked: None, why: None, dark: false };
-        Arc::new(Sources { release, pages, began: Instant::now(), state: Mutex::new(state), moved: Condvar::new() })
+        Arc::new(Sources {
+            release,
+            twins,
+            pages,
+            began: Instant::now(),
+            state: Mutex::new(state),
+            moved: Condvar::new(),
+        })
     }
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -100,12 +110,13 @@ impl Sources {
         let from = link(&note.from).ok();
         let by = from.as_ref().map(|place| place.by);
         let places = known::askable(home, from);
+        let listed: Vec<Print> = self.twins.iter().copied().chain([self.release]).collect();
         let mut state = self.state();
         state.looked = Some(Instant::now());
         for at in places {
             let who = state.ferries.iter().position(|f| f.at == at).unwrap_or_else(|| {
                 state.ferries.push(Ferry { at: at.clone(), lines: vec![], asking: false });
-                state.crowd.join(by == Some(at.by) || theirs::listed(home, at.by, &[self.release]))
+                state.crowd.join(by == Some(at.by) || theirs::listed(home, at.by, &listed))
             });
             let over = state.crowd.over(who);
             let Some(f) = state.ferries.get_mut(who).filter(|f| !over && !f.asking) else { continue };
@@ -243,7 +254,8 @@ impl Copier<'_> {
                 here.add(n);
             }
         }
-        let all = Sources::new(note.release, here, pages.len());
+        let twins = self.shelf.twins(&same(pages.iter().map(|p| p.print)))?;
+        let all = Sources::new((note.release, twins), here, pages.len());
         let told = Mutex::new(Told { well: Ok(true), fetched: 0 });
         let told = || told.lock().unwrap_or_else(PoisonError::into_inner);
         thread::scope(|s| {

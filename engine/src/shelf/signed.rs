@@ -28,11 +28,20 @@ impl Shelf {
         self.db.all(&format!("{WORK} where \"by\" is null order by id limit ?"), [most as i64], Work::read)
     }
     /// The signed list for a work. With nothing in it, the work isn't shared.
-    pub(crate) fn sign(&self, work: i64, pages: &[Found], by: PublicKey, raw: Option<&[u8]>) -> R<()> {
+    pub(crate) fn sign(
+        &self,
+        work: i64,
+        pages: &[Found],
+        by: PublicKey,
+        was: Option<PublicKey>,
+        raw: Option<&[u8]>,
+    ) -> R<()> {
         self.recall(work, &same(pages.iter().map(|f| f.print)))?;
         let print = raw.map(|raw| *Print::of(raw).as_bytes());
-        let sql = "update work set \"by\" = ?, release = ?, raw = ? where id = ?";
-        self.db.run(sql, params![by.to_string(), print, raw, work]).map(drop)
+        let sql = "update work set \"by\" = ?, release = ?, raw = ?, was = ? where id = ?";
+        self.db
+            .run(sql, params![by.to_string(), print, raw, was.map_or(String::new(), |was| was.to_string()), work])
+            .map(drop)
     }
     /// Everything that's here, for the signed shelf. The people you invited only hear about what isn't private.
     pub(crate) fn items(&self) -> R<Vec<Listed>> {

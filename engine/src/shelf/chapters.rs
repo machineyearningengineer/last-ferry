@@ -37,7 +37,7 @@ struct Taste {
     lang: String,
 }
 impl Taste {
-    /// Never a version that its publisher fixed. Then one you're in the middle of comes first, then who you chose, then whatever is most like the last one you opened.
+    /// Never a version that its publisher fixed. Then one you're in the middle of comes first, then who you chose, then whatever is most like the last one you opened, then one that nobody changed.
     fn pick(&self, mut all: Vec<Work>) -> Option<(Work, Vec<Work>)> {
         let score = |w: &Work| {
             (
@@ -47,6 +47,7 @@ impl Taste {
                 w.lang == self.lang,
                 w.maker == self.maker,
                 w.seen,
+                w.was.is_empty(),
                 w.revision,
             )
         };

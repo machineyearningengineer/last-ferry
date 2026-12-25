@@ -29,6 +29,7 @@ fn made(who: u8, pages: &[u32], number: u64, replaces: Option<Print>) -> Made {
         number,
         replaces,
         note: replaces.map(|_| format!("Number {number}")),
+        was: None,
         docks: vec![],
         files: holds(pages).pages.iter().map(|f| f.page()).collect(),
         about: None,

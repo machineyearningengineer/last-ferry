@@ -59,6 +59,7 @@ fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u
                 number: 1,
                 replaces: None,
                 note: None,
+                was: shelf.changed_from(&found, by)?,
                 docks: vec![],
                 files,
                 about: shelf.told_by(w.id)?,
@@ -70,7 +71,7 @@ fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u
         let sealed = seal_all(new.iter().map(|(.., release)| release).collect(), key)?;
         for ((work, was, found, release), raw) in new.into_iter().zip(sealed) {
             // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
-            shelf.sign(work.id, &found, by, raw.as_deref())?;
+            shelf.sign(work.id, &found, by, release.was.as_ref().map(|was| was.from), raw.as_deref())?;
             shelf.numbered(&work, release, was)?;
             // You had these pages all along, or just added them, so there's nothing left to fetch.
             for listed in shelf.asleep_like(&same(found.iter().map(|f| f.print)))? {

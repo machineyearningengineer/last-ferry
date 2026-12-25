@@ -44,7 +44,7 @@ fn link(work: &Work) -> Value {
         "title": work.title, "label": work.label, "name": work.name, "date": work.date, "maker": work.maker,
         "lang": work.lang, "revision": u64::from(work.revision).max(work.fix.number), "volume": number(work.volume), "number": number(work.number),
         "release": work.release.map(|p| p.to_string()), "page": work.at.page, "pages": work.pages, "done": work.at.done,
-        "away": work.away(), "opens": work.cover.is_some(), "newer": work.fix.newer.map(|p| p.to_string()), "note": work.fix.note,
+        "away": work.away(), "opens": work.cover.is_some(), "newer": work.fix.newer.map(|p| p.to_string()), "note": work.fix.note, "changed": work.fix.changed,
         "fixed": (!work.fix.pages.is_empty()).then_some(&work.fix.pages)
     })
 }
@@ -77,7 +77,8 @@ pub(crate) fn chapters(all: &[Chapter], next: Option<String>, sending: &[i64]) -
         } else {
             format!(", {} more", many(c.others.len() as u64, "edition"))
         };
-        writeln!(text, "{}{name} ({}{by}{more})", c.work.label, many(c.work.pages, "page"))?;
+        let was = c.work.fix.changed.as_ref().map(|was| format!(". {was}")).unwrap_or_default();
+        writeln!(text, "{}{name} ({}{by}{more}){was}", c.work.label, many(c.work.pages, "page"))?;
     }
     let data = json!({ "works": all.iter().map(row).collect::<Vec<_>>(), "next": next });
     text += &more(&data["next"], all.is_empty());

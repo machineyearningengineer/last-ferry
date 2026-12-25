@@ -4,7 +4,7 @@ import { ask, bare, carried, folder, open, uncarry } from "local/ferry";
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
   volume: string | null; number: string | null; release: string | null; page: number | null; pages: number; done: boolean; away: string;
-  newer: string | null; fixed: number[] | null; note: string | null;
+  newer: string | null; fixed: number[] | null; note: string | null; changed: string | null;
 };
 type Series = {
   id: string; title: string; here: number; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
@@ -33,7 +33,7 @@ const act = async (name: string, told: object) => read(await ask({ name, told: J
 const edition = (e: Edition): Edition => ({
   title: e.title, label: e.label, name: e.name, date: e.date, maker: e.maker, lang: tongue(e.lang), revision: e.revision,
   volume: e.volume, number: e.number, release: e.release, page: e.page, pages: e.pages, done: e.done, away: e.away,
-  newer: e.newer ?? null, fixed: e.fixed ?? null, note: e.note ?? null,
+  newer: e.newer ?? null, fixed: e.fixed ?? null, note: e.note ?? null, changed: e.changed ?? null,
 });
 
 const row = (s: Series): Series => ({

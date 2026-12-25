@@ -10,6 +10,7 @@ mod gone;
 mod health;
 mod hidden;
 mod names;
+mod origin;
 pub(crate) mod own;
 mod places;
 mod rows;
@@ -84,20 +85,22 @@ impl Shelf {
         let was =
             self.db.one("select id, work from file where path = ?", [bytes(short)], |r| Ok((r.get(0)?, r.get(1)?)))?;
         let (id, mut old): (Option<i64>, Option<i64>) = was.map_or((None, None), |(id, work)| (Some(id), work));
-        let lands = o.away.as_ref().map(|away| self.free(away, o.sealed.as_ref())).transpose()?;
-        if let Some(s) = o.sealed.as_ref().filter(|_| id.is_none() && lands.is_none()) {
+        let back = self.unsealed(at, o, old)?;
+        let (sealed, about) = (o.sealed.as_ref().or(back.as_ref()), origin::told(o, back.as_ref()));
+        let lands = o.away.as_ref().map(|away| self.free(away, sealed)).transpose()?;
+        if let Some(s) = sealed.filter(|_| id.is_none() && lands.is_none()) {
             old = self.came(&Print::of(&s.raw), short)?;
         }
         // Looking again at a file that's still the same mustn't take back a list that people are using.
         let same = self.pages(at)?.iter().map(|f| f.print).eq(o.pages.iter().map(|f| f.print))
-            && o.sealed.as_ref().is_none_or(|s| matches!(self.release(&Print::of(&s.raw)), Ok(Some(_))));
+            && sealed.is_none_or(|s| matches!(self.release(&Print::of(&s.raw)), Ok(Some(_))));
         if let Some(id) = id {
             self.db.run("delete from page where file = ?", [id])?;
         }
         let work = match old {
             _ if o.pages.is_empty() => None,
             Some(work) if same => Some(work),
-            _ => Some(self.work(lands.as_deref().unwrap_or(short), o.sealed.as_ref(), o.away.as_ref())?),
+            _ => Some(self.work(lands.as_deref().unwrap_or(short), sealed, o.away.as_ref())?),
         };
         self.db.run(
             "insert into file(path, spot, work, size, changed, touched, inode, trouble) values(?, ?, ?, ?, ?, ?, ?, ?)
@@ -116,12 +119,16 @@ impl Shelf {
         )?;
         let file = id.unwrap_or_else(|| self.db.last_id());
         if let Some(work) = work {
-            if let Some(s) = &o.sealed {
+            if let Some(s) = sealed {
+                // Your own comic, back with your own seal in it. That's what you signed, so it isn't signed again.
+                let print = Print::of(&s.raw);
+                self.db
+                    .run("update work set sealed = 1 where id = ? and release = ?", params![work, print.as_bytes()])?;
                 self.recall(work, &yours::same(s.list.files.iter().map(|p| p.print)))?;
             }
             // A folder of loose pictures is called the same however many it holds, so it's only named once.
-            if o.about.is_some() {
-                self.describe(work, o.about.as_ref())?;
+            if about.is_some() {
+                self.describe(work, about.as_ref())?;
             } else if old != Some(work) {
                 self.describe(work, self.said_beside(at).as_ref())?;
             }
@@ -174,6 +181,7 @@ impl Shelf {
         let by = sealed.map(|s| s.list.by.to_string());
         let print = sealed.map(|s| *Print::of(&s.raw).as_bytes());
         let raw = sealed.map(|s| &s.raw);
+        let was_by = sealed.and_then(|s| s.list.was.as_ref()).map_or(String::new(), |was| was.from.to_string());
         let folder = if scan::archive(file) { up } else { up.and_then(Path::parent) };
         let folder = folder.map(bytes).filter(|f| !f.is_empty()).map(|f| [f, b"/"].concat());
         let (whole, called) = (folder.as_ref().unwrap_or(&place), series.as_ref().unwrap_or(&title));
@@ -190,8 +198,8 @@ impl Shelf {
             self.db.one("select id, away from work where place = ?", [&place], |r| Ok((r.get(0)?, r.get(1)?)))?;
         if let Some((id, was)) = was {
             self.changes(id)?;
-            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ?, away = ?, source = ? where id = ?";
-            self.db.run(sql, params![title, raw.is_some(), by, print, raw, away, source, id])?;
+            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ?, away = ?, source = ?, was = ? where id = ?";
+            self.db.run(sql, params![title, raw.is_some(), by, print, raw, away, source, was_by, id])?;
             if away == 0 {
                 if was == 0 { self.set("changed", "1")? } else { tell()? }
             }
@@ -202,9 +210,11 @@ impl Shelf {
         let sql = "insert into series(place, spot, title) values(?, ?, ?) on conflict do nothing";
         self.db.run(sql, params![whole, spot(whole), called])?;
         let part: Option<i64> = self.db.one("select id from series where place = ?", [whole], |r| r.get(0))?;
-        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, raw, away, source) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        self.db
-            .run(sql, params![place, spot(&place), part, title, series, raw.is_some(), by, print, raw, away, source])?;
+        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, raw, away, source, was) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        self.db.run(
+            sql,
+            params![place, spot(&place), part, title, series, raw.is_some(), by, print, raw, away, source, was_by],
+        )?;
         let id = self.db.last_id();
         if away == 0 {
             tell()?;

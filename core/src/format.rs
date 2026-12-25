@@ -52,6 +52,9 @@ pub struct Release {
     /// What was fixed, in a few words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Somebody else’s release that this was changed from. Only the word of whoever signed this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<Item>,
     /// Other places to look. Only HTTPS addresses are followed.
     pub docks: Vec<String>,
     /// In order. A run of pieces has to add up to what its first one says.

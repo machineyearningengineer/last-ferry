@@ -8,11 +8,14 @@ use crate::{
     line::Line,
     page,
     part::Part,
-    shelf::{Found, same},
+    shelf::{Found, Stamp, same},
     theirs::{chapter, newest},
 };
 use ferry_core::{Print, format::Item, name};
-use std::collections::{BTreeSet, HashSet};
+use std::{
+    collections::{BTreeSet, HashSet},
+    fs,
+};
 
 /// How many lists to fetch before showing them.
 const SOME: usize = 50;
@@ -117,6 +120,18 @@ impl Copier<'_> {
         }
         Ok(Some((raw, name::clean(&list.title))))
     }
+    /// Puts them on the shelf, with none of their pages yet.
+    pub(crate) fn save(&self, new: &[(Note, Vec<u8>)]) -> R<()> {
+        let root = &self.shelf.root;
+        new.iter().try_for_each(|(note, raw)| note.save(root, raw))?;
+        let change = self.shelf.begin()?;
+        for (note, _) in new {
+            let at = note.at(root);
+            self.shelf.save(&at, Stamp::of(&fs::metadata(&at)?), &coming::open(&at)?)?;
+        }
+        change.commit()
+    }
+
     /// The first page we can show of each series that has none yet.
     fn covers(&self, line: &mut Line, new: &[(Note, Vec<u8>)]) -> R<()> {
         let works = new.iter().filter_map(|(note, _)| self.shelf.work_of(&note.release).transpose());

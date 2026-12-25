@@ -95,6 +95,8 @@ pub(crate) struct Sealed {
 pub(crate) struct Opened {
     pub(crate) pages: Vec<Found>,
     pub(crate) sealed: Option<Sealed>,
+    /// A publisher's seal that doesn't fit these pages any more.
+    pub(crate) broken: Option<Vec<u8>>,
     /// What it says about itself, which nobody checked. Loose pictures say nothing.
     pub(crate) about: Option<About>,
     pub(crate) trouble: Vec<String>,
@@ -147,6 +149,8 @@ pub(crate) struct Work {
     away: i64,
     /// Who signed it.
     pub(super) by: Option<String>,
+    /// The key of whoever published it, before the one who signed this changed it.
+    pub(super) was: String,
     /// How it stands beside the other versions its publisher signed. Only a chapter's editions know.
     pub(crate) fix: Fix,
 }
@@ -215,7 +219,7 @@ impl Series {
         })
     }
 }
-pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away, \"by\" from work";
+pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away, \"by\", was from work";
 impl Work {
     pub(crate) fn here(&self) -> bool {
         self.away == 0
@@ -254,6 +258,7 @@ impl Work {
             seen: r.get(22)?,
             away: r.get(23)?,
             by: r.get(24)?,
+            was: r.get(25)?,
             fix: Fix::default(),
         })
     }

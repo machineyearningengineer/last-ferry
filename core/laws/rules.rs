@@ -51,7 +51,7 @@ proptest! {
         let (secret, other) = ([a, b], [a, a]);
         let key = SecretKey::from_bytes(secret);
         let page = File { wide: Some(3), ..file("image/webp", 1) };
-        let release = Release { by: key.public(), title, number, replaces: None, note: None, docks: vec![], files: vec![page], about: None };
+        let release = Release { by: key.public(), title, number, replaces: None, note: None, was: None, docks: vec![], files: vec![page], about: None };
         let raw = list::seal(&release, &key).unwrap();
         prop_assert_eq!(list::open::<Release>(&raw, key.public()).unwrap(), release.clone());
         prop_assert_eq!(list::open_claimed::<Release>(&raw).unwrap(), release.clone());
@@ -70,7 +70,7 @@ proptest! {
         let all: Vec<(Release, Print)> = all.iter().enumerate().map(|(n, (by, number, to))| {
             let replaces = to.map(|to| Print::of(&[to]));
             let title = n.to_string();
-            (Release { by: keys[usize::from(*by)], title, number: *number, replaces, note: None, docks: vec![], files: vec![], about: None }, Print::of(&[n as u8]))
+            (Release { by: keys[usize::from(*by)], title, number: *number, replaces, note: None, was: None, docks: vec![], files: vec![], about: None }, Print::of(&[n as u8]))
         }).collect();
         let newest = |all: &[(Release, Print)], of: &(Release, Print)| {
             let mine = all.iter().filter(|r| line(&r.0, r.1).0 == line(&of.0, of.1).0);
@@ -173,12 +173,13 @@ fn an_older_reader_still_opens_a_fix() {
     let page = file("image/png", 1);
     let (note, docks) = (Some("Page 9".into()), vec![]);
     let (by, title, files) = (key.public(), "Low Tide".into(), vec![page]);
-    let fix = Release { by, title, number: 2, replaces: Some(print), note, docks, files, about: None };
+    let was = Some(Item { from: by, release: print, title: None, series: None, label: None, date: None, docks: None });
+    let fix = Release { by, title, number: 2, replaces: Some(print), note, was, docks, files, about: None };
     let raw = list::seal(&fix, &key).unwrap();
     let old: Before = list::open(&raw, by).unwrap();
     assert_eq!((old.title, old.number, old.files), (fix.title.clone(), 2, fix.files.clone()));
     // And the other way round. One from before is signed exactly as it was, so its name doesn't change.
-    let plain = Release { number: 1, replaces: None, note: None, ..fix };
+    let plain = Release { number: 1, replaces: None, note: None, was: None, ..fix };
     let old = Before { by, title: plain.title.clone(), number: 1, docks: vec![], files: plain.files.clone() };
     assert_eq!(list::seal(&plain, &key), list::seal(&old, &key));
 }

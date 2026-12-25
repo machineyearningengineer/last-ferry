@@ -74,7 +74,8 @@ fn what_was_signed_before_there_were_kinds_is_the_same() {
     let page = File { wide: Some(800), tall: Some(1200), alt: Some("A ferry".into()), ..file("image/webp", 1234) };
     let files = vec![page, file("image/jpeg", 9), file("image/avif", 9), file("image/png", 9)];
     let (by, title) = (key.public(), "Low Tide".into());
-    let one = Release { by, title, number: 1, replaces: None, note: None, docks: vec![], files, about: None };
+    let one =
+        Release { by, title, number: 1, replaces: None, note: None, was: None, docks: vec![], files, about: None };
     let print = Print::of(&list::seal(&one, &key).unwrap());
     assert_eq!(print.to_string(), "9f2dc486feb0e44bc97f31643585a29b6fe79b218f64556172982a665d7903ac");
 }

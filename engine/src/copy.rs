@@ -10,7 +10,7 @@ use crate::{
     line::{Line, Place},
     page::Lie,
     scan::{self, Look},
-    shelf::{Shelf, Stamp, numbered, own, same},
+    shelf::{Shelf, numbered, own, same},
     size,
     theirs::{Odd, chapter, newest},
     way::Way,
@@ -191,20 +191,16 @@ impl Copier<'_> {
             Ok(both) => both,
             Err(odd) => return Ok(Fate::Unreadable(odd)),
         };
-        let gone = self.shelf.removed(&same(list.files.iter().map(|p| p.print)))?;
-        Ok(if gone { Fate::Gone } else { Fate::New(raw, Box::new(list)) })
-    }
-
-    /// Puts them on the shelf, with none of their pages yet.
-    pub(crate) fn save(&self, new: &[(Note, Vec<u8>)]) -> R<()> {
-        let root = &self.shelf.root;
-        new.iter().try_for_each(|(note, raw)| note.save(root, raw))?;
-        let change = self.shelf.begin()?;
-        for (note, _) in new {
-            let at = note.at(root);
-            self.shelf.save(&at, Stamp::of(&fs::metadata(&at)?), &coming::open(&at)?)?;
+        let pages = same(list.files.iter().map(|p| p.print));
+        if let Some(work) = self.shelf.by_another(&pages, list.by)? {
+            self.shelf.set_twin(&item.release, &pages)?; // so they're asked for its pages too
+            let note = work.release.and_then(|print| coming::find(&self.shelf.root, &print));
+            let listed = note.map(|note| Fate::Asleep(note, weight(&raw, &list)));
+            if let Some(fate) = listed.or(work.here().then_some(Fate::Had)) {
+                return Ok(fate);
+            }
         }
-        change.commit()
+        Ok(if self.shelf.removed(&pages)? { Fate::Gone } else { Fate::New(raw, Box::new(list)) })
     }
 
     /// Fetches everything that's coming and isn't paused, in the order it was asked for. If somebody can't be reached,

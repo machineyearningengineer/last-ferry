@@ -96,6 +96,7 @@ mod tests {
             number: 1,
             replaces: None,
             note: None,
+            was: None,
             docks: vec![],
             files,
             about: None,

@@ -58,6 +58,7 @@ create table work(
   sealed integer not null default 0,   -- the publisher's own seal came with it
   away integer not null default 0,     -- 0 is here, 1 is on its way, 2 comes when you open it
   source text not null default '',     -- the key of whoever has its pages, if they aren't here
+  was text not null default '',        -- the key of whoever published it before somebody changed it
   told text not null default '',       -- what it says about itself, ready to sign
   "by" text, release blob, raw blob    -- the signed list we hand out. Empty until it's signed
 );
