@@ -104,6 +104,8 @@ struct Met {
     on: Option<u64>,
     /// How much came onto this shelf from theirs.
     listed: usize,
+    /// How much of theirs couldn't be read.
+    unreadable: usize,
 }
 /// Swaps with everybody who's there: the devices that said where they are, and a folder if you chose one. Somebody who
 /// isn't there will hear it later, or from somebody else.
@@ -119,7 +121,7 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
         // Two copies of one ferry sign with the same key, so whoever follows it would see them overtake each other.
         if link.as_ref().is_some_and(twin) {
             let heard = Some(Err("it has the same key as this one, so only share from one of them".into()));
-            all.push(Met { id: key, name, link, heard, on, listed: 0 });
+            all.push(Met { id: key, name, link, heard, on, listed: 0, unreadable: 0 });
             continue;
         }
         let mut heard = link.as_ref().map(|link| ours.swap(shelf, &mut Device::at(link, ours)?));
@@ -132,11 +134,11 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
         {
             heard = Some(Err(e));
         }
-        all.push(Met { id: key, name, link, heard, on, listed: done.queued });
+        all.push(Met { id: key, name, link, heard, on, listed: done.queued, unreadable: done.unreadable.len() });
     }
     if let Some(folder) = shelf.own("notes")?.filter(|f| !f.is_empty()) {
         let heard = Some(ours.swap(shelf, &mut Folder(folder.clone().into())));
-        all.push(Met { id: folder.clone(), name: folder, link: None, heard, on: None, listed: 0 });
+        all.push(Met { id: folder.clone(), name: folder, link: None, heard, on: None, listed: 0, unreadable: 0 });
     }
     settle(shelf, home)?;
     Ok(all)
@@ -297,7 +299,7 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
     let met = ours::ours(a.home)?.map_or(Ok(vec![]), |ours| round(&shelf, a.home, &ours, shelves))?;
     let (mut text, mut all, mut well) = (String::new(), vec![], true);
     let mut news = 0;
-    for Met { id, name, link, heard, on, listed } in met {
+    for Met { id, name, link, heard, on, listed, unreadable } in met {
         let why = heard.as_ref().and_then(|how| how.as_ref().err()).map(ToString::to_string);
         well &= why.is_none();
         let heard = heard.and_then(Result::ok);
@@ -309,9 +311,11 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
             (None, Some(n)) => format!("{} new", many(n as u64, "thing")),
             (None, None) => "it calls here by itself".into(),
         };
-        writeln!(text, "{name}: {said}")?;
+        let odd =
+            if unreadable > 0 { format!(", {} can't be read", many(unreadable as u64, "work")) } else { "".into() };
+        writeln!(text, "{name}: {said}{odd}")?;
         all.push(
-            json!({ "id": id, "name": name, "link": link, "heard": heard, "on": on, "listed": listed, "why": why }),
+            json!({ "id": id, "name": name, "link": link, "heard": heard, "on": on, "listed": listed, "unreadable": unreadable, "why": why }),
         );
     }
     if all.is_empty() {

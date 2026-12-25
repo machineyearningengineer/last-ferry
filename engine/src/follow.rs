@@ -9,15 +9,9 @@ use crate::{
     page,
     part::Part,
     shelf::same,
-    theirs::newest,
+    theirs::{chapter, newest},
 };
-use ferry_core::{
-    Fault, Print,
-    format::{Item, Release},
-    http::Thing,
-    list::{self, List},
-    name,
-};
+use ferry_core::{Print, format::Item, name};
 use std::collections::{BTreeSet, HashSet};
 
 /// How many lists to fetch before showing them.
@@ -67,7 +61,9 @@ impl Copier<'_> {
             done.queued += new.len();
             self.covers(&mut line, &new)?;
         }
-        shelf.set(&mark, &list)
+        done.any()?;
+        // One that couldn't be read may be fine next time, so look again even if their shelf hasn't changed.
+        if done.unreadable.is_empty() { shelf.set(&mark, &list) } else { Ok(()) }
     }
     /// Its list, unless it's here already. The same pages signed by somebody else are the same chapter.
     /// One chapter can be in two series there, so `listed` is what this list already had.
@@ -87,11 +83,13 @@ impl Copier<'_> {
             done.had += 1;
             return Ok(None);
         }
-        let raw = line.get(Thing::File(item.release), Release::MOST)?;
-        if Print::of(&raw) != item.release {
-            return Err(Fault::Changed.into());
-        }
-        let list: Release = list::open(&raw, item.from)?;
+        let (raw, list) = match chapter(line, item)? {
+            Ok(both) => both,
+            Err(odd) => {
+                done.unreadable.push(odd);
+                return Ok(None);
+            }
+        };
         let print = same(list.files.iter().map(|p| p.print));
         // What you removed from all your devices isn't listed again because somebody still has it.
         if shelf.settled(&print)? || !listed.insert(print) {

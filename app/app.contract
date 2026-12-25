@@ -382,10 +382,11 @@ component App:
   action fetchAll:
     if link.trim() != "":
       send copied = copyFrom(link.trim())
-  derive had_all = match copied { case some(c) => c.queued == 0, case none => false }
+  derive had_all = match copied { case some(c) => c.queued == 0 && c.unreadable == 0, case none => false }
+  derive torn = match copied { case some(c) => c.unreadable, case none => 0 }
   action landed:
     refresh moving
-    if !had_all:
+    if !had_all && torn == 0:
       link = ""
       nav = back(nav)
 
@@ -651,6 +652,8 @@ component App:
               Field(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
               if failed(copied):
                 text("That didn’t work. Check the link, and that they’re still sharing.", color=look.alarm, role="alert", testId="copy-failed")
+              elif torn > 0 && !pending(copied):
+                text(`${many(torn, "chapter")} there can’t be read. You have the rest, or it’s on its way.`, color=look.ink, role="status", testId="torn")
               elif had_all && !pending(copied):
                 text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
               Go(says=(pending(copied) ? "Looking…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")

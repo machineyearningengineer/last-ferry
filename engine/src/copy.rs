@@ -12,15 +12,14 @@ use crate::{
     scan::{self, Look},
     shelf::{Shelf, Stamp, numbered, own, same},
     size,
-    theirs::newest,
+    theirs::{Odd, chapter, newest},
     way::Way,
 };
 use ferry_core::{
-    Fault, Print, PublicKey,
+    Print, PublicKey,
     archive::{self, Writer},
     format::{Item, Release},
-    http::{Caller, Thing},
-    list::{self, List},
+    http::Caller,
     name,
     verdict::fits,
 };
@@ -53,11 +52,12 @@ pub(crate) struct Copier<'a> {
 /// show add up to what they have.
 enum Fate {
     New(Vec<u8>, Box<Release>),
-    /// Its list is here. Now somebody wants its pages too.
-    Asleep(Note),
+    /// Its list is here. Now somebody wants its pages too, and this is what they take up.
+    Asleep(Note, u64),
     Coming,
     Had,
     Gone,
+    Unreadable(Odd),
 }
 #[derive(Default)]
 pub(crate) struct Done {
@@ -69,6 +69,7 @@ pub(crate) struct Done {
     pub(crate) coming: usize,
     /// Left out, because you removed them from all your devices.
     pub(crate) gone: usize,
+    pub(crate) unreadable: Vec<Odd>,
     pub(crate) fetched: u64,
     pub(crate) reused: u64,
 }
@@ -105,6 +106,17 @@ pub(crate) fn link(text: &str) -> R<Place> {
         way,
     })
 }
+impl Done {
+    /// A shelf where some of it can't be read is still a shelf. One where nothing can is a fault.
+    pub(crate) fn any(&self) -> R<()> {
+        match self.unreadable.first() {
+            Some(Odd { title, why }) if self.queued + self.had + self.coming + self.gone == 0 => {
+                Err(format!("Nothing there could be read. {title}: {why}").into())
+            }
+            _ => Ok(()),
+        }
+    }
+}
 pub(crate) fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
     let free = disk::free(dir)?;
     if fits(need, keep, free) {
@@ -139,14 +151,14 @@ impl Copier<'_> {
                     let (release, by, from) = (item.release, item.from, place.link());
                     new.push((Note { release, by, from, title, series, turn, asleep: false }, raw));
                 }
-                Fate::Asleep(note) => {
-                    let (raw, list) = note.list(root)?;
-                    need = need.saturating_add(weight(&raw, &list));
+                Fate::Asleep(note, size) => {
+                    need = need.saturating_add(size);
                     woken.push(note);
                 }
                 Fate::Coming => done.coming += 1,
                 Fate::Had => done.had += 1,
                 Fate::Gone => done.gone += 1,
+                Fate::Unreadable(odd) => done.unreadable.push(odd),
             }
         }
         known::remember(self.home, &place, &now)?;
@@ -157,7 +169,8 @@ impl Copier<'_> {
         }
         done.queued = new.len() + woken.len();
         woken.iter().try_for_each(|note| note.wake(self.shelf))?;
-        self.save(&new)
+        self.save(&new)?;
+        done.any()
     }
 
     fn fate(&self, line: &mut Line, item: &Item, known: &HashSet<Print>) -> R<Fate> {
@@ -167,14 +180,16 @@ impl Copier<'_> {
         if self.shelf.here(&item.release)? {
             return Ok(Fate::Had);
         }
-        if let Some(note) = coming::find(&self.shelf.root, &item.release) {
-            return Ok(Fate::Asleep(note));
+        // One whose list went bad on the disk is fetched again.
+        if let Some(note) = coming::find(&self.shelf.root, &item.release)
+            && let Ok((raw, list)) = note.list(&self.shelf.root)
+        {
+            return Ok(Fate::Asleep(note, weight(&raw, &list)));
         }
-        let raw = line.get(Thing::File(item.release), Release::MOST)?;
-        if Print::of(&raw) != item.release {
-            return Err(Fault::Changed.into());
-        }
-        let list: Release = list::open(&raw, item.from)?;
+        let (raw, list) = match chapter(line, item)? {
+            Ok(both) => both,
+            Err(odd) => return Ok(Fate::Unreadable(odd)),
+        };
         let gone = self.shelf.removed(&same(list.files.iter().map(|p| p.print)))?;
         Ok(if gone { Fate::Gone } else { Fate::New(raw, Box::new(list)) })
     }

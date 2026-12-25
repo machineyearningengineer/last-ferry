@@ -11,6 +11,7 @@
 | Thousands of addresses do that | A home can’t absorb that alone. Put a cache in front | Not solved by us |
 | Slow or endless requests | 8 KB and 15 seconds to ask, then goodbye. The clock runs underneath the encryption, so a private line gets no longer | **Tested** |
 | Someone drains your internet | `ferry limit --gigabytes 20`. Nobody can have more than what’s left for everybody else, so one person never takes more than half. There’s no limit until you set one. Hellos and refusals aren’t counted | **Tested** |
+| One chapter on a shelf can’t be read | It’s left out and named, and the rest still come. It’s looked for again next time | **Tested** |
 | Fake pages | The fingerprint is wrong, so it’s thrown away and that ferry is dropped | **Tested** |
 | Somebody in the middle | They’d have two lines, and the ferry signs only its own. The other end hangs up | **Tested** |
 | Somebody guesses at your devices’ notes | They’d need a name only your devices know, on a private line. Without it, a ferry says it has nothing there. A pairing link works once, for ten minutes | **Tested** |

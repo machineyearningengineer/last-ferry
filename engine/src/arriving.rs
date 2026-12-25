@@ -13,11 +13,27 @@ use crate::{
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt::Write, fs};
 
+/// How many unreadable chapters to name.
+const SOME: usize = 5;
+
 fn copied(done: &Done, left: usize) -> Value {
+    let unreadable: Vec<_> = done.unreadable.iter().map(|o| json!({ "title": o.title, "why": o.why })).collect();
     json!({
-        "from": done.name, "queued": done.queued, "copied": done.copied, "already_had": done.had, "removed": done.gone, "coming": done.coming,
+        "from": done.name, "queued": done.queued, "copied": done.copied, "already_had": done.had, "removed": done.gone, "coming": done.coming, "unreadable": unreadable,
         "bytes_fetched": done.fetched, "bytes_reused": done.reused, "left": left
     })
+}
+/// Says which chapters were left out because they can't be read. A long list is cut short.
+fn unreadable(text: &mut String, done: &Done) -> R<()> {
+    let all = &done.unreadable;
+    if !all.is_empty() {
+        write!(text, "\n{} couldn't be read, so the rest came without", many(all.len() as u64, "work"))?;
+    }
+    all.iter().take(SOME).try_for_each(|odd| write!(text, "\n  {}: {}", odd.title, odd.why))?;
+    if let Some(more @ 1..) = all.len().checked_sub(SOME) {
+        write!(text, "\n  and {more} more")?;
+    }
+    Ok(())
 }
 fn paused(text: &mut String, left: usize) -> R<()> {
     if left > 0 {
@@ -34,16 +50,19 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
     devices::hear_first(&shelf, a.home, link)?;
     if a.yes("opened") {
         copier.follow(link, &mut done)?;
-        let text = format!(
+        let mut text = format!(
             "{} more listed from {}. Each one comes when you open it",
             many(done.queued as u64, "work"),
             done.name
         );
+        unreadable(&mut text, &done)?;
         return Ok(Answer::new(copied(&done, coming::all(&shelf)?.len()), text));
     }
     copier.queue(link, &mut done)?;
     if a.yes("later") {
-        let text = format!("{} to copy from {}. `ferry resume` starts", many(done.queued as u64, "work"), done.name);
+        let mut text =
+            format!("{} to copy from {}. `ferry resume` starts", many(done.queued as u64, "work"), done.name);
+        unreadable(&mut text, &done)?;
         return Ok(Answer::new(copied(&done, coming::all(&shelf)?.len()), text));
     }
     copier.carry_on(&mut done)?;
@@ -60,6 +79,7 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
     if done.gone > 0 {
         write!(text, ". {} left out, because you removed them", many(done.gone as u64, "work"))?;
     }
+    unreadable(&mut text, &done)?;
     let left = coming::all(&shelf)?.len();
     paused(&mut text, left)?;
     Ok(Answer::new(copied(&done, left), text))

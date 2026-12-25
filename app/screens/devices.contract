@@ -1,4 +1,4 @@
-use Devices, ago from "./shapes.contract"
+use Devices, ago, many from "./shapes.contract"
 use Field, Go, Plain from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 
@@ -32,7 +32,7 @@ component Yours:
         for d in devices key=d.id:
           column(gap=2, width="100%"):
             text(d.name, class=Strong, color=look.ink, line-clamp=1)
-            text(d.why != none ? `Can’t reach it now.${ago(d.on)}` : d.link == none ? `It calls when it’s open.${ago(d.on)}` : "Up to date", class=Small, color=look.sub)
+            text(d.why != none ? `Can’t reach it now.${ago(d.on)}` : d.link == none ? `It calls when it’s open.${ago(d.on)}` : d.unreadable > 0 ? `${many(d.unreadable, "chapter")} there can’t be read` : "Up to date", class=Small, color=look.sub)
         if devices.isEmpty() && !asking:
           text("Read on more than one? Pair them, and each keeps your place. No account.", color=look.sub, testId="no-devices")
         if adding || (devices.isEmpty() && !asking):

@@ -9,6 +9,7 @@ use ferry_core::{
     format::{Item, Latest, Library, Release},
     http::Thing,
     list::{self, List},
+    name,
     verdict::follows,
 };
 use std::{
@@ -67,6 +68,30 @@ pub(crate) fn listed(home: &Path, by: PublicKey, releases: &[Print]) -> bool {
         let list = if names.is_empty() { String::new() } else { fs::read_to_string(e.path()).unwrap_or_default() };
         names.iter().any(|name| e.file_name() == name.as_str() || list.contains(name))
     })
+}
+
+/// A chapter left out because it can't be read, and why.
+pub(crate) struct Odd {
+    pub(crate) title: String,
+    pub(crate) why: String,
+}
+/// One chapter's list, checked. If only this chapter is wrong, the rest of their shelf can still come. If they've gone, or
+/// this computer can't go on, that's an error.
+pub(crate) fn chapter(line: &mut Line, item: &Item) -> R<Result<(Vec<u8>, Release), Odd>> {
+    let got = line.get(Thing::File(item.release), Release::MOST).and_then(|raw| {
+        if Print::of(&raw) != item.release {
+            return Err(Fault::Changed.into());
+        }
+        let list = list::open(&raw, item.from)?;
+        Ok((raw, list))
+    });
+    match got {
+        Err(e) if line.answers() && (e.is::<Fault>() || matches!(e.downcast_ref(), Some(Stop::Missing))) => {
+            let title = item.title.as_deref().map(name::clean).filter(|t| !t.is_empty());
+            Ok(Err(Odd { title: title.unwrap_or_else(|| "A chapter with no name".into()), why: e.to_string() }))
+        }
+        got => got.map(Ok),
+    }
 }
 
 /// The newest thing this key has signed, a whole shelf or one release: what it's called, and what's on it.

@@ -198,15 +198,16 @@ export async function removed(_visit: number): Promise<(Omit<Removed, "bytes"> &
   const { removed: all } = await act("removed", {});
   return all.map(({ bytes, ...r }: Removed) => ({ ...r, size: bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} KB` : `${Math.round(bytes / 1e6)} MB` }));
 }
-export async function copyFrom(link: string): Promise<{ from: string; queued: number }> {
-  return await act("copy", { link });
+export async function copyFrom(link: string): Promise<{ from: string; queued: number; unreadable: number }> {
+  const { from, queued, unreadable } = await act("copy", { link });
+  return { from, queued, unreadable: unreadable.length };
 }
 // A Mac's own window buttons, hidden while you read.
 export async function chromeless(yes: boolean): Promise<boolean> {
   return bare({ yes });
 }
 // Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
-type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; on: number | null; folder: boolean };
+type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; on: number | null; unreadable: number; folder: boolean };
 export async function devices(_visit: number): Promise<{ all: Device[]; news: number }> {
   const notes = await carried();
   const { devices: all, news } = await act("sync", notes ? { shelves: true, folder: notes } : { shelves: true });

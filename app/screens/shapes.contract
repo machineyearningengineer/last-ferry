@@ -127,7 +127,7 @@ type Elsewhere = { name: string, page: number, here: bool }
 type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
 type Mark = { title: string, label: string, series: string?, release: string?, page: number, print: string }
-type Copied = { from: string, queued: number }
+type Copied = { from: string, queued: number, unreadable: number }
 // Something you removed from all your devices, and how long it can still come back. `here` is how much of it this one has.
 type Removed = { id: string, title: string, chapters: number, days: number, here: number, size: string }
 // What the people you invite can see. `open` is when anybody can, and `hidden` is what only you can, out of `kept`.
@@ -136,7 +136,7 @@ type Shown = { id: string, title: string, chapters: number, shared: bool }
 type Gone = { id: string, removed: number, title: string }
 // Another device of yours. A phone has no link, because it does the calling.
 // Or a folder that something else carries between them.
-type Device = { id: string, name: string, link: string?, heard: number?, why: string?, on: number?, folder: bool }
+type Device = { id: string, name: string, link: string?, heard: number?, why: string?, on: number?, unreadable: number, folder: bool }
 type Devices = { all: Device[20], news: number }
 // `others` are who this device would leave by joining. Then it hasn't, and `with` is nobody.
 type Joined = { with: string?, heard: number, others: string[20] }

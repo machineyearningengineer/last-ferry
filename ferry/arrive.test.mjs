@@ -152,4 +152,17 @@ const home = name => {
   T("an old copy of a shelf is refused once you've seen a newer one", existsSync(h.folder + "/Second.cbz") && b.code === 2 && /already seen a newer one/.test(b.said), b.said.trim().split("\n").at(-1))
   pack(one, me, { title: "Third", number: 2, pages: page, docks: [] }); const c = await h.run("copy", link, "--keep-free", "0"); T("two different shelves with one number are refused", c.code === 2 && /key may be stolen/.test(c.said)); s.off() }
 
+// A shelf where some chapters can't be read. The rest still come, and each one left out is named.
+{ const torn = tmp + "/torn-dock", me = newKey(), made = n => { const page = picture().subarray(0, 40_000); return { from: me.id, title: `Part ${n}`, series: "Torn", release: pack(torn, me, { title: `Part ${n}`, number: n, pages: [{ bytes: page, type: "image/png", alt: "" }], docks: [] }) } }
+  const all = [1, 2, 3, 4, 5].map(made), at = n => `${torn}/f/${all[n - 1].release}`, keep = readFileSync(at(1)), whole = [1, 2, 3].map(n => readFileSync(at(n)))
+  rmSync(at(1)); writeFileSync(at(2), keep); const odd = Buffer.from("{}"); all[2].release = createHash("sha256").update(odd).digest("hex"); writeFileSync(at(3), odd)
+  shelf(torn, me, { name: "Bea", number: 9, items: all }); const s = await serve(() => ({}), torn), link = s.link.replace(key.id, me.id), names = r => r.unreadable?.map(u => u.title).join(), here = h => [1, 2, 3, 4, 5].filter(n => existsSync(`${h.folder}/Torn/Part ${n}.cbz`)).join()
+  const a = home("torn"), r = await a.run("copy", link, "--keep-free", "0"); T("a chapter that can't be read doesn't stop the others", r.code === 0 && r.copied === 2 && here(a) === "4,5", r.said.trim().split("\n").at(-1))
+  T("each one left out is named, with why", names(r) === "Part 1,Part 2,Part 3" && r.unreadable.every(u => u.why.length > 5), JSON.stringify(r.unreadable))
+  const b = home("torn-list"), l = await b.run("copy", link, "--opened", "--keep-free", "0"); T("the same when a shelf is only listed", l.code === 0 && l.queued === 2 && names(l) === "Part 1,Part 2,Part 3", l.said.trim().split("\n").at(-1))
+  writeFileSync(at(1), whole[0]); writeFileSync(at(2), whole[1]); const m = await b.run("copy", link, "--opened", "--keep-free", "0"); T("they come later, once they can be read, though the shelf didn't change", m.queued === 2 && names(m) === "Part 3")
+  const files = `${b.folder}/.ferry-coming`, list = `${files}/${all[3].release}/list.json`; writeFileSync(list, "rubbish")
+  const c = await b.run("copy", link, "--keep-free", "0"); T("a waiting chapter whose list went bad on the disk is fetched again", c.code === 0 && here(b) === "1,2,4,5", c.said.trim().split("\n").at(-1))
+  for (const n of [1, 2, 4, 5]) rmSync(at(n)); const n = await home("torn-all").run("copy", link, "--keep-free", "0"); T("a shelf where nothing can be read says so", n.code === 2 && /Part 1/.test(n.said), n.said.trim()); s.off() }
+
 rmSync(tmp, { recursive: true }); console.log(bad ? `${bad} failed` : "Every copy came back"); process.exit(bad ? 1 : 0)

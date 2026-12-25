@@ -402,7 +402,7 @@ test "another device of yours joins with a link, and no account":
   expect tree has "no-devices"
   expect disabled "pair-go"
   type "pair-link" "ferry://192.168.1.4:7077/?pair=ab#key"
-  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"folder":false},{"id":"k2","name":"Phone","link":null,"heard":null,"why":null,"on":0,"folder":false}],"news":0}
+  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"k2","name":"Phone","link":null,"heard":null,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
   tap "pair-go"
   clock data
   clock settle
@@ -431,7 +431,7 @@ test "joining somebody else's devices asks before it leaves yours":
   expect tree missing "pair-leaving"
 
 test "copying a shelf you already have says so":
-  answer call "copyFrom" with {"from":"Ann","queued":0}
+  answer call "copyFrom" with {"from":"Ann","queued":0,"unreadable":0}
   size 466x678
   clock data
   tap "new"
@@ -441,6 +441,19 @@ test "copying a shelf you already have says so":
   tap "copy-go"
   clock data
   expect tree has "had-all"
+
+test "a chapter that can't be read is said, and the rest still comes":
+  answer call "copyFrom" with {"from":"Ann","queued":3,"unreadable":2}
+  size 466x678
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "http://192.168.1.4:7077/#key"
+  tap "copy-go"
+  clock data
+  expect text "torn" == "2 chapters there can’t be read. You have the rest, or it’s on its way."
+  expect tree missing "had-all"
 
 test "a theme changes every colour at once, and the layout is a separate choice":
   size 466x678
@@ -528,7 +541,7 @@ test "an invitation opens the screen that copies a shelf, and waits for a yes":
   expect tree missing "pair-go"
 
 test "a chapter leaves this device if another of yours has it, and says so if none does":
-  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"folder":false}],"news":0}
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
   answer call "remove" with "Chapter 2 stays, because nobody has it."
   size 466x678
   clock data
@@ -620,11 +633,11 @@ test "a folder can carry notes between your devices, once there are two":
   clock settle
   clock data
   expect tree missing "folder-choose"
-  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"folder":false}],"news":0}
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
   clock +20000
   clock data
   expect tree has "folder-choose"
-  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"folder":false},{"id":"/x/Ferry/","name":"Ferry","link":null,"heard":0,"why":null,"on":0,"folder":true}],"news":0}
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"/x/Ferry/","name":"Ferry","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":true}],"news":0}
   tap "folder-choose"
   clock data
   clock +10
@@ -633,7 +646,7 @@ test "a folder can carry notes between your devices, once there are two":
   tap "folder-stop"
 
 test "a folder that can't be used says so":
-  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"folder":false}],"news":0}
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
   fail call "carry" as unavailable times 1
   size 466x678
   clock data

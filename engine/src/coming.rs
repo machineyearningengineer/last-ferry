@@ -112,7 +112,7 @@ impl Note {
         }
         fs::write(part.join("about.json"), about.to_string())?;
         // One that went bad on the disk is replaced.
-        if fs::read(self.at(root)).is_ok_and(|was| Print::of(&was) != self.release) {
+        if !fs::read(self.at(root)).is_ok_and(|was| Print::of(&was) == self.release) {
             gone(fs::remove_dir_all(self.dir(root)))?;
         }
         match fs::rename(&part, self.dir(root)) {
