@@ -4,7 +4,7 @@
 //! tried first, on the same folder, while the old one carries on. That also reads whatever the new one needs, so it has
 //! nothing left to do when it takes over. Then the old one finishes what it's sending and becomes the new one: the same
 //! process, holding the same open port. Anybody who calls in between waits a moment, and nobody is turned away.
-use crate::R;
+use crate::{R, scan, shelf::Shelf};
 use std::{
     env, fs,
     net::{TcpListener, TcpStream},
@@ -22,6 +22,8 @@ use std::{
 /// Says that standard input is an open door, not somebody typing.
 const DOOR: &str = "FERRY_DOOR";
 const OFTEN: Duration = Duration::from_secs(1);
+/// The longest wait for a drive that's away.
+const LATER: Duration = Duration::from_secs(60);
 /// How long to finish what's being sent. After that they carry on from the byte they got to.
 const FINISH: Duration = Duration::from_secs(30);
 
@@ -86,13 +88,29 @@ fn stamp(at: &Path) -> Option<Stamp> {
 pub(crate) fn watch(desk: &Desk, door: &TcpListener, folder: &Path, home: &Path) {
     let Ok(me) = env::current_exe() else { return };
     let (mut known, mut last) = (stamp(&me), stamp(&me));
+    // We look for the folder's drive ourselves. A new version that keeps another index has never seen this folder, so it
+    // would take one that's away for an empty shelf, and share that.
+    let away = || Shelf::open(home, folder).and_then(|shelf| scan::plugged(&shelf)).err();
+    let (mut wait, mut said) = (OFTEN, None);
     loop {
-        sleep(OFTEN);
+        sleep(wait);
         let now = stamp(&me);
         // Two looks that agree, so half a file is never tried.
         if now.is_some() && now != known && now == last {
+            if let Some(why) = away() {
+                if said != now {
+                    eprintln!("ferry: there's a new version, but {why}. It's tried again by itself");
+                }
+                (said, wait) = (now, (wait * 2).min(LATER));
+                continue;
+            }
+            wait = OFTEN;
+            let done = tried(&me, folder, home);
+            if away().is_some() {
+                continue; // it left while the new one was reading, which isn't the new one's fault
+            }
             known = now;
-            if let Err(e) = tried(&me, folder, home).and_then(|()| become_it(&me, desk, door)) {
+            if let Err(e) = done.and_then(|()| become_it(&me, desk, door)) {
                 eprintln!("ferry: there's a new version, but {e}. Carrying on with this one");
             }
         }

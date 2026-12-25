@@ -33,8 +33,8 @@ const home = async (who, ...names) => { mkdirSync(`${tmp}/${who}`); for (const n
 
 await Promise.all([
   (async () => {
-    const link = await home("ann", "Low Tide"); const first = own("ann", "number"); await nap(12000)
-    T("nothing is signed again while nothing changes", own("ann", "number") === first && titles("ann") === "Low Tide", titles("ann"))
+    const link = await home("ann", "Low Tide"); const first = own("ann", "library"); await nap(12000)
+    T("nothing is signed again while nothing changes", own("ann", "library") === first && titles("ann") === "Low Tide", titles("ann"))
     writeFileSync(`${tmp}/ann/Paper Fox.cbz`, chapter()); const at = Date.now()
     T("a new comic is on the shelf without starting again", await until(() => titles("ann") === "Low Tide,Paper Fox"), `${((Date.now() - at) / 1000).toFixed(1)} s`)
     await run("copy", link, `${tmp}/ben`, "--keep-free", "0", "--data", `${tmp}/ben-data`)

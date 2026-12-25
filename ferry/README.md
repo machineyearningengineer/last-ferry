@@ -4,6 +4,8 @@ The program. It opens, checks, mends, shares and copies a folder of comics on Ma
 
 While you’re sharing, whatever you add to the folder, change or take out reaches people within about ten seconds.
 
+**If your comics are on a drive or a network share that isn’t there, your shelf stays as it was.** `ferry look` and `ferry check` say so and change nothing. `ferry share` goes on showing the shelf, and the pages open again when the drive is back. Meanwhile your other devices don’t count on this one, so they keep their copies. There’s nothing to repair. If you really emptied the folder, tell Ferry with `ferry look --again`. If you deleted it, make an empty one there first. If you moved it, use the new place, such as `ferry look ~/New/Comics`. Connect the drive before you copy anything into its folder, or keep a comic from a server.
+
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
 ferry
@@ -77,6 +79,6 @@ It offers the same actions as the command line, because both come from one list.
 
 `npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. Four suites run at a time, and `node ferry/suites.mjs` runs only those, on a program you’ve already built. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
 
-Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/guests.test.mjs` asks a ferry for everything it has without an invitation, and has to get nothing. `node ferry/private.test.mjs` does the same for what you keep private, as a guest who knows its prints. `node ferry/kinds.test.mjs` passes a book and a film through three ferries that can’t open them. `node ferry/listed.test.mjs` checks that a chapter is only asked for where it was listed. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read. `node ferry/shelves.test.mjs` puts one library on two of them, and opens parts of it.
+Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/guests.test.mjs` asks a ferry for everything it has without an invitation, and has to get nothing. `node ferry/private.test.mjs` does the same for what you keep private, as a guest who knows its prints. `node ferry/kinds.test.mjs` passes a book and a film through three ferries that can’t open them. `node ferry/listed.test.mjs` checks that a chapter is only asked for where it was listed. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read. `node ferry/shelves.test.mjs` puts one library on two of them, and opens parts of it. `node ferry/away.test.mjs` takes the drive away.
 
 **Not yet:** HTTPS for browsers, Windows, RAR, 7z, PDF, files over 4 GB, and the lock around the opener. A browser on another computer reads a public shelf over plain HTTP, so anybody on that network can see what it reads. Reading your own shelf there needs the app, or a paired computer.

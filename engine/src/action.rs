@@ -97,7 +97,12 @@ impl Asked<'_> {
         self.told.get(name).and_then(Value::as_bool).unwrap_or(false)
     }
     pub(crate) fn shelf(&self) -> R<Shelf> {
-        let lost = |_| format!("I can't find {}", self.folder.display());
+        let lost = |_| {
+            let folder = self.folder.display();
+            format!(
+                "I can't find {folder}. If it's on a drive or a network share, connect that first. If you deleted it yourself, make an empty folder there and run `ferry look --again`"
+            )
+        };
         let root = self.folder.canonicalize().map_err(lost)?;
         if !root.is_dir() {
             return Err(format!("{} isn't a folder", root.display()).into());

@@ -26,7 +26,7 @@ pub const ALL: &[Action] = &[
         name: "look",
         says: "What's in the folder, without unpacking anything",
         needs: &[
-            may("again", Kind::Yes, "Read every file, even ones that haven't changed"),
+            may("again", Kind::Yes, "Read every file, changed or not, and believe a folder that's empty now"),
             may("note", Kind::Text, "What you fixed, for whoever read it before, like \"Fixed a typo on page 9\""),
             HANDS,
         ],

@@ -77,6 +77,7 @@ pub(crate) const REMOVE: Action = Action {
 };
 fn remove(a: &Asked) -> R<Answer> {
     let (shelf, id) = (a.shelf()?, a.text("id").ok_or("Remove what? It needs a `release`, or the `id` of a series")?);
+    scan::plugged(&shelf)?;
     scan::scan(&shelf, Look::New, None)?;
     // A series can have an id that looks like a release, if its folder's name is just that long.
     let works = match Print::read(id).map(|release| shelf.work_of(&release)).transpose()?.flatten() {
