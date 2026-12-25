@@ -28,7 +28,7 @@ component Yours:
   derive folder = first(it.all.filter(d => d.folder))
   view:
     scroll(id="devices-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="devices"):
-      column(gap=16, padding=`4px ${edge}px 28px 20px`):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
         for d in devices key=d.id:
           column(gap=2, width="100%"):
             text(d.name, class=Strong, color=look.ink, line-clamp=1)

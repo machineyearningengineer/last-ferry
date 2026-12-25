@@ -139,8 +139,11 @@ type Joined = { with: string?, heard: number, others: string[20] }
 // What you're wearing, and everything else there is.
 type Closet = { wearing: string, look: string[16], covers: string, under: string, shelf: string, themes: Dress[60] }
 
-// The engine's own sentence, without the note the runtime puts round it about where in our code it was said.
-fn said(why: string) -> string = why.includes("Error: ") ? why.split("Error: ").slice(1).join("Error: ").split(" at read (").slice(0, 1).join("") : why
+// The engine's own sentence, without the note the runtime puts round it about where in our code it was said. The engine
+// writes for a terminal, so here it gets a screen's marks and a full stop.
+fn said(why: string) -> string = ended(quoted((why.includes("Error: ") ? why.split("Error: ").slice(1).join("Error: ").split(" at read (").slice(0, 1).join("") : why).trim().replaceAll("'", "’")))
+fn quoted(why: string) -> string = why.split("`").map((s, i) => i == 0 ? s : i % 2 == 1 ? "“" + s : "”" + s).join("")
+fn ended(why: string) -> string = why == "" || why.endsWith(".") || why.endsWith("!") || why.endsWith("?") ? why : why + "."
 
 fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
 

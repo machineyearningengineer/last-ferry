@@ -45,11 +45,11 @@ component First:
           column(width="100%", gap=12, align-items=(wide ? "flex-start" : "center"), pointer-events=(ripe ? "auto" : "none"), opacity=(step == shown ? 1 : 0), transition="opacity 250ms ease"):
             if shown == "hello":
               Said(big="Your library is yours.", small="Nobody can take it from you.", wide=wide, large=large, said=here)
-              column(width="100%", max-width="22rem", gap=10, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 700ms ease 1s, translate 700ms ease-out 1s"):
+              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 700ms ease 1s, translate 700ms ease-out 1s"):
                 Go(says="Come aboard", press=aboard, off=false, id="aboard")
             elif shown == "bring":
               Said(big="Bring your comics aboard", small=`They stay on this ${mac ? "Mac" : "phone"}. Nothing is sent to anybody.`, wide=wide, large=large, said=here)
-              column(width="100%", max-width="22rem", gap=10, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 200ms, translate 500ms ease-out 200ms"):
+              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 250ms, translate 500ms ease-out 250ms"):
                 Go(says="Add comics", press=add, off=false, id="first-add")
                 Pale(says="Copy somebody’s shelf", press=copy, id="first-copy")
                 // Nobody has to have a comic to come in.
@@ -57,5 +57,5 @@ component First:
                   text("Look around first", class=Strong, color=look.pale, text-decoration="underline")
             else:
               Said(big=(all >= 900 ? "All aboard" : `${all} aboard`), small="Yours to keep.", wide=wide, large=large, said=here)
-              column(width="100%", max-width="22rem", gap=10, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 200ms, translate 500ms ease-out 200ms"):
+              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 250ms, translate 500ms ease-out 250ms"):
                 Go(says="Open my shelf", press=done, off=false, id="first-done")

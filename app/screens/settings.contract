@@ -22,7 +22,7 @@ component Settings:
     look: Look
   view:
     scroll(id="settings-list", width="100%", max-height=tall, testId="settings"):
-      column(gap=28, padding="8px 20px 40px"):
+      column(gap=32, padding="8px 20px 40px"):
         if inside:
           column(gap=8):
             Choice(says="Direction", all=[Pick(id="auto", says="Auto", icon="icon.auto"), Pick(id="ltr", says="Right", icon="icon.ltr"), Pick(id="rtl", says="Left", icon="icon.rtl"), Pick(id="down", says="Down", icon="icon.down")], is=way, pick=set_way, id="way")

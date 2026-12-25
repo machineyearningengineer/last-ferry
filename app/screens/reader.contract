@@ -196,7 +196,8 @@ component Reader:
                     button(press=touched(0), appearance="none", flex=1, aria-label=`Page ${p.at}`, testId=`page-${p.at}`)
                     button(press=touched(1), appearance="none", width="30%", aria-hidden=true, testId=`on-${p.at}`)
               none:
-                column(gap=20, align-items="center", padding="64px 32px 140px"):
+                // The last 140 is kept clear for the controls that float there.
+                column(gap=20, align-items="center", padding=`64px 32px ${140}px`):
                   text(ending(it), text-align="center", white-space="pre-line", class=Name)
                   if it.after != none:
                     column(width="100%", max-width="22rem"):
@@ -247,7 +248,7 @@ component Bars:
             Round(icon="symbol:icon.back", says="Back", press=back, off=false, id="back")
           row(flex=1, min-width=0):
             // Only as wide as its words, and never over the crease.
-            column(min-width=0, max-width=(wide ? "46%" : "100%"), box-sizing="border-box", min-height=48, justify-content="center", padding="4px 18px", border-radius=24, background-color=look.night):
+            column(min-width=0, max-width=(wide ? "46%" : "100%"), box-sizing="border-box", min-height=48, justify-content="center", padding="4px 20px", border-radius=look.pill_corner, background-color=look.night):
               text(it.label == "" ? it.title : it.name == "" || it.name == it.title ? it.label : `${it.label}: ${it.name}`, class=Small, font-weight=700, color=look.pale, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading")
               if it.series != none && it.label != "":
                 text(it.series ?? "", class=Small, color=look.mist, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", testId="reading-series")
@@ -258,31 +259,31 @@ component Bars:
             Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=false, id="bookmark")
             Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
         if stuck:
-          column(border-radius=24, padding="12px 18px", max-width="22rem", background-color=look.night):
+          column(border-radius=look.card_corner, padding="12px 20px", max-width="22rem", background-color=look.night):
             text(who_has != "" ? `These pages are on ${who_has}, which can’t be reached now. They come by themselves when it’s back.` : "Whoever has these pages can’t be reached now. They come by themselves when that changes.", role="status", class=Small, color=look.pale, testId="stuck")
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if drag > 0:
           column(width=(wide ? "46%" : "100%"), align-items="center"):
             image(`${at}/f/${first(it.all.slice(drag - 1).slice(0, 1).map(p => p.print)) ?? ""}`, border-radius=look.cover_corner, height=200, aspect-ratio="600 / 880", object-fit="contain", background-color=look.night, aria-label="", testId="peek")
         elif back_to > 0:
-          button(press=go_back, appearance="none", min-height=48, padding="0 20px", border-radius=99, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="go-back"):
+          button(press=go_back, appearance="none", min-height=48, padding="0 20px", border-radius=look.pill_corner, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="go-back"):
             text(`Back to page ${back_to}`, class=Strong, color=look.pale)
         elif on == it.start && it.elsewhere != none:
-          button(press=go_there, appearance="none", min-height=48, padding="0 20px", border-radius=99, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="elsewhere"):
+          button(press=go_there, appearance="none", min-height=48, padding="0 20px", border-radius=look.pill_corner, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="elsewhere"):
             text(match it.elsewhere { case some(e) => e.here ? `You were on page ${e.page} here` : `${e.name} was on page ${e.page}`, case none => "" }, class=Strong, color=look.pale)
-        column(gap=2, width=(wide ? "46%" : "100%"), max-width="30rem", box-sizing="border-box", padding="8px 8px 6px", border-radius=24, background-color=look.night, pointer-events="auto"):
+        column(gap=2, width=(wide ? "46%" : "100%"), max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto"):
           row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
             Round(icon=(rtl ? "symbol:icon.after" : "symbol:icon.before"), says="Previous chapter", press=previous(0), off=(it.before == none), id="previous")
             Dial(n=n, total=total, rtl=rtl, dragged=dragged, dropped=dropped)
             Round(icon=(rtl ? "symbol:icon.before" : "symbol:icon.after"), says="Next chapter", press=next, off=(it.after == none), id="next")
           row(align-items="center", justify-content="space-between", width="100%", padding="0 12px", box-sizing="border-box"):
-            button(press=contents, appearance="none", min-height=44, display="flex", align-items="center", testId="contents"):
+            button(press=contents, appearance="none", min-height=48, display="flex", align-items="center", testId="contents"):
               text("Chapters", class=Strong, color=look.pale)
             text(drag == 0 && last > on ? `${on}–${last} of ${total}` : `${n} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="count")
             if it.others.isEmpty():
               text(it.maker, class=Small, color=look.pale, line-clamp=1)
             else:
-              button(press=editions, appearance="none", min-height=44, display="flex", align-items="center", testId="editions-here"):
+              button(press=editions, appearance="none", min-height=48, display="flex", align-items="center", testId="editions-here"):
                 text(`${it.maker == "" ? "Editions" : it.maker} +${it.others.length}`, class=Strong, color=look.pale, line-clamp=1)
 
 // The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with

@@ -26,13 +26,13 @@ routes nav:
   editions "/editions/:edition" modal detents="fit-content,large"
   settings "/settings" modal detents="fit-content,large"
   dress "/dress" modal detents="fit-content,large"
-  marks "/marks" modal detents="medium,large"
+  marks "/marks" modal detents="fit-content,large"
   copy "/copy" modal detents="fit-content,large"
   devices "/devices" modal detents="fit-content,large"
   removed "/removed" modal detents="fit-content,large"
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
   join "/join" modal detents="fit-content,large"
-  arriving "/arriving" modal detents="medium,70%"
+  arriving "/arriving" modal detents="fit-content,large"
 
 component App:
   resource screen = exactViewport() as shape Screen
@@ -562,7 +562,7 @@ component App:
                     none:
                       if l.mark > 0:
                         button(press=toPage(l.mark), appearance="none", width="100%", testId=l.id):
-                          row(gap=10, padding="10px 16px", align-items="center", width="100%"):
+                          row(gap=12, padding="12px 16px", align-items="center", width="100%"):
                             image("symbol:bookmark-fill", color=look.ink, aria-label="Bookmark")
                             text(`Page ${l.mark}`, class=Strong)
                       else:
@@ -580,22 +580,23 @@ component App:
             Head(says="Theme and layout", edge=(20 + gutter), close=back)
             Wardrobe(tall=tall, it=closet, wrong=(match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=setTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
         elif e.name == "marks":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg):
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Bookmarks", edge=(20 + gutter), close=back)
             if marked_pages.isEmpty() && !pending(marked_pages):
-              text(`${mac ? "Click" : "Tap"} the bookmark while you read, and the page waits here.`, padding=`0 ${20 + gutter}px 0 20px`, color=look.sub, testId="no-marks")
-            list(id="marks-list", padding-bottom=40, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=80, testId="marks-list"):
+              text(`${mac ? "Click" : "Tap"} the bookmark while you read, and the page waits here.`, padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-marks")
+            // A row is 86 tall. Many of them scroll.
+            list(id="marks-list", padding-bottom=20, virtualized=true, listStyle="none", height=(marked_pages.isEmpty() ? 0 : min(tall, 86 * marked_pages.length + 20)), estimated-item-height=86, testId="marks-list"):
               for m in marked_pages key=`${m.release ?? ""}-${m.page}`:
                 button(press=toMark(m.release ?? "", m.page), appearance="none", width="100%", testId=`mark-${m.release ?? ""}-${m.page}`):
                   row(gap=12, padding=`8px ${20 + gutter}px 8px 20px`, align-items="center", width="100%", box-sizing="border-box"):
-                    image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=4, aria-label="")
+                    image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")
                     column(flex=1, min-width=0, align-items="flex-start"):
                       text(m.series ?? m.title, class=Strong, line-clamp=1)
                       text(m.series == none ? `Page ${m.page}` : `${m.title}, page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
         elif e.name == "arriving":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg):
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Arriving", edge=20, close=back)
-            Arriving(all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
+            Arriving(tall=tall, all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
         elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your devices", edge=(20 + gutter), close=back)
@@ -607,7 +608,7 @@ component App:
         elif e.name == "copy":
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Copy a shelf", edge=(20 + gutter), close=back)
-            column(gap=16, padding=`4px ${20 + gutter}px 28px 20px`):
+            column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
               text("Paste the link they gave you. Every page is checked before it’s kept.", color=look.sub)
               Field(value=link, typed=typed, send=fetchAll, hint="http://…", says="Link", id="link")
               if failed(copied):

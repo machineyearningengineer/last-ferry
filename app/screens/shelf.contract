@@ -73,6 +73,7 @@ component Listed:
 // Everything on its way, with one pause for all of it.
 component Arriving:
   props:
+    tall: number
     all: Series[60]
     at: string
     edge: number
@@ -81,11 +82,13 @@ component Arriving:
     drop: action
   inject:
     look: Look
+  // A row is 86 tall, and 52 more with a button under it. Many of them scroll, above the last button.
+  derive rows = 86 * all.length + 52 * all.filter(s => match s.coming { case some(c) => c.paused, case none => false }).length
   derive resting = all.every(s => match s.coming { case some(c) => c.paused, case none => true })
   view:
     if all.isEmpty():
-      text("It’s all here.", padding=`0 ${edge}px 0 20px`, color=look.sub, testId="all-here")
-    list(id="arriving-list", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=92, testId="arriving-list"):
+      text("It’s all here.", padding=`0 ${edge}px 32px 20px`, color=look.sub, testId="all-here")
+    list(id="arriving-list", virtualized=true, listStyle="none", height=min(tall - 100, rows), estimated-item-height=86, testId="arriving-list"):
       for s in all key=s.id:
         column(width="100%"):
           match s.coming:
@@ -93,12 +96,12 @@ component Arriving:
               row(padding=`8px ${edge - 12}px 8px 20px`, width="100%", box-sizing="border-box"):
                 Listed(s=s, at=at, size=48, says=(s.title == c.title ? arriving(c) : `${c.title}: ${arriving(c)}`), more=(c.after > 0 ? `${c.after} more after it` : ""), line=false, id="arriving", open=open, hush=hush)
               if c.paused:
-                button(press=drop(s.id), appearance="none", min-height=44, margin="0 0 4px 80px", display="flex", align-items="center", align-self="flex-start", testId=`drop-${s.id}`, aria-label=`Don’t copy the rest of ${s.title}`):
+                button(press=drop(s.id), appearance="none", min-height=48, margin=`0 0 4px ${20 + 48 + 12}px`, display="flex", align-items="center", align-self="flex-start", testId=`drop-${s.id}`, aria-label=`Don’t copy the rest of ${s.title}`):
                   text("Remove", class=Strong, color=look.ink, text-decoration="underline")
             none:
               column(width=0)
     if !all.isEmpty():
-      column(padding=`12px ${edge}px 28px 20px`):
+      column(padding=`12px ${edge}px 32px 20px`):
         Plain(says=(resting ? "Resume everything" : "Pause everything"), press=hush("", resting), id="hush-all")
 
 // What you were in the middle of. The picture opens it, like every other cover, and the button goes straight back to
@@ -117,7 +120,7 @@ component Carry:
   view:
     match s.now:
       some(now):
-        row(border-radius=look.card_corner, gap=16, width=width, flex-shrink=0, box-sizing="border-box", padding=14, background-color=look.panel, align-items="center"):
+        row(border-radius=look.card_corner, gap=16, width=width, flex-shrink=0, box-sizing="border-box", padding=16, background-color=look.panel, align-items="center"):
           button(press=open(s), appearance="none", width=cover, flex-shrink=0, testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}`):
             Cover(src=`${at}/f/${s.cover ?? ""}`, sending=s.sending, part=1, small=false)
           column(flex=1, min-width=0, gap=4, align-items="flex-start"):

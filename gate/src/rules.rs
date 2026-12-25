@@ -1,5 +1,5 @@
 //! The rules, and what to do when one is broken. A rule that isn't here isn't a rule.
-use crate::{Any, grid, look};
+use crate::{Any, grid, strays};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
@@ -67,8 +67,9 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
     let missing = RUN_EVERYWHERE.iter().filter(|c| !github.contains(**c));
     wrong.extend(missing.map(|c| format!("GitHub doesn't run `{c}`. Add it to .github/workflows/test.yml")));
 
+    let never = strays::never(&read("docs/words.md")?);
     for path in files.iter().filter(|p| p.starts_with("app/") && p.ends_with(".contract") && !p.contains(".test.")) {
-        wrong.extend(look::strays(path, &read(path)?));
+        wrong.extend(strays::strays(path, &read(path)?, &never));
     }
 
     wrong.extend(unproved(&read("paper/claims.json")?, |path| read(path).ok())?);

@@ -7,6 +7,7 @@ mod grid;
 mod look;
 mod rules;
 mod ship;
+mod strays;
 
 use std::{
     env,

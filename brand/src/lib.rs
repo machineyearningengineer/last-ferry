@@ -26,6 +26,12 @@ pub struct Look {
     pub words: BTreeMap<String, Words>,
     /// How round things are.
     pub corner: BTreeMap<String, u32>,
+    /// Every gap there may be between things, and when to use it.
+    #[serde(default)]
+    pub room: BTreeMap<u32, String>,
+    /// How long a movement may take or wait, in thousandths of a second, and when to use it.
+    #[serde(default)]
+    pub pace: BTreeMap<u32, String>,
     /// The smallest thing to press.
     pub touch: u32,
     /// What Apple calls it, if it has one. Everywhere else it's `app/assets/icons/NAME.svg`.

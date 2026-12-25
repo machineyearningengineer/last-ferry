@@ -20,8 +20,8 @@ component Wardrobe:
   derive mine = it.themes.some(t => t.mine && t.name == it.wearing)
   view:
     scroll(id="dress-list", width="100%", max-height=tall, testId="dress"):
-      column(gap=28, padding="8px 20px 40px"):
-        column(gap=10, width="100%", role="radiogroup", aria-label="Theme"):
+      column(gap=32, padding="8px 20px 40px"):
+        column(gap=12, width="100%", role="radiogroup", aria-label="Theme"):
           text("Theme", class=Strong, color=look.ink)
           row(gap=12, width="100%", flex-wrap="wrap"):
             for t in it.themes key=t.name:

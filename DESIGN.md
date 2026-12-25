@@ -30,6 +30,17 @@ Each has one job, so all three fit on one cover. Each has its own shape and come
 
 **Nothing moves unless something happened.** No spinners and no shimmer. Movement takes about a second, and stops when somebody has asked their device for less of it.
 
+Every movement takes one of these times. A drawing of the sea keeps its own.
+
+<!-- made: pace -->
+| Thousandths of a second | For |
+|---|---|
+| 250 | Leaving, and the wait before the next thing |
+| 500 | Arriving |
+| 700 | Arriving on the first screen |
+| 1000 | A page landing on a cover |
+<!-- end -->
+
 ## Lettering
 
 Commissioner, in every size, in the app, on the website and in the logo. It covers Vietnamese, Cyrillic and Greek, so a translated name doesn’t change lettering halfway through. Other alphabets use the device’s own, and a theme can choose those for everything.
@@ -99,8 +110,25 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 
 ## Room
 
+Every gap is one of these.
+
+<!-- made: room -->
+| Points | For |
+|---|---|
+| 2 | A name and the line under it |
+| 4 | Inside something small |
+| 8 | Things that belong together |
+| 12 | Buttons in a stack, and parts of a row |
+| 16 | The edge of a phone, and inside a card |
+| 20 | The edge of a sheet |
+| 24 | Covers on a wide screen |
+| 32 | One part of a sheet and the next |
+| 40 | The end of a long sheet |
+| 64 | Around the words on the first screen |
+<!-- end -->
+
 - 16 from the edge of a phone, 20 in a sheet and 24 between covers on a wide screen.
-- A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it, and on a Mac never wider than 520. Esc or a click outside closes it too.
+- A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
 - Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.
 - Covers line up. Names start level whether or not there’s a line above them.
 - A wide row is always full. The card for what you’re reading is two covers wide and as tall as one, and the shelf starts beside it.
@@ -124,8 +152,13 @@ Somebody can change the colours, the corners and the lettering with one small fi
 
 Three things stay the same in every theme: what the marks mean, words you can read, and buttons you can press. A layout may leave out a name, but never that something’s arriving, paused or wrong.
 
+## Who we learn from
+
+- **How things behave:** [Apple’s Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines). When this page says nothing, do what they say.
+- **How values are kept:** one file with a name and a job for each, like the [Design Tokens format](https://www.designtokens.org/tr/2025.10/). Ours is simpler. If another design tool ever has to read it, `cargo gate make` writes that format too.
+
 ## Changing it
 
-Colours, sizes, corners and icons are in [`brand/look.json`](brand/look.json). Change one, then run `cargo gate make`. The site, the app and the tables on this page follow.
+Colours, sizes, gaps, times, corners and icons are in [`brand/look.json`](brand/look.json). Change one, then run `cargo gate make`. The site, the app and the tables on this page follow.
 
-`cargo gate` refuses words too faint to read, a colour that a theme couldn’t reach, buttons too small to press, a screen that picks its own colour or size, and a table here that’s out of date.
+`cargo gate` refuses words too faint to read, a colour that a theme couldn’t reach, buttons too small to press, a screen that picks its own colour, size, gap, corner or time, a word we don’t say, and a table here that’s out of date.

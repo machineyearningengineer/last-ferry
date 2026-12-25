@@ -117,6 +117,11 @@ pub(crate) fn design(json: &str, parts: &[String], page: &str) -> Any<String> {
         writeln!(table, "| `{name}` | {when} |")?;
     }
     let page = fill(page, "lettering", &lettering)?;
+    let steps = |head: &str, all: &std::collections::BTreeMap<u32, String>| {
+        all.iter().fold(format!("| {head} | For |\n|---|---|\n"), |t, (n, job)| t + &format!("| {n} | {job} |\n"))
+    };
+    let page = fill(&page, "room", &steps("Points", &look.room))?;
+    let page = fill(&page, "pace", &steps("Thousandths of a second", &look.pace))?;
     fill(&fill(&page, "colours", &colours)?, "parts", &table)
 }
 /// Every part in a file, with the comment above it.
@@ -141,37 +146,6 @@ fn fill(page: &str, name: &str, table: &str) -> Any<String> {
     Ok(format!("{before}{start}{table}<!-- end -->{after}"))
 }
 
-/// A screen is put together from the parts and never picks a colour or a size of its own. That's what keeps them alike.
-pub(crate) fn strays(path: &str, text: &str) -> Vec<String> {
-    // Made by us, and the one place that turns a theme into colours.
-    if path == "app/look/style.contract" {
-        return vec![];
-    }
-    let home = path.starts_with("app/look/");
-    let names: Vec<String> = Look::ours().map(|l| l.colour.into_keys().collect()).unwrap_or_default();
-    let stray = |line: &str| {
-        let hex =
-            line.split('"').any(|s| s.starts_with('#') && s.len() > 3 && s[1..].bytes().all(|b| b.is_ascii_hexdigit()));
-        let borrowed = ["-label\"", "glass\"", "-background\"", "AccentColor"].iter().find(|b| line.contains(**b));
-        let borrowed = borrowed.filter(|_| !line.contains("-exact-grouped-background"));
-        // `"ink"` or `"2px solid ink"`, where `look.ink` would follow the theme.
-        let paints = |s: &str| s == s.trim() && (!s.contains(' ') || s.starts_with(|c: char| c.is_ascii_digit()));
-        let last = |s: &str| names.iter().any(|n| s.split(' ').next_back() == Some(n));
-        let fixed = line.split('"').skip(1).step_by(2).any(|s| paints(s) && last(s));
-        match (hex, borrowed, !home && line.contains("font-size=")) {
-            (true, ..) => Some("picks its own colour"),
-            _ if fixed => Some("names a colour a theme can't reach. Write `look.ink`, not \"ink\""),
-            (_, Some(_), _) => Some("borrows a look from one kind of device"),
-            (.., true) => Some("picks its own size of lettering"),
-            _ => None,
-        }
-    };
-    let code = text.lines().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//"));
-    code.filter_map(|(n, l)| Some((n + 1, stray(l)?)))
-        .map(|(n, why)| format!("{path}:{n} {why}. Use brand/look.json and app/look/"))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,28 +153,13 @@ mod tests {
     #[test]
     fn a_part_says_when_to_use_it() {
         let look = r##"{"colour":{},"reads":[],"words":{},"corner":{},"touch":48}"##;
-        let page =
-            ["lettering", "colours", "parts"].map(|t| format!("<!-- made: {t} -->\nold\n<!-- end -->\n")).concat();
+        let page = ["lettering", "colours", "parts", "room", "pace"]
+            .map(|t| format!("<!-- made: {t} -->\nold\n<!-- end -->\n"))
+            .concat();
         let made = |part: &str| design(look, &[part.into()], &page);
         let good = made("// One a\n// screen.\ncomponent Go:\n").unwrap_or_default();
         assert!(good.contains("| `Go` | One a screen. |") && !good.contains("old"));
         assert_eq!(design(look, &["// One a\n// screen.\ncomponent Go:\n".into()], &good).ok(), Some(good));
         assert!(made("component Go:\n").is_err_and(|e| e.to_string().contains("Go")));
-    }
-
-    #[test]
-    fn a_screen_that_goes_its_own_way_is_noticed() {
-        let count = |line: &str| strays("app/screens/a.contract", line).len();
-        assert_eq!(count("text(\"Hi\", class=Small, color=look.ink)\n// was #ffffff"), 0);
-        for bad in [
-            "color=\"ink\"",
-            "border=\"2px solid ink\"",
-            "color=\"#ffc845\"",
-            "color=\"-exact-label\"",
-            "buttonStyle=\"glass\"",
-            "font-size=13",
-        ] {
-            assert_eq!(count(bad), 1, "{bad}");
-        }
     }
 }

@@ -23,6 +23,8 @@
     "small": { "size": 15, "line": 1.35, "weight": 400, "for": "Everything else. Nothing is smaller" }
   },
   "corner": { "cover": 6, "card": 16, "pill": 99 },
+  "room": { "2": "A name and the line under it", "4": "Inside something small", "8": "Things that belong together", "12": "Buttons in a stack, and parts of a row", "16": "The edge of a phone, and inside a card", "20": "The edge of a sheet", "24": "Covers on a wide screen", "32": "One part of a sheet and the next", "40": "The end of a long sheet", "64": "Around the words on the first screen" },
+  "pace": { "250": "Leaving, and the wait before the next thing", "500": "Arriving", "700": "Arriving on the first screen", "1000": "A page landing on a cover" },
   "touch": 48,
   "icons": { "back": "chevron.left", "before": "backward.end.fill", "after": "forward.end.fill", "words": "textformat.size", "lamp": null, "lit": null,
     "auto": null, "ltr": null, "rtl": null, "down": null, "curl": null, "slide": null, "fade": null, "still": null, "dark": null, "light": null, "check": null, "pause": null, "play": null }

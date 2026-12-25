@@ -103,7 +103,7 @@ component Cover:
           if part > 0:
             column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out", gap=4, aria-hidden=true):
               Dashes(color=look.ink, down=false, up=false)
-              column(margin="0 6px"):
+              column(margin="0 8px"):
                 Dashes(color=look.ink, down=false, up=false)
       else:
         image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
@@ -201,7 +201,7 @@ component Round:
   inject:
     look: Look
   view:
-    button(press=press, disabled=off, appearance="none", class=Touch, width=48, height=48, border-radius=99, display="flex", align-items="center", justify-content="center", background-color=look.night, opacity=(off ? 0.4 : 1), pointer-events="auto", aria-label=says, testId=id):
+    button(press=press, disabled=off, appearance="none", class=Touch, width=48, height=48, border-radius=look.pill_corner, display="flex", align-items="center", justify-content="center", background-color=look.night, opacity=(off ? 0.4 : 1), pointer-events="auto", aria-label=says, testId=id):
       image(icon, font-size=20, color=look.pale, aria-hidden=true)
 
 // A short word that opens something, such as "+2".
@@ -211,7 +211,7 @@ component Tag:
   inject:
     look: Look
   view:
-    text(says, class=Small, border-radius=99, font-weight=700, color=look.ink, padding="4px 10px", border-width=1, border-style="solid", border-color=look.rule)
+    text(says, class=Small, border-radius=look.pill_corner, font-weight=700, color=look.ink, padding="4px 12px", border-width=1, border-style="solid", border-color=look.rule)
 
 // One stop's piece of a longer route, running down the side of a list.
 component Rail:
@@ -245,5 +245,5 @@ component Said:
   inject:
     look: Look
   view:
-    text(big, role="heading", aria-level=1, class=Title, font-size=(large ? "3.5rem" : "2.125rem"), color=look.pale, text-align=(wide ? "left" : "center"), opacity=(said ? 1 : 0), translate=(said ? "0 0px" : "0 12px"), transition="opacity 750ms ease, translate 750ms ease-out", testId="first-says")
+    text(big, role="heading", aria-level=1, class=Title, font-size=(large ? "3.5rem" : "2.125rem"), color=look.pale, text-align=(wide ? "left" : "center"), opacity=(said ? 1 : 0), translate=(said ? "0 0px" : "0 12px"), transition="opacity 700ms ease, translate 700ms ease-out", testId="first-says")
     text(small, font-size=(large ? "1.25rem" : "1.0625rem"), color=look.pale, opacity=(said ? 0.8 : 0), transition="opacity 700ms ease 500ms", max-width="24rem", text-align=(wide ? "left" : "center"))
