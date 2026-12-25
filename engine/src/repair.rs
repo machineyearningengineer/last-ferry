@@ -165,7 +165,7 @@ fn mend(shelf: &Shelf, path: &Path, keep: u64, care: Care, people: &mut People, 
     // It's done from here on, whatever happens next.
     out.fetched += fetched;
     out.lost.extend(lost);
-    let read = File::open(dir).and_then(|dir| dir.sync_all()).map_err(Into::into).and_then(|()| scan::add(shelf, path));
+    let read = sync(dir).map_err(Into::into).and_then(|()| scan::add(shelf, path));
     read.map(drop).inspect_err(|_| out.unread.push(short(path)))
 }
 
@@ -198,7 +198,11 @@ fn take(to: &Path) -> io::Result<()> {
 }
 /// The mended file, if a mend stopped before it got its name.
 fn waiting(path: &Path) -> Option<PathBuf> {
-    LONGEST.iter().map(|&most| named(path, "new", most)).find(|new| matches!(fs::exists(new), Ok(true)))
+    LONGEST.iter().map(|&most| named(path, "new", most)).find(|new| fs::metadata(new).is_ok_and(|m| m.len() > 0))
+}
+/// Makes the names in a folder survive a power cut, on a disk that can do that.
+fn sync(dir: &Path) -> io::Result<()> {
+    File::open(dir)?.sync_all().or_else(|e| if never_syncs(&e) { Ok(()) } else { Err(e) })
 }
 /// Whether a disk can't sync a folder at all. One that can and fails is something else.
 fn never_syncs(e: &io::Error) -> bool {
@@ -218,8 +222,7 @@ fn replace(
     let new = beside(path, "new", take)?;
     let ready = || -> R<()> {
         fs::rename(part, &new)?;
-        let dir = File::open(path.parent().ok_or("it isn't in a folder")?)?;
-        dir.sync_all().or_else(|e| if never_syncs(&e) { Ok(()) } else { Err(e) })?;
+        sync(path.parent().ok_or("it isn't in a folder")?)?;
         if stays(path, about) { Ok(()) } else { Err("it changed while it was being mended".into()) }
     };
     ready().inspect_err(|_| drop(fs::remove_file(&new)))?;
