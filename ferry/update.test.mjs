@@ -38,15 +38,28 @@ T("nobody who called while it happened was turned away", failed === 0 && asked >
 p.kill("SIGTERM"); T("it stops when it's told to", await until(() => p.exitCode !== null || p.signalCode !== null, 3000))
 
 /* Choosing a build. A pretend curl says what's out there. GitHub once put the older of two builds from one day first, and what somebody writes about a build is only words. */
-const listed = [["v0.2.0-edge.20270102.gfff0000", "2027-01-02T08:00:00Z"], ["v0.2.0-edge.20270102.gabc1234", "2027-01-02T19:00:00Z"], ["v0.1.1", "2027-01-01T00:00:00Z"]].map(([tag_name, published_at]) => ({ tag_name, created_at: "2028-01-01T00:00:00Z", assets: [{ created_at: "2028-01-01T00:00:00Z" }], published_at, body: '"tag_name": "v9.9.9", "published_at": "2029-01-01T00:00:00Z"' }))
-writeFileSync(`${tmp}/list`, JSON.stringify(listed, null, 2))
+const listed = builds => builds.map(([tag_name, published_at]) => ({ tag_name, created_at: "2028-01-01T00:00:00Z", assets: [{ created_at: "2028-01-01T00:00:00Z" }], published_at, body: '"tag_name": "v9.9.9", "published_at": "2029-01-01T00:00:00Z"' }))
+const EDGE = [["v0.2.0-edge.20270102.gfff0000", "2027-01-02T08:00:00Z"], ["v0.2.0-edge.20270102.gabc1234", "2027-01-02T19:00:00Z"]], out = (...builds) => writeFileSync(`${tmp}/list`, JSON.stringify(listed(builds), null, 2)), last = "2027-01-03T00:00:00Z"
+out(...EDGE, ["v0.1.1", "2027-01-01T00:00:00Z"])
 writeFileSync(`${tmp}/bin/curl`, `#!/bin/sh\ncase "$*" in *releases/latest*) echo "https://x/releases/tag/$LATEST" ;; *per_page*) cat "${tmp}/list" ;; *) echo "$*" >>"$LOG"; exit 22 ;; esac\n`, { mode: 0o755 })
-const pick = (have, latest, more = {}) => { const log = `${tmp}/log`; rmSync(log, { force: true }); const r = spawnSync("sh", [SH], { encoding: "utf8", env: { PATH: `${tmp}/bin:${process.env.PATH}`, HOME: tmp, LATEST: latest, LOG: log, FERRY_HAVE: have, ...more } }); return /You have the newest/.test(r.stdout) ? "newest" : /   (\d\S+)\n/.exec(r.stdout)?.[1] }
-T("an update goes to the newest release", pick("0.1.0", "v0.1.1") === "0.1.1" && pick("0.1.0-edge.20261223.g36ea060", "v0.1.0") === "0.1.0")
-T("it does nothing if you have it", pick("0.1.1", "v0.1.1") === "newest")
-T("it never goes back to an older one by itself", pick("0.2.0-edge.20270101.gabc0000", "v0.1.1") === "0.2.0-edge.20270102.gabc1234")
-writeFileSync(`${tmp}/list`, JSON.stringify(listed)); T("it takes the one published last, however GitHub lists them", pick("0.2.0-edge.20270102.gfff0000", "") === "0.2.0-edge.20270102.gabc1234")
-T("you can choose last night’s, or any one", pick("0.1.0", "v0.1.1", { FERRY_EDGE: "1" }) === "0.2.0-edge.20270102.gabc1234" && pick("0.1.1", "v0.1.1", { FERRY_TAG: "v0.1.0" }) === "0.1.0")
+const pick = (have, latest, more = {}) => { const log = `${tmp}/log`; rmSync(log, { force: true }); const r = spawnSync("sh", [SH], { encoding: "utf8", env: { PATH: `${tmp}/bin:${process.env.PATH}`, HOME: tmp, LATEST: latest, LOG: log, FERRY_HAVE: have, ...more } }); const kept = existsSync(log) ? "fetched anyway" : /newest/.test(r.stdout) ? "says it's the newest" : r.status === 0 && (r.stdout === `You already have ${have}\n` ? "same" : r.stdout.startsWith(`Staying on ${have}. `) && "stays"); return /   (\d\S+)\n/.exec(r.stdout)?.[1] ?? (kept || `stopped: ${r.stderr.trim()}`) }
+const P = (name, ...picks) => T(name, picks.every(([got, want]) => got === want), picks.filter(([got, want]) => got !== want).map(([got, want]) => `${got}, not ${want}`).join("; "))
+P("an update goes to the newest release", [pick("0.1.0", "v0.1.1"), "0.1.1"], [pick("0.9.0", "v0.10.0"), "0.10.0"])
+P("an edge build goes on to its own release", [pick("0.1.0-edge.20261223.g36ea060", "v0.1.0"), "0.1.0"], [pick("0.1.0-edge.202612231405.g36ea060", "v0.1.0"), "0.1.0"])
+P("if you have it, it does nothing and doesn’t say it’s the newest", [pick("0.1.1", "v0.1.1"), "same"], [pick("0.1.0", "v0.1.1", { FERRY_TAG: "v0.1.0" }), "same"])
+P("it never goes back to an older one by itself", [pick("0.2.0-edge.20270101.gabc0000", "v0.1.1"), "0.2.0-edge.20270102.gabc1234"])
+P("you can choose last night’s, or any one", [pick("0.1.0", "v0.1.1", { FERRY_EDGE: "1" }), "0.2.0-edge.20270102.gabc1234"], [pick("0.1.1", "v0.1.1", { FERRY_TAG: "v0.1.0" }), "0.1.0"])
+writeFileSync(`${tmp}/list`, JSON.stringify(listed(EDGE))); P("of two with one number it takes the one published last, however GitHub lists them", [pick("0.2.0-edge.20270102.gfff0000", ""), "0.2.0-edge.20270102.gabc1234"])
+// A fix for an older version comes out after a newer one.
+for (const fix of ["v0.1.2", "v0.1.2-edge.202701030000.gfed4321"]) {
+  const latest = fix.includes("-") ? "v0.1.1" : fix
+  out([fix, last], ...EDGE); P(`${fix} published last doesn’t hide a newer build`, [pick("0.2.0-edge.20270101.gabc0000", latest), "0.2.0-edge.20270102.gabc1234"], [pick("0.2.0-edge.20270102.gabc1234", latest), "same"], [pick("0.1.1", latest, { FERRY_EDGE: "1" }), "0.2.0-edge.20270102.gabc1234"], [pick("", ""), "0.2.0-edge.20270102.gabc1234"])
+  out([fix, last]); P(`nor does ${fix} replace one, if it’s all there is`, [pick("0.2.0-edge.20270102.gabc1234", latest), "stays"], [pick("0.2.0", latest, { FERRY_EDGE: "1" }), "stays"])
+}
+out(["v0.9.1", last], ["v0.10.0-edge.202701021900.gabc1234", "2027-01-02T19:00:00Z"]); P("ten comes after nine", [pick("0.10.0-edge.202701010000.gabc0000", "v0.9.1"), "0.10.0-edge.202701021900.gabc1234"], [pick("0.9.0", "v0.9.1", { FERRY_EDGE: "1" }), "0.10.0-edge.202701021900.gabc1234"])
+out(["v0.2.0", last], ...EDGE); P("a release comes after its own edge builds", [pick("0.2.0", "v0.2.0", { FERRY_EDGE: "1" }), "same"], [pick("0.2.0-edge.20270102.gabc1234", "v0.2.0", { FERRY_EDGE: "1" }), "0.2.0"])
+out(...EDGE); P("and never goes back to one", [pick("0.2.0", "v0.2.0", { FERRY_EDGE: "1" }), "stays"])
+out(["v0.1.2", last], ["v0.3.0-edge.202701021900.gabc1234", "2027-01-02T19:00:00Z"], ["v0.2.0", "2027-01-02T00:00:00Z"]); P("somebody on a release only gets an edge build by asking", [pick("0.2.0", "v0.1.2"), "same"], [pick("0.2.0", ""), "same"], [pick("0.1.9", ""), "0.2.0"], [pick("0.2.0", "v0.1.2", { FERRY_EDGE: "1" }), "0.3.0-edge.202701021900.gabc1234"])
 // A whole install, first the one that was published and then one that isn't.
 const [os, cpu] = spawnSync("uname", ["-sm"], { encoding: "utf8" }).stdout.trim().split(" "), kind = `${/arm64|aarch64/.test(cpu) ? "aarch64" : "x86_64"}-${os === "Darwin" ? "apple-darwin" : "unknown-linux-musl"}`, name = `ferry-0.1.1-${kind}`
 mkdirSync(`${tmp}/out/${name}`, { recursive: true }); copyFileSync(FERRY, `${tmp}/out/${name}/ferry`); spawnSync("tar", ["-czf", `${tmp}/out/${name}.tar.gz`, "-C", `${tmp}/out`, name])
@@ -55,5 +68,6 @@ writeFileSync(`${tmp}/bin/curl`, `#!/bin/sh\nfor a; do case "$last" in -o) to=$a
 const install = (more = {}) => spawnSync("sh", [SH], { encoding: "utf8", env: { PATH: `${tmp}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: `${tmp}/new`, SHELL: "/bin/zsh", ...more } }), put = `${tmp}/new/.local/bin/ferry`
 const once = install(), again = install({ FERRY_HAVE: "0.1.0" }); T("a first install says where it went, and an update says what you had", once.status === 0 && /It's aboard: one file, [\d.]+ MB, at ~\/\.local\/bin\/ferry/.test(once.stdout) && !/You had/.test(once.stdout) && /You had 0\.1\.0\./.test(again.stdout) && existsSync(put), once.stderr)
 rmSync(put); writeFileSync(`${tmp}/out/SHA256SUMS`, `${"0".repeat(64)}  ./${name}.tar.gz\n`); const wrong = install(); T("one that isn't what was published is never installed", wrong.status === 1 && /isn't what was published/.test(wrong.stderr) && !existsSync(put))
-const mine = spawnSync(FERRY, ["update"], { encoding: "utf8" }); T("one you built yourself is left alone", !/-dev/.test(spawnSync(FERRY, ["version"], { encoding: "utf8" }).stdout) || mine.status === 2 && /git pull/.test(mine.stderr))
+// With the pretend curl first and on a copy, so it can't fetch a real build or replace this one.
+swap(at => copyFileSync(FERRY, at)); const mine = spawnSync(me, ["update"], { encoding: "utf8", env: { ...process.env, PATH: `${tmp}/bin:${process.env.PATH}` } }); T("one you built yourself is left alone", !/-dev/.test(spawnSync(FERRY, ["version"], { encoding: "utf8" }).stdout) || mine.status === 2 && /git pull/.test(mine.stderr))
 console.log(bad ? `${bad} failed` : "Every update went through"); process.exit(bad ? 1 : 0)
