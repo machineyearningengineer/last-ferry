@@ -27,18 +27,18 @@ impl Copier<'_> {
     /// Lists everything on somebody's shelf that isn't here, and forgets whatever they took off it. If nothing changed
     /// since last time, that's one small question.
     pub(crate) fn follow(&self, from: &str, done: &mut Done) -> R<()> {
-        let (shelf, mut place) = (self.shelf, link(from)?);
+        let (shelf, place) = (self.shelf, known::place(self.home, from)?);
         let (key, seen) = (place.by, known::seen(self.home, place.by));
-        place.lock = seen.as_ref().map_or(0, |(lock, _)| *lock);
-        let mut line = Line::new(place);
+        let mut line = Line::new(place.clone());
         let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
         done.name = name::clean(&name);
         shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         let (mark, list) = (format!("follow {key}"), now.1.list.to_string());
+        // Before we stop, because they may have sent a new invitation when nothing on their shelf had changed.
+        known::remember(self.home, &place, &now)?;
         if shelf.own(&mark)?.as_ref() == Some(&list) {
             return Ok(());
         }
-        known::remember(self.home, from, &now)?;
 
         let theirs: HashSet<Print> = items.iter().map(|item| item.release).collect();
         let change = shelf.begin()?;
@@ -58,7 +58,7 @@ impl Copier<'_> {
                 turn += 1;
                 if let Some((raw, title)) = self.wanted(&mut line, item, &mut listed, done)? {
                     let series = item.series.as_deref().map(name::clean);
-                    let (release, by, from) = (item.release, item.from, from.to_string());
+                    let (release, by, from) = (item.release, item.from, place.link());
                     new.push((Note { release, by, from, title, series, turn, asleep: true }, raw));
                 }
             }

@@ -11,7 +11,7 @@ use std::{
 };
 
 /// The number of the last list you signed is here too, so it never goes back.
-const CHOICES: [&str; 7] = ["called", "limit", "name", "notes", "number", "paused", "sites"];
+const CHOICES: [&str; 8] = ["called", "limit", "name", "notes", "number", "paused", "public", "sites"];
 /// Long enough that nobody is still going back and forth between two versions.
 const OLD: Duration = Duration::from_secs(30 * 86_400);
 
@@ -21,6 +21,10 @@ pub(crate) fn called(home: &Path, root: &Path) -> String {
 }
 
 impl Shelf {
+    /// What this folder is known as in Ferry's home.
+    pub(crate) fn folder(&self) -> &str {
+        &self.called
+    }
     pub(crate) fn own(&self, name: &str) -> R<Option<String>> {
         if CHOICES.contains(&name) {
             let sql = "select value from yours.choice where shelf = ? and name = ?";

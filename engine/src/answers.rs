@@ -4,7 +4,7 @@ use crate::{
     about::Kind,
     actions::{Answer, Asked},
     copy::KEEP,
-    devices, disk, gone, guests, handover,
+    devices, disk, gone, guests, handover, invite,
     reading::{chapters, one_work},
     repair,
     scan::{self, Look, Report},
@@ -272,12 +272,18 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     let me = if open { my_address() } else { "127.0.0.1".into() };
     let (page, link) = (format!("http://localhost:{port}/"), format!("http://{me}:{port}/#{}", key.public()));
     let (data, found) = found(&shelf, &r)?;
-    let who = if open {
-        "Anyone on your network can copy it, and whatever you add to the folder"
-    } else {
-        "Only this computer can see it. Add --network to share it. From here"
+    let link = (open && invite::is_public(&shelf)?).then_some(link);
+    let who = match &link {
+        Some(link) => {
+            format!("It's public, so anybody who can reach this computer can copy it:\n  ferry copy '{link}' FOLDER")
+        }
+        None if open => {
+            "Only your own devices and people you invite can come in. To invite somebody:\n  ferry invite NAME FOLDER"
+                .into()
+        }
+        None => "Only this computer can see it. Add --network to share it".into(),
     };
-    let text = format!("{found}\n\nRead it here:\n  {page}\n\n{who}:\n  ferry copy '{link}' FOLDER");
+    let text = format!("{found}\n\nRead it here:\n  {page}\n\n{who}");
     let (home, private) = (a.home.to_path_buf(), tls::server()?);
     let (mine, name, at) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf());
     let here = move || open.then(|| format!("http://{}:{port}/#{name}", my_address()));

@@ -512,6 +512,19 @@ test "a scanned code opens the app with the link filled in, and waits for a yes"
   expect state pairing == "ferry://192.168.1.4:7077/?pair=ab#key"
   expect enabled "pair-go"
 
+test "an invitation opens the screen that copies a shelf, and waits for a yes":
+  size 466x678
+  clock data
+  type "app" "/join?link=ferry%3A%2F%2F192.168.1.4%3A7077%2F%3Finvite%3Dab%23key"
+  clock settle
+  clock data
+  clock +10
+  clock settle
+  expect state link == "ferry://192.168.1.4:7077/?invite=ab#key"
+  expect state pairing == ""
+  expect enabled "copy-go"
+  expect tree missing "pair-go"
+
 test "a chapter leaves this device if another of yours has it, and says so if none does":
   answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"folder":false}],"news":0}
   answer call "remove" with "Chapter 2 stays, because nobody has it."

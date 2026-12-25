@@ -113,6 +113,8 @@ Two ferries talk over TLS 1.3 and allow one way to agree on a key, X25519 and ML
 
 TLS usually trusts a certificate to say who answered, and nobody gives those to homes. So the ferry signs something only the two ends of this line know #cite(<binding>), with the same key that’s in the link. Somebody in the middle would have two lines, and the signature fits neither. #sure("middle")
 
+The ferry doesn’t speak first, though, because even its name would tell a stranger whose it is. A shelf lets in nobody until its owner invites them, and each person gets a link with a secret of their own. The guest shows it first, mixed with what only the two ends of this line know, so the secret is never sent and what’s sent fits no other line. Everybody else hears the same refusal to everything. An invitation can be ended, and that works on lines that are already open. #sure("invited") An owner can also make a shelf public, and then it answers anybody.
+
 A folder on a plain web host can’t do this. Its link says so, and then anybody on the way can see what you ask for. They still can’t change it. A ferry never asks one about something that came over a private line.
 
 == Why not fewer?
@@ -179,7 +181,7 @@ A chapter always ends, because its list is fixed. A series can go on for ever, b
 
 When several ferries have the same release, we ask all of them at once, for different pages. These are the rules, and the whole of them fits in about 200 lines with no clock and no network inside:
 
-+ Ask everybody what they have, and again every few seconds. Somebody who’s still copying has more each time.
++ Ask everybody who lets you in what they have, and again every few seconds. Somebody who’s still copying has more each time.
 + Give each page to one ferry: whoever should get it here soonest, counting what they’re already sending. #sure("asked-once")
 + If somebody’s reading, fetch the page they need next. If nobody is, fetch the page with the fewest copies, as BitTorrent does #cite(<rarest>). #sure("rarest") Everybody breaks ties in an order of their own, or they’d all ask for the same page and have nothing to swap.
 + If somebody free would be much quicker, let them send the rest of the page. #sure("handover")
@@ -300,7 +302,7 @@ We only learned to do this by measuring it. Our first version took #spread.one_s
 = What it can’t do
 
 - *Bring back what nobody kept.* If the last copy goes, it’s gone.
-- *Hide who you are.* A ferry sees the address of whoever asks. Other people can’t hear what two ferries say, but they can see that they’re talking, and how much. A web browser on another computer still reads over plain HTTP.
+- *Hide who you are.* A ferry sees the address of whoever asks. Other people can’t hear what two ferries say, but they can see that they’re talking, and how much. A web browser on another computer can only read a public shelf, and it still does that over plain HTTP.
 - *Tell you a publisher is honest.* A signature says who, not whether they should have.
 - *Save a name whose spare code is gone.* With it, a lost key comes back and a stolen one is replaced. Without it, neither does. And until people hear about the new key, a thief can still sign with the old one. A release they sign with it will always open, though it can’t get onto your shelf.
 - *Choose what should be published.* It has no comics in it and no list of places to find them. We want a publisher to be able to take something back, and ferries that follow the rules to stop passing it on. That isn’t built yet.

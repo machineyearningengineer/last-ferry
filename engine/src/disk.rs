@@ -63,6 +63,12 @@ pub(crate) fn free_name(home: &Path, name: &str) -> PathBuf {
     let all = std::iter::once(home.join(name)).chain((2..).map(|n| home.join(format!("{name}-{n}"))));
     all.into_iter().find(|at| !at.exists()).unwrap_or_else(|| home.join(name))
 }
+/// Waits until no other program is changing this file. Ours until it's dropped.
+pub(crate) fn turn(home: &Path, name: &str) -> R<File> {
+    let lock = File::create(home.join(name).with_extension("lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
 /// Writes something only you can read. It's either all there or not there at all.
 pub(crate) fn secret(at: &Path, what: &[u8]) -> R<()> {
     let part = at.with_added_extension("part");

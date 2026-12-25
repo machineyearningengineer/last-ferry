@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { connect as secure, createServer as secureServer } from "node:tls"
 import { signed } from "../prototype/ferry.js"
 import { zip } from "../prototype/onefile.mjs"
+import { keyOf, link as invited, proof } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-line-"), stops = []
@@ -19,8 +20,8 @@ const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\
 
 const share = (name, data = name) => new Promise(ok => {
   const folder = `${tmp}/${name}`; if (!existsSync(folder)) { mkdirSync(folder); writeFileSync(`${folder}/Night Garden.cbz`, zip([1, 2, 3].map(n => [`${n}.png`, picture()]))) }
-  const p = spawn(FERRY, ["share", folder, "--port", "0", "--data", `${tmp}/${data}-data`]); stops.push(() => p.kill("SIGKILL")); let said = ""
-  p.stdout.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok({ link, port: +new URL(link).port, key: link.split("#")[1] }) })
+  const p = spawn(FERRY, ["share", folder, "--port", "0", "--data", `${tmp}/${data}-data`]); stops.push(() => p.kill("SIGKILL")); 
+  invited(FERRY, p, folder, `${tmp}/${data}-data`).then(link => ok({ link, port: +new URL(link).port, key: keyOf(link) }))
 })
 let homes = 0
 const copy = (link, knows = [], to = `${tmp}/copy${homes++}`) => new Promise(ok => {
@@ -28,7 +29,7 @@ const copy = (link, knows = [], to = `${tmp}/copy${homes++}`) => new Promise(ok 
   const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data"]); let said = ""
   for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("exit", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
 })
-const ann = await share("ann"), at = (port, key = ann.key, plain = "") => `http://127.0.0.1:${port}/${plain}#${key}`
+const ann = await share("ann"), at = (port, key = ann.key, plain = "") => plain ? `http://127.0.0.1:${port}/${plain}#${key}` : ann.link.replace(/:\d+/, `:${port}`)
 
 // Somebody listening to the wire. They pass everything on, and keep a copy. Each thing they look for is at least six
 // letters, because three letters turn up by chance in one of every 27 private copies. An open copy has them all, so we
@@ -46,22 +47,28 @@ const ann = await share("ann"), at = (port, key = ann.key, plain = "") => `http:
 
 // Another program, written by other people, on the other end.
 const dial = more => new Promise(ok => { const s = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false, ...more }, () => ok(s)); s.on("error", e => ok({ refused: e.code ?? e.message })) })
+const only = s => createHash("sha256").update(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))).digest("hex")
 const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += d); s.on("end", () => ok(b)); s.write(`GET ${path} HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n`) })
-{ const s = await dial({ ecdhCurve: "X25519MLKEM768" }), how = [s.getProtocol?.(), s.getCipher?.().name], secret = createHash("sha256").update(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))).digest("hex")
-  const [head, body] = (await ask(s, "/line")).split("\r\n\r\n"), it = await signed(new TextEncoder().encode(body), ann.key)
+{ const s = await dial({ ecdhCurve: "X25519MLKEM768" }), how = [s.getProtocol?.(), s.getCipher?.().name], secret = only(s)
+  const [head, body] = (await ask(s, `/line/${proof(ann.link, secret)}`)).split("\r\n\r\n"), it = await signed(new TextEncoder().encode(body), ann.key)
   T("OpenSSL can open a line, with X25519 and ML-KEM-768 together", how[0] === "TLSv1.3" && head.startsWith("HTTP/1.1 200"), how.join(", ")); T("the ferry signs this very line, with both of its keys", it.kind === "line" && it.line === secret)
-  const next = await dial({ ecdhCurve: "X25519MLKEM768" }), again = JSON.parse(JSON.parse((await ask(next, "/line")).split("\r\n\r\n")[1]).body); T("and the next line is different", again.line !== it.line) }
+  const next = await dial({ ecdhCurve: "X25519MLKEM768" }), again = JSON.parse(JSON.parse((await ask(next, `/line/${proof(ann.link, only(next))}`)).split("\r\n\r\n")[1]).body); T("and the next line is different", again.line !== it.line) }
 { const weak = await Promise.all([{ ecdhCurve: "X25519" }, { ecdhCurve: "P-256" }, { ecdhCurve: "MLKEM768" }, { maxVersion: "TLSv1.2" }].map(dial)); T("anything a quantum computer could open is refused, and so is ML-KEM on its own", weak.every(s => s.refused), weak.map(s => s.refused ?? "open").join(", ")) }
 { const plain = connect(ann.port, "127.0.0.1"), said = await ask(plain, "/line"); T("there's nothing to prove on a line anybody can hear", said.startsWith("HTTP/1.1 404")) }
 
+const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tmp}/${who}`, "--data", `${tmp}/${who}-data`, ...off]).on("exit", ok))
 // Somebody in the middle, with a private line to each side.
 const der = (tag, ...parts) => { const b = Buffer.concat(parts); return Buffer.concat([Buffer.from(b.length < 128 ? [tag, b.length] : [tag, 0x81, b.length]), b]) }
 const pair = generateKeyPairSync("ed25519"), H = x => Buffer.from(x, "hex"), alg = H("300506032b6570"), name = der(0x30, der(0x31, der(0x30, H("0603550403"), der(0x0c, Buffer.from("ferry")))))
 const about = der(0x30, H("a003020102020101"), alg, name, der(0x30, der(0x17, Buffer.from("250101000000Z")), der(0x18, Buffer.from("99991231235959Z"))), name, pair.publicKey.export({ type: "spki", format: "der" })), paper = der(0x30, about, alg, der(0x03, Buffer.from([0]), sign(null, about, pair.privateKey)))
 const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{64}/g, "$&\n")}\n-----END CERTIFICATE-----\n`
 { let heard = ""; const s = secureServer({ key: pair.privateKey.export({ type: "pkcs8", format: "pem" }), cert: pem }, a => { const b = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false }); a.on("data", d => heard += d); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b).pipe(a) }); s.on("tlsClientError", () => {})
-  const r = await copy(at(await listen(s))); T("somebody in the middle is found out", r.code === 2 && r.here === 0 && /isn't the ferry this link is for/.test(r.said), r.said.trim().split("\n").at(-1)); T("and all they heard was “who are you?”", heard.startsWith("GET /line ") && heard.split("GET ").length === 2) }
-{ const eve = await share("eve"), r = await copy(at(eve.port)); T("another ferry can't answer for this one", r.code === 2 && /isn't the ferry this link is for/.test(r.said)) }
+  const port = await listen(s), r = await copy(at(port)); T("somebody in the middle gets nobody in", r.code === 2 && r.here === 0 && /somebody else answered/.test(r.said), r.said.trim().split("\n").at(-1)); T("and all they heard was “who are you?”", /^GET \/line\/[0-9a-f]{64} /.test(heard) && !heard.includes(/invite=([^#]*)/.exec(ann.link)[1]) && heard.split("GET ").length === 2)
+  // A public shelf answers everybody, so there it's the signature that gives them away.
+  await anybody("ann"); heard = ""
+  const open = await copy(`http://127.0.0.1:${port}/#${ann.key}`); await anybody("ann", "--off"); T("and on a public shelf they're found out by the signature", open.code === 2 && open.here === 0 && /isn't the ferry this link is for/.test(open.said) && /^GET \/line /.test(heard) && heard.split("GET ").length === 2, open.said.trim().split("\n").at(-1)) }
+{ const eve = await share("eve"), r = await copy(at(eve.port)); T("another ferry can't let you in for this one", r.code === 2 && /somebody else answered/.test(r.said))
+  await anybody("eve"); const open = await copy(at(eve.port)); await anybody("eve", "--off"); T("and can't answer for it when it answers everybody", open.code === 2 && open.here === 0 && /isn't the ferry this link is for/.test(open.said)) }
 
 // A plain file server can't open a private line. The link has to say so, and nothing falls back to it by itself.
 { let asked = 0; const port = await listen(web((q, a) => { asked++; fetch(`http://127.0.0.1:${ann.port}${q.url}`).then(async r => a.writeHead(r.status, { "content-length": r.headers.get("content-length") }).end(Buffer.from(await r.arrayBuffer()))) }))

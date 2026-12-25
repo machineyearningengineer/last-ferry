@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
+import { link as invited, near } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-shelves-"), stops = []
@@ -18,7 +19,7 @@ const ferry = (who, name, ...a) => new Promise(ok => {
 })
 const share = who => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", "0", "--data", `${tmp}/${who}-data`]); let said = ""; stops.push(() => p.kill("SIGKILL"))
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok(link) })
+  invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 const PAGES = 4, names = ["Low Tide", "Night Garden"], numbers = [1, 2, 3, 10]
 const book = () => zip(Array.from({ length: PAGES }, (_, n) => [`${n + 1}.png`, picture()]))
@@ -39,7 +40,7 @@ const missing = async (who, w) => (await ferry(who, "pages", w.release)).is.miss
 const knows = async (who, maker) => { const w = (await chapters(who, 1))[0], p = (await ferry(who, "pages", w.release)).is, tags = (await ferry(who, "find", "Ann Lee")).is.series; return w.maker === maker && w.lang === "pt" && w.name === "The Lamplighter" && p.way === "rtl" && tags.length === 1 }
 T("it knows who made it, its language and which way it reads", await knows("tablet", "Moth"), JSON.stringify((await chapters("tablet", 1))[0]))
 { await new Promise(ok => setTimeout(ok, 1100)); writeFileSync(`${tmp}/desk/Night Garden/Chapter 1.cbz`, told("Owl", first)); await ferry("desk", "look"); await ferry("tablet", "sync", "--shelves"); T("putting that right at home puts it right everywhere", await knows("tablet", "Owl") && (await chapters("tablet", 1)).length === 4)
-  T("nothing private in the file is signed", !(await fetch(`${link.split("/#")[0]}/f/${(await chapters("desk", 1))[0].release}`).then(r => r.text())).includes("my own note")) }
+  T("nothing private in the file is signed", !(await fetch(`${near(link)}/f/${(await chapters("desk", 1))[0].release}`).then(r => r.text())).includes("my own note")) }
 { const again = await ferry("tablet", "sync", "--shelves"); T("asking again lists nothing twice", again.is.devices[0].listed === 0 && (await chapters("tablet", 1)).length === 4) }
 
 const [one, two, three] = await chapters("tablet", 1)

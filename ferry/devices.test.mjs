@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
+import { link as invited } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-devices-"), stops = new Map()
@@ -20,7 +21,7 @@ const ferry = (who, name, ...a) => new Promise(ok => {
 })
 const share = (who, port = 0) => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", `${port}`, "--data", `${tmp}/${who}-data`]); let said = ""; stops.set(who, () => new Promise(gone => { p.on("exit", gone); p.kill("SIGKILL") }))
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok(link) })
+  invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 // The same chapters under different folder names, because nobody keeps two devices the same.
 const book = zip([1, 2, 3, 4, 5].map(n => [`${n}.png`, picture()])), other = zip([1, 2, 3].map(n => [`${n}.png`, picture()]))
@@ -56,7 +57,7 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 
 // Somebody who can reach the desk but isn't one of its devices.
 { const plain = await fetch(`http://127.0.0.1:${new URL(link).port}/by/${key}.json`, { method: "PUT", body: "{}" }).then(r => r.status, () => 0); T("nobody can give it anything in the open", plain === 404 || plain === 405, plain)
-  const r = await ferry("tablet", "join", link.replace("http:", "ferry:").replace("/#", `/?pair=${"ab".repeat(32)}#`)); T("a guessed link gets nothing, and leaves your devices as they were", r.code === 2 && (await both()).length === 1, r.said.trim().slice(0, 90)) }
+  const r = await ferry("tablet", "join", link.replace(/invite=[^#]*/, `pair=${"ab".repeat(32)}`)); T("a guessed link gets nothing, and leaves your devices as they were", r.code === 2 && (await both()).length === 1, r.said.trim().slice(0, 90)) }
 
 // A folder that something else carries, for devices that are never on together.
 { const notes = `${tmp}/cloud`; mkdirSync(notes); await ferry("desk", "sync", "--folder", notes); await ferry("tablet", "sync", "--folder", notes); await stops.get("desk")()
@@ -76,7 +77,7 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 
 // Losing the tablet.
 { await share("desk", new URL(link).port); const again = await ferry("desk", "pair", "--again"); await ferry("phone", "join", again.is.link); await ferry("desk", "read", await release("desk", 5), "--page", "3"); const lost = await ferry("tablet", "sync"), kept = await ferry("phone", "sync")
-  T("starting again leaves the lost one out", lost.code === 1 && await page("tablet") === null && /Pair them again/.test(lost.said)); T("and the new one is up to date", kept.code === 0 && await page("phone") === 3) }
+  T("starting again leaves the lost one out", lost.code === 1 && await page("tablet") === null && /pair them again/.test(lost.said)); T("and the new one is up to date", kept.code === 0 && await page("phone") === 3) }
 // Nobody presses anything.
 { await share("phone"); await ferry("phone", "read", await release("phone", 5), "--page", "2"); let took = 0; while (await page("desk") !== 2 && took < 80) { await wait(1000); took++ } T("while they share, it happens by itself", await page("desk") === 2, `${took} s`) }
 // Enough read that the note is in pieces.

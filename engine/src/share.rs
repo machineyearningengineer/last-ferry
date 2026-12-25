@@ -1,10 +1,11 @@
 //! Hands out pages straight from the files they're in. Anyone can ask, so every request is treated as hostile.
 use crate::{
     R, answers, devices,
-    door::Door,
+    door::{Door, Seat},
     given::{Body, answer},
     guests::{Guests, write_down},
     handover::{self, Busy, Desk},
+    invite,
     limit::{self, Day},
     ours, reading, rounds,
     shelf::Shelf,
@@ -14,7 +15,7 @@ use crate::{
 };
 use ferry_core::{
     Fault, Print, SecretKey,
-    http::{self, Refusal, Request, Thing},
+    http::{self, Caller, Refusal, Request, Thing},
 };
 use std::{
     io::{self, Write},
@@ -29,9 +30,42 @@ pub(crate) const JSON: &str = "application/json";
 const GUESTS: usize = 256;
 /// A browser uses about 6 at once and `ferry copy` uses 5.
 const EACH: usize = 32;
+/// The same, for somebody who hasn't shown who they are. It would take a dozen of them to fill the places for anybody.
+const FEW: usize = 16;
+/// Kept for people we know. Everybody else shares what's left, so strangers can't shut your own devices out.
+const KNOWN: usize = 64;
 /// The most that saying where you are may take.
 const SMALL: u64 = 1 << 10;
 const PATIENCE: Duration = Duration::from_secs(15);
+/// From coming in to the end of the first question. A stranger can't hold a place longer than this.
+const FIRST: Duration = Duration::from_secs(10);
+
+/// One guest's place at the door. It's given back however they leave.
+struct Guest<'a> {
+    site: &'a Site,
+    who: IpAddr,
+    seat: Seat,
+    shown: bool,
+}
+impl Guest<'_> {
+    /// They've shown they're one of us.
+    fn known(&mut self) {
+        if !self.shown {
+            lock(&self.site.door).known(self.who, self.seat);
+            (self.seat, self.shown) = (Seat::Known, true);
+        }
+    }
+}
+impl Drop for Guest<'_> {
+    fn drop(&mut self) {
+        let mut door = lock(&self.site.door);
+        door.leave(self.who, self.seat);
+        // They never showed it, so the next one from there is anybody again. Their invitation may have ended.
+        if !self.shown {
+            door.forget(self.who);
+        }
+    }
+}
 
 /// A thread that crashed can't leave anything half done in these, so carry on with what's inside.
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -65,19 +99,15 @@ impl Site {
         }
         out
     }
-    /// Whether there's enough of the day left to send them this. Your own computer is never counted.
-    fn may_send(&self, who: IpAddr, n: u64) -> Option<u64> {
-        if who.is_loopback() {
-            return Some(0);
-        }
+    /// Whether there's enough of the day left to send them this. With no `who` it isn't counted.
+    fn may_send(&self, who: Option<IpAddr>, n: u64) -> Option<u64> {
+        let Some(who) = who else { return Some(0) };
         let most = self.with(limit::most).inspect_err(|e| eprintln!("ferry: {e}")).ok()?;
         lock(&self.day).take(answers::now(), who, n, most)
     }
     /// Writes down what was sent. They never got the last `left` bytes of it.
-    fn sent(&self, day: u64, who: IpAddr, left: u64) {
-        if who.is_loopback() {
-            return;
-        }
+    fn sent(&self, day: u64, who: Option<IpAddr>, left: u64) {
+        let Some(who) = who else { return };
         let news = {
             let mut all = lock(&self.day);
             all.back(day, who, left);
@@ -89,10 +119,9 @@ impl Site {
     }
 }
 
-/// Reads one request, up to 8 KB and 15 seconds. Nothing means they left.
+/// Reads one request, up to 8 KB. Nothing means they left.
 fn listen(s: &mut impl Wire, kept: &mut Vec<u8>, pass: Option<&str>, owner: bool) -> Result<Option<Request>, Refusal> {
     let (mut b, mut seen) = ([0; 2048], 0);
-    s.give(PATIENCE);
     let end = loop {
         if let Some(end) = http::end(kept, seen) {
             break end;
@@ -126,30 +155,52 @@ fn given(s: &mut impl Wire, kept: &mut Vec<u8>, size: u64) -> R<Vec<u8>> {
     }
     Ok(all)
 }
-fn serve(site: &Site, s: TcpStream, guest: Busy<'_>) -> R<()> {
-    let who = s.peer_addr()?.ip();
+fn serve(site: &Site, s: TcpStream, who: Guest<'_>, guest: Busy<'_>) -> R<()> {
     let mut s = Timed::new(s, PATIENCE)?;
+    if !who.who.is_loopback() {
+        s.give(FIRST);
+    }
     if s.first()? == Some(tls::HELLO) {
         let (mut s, secret) = tls::answer(s, &site.private)?;
         return Ok(talk(site, who, Some(secret), &mut s, guest)?);
     }
     Ok(talk(site, who, None, &mut s, guest)?)
 }
-/// Answers one guest until they've had enough. `line` is what a private line has to be signed with.
-fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire, guest: Busy<'_>) -> io::Result<()> {
-    let (owner, mut kept, mut note, mut guest) = (who.is_loopback(), vec![], None, Some(guest));
+/// Answers one guest until they've had enough. `line` is what only the two ends of a private line know.
+///
+/// Until we know who it is, every answer is the same few bytes, whatever they asked and however they asked it. So a
+/// stranger can't learn whose ferry this is, what's on it, or what state it's in.
+fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, guest: Busy<'_>) -> io::Result<()> {
+    let (who, mut kept, mut note, mut guest, mut way) = (at.who, vec![], None, Some(guest), None);
+    let near = who.is_loopback();
     loop {
-        let asked = match listen(s, &mut kept, site.pass.as_deref(), owner) {
-            Ok(Some(asked)) => asked,
+        // The first question is timed from when they came in. Each one after that gets time of its own.
+        if guest.is_none() {
+            s.give(PATIENCE);
+        }
+        let heard = match listen(s, &mut kept, site.pass.as_deref(), near) {
+            Ok(Some(asked)) => Ok(asked),
             Ok(None) => return Ok(()),
+            Err(no) => Err(no),
+        };
+        s.give(PATIENCE);
+        let caller = match line {
+            None if near => Caller::Owner,
+            _ => invite::asking(site, line, heard.as_ref().ok(), &mut way),
+        };
+        let asked = match http::admit(heard, caller) {
+            Ok(asked) => asked,
             Err(no) => return s.write_all(no.reply().as_bytes()),
         };
+        if matches!(way.as_ref().map(|way| way.caller), Some(Caller::Mine | Caller::Guest)) {
+            at.known();
+        }
         // Between two questions they aren't being served, so nobody waits for them.
         let _busy = guest.take().unwrap_or_else(|| site.desk.start());
         // Your own devices aren't guests, so they don't wait for a pause to end or count towards a limit.
         if line.is_some() {
             let given = |size| given(s, &mut kept, size);
-            let ours = site.with(|shelf| devices::answer(shelf, &site.home, &asked, &mut note, given));
+            let ours = site.with(|shelf| devices::answer(shelf, &site.home, &asked, caller, &mut note, given));
             if let (Some(thing), Some(said)) =
                 (asked.thing, ours.inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten())
             {
@@ -165,7 +216,7 @@ fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire, guest:
             }
         }
         // Where you are, from our own page on your own computer. A website open there isn't the owner.
-        if let (Some(size @ ..=SMALL), Some(Thing::Places)) = (asked.gives, asked.may(owner)) {
+        if let (Some(size @ ..=SMALL), Some(Thing::Places)) = (asked.gives, asked.may(caller)) {
             let taken = given(s, &mut kept, size).and_then(|raw| site.with(|shelf| reading::placed(shelf, &raw)));
             let ok = taken.inspect_err(|e| eprintln!("ferry: {e}")).is_ok();
             let (head, _) = http::reply(&asked, Thing::Places, JSON, 0, &[]);
@@ -178,12 +229,12 @@ fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire, guest:
         if asked.gives.is_some() {
             return s.write_all(Refusal::NotHere.reply().as_bytes());
         }
-        if !owner && site.with(|s| s.own("paused")).ok().flatten().is_some_and(|p| p == "1") {
+        if caller == Caller::Guest && site.with(|s| s.own("paused")).ok().flatten().is_some_and(|p| p == "1") {
             return s.write_all(Refusal::Busy.reply().as_bytes());
         }
-        let found = asked.may(owner).and_then(|thing| {
+        let found = asked.may(caller).and_then(|thing| {
             let found = match (thing, line) {
-                (Thing::Line, Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
+                (Thing::Line(_), Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
                 _ => answer(site, thing, &asked.after),
             };
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
@@ -193,13 +244,14 @@ fn talk(site: &Site, who: IpAddr, line: Option<Print>, s: &mut impl Wire, guest:
             let sites = asked.site.as_ref().and_then(|_| site.with(sites::all).ok()).unwrap_or_default();
             let (head, from) = http::reply(&asked, thing, kind, body.size(), &sites);
             let n = head.len() as u64 + if asked.only_head { 0 } else { body.size() - from };
-            let Some(day) = site.may_send(who, n) else { return s.write_all(Refusal::Busy.reply().as_bytes()) };
-            let page = matches!(thing, Thing::File(_)) && kind != JSON && !owner && !asked.only_head;
+            let counted = (!near && caller == Caller::Guest).then_some(who);
+            let Some(day) = site.may_send(counted, n) else { return s.write_all(Refusal::Busy.reply().as_bytes()) };
+            let page = matches!(thing, Thing::File(_)) && kind != JSON && !near && !asked.only_head;
             let turn = page.then(|| site.turns.wait(who));
             let before = s.sent();
             let done =
                 s.write_all(head.as_bytes()).and_then(|()| if asked.only_head { Ok(()) } else { body.send(from, s) });
-            site.sent(day, who, n.saturating_sub(s.sent() - before));
+            site.sent(day, counted, n.saturating_sub(s.sent() - before));
             drop(turn);
             done?;
             if let (Thing::File(page), true) = (thing, page) {
@@ -231,7 +283,7 @@ pub(crate) fn run(
     listener: TcpListener,
     pass: Option<String>,
 ) {
-    let door = Mutex::new(Door::new(GUESTS, EACH));
+    let door = Mutex::new(Door::new(GUESTS, EACH, FEW, KNOWN));
     let day = Mutex::new(Day::last(&shelf).unwrap_or_default());
     let site = Arc::new(Site {
         first: Mutex::new(shelf),
@@ -274,17 +326,18 @@ pub(crate) fn run(
         };
         failed = 0;
         let Ok(who) = s.peer_addr().map(|a| a.ip()) else { continue };
-        if !lock(&site.door).enter(who) {
+        let Some(seat) = lock(&site.door).enter(who) else {
             let _ = s.set_write_timeout(Some(Duration::from_millis(200)));
             let _ = s.write_all(Refusal::Busy.reply().as_bytes());
             continue;
-        }
+        };
         // Counted from here, so nobody who's just come in is forgotten.
         site.desk.enter();
         let site = site.clone();
         thread::spawn(move || {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(&site, s, site.desk.guest())));
-            lock(&site.door).leave(who);
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                serve(&site, s, Guest { site: &site, who, seat, shown: false }, site.desk.guest())
+            }));
         });
     }
 }

@@ -49,7 +49,7 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, 
             text(script, "text/javascript")
         }
         // Only on a private line, and `talk` answers them there.
-        Thing::Line | Thing::Pair(_) => Ok(None),
+        Thing::Line(_) | Thing::Pair(_) => Ok(None),
         Thing::Who => text(&site.key.public().to_string(), "text/plain"),
         Thing::Newest(key) if key == site.key.public() => {
             text(&site.with(|s| s.own("newest"))?.unwrap_or_default(), JSON)

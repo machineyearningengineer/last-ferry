@@ -6,8 +6,9 @@ use crate::{
     answers::{hex, unhex},
     copy::link,
     disk,
-    line::{Line, Stop},
+    line::{Line, Place, Stop},
     shelf::{Fact, Shelf},
+    way::Way,
 };
 use aws_lc_rs::{
     aead::{AES_256_GCM_SIV, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey},
@@ -16,7 +17,7 @@ use aws_lc_rs::{
 use ferry_core::{
     Fault, Print, PublicKey, SecretKey,
     format::Latest,
-    http::Thing,
+    http::{Caller, Thing},
     list::{self, List},
 };
 use std::{
@@ -40,6 +41,8 @@ impl KeyType for Long {
 pub(crate) struct Ours {
     key: SecretKey,
     seal: LessSafeKey,
+    /// How one of your devices proves to another that it's yours.
+    way: Way,
 }
 /// A note, closed, and the notice that leads to it. Two devices that know the same things make exactly the same one, so one
 /// small question says whether there's anything new. A long one is split, and then only the pieces that differ are fetched.
@@ -100,11 +103,37 @@ pub(crate) fn secret(home: &Path, again: bool) -> R<Vec<u8>> {
     }
     Ok(fs::read(at)?)
 }
+/// Stops being one of your devices, until it's paired again. What they shared is set aside.
+pub(crate) fn leave(home: &Path) -> R<bool> {
+    let at = home.join(FILE);
+    let was = at.exists();
+    if was {
+        fs::rename(at, disk::free_name(home, "ours-old"))?;
+    }
+    Ok(was)
+}
 pub(crate) fn join(home: &Path, secret: &[u8]) -> R<Ours> {
     let ours = Ours::from(secret)?;
     fs::create_dir_all(home)?;
     disk::secret(&home.join(FILE), secret)?;
     Ok(ours)
+}
+
+/// Made by itself, because the rest takes long and this is asked for with every page.
+fn way_in(secret: &[u8]) -> R<Way> {
+    let (root, mut way) = (Salt::new(HKDF_SHA512, b"ferry devices 1").extract(secret), [0; 32]);
+    let made = root.expand(&[b"way in"], Long(32)).and_then(|okm| okm.fill(&mut way));
+    made.map_err(|_| "couldn't make a key")?;
+    Ok(Way::new(Caller::Mine, Print::from_bytes(way)))
+}
+/// What your other devices come in with.
+pub(crate) fn way(home: &Path) -> R<Option<Way>> {
+    match fs::read(home.join(FILE)) {
+        Ok(secret) if secret.len() == 32 => way_in(&secret).map(Some),
+        Ok(_) => Err("What your devices share is damaged. Pair this one again".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
 }
 
 impl Ours {
@@ -120,7 +149,10 @@ impl Ours {
         made(b"name", name.as_flattened_mut())?;
         made(b"seal", &mut seal)?;
         let seal = LessSafeKey::new(UnboundKey::new(&AES_256_GCM_SIV, &seal).map_err(|_| "couldn't make a key")?);
-        Ok(Ours { key: SecretKey::from_bytes(name), seal })
+        Ok(Ours { key: SecretKey::from_bytes(name), seal, way: way_in(secret)? })
+    }
+    pub(crate) fn way(&self) -> Way {
+        self.way.clone()
     }
     pub(crate) fn name(&self) -> PublicKey {
         self.key.public()
@@ -224,8 +256,8 @@ pub(crate) trait Spot {
 /// Another of your devices, over a private line.
 pub(crate) struct Device(pub(crate) Line);
 impl Device {
-    pub(crate) fn at(text: &str) -> R<Device> {
-        let to = link(text)?;
+    pub(crate) fn at(text: &str, ours: &Ours) -> R<Device> {
+        let to = Place { way: Some(ours.way()), ..link(text)? };
         if to.plain { Err("A plain server can't be one of your devices".into()) } else { Ok(Device(Line::new(to))) }
     }
 }

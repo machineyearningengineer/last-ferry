@@ -20,6 +20,7 @@ mod given;
 mod gone;
 mod guests;
 pub mod handover;
+mod invite;
 mod known;
 mod limit;
 mod line;
@@ -45,6 +46,7 @@ mod theirs;
 mod tls;
 mod turns;
 mod watch;
+mod way;
 mod whoami;
 mod wire;
 

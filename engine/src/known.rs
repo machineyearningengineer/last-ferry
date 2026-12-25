@@ -1,11 +1,13 @@
 //! Whose shelves you've copied from. They're who to ask when a page of yours goes bad. The index can be thrown away, so
-//! this is kept beside it, with the newest thing each of them has shown us and which of their keys it was signed with.
-use crate::{R, copy::link, line::Place};
-use ferry_core::{Print, PublicKey, format::Latest};
+//! this is kept beside it, with the newest thing each of them has shown us, which of their keys it was signed with, and what lets
+//! us in there.
+use crate::{R, copy::link, disk, line::Place, ours, way::Way};
+use ferry_core::{Print, PublicKey, format::Latest, http::Caller};
 use serde_json::{Value, json};
-use std::{fs, io::Write, path::Path};
+use std::{fs, path::Path};
 
-/// Enough for anybody, and it keeps asking all of them quick.
+/// Enough for anybody, and it keeps asking all of them quick. Whoever invited you is kept as well, however many there are,
+/// because their link is only shown once.
 const MOST: usize = 50;
 const FILE: &str = "sources.json";
 
@@ -16,19 +18,33 @@ fn rows(home: &Path) -> Vec<Value> {
 fn key(row: &Value) -> Option<PublicKey> {
     link(row["link"].as_str()?).ok().map(|place| place.by)
 }
-/// Their links, the latest first. A file that can't be read is the same as none.
-pub(crate) fn all(home: &Path) -> Vec<String> {
-    rows(home).iter().filter_map(|s| s["link"].as_str().map(String::from)).collect()
+/// The invitations they've given us, with where each one was for. One person can share several shelves, and each has its own.
+/// The one for `host` comes first, then the newest, because they may have moved.
+fn invites<'a>(row: &'a Value, host: &str) -> impl Iterator<Item = (&'a str, Print)> {
+    let all = row["invites"].as_array().into_iter().flatten();
+    let mut all: Vec<_> = all.filter_map(|one| Some((one[0].as_str()?, Print::read(one[1].as_str()?)?))).collect();
+    all.sort_by_key(|(at, _)| *at != host);
+    all.into_iter()
+}
+/// Where a link leads, with what we know about whoever's there: the newest of their keys, and what lets us in. If the link
+/// says nothing about that, it's the invitation they gave us before, or that we're one of their devices.
+pub(crate) fn place(home: &Path, text: &str) -> R<Place> {
+    Ok(met(link(text)?, &rows(home), ours::way(home)?.as_ref()))
+}
+fn met(place: Place, rows: &[Value], ours: Option<&Way>) -> Place {
+    let row = rows.iter().find(|s| key(s) == Some(place.by));
+    let lock = row.and_then(|s| u8::try_from(s["key"].as_u64()?).ok()).unwrap_or(0);
+    let kept = || invites(row?, &place.host).next().map(|(_, key)| Way::new(Caller::Guest, key));
+    let way = place.way.clone().or_else(kept).or_else(|| ours.cloned()).filter(|_| !place.plain);
+    Place { lock, way, ..place }
 }
 /// Everybody to ask, with whoever you chose first. A plain server is asked in the open, so it never hears about something
 /// that came over a private line.
 pub(crate) fn askable(home: &Path, chosen: Option<Place>) -> Vec<Place> {
+    let (rows, ours) = (rows(home), ours::way(home).ok().flatten());
     let open = chosen.as_ref().is_some_and(|place| place.plain);
-    let known = all(home).into_iter().filter_map(|l| link(&l).ok());
-    let mut all: Vec<Place> = chosen.into_iter().chain(known).collect();
-    for place in &mut all {
-        place.lock = seen(home, place.by).map_or(0, |(lock, _)| lock);
-    }
+    let known = rows.iter().filter_map(|s| link(s["link"].as_str()?).ok());
+    let mut all: Vec<Place> = chosen.into_iter().chain(known).map(|to| met(to, &rows, ours.as_ref())).collect();
     if !open && all.iter().any(|place| !place.plain) {
         all.retain(|place| !place.plain);
     }
@@ -40,15 +56,93 @@ pub(crate) fn seen(home: &Path, by: PublicKey) -> Option<(u8, Latest)> {
     let lock = u8::try_from(row["key"].as_u64().unwrap_or(0)).ok()?;
     Some((lock, Latest { by, number: row["number"].as_u64()?, list: Print::read(row["list"].as_str()?)? }))
 }
-/// Puts this one first. Somebody with the same key has only moved, so their old address goes.
-pub(crate) fn remember(home: &Path, new: &str, (lock, now): &(u8, Latest)) -> R<()> {
+fn write(home: &Path, rows: &[Value]) -> R<()> {
+    disk::secret(&home.join(FILE), &serde_json::to_vec_pretty(&rows)?)
+}
+/// Puts this one first. Somebody with the same key has only moved, so their old address goes. It's only written once they've
+/// shown us who they are, so a link that doesn't work never replaces one that does.
+pub(crate) fn remember(home: &Path, to: &Place, (lock, now): &(u8, Latest)) -> R<()> {
+    let _turn = disk::turn(home, FILE)?;
     let mut rows = rows(home);
+    // The one that worked, before any others they gave us.
+    let used = to.way.as_ref().filter(|way| way.caller == Caller::Guest).map(|way| (to.host.as_str(), way.key()));
+    let had = rows.iter().find(|s| key(s) == Some(now.by)).into_iter().flat_map(|s| invites(s, &to.host));
+    let had = had.filter(|(at, key)| used.is_none_or(|(host, new)| *at != host && *key != new));
+    let all: Vec<_> = used.into_iter().chain(had).map(|(at, key)| json!([at, key.to_string()])).collect();
+    let row =
+        json!({ "link": to.link(), "invites": all, "key": lock, "number": now.number, "list": now.list.to_string() });
+    if rows.first() == Some(&row) {
+        return Ok(());
+    }
     rows.retain(|s| key(s) != Some(now.by));
-    rows.insert(0, json!({ "link": new, "key": lock, "number": now.number, "list": now.list.to_string() }));
-    rows.truncate(MOST);
-    let part = home.join(format!(".{FILE}-{}", std::process::id()));
-    let mut f = fs::File::create(&part)?;
-    f.write_all(serde_json::to_string_pretty(&rows)?.as_bytes())?;
-    f.sync_all()?;
-    Ok(fs::rename(part, home.join(FILE))?)
+    rows.insert(0, row);
+    let mut others = 0;
+    rows.retain(|s| {
+        let invited = invites(s, "").next().is_some();
+        others += usize::from(!invited);
+        invited || others <= MOST
+    });
+    write(home, &rows)
+}
+/// It turned out to be one of your own devices, so you aren't its guest any more.
+pub(crate) fn not_a_guest(home: &Path, by: PublicKey) -> R<()> {
+    let _turn = disk::turn(home, FILE)?;
+    let mut rows = rows(home);
+    let mut was = rows.iter_mut().filter(|s| key(s) == Some(by) && invites(s, "").next().is_some());
+    let Some(row) = was.next() else { return Ok(()) };
+    row["invites"] = json!([]);
+    write(home, &rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ferry_core::SecretKey;
+
+    /// An invitation is shown once, so it can't be the thing that makes room.
+    #[test]
+    fn an_invitation_is_never_dropped_to_make_room() {
+        let home = std::env::temp_dir().join(format!("ferry-known-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        let link = |n: u8| format!("http://10.0.0.{n}:7077/#{}", SecretKey::from_bytes([[n; 32]; 2]).public());
+        let met = |n: u8, way| {
+            let to = Place { way, ..super::link(&link(n)).unwrap() };
+            let now = Latest { by: to.by, number: 1, list: Print::of(b"list") };
+            remember(&home, &to, &(0, now)).unwrap();
+        };
+        let way = Way::from_link(Caller::Guest, Print::of(b"secret"));
+        met(1, Some(way.clone()));
+        for n in 2..60 {
+            met(n, None);
+        }
+        assert_eq!(rows(&home).len(), MOST + 1);
+        assert!(place(&home, &link(1)).unwrap().way == Some(way));
+        assert!(place(&home, &link(2)).unwrap().way.is_none());
+        not_a_guest(&home, super::link(&link(1)).unwrap().by).unwrap();
+        assert!(place(&home, &link(1)).unwrap().way.is_none());
+        fs::remove_dir_all(home).unwrap();
+    }
+    /// One person's shelves have one key between them, and an invitation for each.
+    #[test]
+    fn each_shelf_keeps_its_own_invitation() {
+        let home = std::env::temp_dir().join(format!("ferry-known-each-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        let by = SecretKey::from_bytes([[7; 32]; 2]).public();
+        let went = |at: &str, way| {
+            let to = Place { way, ..link(&format!("http://{at}#{by}")).unwrap() };
+            remember(&home, &to, &(0, Latest { by, number: 1, list: Print::of(b"list") })).unwrap();
+        };
+        let way = |secret: &[u8]| Some(Way::from_link(Caller::Guest, Print::of(secret)));
+        let kept = |at: &str| place(&home, &format!("http://{at}#{by}")).unwrap().way;
+        went("10.0.0.1:1/", way(b"manga"));
+        went("10.0.0.1:2/", way(b"comics"));
+        assert!(kept("10.0.0.1:1/") == way(b"manga") && kept("10.0.0.1:2/") == way(b"comics"));
+        assert!(kept("10.0.0.9:2/") == way(b"comics"), "they moved, so it's the last one that worked");
+        went("files.example/?plain", None);
+        assert!(kept("files.example/?plain").is_none());
+        assert!(kept("10.0.0.1:1/") == way(b"manga"), "a copy on a plain server changes nothing");
+        went("10.0.0.1:1/", way(b"manga again"));
+        assert!(kept("10.0.0.1:1/") == way(b"manga again"));
+        fs::remove_dir_all(home).unwrap();
+    }
 }

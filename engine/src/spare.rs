@@ -3,7 +3,7 @@
 use crate::{
     R,
     action::{Answer, Asked},
-    disk,
+    disk, invite, ours,
 };
 use ferry_core::{Print, SecretKey, key::Spare};
 use serde_json::json;
@@ -71,6 +71,13 @@ pub(crate) fn spare(a: &Asked) -> R<Answer> {
     Ok(Answer::new(json!({ "name": key.public().to_string(), "to": to }), text))
 }
 
+/// When something the thief knows still works.
+fn still(home: &Path, what: &str, why: &dyn std::fmt::Display) -> String {
+    format!(
+        ". {what} couldn't be ended: {why}. Don't share until you've moved guests.json and ours out of {}",
+        home.display()
+    )
+}
 /// Gets your name back from the code. If the old key was stolen, it moves on to the next one, and the old one stops
 /// counting for everybody who hears about it.
 pub(crate) fn restore(a: &Asked) -> R<Answer> {
@@ -87,10 +94,12 @@ pub(crate) fn restore(a: &Asked) -> R<Answer> {
         disk::secret(from, format!("{SAYS}{}\n", write(&spare, lock)).as_bytes())?;
     }
     disk::keep(a.home, &kept)?;
+    // Whoever has the key has everything beside it, so nothing they could come in with counts any more.
+    let left = if stolen { (invite::end_all(a.home), ours::leave(a.home)) } else { (Ok(false), Ok(false)) };
     if let Some(other) = Some(a.home.join("spare")).filter(|at| at.exists()) {
         fs::rename(other, disk::free_name(a.home, "spare-old"))?;
     }
-    let text = if stolen {
+    let mut text = if stolen {
         format!(
             "You're {} again, with a new key. Share once, so people hear about it. From then on the old key can't change \
              your shelf. Your spare code changed too, in the same file. It can be used {} more times",
@@ -100,7 +109,23 @@ pub(crate) fn restore(a: &Asked) -> R<Answer> {
     } else {
         format!("You're {} again", key.public())
     };
-    Ok(Answer::new(json!({ "name": key.public().to_string(), "key": lock }), text))
+    // Your name is back whatever happened to these, and doing it all again would use up a key.
+    let well = left.0.is_ok() && left.1.is_ok();
+    text += &match left.0 {
+        Ok(false) => String::new(),
+        Ok(true) => ". Everybody's invitation has ended, so make new ones with `ferry invite`".into(),
+        Err(e) => still(a.home, "The invitations", &e),
+    };
+    text += &match left.1 {
+        Ok(false) => String::new(),
+        Ok(true) => {
+            ". Pair each of your devices again with `ferry pair`. Until you do, whoever has the old computer can \
+                     still read from them"
+                .into()
+        }
+        Err(e) => still(a.home, "What your devices share", &e),
+    };
+    Ok(Answer { well, ..Answer::new(json!({ "name": key.public().to_string(), "key": lock }), text) })
 }
 
 #[cfg(test)]

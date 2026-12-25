@@ -58,8 +58,21 @@
     { "kind": "Program", "file": "ferry/line.test.mjs", "name": "anything a quantum computer could open is refused" },
     { "kind": "Program", "file": "ferry/line.test.mjs", "name": "and they learn no names, no fingerprints and nothing that was asked" } ] },
   { "id": "middle", "claim": "Somebody in the middle is found out before anything is asked for", "proofs": [
-    { "kind": "Program", "file": "ferry/line.test.mjs", "name": "somebody in the middle is found out" },
-    { "kind": "Program", "file": "ferry/line.test.mjs", "name": "all they heard was" } ] },
+    { "kind": "Model", "file": "research/proofs/Door.tla", "name": "NotFooled" },
+    { "kind": "Meant to fail", "file": "research/proofs/Door4.cfg", "name": "Meant to fail: NotFooled" },
+    { "kind": "Program", "file": "ferry/line.test.mjs", "name": "somebody in the middle gets nobody in" },
+    { "kind": "Program", "file": "ferry/line.test.mjs", "name": "all they heard was" },
+    { "kind": "Program", "file": "ferry/line.test.mjs", "name": "and on a public shelf they're found out by the signature" } ] },
+  { "id": "invited", "claim": "Whoever wasn’t invited hears the same refusal whatever they ask, and an invitation works on one line at a time and stops when it’s ended", "proofs": [
+    { "kind": "Core", "file": "core/laws/asking.rs", "name": "a_stranger_hears_the_same_whatever_they_ask" },
+    { "kind": "Core", "file": "core/laws/asking.rs", "name": "nobody_gets_anything_before_we_know_who_they_are" },
+    { "kind": "Model", "file": "research/proofs/Door.tla", "name": "NoStranger" },
+    { "kind": "Model", "file": "research/proofs/Door.tla", "name": "Ended" },
+    { "kind": "Meant to fail", "file": "research/proofs/Door2.cfg", "name": "Meant to fail: NoStranger" },
+    { "kind": "Meant to fail", "file": "research/proofs/Door3.cfg", "name": "Meant to fail: Ended" },
+    { "kind": "Program", "file": "ferry/guests.test.mjs", "name": "a stranger hears the same few bytes, whatever they ask" },
+    { "kind": "Program", "file": "ferry/guests.test.mjs", "name": "what they showed is no use on another line" },
+    { "kind": "Program", "file": "ferry/guests.test.mjs", "name": "ending an invitation works at once, on a line that's already open" } ] },
   { "id": "devices", "claim": "Your devices agree once they’ve heard from each other, in any order, and what you took back stays gone", "proofs": [
     { "kind": "Lean", "file": "research/proofs/Sync.lean", "name": "devices_agree" },
     { "kind": "Lean", "file": "research/proofs/Sync.lean", "name": "taken_back_stays_gone" },

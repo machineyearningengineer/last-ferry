@@ -248,9 +248,14 @@ component App:
   task scan when scanned != "" key=scanned:
     after(1, takeScanned)
   action takeScanned:
-    pairing = scanned
-    leaving = ""
-    adding = true
+    // An invitation is to somebody else's shelf. Only a device of yours belongs on the pairing screen.
+    if scanned.includes("?invite="):
+      link = scanned
+      nav = replace(nav, path("copy"))
+    else:
+      pairing = scanned
+      leaving = ""
+      adding = true
   // Who you'd leave. It's about one link, so typing another one asks again.
   state leaving = ""
   action pairNow:
@@ -610,7 +615,7 @@ component App:
             Head(says="Copy a shelf", edge=(20 + gutter), close=back)
             column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
               text("Paste the link they gave you. Every page is checked before it’s kept.", color=look.sub)
-              Field(value=link, typed=typed, send=fetchAll, hint="http://…", says="Link", id="link")
+              Field(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
               if failed(copied):
                 text("That didn’t work. Check the link, and that they’re still sharing.", color=look.alarm, role="alert", testId="copy-failed")
               elif had_all && !pending(copied):

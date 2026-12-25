@@ -4,19 +4,22 @@ use crate::{
     R, about, answers,
     coming::{self, Note},
     crowd::Dark,
-    disk, known,
+    disk,
+    invite::SCHEME,
+    known,
     line::{Line, Place},
     page::Lie,
     scan::{self, Look},
     shelf::{Shelf, Stamp, numbered, own, same},
     size,
     theirs::newest,
+    way::Way,
 };
 use ferry_core::{
     Fault, Print, PublicKey,
     archive::{self, Writer},
     format::{Item, Release},
-    http::Thing,
+    http::{Caller, Thing},
     list::{self, List},
     name,
     verdict::fits,
@@ -70,18 +73,37 @@ pub(crate) struct Done {
     pub(crate) reused: u64,
 }
 
-/// `http://HOST/#KEY`. The key is the part that matters: it's how every list is checked, and how a ferry proves it's the
-/// right one. It starts with http so a browser can open it too, but another ferry always asks for a private line. A plain
-/// file server can't open one, so its link is `http://HOST/?plain#KEY`.
+/// An invitation is `ferry://HOST/?invite=SECRET#KEY`. The key is how every list is checked, and how a ferry proves it's the
+/// right one. The secret is how you prove they let you in. A public shelf doesn't need one, so its link is `http://HOST/#KEY`,
+/// and a browser can open it too. Another ferry always asks for a private line. A plain file server can't open one, so its
+/// link is `http://HOST/?plain#KEY`.
 pub(crate) fn link(text: &str) -> R<Place> {
-    let rest = text.strip_prefix("http://").ok_or("Links start with http://")?;
+    let invited = text.strip_prefix(SCHEME);
+    let rest = invited.or_else(|| text.strip_prefix("http://")).ok_or("Links start with ferry:// or http://")?;
     let (host, by) = rest
         .split_once('#')
         .and_then(|(host, key)| Some((host, PublicKey::read(key)?)))
-        .ok_or("That link is missing its key. Copy the whole line that `ferry share` printed")?;
-    let (host, plain) = host.strip_suffix("?plain").map_or((host, false), |host| (host, true));
-    let host = host.trim_end_matches('/');
-    Ok(Place { host: if host.contains(':') { host.to_string() } else { format!("{host}:80") }, by, lock: 0, plain })
+        .ok_or("That link is missing its key. Copy the whole link they gave you")?;
+    let (host, way, plain) = match (invited, host.split_once('?')) {
+        (Some(_), Some((_, rest))) if rest.starts_with("pair=") => {
+            return Err("That link pairs two devices of yours. Use `ferry join`".into());
+        }
+        (Some(_), Some((host, rest))) => {
+            let secret = rest.strip_prefix("invite=").and_then(Print::read);
+            (host, Some(secret.ok_or("That invitation is damaged. Copy the whole link they gave you")?), false)
+        }
+        (Some(_), None) => return Err("That invitation is damaged. Copy the whole link they gave you".into()),
+        (None, Some((host, "plain"))) => (host, None, true),
+        (None, _) => (host, None, false),
+    };
+    let (host, way) = (host.trim_end_matches('/'), way.map(|secret| Way::from_link(Caller::Guest, secret)));
+    Ok(Place {
+        host: if host.contains(':') { host.to_string() } else { format!("{host}:80") },
+        by,
+        lock: 0,
+        plain,
+        way,
+    })
 }
 pub(crate) fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
     let free = disk::free(dir)?;
@@ -95,12 +117,10 @@ pub(crate) fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
 impl Copier<'_> {
     /// Asks for everything on somebody's shelf that isn't here. Nothing is fetched yet.
     pub(crate) fn queue(&self, from: &str, done: &mut Done) -> R<()> {
-        let (root, mut place) = (&self.shelf.root, link(from)?);
-        let key = place.by;
-        let seen = known::seen(self.home, key);
-        place.lock = seen.as_ref().map_or(0, |(lock, _)| *lock);
+        let (root, place) = (&self.shelf.root, known::place(self.home, from)?);
+        let (key, seen) = (place.by, known::seen(self.home, place.by));
         scan::scan(self.shelf, Look::New, None)?;
-        let mut line = Line::new(place);
+        let mut line = Line::new(place.clone());
         let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
         done.name = name::clean(&name);
         self.shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
@@ -116,7 +136,7 @@ impl Copier<'_> {
                     let size = weight(&raw, &list);
                     (need, biggest, turn) = (need.saturating_add(size), size.max(biggest), turn + 1);
                     let (title, series) = (name::clean(&list.title), item.series.map(|s| name::clean(&s)));
-                    let (release, by, from) = (item.release, item.from, from.into());
+                    let (release, by, from) = (item.release, item.from, place.link());
                     new.push((Note { release, by, from, title, series, turn, asleep: false }, raw));
                 }
                 Fate::Asleep(note) => {
@@ -129,7 +149,7 @@ impl Copier<'_> {
                 Fate::Gone => done.gone += 1,
             }
         }
-        known::remember(self.home, from, &now)?;
+        known::remember(self.home, &place, &now)?;
         // Pages wait beside the queue until their chapter is whole, so for a moment one of them is here twice.
         room(root, need.saturating_add(biggest), self.keep)?;
         if !new.is_empty() {
@@ -179,14 +199,15 @@ impl Copier<'_> {
         let turn = turn(self.home, root)?;
         let _ = turn.lock();
         sweep(root);
-        let (mut why, mut dark): (_, HashMap<String, String>) = (None, HashMap::new());
+        let (mut why, mut dark): (_, HashMap<PublicKey, String>) = (None, HashMap::new());
         loop {
             let before = done.copied;
             for note in coming::all(self.shelf)? {
                 if note.held(root) {
                     continue;
                 }
-                if let Some(why) = dark.get(&note.from) {
+                let from = link(&note.from).map_or(note.by, |place| place.by);
+                if let Some(why) = dark.get(&from) {
                     note.stuck(root, Some(why));
                     continue;
                 }
@@ -197,7 +218,7 @@ impl Copier<'_> {
                     } else {
                         note.stuck(root, Some(&e.to_string()));
                         if e.is::<Dark>() {
-                            dark.insert(note.from, e.to_string());
+                            dark.insert(from, e.to_string());
                         }
                     }
                     why.get_or_insert(e);

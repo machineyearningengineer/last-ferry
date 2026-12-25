@@ -62,3 +62,7 @@ unwrap_used = "deny"
 [[test]]
 name = "spread"
 path = "laws/spread.rs"
+
+[[test]]
+name = "asking"
+path = "laws/asking.rs"

@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto"
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
+import { link as invited } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-gone-"), up = {}
@@ -19,7 +20,7 @@ const ferry = (who, name, ...a) => new Promise(ok => {
 })
 const share = (who, port = "0") => new Promise(ok => {
   const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok(link) })
+  invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL"); delete up[who] })
 const files = who => readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => !f.startsWith(".") && /\.(cbz|png)$/.test(f)).sort().join()

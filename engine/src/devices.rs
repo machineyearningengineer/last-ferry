@@ -5,14 +5,17 @@ use crate::{
     answers::{many, now},
     copy::{Copier, Done, KEEP, link},
     disk, gone,
+    invite::SCHEME,
+    known,
     line::{Line, Place},
     ours::{self, Closed, Device, Folder, Ours},
     shelf::Shelf,
+    way::Way,
     whoami,
 };
 use ferry_core::{
     Print,
-    http::{Request, Thing},
+    http::{Caller, Request, Thing},
 };
 use serde_json::json;
 use std::{fmt::Write, net::TcpStream, path::Path, thread, time::Duration};
@@ -20,8 +23,6 @@ use std::{fmt::Write, net::TcpStream, path::Path, thread, time::Duration};
 const DAY: u64 = 24 * 60 * 60;
 /// How long a pairing link works for.
 const MINUTES: u64 = 10;
-/// What a pairing link starts with, so a phone that reads one from a screen opens the app.
-const SCHEME: &str = "ferry://";
 
 /// How often devices that can reach each other swap what's new. If nothing is, it's one small question.
 const OFTEN: Duration = Duration::from_secs(60);
@@ -41,16 +42,20 @@ fn once(shelf: &Shelf, home: &Path, door: Option<String>) -> R<()> {
     let Some(ours) = ours::ours(home)? else { return Ok(()) };
     round(shelf, home, &ours, None).map(drop)
 }
-/// What only one of your own devices may ask, on a private line. Nothing, if it's not that. `note` is the last one we
+/// What only one of your own devices may ask, or one that's being paired. Nothing, if it's not that. `note` is the last one we
 /// closed for this guest, because they ask about it first and for it next.
 pub(crate) fn answer(
     shelf: &Shelf,
     home: &Path,
     asked: &Request,
+    caller: Caller,
     note: &mut Option<Closed>,
     body: impl FnOnce(u64) -> R<Vec<u8>>,
 ) -> R<Option<Vec<u8>>> {
-    Ok(match asked.thing {
+    if !matches!(caller, Caller::Mine | Caller::Pairing) {
+        return Ok(None);
+    }
+    Ok(match asked.may(caller) {
         Some(Thing::Pair(once)) if !asked.only_head => paired(shelf, home, once)?,
         Some(Thing::Newest(key)) => {
             let Some(ours) = ours::ours(home)?.filter(|ours| ours.name() == key) else { return Ok(None) };
@@ -116,7 +121,10 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
             all.push(Met { id: key, name, link, heard, on, listed: 0 });
             continue;
         }
-        let mut heard = link.as_ref().map(|link| ours.swap(shelf, &mut Device::at(link)?));
+        let mut heard = link.as_ref().map(|link| ours.swap(shelf, &mut Device::at(link, ours)?));
+        if let (Some(link), Some(Ok(_))) = (link.as_ref().and_then(|text| self::link(text).ok()), &heard) {
+            known::not_a_guest(home, link.by)?;
+        }
         let mut done = Done::default();
         if let (Some(copier), Some(link), Some(Ok(_))) = (shelves, &link, &heard)
             && let Err(e) = copier.follow(link, &mut done)
@@ -158,15 +166,18 @@ fn leaving(shelf: &Shelf, home: &Path, to: &Place) -> R<Vec<String>> {
     others.extend(shelf.own("notes")?.filter(|folder| !folder.is_empty()));
     Ok(others)
 }
-pub(crate) fn pair(a: &Asked) -> R<Answer> {
-    let shelf = a.shelf()?;
-    let door = shelf.own("door")?.filter(|link| {
+/// Where others can reach this ferry, if it's up and they can.
+pub(crate) fn door(shelf: &Shelf) -> R<Option<String>> {
+    Ok(shelf.own("door")?.filter(|link| {
         let near = link.rsplit_once('#').and_then(|(at, _)| at.trim_end_matches('/').rsplit_once(':')?.1.parse().ok());
         near.is_some_and(|port| {
             TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(1)).is_ok()
         })
-    });
-    let door = door.ok_or(
+    }))
+}
+pub(crate) fn pair(a: &Asked) -> R<Answer> {
+    let shelf = a.shelf()?;
+    let door = door(&shelf)?.ok_or(
         "Your other device has to be able to reach this one. Leave `ferry share --network` running, then try again",
     )?;
     if a.yes("again") {
@@ -178,7 +189,7 @@ pub(crate) fn pair(a: &Asked) -> R<Answer> {
     getrandom::fill(&mut once).map_err(|_| "couldn't make a link")?;
     let once = Print::from_bytes(once);
     let until = now() + MINUTES * 60;
-    shelf.set("pair", &format!("{} {until}", Print::of(once.as_bytes())))?;
+    shelf.set("pair", &format!("{} {until} {}", Way::from_link(Caller::Pairing, once).key(), group(a.home)?))?;
     // It never starts with http, because a browser would send the secret part where anybody on the network can read it.
     let (at, key) = door.strip_prefix("http://").and_then(|door| door.split_once("/#")).ok_or("a link has a key")?;
     let join = format!("{SCHEME}{at}/?pair={once}#{key}");
@@ -186,12 +197,21 @@ pub(crate) fn pair(a: &Asked) -> R<Answer> {
         format!("On your other device, within {MINUTES} minutes:\n  ferry join '{join}' FOLDER\n\nIt works once.");
     Ok(Answer::new(json!({ "link": join, "until": until }), text))
 }
+/// Which devices a pairing link is for. When they start again with a new secret, the links they made end too.
+fn group(home: &Path) -> R<String> {
+    Ok(ours::way(home)?.map_or(String::new(), |way| Print::of(way.key().as_bytes()).to_string()))
+}
+/// The pairing link that somebody could still use.
+pub(crate) fn waiting(shelf: &Shelf, home: &Path) -> R<Option<Way>> {
+    let kept = shelf.own("pair")?.unwrap_or_default();
+    let [print, until, whose] = kept.split(' ').collect::<Vec<_>>()[..] else { return Ok(None) };
+    let fits = until.parse().is_ok_and(|until: u64| now() < until) && whose == group(home)?;
+    Ok(Print::read(print).filter(|_| fits).map(|key| Way::new(Caller::Pairing, key)))
+}
 /// What to give whoever comes with a pairing link. Asking uses it up.
 fn paired(shelf: &Shelf, home: &Path, once: Print) -> R<Option<Vec<u8>>> {
     let kept = shelf.own("pair")?.unwrap_or_default();
-    let fits = kept.split_once(' ').is_some_and(|(print, until)| {
-        print == Print::of(once.as_bytes()).to_string() && until.parse().is_ok_and(|until: u64| now() < until)
-    });
+    let fits = waiting(shelf, home)? == Some(Way::from_link(Caller::Pairing, once));
     // Whoever deletes it first gets in, so two people with one link can't both.
     if fits && shelf.used(&kept)? { ours::secret(home, false).map(Some) } else { Ok(None) }
 }
@@ -213,15 +233,17 @@ pub(crate) fn join(a: &Asked) -> R<Answer> {
         );
         return Ok(Answer { well: false, ..Answer::new(json!({ "with": null, "heard": 0, "others": others }), text) });
     }
+    let (by, to) = (to.by, Place { way: Some(Way::from_link(Caller::Pairing, once)), ..to });
     let secret = Line::new(to).get(Thing::Pair(once), 32);
     let secret = secret.map_err(|e| format!("Couldn't pair: {e}. A link works once, and for {MINUTES} minutes"))?;
     let ours = ours::join(a.home, &secret)?;
+    known::not_a_guest(a.home, by)?;
     if !others.is_empty() {
         part(&shelf)?;
         shelf.set("notes", "")?;
     }
     here(&shelf, a.home)?;
-    let heard = ours.swap(&shelf, &mut Device::at(&door)?)?;
+    let heard = ours.swap(&shelf, &mut Device::at(&door, &ours)?)?;
     let name = shelf.device_at(&door)?.unwrap_or_else(|| "your other device".into());
     let text = format!("Paired with {name}. {} came across", many(heard as u64, "thing"));
     Ok(Answer::new(json!({ "with": name, "heard": heard, "others": [] }), text))

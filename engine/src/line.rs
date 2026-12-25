@@ -1,6 +1,7 @@
 //! One open line to another ferry, kept open between pages.
 use crate::{
     R, tls,
+    way::Way,
     wire::{Timed, Wire},
 };
 use ferry_core::{
@@ -91,6 +92,14 @@ pub(crate) struct Place {
     pub(crate) lock: u8,
     /// It's only files on a server, so there's nobody to open a private line with. Its link says so.
     pub(crate) plain: bool,
+    /// What we come in with. Nothing, if anybody may come.
+    pub(crate) way: Option<Way>,
+}
+impl Place {
+    /// How to write it down. What lets us in is never in it.
+    pub(crate) fn link(&self) -> String {
+        format!("http://{}/{}#{}", self.host, if self.plain { "?plain" } else { "" }, self.by)
+    }
 }
 type Open = BufReader<Box<dyn Wire + Send>>;
 
@@ -210,7 +219,8 @@ impl Line {
     pub(crate) fn answers(&self) -> bool {
         self.picked_up
     }
-    /// Nothing is asked for until they've proved who they are, so a stranger in the middle doesn't learn what you want.
+    /// We go first, with something only they could have given us that says nothing to anybody else. Then nothing is asked for
+    /// until they've proved who they are, so a stranger in the middle doesn't learn what you want.
     fn open(&mut self) -> R<Open> {
         self.picked_up = false;
         let mut last = None;
@@ -232,7 +242,12 @@ impl Line {
             let (s, secret) =
                 tls::call(s).inspect_err(|e| self.picked_up = matches!(e.downcast_ref(), Some(Stop::Full)))?;
             let (mut s, mut raw) = (wrap(Box::new(s)), vec![]);
-            self.over(&mut s, Thing::Line, format::Line::MOST, &mut raw, false)?;
+            let proof = self.to.way.as_ref().map(|way| way.prove(self.to.by, secret)).transpose()?;
+            let asked = self.over(&mut s, Thing::Line(proof), format::Line::MOST, &mut raw, false);
+            asked.map_err(|e| match e.downcast_ref() {
+                Some(Stop::Missing) => Way::refused(self.to.way.as_ref()).into(),
+                _ => e,
+            })?;
             tls::proved(&raw, secret, &self.to)?;
             s
         };

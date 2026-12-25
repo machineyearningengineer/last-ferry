@@ -6,6 +6,7 @@ import { get } from "node:http"
 import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
 import { zip } from "../prototype/onefile.mjs"
+import { link as invited, near, keyOf } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-fresh-"), up = []
@@ -19,7 +20,7 @@ const run = (...a) => new Promise(ok => { const p = spawn(FERRY, a); p.on("exit"
 const says = (who, name, ...a) => new Promise(ok => { const p = spawn(FERRY, [name, `${tmp}/${who}`, ...a, "--json", "--data", `${tmp}/${who}-data`]); let said = ""; p.stdout.on("data", d => said += d); p.on("exit", () => ok(said)) })
 const share = who => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${who}-data`]); let said = ""; up.push(p)
-  p.stdout.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok(link) })
+  invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 // Read from the index itself, because asking Ferry to look would be cheating.
 const index = (who, f) => { const at = `${tmp}/${who}-data`, db = new DatabaseSync(`${at}/${readdirSync(at).find(x => /^[0-9a-f]+-.*\.db$/.test(x))}`, { readOnly: true }); try { return f(db) } finally { db.close() } }
@@ -55,7 +56,7 @@ await Promise.all([
     await says("eve", "pause"); await says("eve", "limit", "--gigabytes", "7"); await run("allow", "https://reader.example", `${tmp}/eve`, "--data", `${tmp}/eve-data`)
     const at = `${tmp}/eve-data`, was = told("eve"), all = async () => [JSON.parse(await says("eve", "state")).paused, JSON.parse(await says("eve", "limit")).limit].join()
     const before = await all(); for (const f of readdirSync(at)) if (/^[0-9a-f]+-/.test(f)) rmSync(`${at}/${f}`)
-    const [door, key] = (await share("eve")).split("#"), now = told("eve"), as = site => new Promise(ok => get(`${door}by/${key}.json`, { headers: { origin: site } }, r => { r.resume(); ok(r.headers["access-control-allow-origin"]) }))
+    const eve = await share("eve"), [door, key] = [near(eve) + "/", keyOf(eve)], now = told("eve"), as = site => new Promise(ok => get(`${door}by/${key}.json`, { headers: { origin: site } }, r => { r.resume(); ok(r.headers["access-control-allow-origin"]) }))
     T("nor does it forget which website you let in", await as("https://reader.example") === "https://reader.example" && !await as("https://other.example"))
     T("an update that makes the index again keeps you paused, limited and called the same", before === "true,7000000000" && await all() === before && now.name === "Eve's shelf" && now.number > was.number && existsSync(`${at}/yours.db`), await all())
   })(),

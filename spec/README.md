@@ -132,20 +132,40 @@ Two ferries talk over TLS 1.3, on the same port as everything else. Both ends al
 Nobody hands out certificates for homes, so TLS doesn’t say who answered. The ferry says it:
 
 1. Both ends work out 32 bytes that only they know. It’s the `tls-exporter` value from [RFC 9266](https://www.rfc-editor.org/rfc/rfc9266).
-2. Ask for `GET /line` first, and nothing else. The answer is a signed list of kind `line`, holding the SHA-256 of those bytes.
-3. Check it with the key in the link. If it’s wrong, hang up.
+2. Ask for `GET /line/PROOF` first, and nothing else. `PROOF` shows you’re [allowed in](#who-may-come-in). With nothing to show, ask for `GET /line`.
+3. The answer is a signed list of kind `line`, holding the SHA-256 of those bytes.
+4. Check it with the key in the link. If it’s wrong, hang up.
 
-Somebody in the middle has two lines with two different secrets, so the signature they pass on doesn’t fit. All they learn is which address you called, and that you asked who was there.
+Somebody in the middle has two lines with two different secrets, so neither the proof nor the signature they pass on fits. All they learn is which address you called, and that you asked who was there.
 
-A link is `http://HOST/#KEY`, so a browser can open it too. **Another ferry always opens a private line, whatever the link starts with.** A plain file server can’t open one, so its link has to say so: `http://HOST/?plain#KEY`. Everything from it is still checked. Anybody on the way can see what was asked for, so a plain server is never asked about something that came over a private line.
+A public shelf’s link is `http://HOST/#KEY`, so a browser can open it too. **Another ferry always opens a private line, whatever the link starts with.** A plain file server can’t open one, so its link has to say so: `http://HOST/?plain#KEY`. Everything from it is still checked. Anybody on the way can see what was asked for, so a plain server is never asked about something that came over a private line.
 
-A browser won’t open these lines, because it only accepts certificates from the companies it knows. Reading in a browser over your own network is still plain HTTP.
+A browser won’t open these lines, because it only accepts certificates from the companies it knows. Reading in a browser on another computer is still plain HTTP, and only works with a public shelf.
+
+### Who may come in
+
+**A shelf lets in nobody until somebody says so.** You come in with one of three secrets, 32 bytes each:
+
+| You are | The secret | `WHO` | `K` |
+|---|---|---|---|
+| Invited | In your link, `ferry://HOST/?invite=SECRET#KEY`, in hex. Each person gets their own | `guest` | SHA-256 of the secret |
+| Another device of the owner | [Shared by their devices](#your-own-devices) | `device` | The secret |
+| A device that’s being paired | `ONCE`, in the pairing link | `pairing` | SHA-256 of the secret |
+
+`PROOF` is HMAC-SHA256 with the key `K`, in hex, over the text `ferry line 1 WHO KEY LINE`. `KEY` is the one in the link, and `LINE` is the SHA-256 from step 1, in hex. So a proof fits one line to one ferry. Played again, or passed on, it’s worth nothing. The secret itself is never sent, and the ferry only keeps `K`.
+
+**The guest proves it first. Until then every question gets the same answer,** a `404`, and the ferry hangs up. That goes for `/line` and `/who` as well, for things that don’t exist, for nonsense, and for anything asked in the open. So a stranger can learn that something answers there, and nothing about whose it is or what’s on it.
+
+- **It’s checked again for each question.** When an invitation ends, a line that’s already open ends too.
+- **A public shelf lets in anybody,** so its link needs no secret. The owner has to choose that.
+- **A pairing link opens the pairing and nothing else.** A guest can’t read or write the owner’s notes between devices.
+- **It never starts with `http`,** because a browser would send `SECRET` in the open.
 
 ## Your own devices
 
 What you’ve read isn’t published, so no other program has to understand this. It uses the same two names, and it’s written down so another program can.
 
-**There’s no account, and no device is in charge.** Your devices share 32 secret bytes. From those, with HKDF-SHA512 (salt `ferry devices 1`), come a signing key (info `name`, 64 bytes: the ML-DSA-65 seed, then the Ed25519 one) and an AES-256-GCM-SIV key (info `seal`). The first one’s `KEY` is a name only your devices know.
+**There’s no account, and no device is in charge.** Your devices share 32 secret bytes. From those, with HKDF-SHA512 (salt `ferry devices 1`), come a signing key (info `name`, 64 bytes: the ML-DSA-65 seed, then the Ed25519 one), an AES-256-GCM-SIV key (info `seal`) and what [lets them into each other](#who-may-come-in) (info `way in`, 32 bytes). The first one’s `KEY` is a name only your devices know.
 
 **A fact** is one thing you did: `[about, what, spot, value, at]`.
 
@@ -167,7 +187,7 @@ For each `about`, `what` and `spot`, the largest `(at, value)` wins. That’s th
 
 To swap, read the notice at `GET /by/KEY.json`. If its print is yours, that’s all. If not, get the notes you don’t have, keep what’s newer, and give back what they lack as one note with `PUT /by/KEY.json`. **A ferry takes a `PUT` only on a private line, and only for that one name.** A folder works too, laid out like any dock, with the pieces that changed and the notice written last. Whatever carries it sees how big the closed notes are, and when they changed.
 
-**Pairing** is a link that works once, for ten minutes: `ferry://HOST/?pair=ONCE#KEY`. It never starts with `http`, because a browser would send `ONCE` in the open. It can be shown as a QR code, and the phone’s own camera then opens the app. The new device opens a private line, checks that the ferry has that `KEY`, and only then asks for `GET /pair/ONCE`. It gets the 32 bytes back. A device holds one secret at a time, so one that already has some asks before it takes others. To leave a device out, make new bytes and pair the others again.
+**Pairing** is a link that works once, for ten minutes: `ferry://HOST/?pair=ONCE#KEY`. It never starts with `http`, because a browser would send `ONCE` in the open. It can be shown as a QR code, and the phone’s own camera then opens the app. The new device opens a private line, [proves it has `ONCE`](#who-may-come-in), checks that the ferry has that `KEY`, and only then asks for `GET /pair/ONCE`. It gets the 32 bytes back. A device holds one secret at a time, so one that already has some asks before it takes others. To leave a device out, make new bytes and pair the others again.
 
 ### The same library
 
@@ -189,7 +209,7 @@ This works for anybody’s shelf. Your own devices do it for each other.
 | Newest | `GET /by/KEY.json` |
 | Want | `GET /f/PRINT`. It’s a list or a page, and either way the print is checked |
 | Compare | `GET /have/RELEASE`, one bit per page, lowest bit first. A half-finished copy answers too, and sends the pages it has |
-| Claim | `POST /claim/RELEASE`, signed by the ferry. `POST /leave/RELEASE` ends it. The beacon calls `GET /who` and `GET /have/RELEASE` before it believes a new one |
+| Claim | `POST /claim/RELEASE`, signed by the ferry. `POST /leave/RELEASE` ends it. The beacon calls `GET /who` and `GET /have/RELEASE` before it believes a new one. Only a public ferry answers those |
 | Prove | `GET /f/PAGE`, a random one |
 | Withdraw | **Open** |
 

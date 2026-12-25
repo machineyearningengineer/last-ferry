@@ -35,7 +35,7 @@ The Mac build isn’t signed with Apple yet. If you fetch it with a browser, you
 |---|---|
 | Password or administrator | Never |
 | Your files | Only the folder you name. It reads them, and only adds new ones when you copy |
-| Network | Only when you share, copy, pair or sync. `share` is for this computer alone until you add `--network` |
+| Network | Only when you share, copy, pair or sync. `share` is for this computer alone until you add `--network`. Then your own devices and people you invite can come in, and nobody else |
 | Running by itself | Never. It stops when you stop it |
 | Calling home | Never. It doesn’t even look for updates |
 

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
 import { fromCbz } from "../prototype/cbz.mjs"
 import { zip } from "../prototype/onefile.mjs"
+import { link as invited } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-mend-"), up = {}
@@ -23,7 +24,7 @@ const ferry = (who, name, ...a) => new Promise(ok => {
 const copy = (from, who) => new Promise(ok => { const p = spawn(FERRY, ["copy", from, `${tmp}/${who}`, "--keep-free", "0", "--data", `${tmp}/${who}-data`]); p.on("exit", ok) })
 const share = (who, port = "0") => new Promise(ok => {
   const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
-  p.stdout.on("data", d => { said += d; const link = /'(http:[^']*)'/.exec(said)?.[1]; if (link) ok(link) })
+  invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL") })
 const file = (who, name) => `${tmp}/${who}/${name}.cbz`, print = at => createHash("sha256").update(readFileSync(at)).digest("hex")

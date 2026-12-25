@@ -8,9 +8,9 @@ use crate::{
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{many, unhex},
     coming::{self, Note},
-    copy::link,
     gone,
     line::Line,
+    ours::{self, Device},
     page,
     scan::{self, Look},
     shelf::{Shelf, Stamp, Work},
@@ -46,9 +46,10 @@ impl Other {
 /// Only your own devices count. Anybody else can go dark.
 fn others(shelf: &Shelf, home: &Path) -> R<Vec<Other>> {
     let (me, mut all) = (whoami::device(home)?, vec![]);
+    let Some(ours) = ours::ours(home)? else { return Ok(all) };
     for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
         if let Some(link) = shelf.said_of(key.as_bytes(), "ferry")? {
-            all.push(Other { line: Line::new(self::link(&link)?), link });
+            all.push(Other { line: Device::at(&link, &ours)?.0, link });
         }
     }
     Ok(all)

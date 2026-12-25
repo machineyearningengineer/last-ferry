@@ -1,6 +1,6 @@
 //! The few words of HTTP that ferries speak: read one thing, or part of it.
 use crate::{Fault, Print, PublicKey, Sure};
-use alloc::{format, string::String};
+use alloc::{format, string::String, vec::Vec};
 use core::net::IpAddr;
 
 /// The most bytes a request or the top of a reply may take.
@@ -21,8 +21,8 @@ pub enum Thing {
     Part(&'static str),
     /// This ferry's key.
     Who,
-    /// Proof that this ferry is on the other end of a private line.
-    Line,
+    /// Proof that this ferry is on the other end of a private line. Whoever has to be known first sends their own with it.
+    Line(Option<Print>),
     /// The newest thing this key has signed. The only file that ever changes.
     Newest(PublicKey),
     /// What's kept and what's wrong, for the owner.
@@ -43,30 +43,22 @@ pub enum Thing {
 impl Thing {
     /// From the path in a request. Anything that isn't exactly one of ours is nothing.
     pub fn read(path: &str) -> Option<Thing> {
-        Some(match path {
-            "/" => Thing::Home,
-            "/who" => Thing::Who,
-            "/line" => Thing::Line,
-            "/state" => Thing::State,
-            "/works" => Thing::Works,
-            "/places" => Thing::Places,
-            _ => {
-                if let Some(part) = PARTS.iter().find(|s| **s == path) {
-                    return Some(Thing::Part(part));
-                }
-                let (kind, name) = path.strip_prefix('/')?.split_once('/')?;
-                if kind == "by" {
-                    return PublicKey::read(name.strip_suffix(".json")?).map(Thing::Newest);
-                }
-                match (kind, Print::read(name)?) {
-                    ("f", print) => Thing::File(print),
-                    ("have", print) => Thing::Have(print),
-                    ("work", print) => Thing::Work(print),
-                    ("pair", print) => Thing::Pair(print),
-                    _ => return None,
-                }
-            }
-        })
+        let plain = [Thing::Home, Thing::Who, Thing::Line(None), Thing::State, Thing::Works, Thing::Places];
+        let mut whole = plain.into_iter().chain(PARTS.map(Thing::Part));
+        if let Some(thing) = whole.find(|thing| thing.path() == path) {
+            return Some(thing);
+        }
+        let (kind, name) = path.strip_prefix('/')?.split_once('/')?;
+        let print = Print::read(name);
+        match kind {
+            "by" => PublicKey::read(name.strip_suffix(".json")?).map(Thing::Newest),
+            "f" => print.map(Thing::File),
+            "have" => print.map(Thing::Have),
+            "work" => print.map(Thing::Work),
+            "pair" => print.map(Thing::Pair),
+            "line" => print.map(|proof| Thing::Line(Some(proof))),
+            _ => None,
+        }
     }
     /// The path to ask for it.
     pub fn path(self) -> String {
@@ -74,7 +66,8 @@ impl Thing {
             Thing::Home => "/".into(),
             Thing::Part(path) => path.into(),
             Thing::Who => "/who".into(),
-            Thing::Line => "/line".into(),
+            Thing::Line(None) => "/line".into(),
+            Thing::Line(Some(print)) => format!("/line/{print}"),
             Thing::Newest(key) => format!("/by/{key}.json"),
             Thing::State => "/state".into(),
             Thing::Works => "/works".into(),
@@ -91,6 +84,20 @@ impl Thing {
     }
 }
 
+/// Who's asking. It's worked out once, before anything is answered.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Caller {
+    /// Nobody we know. They hear the same no to everything, so they can't tell what's here or whose it is.
+    Stranger,
+    /// Somebody with a pairing link. It's good for one thing.
+    Pairing,
+    /// Somebody who was invited, or anybody at all if the shelf is public.
+    Guest,
+    /// One of your own devices.
+    Mine,
+    /// You, on this computer.
+    Owner,
+}
 /// One request that made sense.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Request {
@@ -110,12 +117,22 @@ pub struct Request {
     pub site: Option<String>,
 }
 impl Request {
-    /// What this guest may have. The owner's own screens are for programs on their computer. A website open there is
-    /// still a stranger. Strangers get signed lists they can check.
-    pub fn may(&self, owner: bool) -> Option<Thing> {
-        let private = |thing: &Thing| matches!(thing, Thing::State | Thing::Works | Thing::Places | Thing::Work(_));
-        self.thing.filter(|thing| !private(thing) || (owner && self.site.is_none()))
+    /// What they may have. The owner's own screens are for programs on their computer, and a website open there is only a
+    /// guest. Guests get signed lists they can check.
+    pub fn may(&self, caller: Caller) -> Option<Thing> {
+        let owner = caller == Caller::Owner && self.site.is_none();
+        self.thing.filter(|thing| match thing {
+            Thing::State | Thing::Works | Thing::Places | Thing::Work(_) => owner,
+            Thing::Pair(_) => caller == Caller::Pairing,
+            Thing::Line(_) => caller != Caller::Stranger,
+            Thing::Newest(_) if self.gives.is_some() => caller == Caller::Mine,
+            _ => !matches!(caller, Caller::Stranger | Caller::Pairing),
+        })
     }
+}
+/// What gets an answer at all. A stranger hears the same whatever they said, so the way they're refused tells them nothing.
+pub fn admit(heard: Result<Request, Refusal>, caller: Caller) -> Result<Request, Refusal> {
+    if caller == Caller::Stranger { Err(Refusal::NotHere) } else { heard }
 }
 /// Why a request was turned away. The text is the first line of the reply.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -181,16 +198,12 @@ pub fn welcome(host: &str, owner: bool) -> bool {
 /// find nothing there. With no pass, anybody may ask. `owner` is whether they're on this computer.
 pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, Refusal> {
     let head = core::str::from_utf8(head).map_err(|_| Refusal::Nonsense)?;
-    let mut first = head.split("\r\n").next().unwrap_or("").split(' ');
-    let (Some(method), Some(path), Some(version), None) = (first.next(), first.next(), first.next(), first.next())
-    else {
-        return Err(Refusal::Nonsense);
-    };
+    let first: Vec<&str> = head.split("\r\n").next().unwrap_or("").split(' ').collect();
+    let &[method, path, version] = first.as_slice() else { return Err(Refusal::Nonsense) };
     let long = field(head, "content-length").filter(|n| *n != "0");
     let gives = (method == "PUT").then(|| long?.parse().ok()).flatten();
-    if (long.is_some() || !matches!(method, "GET" | "HEAD")) && gives.is_none()
-        || field(head, "transfer-encoding").is_some()
-    {
+    let odd = long.is_some() || !matches!(method, "GET" | "HEAD");
+    if odd && gives.is_none() || field(head, "transfer-encoding").is_some() {
         return Err(Refusal::OnlyReading);
     }
     let Some(host) = field(head, "host").filter(|host| welcome(host, owner)) else { return Err(Refusal::WrongName) };
@@ -283,8 +296,6 @@ pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Heard> {
         Some("503") => return Ok(Heard::Full),
         _ => return Ok(Heard::Missing),
     };
-    if start.checked_add(long).is_none_or(|end| end > most) {
-        return Err(Fault::TooBig);
-    }
+    start.checked_add(long).filter(|end| *end <= most).ok_or(Fault::TooBig)?;
     Ok(Heard::Here(start, long))
 }
