@@ -31,6 +31,16 @@ import UniformTypeIdentifiers
   }
   private var bars: (any NSObjectProtocol)?, outside: Any?
 
+  func hung() -> Bool {
+    if panels == nil {
+      panels = NotificationCenter.default.addObserver(forName: NSPopover.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.shut = ProcessInfo.processInfo.systemUptime }
+      }
+    }
+    return ProcessInfo.processInfo.systemUptime - shut < 0.4
+  }
+  private var panels: (any NSObjectProtocol)?, shut = 0.0
+
   /// While you read, the window's own buttons fade with everything else. Moving to the top of the window brings them back.
   func bare(_ yes: Bool) {
     reading = yes

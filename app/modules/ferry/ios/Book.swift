@@ -103,6 +103,11 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     adopt()
     setNeedsLayout()
     turn(to: leaf(with: at), animated: false)
+    let slots = leaves[here..<min(leaves.count, here + (look.sides ? 2 : 1))].flatMap { leaf -> [Leaf.Slot] in
+      if case .pages(let slots) = leaf.kind { return slots }
+      return []
+    }
+    Taken.open(look.sides && look.rtl ? slots.reversed() : slots, of: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base, on: self)
   }
   private var paper: UIColor { look.paper == "white" ? .white : .black }
   /// UIKit wants to know which screen a book is on.

@@ -36,8 +36,10 @@ Folding or unfolding keeps your page, and what you were searching for.
 | Go to a page | Drag the light along the route. It shows the page before you let go, and offers the way back |
 | Go to a chapter | The arrows beside the route, or **Chapters**, which opens at the one you’re on |
 | Look closer | Tap the middle twice, or pinch |
+| Change how it reads | **AA** at the top. The page stays in view and changes as you choose. Tap the page to put it away |
 | Change direction | Left to right, right to left or one long strip. It’s kept for that series |
 | Change how a page turns | Curl, slide, fade or none. If your phone is set to reduce motion, it fades |
+| Open a comic like a book | It’s already on. The cover lifts off the shelf and opens at your page. A tap skips it, **Open like a book** in the same settings turns it off, and it doesn’t run with reduced motion or VoiceOver. A long strip has no book to open, so its cover only lifts |
 | See what’s arriving | The lamp at the top. It’s lit while something is, and one button pauses all of it |
 | Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
 | Change how it looks | **⋯**, then **Theme and layout**. Pick a theme, or open a file somebody sent you |

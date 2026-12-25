@@ -19,6 +19,19 @@ module:
   async uncarry() -> bool
   // While you read on a Mac, the window's own buttons go away with the rest of the controls. A phone has none.
   async bare(yes: bool) -> bool
+  // Whether a panel was shut a moment ago. Pressing the button it hangs from shuts it before the press is
+  // heard, so without this the same press would open it again. A phone has none.
+  async hung() -> bool
+  // Takes the book with this cover off the shelf, and says whether it did. It opens at your page once the reader has one, and
+  // takes itself away. Open the reader either way.
+  async take(cover: string) -> bool
+  // Where a cover is. It draws nothing. `round` is how round its corners are.
+  view cover-place:
+    prop cover: string
+    prop round: string
+  // A strip is on the screen. It isn't a book, so one that's been taken off the shelf only fades into it.
+  view strip-place:
+    prop way: string
   // The sea behind the first start. `step` is hello, bring or arrive, and `covers` are the prints of what sails in. `words`
   // is how much of the screen the words have: the height of a tall one, or the width of a wide one.
   view first-sea:

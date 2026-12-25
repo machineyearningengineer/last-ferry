@@ -1,5 +1,5 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
-use { add, pick, woke } from "local/ferry"
+use { add, hung, pick, take, woke } from "local/ferry"
 use About, Chapter, Closet, Copied, Devices, Edition, Found, Joined, Line, Gone, Mark, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
@@ -26,6 +26,8 @@ routes nav:
   // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
   editions "/editions/:edition" modal detents="fit-content,large"
   settings "/settings" modal detents="fit-content,large"
+  // The same settings while you read. It stays low and clear, so you can see the page change.
+  how "/how" modal detents="45%,large" undimmed="45%"
   dress "/dress" modal detents="fit-content,large"
   marks "/marks" modal detents="fit-content,large"
   copy "/copy" modal detents="fit-content,large"
@@ -109,11 +111,19 @@ component App:
   derive card = beside ? slot * 2 + 24 : going.length > 1 ? room - 24 : room
   derive carried = beside && !listed ? (slot * 880 / 600 - 28) * 600 / 880 : 104
 
-  resource shelves = shelf(after ?? "", visit + filling)
+  resource shelves = shelf(after ?? "")
     pages after: string
     next (page, prev) => page.next
     limit 16
     as shape Shelf when opened
+  // Asked again in place. With `visit` among its arguments the covers would go and come back every time you did.
+  derive turn = visit + filling
+  state turn_seen = 0
+  task restock when turn != turn_seen key=turn:
+    after(1, askShelf)
+  action askShelf:
+    turn_seen = turn
+    refresh shelves
   resource going = reading(visit) as shape Series[12] else empty() when opened
 
   // What's on its way. It's only watched while something is moving, and the shelf is asked again once a series begins
@@ -398,15 +408,36 @@ component App:
     paper = value
   action setPair(value: bool):
     pair = value
+  action setOpens(value: bool):
+    opens = value
 
   action open(s: Series):
     let work = match s.matched { case some(m) => m.release ?? "", case none => "" }
     if work != "" || s.chapters <= 1:
-      read(work != "" ? work : s.first ?? "")
+      openBook(work != "" ? work : s.first ?? "", s.cover ?? "")
     else:
       words = ""
       nav = push(nav, path("series", s.id, s.title))
   action read(release: string):
+    let its_cover = top(nav).name == "series" ? story.cover : first(going.filter(s => match s.now { case some(now) => now.release == some(release), case none => false }).map(s => s.cover ?? ""))
+    openBook(release, its_cover ?? "")
+  // The book comes off the shelf first, and the reader gets ready beneath it.
+  state next_up = ""
+  mutation lifted as shape bool then goRead
+    on failed(e):
+      goRead()
+  action openBook(release: string, cover: string):
+    if opens && cover != "":
+      next_up = release
+      send lifted = take(cover=`${at}/f/${cover}`)
+    else:
+      turnTo(release)
+  action goRead:
+    let its_release = next_up
+    if its_release != "":
+      next_up = ""
+      turnTo(its_release)
+  action turnTo(release: string):
     fresh(0)
     bars = true
     nav = push(nav, path("read", release))
@@ -438,6 +469,14 @@ component App:
     nav = push(nav, path("copy"))
   action toSettings:
     nav = push(nav, path("settings"))
+  action toHow:
+    nav = push(nav, path("how"))
+  mutation hanging as shape bool then hang
+  action openHow:
+    send hanging = hung()
+  action hang:
+    if !(hanging ?? false):
+      showPopover("how", source="how-at")
   action toDress:
     nav = push(nav, path("dress"))
   // Somebody opened a link that belongs to this app.
@@ -606,14 +645,14 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf):
             Head(says=(first(told.map(x => x.label)) ?? "Editions"), edge=(20 + gutter), close=back)
             Editions(tall=tall, all=told, now=aimed, done=aimed_done, flip=flipDone, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
-        elif e.name == "settings":
+        elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)
-            Settings(tall=tall, mac=mac, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair)
+            Settings(tall=tall, edge=(20 + gutter), mac=mac, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
         elif e.name == "dress":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Theme and layout"):
             Head(says="Theme and layout", edge=(20 + gutter), close=back)
-            Wardrobe(tall=tall, it=closet, wrong=(match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=setTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
+            Wardrobe(tall=tall, edge=(20 + gutter), it=closet, wrong=(match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=setTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
         elif e.name == "marks":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Bookmarks", edge=(20 + gutter), close=back)
@@ -666,13 +705,18 @@ component App:
                 text(it.label, role="heading", aria-level=2)
                 button(press=bookmark, aria-label=(marked ? "Remove bookmark" : "Bookmark this page"), testId="bookmark"):
                   image(marked ? "symbol:sf/bookmark.fill" : "symbol:sf/bookmark")
-                button(press=toSettings, aria-label="How it reads", testId="options"):
+                button(press=openHow, aria-label="How it reads", testId="options"):
                   image("symbol:sf/textformat.size")
             if ready:
               Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
-              if bars:
-                Bars(docked=mac, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toSettings, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack, go_there=goThere)
+              if bars && !tuning:
+                Bars(docked=mac, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack, go_there=goThere)
               else:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):
                   column(width=`${round(100 * max(on, last) / max(1, total))}%`, height=2, background-color=look.ink)
+      // On a Mac the settings hang from their button, so the page changes behind them. A panel can't belong to one page, and
+      // the window's own button isn't in the page at all, so they hang from a mark kept behind it.
+      column(id="how-at", position="absolute", top=6, right=12, width=36, height=36, pointer-events="none", aria-hidden=true)
+      column(id="how", popover="auto", role="group", aria-label="Reading settings", width=380, padding-top=16, background-color=look.bg, testId="how"):
+        Settings(tall=min(720, tall + 100), edge=20, mac=mac, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)

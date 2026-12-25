@@ -30,7 +30,7 @@ Each has one job, so all three fit on one cover. Each has its own shape and come
 
 **Nothing moves unless something happened.** No spinners and no shimmer. Movement is short, and stops when somebody has asked their device for less of it.
 
-Every movement takes one of these times. A drawing of the sea keeps its own.
+Every movement takes one of these times. A drawing of the sea keeps its own, and so does a book opening: half a second to lift, one more to open. Nothing waits for it, a tap skips it, and it has a switch.
 
 <!-- made: pace -->
 | Thousandths of a second | For |
@@ -129,6 +129,7 @@ Every gap is one of these.
 
 - 16 from the edge of a phone, 20 in a sheet and 24 between covers on a wide screen.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
+- Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose.
 - Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.
 - Covers line up. Names start level whether or not there’s a line above them.
 - A wide row is always full. The card for what you’re reading is two covers wide and as tall as one, and the shelf starts beside it.

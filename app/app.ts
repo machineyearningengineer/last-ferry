@@ -43,7 +43,7 @@ const row = (s: Series): Series => ({
 export async function home(_visit: number): Promise<string> {
   return read(await open());
 }
-export async function shelf(after: string, _visit: number): Promise<{ series: Series[]; next: string | null }> {
+export async function shelf(after: string): Promise<{ series: Series[]; next: string | null }> {
   const { series, next } = await act("series", { after, most: 60 });
   return { series: series.map(row), next };
 }

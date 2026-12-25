@@ -9,7 +9,11 @@ import struct ExactModules.CallContext
 /// What the screens can ask the device for. `Device` is the part that's different on a phone and a Mac.
 final class FerryModule: ExactModule {
   override class var views: [String: ExactNativeFactory] {
-    [Book.tag: Book.factory { _, events in Book(events: events) }, Sea.tag: Sea.factory { _, events in Sea(events: events) }]
+    [
+      Book.tag: Book.factory { _, events in Book(events: events) }, Sea.tag: Sea.factory { _, events in Sea(events: events) },
+      CoverPlace.tag: CoverPlace.factory { _, events in CoverPlace(events: events) },
+      StripPlace.tag: StripPlace.factory { _, events in StripPlace(events: events) },
+    ]
   }
   private let device = Device()
 
@@ -50,6 +54,8 @@ final class FerryModule: ExactModule {
     device.bare(args.yes)
     return args.yes
   }
+  func hung(context: CallContext, args: LocalFerry_HungArgs) async throws -> Bool { await device.hung() }
+  func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
     await device.add(["cbz", "zip"].compactMap { UTType(filenameExtension: $0) })
   }

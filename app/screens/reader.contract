@@ -1,7 +1,7 @@
 use Chapter, Edition, Gaps, Open, Page, Strip, many, where, who from "./shapes.contract"
 use Dashes, Go, Round from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
-use book-pages, Spot from "local/ferry"
+use { book-pages, strip-place, Spot } from "local/ferry"
 
 // What the last leaf says.
 fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
@@ -12,6 +12,7 @@ members App:
   state taps = true persist
   state paper = "black" persist
   state pair = true persist
+  state opens = true persist
 
   derive release = first(params(nav, "release")) ?? ""
   // Asked again each time you open it, because you may have read on somewhere else since. Until that’s answered, nothing
@@ -29,6 +30,9 @@ members App:
     every(1000, lookAgain)
   action lookAgain:
     refresh left_out
+  // On a phone the settings sit under the page, and the page still turns.
+  derive tuning = top(nav).name == "how"
+  derive reading = tuning ? back(nav) : nav
   derive strip = it.way == "down"
   derive rtl = it.way == "rtl"
   derive total = it.all.length
@@ -101,18 +105,21 @@ members App:
     match it.after:
       some(e):
         fresh(0)
-        nav = replace(nav, path("read", e.release ?? ""))
+        nav = replace(reading, path("read", e.release ?? ""))
       none:
         bars = true
   action previous(from: number):
     match it.before:
       some(e):
         fresh(from)
-        nav = replace(nav, path("read", e.release ?? ""))
+        nav = replace(reading, path("read", e.release ?? ""))
       none:
         bars = true
   action middle(nothing: string):
-    bars = !bars
+    if tuning:
+      nav = reading
+    else:
+      bars = !bars
   action dragged(n: number):
     if n != drag:
       drag = n
@@ -148,7 +155,7 @@ members App:
     if taps && way != 0:
       scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + way * screen.height * 0.85))
     else:
-      bars = !bars
+      middle("")
   task settle key=(strip && ready ? `${release} ${beside}` : ""):
     after(50, settled)
   action settled:
@@ -180,6 +187,7 @@ component Reader:
     look: Look
   view:
     if it.way == "down":
+      strip-place(way=it.way, position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
       list(id="strip", virtualized=true, listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId="strip"):
         for s in it.all.map(p => Strip(id=`${p.at}`, page=some(p))).concat([Strip(id="end", page=none)]) key=s.id:
           column(width="100%"):

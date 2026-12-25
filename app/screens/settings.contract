@@ -2,12 +2,15 @@ use Choice, Pick, Switch from "../look/choice.contract"
 use Look, Small from "../look/style.contract"
 
 // How it reads. `way` is only for the series you're in. The rest is for everything.
+// A strip has no page to turn, so what's about turning isn't offered while you're in one.
 component Settings:
   props:
     tall: number
+    edge: number
     mac: bool
     inside: bool
     way: string
+    strip: bool
     style: string
     taps: bool
     paper: string
@@ -18,18 +21,22 @@ component Settings:
     set_taps: action
     set_paper: action
     set_pair: action
+    opens: bool
+    set_opens: action
   inject:
     look: Look
   view:
     scroll(id="settings-list", width="100%", max-height=tall, testId="settings"):
-      column(gap=32, padding="8px 20px 40px"):
+      column(gap=32, padding=`8px ${edge}px 40px 20px`):
         if inside:
           column(gap=8):
             Choice(says="Direction", all=[Pick(id="auto", says="Auto", icon="icon.auto"), Pick(id="ltr", says="Right", icon="icon.ltr"), Pick(id="rtl", says="Left", icon="icon.rtl"), Pick(id="down", says="Down", icon="icon.down")], is=way, pick=set_way, id="way")
             text("Only for this series. Auto does what the comic says.", class=Small, color=look.sub)
-        Choice(says="Page turn", all=[Pick(id="curl", says="Curl", icon="icon.curl"), Pick(id="slide", says="Slide", icon="icon.slide"), Pick(id="fade", says="Fade", icon="icon.fade"), Pick(id="none", says="None", icon="icon.still")].filter(p => !mac || p.id != "curl"), is=style, pick=set_style, id="style")
-        Choice(says="Around the page", all=[Pick(id="black", says="Dark", icon="icon.dark"), Pick(id="white", says="Light", icon="icon.light")], is=paper, pick=set_paper, id="paper")
+        if !strip:
+          Choice(says="Page turn", all=[Pick(id="curl", says="Curl", icon="icon.curl"), Pick(id="slide", says="Slide", icon="icon.slide"), Pick(id="fade", says="Fade", icon="icon.fade"), Pick(id="none", says="None", icon="icon.still")].filter(p => !mac || p.id != "curl"), is=style, pick=set_style, id="style")
+          Choice(says="Around the page", all=[Pick(id="black", says="Dark", icon="icon.dark"), Pick(id="white", says="Light", icon="icon.light")], is=paper, pick=set_paper, id="paper")
         column(gap=12):
           Switch(says=(mac ? "Click the sides to turn" : "Tap the sides to turn"), more=(taps ? "Middle for controls, twice to zoom" : mac ? "Swipe or use the arrow keys, click for controls, twice to zoom" : "Swipe to turn, tap for controls, twice to zoom"), on=taps, flip=set_taps, id="taps")
-          if wide:
+          Switch(says="Open like a book", more="The cover lifts off the shelf and opens at your page", on=opens, flip=set_opens, id="opens")
+          if wide && !strip:
             Switch(says="Two pages side by side", more="When the screen is wider than it’s tall", on=pair, flip=set_pair, id="pair")

@@ -1,5 +1,6 @@
 // The parts every screen is made of. They look the same on every device, so nothing here is borrowed from one.
 // Colours, corners and lettering come from the theme, and Ferry's own is brand/look.json.
+use { cover-place } from "local/ferry"
 use drawing from "./drawings.contract"
 use Look, Name, Small, Strong, Title, Touch from "./style.contract"
 
@@ -107,6 +108,9 @@ component Cover:
                 Dashes(color=look.ink, down=false, up=false)
       else:
         image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
+      // So its book can be taken from here.
+      if src != "":
+        cover-place(cover=src, round=corner, position="absolute", inset=0, aria-hidden=true)
       if sending:
         column(position="absolute", top=8, right=8):
           Lamp(lit=true)

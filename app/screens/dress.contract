@@ -7,6 +7,7 @@ use Look, Small, Strong from "../look/style.contract"
 component Wardrobe:
   props:
     tall: number
+    edge: number
     it: Closet
     wrong: string
     pick: action
@@ -20,7 +21,7 @@ component Wardrobe:
   derive mine = it.themes.some(t => t.mine && t.name == it.wearing)
   view:
     scroll(id="dress-list", width="100%", max-height=tall, testId="dress"):
-      column(gap=32, padding="8px 20px 40px"):
+      column(gap=32, padding=`8px ${edge}px 40px 20px`):
         column(gap=12, width="100%", role="radiogroup", aria-label="Theme"):
           text("Theme", class=Strong, color=look.ink)
           row(gap=12, width="100%", flex-wrap="wrap"):

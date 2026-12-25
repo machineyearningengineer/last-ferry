@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
   /// A phone has no window to tidy.
   func clear() {}
   func bare(_ yes: Bool) {}
+  func hung() -> Bool { false }
   private var picker: Picker?
 
   /// Every start needs a stop.

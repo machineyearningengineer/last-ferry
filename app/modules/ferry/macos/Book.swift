@@ -102,6 +102,7 @@ final class Stage: ExactNativeView {
     (busy, waiting, pull) = (false, 0, nil)
     zoom.magnification = 1
     turn(to: leaf(with: at), animated: false)
+    if case .pages(let slots) = leaves[here].kind { Taken.open(slots, of: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base, on: self) }
   }
   private var paper: CGColor { CGColor(gray: look.paper == "white" ? 1 : 0, alpha: 1) }
 
