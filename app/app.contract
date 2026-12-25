@@ -1,6 +1,6 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, pick, woke } from "local/ferry"
-use About, Chapter, Closet, Copied, Devices, Edition, Found, Joined, Line, Gone, Mark, Open, Place, Removed, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use About, Chapter, Closet, Copied, Devices, Edition, Found, Joined, Line, Gone, Mark, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Arriving, Book, Carry, Listed from "./screens/shelf.contract"
@@ -11,6 +11,7 @@ use Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
 use First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
+use Guests from "./screens/seen.contract"
 
 font "Ferry Words"
   400 = "assets/words-400.ttf"
@@ -30,6 +31,7 @@ routes nav:
   copy "/copy" modal detents="fit-content,large"
   devices "/devices" modal detents="fit-content,large"
   removed "/removed" modal detents="fit-content,large"
+  seen "/seen" modal detents="fit-content,large"
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
   join "/join" modal detents="fit-content,large"
   arriving "/arriving" modal detents="fit-content,large"
@@ -167,9 +169,13 @@ component App:
   state stays = ""
   state stays_on = ""
   derive stays_here = stays_on == `${top(nav).id}` ? stays : ""
+  // Keeping something private that didn't work is said where you did it.
+  state veiling = false
+  derive veil_wrong = veiling && stays_on == `${top(nav).id}` ? (match failure(veiled) { case some(f) => said(f.message), case none => "" }) : ""
   mutation left as shape string then leftIt
   action takeOff(id: string):
     stays = ""
+    veiling = false
     stays_on = `${top(nav).id}`
     haptic("selection")
     send left = remove(id)
@@ -219,6 +225,27 @@ component App:
   action toRemoved:
     sure = false
     nav = push(nav, path("removed"))
+
+  // Which series only you and your own devices can see.
+  resource guests = seen(visit + grown) as shape Seen else empty() when top(nav).name == "seen"
+  mutation veiled as shape string then hidIt
+  action setPrivate(id: string, off: bool):
+    stays = ""
+    veiling = true
+    stays_on = `${top(nav).id}`
+    haptic("selection")
+    send veiled = keepPrivate(id, off)
+  action flipPrivate:
+    setPrivate(inside, story.private)
+  action hidIt:
+    stays = match veiled { case some(why) => why, case none => "" }
+    grown = grown + 1
+  action shareAgain(id: string):
+    setPrivate(id, true)
+  action hideOne(id: string):
+    setPrivate(id, false)
+  action toSeen:
+    nav = push(nav, path("seen"))
 
   action drop(id: string):
     send dropped_it = forget(id)
@@ -513,6 +540,8 @@ component App:
                 text("Bookmarks")
               button(press=toDevices, popovertarget="other", popovertargetaction="hide", testId="devices-open"):
                 text("Your devices")
+              button(press=toSeen, popovertarget="other", popovertargetaction="hide", testId="seen-open"):
+                text("What others can see")
               button(press=toRemoved, popovertarget="other", popovertargetaction="hide", testId="removed-open"):
                 text("Removed")
               button(press=toDress, popovertarget="other", popovertargetaction="hide", testId="dress-open"):
@@ -534,7 +563,7 @@ component App:
             row(flex=1, min-height=0):
               if beside:
                 scroll(flex=1, min-width=0, min-height=0, padding=`${8 + (mac ? screen.safeAreaTop : 0)}px 0 0 ${max(0, side - 16)}px`):
-                  Hero(it=story, title=called, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff)
+                  Hero(it=story, title=called, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff)
               list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=48, testId="chapters"):
                 for l in (!beside && words.trim() == "" ? [Line(id="about", chapter=none, mark=0)].concat(lines) : lines) key=l.id:
                   column(width="100%"):
@@ -543,10 +572,12 @@ component App:
                         ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=read, choose=toEditions)
                       none:
                         if l.id == "about":
-                          Hero(it=story, title=called, at=at, wide=false, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff)
+                          Hero(it=story, title=called, at=at, wide=false, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff)
                         else:
                           text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
             column(id="whole", popover="auto", role="menu"):
+              button(press=flipPrivate, popovertarget="whole", popovertargetaction="hide", testId="keep-private"):
+                text(story.private ? "Stop keeping it private" : "Keep private")
               button(press=removeSeries, popovertarget="whole", popovertargetaction="hide", testId="remove-all"):
                 text(roomy ? "Remove from all your devices" : "Remove")
         elif e.name == "contents":
@@ -610,6 +641,10 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Removed", edge=(20 + gutter), close=back)
             Bin(tall=tall, all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), wrong=(match failure(undone) { case some(f) => said(f.message), case none => "" }), undo=undoIt, empty=emptyIt)
+        elif e.name == "seen":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="What others can see", edge=(20 + gutter), close=back)
+            Guests(tall=tall, it=guests, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=shareAgain, hide=hideOne)
         elif e.name == "copy":
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Copy a shelf", edge=(20 + gutter), close=back)

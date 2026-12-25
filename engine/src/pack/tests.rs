@@ -22,12 +22,14 @@ fn a_name_can_only_stay_inside() {
 
 #[test]
 fn a_stranger_can_only_add_what_is_about_comics() {
-    let row = |what: &str, at: i64| json!(["00".repeat(32), what, 0, "1", at]);
+    let row = |what: &str, at: i64| json!(["00".repeat(32), what, 1, "1", at]);
     let far = 1i64 << 52;
-    let all = ["place", "done", "mark", "way", "maker", "gone", "ferry", "name", "on", "new"];
+    let all = ["place", "done", "mark", "way", "maker", "private", "gone", "ferry", "name", "on", "new"];
     let kept = yours(&json!({ "yours": all.map(|what| row(what, far)) }));
     assert_eq!(kept.iter().map(|f| f.what.as_str()).collect::<Vec<_>>(), YOURS);
     assert!(kept.iter().all(|f| f.at < far), "nothing comes from the future");
+    let shares = json!({ "yours": [["00", "private", 1, "", 1], ["00", "private", 0, "7", 1], ["70726976617465", "private", 1, "x", 1]] });
+    assert!(yours(&shares).is_empty(), "a pack shared something you keep private");
 }
 
 #[test]

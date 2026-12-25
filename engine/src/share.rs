@@ -235,7 +235,9 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         let found = asked.may(caller).and_then(|thing| {
             let found = match (thing, line) {
                 (Thing::Line(_), Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
-                _ => answer(site, thing, &asked.after),
+                // On this computer you're told what guests are told, because that's the shelf you gave a link to.
+                (Thing::Newest(_), _) => answer(site, thing, &asked.after, caller == Caller::Mine),
+                _ => answer(site, thing, &asked.after, asked.sees_all(caller)),
             };
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
         });

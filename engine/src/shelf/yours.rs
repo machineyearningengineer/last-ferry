@@ -80,6 +80,7 @@ impl Shelf {
     pub(super) fn recall(&self, work: i64, same: &Print) -> R<()> {
         self.db.run("update work set same = ? where id = ?", params![same.as_bytes(), work])?;
         self.db.run(RECALL, [same.as_bytes()])?;
+        self.db.run("update series set checked = 0 where id = (select part from work where id = ?)", [work])?;
         self.put_back(work, same)
     }
     fn same_as(&self, work: i64) -> R<Vec<u8>> {
@@ -97,7 +98,11 @@ impl Shelf {
     pub(super) fn keep(&self, f: &Fact) -> R<bool> {
         let sql = "insert into yours.fact(about, what, spot, value, at) values(?, ?, ?, ?, ?)
             on conflict do update set value = excluded.value, at = excluded.at where (excluded.at, excluded.value) > (at, value)";
-        Ok(self.db.run(sql, params![f.about, f.what, f.spot, f.value, f.at])? > 0)
+        let new = self.db.run(sql, params![f.about, f.what, f.spot, f.value, f.at])? > 0;
+        if new && f.what == "private" {
+            self.private_told()?;
+        }
+        Ok(new)
     }
     /// Everything you did, always in the same order.
     pub(crate) fn facts(&self) -> R<Vec<Fact>> {
@@ -126,6 +131,7 @@ impl Shelf {
                 }
             }
         }
+        self.veil()?;
         change.finish()?;
         Ok(news)
     }

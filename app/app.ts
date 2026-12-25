@@ -11,7 +11,7 @@ type Series = {
 };
 type Coming = { release: string; label: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
-type About = Omit<Series, "matched" | "coming"> & { usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; with: { name: string; yours: boolean; works: number; when: string }[] };
+type About = Omit<Series, "matched" | "coming"> & { usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number };
 
 function read(text: string) {
@@ -59,7 +59,7 @@ export async function about(series: string, _visit: number): Promise<About> {
   const { matched: _, coming: __, ...plain } = row(it);
   const { maker, lang } = await usually(series);
   // Whoever made a chapter is named beside it, or in `usual`. Naming them here too would say it twice.
-  return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, with: it.with };
+  return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, private: it.private, with: it.with };
 }
 // Who made most of a series, and in which language. It's said once at the top, so a row only says what's different about it.
 // Nothing, if a chapter doesn't say, because then the top would be claiming it too.
@@ -129,6 +129,17 @@ export async function marks(_visit: number): Promise<{ title: string; label: str
 export async function turn(series: string, way: string): Promise<boolean> {
   await act("turn", { series, way });
   return true;
+}
+// Says which other series went with it.
+export async function keepPrivate(series: string, off: boolean): Promise<string> {
+  const { also } = await act("private", { series, off });
+  return also.length > 0 ? `The same goes for ${also.join(", ")}: it has the same name, or some of the same chapters.` : "";
+}
+// What the people you invite can see, and what only you can.
+type Seen = { open: boolean; all: number; series: { id: string; title: string; chapters: number }[]; hidden: { id: string; title: string }[]; kept: number };
+export async function seen(_visit: number): Promise<Seen> {
+  const { public: open, all, series, private: hidden } = await act("shown", { most: 500 });
+  return { open, all, series, hidden: hidden.slice(0, 500), kept: hidden.length };
 }
 export async function stay(series: string, maker: string): Promise<boolean> {
   await act("stay", maker ? { series, maker } : { series });

@@ -32,6 +32,9 @@ pub(super) fn unpack(a: &Asked) -> R<Answer> {
     let new = files.iter().filter(|p| !shelf.root.join(&p.path).exists());
     let need = new.fold(0u64, |all, p| all.saturating_add(p.bytes));
     room(&shelf.root, need, keep_free(a))?;
+    let (private, rest): (Vec<_>, Vec<_>) = yours(&about).into_iter().partition(|f| f.what == "private");
+    // Before any of it is here, or what you kept private would be shared until this got to it.
+    let first = shelf.hear(&private)?;
     let (mut added, mut had, mut trouble, show) = (0, 0, vec![], progress(a, files.len()));
     for (n, p) in files.iter().enumerate() {
         show.at("Unpacking", n + 1);
@@ -51,7 +54,7 @@ pub(super) fn unpack(a: &Asked) -> R<Answer> {
     }
     // Signing gives every work the name that `pages` and what you've read are known by. The shelf's own name goes first.
     sign::refresh(&shelf, a.home)?;
-    let heard = shelf.hear(&yours(&about))?;
+    let heard = first + shelf.hear(&rest)?;
     dress::take(a.home, &about["look"])?;
     let mut text = format!(
         "Unpacked {} into {}{}",
@@ -69,7 +72,11 @@ pub(super) fn yours(about: &Value) -> Vec<Fact> {
     let latest = i64::try_from(now() + 24 * 60 * 60).unwrap_or(0).saturating_mul(1000);
     let read = |v: &Value| {
         let (about, what) = (unhex(v[0].as_str()?)?, v[1].as_str().filter(|what| YOURS.contains(what))?.to_string());
-        Some(Fact { about, what, spot: v[2].as_i64()?, value: v[3].as_str()?.into(), at: v[4].as_i64()?.min(latest) })
+        let (spot, value) = (v[2].as_i64()?, v[3].as_str()?.to_string());
+        // Somebody else's pack can't share what you keep private, or say which choice your folders go by.
+        let choice = about == b"private";
+        let fits = what != "private" || (spot > 0 && !value.is_empty() && (!choice || value == "1"));
+        fits.then_some(Fact { about, what, spot, value, at: v[4].as_i64()?.min(latest) })
     };
     about["yours"].as_array().into_iter().flatten().filter_map(read).collect()
 }

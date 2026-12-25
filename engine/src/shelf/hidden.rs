@@ -1,0 +1,215 @@
+//! What you keep private. Your own devices see it. Nobody else does, invited or not.
+//!
+//! Each series you choose gets a number, made from where its folder is, and one line says whether that choice still holds.
+//! The series' name and its chapters point at the number, so another device finds it whatever the folder is called there.
+//! Whatever points at a choice that holds is private, unless you shared that very series later. Sharing one never opens
+//! another that you chose, so when it isn't clear which one you meant, it stays private.
+use super::{
+    Fact, Shelf,
+    rows::{SERIES, Series},
+};
+use crate::R;
+use ferry_core::Print;
+use rusqlite::{Row, params};
+use std::collections::BTreeMap;
+
+#[cfg(test)]
+mod tests;
+
+const WHAT: &str = "private";
+/// What the line that says whether a choice holds is about. Its `spot` is the choice's number.
+const CHOICE: &[u8] = b"private";
+/// It holds.
+const HOLDS: &str = "1";
+/// How a chapter points at a choice, and how a name does.
+const CHAPTER: &str = "chapter";
+const NAME: &str = "name";
+
+/// One choice, as a series here sees it.
+#[derive(Clone, Copy)]
+struct Choice {
+    id: i64,
+    holds: bool,
+    at: i64,
+    /// How many of the series' chapters point at it, and whether its name does.
+    has: i64,
+    named: bool,
+}
+/// What a series is known by here.
+struct Known<'a> {
+    id: i64,
+    place: &'a [u8],
+    title: &'a str,
+}
+impl<'a> Known<'a> {
+    fn of(series: &'a Series) -> Known<'a> {
+        Known { id: series.id, place: &series.place, title: &series.title }
+    }
+    /// What its name is known by. Nothing, if it has none.
+    fn name(&self) -> Option<Vec<u8>> {
+        let title = self.title.trim().to_lowercase();
+        (!title.is_empty()).then(|| hash(&[b"private name ", title.as_bytes()]))
+    }
+}
+fn hash(parts: &[&[u8]]) -> Vec<u8> {
+    Print::of(&parts.concat()).as_bytes().to_vec()
+}
+
+impl Shelf {
+    /// What a folder is known by. The number of a choice made for it comes from the same.
+    fn folder_of(&self, place: &[u8]) -> (Vec<u8>, i64) {
+        let about = hash(&[b"private in ", self.called.as_bytes(), b"/", place]);
+        // A number that JSON can carry, and never 0.
+        let id = about.iter().take(6).fold(1, |id, byte| id * 256 + i64::from(*byte));
+        (about, id)
+    }
+    fn says(&self, about: &[u8], spot: i64, value: &str, at: i64) -> R<bool> {
+        self.keep(&Fact { about: about.into(), what: WHAT.into(), spot, value: value.into(), at })
+    }
+    fn said(&self, about: &[u8], spot: i64) -> R<Option<(String, i64)>> {
+        let sql = "select value, at from yours.fact where about = ? and what = 'private' and spot = ?";
+        self.db.one(sql, params![about, spot], |r| Ok((r.get(0)?, r.get(1)?)))
+    }
+    /// The choice a folder goes by here.
+    fn goes_by(&self, place: &[u8]) -> R<Option<i64>> {
+        Ok(self.said(&self.folder_of(place).0, 0)?.and_then(|(id, _)| id.parse().ok()))
+    }
+    /// Every choice that a series' name or chapters point at.
+    fn choices(&self, series: &Known) -> R<Vec<Choice>> {
+        let holds = "cross join yours.fact c on c.about = ?1 and c.what = 'private' and c.spot = p.spot";
+        let name =
+            format!("select c.spot, c.value, c.at from yours.fact p {holds} where p.about = ?2 and p.what = 'private'");
+        let chapters = format!(
+            "select c.spot, c.value, c.at from work cross join yours.fact p on p.about = same and p.what = 'private' {holds} where part = ?2"
+        );
+        let read = |r: &Row| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?));
+        let named = series.name().map_or(Ok(vec![]), |title| self.db.all(&name, params![CHOICE, title], read))?;
+        let has = self.db.all(&chapters, params![CHOICE, series.id], read)?;
+        let mut all = BTreeMap::new();
+        for ((id, value, at), named) in named.into_iter().map(|c| (c, true)).chain(has.into_iter().map(|c| (c, false)))
+        {
+            let one = all.entry(id).or_insert(Choice { id, holds: value == HOLDS, at, has: 0, named });
+            one.has += i64::from(!named);
+        }
+        Ok(all.into_values().collect())
+    }
+    /// Keeps a series private, or shares it again.
+    pub(crate) fn keep_private(&self, series: &Series, yes: bool) -> R<()> {
+        let change = self.begin()?;
+        let (at, series, (about, id)) = (self.tick()?, Known::of(series), self.folder_of(&series.place));
+        if yes {
+            series.name().map(|name| self.says(&name, id, NAME, at)).transpose()?;
+            self.point(series.id, id, at)?;
+        } else {
+            for one in self.choices(&series)?.into_iter().filter(|one| one.holds) {
+                if self.same_series(&series, &one)? {
+                    self.says(CHOICE, one.id, "", at)?;
+                }
+            }
+        }
+        self.says(CHOICE, id, if yes { HOLDS } else { "" }, at)?;
+        self.says(&about, 0, &id.to_string(), at)?;
+        change.commit()
+    }
+    /// Whether a choice was made for this very series, here or on another device. Having the same chapters isn't enough,
+    /// because a collection of the best ones has them too.
+    fn same_series(&self, series: &Known, one: &Choice) -> R<bool> {
+        if self.folder_of(series.place).1 == one.id {
+            return Ok(true);
+        }
+        let sql = "select place from series where private = 1 and id <> ?";
+        let others = self.db.all(sql, [series.id], |r| r.get::<_, Vec<u8>>(0))?;
+        let theirs = others.iter().map(|other| self.goes_by(other)).collect::<R<Vec<_>>>()?;
+        Ok(one.named && !theirs.contains(&Some(one.id)))
+    }
+    /// Points every chapter of a series at a choice.
+    fn point(&self, series: i64, id: i64, at: i64) -> R<()> {
+        let sql = "insert or ignore into yours.fact(about, what, spot, value, at)
+            select same, 'private', ?, ?, ? from work where part = ? and same is not null";
+        if self.db.run(sql, params![id, CHAPTER, at, series])? > 0 { self.private_told() } else { Ok(()) }
+    }
+    pub(crate) fn is_private(&self, series: &Series) -> R<bool> {
+        let sql = "select private from series where id = ?";
+        Ok(self.db.one(sql, [series.id], |r| r.get(0))?.unwrap_or(true))
+    }
+    /// What a series is known by to whoever asks about it.
+    pub(crate) fn place_of(&self, part: i64) -> R<Option<Vec<u8>>> {
+        self.db.one("select place from series where id = ?", [part], |r| r.get(0))
+    }
+    /// Every series that's private here, in no order.
+    pub(crate) fn private(&self) -> R<Vec<Series>> {
+        self.db.all(&format!("{SERIES} where private = 1"), [], Series::read)
+    }
+    /// Counts each change to what you keep private, in this folder or another one.
+    pub(super) fn private_told(&self) -> R<()> {
+        let sql = "insert into yours.choice(shelf, name, value) values('', 'private', 1) on conflict do update set value = value + 1";
+        self.db.run(sql, []).map(drop)
+    }
+    fn private_mark(&self) -> R<String> {
+        let sql = "select value from yours.choice where shelf = '' and name = 'private'";
+        Ok(self.db.one(sql, [], |r| r.get(0))?.unwrap_or_default())
+    }
+    /// Works out again which series are private, wherever something changed. A new one is private until this has seen it.
+    pub(crate) fn veil(&self) -> R<()> {
+        loop {
+            let mark = self.private_mark()?;
+            let which = if self.own("veil")?.as_ref() == Some(&mark) { "where checked = 0" } else { "" };
+            let sql = format!("select id, place, title, private from series {which}");
+            let read = |r: &Row| Ok((r.get(0)?, r.get::<_, Vec<u8>>(1)?, r.get::<_, String>(2)?, r.get(3)?));
+            for (id, place, title, was) in self.db.all(&sql, [], read)? {
+                let now = self.hides(&Known { id, place: &place, title: &title }, was)?;
+                self.db.run("update series set private = ?, checked = 1 where id = ?", params![now, id])?;
+                if now != was {
+                    self.set("changed", "1")?;
+                }
+                // The old list still says what it's called.
+                if now && !was {
+                    self.unlist()?;
+                }
+            }
+            self.set("veil", &mark)?;
+            // Marking a new chapter can change another series that has it too. Each is only marked once, so this ends.
+            if self.private_mark()? == mark {
+                return Ok(());
+            }
+        }
+    }
+    fn hides(&self, series: &Known, was: bool) -> R<bool> {
+        let sql = "select count(*), count(same) from work where part = ?";
+        let (all, known) = self.db.one(sql, [series.id], |r| Ok((r.get(0)?, r.get(1)?)))?.unwrap_or((0i64, 0i64));
+        let choices = self.choices(series)?;
+        let mut by = self.goes_by(series.place)?;
+        // Its name, or most of its chapters: it's one you chose on another device, or before you renamed it.
+        let likely = |one: &&Choice| one.holds && (one.named || one.has * 2 > known);
+        if by.is_none()
+            && let Some(one) = choices.iter().filter(likely).max_by_key(|one| (one.at, one.id))
+        {
+            self.says(&self.folder_of(series.place).0, 0, &one.id.to_string(), one.at)?;
+            by = Some(one.id);
+        }
+        let said = by.map_or(Ok(None), |id| self.said(CHOICE, id))?;
+        if let (Some(id), Some((_, at))) = (by, said.as_ref().filter(|(value, _)| value == HOLDS)) {
+            self.point(series.id, id, *at)?;
+            return Ok(true);
+        }
+        // Only what you said about this one counts. Another it went along with says nothing about the rest of its chapters.
+        let shared = said.filter(|_| by == Some(self.folder_of(series.place).1)).map_or(-1, |(_, at)| at);
+        // Before a chapter is signed we don't know whether it's one of them.
+        Ok(choices.iter().any(|one| one.holds && one.at > shared) || (was && known < all))
+    }
+    /// Whether somebody who isn't you may have this: a page, a signed list, or a part of the shelf they see. If they may
+    /// not, they hear the same as if it weren't here.
+    pub(crate) fn shows(&self, print: &Print) -> R<bool> {
+        let fits = "release is not null and away < 2 and private = 0 limit 1";
+        let list = format!("select 1 from work join series on series.id = part where release = ? and {fits}");
+        let page = format!(
+            "select 1 from page join work on work.id = page.work join series on series.id = part where print = ? and {fits}"
+        );
+        for sql in [list, page] {
+            if self.db.one(&sql, [print.as_bytes()], |_| Ok(()))?.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(self.mine(print, false)?.is_some())
+    }
+}

@@ -66,7 +66,7 @@ const SMALL: &str = "small/";
 const LEPTON: &str = "lepton";
 const AS_IT_WAS: &str = "";
 /// What you did with a comic. Everything else we know is about your devices, or is something you removed.
-const YOURS: [&str; 5] = ["place", "done", "mark", "way", "maker"];
+const YOURS: [&str; 6] = ["place", "done", "mark", "way", "maker", "private"];
 /// What you chose for the shelf that means the same anywhere.
 const CHOSE: [&str; 3] = ["name", "limit", "paused"];
 

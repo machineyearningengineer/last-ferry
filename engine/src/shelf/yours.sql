@@ -4,8 +4,9 @@
 create table yours.fact(
   about blob not null,                 -- a work, by its pages, so moving or renaming a file changes nothing. Or a device
   what text not null,                  -- place, done, mark, gone, way or maker. The last two are for the whole series it's in.
+                                       -- For what you keep private, hidden.rs says what is written on what.
                                        -- For a device: ferry, which is its link, and name
-  spot integer not null default 0,     -- which page, for a mark
+  spot integer not null default 0,     -- which page, for a mark. For private, which choice
   value text not null,                 -- empty if it was taken back
   at integer not null,                 -- the clock, but always later than everything seen before
   primary key(about, what, spot)

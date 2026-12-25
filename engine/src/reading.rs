@@ -16,7 +16,7 @@ fn work(a: &Asked, shelf: &Shelf) -> R<Work> {
     let release = a.text("release").and_then(Print::read).ok_or("`release` isn't from the list of works")?;
     shelf.work_of(&release)?.ok_or_else(|| "There's no such work on this shelf".into())
 }
-fn series(a: &Asked, shelf: &Shelf) -> R<Series> {
+pub(crate) fn series(a: &Asked, shelf: &Shelf) -> R<Series> {
     let place = a.text("series").and_then(unhex).ok_or("`series` isn't from the list of series")?;
     shelf.series_at(&place)?.ok_or_else(|| "There's no such series on this shelf".into())
 }
@@ -246,6 +246,7 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
     data["makers"] = shelf.makers(&series)?.into();
     data["maker"] = shelf.maker(&series)?.into();
     data["way"] = shelf.way(&series)?.map(Way::name).into();
+    data["private"] = shelf.is_private(&series)?.into();
     data["now"] = now.as_ref().map(link).into();
     let mut text = format!("{}, {}, {} read", series.title, many(series.chapters, "chapter"), series.done);
     write!(text, "\n{} of {} saved on this device", series.saved, series.chapters)?;

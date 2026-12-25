@@ -1,7 +1,7 @@
 //! Signs the shelf, so anybody who copies it can check it.
 use crate::{
     R, coming, disk, parts,
-    shelf::{Shelf, same},
+    shelf::{Shelf, named, same},
 };
 use ferry_core::{
     Print, SecretKey,
@@ -55,20 +55,20 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
             }
         }
     }
-    let own =
-        |field, value| Ok::<_, Box<dyn std::error::Error + Send + Sync>>(shelf.own(field)?.as_deref() == Some(value));
+    // Only now is it known whose pages these are, so only now is it known what's private.
+    shelf.veil()?;
+    let own = |field, value: &str| shelf.own(field).map(|kept| kept.as_deref() == Some(value));
     // A new key signs everything again, so people hear that the old one was replaced.
     let signer = format!("{by} {}", key.lock());
     if !own("signer", &signer)? || !own("changed", "0")? || !own("name", name)? || shelf.own("newest")?.is_none() {
-        let last = shelf.own("number")?.and_then(|n| n.parse().ok()).unwrap_or(0);
-        let number = next_number(last, SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs());
-        let (items, parts) = in_parts(shelf, shelf.items()?)?;
-        let raw = list::seal(&Library { by, name: name.into(), number, items, parts }, key)?;
-        let now = Latest { by, number, list: Print::of(&raw) };
-        shelf.set("library", std::str::from_utf8(&raw)?)?;
-        shelf.set("newest", std::str::from_utf8(&list::seal(&now, key)?)?)?;
-        shelf.set("list", &now.list.to_string())?;
-        shelf.set("number", &number.to_string())?;
+        let all = shelf.items()?;
+        // Once there are two there always are, or your own devices would be shown an older number.
+        let two = all.iter().any(|one| one.private) || shelf.own(&named(true, "newest"))?.is_some();
+        let shown = all.iter().filter(|one| !one.private).map(|one| one.item.clone()).collect();
+        let fresh = put(shelf, key, name, false, shown, false)?;
+        if two {
+            put(shelf, key, name, true, all.into_iter().map(|one| one.item).collect(), fresh)?;
+        }
         shelf.set("name", name)?;
         shelf.set("changed", "0")?;
         shelf.set("signer", &signer)?;
@@ -76,13 +76,35 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
     change.commit()
 }
 
+/// Signs one of your two shelves, and says whether it had to. If it says what it said last time it's left alone, so people you
+/// invited can't tell that something private came or went. `all` of it always has the later number, so somebody you invited who
+/// becomes one of your devices only moves forward.
+fn put(shelf: &Shelf, key: &SecretKey, name: &str, all: bool, items: Vec<Item>, fresh: bool) -> R<bool> {
+    let by = key.public();
+    let said = Print::of(&serde_json::to_vec(&(&items, name, by.to_string(), key.lock()))?).to_string();
+    let was = [shelf.own(&named(all, "said"))?, shelf.own(&named(all, "newest"))?];
+    if !fresh && was[0].as_ref() == Some(&said) && was[1].is_some() {
+        return Ok(false);
+    }
+    let last = shelf.own("number")?.and_then(|n| n.parse().ok()).unwrap_or(0);
+    let number = next_number(last, SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs());
+    let (items, parts) = in_parts(shelf, all, items)?;
+    let raw = list::seal(&Library { by, name: name.into(), number, items, parts }, key)?;
+    let now = Latest { by, number, list: Print::of(&raw) };
+    shelf.set(&named(all, "library"), std::str::from_utf8(&raw)?)?;
+    shelf.set(&named(all, "newest"), std::str::from_utf8(&list::seal(&now, key)?)?)?;
+    shelf.set(&named(all, "list"), &now.list.to_string())?;
+    shelf.set(&named(all, "said"), &said)?;
+    shelf.set("number", &number.to_string())?;
+    Ok(true)
+}
 /// A long shelf is kept in parts, so somebody who has the last one only asks for what changed.
-fn in_parts(shelf: &Shelf, items: Vec<Item>) -> R<(Vec<Item>, Option<Vec<Print>>)> {
+fn in_parts(shelf: &Shelf, all: bool, items: Vec<Item>) -> R<(Vec<Item>, Option<Vec<Print>>)> {
     if items.len() <= parts::SHORT {
-        shelf.keep_parts(&[])?;
+        shelf.keep_parts(all, &[])?;
         return Ok((items, None));
     }
     let cut: Vec<_> = parts::cut(&items)?.into_iter().map(|raw| (Print::of(&raw), raw)).collect();
-    shelf.keep_parts(&cut)?;
+    shelf.keep_parts(all, &cut)?;
     Ok((vec![], Some(cut.into_iter().map(|(print, _)| print).collect())))
 }

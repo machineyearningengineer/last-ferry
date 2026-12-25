@@ -5,6 +5,7 @@ mod chapters;
 mod db;
 mod gone;
 mod health;
+mod hidden;
 mod names;
 pub(crate) mod own;
 mod places;
@@ -23,6 +24,7 @@ pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, 
 use rows::{FOUND, SERIES, WORK, bytes, path};
 use rusqlite::{Row, params};
 use serde_json::Value;
+pub(crate) use signed::{Listed, named};
 use std::path::{Path, PathBuf};
 pub(crate) use yours::{At, Fact, Mark, Reached, Way, same};
 

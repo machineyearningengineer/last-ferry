@@ -7,7 +7,7 @@ use crate::{
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
     dress::{restyle, theme},
-    gone, invite,
+    gone, hide, invite,
     limit::limit,
     pack,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
@@ -19,7 +19,8 @@ use crate::{
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
 const RELEASE: Need =
     Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
-const SERIES: Need = Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
+pub(crate) const SERIES: Need =
+    Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
@@ -167,6 +168,8 @@ pub const ALL: &[Action] = &[
     invite::GUESTS,
     invite::UNINVITE,
     invite::PUBLIC,
+    hide::PRIVATE,
+    hide::SHOWN,
     Action {
         name: "pause",
         says: "Stop sending to other people at once. You can still read everything yourself",

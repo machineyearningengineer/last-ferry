@@ -20,6 +20,7 @@ mod given;
 mod gone;
 mod guests;
 pub mod handover;
+mod hide;
 mod invite;
 mod known;
 mod limit;

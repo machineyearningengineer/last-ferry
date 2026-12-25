@@ -22,9 +22,11 @@ ferry share --network ~/Comics        # your own devices can reach it now. Nobod
 ferry invite Ben ~/Comics             # prints a link for one person
 ferry guests ~/Comics                 # who you’ve invited
 ferry uninvite Ben ~/Comics           # that link stops working at once
+ferry shown ~/Comics                  # what they can see
+ferry private SERIES ~/Comics         # keep one series to yourself and your own devices
 ```
 
-**Nobody sees your shelf until you invite them.** Anybody else who calls gets the same refusal, whatever they ask. `ferry public` lets everybody in, and then your address and every title are visible to whoever can reach your computer. Ending an invitation doesn’t take back what somebody has copied.
+**Nobody sees your shelf until you invite them.** Anybody else who calls gets the same refusal, whatever they ask. `ferry public` lets everybody in, and then your address and every title are visible to whoever can reach your computer. Ending an invitation doesn’t take back what somebody has copied, and neither does keeping a series private.
 
 ```sh
 ferry copy 'LINK' ~/Comics            # stop it whenever you like
@@ -67,7 +69,7 @@ Add `--json` to any action for an answer a program can read.
 ferry mcp ~/Comics
 ```
 
-It offers the same actions as the command line, because both come from one list. The six that hand over what proves it’s you, or decide who gets in, are left out: `pair`, `join`, `spare`, `restore`, `invite` and `public`. Only you can run those. **You choose the folder. An agent can’t reach any other.** It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
+It offers the same actions as the command line, because both come from one list. The seven that hand over what proves it’s you, or decide who gets in, are left out: `pair`, `join`, `spare`, `restore`, `invite`, `public` and `private`. Only you can run those. **You choose the folder. An agent can’t reach any other.** It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
 
 ## How it’s put together
 
@@ -75,6 +77,6 @@ It offers the same actions as the command line, because both come from one list.
 
 `npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
 
-Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/guests.test.mjs` asks a ferry for everything it has without an invitation, and has to get nothing. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read. `node ferry/shelves.test.mjs` puts one library on two of them, and opens parts of it.
+Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/guests.test.mjs` asks a ferry for everything it has without an invitation, and has to get nothing. `node ferry/private.test.mjs` does the same for what you keep private, as a guest who knows its prints. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read. `node ferry/shelves.test.mjs` puts one library on two of them, and opens parts of it.
 
 **Not yet:** HTTPS for browsers, Windows, RAR, 7z, PDF, files over 4 GB, and the lock around the opener. A browser on another computer reads a public shelf over plain HTTP, so anybody on that network can see what it reads. Reading your own shelf there needs the app, or a paired computer.

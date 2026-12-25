@@ -4,7 +4,7 @@ use crate::{
     disk::Bytes,
     dress, reading, room,
     share::{JSON, Site},
-    shelf::{Shelf, Stamp},
+    shelf::{Shelf, Stamp, named},
     wire::Wire,
 };
 use ferry_core::{Print, archive::Entry, http::Thing};
@@ -31,8 +31,15 @@ impl Body {
         }
     }
 }
-pub(crate) fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, &'static str)>> {
+/// `all` is for you and your own devices. Anybody else only gets what isn't private, and can't tell that there's more.
+pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Option<(Body, &'static str)>> {
     let text = |s: &str, kind| Ok(Some((Body::Bytes(s.as_bytes().to_vec()), kind)));
+    if let Thing::File(print) | Thing::Have(print) = thing
+        && !all
+        && !site.with(|s| s.shows(&print))?
+    {
+        return Ok(None);
+    }
     match thing {
         Thing::Home => text(&dress::page(&site.home), "text/html; charset=utf-8"),
         Thing::Part("/words.woff2") => {
@@ -52,7 +59,13 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, 
         Thing::Line(_) | Thing::Pair(_) => Ok(None),
         Thing::Who => text(&site.key.public().to_string(), "text/plain"),
         Thing::Newest(key) if key == site.key.public() => {
-            text(&site.with(|s| s.own("newest"))?.unwrap_or_default(), JSON)
+            // Between hiding something and signing the shelf again there's none. They ask again.
+            let theirs = |s: &Shelf| s.own(&named(false, "newest"));
+            let mine = |s: &Shelf| if all { s.own(&named(true, "newest")) } else { Ok(None) };
+            match site.with(|s| Ok(mine(s)?.or(theirs(s)?)))? {
+                Some(newest) => text(&newest, JSON),
+                None => Ok(None),
+            }
         }
         // Other people's notices are theirs to give out. We only have their lists.
         Thing::Newest(_) => Ok(None),
@@ -94,7 +107,9 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str) -> R<Option<(Body, 
             if let Some((f, size, picture)) = coming::page(&site.with(|s| Ok(s.root.clone()))?, &print) {
                 return Ok(Some((Body::Part(f, 0, size), picture.mime())));
             }
-            if let Some(mine) = site.with(|s| s.mine(&print))? {
+            if let Some(mine) =
+                site.with(|s| Ok(if all { s.mine(&print, true)? } else { None }.or(s.mine(&print, false)?)))?
+            {
                 return text(&mine, JSON);
             }
             Ok(site.with(|s| listed(s, &print))?.map(|(raw, _)| (Body::Bytes(raw), JSON)))

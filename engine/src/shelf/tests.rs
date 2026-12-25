@@ -90,7 +90,7 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     crate::sign::publish(&shelf, &key, "Big").unwrap();
     assert_eq!(shelf.own("library").unwrap(), first, "nothing changed, so nothing should be signed again");
     assert_eq!(shelf.items().unwrap().len(), 3001);
-    let print = shelf.items().unwrap()[0].release;
+    let print = shelf.items().unwrap()[0].item.release;
     assert!(shelf.release(&print).unwrap().is_some());
 
     let same = Path::new("/comics/Series 0/Chapter 0.cbz");

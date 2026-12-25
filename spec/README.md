@@ -172,12 +172,24 @@ What you’ve read isn’t published, so no other program has to understand this
 | | Is |
 |---|---|
 | `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter. For a device, a number it picks for itself: 32 random hex digits, as text |
-| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. Keep one you don’t know, and pass it on |
-| `spot` | The page, for a mark. Otherwise 0 |
+| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. Keep one you don’t know, and pass it on |
+| `spot` | The page, for a mark. The number of a choice, for `private`. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
 | `at` | Milliseconds since 1970, but always later than every fact this device has seen |
 
 For each `about`, `what` and `spot`, the largest `(at, value)` wins. That’s the only rule. So it doesn’t matter which device tells which, in what order, or how often.
+
+### What you keep private
+
+Each series you keep private has a number, up to 2⁵³. Any will do, if the same series on the same device always gets the same one. These facts are all called `private`, and that number is their `spot`:
+
+| `about` | `value` |
+|---|---|
+| The word `private`, as text | `1` while the series is private. Empty once it’s shared again |
+| SHA-256 of `private name ` and then the series’ title in lower case, with no space at either end | `name` |
+| Each of its chapters | `chapter` |
+
+A series is private if its name or any of its chapters points at a number that says `1`, unless you shared that very series later. A device may also keep, with `spot` 0, which number each of its folders goes by. Only that device can read it, and the others pass it on.
 
 **A note** is every fact a device knows, as `[1, [fact, fact, …]]`, sorted by `about`, `what` and `spot`, closed with the AES key, a nonce of zeros and nothing extra signed. This cipher is safe to use like that: the most it gives away is that two notes are the same. And we want them to be the same, because then devices that agree have the same print.
 

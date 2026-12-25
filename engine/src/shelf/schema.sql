@@ -12,11 +12,15 @@ create table series(
   saved integer not null default 0,    -- how many chapters are really here, in one edition or another
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
   seen integer,                        -- when you last opened one
-  way text not null default '', maker text not null default '' -- what you chose for it. Copied from yours.db
+  way text not null default '', maker text not null default '', -- what you chose for it. Copied from yours.db
+  private integer not null default 1,  -- only your own devices see it. A new one is, until hidden.rs has looked
+  checked integer not null default 0   -- whether it has
 );
 create index series_spot on series(spot);
 create index series_seen on series(seen);
 create index series_stale on series(id) where stale = 1;
+create index series_private on series(id) where private = 1;
+create index series_unchecked on series(id) where checked = 0;
 
 -- One chapter, however many editions it has. chapter.rs decides what goes together.
 create table chapter(

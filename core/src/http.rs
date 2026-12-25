@@ -117,10 +117,9 @@ pub struct Request {
     pub site: Option<String>,
 }
 impl Request {
-    /// What they may have. The owner's own screens are for programs on their computer, and a website open there is only a
-    /// guest. Guests get signed lists they can check.
+    /// What they may have. The owner's own screens are for programs on this computer, not for a website open on it.
     pub fn may(&self, caller: Caller) -> Option<Thing> {
-        let owner = caller == Caller::Owner && self.site.is_none();
+        let owner = caller == Caller::Owner && self.sees_all(caller);
         self.thing.filter(|thing| match thing {
             Thing::State | Thing::Works | Thing::Places | Thing::Work(_) => owner,
             Thing::Pair(_) => caller == Caller::Pairing,
@@ -128,6 +127,10 @@ impl Request {
             Thing::Newest(_) if self.gives.is_some() => caller == Caller::Mine,
             _ => !matches!(caller, Caller::Stranger | Caller::Pairing),
         })
+    }
+    /// Whether they see what's kept private too: only you, and your own devices.
+    pub fn sees_all(&self, caller: Caller) -> bool {
+        caller == Caller::Mine || caller == Caller::Owner && self.site.is_none()
     }
 }
 /// What gets an answer at all. A stranger hears the same whatever they said, so the way they're refused tells them nothing.
@@ -210,11 +213,10 @@ pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, 
     // Our own page isn't somebody else's website.
     let site = field(head, "origin").filter(|site| site.strip_prefix("http://") != Some(host));
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
-    let path = pass.map_or(Some(path), |pass| path.strip_prefix('/')?.strip_prefix(pass));
+    let thing = pass.map_or(Some(path), |pass| path.strip_prefix('/')?.strip_prefix(pass)).and_then(Thing::read);
     let after = query.split('&').find_map(|pair| pair.strip_prefix("after=")).unwrap_or("");
     let from = field(head, "range").and_then(|r| r.strip_prefix("bytes=")?.strip_suffix('-')?.parse().ok());
     let close = field(head, "connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
-    let thing = path.and_then(Thing::read);
     if gives.is_some() && !matches!(thing, Some(Thing::Newest(_) | Thing::Places)) {
         return Err(Refusal::OnlyReading);
     }
@@ -289,10 +291,8 @@ pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Heard> {
     let long: u64 = field(head, "content-length").and_then(|n| n.parse().ok()).ok_or(Fault::Damaged)?;
     let start = match head.split(' ').nth(1) {
         Some("200") => 0,
-        Some("206") => {
-            let start = field(head, "content-range").and_then(|r| r.strip_prefix("bytes ")?.split('-').next());
-            start.and_then(|n| n.parse().ok()).filter(|n| *n == from).ok_or(Fault::Damaged)?
-        }
+        Some("206") if field(head, "content-range").is_some_and(|r| r.starts_with(&format!("bytes {from}-"))) => from,
+        Some("206") => return Err(Fault::Damaged),
         Some("503") => return Ok(Heard::Full),
         _ => return Ok(Heard::Missing),
     };

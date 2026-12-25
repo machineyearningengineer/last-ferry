@@ -118,6 +118,16 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
         }
     }
 }
+#[test]
+fn only_you_and_your_devices_see_what_you_keep_private() {
+    let all = [Caller::Stranger, Caller::Pairing, Caller::Guest, Caller::Mine, Caller::Owner];
+    for (site, sees) in [("", vec![Caller::Mine, Caller::Owner]), ("origin: https://a.example\r\n", vec![Caller::Mine])]
+    {
+        let head = format!("GET / HTTP/1.1\r\nhost: localhost\r\n{site}\r\n");
+        let asked = http::request(head.as_bytes(), None, true).unwrap();
+        assert_eq!(all.into_iter().filter(|who| asked.sees_all(*who)).collect::<Vec<_>>(), sees, "{site}");
+    }
+}
 
 proptest! {
     /// Whatever they send, good or bad, and whatever is or isn't here.

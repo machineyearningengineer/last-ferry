@@ -68,9 +68,9 @@ impl Shelf {
         {
             self.order(id, spot)?;
             self.chosen(id)?;
-            self.db.run("update series set stale = 0 where id = ?", [id])?;
+            self.db.run("update series set stale = 0, checked = 0 where id = ?", [id])?;
         }
-        Ok(())
+        self.veil()
     }
     fn order(&self, series: i64, start: Vec<u8>) -> R<()> {
         let sql =

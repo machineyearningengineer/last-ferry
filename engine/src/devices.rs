@@ -10,6 +10,7 @@ use crate::{
     line::{Line, Place},
     ours::{self, Closed, Device, Folder, Ours},
     shelf::Shelf,
+    sign,
     way::Way,
     whoami,
 };
@@ -61,7 +62,7 @@ pub(crate) fn answer(
             let Some(ours) = ours::ours(home)?.filter(|ours| ours.name() == key) else { return Ok(None) };
             if let Some(size) = asked.gives {
                 shelf.hear(&ours.open(body(size)?)?)?;
-                gone::settle(shelf)?;
+                settle(shelf, home)?;
                 return Ok(Some(vec![]));
             }
             Some(note.insert(ours.close(&shelf.facts()?)?).notice.clone())
@@ -137,17 +138,52 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
         let heard = Some(ours.swap(shelf, &mut Folder(folder.clone().into())));
         all.push(Met { id: folder.clone(), name: folder, link: None, heard, on: None, listed: 0 });
     }
-    gone::settle(shelf)?;
+    settle(shelf, home)?;
     Ok(all)
 }
 
+/// Before copying from one of your own devices, hears what you keep private there. Otherwise it would be shared from here
+/// until the next swap.
+pub(crate) fn hear_first(shelf: &Shelf, home: &Path, link: &str) -> R<()> {
+    let Some(ours) = ours::ours(home)? else { return Ok(()) };
+    if !known::place(home, link)?.way.is_some_and(|way| way.caller == Caller::Mine) {
+        return Ok(());
+    }
+    let heard = Device::at(link, &ours).and_then(|mut there| ours.swap(shelf, &mut there));
+    // Anybody we have no invitation from looks like it could be ours, so only one we know has to answer. It's known by its
+    // key, because its address can change.
+    match heard {
+        Err(e) if is_ours(shelf, link)? => Err(e),
+        Err(_) => Ok(()),
+        Ok(_) => settle(shelf, home),
+    }
+}
+/// Whether the ferry at this link is one of your devices.
+fn is_ours(shelf: &Shelf, at: &str) -> R<bool> {
+    let by = link(at)?.by;
+    for (key, _) in shelf.devices()? {
+        let theirs = shelf.said_of(key.as_bytes(), "ferry")?;
+        if theirs.and_then(|at| link(&at).ok()).is_some_and(|at| at.by == by) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+/// Does what your other devices said. If one of them hid something, the shelf is signed again now, because until then the
+/// people you invited are told there isn't one.
+fn settle(shelf: &Shelf, home: &Path) -> R<()> {
+    gone::settle(shelf)?;
+    if shelf.own("signer")?.is_some() && shelf.own("newest")?.is_none() { sign::refresh(shelf, home) } else { Ok(()) }
+}
 /// Whoever isn't paired again stops hearing, and nobody goes looking for them.
-fn part(shelf: &Shelf) -> R<()> {
+fn part(shelf: &Shelf, home: &Path) -> R<()> {
     for (key, _) in shelf.devices()? {
         shelf.say(key.as_bytes(), "ferry", "")?;
         shelf.say(key.as_bytes(), "name", "")?;
     }
-    Ok(())
+    // One that's only invited from now on sees a shelf with an older number. A new one has a later number.
+    shelf.unlist()?;
+    settle(shelf, home)
 }
 /// Who this device would stop sharing with if it joined the one at `to`. Nobody, if that's one of them already: then it's
 /// the one that started again.
@@ -181,7 +217,7 @@ pub(crate) fn pair(a: &Asked) -> R<Answer> {
         "Your other device has to be able to reach this one. Leave `ferry share --network` running, then try again",
     )?;
     if a.yes("again") {
-        part(&shelf)?;
+        part(&shelf, a.home)?;
     }
     ours::secret(a.home, a.yes("again"))?;
     here(&shelf, a.home)?;
@@ -239,11 +275,12 @@ pub(crate) fn join(a: &Asked) -> R<Answer> {
     let ours = ours::join(a.home, &secret)?;
     known::not_a_guest(a.home, by)?;
     if !others.is_empty() {
-        part(&shelf)?;
+        part(&shelf, a.home)?;
         shelf.set("notes", "")?;
     }
     here(&shelf, a.home)?;
     let heard = ours.swap(&shelf, &mut Device::at(&door, &ours)?)?;
+    settle(&shelf, a.home)?;
     let name = shelf.device_at(&door)?.unwrap_or_else(|| "your other device".into());
     let text = format!("Paired with {name}. {} came across", many(heard as u64, "thing"));
     Ok(Answer::new(json!({ "with": name, "heard": heard, "others": [] }), text))
