@@ -20,9 +20,9 @@ struct Voyage {
   var t: Float = 0
   /// Where the left of your screen is, and how wide it is, in the window's own numbers.
   var shore: Float = 0, across: Float = 0
-  /// When you came aboard. The others leave you to it.
+  /// When you came aboard. You leave the others behind.
   var left: Float?
-  var sailing: Bool { left == nil && t < Self.over }
+  var sailing: Bool { t < Self.over }
 
   /// An old lamp catching.
   var warm: Float {
@@ -43,19 +43,15 @@ struct Voyage {
     var b = goal
     b.at = SIMD2(goal.at.x + from * pow(1 - e, 1.55) * near, horizon + (goal.at.y - horizon) * near)
     b.size = goal.size * near
-    b.way = pow(1 - p, 0.8) * ease(0, 0.06, p)
+    b.way = max(goal.way, pow(1 - p, 0.8) * ease(0, 0.06, p))
     b.turn = blend(0.8, 1, ease(0.15, 0.95, e))
-    b.tilt = exp(-still * 0.75) * sin(still * 2.3) * 0.045 * ease(0, 0.4, still)
+    b.tilt = goal.tilt + exp(-still * 0.75) * sin(still * 2.3) * 0.045 * ease(0, 0.4, still)
     return b
-  }
-  /// Where it's just been, for the wake.
-  func trail(_ goal: Boat, horizon: Float) -> [Boat] {
-    t < Self.rest + 4 && sailing ? (0..<46).map { steer(goal, horizon: horizon, ago: Float($0) * 0.1) } : []
   }
   /// Four small ferries keep it company. `middle` and `wide` are the part of the window the sea has.
   func company(middle: Float, wide: Float, horizon: Float, unit: Float) -> [Boat] {
     let from: [Float] = [-0.02, 0.1, -0.14, -0.04], to: [Float] = [-0.36, 0.38, -0.2, 0.23], bend: [Float] = [1.4, 0.8, 1.02, 1], down: [Float] = [0.2, 0.26, 0.1, 0.08]
-    let gone = left.map { 1 - ease(0, 1.2, t - $0) } ?? 1
+    let gone = left.map { 1 - ease(0.6, 4.2, t - $0) } ?? 1
     return (0..<4).map { i in
       let w = 1 - pow(1 - max(0, min(1, (t - 3 - Float(i) * 0.4) / 5.6)), 2)
       let x = blend(shore + across * from[i], middle + wide * to[i], pow(w, bend[i]))

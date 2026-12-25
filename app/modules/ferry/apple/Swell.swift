@@ -35,7 +35,7 @@ extension Water {
   }
   /// x and y are where it meets the water, which covers the bottom of the hull.
   func draw(_ b: Boat, cover: Int, _ out: inout [Mark]) {
-    let k = b.size / 64, (lift, tip) = ride(b), (up, over) = (sin(tip), cos(tip)), sits = b.at + SIMD2(0, (lift - b.hop * 22) * k)
+    let k = b.size / 64, (lift, tip) = ride(b), (up, over) = (sin(tip), cos(tip)), sits = b.at + SIMD2(0, lift * k)
     func at(_ x: Float, _ y: Float) -> SIMD2<Float> {
       let p = SIMD2((x - 32) * b.turn, y - 54) * k
       return sits + SIMD2(p.x * over - p.y * up, p.x * up + p.y * over)
@@ -44,7 +44,7 @@ extension Water {
     for part in parts(b, cover: cover) {
       let corners = [at(part.a.x, part.top), at(part.a.y, part.top), at(part.b.x, part.end), at(part.b.y, part.end)]
       var m = Mark(corners, faded(part.colour, part.lamp ? b.alpha : alpha), part.sail ? .cover : .flat, more: k, cover: cover)
-      if !b.dry, b.hop * 22 < 3 { m.spare = b.at.y }
+      if !b.dry { m.spare = b.at.y }
       if !b.dry, !part.sail, !part.lamp { m.lit = SIMD4(lamp.x, lamp.y, 54 * k, 0.62 * warm) }
       out.append(m)
     }
@@ -76,7 +76,7 @@ extension Water {
   }
   /// The lamp's own light, in the air and lying on the water. It swells as you set off.
   func shine(_ b: Boat, _ out: inout [Mark]) {
-    let z = b.size, live = s.warm * (1 + sin(s.time * 7.3) * 0.018 + sin(s.time * 3.1) * 0.025), wide = z * (3.6 + s.rush * 1.6)
+    let z = b.size, live = s.warm * (1 + sin(s.time * 7.3) * 0.018 + sin(s.time * 3.1) * 0.025), wide = z * (3.6 + s.way * 0.8)
     out.append(Mark(glow: b.lamp, SIMD2(wide, wide), 0.3 * live, hard: 14))
     out.append(Mark(glow: b.lamp, SIMD2(z, z) * 1.1, 0.26 * live, hard: 5))
     out.append(Mark(glow: SIMD2(b.lamp.x, b.at.y + z * 0.7), SIMD2(z * 1.5, z * 1.1), 0.1 * live, hard: 3))
@@ -87,19 +87,8 @@ extension Water {
       return rnd(i, 3) > s.spread || away(at, p.quiet) < 20 ? nil : Mark(from: at, to: at + SIMD2(0.01, 0), thick: r * 2, Self.mid)
     }
   }
-  /// Streams of light, rushing out of the lamp as you set off.
-  func streams(_ b: Boat, _ p: Place, _ out: inout [Mark]) {
-    guard s.rush > 0 else { return }
-    let far = simd_length(p.size)
-    for n in 0..<170 {
-      let i = Float(n), h = rnd(i, 7), way = i / 170 * 2 * .pi + h * 0.04, go = rnd(i, 8) + s.flow * (0.45 + h * 0.5), part = go - go.rounded(.down)
-      let d = 26 * exp(part * log(far / 26)), on = SIMD2(cos(way), sin(way)), at = b.lamp + on * d
-      let much = s.rush * 0.8 * ease(24, 170, d) * ease(1, 0.8, part) * (0.3 + 0.7 * ease(p.horizon + 90, p.horizon - 40, at.y))
-      if much > 0.01, away(at, p.quiet) > 30 {
-        out.append(Mark(from: at, to: at + on * d * 0.5 * s.rush, thick: 0.7 + d * 0.0028, faded(h < 0.3 ? Self.amber : h < 0.62 ? Self.pale : Self.mid, much)))
-      }
-    }
-  }
+  /// How wide one grain's place is, so far below the horizon.
+  func grain(_ z: Float, big: Float = 1) -> Float { (z + 80 * big) / 36 * 2.7 }
   private struct Foam { var y: Float, size: Float, age: Float, way: Float }
   private static let step: Float = 6
   /// Where the wake is, for every few points across.
@@ -125,25 +114,25 @@ extension Water {
     // How much of the sea can be seen, and not only what the lamp touches.
     let soft = ease(0.5, 1, s.spread)
     let lamps = [(ours.lamp.x, ours.at.y, ours.size, s.warm * 1.1)] + crew.map { ($0.at.x + $0.size * 0.1, $0.at.y, $0.size, $0.alpha * 0.5) }
-    let trail = foam(wake, p.size.x)
+    let trail = foam(wake, p.size.x), fixed = ours.at.x - ahead(p)
     for n in 0...Int(rows + 1) {
       let z = a * (exp((Float(n) + part) / q) - 1), y = p.horizon + z
       if y > h + 4 { break }
-      let id = Float(n) - base, gap = (z + a) / q, one = gap * 2.7, drift = (rnd(id, 4) + s.time * 0.012 * (rnd(id, 5) - 0.3)) * 8
+      let id = Float(n) - base, gap = (z + a) / q, one = grain(z, big: big), drift = (rnd(id, 4) + s.time * 0.012 * (rnd(id, 5) - 0.3)) * 8 - s.run
       let thick = max(gap * 0.17, 0.9 * big), mist = ease(-2 - 4 * soft, 26 - 19 * soft, z), long = 0.24 / (gap + 1.5)
       // Each lamp lays a narrow path of light that widens towards you.
       let paths = lamps.compactMap { x, top, size, power -> (Float, Float, Float)? in
         let v = (y - top) / size
         return v > -0.35 ? (x + sin(s.time * 0.9 + id * 0.55) * gap * 0.5, size * (0.2 + 0.17 * max(v, 0)), power * exp(-v * v * 0.34) * ease(-0.35, 0.05, v)) : nil
       }
-      var k = (-ours.at.x / one - drift).rounded(.down) - 1
+      var k = (-fixed / one - drift).rounded(.down) - 1
       while true {
         k += 1
-        let x = ours.at.x + (k + 0.5 + drift) * one
+        let x = fixed + (k + 0.5 + drift) * one, sea = x + s.run * one
         if x - one > w { break }
         let from = hypot(x - ours.at.x, (y - ours.at.y) * 1.7) / far, near = (soft + (1 - soft) * exp(-from * from * 4.2)) * mist
         if near < 0.03 { continue }
-        let swell = sin(x * long + id * 0.32 - s.time * 0.8) + 0.55 * sin(x * long * 2.3 - id * 0.5 + s.time * 1.15)
+        let swell = sin(sea * long + id * 0.32 - s.time * 0.8) + 0.55 * sin(sea * long * 2.3 - id * 0.5 + s.time * 1.15)
         var l = max(0, swell - 0.7) * 0.09 * near
         for (at, wide, power) in paths {
           let u = (x - at) / wide
@@ -156,9 +145,9 @@ extension Water {
           let d = abs(y - at.y) / at.size * 3.4, arm = 0.1 + at.age * 0.3, edge = (d - arm) / (0.09 + at.age * 0.05)
           white = 1.5 * at.way * exp(-at.age * 0.5) * (0.85 * exp(-edge * edge) + (r > 0.35 ? 0.5 * exp(-(d / arm) * (d / arm) * 2) : 0))
         }
-        let show = ease(0, 0.3, (0.3 + l * 0.75 + white * 0.9 + swell * 0.05 + s.rush * 0.1) * clear - r * 0.92 - sin(s.time * 1.3 + r * 40) * 0.05)
+        let show = ease(0, 0.3, (0.3 + l * 0.75 + white * 0.9 + swell * 0.05) * clear - r * 0.92 - sin(s.time * 1.3 + r * 40) * 0.05)
         if show < 0.04 { continue }
-        let half = one * (0.44 * show + 0.22 * s.rush), tone = l + (rnd(k, id + 0.5) - 0.5) * 0.34 * min(1, l * 4), lift = swell * gap * 0.24
+        let half = one * (0.44 * show + 0.1 * s.way), tone = l + (rnd(k, id + 0.5) - 0.5) * 0.34 * min(1, l * 4), lift = swell * gap * 0.24
         let colour = white > 0.12 && white > l * 0.7 ? Self.pale : tone < 0.07 ? Self.deepest : tone < 0.24 ? Self.mid : tone < 0.46 ? Self.pale : Self.amber
         out.append(Mark(from: SIMD2(x - half, y + lift), to: SIMD2(x + half, y + lift), thick: thick, faded(colour, min(1, near * 1.05 + 0.08))))
       }

@@ -41,15 +41,18 @@ nonisolated struct Crew {
 }
 /// Everything that moves.
 nonisolated struct Scene {
-  var time: Float = 0, trip: Float = 0, flow: Float = 0
-  var warm: Float = 0, body: Float = 0, spread: Float = 0, rush: Float = 0
-  var hop: Float = 0, tilt: Float = 0
+  var time: Float = 0, trip: Float = 0
+  var warm: Float = 0, body: Float = 0, spread: Float = 0
+  /// How fast your boat is going, and how far it's been, counted in grains of water.
+  var way: Float = 0, run: Float = 0
+  /// How much of the bottom of a tall screen the words need.
+  var low: Float = 250
   /// How far down the water your boat is, and how big.
   var deep: Float = 0.5, size: Float = 1.9
   var crew = [Crew](repeating: Crew(), count: Light.covers)
 }
 nonisolated struct Boat {
-  var at: SIMD2<Float>, size: Float, tilt: Float = 0, alpha: Float = 1, own: Float = 0, hop: Float = 0
+  var at: SIMD2<Float>, size: Float, tilt: Float = 0, alpha: Float = 1, own: Float = 0
   /// How light its paint is, and its lamp.
   var body: Float = 0.92, bulb: Float = 1
   /// How fast it's going, and how much of its side you can see.
@@ -76,6 +79,11 @@ final class Water: Board, MTKViewDelegate {
   var covers: [MTLTexture?] = []
   private let pages = Pages()
   private var last: CFTimeInterval = 0
+  /// How long nothing has happened.
+  private var idle: Float = 0
+  /// Where your boat has just been, newest last. Its wake lies there.
+  private var log: [(at: Float, run: Float, way: Float)] = []
+  private var clock: Float = 0
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -123,22 +131,22 @@ final class Water: Board, MTKViewDelegate {
 
   /* What happens at each step. */
   private func begin() {
+    idle = 0
     if step != "hello", let v = voyage, v.left == nil { voyage?.left = v.t }
     switch step {
     case "bring":
-      // The lamp swells, the boat lifts, and speed builds and fades as one long breath.
+      // You're under way. The bow lifts, the sea runs past and a wake opens behind, then it all settles.
       settle()
       knock(1)
-      move(\.hop, 0.3, 1.3, .both)
-      move(\.hop, 0, 2, .both, late: 1.3, add: true)
-      move(\.tilt, -0.035, 1.1, .both)
-      move(\.tilt, 0, 2.2, .both, late: 1.1, add: true)
-      move(\.rush, 1, 1.5, .both)
-      move(\.rush, 0, 2.4, .both, late: 1.5, add: true)
+      move(\.low, 400, 0.9, .both)
+      move(\.way, 1, 2.2, .both)
+      move(\.way, 0, 4.4, .both, late: 2.8, add: true)
     case "arrive":
       settle()
-      move(\.deep, 0.6, 1, .both)
-      move(\.size, 1.05, 1, .both)
+      move(\.low, 250, 0.9, .both)
+      move(\.way, 0, 1.2)
+      move(\.deep, 0.6, 2.6, .both)
+      move(\.size, 1.05, 2.6, .both)
       for i in names.indices { sail(i, late: Float(i) * 0.22) }
     default: break
     }
@@ -190,17 +198,17 @@ final class Water: Board, MTKViewDelegate {
     last = now
     advance(dt)
     tick()
-    // It's quick while something's happening, and easy on the battery while it waits for you.
-    view.preferredFramesPerSecond = moves.isEmpty ? 30 : 60
+    // Water at half speed beside anything at full speed looks like it's stuttering, so it only rests once you've left it alone.
+    idle += dt
+    view.preferredFramesPerSecond = idle < 30 ? 60 : 30
     guard bounds.width > 0, bounds.height > 0 else { return }
     // Nothing in the window can be seen until its light has nearly reached the edges.
     if let voyage, voyage.t < 7 { return }
     let p = place(), ours = ours(p), company = company(p), crew = names.indices.map { pose($0, p) }
     let air = Air(
-      size: p.size, lamp: ours.lamp, quiet: p.quiet, time: s.time, horizon: p.horizon, spread: s.spread, warm: s.warm, reach: ours.size * (2.6 + s.rush * 3))
+      size: p.size, lamp: ours.lamp, quiet: p.quiet, time: s.time, horizon: p.horizon, spread: s.spread, warm: s.warm, reach: ours.size * (2.6 + s.way * 0.9))
     var front: [Mark] = []
     shine(ours, &front)
-    streams(ours, p, &front)
     let all = crew.enumerated().map { (i: $0.offset, boat: $0.element) } + (company + [ours]).map { (i: -1, boat: $0) }
     for (i, boat) in all.sorted(by: { $0.boat.at.y < $1.boat.at.y }) where boat.alpha > 0.01 { draw(boat, cover: i, &front) }
     var behind = s.spread > 0 ? stars(p) : []
@@ -218,21 +226,48 @@ final class Water: Board, MTKViewDelegate {
     v.t = Float(CACurrentMediaTime() - v.began)
     voyage = v
     if was { (s.time, s.trip, s.warm, s.body, s.spread) = (v.t, v.t * 0.2, v.warm, v.body, 1) }
-    if let left = v.left, v.t > left + 1.3 { voyage = nil }
+    if let left = v.left, v.t > max(Voyage.over, left + 4.5) { voyage = nil }
   }
   private func rest(_ p: Place) -> Boat {
-    Boat(at: SIMD2(p.middle, deep(s.deep, p)), size: p.unit * s.size, tilt: s.tilt, hop: s.hop, body: s.body, bulb: s.warm, dry: s.spread == 0)
+    Boat(at: SIMD2(p.middle, deep(s.deep, p)), size: p.unit * s.size, body: s.body, bulb: s.warm, way: s.way, dry: s.spread == 0)
   }
   func ours(_ p: Place) -> Boat {
-    guard let voyage, voyage.sailing else { return rest(p) }
-    return voyage.steer(rest(p), horizon: p.horizon)
+    var b = rest(p)
+    if let voyage, voyage.sailing { b = voyage.steer(b, horizon: p.horizon) }
+    b.at.x += ahead(p)
+    return b
   }
-  func company(_ p: Place) -> [Boat] { voyage?.company(middle: p.middle, wide: p.across, horizon: p.horizon, unit: p.unit).filter { $0.alpha > 0.01 } ?? [] }
-  func wake(_ p: Place) -> [Boat] { voyage?.trail(rest(p), horizon: p.horizon) ?? [] }
+  /// It pulls a little ahead of you as it gathers speed.
+  func ahead(_ p: Place) -> Float { s.way * p.unit * 0.15 }
+  /// How far the sea has run past, at one distance. Close water goes by faster than far water.
+  private func past(_ y: Float, _ p: Place, since: Float = 0) -> Float { (s.run - since) * grain(y - p.horizon) }
+  func company(_ p: Place) -> [Boat] {
+    voyage?.company(middle: p.middle, wide: p.across, horizon: p.horizon, unit: p.unit).filter { $0.alpha > 0.01 }.map {
+      var b = $0
+      b.at.x -= past(b.at.y, p)
+      return b
+    } ?? []
+  }
+  /// Where your boat was, a tenth of a second at a time.
+  func wake(_ p: Place) -> [Boat] {
+    let came = voyage.map { $0.sailing && $0.t < Voyage.rest + 4 } ?? false
+    guard came || log.contains(where: { $0.way > 0.01 }) else { return [] }
+    let goal = rest(p)
+    var n = log.count - 1
+    return (0..<46).map { i in
+      let ago = Float(i) * 0.1
+      while n > 0, log[n].at > clock - ago { n -= 1 }
+      let then = n < 0 ? (at: 0, run: s.run, way: s.way) : log[n]
+      var still = goal
+      still.way = then.way
+      var b = came ? voyage?.steer(still, horizon: p.horizon, ago: ago) ?? still : still
+      b.at.x += then.way * p.unit * 0.15 - past(b.at.y, p, since: then.run)
+      return b
+    }
+  }
   private func advance(_ dt: Float) {
     s.time += dt
-    s.flow += dt * s.rush * 0.5
-    s.trip += dt * (0.2 + s.rush * 15)
+    s.trip += dt * 0.2
     for i in moves.indices {
       moves[i].spent += dt
       let m = moves[i]
@@ -242,6 +277,10 @@ final class Water: Board, MTKViewDelegate {
       s[keyPath: m.what] = from + (m.to - from) * m.at(min(1, (m.spent - m.late) / m.long))
     }
     moves.removeAll { $0.spent >= $0.late + $0.long }
+    clock += dt
+    s.run += dt * s.way * 11
+    log.append((clock, s.run, s.way))
+    log.removeAll { $0.at < clock - 5 }
     // A small knock as each one comes alongside.
     for i in s.crew.indices where !s.crew[i].landed && s.crew[i].way > 0.92 {
       s.crew[i].landed = true
@@ -260,7 +299,7 @@ final class Water: Board, MTKViewDelegate {
     let side = Float(sides)
     let left: Float = wide ? said : 0, across = w - left - side * (wide ? 1 : 2), tall = wide ? h : h - said, top: Float = wide ? 0 : Float(safeAreaInsets.top) * 0.5
     // Only as much as the words really take, so the light on the water runs right down to them.
-    let clear = wide ? 0 : max(h - said, h - (step == "bring" ? 400 : 250))
+    let clear = wide ? 0 : max(h - said, h - s.low)
     return Place(
       size: SIMD2(w, h), quiet: wide ? SIMD4(24, h * 0.25, said - 24, h * 0.75) : SIMD4(16, clear, w - 16, h),
       middle: left + (w - left) / 2, across: across, horizon: top + (tall - top) * (wide ? 0.46 : 0.5), floor: tall * (wide ? 0.9 : 0.97),

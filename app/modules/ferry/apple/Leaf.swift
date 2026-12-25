@@ -84,7 +84,14 @@ nonisolated func unpack(_ data: Data, most: Int? = nil) async -> CGImage? {
     guard let file = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
     guard let most else { return CGImageSourceCreateImageAtIndex(file, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
     let small = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: most, kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-    return CGImageSourceCreateThumbnailAtIndex(file, 0, small)
+    guard let image = CGImageSourceCreateThumbnailAtIndex(file, 0, small) else { return nil }
+    // A small JPEG comes back with its colours in an order Apple's texture loader misreads: gold sails turned blue. This order it reads right.
+    let order = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+      let paper = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: order)
+    else { return nil }
+    paper.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return paper.makeImage()
   }.value
 }
 

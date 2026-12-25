@@ -72,8 +72,9 @@ import MetalKit
     over = true
     keys.map(NSEvent.removeMonitor)
     watching.forEach(NotificationCenter.default.removeObserver)
-    if let t = water.voyage?.t, t < Voyage.over { water.voyage?.began -= Double(Voyage.over - t) }
-    if water.voyage == nil { water.catchLight() }
+    // Skipping goes to the end. Finishing by itself changes nothing, or the sea would jump.
+    if !said, let t = water.voyage?.t { water.voyage?.began -= Double(max(0, Voyage.over - t)) }
+    if !said, water.voyage == nil { water.catchLight() }
     window.alphaValue = 1
     say()
     guard let night else { return Self.now = nil }
