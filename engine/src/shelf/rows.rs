@@ -1,5 +1,5 @@
 //! One row of each kind, and how it's read.
-use super::yours::At;
+use super::{fixes::Fix, yours::At};
 use crate::about::About;
 use ferry_core::{Picture, Print, format, picture::Size};
 use rusqlite::{Row, types::Type};
@@ -135,6 +135,10 @@ pub(crate) struct Work {
     pub(super) seen: Option<i64>,
     /// 0 is here, 1 is on its way, 2 comes when you open it.
     away: i64,
+    /// Who signed it.
+    pub(super) by: Option<String>,
+    /// How it stands beside the other versions its publisher signed. Only a chapter's editions know.
+    pub(crate) fix: Fix,
 }
 /// Somewhere on this disk that holds a page.
 pub(crate) struct Place {
@@ -201,7 +205,7 @@ impl Series {
         })
     }
 }
-pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away from work";
+pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away, \"by\" from work";
 impl Work {
     pub(crate) fn here(&self) -> bool {
         self.away == 0
@@ -239,6 +243,8 @@ impl Work {
             same: r.get(21)?,
             seen: r.get(22)?,
             away: r.get(23)?,
+            by: r.get(24)?,
+            fix: Fix::default(),
         })
     }
 }

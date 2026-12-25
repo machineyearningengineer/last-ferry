@@ -36,22 +36,19 @@ impl Copier<'_> {
         }
 
         let theirs: HashSet<Print> = items.iter().map(|item| item.release).collect();
-        let change = shelf.begin()?;
-        for note in shelf.asleep()?.iter().filter(|p| !theirs.contains(p)).filter_map(|p| coming::find(&shelf.root, p))
-        {
-            if link(&note.from).is_ok_and(|place| place.by == key) {
-                coming::drop(shelf, &note)?;
-                shelf.unfollow()?;
-            }
-        }
-        change.commit()?;
+        // They're dropped last, so where you were in one can come along to the one that's there now.
+        let mut leaving = shelf.asleep()?;
+        leaving.retain(|p| {
+            let note = Some(p).filter(|p| !theirs.contains(p)).and_then(|p| coming::find(&shelf.root, p));
+            note.and_then(|note| link(&note.from).ok()).is_some_and(|place| place.by == key)
+        });
 
         let (mut turn, mut listed) = (0, HashSet::new());
         for some in items.chunks(SOME) {
             let mut new = vec![];
             for item in some {
                 turn += 1;
-                if let Some((raw, title)) = self.wanted(&mut line, item, &mut listed, done)? {
+                if let Some((raw, title)) = self.wanted(&mut line, item, &mut listed, &leaving, done)? {
                     let series = item.series.as_deref().map(name::clean);
                     let (release, by, from) = (item.release, item.from, place.link());
                     new.push((Note { release, by, from, title, series, turn, asleep: true }, raw));
@@ -62,9 +59,29 @@ impl Copier<'_> {
             done.queued += new.len();
             self.covers(&mut line, &new)?;
         }
+        self.leave(&leaving)?;
         done.any()?;
         // One that couldn't be read may be fine next time, so look again even if their shelf hasn't changed.
         if done.unreadable.is_empty() { shelf.set(&mark, &list) } else { Ok(()) }
+    }
+    /// Forgets some that nobody has the pages of any more.
+    fn leave(&self, some: &[Print]) -> R<()> {
+        if some.is_empty() {
+            return Ok(());
+        }
+        let change = self.shelf.begin()?;
+        for note in some.iter().filter_map(|p| coming::find(&self.shelf.root, p)) {
+            coming::drop(self.shelf, &note)?;
+            self.shelf.unfollow()?;
+        }
+        change.commit()
+    }
+    /// Whether these pages are here, or listed by somebody who still has them. What you removed from all your devices isn't
+    /// listed again because somebody still has it.
+    fn settled(&self, pages: &Print, leaving: &[Print]) -> R<bool> {
+        let same = self.shelf.asleep_like(pages)?;
+        self.leave(&same.into_iter().filter(|p| leaving.contains(p)).collect::<Vec<_>>())?;
+        self.shelf.settled(pages)
     }
     /// Its list, unless it's here already. The same pages signed by somebody else are the same chapter.
     /// One chapter can be in two series there, so `listed` is what this list already had.
@@ -73,13 +90,14 @@ impl Copier<'_> {
         line: &mut Line,
         item: &Item,
         listed: &mut HashSet<Print>,
+        leaving: &[Print],
         done: &mut Done,
     ) -> R<Option<(Vec<u8>, String)>> {
         let (shelf, twin) = (self.shelf, item.release);
         let known = shelf.twin(&twin)?;
         if !listed.insert(item.release)
             || shelf.release(&item.release)?.is_some()
-            || known.map(|p| shelf.settled(&p)).transpose()? == Some(true)
+            || known.map(|p| self.settled(&p, leaving)).transpose()? == Some(true)
         {
             done.had += 1;
             return Ok(None);
@@ -92,8 +110,7 @@ impl Copier<'_> {
             }
         };
         let print = same(list.files.iter().map(|p| p.print));
-        // What you removed from all your devices isn't listed again because somebody still has it.
-        if shelf.settled(&print)? || !listed.insert(print) {
+        if self.settled(&print, leaving)? || !listed.insert(print) {
             shelf.set_twin(&twin, &print)?; // so its list isn't fetched again each time their shelf changes
             done.had += 1;
             return Ok(None);
@@ -106,6 +123,7 @@ impl Copier<'_> {
         let ids: Vec<i64> = works.map(|w| w.map(|w| w.id)).collect::<R<_>>()?;
         for id in self.shelf.series_with(&ids)?.into_iter().collect::<BTreeSet<_>>() {
             let Some(work) = self.shelf.first_in(id)? else { continue };
+            let work = self.shelf.latest(work)?;
             let Some(first) = self.shelf.pages_of(work.id)?.into_iter().next().map(|f| f.page()) else { continue };
             let Some(note) = work.release.and_then(|p| coming::find(&self.shelf.root, &p)) else { continue };
             if coming::shows(self.shelf, &first.print) {

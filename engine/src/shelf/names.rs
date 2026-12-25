@@ -60,6 +60,9 @@ impl Shelf {
         // If it says something else now, it's signed again. A publisher's own seal stays as it is.
         let sign = told.to_sign().map(|told| serde_json::to_string(&told)).transpose()?.unwrap_or_default();
         if self.db.run("update work set told = ?1 where id = ?2 and told <> ?1", params![sign, work])? > 0 {
+            if self.db.one("select 1 from work where id = ? and sealed = 0", [work], |_| Ok(()))?.is_some() {
+                self.changes(work)?;
+            }
             let sql = "update work set \"by\" = null, release = null, raw = null where id = ? and sealed = 0 and \"by\" is not null";
             if self.db.run(sql, [work])? > 0 {
                 self.set("changed", "1")?;
@@ -85,7 +88,7 @@ impl Shelf {
     }
     /// Writes down everything a work is called, in place of what it was called before.
     fn call(&self, work: i64, about: Option<&About>) -> R<()> {
-        let sql = "select part, work.title, series.title, series.place = work.place from work join series on series.id = part where work.id = ?";
+        let sql = "select part, work.title, series.title, series.place = work.place or substr(series.place, -1) <> x'2f' from work join series on series.id = part where work.id = ?";
         let read = |r: &Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?));
         let Some((part, title, series, alone)): Option<(i64, String, String, bool)> = self.db.one(sql, [work], read)?
         else {
@@ -208,7 +211,9 @@ impl Shelf {
             let series = self.db.one(&format!("{SERIES} where id = ?"), [name.part], Series::read)?;
             let sql = "select release from said join work on work.id = said.work where said.name = ? limit 1";
             let work = if name.kind == Kind::Work { self.db.one(sql, [name.id], |r| r.get(0))? } else { None };
-            let release = work.flatten().map(Print::from_bytes);
+            let work = work.flatten().map(|p| self.work_of(&Print::from_bytes(p))).transpose()?.flatten();
+            let release = work.map(|work| self.latest(work)).transpose()?.and_then(|work| work.release);
+            let series = series.map(|series| self.front(series)).transpose()?;
             hits.extend(series.map(|series| Hit { series, kind: name.kind, name: name.shown, release }));
         }
         Ok((hits, guess))

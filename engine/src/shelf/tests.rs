@@ -199,8 +199,12 @@ fn your_place_survives_everything_but_a_new_book() {
     shelf.save(Path::new("/comics/Low Tide/One.cbz"), stamp(1), &holds(&[10, 11, 12])).unwrap();
     sign(&shelf);
     assert_eq!(work(&shelf, "One").at, at(1, true));
-    // Different pages are a different book.
+    // One page was fixed, so it's still the same book.
     shelf.save(Path::new("/comics/Low Tide/One.cbz"), stamp(2), &holds(&[10, 11, 13])).unwrap();
+    sign(&shelf);
+    assert_eq!(work(&shelf, "One").at, at(1, true));
+    // Different pages are a different book.
+    shelf.save(Path::new("/comics/Low Tide/One.cbz"), stamp(3), &holds(&[20, 21])).unwrap();
     sign(&shelf);
     assert_eq!(work(&shelf, "One").at, Default::default());
     let series = shelf.series(&[], 9).unwrap();

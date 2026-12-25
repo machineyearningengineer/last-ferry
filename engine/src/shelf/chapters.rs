@@ -1,7 +1,7 @@
 //! Chapters, and the editions of each one.
 use super::{
     Shelf,
-    rows::{Series, WORK, Work},
+    rows::{Series, Work},
 };
 use crate::order;
 use crate::{
@@ -37,10 +37,11 @@ struct Taste {
     lang: String,
 }
 impl Taste {
-    /// One you're in the middle of comes first. Then who you chose, then whatever is most like the last one you opened.
+    /// Never a version that its publisher fixed. Then one you're in the middle of comes first, then who you chose, then whatever is most like the last one you opened.
     fn pick(&self, mut all: Vec<Work>) -> Option<(Work, Vec<Work>)> {
         let score = |w: &Work| {
             (
+                w.fix.opens.is_none(),
                 w.seen.filter(|_| !w.at.done),
                 self.chosen.as_ref() == Some(&w.maker),
                 w.lang == self.lang,
@@ -67,6 +68,7 @@ impl Shelf {
             self.db.all("select id, spot from series where stale = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?
         {
             self.order(id, spot)?;
+            self.bring(id)?;
             self.chosen(id)?;
             self.db.run("update series set stale = 0, checked = 0 where id = ?", [id])?;
         }
@@ -131,10 +133,20 @@ impl Shelf {
         self.all_of(work.chapter.unwrap_or(-1), Some(work))
     }
     fn all_of(&self, chapter: i64, keep: Option<&Work>) -> R<Vec<Work>> {
-        let all = self.db.all(&format!("{WORK} where chapter = ? order by spot"), [chapter], Work::read)?;
+        let mut all = self.known_in(chapter, keep.map(|w| w.id))?;
         let mut seen: BTreeSet<_> = keep.iter().filter_map(|w| w.same.clone()).collect();
         let mine = |w: &Work| keep.is_some_and(|k| k.id == w.id);
-        Ok(all.into_iter().filter(|w| mine(w) || w.same.clone().is_none_or(|s| seen.insert(s))).collect())
+        // If only its name was fixed, it's the one with the new name.
+        let first = |w: &Work, seen: &mut BTreeSet<_>| w.same.clone().is_none_or(|s| seen.insert(s));
+        let opens = |w: &Work| w.fix.opens.is_none();
+        let kept: BTreeSet<i64> = [true, false]
+            .into_iter()
+            .flat_map(|best| all.iter().filter(move |w| opens(w) == best))
+            .filter(|w| mine(w) || first(w, &mut seen))
+            .map(|w| w.id)
+            .collect();
+        all.retain(|w| kept.contains(&w.id));
+        Ok(all)
     }
     pub(super) fn chapters(&self, series: &[u8], ids: Vec<i64>) -> R<Vec<Chapter>> {
         let Some(series) = self.series_at(series)? else { return Ok(vec![]) };

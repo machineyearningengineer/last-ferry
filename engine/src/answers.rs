@@ -91,8 +91,16 @@ pub(crate) fn look(a: &Asked) -> R<Answer> {
     gone::settle(&shelf)?;
     let r = scan::scan(&shelf, if a.yes("again") { Look::Again } else { Look::New }, hands(a))?;
     // Signed now, so every work has a name that `pages` understands, whether or not it's ever shared.
-    sign::refresh(&shelf, a.home)?;
-    let (data, text) = found(&shelf, &r)?;
+    let note = a.text("note").filter(|note| !note.trim().is_empty());
+    let noted = sign::noted(&shelf, a.home, note)?;
+    let (mut data, mut text) = found(&shelf, &r)?;
+    if note.is_some() {
+        data["noted"] = noted.into();
+        text += &match noted {
+            0 => "\nNobody gets that note, because no chapter you signed before has changed since the last look".into(),
+            n => format!("\nWhoever read {} before gets that note", many(n, "fixed chapter")),
+        };
+    }
     Ok(Answer::new(data, text))
 }
 

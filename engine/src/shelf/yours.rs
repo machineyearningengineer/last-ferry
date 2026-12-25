@@ -6,6 +6,7 @@ use super::{
 use crate::R;
 use ferry_core::Print;
 use rusqlite::{Row, params};
+use std::collections::BTreeSet;
 
 /// Which way the pages go.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -79,9 +80,12 @@ impl Shelf {
     /// The index keeps a copy of where you are, so a screen of covers can be drawn without counting.
     pub(super) fn recall(&self, work: i64, same: &Print) -> R<()> {
         self.db.run("update work set same = ? where id = ?", params![same.as_bytes(), work])?;
-        self.db.run(RECALL, [same.as_bytes()])?;
+        self.remember(same.as_bytes())?;
         self.db.run("update series set checked = 0 where id = (select part from work where id = ?)", [work])?;
         self.put_back(work, same)
+    }
+    pub(super) fn remember(&self, same: &[u8]) -> R<()> {
+        self.db.run(RECALL, [same]).map(drop)
     }
     fn same_as(&self, work: i64) -> R<Vec<u8>> {
         let same = self.db.one("select same from work where id = ?", [work], |r| r.get::<_, Option<Vec<u8>>>(0))?;
@@ -114,12 +118,16 @@ impl Shelf {
     /// Takes in what another device of yours knows, and says how much of it was news.
     pub(crate) fn hear(&self, all: &[Fact]) -> R<usize> {
         let change = self.begin()?;
-        let mut news = 0;
+        let (mut news, mut read) = (0, BTreeSet::new());
         for f in all.iter().filter(|f| f.fits()) {
             if self.keep(f)? {
                 news += 1;
+                if ["place", "done", "mark"].contains(&f.what.as_str()) {
+                    let sql = "select chapter from work where same = ? and chapter is not null";
+                    read.extend(self.db.all(sql, [&f.about], |r| r.get::<_, i64>(0))?);
+                }
                 match f.what.as_str() {
-                    "place" | "done" => drop(self.db.run(RECALL, [&f.about])?),
+                    "place" | "done" => self.remember(&f.about)?,
                     "way" | "maker" => {
                         let sql = "select part from work where same = ?";
                         for part in self.db.all(sql, [&f.about], |r| r.get(0))? {
@@ -131,6 +139,7 @@ impl Shelf {
                 }
             }
         }
+        read.into_iter().try_for_each(|chapter| self.bring_in(chapter))?;
         self.veil()?;
         change.finish()?;
         Ok(news)
@@ -192,7 +201,8 @@ impl Shelf {
             }
             self.keep(&Fact { about: same.clone(), what: what.into(), spot: 0, value, at })?;
         }
-        self.db.run(RECALL, [&same])?;
+        self.remember(&same)?;
+        work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
         change.finish()?;
         let read = |r: &Row| Ok(At { page: r.get(0)?, done: r.get(1)? });
         Ok(self.db.one("select page, done from work where id = ?", [work.id], read)?.unwrap_or_default())
@@ -204,8 +214,10 @@ impl Shelf {
             return Ok(());
         }
         let value = if off { "" } else { "1" }.into();
-        let about = self.same_as(work.id)?;
-        self.keep(&Fact { about, what: "mark".into(), spot: page.into(), value, at: self.tick()? }).map(drop)
+        let (about, change) = (self.same_as(work.id)?, self.begin()?);
+        self.keep(&Fact { about, what: "mark".into(), spot: page.into(), value, at: self.tick()? })?;
+        work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
+        change.finish()
     }
     /// The pages you marked in one work.
     pub(crate) fn marks_in(&self, work: &Work) -> R<Vec<u32>> {
@@ -217,16 +229,30 @@ impl Shelf {
     pub(crate) fn marks(&self, before: i64, most: usize) -> R<Vec<Mark>> {
         let sql = "select about, spot, at from yours.fact where what = 'mark' and value <> '' and at < ? order by at desc limit ?";
         let read = |r: &Row| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get(2)?));
-        let mut out = vec![];
-        for (same, page, seen) in self.db.all(sql, params![before, most as i64], read)? {
-            let work = self.db.one(&format!("{WORK} where same = ? limit 1"), [same], Work::read)?;
-            let Some(work) = work else { continue };
-            let found = self.pages_of(work.id)?;
-            if let Some(f) = usize::try_from(page).ok().and_then(|n: usize| found.get(n.checked_sub(1)?)) {
-                out.push(Mark { print: f.print, work, page, seen });
+        let (mut out, mut had, mut before) = (vec![], BTreeSet::new(), before);
+        loop {
+            let some = self.db.all(sql, params![before, most as i64], read)?;
+            for (same, page, seen) in &some {
+                before = *seen;
+                let work = self.db.one(&format!("{WORK} where same = ? limit 1"), [same], Work::read)?;
+                // The same mark is on every version of a chapter, and it's shown once.
+                let Some((work, page)) = work.map(|w| self.marked(w, *page, *seen)).transpose()?.flatten() else {
+                    continue;
+                };
+                let found = self.pages_of(work.id)?;
+                if let Some(f) = usize::try_from(page).ok().and_then(|n: usize| found.get(n.checked_sub(1)?))
+                    && had.insert((work.id, page))
+                {
+                    out.push(Mark { print: f.print, work, page, seen: *seen });
+                }
+                if out.len() == most {
+                    return Ok(out);
+                }
+            }
+            if some.len() < most {
+                return Ok(out);
             }
         }
-        Ok(out)
     }
 
     /// What to carry on with, the latest first: the work you're in the middle of, or the next one if you finished it.
@@ -234,6 +260,7 @@ impl Shelf {
         let sql = format!("{SERIES} where seen > 0 order by seen desc limit ?");
         let mut out = vec![];
         for series in self.db.all(&sql, [most as i64], Series::read)? {
+            let series = self.front(series)?;
             out.extend(self.now_in(&series)?.map(|work| (series, work)));
         }
         Ok(out)
@@ -242,6 +269,7 @@ impl Shelf {
     pub(crate) fn now_in(&self, series: &Series) -> R<Option<Work>> {
         let sql = format!("{WORK} where part = ? and seen > 0 order by seen desc limit 1");
         let Some(last) = self.db.one(&sql, [series.id], Work::read)? else { return Ok(None) };
+        let last = self.latest(last)?;
         // Finished, but going through it again.
         let again = last.at.page.is_some_and(|p| u64::from(p) < last.pages);
         Ok(if last.at.done && !again { self.beside(&last)?.1.map(|(work, _)| work) } else { Some(last) })
@@ -251,7 +279,8 @@ impl Shelf {
         self.db.one(&format!("{SERIES} where id = (select part from work where id = ?)"), [work], Series::read)
     }
     pub(crate) fn series_at(&self, place: &[u8]) -> R<Option<Series>> {
-        self.db.one(&format!("{SERIES} where place = ?"), [place], Series::read)
+        let series = self.db.one(&format!("{SERIES} where place = ?"), [place], Series::read)?;
+        series.map(|series| self.front(series)).transpose()
     }
     /// What you chose for a whole series is written on its first work, because a folder can have another name on another
     /// device. Any of its works will do to find it again.

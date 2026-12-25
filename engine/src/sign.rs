@@ -9,7 +9,7 @@ use ferry_core::{
     list,
     verdict::next_number,
 };
-use std::{path::Path, thread, time::SystemTime};
+use std::{collections::HashSet, path::Path, thread, time::SystemTime};
 
 /// How many are signed before they're written down.
 const SOME: usize = 256;
@@ -26,25 +26,36 @@ fn seal_all(all: Vec<&Release>, key: &SecretKey) -> R<Vec<Option<Vec<u8>>>> {
 }
 /// Signs it again as whoever you are here, under the name it has.
 pub(crate) fn refresh(shelf: &Shelf, home: &Path) -> R<()> {
-    publish(shelf, &disk::key(home)?, &shelf.own("name")?.unwrap_or("My shelf".into()))
+    noted(shelf, home, None).map(drop)
+}
+/// The same. If it signs a fix, `note` says what was fixed.
+pub(crate) fn noted(shelf: &Shelf, home: &Path, note: Option<&str>) -> R<u64> {
+    signed(shelf, &disk::key(home)?, &shelf.own("name")?.unwrap_or("My shelf".into()), note)
 }
 /// Signs what's new, and one shelf that points at everything. A publisher's own seal is passed on untouched. If nothing
 /// changed since last time, this does nothing.
 pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
-    let by = key.public();
+    signed(shelf, key, name, None).map(drop)
+}
+fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u64> {
+    let (by, mut noted) = (key.public(), 0);
     let change = shelf.begin()?;
     loop {
         let some = shelf.unsigned(SOME)?;
         if some.is_empty() {
             break;
         }
-        let mut new = vec![];
+        let (mut new, mut had) = (vec![], HashSet::new());
         for w in some {
+            let w = shelf.before(w)?;
+            if !had.insert(w.id) {
+                continue;
+            }
             let found = shelf.pages_of(w.id)?;
             let files = found.iter().map(|f| f.page()).collect();
-            let release = Release {
+            let mut release = Release {
                 by,
-                title: w.title,
+                title: w.title.clone(),
                 number: 1,
                 replaces: None,
                 note: None,
@@ -52,12 +63,15 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
                 files,
                 about: shelf.told_by(w.id)?,
             };
-            new.push((w.id, found, release));
+            let was = shelf.number(&w, &mut release, note)?;
+            noted += u64::from(note.is_some() && was.is_some() && release.note.is_some());
+            new.push((w, was, found, release));
         }
         let sealed = seal_all(new.iter().map(|(.., release)| release).collect(), key)?;
-        for ((work, found, _), raw) in new.into_iter().zip(sealed) {
+        for ((work, was, found, release), raw) in new.into_iter().zip(sealed) {
             // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
-            shelf.sign(work, &found, by, raw.as_deref())?;
+            shelf.sign(work.id, &found, by, raw.as_deref())?;
+            shelf.numbered(&work, release, was)?;
             // You had these pages all along, or just added them, so there's nothing left to fetch.
             for listed in shelf.asleep_like(&same(found.iter().map(|f| f.print)))? {
                 coming::find(&shelf.root, &listed).map(|note| coming::drop(shelf, &note)).transpose()?;
@@ -82,7 +96,8 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
         shelf.set("changed", "0")?;
         shelf.set("signer", &signer)?;
     }
-    change.commit()
+    change.commit()?;
+    Ok(noted)
 }
 
 /// Signs one of your two shelves, and says whether it had to. If it says what it said last time it's left alone, so people you

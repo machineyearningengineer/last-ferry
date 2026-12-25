@@ -37,9 +37,10 @@ fn link(work: &Work) -> Value {
     let number = |n: Option<u32>| n.map(chapter::shown);
     json!({
         "title": work.title, "label": work.label, "name": work.name, "date": work.date, "maker": work.maker,
-        "lang": work.lang, "revision": work.revision, "volume": number(work.volume), "number": number(work.number),
+        "lang": work.lang, "revision": u64::from(work.revision).max(work.fix.number), "volume": number(work.volume), "number": number(work.number),
         "release": work.release.map(|p| p.to_string()), "page": work.at.page, "pages": work.pages, "done": work.at.done,
-        "away": work.away()
+        "away": work.away(), "newer": work.fix.newer.map(|p| p.to_string()), "note": work.fix.note,
+        "fixed": (!work.fix.pages.is_empty()).then_some(&work.fix.pages)
     })
 }
 pub(crate) fn one_work(w: &Work, sending: &[i64]) -> Value {
@@ -101,7 +102,8 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     let series = shelf.series_of(work.id)?;
     let chosen = series.as_ref().map(|s| shelf.way(s)).transpose()?.flatten();
     let (before, after) = shelf.beside(work)?;
-    let others: Vec<Work> = shelf.editions(work)?.into_iter().filter(|w| w.id != work.id).collect();
+    let (mine, others): (Vec<Work>, Vec<Work>) = shelf.editions(work)?.into_iter().partition(|w| w.id == work.id);
+    let work = mine.first().unwrap_or(work);
     let after = after.map(|(next, missing)| {
         let mut row = link(&next);
         row["missing"] = missing.into();

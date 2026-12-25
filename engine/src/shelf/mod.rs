@@ -1,8 +1,10 @@
 //! What Ferry remembers about a folder. It can be thrown away and rebuilt, because the files are the truth.
+mod again;
 mod away;
 mod change;
 mod chapters;
 mod db;
+mod fixes;
 mod gone;
 mod health;
 mod hidden;
@@ -180,9 +182,12 @@ impl Shelf {
             self.set("changed", "1")?;
             self.tell("work.added", &serde_json::json!({ "title": title, "series": series }))
         };
+        let lone = sealed.filter(|_| folder.is_none()).map(|s| self.lone(s, &place)).transpose()?;
+        let whole = lone.as_ref().unwrap_or(whole);
         let was: Option<(i64, i64)> =
             self.db.one("select id, away from work where place = ?", [&place], |r| Ok((r.get(0)?, r.get(1)?)))?;
         if let Some((id, was)) = was {
+            self.changes(id)?;
             let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ?, away = ?, source = ? where id = ?";
             self.db.run(sql, params![title, raw.is_some(), by, print, raw, away, source, id])?;
             if away == 0 {
@@ -207,6 +212,7 @@ impl Shelf {
     /// A work with no files left isn't a work.
     fn tidy(&self, work: Option<i64>) -> R<()> {
         let Some(id) = work else { return Ok(()) };
+        self.changes(id)?;
         self.db.run("update work set sealed = 0, \"by\" = null, release = null, raw = null where id = ?", [id])?;
         let sql = "delete from work where id = ?1 and not exists(select 1 from file where work = ?1) returning title, series, away";
         let read = |r: &Row| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)? > 0));
@@ -275,7 +281,7 @@ impl Shelf {
     /// One screen of series, in reading order, after the one at `spot`.
     pub(crate) fn series(&self, spot: &[u8], most: usize) -> R<Vec<Series>> {
         let sql = format!("{SERIES} where spot > ? order by spot limit ?");
-        self.db.all(&sql, params![spot, most as i64], Series::read)
+        self.db.all(&sql, params![spot, most as i64], Series::read)?.into_iter().map(|s| self.front(s)).collect()
     }
     /// The series these works are in.
     pub(crate) fn series_with(&self, works: &[i64]) -> R<Vec<i64>> {

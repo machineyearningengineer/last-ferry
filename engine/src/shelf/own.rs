@@ -12,6 +12,10 @@ use std::{
 
 /// The number of the last list you signed is here too, so it never goes back.
 const CHOICES: [&str; 8] = ["called", "limit", "name", "notes", "number", "paused", "public", "sites"];
+/// Which version a chapter of yours is counts too. If that were forgotten, a fix would look like something new.
+fn chosen(name: &str) -> bool {
+    CHOICES.contains(&name) || name.starts_with("fix ")
+}
 /// Long enough that nobody is still going back and forth between two versions.
 const OLD: Duration = Duration::from_secs(30 * 86_400);
 
@@ -26,14 +30,14 @@ impl Shelf {
         &self.called
     }
     pub(crate) fn own(&self, name: &str) -> R<Option<String>> {
-        if CHOICES.contains(&name) {
+        if chosen(name) {
             let sql = "select value from yours.choice where shelf = ? and name = ?";
             return self.db.one(sql, [self.called.as_str(), name], |r| r.get(0));
         }
         self.db.one("select value from own where name = ?", [name], |r| r.get(0))
     }
     pub(crate) fn set(&self, name: &str, value: &str) -> R<()> {
-        if CHOICES.contains(&name) {
+        if chosen(name) {
             let sql = "insert or replace into yours.choice values(?, ?, ?)";
             return self.db.run(sql, params![self.called, name, value]).map(drop);
         }
