@@ -44,7 +44,13 @@
 
 #pad(x: 9mm)[
   #set text(9.8pt)
-  *In short.* When a site closes, what it held goes with it, even if thousands of people had read it that week. We propose a small way of publishing where any reader’s copy is as good as the original, and can prove it. Everything has one of two names: the fingerprint of some bytes, which never change, or a key, which leads to the newest thing somebody signed. That’s enough to publish, follow, copy and repair from anybody, including people you’ve no reason to trust. A plain folder on any web host can take part. We say what we’ve proved, what we’ve only tested, and what we haven’t done.
+  *What we optimise, in this order*
+  + Pages are always real.
+  + Copies outlive their source.
+  + Chapters open fast.
+  + As few people as possible learn what you read.
+  #v(2mm)
+  *In short.* When a site closes, what it held goes with it, even if thousands of people had read it that week. We propose a small way of publishing where any reader’s copy is as good as the original, and can prove it. Everything has one of two names: the fingerprint of some bytes, which never change, or a key, which leads to the newest thing somebody signed. That’s enough to publish, follow, copy and repair from anybody who’ll answer you, including people you’ve no reason to trust. A plain folder on any web host can take part. We say what we’ve proved, what we’ve only tested, and what we haven’t done.
 ]
 #v(3mm)
 
@@ -125,7 +131,7 @@ We began with four kinds of address. A shelf had its own, and could be any size,
 
 == One shortcut
 
-A ferry can also answer `GET /have/PRINT`: which pages of a release it has, one bit for each. It saves asking for pages one at a time. It isn’t signed and nothing depends on it, because asking for a page settles the matter. A plain web host can’t answer it, and works anyway.
+A ferry can also answer `GET /have/PRINT`: which pages of a release it has, one bit for each. It saves asking for pages one at a time. It isn’t signed and nothing depends on it, because asking for a page settles the matter. A ferry only answers people it lets in, like every other question about what it has. A plain web host can’t answer it, and works anyway.
 
 == What isn’t in the format
 
@@ -222,7 +228,7 @@ Removing something everywhere is the opposite wish, and it’s one more fact. Ev
     table.header[*What happens*][*What Ferry does*],
     [The line drops], [Carries on from the same byte, from anybody],
     [The program is killed, or the power goes], [Counts what’s on the disk and carries on],
-    [The site closes], [Anybody with a copy can send it. If nobody has all of it, but together they do, that’s enough],
+    [The site closes], [Anybody with a copy who’ll answer you can send it. Today that’s people who invited you, public shelves and public docks. If nobody has all of it, but together they do, that’s enough #sure("one-enough")],
     [A page rots on your disk], [Its fingerprint is wrong, so it’s fetched again],
     [Somebody sends the wrong bytes], [Throws them away and stops asking them],
     [Somebody says they have it and doesn’t], [Asks somebody else],
@@ -298,16 +304,57 @@ A new chapter starts in one home, and that home’s line is the slowest part. If
   caption: [The real decisions, in a pretend network where every home can send one page of 500 KB in 0.4 seconds.],
 )
 
+This is for a crowd that can ask each other: people who’ve been invited, or whose shelves are public and known. Strangers can’t do that yet. If they all read from one public dock, it serves them alone.
+
 We only learned to do this by measuring it. Our first version took #spread.one_source_alone times the best, exactly as if nobody shared, because everybody asked for the same page in the same order. Two changes fixed it: an order of your own, and sending two pages at a time while the rest wait their turn. Sending thirty pages at once takes as long as sending them one after another, but until the end nobody has a whole one to pass on.
+
+= Who learns what <learns>
+
+Two computers that talk directly see each other’s address, and whoever hands you a page knows which page it was. Nothing here changes that. What a design can choose is who gets asked, and what a stranger can find out.
+
+#figure(
+  table(
+    columns: (auto, 1fr),
+    table.header[*Who*][*What they learn*],
+    [A stranger who calls], [That a ferry answers there. Not whose it is, or whether it has a certain book #sure("invited")],
+    [Somebody you invited], [Your address, and every title on that shelf except the series you keep private],
+    [Whoever you copy from], [Your address, which chapter, and when. Only those whose shelf listed the chapter are asked #sure("asked-listed")],
+    [A public dock], [The same. It’s an ordinary web server, and it can keep a log],
+    [Somebody on the way], [On a private line, who you talk to, when, and how much. #sure("private") On plain HTTP, all of it],
+    [Your other devices], [Everything you’ve read. Whoever carries their notes can’t open them #sure("notes")],
+    [Us], [Nothing. The program sends no reports],
+  ),
+  caption: [Who learns what today. An invitation goes one way: they see your shelf, and you don’t see theirs.],
+)
+
+Anybody can make their shelf public. Then every stranger learns what somebody you invited would.
+
+#figure(
+  table(
+    columns: (1fr, 1.7fr),
+    table.header[*Who might attack a reader*][*What stops them, and what doesn’t*],
+    [A scanner that asks every home for every book], [The same refusal to everything. It still finds that a ferry is there],
+    [Somebody running many ferries, to watch], [You only ask people who invited you, and shelves and docks you chose. Any of those could be watching],
+    [A publisher who marks copies], [*Open.* They could give you a version nobody else has, and wait for it to appear. The program asks one place, so it wouldn’t notice],
+    [A publisher’s own dock], [*Open.* It sees your address and each chapter, like any website],
+    [Somebody holding your phone], [*Open.* There’s no lock in the app],
+    [Another account on your computer], [Can’t open Ferry’s own folder. The link to your own page has a secret in it],
+    [A thief with a publisher’s key], [The key can be replaced. #sure("replaced") Nothing asks you yet when a lot disappears at once],
+    [Somebody you invited], [Can’t be stopped from telling others. Ending the invitation doesn’t take back what they saw],
+  ),
+  caption: [Who might attack a reader, and where they stand today.],
+)
+
+So Ferry isn’t anonymous. It keeps what you read among the people you asked, and it can’t choose what they do with it.
 
 = What it can’t do
 
 - *Bring back what nobody kept.* If the last copy goes, it’s gone.
-- *Hide who you are.* A ferry sees the address of whoever asks. Other people can’t hear what two ferries say, but they can see that they’re talking, and how much. A web browser on another computer can only read a public shelf, and it still does that over plain HTTP.
+- *Hide who you are.* A ferry sees the address of whoever asks, and what they ask for. Other people can’t hear what two ferries say, but they can see that they’re talking, and how much. A private shelf doesn’t open in a web browser on another computer. A public one does, over plain HTTP. @learns has the rest.
 - *Tell you a publisher is honest.* A signature says who, not whether they should have.
 - *Save a name whose spare code is gone.* With it, a lost key comes back and a stolen one is replaced. Without it, neither does. And until people hear about the new key, a thief can still sign with the old one. A release they sign with it will always open, though it can’t get onto your shelf.
-- *Choose what should be published.* It has no comics in it and no list of places to find them. We want a publisher to be able to take something back, and ferries that follow the rules to stop passing it on. That isn’t built yet.
-- *Make people share.* It makes sharing cheap, and leaves it to them.
+- *Choose what should be published.* It has no comics in it and no list of places to find them. We want a publisher to be able to ask for something back. Ferries that follow the rules would stop passing it on, and your copy would stay. That isn’t built yet.
+- *Make people share.* It makes sharing cheap. We’ve decided it should be on by default for what you’ve kept, with a switch the first time. That isn’t built yet, so today nothing is shared until you start it.
 
 = What came before
 
@@ -342,6 +389,20 @@ The price is that we can’t find strangers without a beacon that somebody runs,
 Before the first step is finished we still need a way to reach a home behind a router, and the test with two real homes. Before any of it is final, we need pieces inside very big files so a film can start before it’s all here, a way to take things back, and somebody outside the project to try to break it.
 
 If you can write a program that opens a release from @two and the lists below, you’ve built a reader. That’s the test of whether this paper is any good.
+
+== A proposal: cargo
+
+*Nothing in this part is built, and none of it has a proof,* so it has no claim number. It’s how strangers might help each other without a list of who reads what.
+
+Each home would keep two things apart. Its shelf is what its owner reads, and answers as it does now. Its cargo would be a set amount of space, filled with sealed pieces of other people’s public work that the owner didn’t choose. So what a stranger learns from a home is what it was given to carry. Pieces would reach a reader through other ferries, so that no single stranger’s computer is told both the reader’s address and the work.
+
+What we don’t know yet:
+
+- How to stop somebody making throwaway keys until they’re given the pieces they want.
+- Where a ferry gets its list of others, and whether a crowd of fake ones could bend it. That list would be a table of addresses, which we’ve done without so far.
+- Whether the timing and size of many small questions give a reader away.
+- How a friend who passes things on isn’t blamed for what somebody else fetched.
+- How big a network has to be before this helps. In a small one, a few watchers see a lot.
 
 #show bibliography: set text(9pt)
 #bibliography("sources.yml", title: "Sources", style: "ieee")

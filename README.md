@@ -66,7 +66,7 @@ Your files stay as they are. [Read the installer](site/online/install.sh) first 
 | [`spec/`](spec) | The format. One file that the code and the docs are made from |
 | [`gate/`](gate) | The checks that keep all of this true |
 | [`prototype/`](prototype) | Small programs that try an idea before it’s built properly. Also the web client |
-| [`paper/`](paper) | [The whole idea in thirteen pages](paper/last-ferry.pdf), with the proof behind each claim |
+| [`paper/`](paper) | [The whole idea in sixteen pages](paper/last-ferry.pdf), with the proof behind each claim |
 | [`research/`](research) | Measurements, and models of the network |
 | [`site/`](site) | The website and its docs |
 | [`brand/`](brand) | The logo, and how to use it |

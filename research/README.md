@@ -44,3 +44,15 @@ python3 -m venv /tmp/near && /tmp/near/bin/pip install numpy
 ```
 
 It takes a minute or two. Run again on 25 December 2026 with Python 3.14.6 and numpy 2.5.5, it printed exactly the saved results.
+
+**Still to read in full.** We’ve only seen summaries of these, so [the paper](../paper/last-ferry.pdf) doesn’t cite them yet:
+
+- [Tor’s shared random value](https://spec.torproject.org/rend-spec/shared-random.html) and [Trawling for Tor Hidden Services](https://orbilu.uni.lu/handle/10993/17181)
+- One Fast Guard for Life, and [Guard Sets](https://www.petsymposium.org/popets/2015/popets-2015-0017.php)
+- [OneSwarm](https://homes.cs.washington.edu/~arvind/papers/oneswarm.pdf), and [the attack on it](https://people.cs.umass.edu/~liberato/home/publication/forensic-investigation-of-the-oneswarm)
+- [Spotting downloaders in Freenet](https://people.cs.umass.edu/~liberato/home/publication/statistical-detection-of-downloaders-in-freenet), and [Freenet’s reply](https://www.hyphanet.org/the-discredited-levine-2017-approach-is-still-used.html)
+- [Tribler](https://arxiv.org/abs/1507.00245)
+- [Hiding files on IPFS](https://arxiv.org/abs/2307.12212)
+- [Erasure coding or copies](https://pmg.csail.mit.edu/pubs/IPTPS05-abstract.html)
+- [The Anonymity Trilemma](https://eprint.iacr.org/2017/954)
+- [Popcorn](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/gupta-trinabh)

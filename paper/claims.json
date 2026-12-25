@@ -3,7 +3,7 @@
     { "kind": "Lean", "file": "research/proofs/Copy.lean", "name": "only_what_was_published" },
     { "kind": "Model", "file": "research/proofs/Copy.tla", "name": "OnlyRight" },
     { "kind": "Program", "file": "ferry/arrive.test.mjs", "name": "a changed page is never kept" } ] },
-  { "id": "one-enough", "claim": "If one honest ferry keeps it, it arrives, whatever everybody else does", "proofs": [
+  { "id": "one-enough", "claim": "If one honest ferry keeps it and will answer you, it arrives, whatever everybody else does", "proofs": [
     { "kind": "Lean", "file": "research/proofs/Copy.lean", "name": "one_good_copy_is_enough" },
     { "kind": "Model", "file": "research/proofs/Copy.tla", "name": "Arrives" },
     { "kind": "Core", "file": "core/laws/crowd.rs", "name": "whatever_one_honest_ferry_has_arrives" } ] },
