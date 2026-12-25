@@ -1,8 +1,9 @@
 // Making room, checked from outside: a chapter only leaves a device while another of yours has it, even if both let go at once. node ferry/room.test.mjs
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
+import { DatabaseSync } from "node:sqlite"
 import { zip } from "../prototype/onefile.mjs"
 import { link as invited } from "./invited.mjs"
 
@@ -71,5 +72,47 @@ T("they know where each other are", know)
   }
   T("two that let go of it at the same moment never both do", lost === 0 && left > 0, `12 tries: one let go ${left} times, neither did ${both} times`)
   T("and it came back each time", left > 0 && files("tablet") === files("laptop") && files("tablet").includes("Chapter 3.cbz")) }
+
+// A second shelf, on devices of its own. The desk has all of these, and the other two fetch what they're told to.
+const [desk2, pad, lap] = ["desk2", "pad", "lap"], sheet = Array.from({ length: 4 }, picture), png = (...all) => zip(all.map((b, n) => [`${n + 1}.png`, b]))
+for (const at of ["desk2/Lone", "desk2/Tides", "desk2/Loose/Chapter 1", "desk2/Damp", "pad", "lap"]) mkdirSync(`${tmp}/${at}`, { recursive: true })
+writeFileSync(`${tmp}/desk2/Lone/Chapter 1.cbz`, png(picture()))
+for (const [name, ...all] of [["Volume 1", ...sheet], ["Chapter 1", ...sheet.slice(0, 2)], ["Chapter 2", ...sheet.slice(2)]]) writeFileSync(`${tmp}/desk2/Tides/${name}.cbz`, png(...all))
+sheet.forEach((_, n) => writeFileSync(`${tmp}/desk2/Loose/Chapter 1/${n + 1}.png`, picture()))
+const damp = Array.from({ length: 4 }, picture); writeFileSync(`${tmp}/desk2/Damp/Chapter 1.cbz`, png(...damp))
+await share(desk2)
+for (const who of [pad, lap]) { await ferry(who, "join", (await ferry(desk2, "pair")).is.link); await ferry(who, "sync", "--shelves") }
+const all = async who => { const out = {}; for (const s of (await ferry(who, "series")).is.series) for (const w of (await ferry(who, "shelf", "--series", s.id)).is.works) out[`${s.title}/${w.title}`] = w; return out }
+const its = await all(pad), get = (who, name) => ferry(who, "resume", "--id", its[name].release), drop = (who, name) => ferry(who, "remove", its[name].release), has = (who, name) => files(who).split(",").includes(`${name}.cbz`)
+const [lone, volume, first, second, loose, wet] = ["Lone/Chapter 1", "Tides/Volume 1", "Tides/Chapter 1", "Tides/Chapter 2", "Loose/Chapter 1", "Damp/Chapter 1"]
+for (const [who, ...names] of [[pad, lone, volume, loose, wet], [lap, lone, first, second]]) for (const name of names) await get(who, name)
+T("each has what it was told to fetch", [lone, volume, loose, wet].every(n => has(pad, n)) && [lone, first, second].every(n => has(lap, n)), `${files(pad)} and ${files(lap)}`)
+
+// Straight after, before the desk has looked at its folder again.
+{ rmSync(`${tmp}/desk2/Loose/Chapter 1/1.png`); const r = await drop(pad, loose)
+  T("a chapter stays if one of the desk's loose pictures is gone", r.is.removed === 0 && has(pad, loose), r.is.kept?.[0]?.why ?? "it was deleted") }
+// A disk that went bad says nothing. The file has the size and the times the desk remembers, but another byte in page 3.
+{ const f = `${tmp}/desk2/Damp/Chapter 1.cbz`, b = readFileSync(f), at = b.indexOf(damp[2]) + 9000; b[at] ^= 1; writeFileSync(f, b)
+  const s = statSync(f, { bigint: true }), home = `${tmp}/desk2-data`, db = new DatabaseSync(`${home}/${readdirSync(home).find(x => /^[0-9a-f]+-.*\.db$/.test(x))}`)
+  const n = db.prepare("update file set size = ?, changed = ?, touched = ?, inode = ? where cast(path as text) = 'Damp/Chapter 1.cbz'").run(s.size, s.mtimeNs, s.ctimeNs, s.ino).changes; db.close()
+  const r = await drop(pad, wet); T("a chapter stays if the page the desk sends is wrong", Number(n) === 1 && r.is.removed === 0 && has(pad, wet), r.is.kept?.[0]?.why ?? "it was deleted") }
+
+// From here on, only these two have them.
+await share(pad); await share(lap)
+{ let know = false; for (let n = 0; n < 20 && !know; n++) know = (await Promise.all([pad, lap].map(met))).every(Boolean); T("these two know where each other are", know) }
+await stop(desk2)
+const mini = "mini"; mkdirSync(`${tmp}/mini`); await ferry(mini, "join", (await ferry(pad, "pair")).is.link); await ferry(mini, "sync", "--shelves")
+{ const [a, b] = await Promise.all([drop(pad, volume), drop(lap, first)])
+  T("a volume and its chapters don't count as each other, because both could leave", a.is.removed === 0 && b.is.removed === 0 && has(pad, volume) && has(lap, first), `${files(pad)} and ${files(lap)}`) }
+// It's private from here on, and your own devices still have to hear the truth about it.
+{ const hide = async who => ferry(who, "private", (await ferry(who, "series")).is.series.find(s => s.title === "Lone").id), done = [await hide(pad), await hide(lap)]; T("a series can be private here", done.every(r => r.code === 0), done.map(r => r.said.trim().slice(0, 60)).join(" / ")) }
+// The cover stays behind, and here that's every page.
+{ const a = await drop(pad, lone), b = await drop(lap, lone); T("a chapter with one page stays if the other one has only its cover", a.is.removed === 1 && b.is.removed === 0 && has(lap, lone), b.is.kept?.[0]?.why ?? "it was deleted")
+  for (let n = 0; n < 6; n++) for (const who of [pad, lap]) await ferry(who, "sync", "--shelves")
+  T("and it's still there after they've talked", has(lap, lone)) }
+{ await ferry(pad, "resume", "--id", its[lone].release, "--later"); const now = (await all(pad))[lone]?.away, b = await drop(lap, lone)
+  T("it stays while the other one is still getting it, even if every page is there", now === "coming" && b.is.removed === 0 && has(lap, lone), `${now}, ${b.is.kept?.[0]?.why ?? "it was deleted"}`)
+  await stop(lap); const r = await get(mini, lone); T("but anybody can still copy those pages", r.code === 0 && has(mini, lone), r.said.trim().slice(0, 90)) }
+{ await get(pad, lone); const r = await drop(lap, lone); T("and it can leave once the other one has it", has(pad, lone) && r.is.removed === 1 && !has(lap, lone)) }
 
 process.exit(bad ? 1 : 0)

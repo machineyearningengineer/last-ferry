@@ -85,10 +85,13 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Opt
         // One that's leaving this device doesn't count as here.
         Thing::Have(print) => Ok(site
             .with(|s| {
-                listed(s, &print)?
-                    .filter(|_| matches!(room::leaving(s, &print), Ok(false)))
-                    .map(|(_, pages)| coming::sure(s, &pages))
-                    .transpose()
+                let listed = listed(s, &print)?.filter(|_| matches!(room::leaving(s, &print), Ok(false)));
+                let Some((_, pages)) = listed else { return Ok(None) };
+                let have = coming::sure(s, &pages)?;
+                // Only a finished chapter counts as all of it. The pages of one that's asleep or still arriving can be
+                // thrown away, and your other devices let go of theirs when this one has it. This is asked last, because
+                // the chapter may have left in the meantime.
+                Ok((have.count() < pages.len() || s.here(&print)?).then_some(have))
             })?
             .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
         Thing::File(print) => {
