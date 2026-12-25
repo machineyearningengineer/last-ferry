@@ -1,6 +1,6 @@
 //! The only way to the database. Every question has to do work in proportion to its answer, and this is where that's checked.
 use super::rows::Stamp;
-use crate::R;
+use crate::{R, disk};
 use ferry_core::Print;
 use rusqlite::{Connection, Params, Row, Statement, StatementStatus};
 use std::{
@@ -86,7 +86,10 @@ impl Db {
     fn it(&self) -> R<&Connection> {
         self.db.as_ref().ok_or_else(|| "the index is closed".into())
     }
+    /// One program at a time, so two that start together don't both make the same tables. SQLite's own lock isn't enough: it
+    /// can't be held while the way of writing is changed, and a long scan would keep everybody else waiting for it.
     fn fresh(at: &Path) -> R<Connection> {
+        let _turn = disk::turn(at.parent().unwrap_or(at), "index")?;
         let db = Connection::open(at)?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.pragma_update(None, "journal_mode", "wal")?;

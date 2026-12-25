@@ -1,5 +1,5 @@
 //! The way from a phone app into the engine. Words go in, and JSON comes out: the answer, or `{"error": "why"}`.
-use ferry_engine::{R, private::Private, shelf::Shelf};
+use ferry_engine::{R, disk, private::Private, shelf::Shelf};
 use serde_json::{Value, json};
 use std::{
     ffi::{CStr, CString, c_char},
@@ -15,6 +15,7 @@ fn open(folder: &str, home: &str, called: &str) -> R<Value> {
     Shelf::keep_open(true);
     let (folder, home) = (PathBuf::from(folder), PathBuf::from(home));
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    disk::shut(&home);
     let same = open.take().filter(|mine| mine.is(&folder, &home));
     Ok(Value::String(open.insert(same.unwrap_or_else(|| Private::new(folder, home))).open(called)?))
 }

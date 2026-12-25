@@ -48,7 +48,7 @@ pub struct Shelf {
 impl Shelf {
     /// Opens what we know about the folder at `root`. `home` is where Ferry keeps its index.
     pub fn open(home: &Path, root: &Path) -> R<Shelf> {
-        std::fs::create_dir_all(home)?;
+        crate::disk::make(home)?;
         let home = &home.canonicalize()?;
         let called = own::called(home, root);
         let (db, new) = Db::open(&home.join(format!("{called}-{}.db", db::shape())), &db::IDLE)?;

@@ -4,7 +4,7 @@ use ferry_core::{SecretKey, archive::Source};
 use std::{
     fs::{self, File},
     io::Write,
-    os::unix::fs::{FileExt, OpenOptionsExt},
+    os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 
@@ -30,28 +30,48 @@ pub fn home() -> R<PathBuf> {
         std::env::var_os("XDG_DATA_HOME").map_or(home.join(".local/share"), PathBuf::from).join("ferry")
     })
 }
+/// Makes the folder Ferry keeps its things in, if it isn't there yet. What you read is in it, so only you can open it.
+pub(crate) fn make(home: &Path) -> R<()> {
+    Ok(fs::DirBuilder::new().recursive(true).mode(0o700).create(home)?)
+}
+/// Shuts one that's already there to everybody else. Older versions left it open. This is only for Ferry's usual place or an
+/// app's own: a folder somebody named may be shared on purpose.
+pub fn shut(home: &Path) {
+    let open = fs::metadata(home).is_ok_and(|m| m.permissions().mode() & 0o077 != 0);
+    if open && let Err(e) = fs::set_permissions(home, fs::Permissions::from_mode(0o700)) {
+        eprintln!("ferry: other people on this computer can look in {}: {e}", home.display());
+    }
+}
 /// This ferry's own key. Made once, and only you can read the file. The spare code it came from is beside it until you move
 /// it somewhere safer.
 pub(crate) fn key(home: &Path) -> R<SecretKey> {
     let at = home.join("key");
     // The first test versions had keys that couldn't be replaced. Nobody should be kept out of their own comics for that, so
     // an old one is set aside and a new one is made.
-    if !at.exists() || fs::metadata(&at).is_ok_and(|m| matches!(m.len(), 32 | 64)) {
-        let mut spare = [0; 32];
-        getrandom::fill(&mut spare).map_err(|_| "couldn't make a key")?;
-        fs::create_dir_all(home)?;
-        // A spare code with no key may be the only way back to somebody's old name.
-        if home.join("spare").exists() {
-            fs::rename(home.join("spare"), free_name(home, "spare-old"))?;
+    let none = || !at.exists() || fs::metadata(&at).is_ok_and(|m| matches!(m.len(), 32 | 64));
+    if none() {
+        make(home)?;
+        // Two programs that start together must not both make one, or the spare code could belong to the other one's key.
+        let _turn = turn(home, "key")?;
+        if none() {
+            new_key(home)?;
         }
-        secret(&home.join("spare"), &spare)?;
-        keep(home, &SecretKey::cut(&spare, 0).ok_or("couldn't make a key")?)?;
     }
     SecretKey::read(&fs::read(&at)?).ok_or_else(|| "The key file is damaged".into())
 }
+fn new_key(home: &Path) -> R<()> {
+    let mut spare = [0; 32];
+    getrandom::fill(&mut spare).map_err(|_| "couldn't make a key")?;
+    // A spare code with no key may be the only way back to somebody's old name.
+    if home.join("spare").exists() {
+        fs::rename(home.join("spare"), free_name(home, "spare-old"))?;
+    }
+    secret(&home.join("spare"), &spare)?;
+    keep(home, &SecretKey::cut(&spare, 0).ok_or("couldn't make a key")?)
+}
 /// Puts a key in place. One that was already there is set aside.
 pub(crate) fn keep(home: &Path, key: &[u8]) -> R<()> {
-    fs::create_dir_all(home)?;
+    make(home)?;
     let at = home.join("key");
     if let Some(was) = fs::read(&at).ok().filter(|was| was != key) {
         secret(&free_name(home, "key-old"), &was)?;

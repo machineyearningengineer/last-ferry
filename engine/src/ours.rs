@@ -95,7 +95,7 @@ pub(crate) fn ours(home: &Path) -> R<Option<Ours>> {
 }
 /// The secret itself, to give to a new device. It's made the first time somebody asks, or when you start again.
 pub(crate) fn secret(home: &Path, again: bool) -> R<Vec<u8>> {
-    let at = home.join(FILE);
+    let (at, _turn) = (home.join(FILE), disk::turn(home, "ours")?);
     if again || !at.exists() {
         let mut new = [0; 32];
         getrandom::fill(&mut new).map_err(|_| "couldn't make a secret")?;
@@ -114,7 +114,7 @@ pub(crate) fn leave(home: &Path) -> R<bool> {
 }
 pub(crate) fn join(home: &Path, secret: &[u8]) -> R<Ours> {
     let ours = Ours::from(secret)?;
-    fs::create_dir_all(home)?;
+    disk::make(home)?;
     disk::secret(&home.join(FILE), secret)?;
     Ok(ours)
 }

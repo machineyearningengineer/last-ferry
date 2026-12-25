@@ -1,6 +1,9 @@
 //! Which device this is, among yours. It isn't your key. A key is your name, and moving to a new phone brings it along, so
 //! for a while two devices can have the same one.
-use crate::{R, disk::free_name};
+use crate::{
+    R,
+    disk::{self, free_name},
+};
 use std::{
     fs,
     io::Write,
@@ -20,17 +23,21 @@ pub(crate) fn device(home: &Path) -> R<String> {
     if let Some(id) = read() {
         return Ok(id);
     }
+    disk::make(home)?;
+    // Two programs may have started at once. The second takes the number the first made.
+    let _turn = disk::turn(home, "device")?;
+    if let Some(id) = read() {
+        return Ok(id);
+    }
     let mut new = [0; 16];
     getrandom::fill(&mut new).map_err(|_| "couldn't make a number for this device")?;
     let id: String = new.iter().map(|b| format!("{b:02x}")).collect();
     let part = free_name(home, "device-part");
-    fs::create_dir_all(home)?;
     let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&part)?;
     write!(f, "{id} {}", f.metadata()?.ino())?;
     f.sync_all()?;
     fs::rename(&part, &at)?;
-    // Two programs may have started at once. Whoever wrote last is who we are.
-    Ok(read().unwrap_or(id))
+    Ok(id)
 }
 
 #[cfg(test)]

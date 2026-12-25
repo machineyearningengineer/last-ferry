@@ -3,6 +3,7 @@
 use crate::{
     R,
     actions::{Answer, Asked},
+    disk,
 };
 use ferry_look::{Lettering, Look, Theme, Worn};
 use serde_json::{Map, Value, json};
@@ -42,7 +43,7 @@ impl Wardrobe {
     }
     /// Written beside the old one and then swapped, so there's always a whole one.
     fn keep(&self, home: &Path) -> R<()> {
-        fs::create_dir_all(home)?;
+        disk::make(home)?;
         let (at, new) = (home.join("look.json"), home.join("look.json.new"));
         let all = json!({ "wearing": self.wearing, "layout": self.layout, "mine": self.mine });
         let mut f = fs::File::create(&new)?;

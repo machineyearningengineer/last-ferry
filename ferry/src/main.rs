@@ -83,7 +83,8 @@ fn run() -> R<ExitCode> {
     let (Some(folder), None) = (plain.next(), plain.next()) else {
         return Err(format!("{name} needs one folder\n\n{}", help::after(&name)).into());
     };
-    let (folder, home) = (PathBuf::from(folder), home.map_or_else(disk::home, Ok)?);
+    let usual = || disk::home().inspect(|home| disk::shut(home));
+    let (folder, home) = (PathBuf::from(folder), home.map_or_else(usual, Ok)?);
     let Some(action) = actions::find(&name) else {
         let folder = folder.canonicalize().map_err(|_| format!("I can't find {}", folder.display()))?;
         Shelf::keep_open(true);

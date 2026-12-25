@@ -15,6 +15,8 @@
 | Fake pages | The fingerprint is wrong, so it’s thrown away and that ferry is dropped | **Tested** |
 | Somebody in the middle | They’d have two lines, and the ferry signs only its own. The other end hangs up | **Tested** |
 | A tunnel or a web server on your computer passes strangers’ calls to Ferry | They’re strangers. Your own page needs the secret in its link, which `ferry share` prints | **Tested** |
+| Another account on your computer looks in Ferry’s own folder, to see what you read | Only you can open it, and one an older version left open is shut. A folder you named with `--data` is left as you had it, so shut that one yourself with `chmod 700` | **Tested** |
+| Several Ferry programs start in a new folder at once | They take turns making what’s in it | **Tested** |
 | Somebody guesses at your devices’ notes | They’d need a name only your devices know, on a private line. Without it, a ferry says it has nothing there. A pairing link works once, for ten minutes | **Tested** |
 | Fake ferries in a beacon | It calls back before believing one. It still needs a limit for each address | Half done |
 | Spam comments and requests | A community chooses who may post: anyone, people with a pass, or invited | **Tested**, never met a real spammer |
