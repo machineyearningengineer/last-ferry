@@ -47,14 +47,14 @@ Going on to the next chapter follows the same order, so **a story never changes 
 
 ### Fixing a chapter
 
-**If you made it:** change the file, or put the new one beside it with `v2` after the chapter’s number, like `Blue Hour 003 v2.cbz`. Ferry signs it as a fix of the old one the next time it looks at your folder. To say what you fixed:
+**If you made it:** change the file, or put the new one beside it with `v2` straight after the chapter’s number, like `Blue Hour 003v2.cbz` or `Chapter 3 v2.cbz`. Ferry signs it as a fix of the old one the next time it looks at your folder. To say what you fixed:
 
 ```sh
 ferry look --note "Fixed a typo on page 9"
 ```
 
 - It has to be signed with the same key as the old one, so fix it on the computer you published it from.
-- Without a chapter number, `v2` means volume 2. So fix a one-shot by changing its file.
+- With no chapter number, or in a name like `Blue Hour 003 v2.cbz`, `v2` means volume 2. So fix a one-shot by changing its file.
 - Two files that were both signed before Ferry could do this aren’t joined up. They stay two editions.
 
 **If you read it:** the fixed one opens once it’s on your device, if you get that person’s chapters as they come out. Until then you keep reading the old one.
