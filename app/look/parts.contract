@@ -1,7 +1,7 @@
 // The parts every screen is made of. They look the same on every device, so nothing here is borrowed from one.
 // Colours, corners and lettering come from the theme, and Ferry's own is brand/look.json.
 use drawing from "./drawings.contract"
-use Look, Small, Strong, Title, Touch from "./style.contract"
+use Look, Name, Small, Strong, Title, Touch from "./style.contract"
 
 // Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour.
 component Stop:
@@ -149,6 +149,46 @@ component Plain:
   view:
     button(press=press, appearance="none", border-radius=look.pill_corner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", border-width=2, border-style="solid", border-color=look.ink, testId=id):
       text(says, class=Strong, color=look.ink, text-align="center")
+
+// The same, on the night, whatever theme the rest wears.
+component Pale:
+  props:
+    says: string
+    press: action
+    id: string
+  inject:
+    look: Look
+  view:
+    button(press=press, appearance="none", border-radius=look.pill_corner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", border-width=2, border-style="solid", border-color=look.sub, testId=id):
+      text(says, class=Strong, color=look.pale, text-align="center")
+
+// The top of every sheet: what it is, and a way out. It stays put while the rest scrolls.
+component Head:
+  props:
+    says: string
+    edge: number
+    close: action
+  inject:
+    look: Look
+  view:
+    row(width="100%", box-sizing="border-box", flex-shrink=0, gap=12, padding=`16px ${edge - 14}px 4px 20px`, align-items="center", justify-content="space-between"):
+      text(says, role="heading", aria-level=2, class=Name, color=look.ink, flex=1, min-width=0, line-clamp=2)
+      button(press=close, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Close", testId="close"):
+        image("symbol:close", width=18, height=18, color=look.sub, aria-hidden=true)
+
+// Somewhere to paste or type one thing. Return does the same as the button under it.
+component Field:
+  props:
+    value: string
+    typed: action
+    send: action
+    hint: string
+    says: string
+    id: string
+  inject:
+    look: Look
+  view:
+    input(value=value, input=typed, submit=send, enterkeyhint="go", placeholder=hint, aria-label=says, autocapitalize="none", autocorrect="off", appearance="none", width="100%", min-height=54, box-sizing="border-box", padding="0 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
 
 // A button with a picture, for floating over somebody's pages.
 component Round:

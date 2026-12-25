@@ -2,13 +2,17 @@
 // Nothing is asked for until you press the button that needs it, and there's nothing to sign up to.
 use { first-sea } from "local/ferry"
 use Screen, many from "./shapes.contract"
-use Go, Said from "../look/parts.contract"
-use Look, Strong from "../look/style.contract"
+use Go, Pale, Said from "../look/parts.contract"
+use Look, Strong, Touch from "../look/style.contract"
 
 component First:
   props:
     // hello, bring or arrive.
     step: string
+    // Whose words are up, whose have started to rise, and whose buttons can be pressed.
+    shown: string
+    risen: string
+    live: string
     covers: string[12]
     all: number
     at: string
@@ -17,7 +21,6 @@ component First:
     aboard: action
     add: action
     copy: action
-    pair: action
     done: action
   inject:
     look: Look
@@ -26,6 +29,8 @@ component First:
   action ready(nothing: string):
     landed = true
   derive said = landed || !mac
+  derive here = said && risen == shown
+  derive ripe = here && step == shown && live == shown
   // The words take the bottom of a tall screen, and one side of a wide one. A fold runs between them and the sea.
   derive wide = screen.width >= 600 && screen.width > screen.height * 0.95
   derive words = wide ? (screen.width >= 700 && screen.height >= 500 ? screen.width / 2 - 12 : screen.width * 0.44) : max(screen.height * 0.46, min(screen.height * 0.68, 440))
@@ -36,29 +41,21 @@ component First:
       first-sea(step=step, covers=covers.join(" "), base=at, wide=wide, words=words, ready=ready, position="absolute", inset=0, aria-hidden=true)
       scroll(position="absolute", left=0, bottom=0, width=(wide ? words : screen.width), height=(wide ? screen.height : words)):
         column(min-height="100%", box-sizing="border-box", gap=12, justify-content=(wide ? "center" : "flex-end"), align-items=(wide ? "flex-start" : "center"), padding=`24px ${large ? 64 : 24}px ${max(24, screen.safeAreaBottom + 12)}px`):
-          if step == "hello":
-            Said(big="Your library is yours.", small="Nobody can take it from you.", wide=wide, large=large, said=said)
-            column(width="100%", max-width="22rem", gap=10, margin-top=12, opacity=(said ? 1 : 0), translate=(said ? "0 0px" : "0 12px"), transition="opacity 700ms ease 1s, translate 700ms ease-out 1s"):
-              Go(says="Come aboard", press=aboard, off=false, id="aboard")
-          elif step == "bring":
-            Said(big="Bring your comics aboard", small=`They stay on this ${mac ? "Mac" : "phone"}. Nothing is sent to anybody.`, wide=wide, large=large, said=true)
-            column(width="100%", max-width="22rem", gap=10, margin-top=12):
-              Go(says="Add comics", press=add, off=false, id="first-add")
-              Pale(says="Copy somebody’s shelf", press=copy, id="first-copy")
-              Pale(says="I read on another device", press=pair, id="first-devices")
-          else:
-            Said(big=(all >= 900 ? "All aboard" : `${all} aboard`), small="Yours to keep.", wide=wide, large=large, said=true)
-            column(width="100%", max-width="22rem", gap=10, margin-top=12):
-              Go(says="Open my shelf", press=done, off=false, id="first-done")
-
-// A quiet button that sits on the night, whatever theme the rest wears.
-component Pale:
-  props:
-    says: string
-    press: action
-    id: string
-  inject:
-    look: Look
-  view:
-    button(press=press, appearance="none", border-radius=look.pill_corner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", border-width=2, border-style="solid", border-color=look.sub, testId=id):
-      text(says, class=Strong, color=look.pale, text-align="center")
+          // Leaving is one quick fade. Each step's own words and buttons rise after it.
+          column(width="100%", gap=12, align-items=(wide ? "flex-start" : "center"), pointer-events=(ripe ? "auto" : "none"), opacity=(step == shown ? 1 : 0), transition="opacity 250ms ease"):
+            if shown == "hello":
+              Said(big="Your library is yours.", small="Nobody can take it from you.", wide=wide, large=large, said=here)
+              column(width="100%", max-width="22rem", gap=10, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 700ms ease 1s, translate 700ms ease-out 1s"):
+                Go(says="Come aboard", press=aboard, off=false, id="aboard")
+            elif shown == "bring":
+              Said(big="Bring your comics aboard", small=`They stay on this ${mac ? "Mac" : "phone"}. Nothing is sent to anybody.`, wide=wide, large=large, said=here)
+              column(width="100%", max-width="22rem", gap=10, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 200ms, translate 500ms ease-out 200ms"):
+                Go(says="Add comics", press=add, off=false, id="first-add")
+                Pale(says="Copy somebody’s shelf", press=copy, id="first-copy")
+                // Nobody has to have a comic to come in.
+                button(press=done, appearance="none", class=Touch, width="100%", display="flex", align-items="center", justify-content="center", testId="first-look"):
+                  text("Look around first", class=Strong, color=look.pale, text-decoration="underline")
+            else:
+              Said(big=(all >= 900 ? "All aboard" : `${all} aboard`), small="Yours to keep.", wide=wide, large=large, said=here)
+              column(width="100%", max-width="22rem", gap=10, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 200ms, translate 500ms ease-out 200ms"):
+                Go(says="Open my shelf", press=done, off=false, id="first-done")

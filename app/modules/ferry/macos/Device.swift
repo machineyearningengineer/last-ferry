@@ -18,12 +18,18 @@ import UniformTypeIdentifiers
       Self.part(window.toolbar)
     }
     guard bars == nil else { return }
+    outside = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+      // A click beside a sheet closes it. Apple's own panels stay, because closing one throws away what you were choosing.
+      guard let sheet = event.window?.attachedSheet, sheet.attachedSheet == nil, sheet.className.contains("MacRouteSheet") else { return event }
+      sheet.cancelOperation(nil)
+      return nil
+    }
     bars = NotificationCenter.default.addObserver(forName: NSToolbar.willAddItemNotification, object: nil, queue: .main) { _ in
       // Every button is on it by the time this runs.
       Task { @MainActor in NSApp.windows.forEach { Self.part($0.toolbar) } }
     }
   }
-  private var bars: (any NSObjectProtocol)?
+  private var bars: (any NSObjectProtocol)?, outside: Any?
 
   /// While you read, the window's own buttons fade with everything else. Moving to the top of the window brings them back.
   func bare(_ yes: Bool) {

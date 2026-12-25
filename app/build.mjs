@@ -7,12 +7,22 @@ const [target, sdk, host] = { device: ["aarch64-apple-ios", "iphoneos", "ios"], 
 if (!target) throw Error("Say simulator, device or mac")
 const run = (cwd, cmd, ...args) => { const r = spawnSync(cmd, args, { cwd, stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, IPHONEOS_DEPLOYMENT_TARGET: "17.0", MACOSX_DEPLOYMENT_TARGET: "14.0" } }); if (r.error) throw r.error; if (r.status !== 0) process.exit(r.status ?? 1) }
 
+// Exact's builder leaves a Mac app with no icon. A Mac's sits in a rounded square with room round it, so ours is cut to that.
+function icon(app) {
+  const set = `${here}.exact/Ferry.iconset`
+  rmSync(set, { recursive: true, force: true }); mkdirSync(set, { recursive: true })
+  run(here, "swift", "icon.swift", "assets/app/icon.png", set)
+  run(here, "iconutil", "-c", "icns", set, "-o", `${app}/Contents/Resources/Ferry.icns`)
+  run(here, "plutil", "-replace", "CFBundleIconFile", "-string", "Ferry", `${app}/Contents/Info.plist`)
+  run(here, "codesign", "--force", "--sign", "-", "--preserve-metadata=entitlements,flags,runtime", app)
+}
+
 run(here + "..", "cargo", "build", "--release", "-p", "ferry-door", "--target", target)
 const kit = `${here}modules/ferry/${host}/Frameworks/${sdk}/FerryDoor.framework`
 rmSync(kit, { recursive: true, force: true }); for (const d of ["Headers", "Modules"]) mkdirSync(`${kit}/${d}`, { recursive: true })
 copyFileSync(`${here}../target/${target}/release/libferry_door.a`, `${kit}/FerryDoor`); copyFileSync(`${here}door/ferry.h`, `${kit}/Headers/FerryDoor.h`)
 writeFileSync(`${kit}/Modules/module.modulemap`, `framework module FerryDoor {\n  umbrella header "FerryDoor.h"\n  export *\n}\n`)
-if (where === "mac") { run(here, `${exact}/target/release/exact`, "build", "macos"); process.exit() }
+if (where === "mac") { run(here, `${exact}/target/release/exact`, "build", "macos"); icon(`${here}.exact/build/macos/Ferry.app`); process.exit() }
 run(exact, "cargo", "run", "--locked", "-q", "-p", "exact-apple-tool", "--", "build", where, "--app", here + "app.contract")
 
 // Exact's builder leaves two things out: why the app asks to use your network, and Apple's privacy form.

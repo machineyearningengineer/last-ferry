@@ -1,6 +1,6 @@
 use Devices, ago from "./shapes.contract"
-use Go, Plain from "../look/parts.contract"
-use Look, Name, Small, Strong from "../look/style.contract"
+use Field, Go, Plain from "../look/parts.contract"
+use Look, Small, Strong from "../look/style.contract"
 
 // Your other devices, and the way to add this one to them. There's no account, so there's nothing to sign in to.
 component Yours:
@@ -12,6 +12,8 @@ component Yours:
     joining: bool
     wrong: string
     edge: number
+    // The most room there is for it. It takes only what it needs.
+    tall: number
     adding: bool
     leaving: string
     more: action
@@ -25,18 +27,17 @@ component Yours:
   derive devices = it.all.filter(d => !d.folder)
   derive folder = first(it.all.filter(d => d.folder))
   view:
-    scroll(id="devices-list", flex=1, min-height=0, keyboardDismissMode="interactive", testId="devices"):
-      column(gap=16, padding=`28px ${edge}px 40px 20px`):
-        text("Your devices", role="heading", aria-level=2, class=Name, color=look.ink)
+    scroll(id="devices-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="devices"):
+      column(gap=16, padding=`4px ${edge}px 28px 20px`):
         for d in devices key=d.id:
           column(gap=2, width="100%"):
             text(d.name, class=Strong, color=look.ink, line-clamp=1)
             text(d.why != none ? `Can’t reach it now.${ago(d.on)}` : d.link == none ? `It calls when it’s open.${ago(d.on)}` : "Up to date", class=Small, color=look.sub)
         if devices.isEmpty() && !asking:
-          text("What you’ve read, on all of them. There’s no account.", color=look.sub, testId="no-devices")
+          text("Read on more than one? Pair them, and each keeps your place. No account.", color=look.sub, testId="no-devices")
         if adding || (devices.isEmpty() && !asking):
-          text((mac ? "On another computer with Ferry, run “ferry pair”, and paste the link here." : "On a computer with Ferry, run “ferry pair”. Point this phone’s camera at the code, or paste the link."), color=look.sub)
-          input(value=link, input=typed, submit=join, enterkeyhint="go", placeholder="ferry://…", aria-label="Pairing link", autocapitalize="none", autocorrect="off", testId="pair-link")
+          text((mac ? "On the other one, type “ferry pair” in Terminal, then paste its link here." : "On your computer, type “ferry pair” in Terminal. Point this phone’s camera at the code it shows, or paste the link here."), color=look.sub)
+          Field(value=link, typed=typed, send=join, hint="ferry://…", says="Pairing link", id="pair-link")
           if wrong != "":
             text(wrong, color=look.alarm, role="alert", testId="pair-wrong")
           if leaving != "":

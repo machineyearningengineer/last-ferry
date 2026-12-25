@@ -24,6 +24,7 @@ component Undo:
 // Everything you removed from all your devices and can still have back.
 component Bin:
   props:
+    tall: number
     all: Removed[]
     asking: bool
     sure: bool
@@ -35,9 +36,8 @@ component Bin:
     look: Look
   derive here = all.some(r => r.here > 0)
   view:
-    scroll(id="removed-list", flex=1, min-height=0, testId="removed"):
-      column(gap=16, padding=`28px ${edge}px 40px 20px`):
-        text("Removed", role="heading", aria-level=2, class=Name, color=look.ink)
+    scroll(id="removed-list", width="100%", max-height=tall, testId="removed"):
+      column(gap=16, padding=`4px ${edge}px 40px 20px`):
         if all.isEmpty() && !asking:
           text("What you remove from all your devices waits here for 30 days.", color=look.sub, testId="none-removed")
         for r in all key=r.id:

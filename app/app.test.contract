@@ -245,13 +245,15 @@ test "the first start welcomes you, asks for nothing until you press, and lands 
   expect tree has "first"
   expect tree missing "first-add"
   tap "aboard"
+  clock +1000
   expect tree has "first-add"
-  expect tree has "first-devices"
+  expect tree has "first-look"
   // A cover arrives, so they sail in.
   answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"now":null}],"next":null}
   answer call "add__module" with 1
   tap "first-add"
   clock settle
+  clock +1000
   expect tree has "first-done"
   tap "first-done"
   expect tree missing "first"
@@ -268,11 +270,33 @@ test "nothing to read yet":
   clock data
   expect tree has "first"
   tap "aboard"
+  clock +1000
   tap "first-copy"
   clock settle
   expect disabled "copy-go"
   type "link" "http://192.168.1.4:7077/#key"
   expect enabled "copy-go"
+
+test "somebody with no comics can still come in, once and for good":
+  answer call "shelf" with {"series":[],"next":null}
+  clock data
+  tap "aboard"
+  clock +1000
+  tap "first-look"
+  clock settle
+  expect tree missing "first-look"
+  expect tree has "first-add"
+  expect tree has "first-devices"
+  reload
+  clock data
+  expect tree missing "aboard"
+  expect tree has "first-devices"
+  tap "first-devices"
+  clock settle
+  expect tree has "pair-link"
+  tap "close"
+  clock settle
+  expect tree missing "pair-link"
 
 test "it says what went wrong":
   fail call "home" as unavailable times 1

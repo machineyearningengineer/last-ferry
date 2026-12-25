@@ -83,7 +83,6 @@ component Arriving:
     look: Look
   derive resting = all.every(s => match s.coming { case some(c) => c.paused, case none => true })
   view:
-    text("Arriving", role="heading", aria-level=2, class=Name, color=look.ink, padding=`28px ${edge}px 8px 20px`)
     if all.isEmpty():
       text("It’s all here.", padding=`0 ${edge}px 0 20px`, color=look.sub, testId="all-here")
     list(id="arriving-list", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=92, testId="arriving-list"):

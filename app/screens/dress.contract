@@ -6,6 +6,7 @@ use Look, Small, Strong from "../look/style.contract"
 // What Ferry wears, and how the shelf is laid out. The two are separate, so any theme goes with any layout.
 component Wardrobe:
   props:
+    tall: number
     it: Closet
     wrong: string
     pick: action
@@ -18,8 +19,8 @@ component Wardrobe:
     look: Look
   derive mine = it.themes.some(t => t.mine && t.name == it.wearing)
   view:
-    scroll(id="dress-list", flex=1, min-height=0, testId="dress"):
-      column(gap=28, padding="28px 20px 40px"):
+    scroll(id="dress-list", width="100%", max-height=tall, testId="dress"):
+      column(gap=28, padding="8px 20px 40px"):
         column(gap=10, width="100%", role="radiogroup", aria-label="Theme"):
           text("Theme", class=Strong, color=look.ink)
           row(gap=12, width="100%", flex-wrap="wrap"):

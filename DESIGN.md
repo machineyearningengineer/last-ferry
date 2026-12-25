@@ -84,6 +84,9 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Hush` | Pauses one thing that's arriving, or carries on with it. It sits beside the words, so it never gets in the way of opening. |
 | `Go` | The one main button on a screen. |
 | `Plain` | Any other button with words. |
+| `Pale` | The same, on the night, whatever theme the rest wears. |
+| `Head` | The top of every sheet: what it is, and a way out. It stays put while the rest scrolls. |
+| `Field` | Somewhere to paste or type one thing. Return does the same as the button under it. |
 | `Round` | A button with a picture, for floating over somebody's pages. |
 | `Tag` | A short word that opens something, such as "+2". |
 | `Rail` | One stop's piece of a longer route, running down the side of a list. |
@@ -97,7 +100,8 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 ## Room
 
 - 16 from the edge of a phone, 20 in a sheet and 24 between covers on a wide screen.
-- A sheet opens on what you came for. If it needs a name, that’s its first line, on the same edge as everything under it, and never a bar across the top.
+- A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it, and on a Mac never wider than 520. Esc or a click outside closes it too.
+- Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.
 - Covers line up. Names start level whether or not there’s a line above them.
 - A wide row is always full. The card for what you’re reading is two covers wide and as tall as one, and the shelf starts beside it.
 - Nothing sits on a crease or under a camera.

@@ -1,7 +1,7 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, pick, woke } from "local/ferry"
 use About, Chapter, Closet, Copied, Devices, Edition, Found, Joined, Line, Gone, Mark, Open, Place, Removed, Screen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
-use Go, Plain from "./look/parts.contract"
+use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Arriving, Book, Carry, Listed from "./screens/shelf.contract"
 use ChapterRow, Editions, Hero from "./screens/series.contract"
@@ -23,15 +23,15 @@ routes nav:
   read "/read/:release"
   contents "/contents" modal detents="medium,large"
   // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
-  editions "/editions/:edition" modal detents="medium,70%"
-  settings "/settings" modal detents="medium,70%"
-  dress "/dress" modal detents="medium,large"
-  marks "/marks" modal
-  copy "/copy" modal
-  devices "/devices" modal detents="medium,large"
-  removed "/removed" modal detents="medium,large"
+  editions "/editions/:edition" modal detents="fit-content,large"
+  settings "/settings" modal detents="fit-content,large"
+  dress "/dress" modal detents="fit-content,large"
+  marks "/marks" modal detents="medium,large"
+  copy "/copy" modal detents="fit-content,large"
+  devices "/devices" modal detents="fit-content,large"
+  removed "/removed" modal detents="fit-content,large"
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
-  join "/join" modal detents="medium,large"
+  join "/join" modal detents="fit-content,large"
   arriving "/arriving" modal detents="medium,70%"
 
 component App:
@@ -50,6 +50,10 @@ component App:
   derive gutter = beside ? 0 : screen.safeAreaRight
   derive room = screen.width - 2 * side - gutter
   derive each = across(screen.width, room, covers, listed)
+  // The most a sheet can scroll, under its own title.
+  derive tall = screen.height * 0.9 - 68
+  // A sheet on a Mac is as wide as it reads well. A phone gives it the whole width.
+  derive leaf = mac ? `${min(520, screen.width)}px` : "100%"
   members "./screens/reader.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
@@ -250,7 +254,8 @@ component App:
   // Who you'd leave. It's about one link, so typing another one asks again.
   state leaving = ""
   action pairNow:
-    send joined = join(pairing.trim(), leaving != "")
+    if pairing.trim() != "":
+      send joined = join(pairing.trim(), leaving != "")
   derive in_the_way = match joined { case some(j) => j.others.join(", "), case none => "" }
   action paired:
     leaving = in_the_way
@@ -291,6 +296,22 @@ component App:
     welcomed = true
   action comeAboard:
     aboard = true
+  // The old words fade before the new ones come. A second click meant for the last button never lands on the next one.
+  state shown = "hello"
+  state risen = "hello"
+  state live = "hello"
+  task leave when greeting && shown != stage:
+    after(280, turnOver)
+  action turnOver:
+    shown = stage
+  task rise when greeting && risen != shown:
+    after(40, lift)
+  action lift:
+    risen = shown
+  task open_up when greeting && live != shown:
+    after(450, ripen)
+  action ripen:
+    live = shown
 
   // The series you're looking at, or the one you're reading from.
   derive inside = first(params(nav, "id")) ?? (it.id ?? "")
@@ -329,7 +350,8 @@ component App:
   action typed(value: string):
     link = value
   action fetchAll:
-    send copied = copyFrom(link.trim())
+    if link.trim() != "":
+      send copied = copyFrom(link.trim())
   derive had_all = match copied { case some(c) => c.queued == 0, case none => false }
   action landed:
     refresh moving
@@ -417,7 +439,7 @@ component App:
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
-            First(step=stage, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, pair=toDevices, done=land)
+            First(step=stage, shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll="shelf", -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -441,8 +463,8 @@ component App:
                   Go(says="Try again", press=looked, off=false, id="again")
             elif empty:
               column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
-                text("Your library is yours.", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
-                text("Nobody can take it from you.", class=Strong, color=look.sub, text-align="center")
+                text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
+                text("Bring any comics you own, as CBZ or ZIP files. There’s no hurry.", class=Small, color=look.sub, text-align="center", max-width="22rem")
                 column(width="100%", max-width="22rem", gap=12, margin-top=16):
                   Go(says="Add comics", press=choose, off=false, id="first-add")
                   Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
@@ -523,11 +545,13 @@ component App:
               button(press=removeSeries, popovertarget="whole", popovertargetaction="hide", testId="remove-all"):
                 text(roomy ? "Remove from all your devices" : "Remove")
         elif e.name == "contents":
-          column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", inset=0, background-color=look.bg):
+          column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg):
             header(padding="8px 16px"):
               text("Chapters", role="heading", aria-level=2)
               button(press=flip, aria-label=(newest ? "Oldest first" : "Newest first")):
                 image("symbol:sort")
+              button(press=back, aria-label="Close", testId="close"):
+                image("symbol:close")
               input(type="search", value=words, input=seek, placeholder="Chapter number or name", aria-label="Find a chapter", testId="seek-here")
             list(id="contents", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=48, testId="contents-list"):
               for l in (words.trim() == "" ? marksNow.map(n => Line(id=`mark-${n}`, chapter=none, mark=n)).concat(lines) : lines) key=l.id:
@@ -544,17 +568,20 @@ component App:
                       else:
                         text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub)
         elif e.name == "editions":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", inset=0):
-            Editions(says=(first(told.map(x => x.label)) ?? "Editions"), all=told, now=aimed, done=aimed_done, flip=flipDone, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf):
+            Head(says=(first(told.map(x => x.label)) ?? "Editions"), edge=(20 + gutter), close=back)
+            Editions(tall=tall, all=told, now=aimed, done=aimed_done, flip=flipDone, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
         elif e.name == "settings":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", inset=0, role="group", aria-label="Reading settings"):
-            Settings(mac=mac, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
+            Head(says="Reading settings", edge=(20 + gutter), close=back)
+            Settings(tall=tall, mac=mac, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair)
         elif e.name == "dress":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", inset=0, role="group", aria-label="Theme and layout"):
-            Wardrobe(it=closet, wrong=(match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=setTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Theme and layout"):
+            Head(says="Theme and layout", edge=(20 + gutter), close=back)
+            Wardrobe(tall=tall, it=closet, wrong=(match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=setTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
         elif e.name == "marks":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
-            text("Bookmarks", role="heading", aria-level=2, class=Name, color=look.ink, padding=`28px ${20 + gutter}px 8px 20px`)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg):
+            Head(says="Bookmarks", edge=(20 + gutter), close=back)
             if marked_pages.isEmpty() && !pending(marked_pages):
               text(`${mac ? "Click" : "Tap"} the bookmark while you read, and the page waits here.`, padding=`0 ${20 + gutter}px 0 20px`, color=look.sub, testId="no-marks")
             list(id="marks-list", padding-bottom=40, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=80, testId="marks-list"):
@@ -566,20 +593,23 @@ component App:
                       text(m.series ?? m.title, class=Strong, line-clamp=1)
                       text(m.series == none ? `Page ${m.page}` : `${m.title}, page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
         elif e.name == "arriving":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg):
+            Head(says="Arriving", edge=20, close=back)
             Arriving(all=moving, at=at, edge=20, open=openArriving, hush=hush, drop=drop)
         elif e.name == "devices" || e.name == "join":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
-            Yours(it=mine, mac=mac, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), adding=adding, leaving=leaving, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Your devices", edge=(20 + gutter), close=back)
+            Yours(it=mine, mac=mac, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), tall=tall, adding=adding, leaving=leaving, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
         elif e.name == "removed":
-          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
-            Bin(all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), wrong=(match failure(undone) { case some(f) => said(f.message), case none => "" }), undo=undoIt, empty=emptyIt)
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Removed", edge=(20 + gutter), close=back)
+            Bin(tall=tall, all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), wrong=(match failure(undone) { case some(f) => said(f.message), case none => "" }), undo=undoIt, empty=emptyIt)
         elif e.name == "copy":
-          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
-            column(gap=16, padding=`28px ${20 + gutter}px 28px 20px`):
-              text("Copy a shelf", role="heading", aria-level=2, class=Name, color=look.ink)
+          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Copy a shelf", edge=(20 + gutter), close=back)
+            column(gap=16, padding=`4px ${20 + gutter}px 28px 20px`):
               text("Paste the link they gave you. Every page is checked before it’s kept.", color=look.sub)
-              input(value=link, input=typed, placeholder="http://…", aria-label="Link", autocapitalize="none", autocorrect="off", testId="link")
+              Field(value=link, typed=typed, send=fetchAll, hint="http://…", says="Link", id="link")
               if failed(copied):
                 text("That didn’t work. Check the link, and that they’re still sharing.", color=look.alarm, role="alert", testId="copy-failed")
               elif had_all && !pending(copied):
