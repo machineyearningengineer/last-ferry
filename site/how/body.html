@@ -59,6 +59,7 @@
 
 <section id="fleet"><h2>Everyone shares with everyone</h2>
 <p>Nobody waits for a finished copy. When a page arrives and its fingerprint is right, your ferry can pass it on straight away. The number of copies roughly doubles at first: 1, 2, 4, 8, 16. It levels off once most ferries have it.</p>
+<p><b>Who can do this today:</b> ferries that can ask each other, because one invited the other or a shelf is public. Strangers can’t find each other yet, so a public dock serves them alone.</p>
 <div class="fleet"><fieldset class="modes"><legend>16 ferries want a 12&#8209;page chapter</legend><label><input type="radio" name="mode" value="parts" checked> <span>Share pages straight away<small>Ferry. {{mparts}} turns</small></span></label><label><input type="radio" name="mode" value="whole"> <span>Share only finished copies<small>{{mwhole}} turns</small></span></label><label><input type="radio" name="mode" value="alone"> <span>Everyone asks the publisher<small>{{malone}} turns</small></span></label></fieldset>
 <div class="boats" id="boats" aria-hidden="true"></div>
 <div class="run"><p id="fleetsay" role="status"></p><div class="act"><button type="button" class="go" id="play">Play</button><button type="button" class="plain" id="step">One turn</button><button type="button" class="plain" id="again">Start again</button></div><label class="off"><input type="checkbox" id="pubon" checked> <span>The publisher is online</span></label></div></div>
@@ -67,10 +68,10 @@
 <table><thead><tr><th>Ferries wanting 40 pages</th><th class="n">Everyone finished in</th><th class="n">Publisher sent</th><th class="n">Publisher alone would need</th></tr></thead><tbody>{{real}}</tbody></table>
 <p>These are real programs talking over HTTP on one Mac, each held to the same slow speed. The last column is worked out, not timed. With 40 ferries, {{early}}% of the pages they passed on came from ferries that hadn’t finished yet.</p>
 <h3>How each ferry decides</h3>
-<ol class="steps" style="--n:4"><li class="on"><b>Who has it?</b>Ask a beacon, then ask those ferries which pages they hold</li><li class="on"><b>Rarest page first</b>So no page depends on one ferry</li><li class="on"><b>Check it</b>Wrong fingerprint: throw it away and stop asking that ferry</li><li class="now"><b>Pass it on</b>From that moment, others can get it from you</li></ol>
+<ol class="steps" style="--n:4"><li class="on"><b>Who has it?</b>Ask the ferries whose shelf listed it which pages they hold</li><li class="on"><b>Rarest page first</b>So no page depends on one ferry</li><li class="on"><b>Check it</b>Wrong fingerprint: throw it away and stop asking that ferry</li><li class="now"><b>Pass it on</b>From that moment, others can get it from you</li></ol>
 <p>Nobody is in charge of this. A reader’s phone works differently: it fetches the next pages in order, and it doesn’t send to others unless you turn that on.</p>
 <h3>Why keep track of who claims a copy?</h3>
-<p>For two reasons: to know where to ask, and to notice when a work is running out of copies. It’s about ferries that volunteered. It never lists readers. A claim runs out unless it’s renewed, so a dead ferry drops off by itself. Each claim is signed by the ferry that makes it, and the beacon calls the address back first. So nobody can sign up someone else, or take them off the list.</p>
+<p><b>This is only in our test beacon.</b> The program doesn’t claim copies, and no home is listed anywhere. The idea was for two reasons: to know where to ask, and to notice when a work is running out of copies. It’s about ferries that volunteered. It never lists readers. A claim runs out unless it’s renewed, so a dead ferry drops off by itself. Each claim is signed by the ferry that makes it, and the beacon calls the address back first. So nobody can sign up someone else, or take them off the list.</p>
 <h3>What happens when things break</h3>
 <table><thead><tr><th>What I broke</th><th>What happened</th></tr></thead><tbody>
 <tr><td>Publisher left once every page was out somewhere</td><td>All 12 ferries still finished, though none had a full copy when it left</td></tr>
@@ -127,7 +128,7 @@
 <ol class="line route"><li class="here"><b>1. This phone</b><small>Saved chapters. Works with no internet.</small></li><li><b>2. Your home</b><small>Your own ferry is your house’s private CDN. One download serves every device. A school or library can do the same.</small></li><li><b>3. A dock or CDN near you</b><small>Normal web delivery. This is how most pages arrive.</small></li><li><b>4. Any ferry carrying it</b><small>Slower, but it works when the publisher is gone.</small></li><li><b>5. Someone beside you</b><small>Only when you both choose to. Phase 3.</small></li></ol>
 <h3>How your phone reaches home</h3>
 <table><thead><tr><th>Way</th><th>What we do with it</th></tr></thead><tbody>
-<tr><td>HTTPS</td><td>Always works if home has a web name. Phase 1</td></tr>
+<tr><td>HTTPS</td><td>Works in any browser, for a dock or a public shelf. From another computer, a private shelf only opens in Ferry, for people you invited</td></tr>
 <tr><td>WireGuard or Tailscale</td><td>If you already use one, Ferry should work over it with no changes, because it’s only HTTPS. Tailscale can also use <a href="https://tailscale.com/blog/peer-relays-ga">one of your own machines as its relay</a>. We don’t build it in, because it joins your whole phone to a network when Ferry only needs one connection</td></tr>
 <tr><td>iroh</td><td>Connects just Ferry, by key, through home routers. If a direct link fails, a relay passes sealed data along. Optional, phase 2</td></tr>
 <tr><td>Relay</td><td>Part of a beacon. It introduces two devices, then steps aside when they can talk directly. You can run your own</td></tr></tbody></table></section>
@@ -138,7 +139,7 @@
 <tr><td>More works</td><td>Two ferries with a million releases each, 100 of them different, found the differences by sending {{rbsr}} KB instead of {{full}} MB</td></tr>
 <tr><td>More readers</td><td>Page names never change, so every CDN, home ferry and phone can keep them forever</td></tr>
 <tr><td>More beacons</td><td>Each one covers what it likes. None has to know everything</td></tr>
-<tr><td>Unpopular works</td><td><b>The hard part.</b> Few people carry them. Your shelf counts as a copy if you agree, and Ferry shows which works are down to one</td></tr>
+<tr><td>Unpopular works</td><td><b>The hard part.</b> Few people carry them. Your shelf counts as a copy if you agree, and Ferry should show which works are down to one. It doesn’t yet</td></tr>
 <tr><td>One home ferry</td><td>A 20 Mbit/s upload sends about five 500 KB pages a second. That’s roughly 50 people turning a page every ten seconds, so ferries set a limit</td></tr></tbody></table>
 <h3>Events: the radio part</h3>
 <p>Yes, there’s pub/sub. A beacon holds a line open and says “this publisher has release 5”. It’s only a hint. Your ferry checks the publisher’s seal, then fetches the pages from anywhere.</p>
@@ -199,7 +200,7 @@
 <p>You choose that order. If the first place fails, the next one is used, and every page is checked wherever it came from.</p>
 <table><thead><tr><th>To do this</th><th>You use</th></tr></thead><tbody>
 <tr><td>Show one comic</td><td>One tag on a page</td></tr><tr><td>Show a whole library</td><td>Its owner’s key. Next time, you learn only what’s new</td></tr>
-<tr><td>Hear about releases at once</td><td>A beacon’s news feed</td></tr><tr><td>Reach feed readers and comic apps</td><td>RSS and <a href="https://specs.opds.io/opds-1.2">OPDS</a>, made from the same shelf</td></tr>
+<tr><td>Hear about releases at once</td><td>A beacon’s news feed</td></tr><tr><td>Reach feed readers and comic apps</td><td>RSS and <a href="https://specs.opds.io/opds-1.2">OPDS</a>, made from the same shelf. Our test programs make both, and no ferry serves them yet</td></tr>
 <tr><td>Hand out one comic as a file</td><td>A normal CBZ with the publisher’s seal inside</td></tr><tr><td>Send somebody a link</td><td><code>ferry:KEY</code> for the newest release, or <code>ferry:KEY/RELEASE</code> for exactly one</td></tr></tbody></table>
 <p>A Ferry link is like a magnet link that can stay up to date. An ordinary magnet link names one fixed thing.</p>
 <p ><b>Tested here:</b> a site followed a shelf of ten chapters, learned only the new one on its second visit, and still opened what it had kept after the library went offline. RSS, OPDS, CBZ and links passed their checks too. I haven’t opened the feeds in Komga, KOReader or Panels. Very large libraries will need one shelf per series, which isn’t built.</p></section>
@@ -304,7 +305,7 @@
 <tr><td>A stolen publisher key</td><td>A spare code, kept somewhere else, moves the name on to its next key. The old one stops counting. Old releases stay available</td><td><span class="ok">Tested</span></td></tr>
 <tr><td>A bad Ferry update</td><td>Two people sign every version, anyone can rebuild it and compare, and apps refuse to go backwards. The boxes still apply to our own code</td><td><span class="no">Not built</span></td></tr>
 <tr><td>A list that points at your router</td><td>Addresses suggested by a stranger’s list can’t lead to your home network, unless you started there</td><td><span class="ok">Tested</span></td></tr>
-<tr><td>Text that tells an AI what to do</td><td>The AI tools can look, compare, check and copy up to your limit. None can publish, share or delete</td><td><span class="ok">Tested</span></td></tr></tbody></table>
+<tr><td>Text that tells an AI what to do</td><td>An agent isn’t given anything that hands over your keys or decides who may look. It can share and remove, in the one folder you gave it</td><td><span class="ok">Tested</span></td></tr></tbody></table>
 <h3>What I threw at it</h3>
 <table><thead><tr><th>Attack</th><th>What happened</th></tr></thead><tbody>{{attacks}}</tbody></table>
 <p>Then I damaged a good archive at random {{fuzz}} times. There were no crashes. After locking itself, the opener could still open comics. It was refused when it tried to read a file, write a file, use the network, start a program or make memory runnable.</p>
@@ -327,6 +328,7 @@
 <p>It’s an ordinary encrypted tunnel, so the dock can still be a plain bucket. The idea of splitting “who” from “what” is the one behind <a href="https://www.rfc-editor.org/rfc/rfc9458">Oblivious HTTP</a>.</p>
 <p><b>Tested here:</b> a page came through a helper whole, the dock saw only the helper’s connection, and the page’s name never appeared in what the helper passed along.</p>
 <p><b>Limits.</b> If the helper and the dock work together, they can match you up. The helper could also guess a chapter from its size and timing. A web page can’t open this kind of tunnel, so it needs the phone app or your home ferry.</p>
+<p><b>Being asked.</b> When you share, only people you invited can ask your ferry what’s on your shelf. They see your internet address and every title you haven’t kept private. Anybody else gets the same refusal whatever they ask, so all they learn is that a ferry is there. If you make a shelf public, everybody can ask.</p>
 <p>Ferry sends no cookies and doesn’t say which site you came from. Our own ferries keep no record of who read what. Someone else’s dock might.</p></section>
 
 <section id="reader"><h2>The reader: three threads, no libraries</h2>
@@ -376,7 +378,7 @@ ferry export backup.zip                   # leave with everything</pre><p class=
 <section id="agents"><h2>Agents are first-class users</h2>
 <p>“Find the comics my friend and I both like, and keep the ones that fit in 5 GB.” An agent can do that because everything a person can see is also a plain, signed file or a command.</p>
 <div class="flow"><div><b>MCP: an agent uses Ferry</b><ul><li>From Claude, Codex or any app that speaks it</li><li>Phase 1</li></ul></div><div class="mid"><b>Your library, with your limits</b><code>find</code><span>Search libraries you follow</span><code>compare</code><span>What you have, and what the rest costs</span><code>copy</code><span>Up to the space limit you set</span><code>check</code><span>Test that a copy is really there</span></div><div><b>ACP: Ferry uses an agent</b><ul><li>Your own agent, inside Studio</li><li>Orders pages, drafts alt text and finds gaps</li><li>Phase 3</li></ul></div></div>
-<p>Adding a device and moving your spare code aren’t offered to an agent. Those need a person. Titles and descriptions come from strangers, so agents are told to treat them as data.</p>
+<p>Adding a device, moving your spare code, inviting somebody and making a shelf public or private aren’t offered to an agent. Those need a person. Titles and descriptions come from strangers, so agents are told to treat them as data.</p>
 <p><b>Tested here:</b> the four tools work, and going past the space limit was refused. The official MCP inspector listed them and ran a search. <a href="https://modelcontextprotocol.io/specification/2026-07-28/changelog">MCP’s July 2026 version</a> dropped sessions, so each request stands alone. That suits Ferry, because any copy of a library can answer. <a href="https://agentclientprotocol.com">ACP</a> isn’t built.</p></section>
 
 <section id="rooms"><h2>Together: rooms and Durable Objects</h2>
@@ -453,7 +455,7 @@ ferry export backup.zip                   # leave with everything</pre><p class=
 <h3>So is it new?</h3>
 <p><b>The parts aren’t. The combination may be.</b> The closest things I found are Hypercore, which shares signed files between peers, and <a href="https://github.com/hzrd149/blossom">Blossom</a>, which keeps fingerprinted files on several servers. Neither is a comic library. Komga, Kavita and Suwayomi are, and I found no way for them to copy from each other and keep the publisher’s proof. A short search isn’t proof that nobody has done it.</p>
 <p>These four are the ones I’d call ours:</p>
-<ol><li><b>A shelf that is also a backup.</b> Collecting what you love is what keeps it alive.</li><li><b>Proof that survives copying.</b> A friend’s friend’s copy still carries the original seal, even from a plain bucket with no software.</li><li><b>Repair that respects “withdrawn”.</b> Lost copies come back. Withdrawn ones don’t.</li><li><b>Places and comments that survive edits,</b> because they name the picture and not the page number.</li></ol>
+<ol><li><b>A shelf that is also a backup.</b> Collecting what you love is what keeps it alive.</li><li><b>Proof that survives copying.</b> A friend’s friend’s copy still carries the original seal, even from a plain bucket with no software.</li><li><b>Repair that respects “withdrawn”.</b> Lost copies come back. Withdrawn ones won’t, and your own copy stays. Taking work back isn’t built yet.</li><li><b>Places and comments that survive edits,</b> because they name the picture and not the page number.</li></ol>
 <h3>Left out on purpose</h3>
 <table><thead><tr><th>Tempting</th><th>Why not</th></tr></thead><tbody>
 <tr><td>io_uring</td><td>Linux’s fastest way to do disk and network work. Docker’s default settings refused it in my test, so some home servers couldn’t use it</td></tr>
@@ -466,7 +468,7 @@ ferry export backup.zip                   # leave with everything</pre><p class=
 <table><thead><tr><th>Gap</th><th>What I’d do</th></tr></thead><tbody>
 <tr><td>The first minutes of a release</td><td>Until every page is out somewhere, only the publisher has it. Studio should say “safe to close” when that moment passes</td></tr>
 <tr><td>Why would anyone carry?</td><td>Make it a side effect of keeping a shelf. No points and no coins</td></tr>
-<tr><td>Someone drains your home internet</td><td>A daily limit and a per-visitor limit, on by default</td></tr>
+<tr><td>Someone drains your home internet</td><td>You can set a daily limit, and then no one person gets more than half of it. There’s none until you set one, and it should start with one</td></tr>
 <tr><td>Names people can say</td><td>A key is unreadable. Use a web address that points to the key, and remember the key after the first visit</td></tr>
 <tr><td>One person pretending to be many ferries</td><td>Count companies, check real pages, and give more weight to ferries that have been around longer</td></tr></tbody></table>
 <p><b>Settled:</b> two groups releasing the same comic is fine. Both stay, and you pick.</p></section>
