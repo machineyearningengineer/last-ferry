@@ -1,5 +1,6 @@
 use Seen, many from "./shapes.contract"
-use Look, Name, Small, Strong, Touch from "../look/style.contract"
+use Switch from "../look/choice.contract"
+use Look, Small from "../look/style.contract"
 
 // What the people you invite can see, and what you keep to yourself.
 component Guests:
@@ -11,7 +12,6 @@ component Guests:
     wrong: string
     also: string
     share: action
-    hide: action
   inject:
     look: Look
   view:
@@ -22,24 +22,12 @@ component Guests:
         if also != "":
           text(also, class=Small, color=look.sub, role="alert", testId="seen-also")
         if !asking:
-          text(it.all == 0 ? "Nothing here is for anybody else to see." : it.open ? `Your shelf is public. Anybody can see ${it.all} series.` : `If you share this shelf, only people you invite can see it. They’d see ${it.all} series.`, color=look.sub, testId="seen-who")
-        if !it.hidden.isEmpty():
-          text("Only you can see", class=Name, role="heading", aria-level=3, color=look.ink, padding="8px 0 0")
-          for h in it.hidden key=h.id:
-            row(gap=12, width="100%", align-items="center"):
-              text(h.title, class=Strong, color=look.ink, line-clamp=2, flex=1, min-width=0)
-              button(press=share(h.id), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", justify-content="flex-end", testId=`share-${h.id}`, aria-label=`Share ${h.title}`):
-                text("Share", class=Strong, color=look.ink, text-decoration="underline")
-          if it.kept > it.hidden.length:
-            text(`And ${it.kept - it.hidden.length} more`, class=Small, color=look.sub, testId="kept-more")
-        if !it.series.isEmpty():
-          text(it.open ? "Anybody can see" : "They can see", class=Name, role="heading", aria-level=3, color=look.ink, padding="8px 0 0")
+          column(gap=8):
+            text(it.all + it.kept == 0 ? "Nothing here is for anybody else to see." : it.open ? `Your shelf is public. Anybody can see ${it.all} series.` : `If you share this shelf, only people you invite can see it. They’d see ${it.all} series.`, color=look.sub, testId="seen-who")
+            if !it.series.isEmpty():
+              text("Switch one off to keep it private.", color=look.sub)
+        column(gap=8):
           for s in it.series key=s.id:
-            row(gap=12, width="100%", align-items="center"):
-              column(gap=2, flex=1, min-width=0):
-                text(s.title, class=Strong, color=look.ink, line-clamp=2)
-                text(many(s.chapters, "chapter"), class=Small, color=look.sub)
-              button(press=hide(s.id), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", justify-content="flex-end", testId=`hide-${s.id}`, aria-label=`Keep ${s.title} private`):
-                text("Keep private", class=Strong, color=look.ink, text-decoration="underline")
-          if it.all > it.series.length:
-            text(`And ${it.all - it.series.length} more`, class=Small, color=look.sub, testId="seen-more")
+            Switch(says=s.title, more=(s.shared ? many(s.chapters, "chapter") : "Only you can see it"), on=s.shared, flip=share(s.id), id=`share-${s.id}`)
+        if it.all + it.kept > it.series.length:
+          text(`And ${it.all + it.kept - it.series.length} more`, class=Small, color=look.sub, testId="seen-more")

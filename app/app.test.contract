@@ -19,7 +19,7 @@ answer call "finish" with true
 answer call "turn" with true
 answer call "stay" with true
 answer call "keepPrivate" with ""
-answer call "seen" with {"open":false,"all":2,"series":[{"id":"1","title":"Blue Hour","chapters":10},{"id":"2","title":"Low Tide","chapters":1}],"hidden":[{"id":"3","title":"Moth Season"}],"kept":1}
+answer call "seen" with {"open":false,"all":2,"kept":1,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":0,"shared":false}]}
 answer call "mark" with [5]
 answer call "marks" with [{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}]
 
@@ -741,14 +741,15 @@ test "one screen shows what others can see, and shares a private one again":
   clock settle
   clock data
   expect text "seen-who" == "If you share this shelf, only people you invite can see it. They’d see 2 series."
-  expect name "share-3" == "Share Moth Season"
-  answer call "seen" with {"open":false,"all":3,"series":[{"id":"1","title":"Blue Hour","chapters":10},{"id":"2","title":"Low Tide","chapters":1},{"id":"3","title":"Moth Season","chapters":4}],"hidden":[],"kept":0}
+  expect name "share-3" == "Moth Season"
+  expect text "share-3-more" == "Only you can see it"
+  answer call "seen" with {"open":false,"all":3,"kept":0,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":4,"shared":true}]}
   tap "share-3"
   clock settle
   clock data
-  expect tree missing "share-3"
+  expect text "share-3-more" == "4 chapters"
   answer call "keepPrivate" with "The same goes for Low Tide: it has the same name, or some of the same chapters."
-  tap "hide-1"
+  tap "share-1"
   clock settle
   clock data
   expect text "seen-also" == "The same goes for Low Tide: it has the same name, or some of the same chapters."

@@ -240,10 +240,8 @@ component App:
   action hidIt:
     stays = match veiled { case some(why) => why, case none => "" }
     grown = grown + 1
-  action shareAgain(id: string):
-    setPrivate(id, true)
-  action hideOne(id: string):
-    setPrivate(id, false)
+  action shareOne(id: string, on: bool):
+    setPrivate(id, on)
   action toSeen:
     nav = push(nav, path("seen"))
 
@@ -644,7 +642,7 @@ component App:
         elif e.name == "seen":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="What others can see", edge=(20 + gutter), close=back)
-            Guests(tall=tall, it=guests, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=shareAgain, hide=hideOne)
+            Guests(tall=tall, it=guests, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=shareOne)
         elif e.name == "copy":
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Copy a shelf", edge=(20 + gutter), close=back)

@@ -131,9 +131,8 @@ type Copied = { from: string, queued: number }
 // Something you removed from all your devices, and how long it can still come back. `here` is how much of it this one has.
 type Removed = { id: string, title: string, chapters: number, days: number, here: number, size: string }
 // What the people you invite can see. `open` is when anybody can, and `hidden` is what only you can, out of `kept`.
-type Seen = { open: bool, all: number, series: Shown[500], hidden: Hidden[500], kept: number }
-type Shown = { id: string, title: string, chapters: number }
-type Hidden = { id: string, title: string }
+type Seen = { open: bool, all: number, kept: number, series: Shown[1000] }
+type Shown = { id: string, title: string, chapters: number, shared: bool }
 type Gone = { id: string, removed: number, title: string }
 // Another device of yours. A phone has no link, because it does the calling.
 // Or a folder that something else carries between them.

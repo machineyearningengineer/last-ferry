@@ -55,9 +55,9 @@ component Switch:
       column(flex=1, min-width=0, gap=2, align-items="flex-start"):
         text(says, class=Strong, color=look.ink, text-align="left")
         if more != "":
-          text(more, class=Small, color=look.sub, text-align="left")
+          text(more, class=Small, color=look.sub, text-align="left", testId=`${id}-more`)
       row(width=56, height=32, flex-shrink=0, box-sizing="border-box", padding=4, border-radius=99, border-width=2, border-style="solid", border-color=look.ink, background-color=(on ? look.ink : look.bg), align-items="center", justify-content=(on ? "flex-end" : "flex-start"), aria-hidden=true):
-        column(width=20, height=20, box-sizing="border-box", border-radius=99, background-color=(on ? look.lamp : look.bg), border-width=2, border-style="solid", border-color=look.ink)
+        column(width=20, height=20, box-sizing="border-box", border-radius=99, background-color=look.bg, border-width=2, border-style="solid", border-color=look.ink)
 
 type Dress = { name: string, mine: bool, look: string[16] }
 

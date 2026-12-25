@@ -136,10 +136,17 @@ export async function keepPrivate(series: string, off: boolean): Promise<string>
   return also.length > 0 ? `The same goes for ${also.join(", ")}: it has the same name, or some of the same chapters.` : "";
 }
 // What the people you invite can see, and what only you can.
-type Seen = { open: boolean; all: number; series: { id: string; title: string; chapters: number }[]; hidden: { id: string; title: string }[]; kept: number };
+type Shown = { id: string; title: string; chapters: number; shared: boolean };
+type Seen = { open: boolean; all: number; kept: number; series: Shown[] };
 export async function seen(_visit: number): Promise<Seen> {
   const { public: open, all, series, private: hidden } = await act("shown", { most: 500 });
-  return { open, all, series, hidden: hidden.slice(0, 500), kept: hidden.length };
+  const rows: Shown[] = [
+    ...series.map((s: Shown) => ({ ...s, shared: true })),
+    ...hidden.slice(0, 500).map((s: Shown) => ({ ...s, chapters: 0, shared: false })),
+  ];
+  // One list in one order, so a series stays where it is when you switch it.
+  const by = (s: Shown) => `${s.title.toLowerCase()} ${s.id}`;
+  return { open, all, kept: hidden.length, series: rows.sort((a, b) => (by(a) < by(b) ? -1 : 1)) };
 }
 export async function stay(series: string, maker: string): Promise<boolean> {
   await act("stay", maker ? { series, maker } : { series });
