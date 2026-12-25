@@ -257,10 +257,7 @@ fn left(dir: &Path) -> String {
 /// in both, and then each could count on the other.
 fn moved(dir: &Path) -> String {
     let at = dir.join(PLACE);
-    format!(
-        "Only if no other device uses that folder, and no program copies it to another computer, delete {}",
-        at.display()
-    )
+    format!("Only if no other device uses that folder, and no program copies it anywhere else, delete {}", at.display())
 }
 
 /// Whether a file is just what Ferry makes from that list, so making it again brings all of it back. A page, a note or
