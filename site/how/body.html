@@ -18,7 +18,7 @@
 <tr><td>Recommend good comics</td><td>A beacon</td><td>Follow publishers and share your list</td></tr>
 <tr><td>Run your own comic site</td><td>Any of them</td><td>Paste one tag into a page</td></tr></tbody></table>
 <p><b>What it’s like.</b> The beacon is the radio part: it announces, and anyone can tune in. The pages work like podcasts, because you fetch them when you want. Building your own library works like copying a project in Git.</p>
-<p>One person can be all of these on one machine. It’s one program with switches: <code>ferry serve --carry --beacon</code>. The publisher’s signature is a <b>wax seal</b>: anyone can deliver the letter, and nobody can change it without breaking the seal.</p></section>
+<p>One person will be able to be all of these on one machine, with one program. That’s the plan: Studio, “Carry this series” and beacons aren’t in Ferry yet. Today it keeps your library, copies from a link and shares with people you invite. The publisher’s signature is a <b>wax seal</b>: anyone can deliver the letter, and nobody can change it without breaking the seal.</p></section>
 
 <section id="docks"><h2>Any storage in, any app out</h2>
 <p>A dock holds three kinds of plain file. Anything that can hand over a file by its web address can be a dock.</p>
@@ -69,7 +69,7 @@
 <p>These are real programs talking over HTTP on one Mac, each held to the same slow speed. The last column is worked out, not timed. With 40 ferries, {{early}}% of the pages they passed on came from ferries that hadn’t finished yet.</p>
 <h3>How each ferry decides</h3>
 <ol class="steps" style="--n:4"><li class="on"><b>Who has it?</b>Ask the ferries whose shelf listed it which pages they hold</li><li class="on"><b>Rarest page first</b>So no page depends on one ferry</li><li class="on"><b>Check it</b>Wrong fingerprint: throw it away and stop asking that ferry</li><li class="now"><b>Pass it on</b>From that moment, others can get it from you</li></ol>
-<p>Nobody is in charge of this. A reader’s phone works differently: it fetches the next pages in order, and it doesn’t send to others unless you turn that on.</p>
+<p>Nobody is in charge of this. A reader’s phone works differently: it fetches the next pages in order, and it only sends to your own devices.</p>
 <h3>Why keep track of who claims a copy?</h3>
 <p><b>This is only in our test beacon.</b> The program doesn’t claim copies, and no home is listed anywhere. The idea was for two reasons: to know where to ask, and to notice when a work is running out of copies. It’s about ferries that volunteered. It never lists readers. A claim runs out unless it’s renewed, so a dead ferry drops off by itself. Each claim is signed by the ferry that makes it, and the beacon calls the address back first. So nobody can sign up someone else, or take them off the list.</p>
 <h3>What happens when things break</h3>
@@ -128,7 +128,7 @@
 <ol class="line route"><li class="here"><b>1. This phone</b><small>Saved chapters. Works with no internet.</small></li><li><b>2. Your home</b><small>Your own ferry is your house’s private CDN. One download serves every device. A school or library can do the same.</small></li><li><b>3. A dock or CDN near you</b><small>Normal web delivery. This is how most pages arrive.</small></li><li><b>4. Any ferry carrying it</b><small>Slower, but it works when the publisher is gone.</small></li><li><b>5. Someone beside you</b><small>Only when you both choose to. Phase 3.</small></li></ol>
 <h3>How your phone reaches home</h3>
 <table><thead><tr><th>Way</th><th>What we do with it</th></tr></thead><tbody>
-<tr><td>HTTPS</td><td>Works in any browser, for a dock or a public shelf. From another computer, a private shelf only opens in Ferry, for people you invited</td></tr>
+<tr><td>HTTPS</td><td>Works in any browser, for a dock, or for a public shelf if home has a web name and a certificate. Without those, a browser on another computer reads a public shelf over plain HTTP, and anybody on the way can see what it reads. A private shelf only opens in Ferry, for your own devices and people you invited</td></tr>
 <tr><td>WireGuard or Tailscale</td><td>If you already use one, Ferry should work over it with no changes, because it’s only HTTPS. Tailscale can also use <a href="https://tailscale.com/blog/peer-relays-ga">one of your own machines as its relay</a>. We don’t build it in, because it joins your whole phone to a network when Ferry only needs one connection</td></tr>
 <tr><td>iroh</td><td>Connects just Ferry, by key, through home routers. If a direct link fails, a relay passes sealed data along. Optional, phase 2</td></tr>
 <tr><td>Relay</td><td>Part of a beacon. It introduces two devices, then steps aside when they can talk directly. You can run your own</td></tr></tbody></table></section>
