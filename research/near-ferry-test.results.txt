@@ -1,0 +1,106 @@
+4000 homes, 36 months, 10 chapters a month, average of 4 runs. Unless it says otherwise: friend first, 3 near and 3 second,
+25% pass on for strangers, 50% of the rest help friends, the monitor has 30 ferries and can make carrier keys to order.
+
+A. Next to you
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+near new each time              4.7%   99.2%  53.9%     nan%   nan   5.4%     0%    3.4     5
+near stranger                   4.7%   16.0%  10.1%    14.8%     8  10.6%     0%    2.9     5
+near friend first               4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.9     5
+near friend only                4.7%    0.0%   0.0%    10.5%     2  48.9%   100%    1.6     3
+
+B. Second: -1 new for each piece, 1 or 6 months, 0 until it leaves
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+second -1                       4.7%   10.4%   5.6%    98.0%     4   2.8%    49%    3.3     4
+second 1                        4.7%   10.8%   5.5%    88.2%     4   8.5%    49%    2.8     5
+second 6                        4.7%   10.7%   5.5%    38.5%     4   8.6%    49%    2.8     5
+second 0                        4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.9     5
+
+C. How many you keep: near and second
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+1 near, 2 second                4.7%    5.2%   2.9%    12.1%     3  35.2%    56%    2.0     4
+1 near, 3 second                4.7%    5.7%   3.4%    13.2%     3  28.2%    56%    2.3     4
+2 near, 2 second                4.7%    8.0%   4.2%    13.5%     4  20.9%    50%    2.5     4
+2 near, 3 second                4.7%    8.9%   4.8%    15.3%     4  12.7%    51%    2.8     5
+3 near, 2 second                4.7%    9.4%   4.6%    13.5%     4  16.9%    48%    2.6     5
+3 near, 3 second                4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.9     5
+
+D. When every friend is asleep
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+stranger, 2 friends             4.7%   13.1%   7.3%    15.3%     5   9.0%    32%    2.9     5
+wait, 2 friends                 4.7%   12.4%   6.9%    15.1%     5  10.7%    35%    2.8     5
+stranger, 4 friends             4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.9     5
+wait, 4 friends                 4.7%    9.1%   4.5%    15.5%     4  10.5%    57%    2.8     5
+stranger, 8 friends             4.7%    7.8%   3.7%    16.0%     4   7.0%    62%    2.9     5
+wait, 8 friends                 4.7%    5.5%   2.2%    15.9%     3   9.2%    78%    2.8     5
+
+E. Share of homes that pass things on for strangers. The monitor has 30 ferries
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+yes 0.05                       19.0%   33.8%  19.9%    42.9%     6   3.7%    43%   10.7    16
+yes 0.1                        10.8%   22.0%  12.1%    29.9%     6   6.0%    45%    6.2    10
+yes 0.25                        4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.9     5
+yes 0.5                         2.4%    5.1%   2.5%     8.3%     3   8.3%    53%    1.6     3
+yes 0.9                         1.4%    2.8%   1.4%     4.9%     2   8.1%    58%    1.0     2
+
+F. The same, but the monitor keeps up: always 1 in 20
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+yes 0.05                        4.5%   10.1%   5.4%    14.2%    11   7.0%    44%   12.7    20
+yes 0.1                         5.0%   11.2%   5.9%    16.4%     6   7.8%    46%    6.6    11
+yes 0.25                        5.0%   11.0%   5.7%    16.6%     4   7.9%    49%    2.9     5
+yes 0.5                         4.9%   10.2%   5.2%    16.3%     3   7.4%    53%    1.5     3
+yes 0.9                         5.0%    9.7%   4.6%    16.6%     2   6.6%    58%    0.9     2
+
+G. Share of friends who help friends
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+fyes 0                          4.7%   13.4%   7.7%    15.3%     7   9.4%    28%    3.0     5
+fyes 0.25                       4.7%   11.7%   6.3%    15.5%     5   8.7%    40%    2.9     5
+fyes 0.5                        4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.9     5
+fyes 1                          4.7%    8.9%   4.3%    15.9%     3   7.4%    59%    2.8     5
+
+H. Homes in the network. The monitor has 6 ferries
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+homes 100                      28.0%   46.5%  28.1%    51.2%     3   4.9%    40%    2.1     3
+homes 300                      11.9%   24.4%  13.2%    32.9%     4   6.1%    46%    2.8     4
+homes 1000                      3.6%    7.4%   3.8%    13.1%     4   7.8%    50%    2.8     5
+homes 4000                      1.0%    2.4%   1.2%     3.7%     4   9.4%    49%    3.0     5
+
+I. If carrier keys can't be made to order
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+new each time                   4.7%   97.1%   1.3%     nan%   nan   5.4%     0%    3.4     5
+stranger                        4.7%   16.0%   9.0%    14.8%     8  10.6%     0%    2.9     5
+friend first                    4.7%   10.6%   4.9%    15.7%     4   8.2%    49%    2.9     5
+
+J. Ferries between the two homes
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+2                               4.7%   10.4%   5.6%    98.0%     4   2.8%    49%    1.5     3
+3                               4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.0     4
+4                               4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.9     5
+
+K. The two settings
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+fast                            4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.0     4
+fast, 90% pass on               1.4%    2.8%   1.4%     4.9%     2   8.1%    58%    0.7     2
+private: friends only           4.7%    0.0%   0.0%    10.5%     2  48.9%   100%    1.6     3
+private, 8 friends              4.7%    0.0%   0.0%    13.8%     3  28.5%   100%    2.2     3
+
+L. Fetched ahead: 8 is your own evening, 24 is a computer left on
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+fast, 4 friends, 0h             4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.0     4
+fast, 4 friends, 8h             4.7%   10.6%   5.5%    15.7%     4   8.2%    49%    2.0     4
+fast, 4 friends, 24h            4.7%   11.1%   5.9%    16.0%     4   0.2%    46%    2.3     4
+fast, 8 friends, 0h             4.7%    7.8%   3.7%    16.0%     4   7.0%    62%    2.0     4
+fast, 8 friends, 8h             4.7%    7.8%   3.7%    16.0%     4   7.0%    62%    2.0     4
+fast, 8 friends, 24h            4.7%    8.4%   4.0%    16.1%     4   0.4%    60%    2.2     4
+private, 4 friends, 0h          4.7%    0.0%   0.0%    10.5%     2  48.9%   100%    1.6     3
+private, 4 friends, 8h          4.7%    0.0%   0.0%    10.5%     2  48.9%   100%    1.6     3
+private, 4 friends, 24h         4.7%    0.0%   0.0%    10.9%     2  44.5%   100%    1.7     3
+private, 8 friends, 0h          4.7%    0.0%   0.0%    13.8%     3  28.5%   100%    2.2     3
+private, 8 friends, 8h          4.7%    0.0%   0.0%    13.8%     3  28.5%   100%    2.2     3
+private, 8 friends, 24h         4.7%    0.0%   0.0%    14.3%     3  23.2%   100%    2.4     4
+
+M. Fast, 4 friends, waits for a sleeping friend
+                             monitor  caught   seen narrowed among  waits friend  GB/mo  busy
+0h ahead                        4.7%    9.1%   4.5%    15.5%     4  10.5%    57%    2.0     4
+8h ahead                        4.7%    9.1%   4.5%    15.5%     4  10.5%    57%    2.0     4
+24h ahead                       4.7%    9.4%   4.8%    16.1%     4   1.6%    57%    2.2     4
+
+A monitor holding 10 of a chapter's 120 pieces sees two or more of the 40 a reader asks for 91% of the time
