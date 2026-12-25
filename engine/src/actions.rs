@@ -31,7 +31,11 @@ pub const ALL: &[Action] = &[
         says: "What's in the folder, without unpacking anything",
         needs: &[
             may("again", Kind::Yes, "Read every file, even ones that haven't changed"),
-            may("note", Kind::Text, "What you fixed, for people who read it before, such as \"Fixed a typo on page 9\""),
+            may(
+                "note",
+                Kind::Text,
+                "What you fixed, for people who read it before, such as \"Fixed a typo on page 9\"",
+            ),
             HANDS,
         ],
         does: Does::Looks,

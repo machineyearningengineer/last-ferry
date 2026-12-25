@@ -78,7 +78,8 @@ fn nothing_from_a_private_series_is_shown() {
     assert!(!here.shelf.shows(&Print::read(&list).unwrap()).unwrap(), "the old list still says what it's called");
     for (all, says) in [(false, false), (true, true)] {
         let raw = here.shelf.own(&named(all, "library")).unwrap().unwrap();
-        assert_eq!(raw.contains("Shy"), says);
+        // With the quote after it, because a signature is thousands of letters and can hold these three by chance.
+        assert_eq!(raw.contains("Shy\\\""), says);
     }
     assert!(first < here.number(false) && here.number(false) < here.number(true));
     let whole = Print::read(&here.shelf.own("all list").unwrap().unwrap()).unwrap();
