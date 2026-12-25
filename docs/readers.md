@@ -50,8 +50,10 @@ Going on to the next chapter follows the same order, so **a story never changes 
 **If you made it:** change the file, or put the new one beside it with `v2` straight after the chapter’s number, like `Blue Hour 003v2.cbz` or `Chapter 3 v2.cbz`. Ferry signs it as a fix of the old one the next time it looks at your folder. To say what you fixed:
 
 ```sh
-ferry look --note "Fixed a typo on page 9"
+ferry look ~/Comics --note "Fixed a typo on page 9"
 ```
+
+Close the app and stop `ferry share` before you change the file. If they see the change first, they sign it without your words. The note goes on every fix that’s waiting, so do them one at a time if they need different ones.
 
 - It has to be signed with the same key as the old one, so fix it on the computer you published it from.
 - With no chapter number, or in a name like `Blue Hour 003 v2.cbz`, `v2` means volume 2. So fix a one-shot by changing its file.

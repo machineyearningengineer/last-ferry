@@ -49,6 +49,7 @@ for (const n of [1, 2, 3, 4, 5, 6]) {
 T("a page put in before yours moves you along", now[7].page === 10 && `${(await pages("ben", now[7].release)).marks}` === "4,10", `page ${now[7].page}`)
 { const all = (await says("ben", "marks", `${tmp}/ben`)).marks, fixed = new Set(Object.values(now).map(w => w.release)); T("each mark is listed once, in the one that opens", all.length === 8 && all.every(m => fixed.has(m.release) && !Object.values(old).some(o => o.release === m.release)), all.length) }
 { await read("ben", now[3].release, 12); T("once you've opened it, it stops saying so", (await pages("ben", now[3].release)).fixed === null) }
+{ await read("ben", now[6].release, 9); const at = await pages("ben", now[6].release); T("opening a finished one at the fixed page keeps it finished", at.done && at.page === 9 && at.fixed === null, `page ${at.page}, done ${at.done}`) }
 { const r = await says("ben", "reading", `${tmp}/ben`), w = r.series[0].now; T("carrying on goes to a fixed one", Object.values(now).some(n => n.release === w.release) && !Object.values(old).some(o => o.release === w.release), w.title) }
 
 { // Somebody else's version of the same chapter is another edition, whatever it's called.
