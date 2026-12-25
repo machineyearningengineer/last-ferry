@@ -8,11 +8,14 @@ type Edition = {
 };
 type Series = {
   id: string; title: string; here: number; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
-  matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null;
+  matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null; job: string;
 };
-type Coming = { release: string; label: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean };
+type Coming = {
+  release: string; label: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean;
+  from: string | null; why: string; over: boolean; odd: string[];
+};
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
-type About = Omit<Series, "matched" | "coming"> & { usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
+type About = Omit<Series, "matched" | "coming" | "job"> & { usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number; opens: boolean };
 
 function read(text: string) {
@@ -38,7 +41,7 @@ const edition = (e: Edition): Edition => ({
 
 const row = (s: Series): Series => ({
   id: s.id, title: s.title, here: s.here, chapters: s.chapters, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
-  matched: s.matched ?? null, now: s.now ? edition(s.now) : null, coming: null,
+  matched: s.matched ?? null, now: s.now ? edition(s.now) : null, coming: null, job: "",
 });
 
 // `_visit` goes up when the folder may have changed, or you've read something, so the answer is asked for again.
@@ -58,7 +61,7 @@ export async function find(words: string, _visit: number): Promise<{ series: Ser
 }
 export async function about(series: string, _visit: number): Promise<About> {
   const it = await act("about", { series });
-  const { matched: _, coming: __, ...plain } = row(it);
+  const { matched: _, coming: __, job: ___, ...plain } = row(it);
   const { maker, lang } = await usually(series);
   // Whoever made a chapter is named beside it, or in `usual`. Naming them here too would say it twice.
   return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, private: it.private, with: it.with };
@@ -154,13 +157,31 @@ export async function stay(series: string, maker: string): Promise<boolean> {
   await act("stay", maker ? { series, maker } : { series });
   return true;
 }
+type Moving = {
+  id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; read: number; release: string | null;
+  label: string | null; have: number; pages: number; after: number; paused: boolean; stuck: string | null;
+  // Only from a server.
+  place?: string | null; from?: string; comics?: number; over?: boolean; refused?: { title: string; why: string }[];
+};
 // Series with something on its way. They look like any other, with how much is here.
 export async function coming(_visit: number): Promise<Series[]> {
   const { coming: all } = await act("coming", { most: 60 });
-  return all.map((c: Coming & { id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; read: number }) => ({
-    id: c.id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null,
-    coming: { release: c.release, label: c.label, have: c.have, pages: c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck) },
-  }));
+  const rows: Series[] = [];
+  // What a server sends comes first, the newest of it, because a page there says "Kept" of whatever isn't in this list.
+  const [theirs, ours] = [(all as Moving[]).filter((c) => c.from), (all as Moving[]).filter((c) => !c.from)];
+  for (const c of [...theirs.slice(-60), ...ours].slice(0, 60)) {
+    // One from a server takes its place on the shelf once some of it is there. Two on their way to one place can't share it.
+    const place = c.from ? c.place : c.id;
+    const id = place && !rows.some((r) => r.id === place) ? place : c.id;
+    rows.push({
+      id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null, job: c.from ? c.id : "",
+      coming: {
+        release: c.release ?? "", label: c.label ?? "", have: c.have, pages: c.comics ?? c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck),
+        from: c.from ?? null, why: c.from ? c.stuck ?? "" : "", over: c.over ?? false, odd: [...new Set((c.refused ?? []).map((o) => `${o.title}: ${o.why}`))].slice(0, 500),
+      },
+    });
+  }
+  return rows;
 }
 // Pages that aren't here yet, in a chapter that's still arriving, and whether nobody who has them can be reached.
 export async function gaps(release: string): Promise<{ release: string; pages: number[]; stuck: boolean; with: string | null }> {
@@ -249,5 +270,50 @@ export async function closet(_visit: number): Promise<Closet> {
 // One thing at a time: the theme, a part of the layout, or a theme to forget.
 export async function restyle(part: string, to: string): Promise<boolean> {
   await act("restyle", Object.fromEntries([[part, to]]));
+  return true;
+}
+// The servers of comics you've connected, and what's on them. Their links stay in the engine.
+type Host = { at: string; title: string };
+export async function servers(_visit: number): Promise<Host[]> {
+  return (await act("browse", {})).servers.map((s: Host) => ({ at: s.at, title: s.title }));
+}
+export async function connect(address: string, user: string, password: string): Promise<Host> {
+  try {
+    const { at, server } = await act("connect", user ? { address, user, password } : { address });
+    return { at, title: server };
+  } catch (e) {
+    // The command line is told which option to add. Here there's a box for it.
+    if (e instanceof Error && e.message.includes("--user")) throw new Error("The server wants your name and password there. For Kavita, paste the OPDS link from your settings there instead");
+    throw e;
+  }
+}
+export async function disconnect(server: string): Promise<boolean> {
+  await act("disconnect", { server });
+  return true;
+}
+// `on` is the page it's on, which is where to keep it from.
+type Thing = { id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
+type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
+// `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
+// several are asked at once and each has its own trouble.
+export async function browse(leaf: string): Promise<Listing> {
+  const [at = "", ...words] = leaf.split(" ");
+  let page;
+  try {
+    page = await act("browse", words.length ? { at, words: words.join(" ") } : { at });
+  } catch (e) {
+    return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
+  }
+  const folders = page.folders.map((f: Host) => ({ id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
+  const books = page.books.map((b: { title: string; book: string; here: boolean; why: string | null; keep: string }) => ({ id: b.book, title: b.title, on: page.at, at: null, here: b.here, why: b.why ?? "", keep: b.keep }));
+  // A server may list one thing twice, and a list on a screen can't.
+  const things: Thing[] = [...folders, ...books];
+  const seen = new Set<string>();
+  const once = things.filter((t) => !seen.has(t.id) && seen.add(t.id));
+  return { leaf, on: page.at, why: "", series: page.series, keep: page.keep, things: once.slice(0, 5000), next: page.next };
+}
+// One comic, or everything in a series if you don't say which. It comes by itself, like anything else that's arriving.
+export async function keepFrom(at: string, book: string): Promise<boolean> {
+  await act("keep", book ? { at, book } : { at });
   return true;
 }

@@ -98,6 +98,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Pale` | The same, on the night, whatever theme the rest wears. |
 | `Head` | The top of every sheet: what it is, and a way out. It stays put while the rest scrolls. |
 | `Field` | Somewhere to paste or type one thing. Return does the same as the button under it. |
+| `Secret` | Somewhere to type a password. Nobody can read it over your shoulder, and your device can fill it in. |
 | `Round` | A button with a picture, for floating over somebody's pages. |
 | `Tag` | A short word that opens something, such as "+2". |
 | `Rail` | One stop's piece of a longer route, running down the side of a list. |

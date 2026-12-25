@@ -3,9 +3,9 @@
 use crate::{
     R,
     actions::{self, Asked},
-    coming,
+    coming::{self, Note},
     copy::{Copier, Done, KEEP},
-    disk,
+    disk, keeping,
     owner::{self, Pass},
     scan::{self, Look},
     share,
@@ -14,6 +14,7 @@ use crate::{
 };
 use serde_json::{Map, Value, json};
 use std::{
+    cell::Cell,
     net::{SocketAddr, TcpListener, TcpStream},
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
@@ -91,12 +92,13 @@ impl Room {
     /// Does one action, the same as the command line would. Copying goes on by itself, so nobody waits for it.
     pub fn ask(&self, name: &str, told: &Map<String, Value>) -> R<Value> {
         let action = actions::find(name).ok_or_else(|| format!("I don't know “{name}”"))?;
-        let (copies, mut told) = (matches!(name, "copy" | "resume"), told.clone());
+        let (copies, mut told) = (matches!(name, "copy" | "resume" | "keep"), told.clone());
         if copies {
             told.insert("later".into(), json!(true));
         }
         let said = action.run(&Asked { folder: &self.folder, home: &self.home, told: &told, say: &|_| {} })?;
-        if copies {
+        // What waited for a server can go on once it's connected again.
+        if copies || name == "connect" {
             self.carry_on();
         }
         Ok(said.data)
@@ -132,13 +134,28 @@ impl Room {
     }
     /// Goes round everybody once. Says whether anything came, and whether there's more to come.
     fn once(&self) -> (bool, bool) {
-        let mut done = Done::default();
         let Ok(shelf) = self.folder.canonicalize().map_err(Into::into).and_then(|f| Shelf::open(&self.home, &f)) else {
             return (false, true);
         };
+        let copier = Copier { shelf: &shelf, home: &self.home, keep: KEEP, say: &|_| {} };
         // Why it stopped is written beside the chapter, where `coming` finds it.
-        let _ = Copier { shelf: &shelf, home: &self.home, keep: KEEP, say: &|_| {} }.carry_on(&mut done);
-        let more = coming::all(&shelf).is_ok_and(|all| all.iter().any(|n| !n.held(&shelf.root)));
-        (done.fetched > 0, more)
+        let fetched = Cell::new(0);
+        let copy = || {
+            let mut done = Done::default();
+            let _ = copier.carry_on(&mut done);
+            fetched.set(fetched.get() + done.fetched);
+        };
+        let waiting = |any: &dyn Fn(&Note) -> bool| {
+            coming::all(&shelf).is_ok_and(|all| all.iter().any(|n| !n.held(&shelf.root) && any(n)))
+        };
+        copy();
+        let new = || {
+            if waiting(&|n| n.why(&shelf.root).is_none()) {
+                copy();
+            }
+        };
+        let kept = keeping::carry_on(&copier, &new).unwrap_or(0);
+        let more = waiting(&|_| true) || keeping::more(&self.home, &shelf);
+        (fetched.get() > 0 || kept > 0, more)
     }
 }

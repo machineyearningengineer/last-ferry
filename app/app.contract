@@ -1,6 +1,6 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, hung, pick, put, take, woke } from "local/ferry"
-use About, Chapter, Closet, Copied, Devices, Edition, Found, Joined, Line, Gone, Mark, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use About, Chapter, Closet, Copied, Devices, Edition, Found, Host, Joined, Line, Listing, Gone, Mark, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, across, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks from "./screens/ways.contract"
@@ -13,6 +13,7 @@ use Yours from "./screens/devices.contract"
 use First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
+use Servers, There from "./screens/servers.contract"
 
 font "Ferry Words"
   400 = "assets/words-400.ttf"
@@ -23,6 +24,8 @@ routes nav:
   home "/"
   series "/series/:id/:title"
   read "/read/:release"
+  // Somewhere on a server of yours.
+  there "/there/:at/:title"
   contents "/contents" modal detents="medium,large"
   // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
   editions "/editions/:edition" modal detents="fit-content,large"
@@ -33,6 +36,7 @@ routes nav:
   marks "/marks" modal detents="fit-content,large"
   copy "/copy" modal detents="fit-content,large"
   devices "/devices" modal detents="fit-content,large"
+  servers "/servers" modal detents="fit-content,large"
   removed "/removed" modal detents="fit-content,large"
   seen "/seen" modal detents="fit-content,large"
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
@@ -132,7 +136,7 @@ component App:
   // What's on its way. It's only watched while something is moving, and the shelf is asked again once a series begins
   // or ends. A chapter finishing only changes the list it's in.
   resource moving = coming(visit) as shape Series[60] else empty() when opened
-  derive busy = moving.some(s => match s.coming { case some(c) => !c.paused, case none => false })
+  derive busy = moving.some(s => match s.coming { case some(c) => !c.paused && !c.over, case none => false })
   derive tide = moving.map(s => `${s.id} ${s.here} ${s.first ?? ""}`).join(",")
   derive afloat = moving.map(s => `${s.id} ${s.here > 0}`).join(",")
   state tide_seen = ""
@@ -259,6 +263,7 @@ component App:
     nav = push(nav, path("seen"))
 
   action drop(id: string):
+    begun = begun.filter(b => b != id)
     send dropped_it = forget(id)
 
   // Your other devices are asked now and then while the app is open, and straight after you close a chapter.
@@ -307,12 +312,98 @@ component App:
       adding = false
       changes = changes + 1
 
+  // The servers you've connected, and what you keep from them.
+  resource hosts = servers(visit) as shape Host[100] else empty() when top(nav).name == "servers"
+  state address = ""
+  state user = ""
+  state password = ""
+  state connecting = false
+  state dropping = ""
+  mutation connected as shape Host then arrive_there
+  mutation let_go as shape bool then looked
+  mutation keeping as shape bool then lookOut
+    on failed(e):
+      fresh_keep = ""
+  // What you asked for just now, until it's had time to show up as arriving, and everything before it. So a page says what
+  // you've kept without asking the server again.
+  state fresh_keep = ""
+  state begun: string[30] = []
+  task note_keep when fresh_keep != "" key=fresh_keep:
+    after(700, noteKeep)
+  action noteKeep:
+    begun = begun.concat([fresh_keep]).slice(-30)
+    fresh_keep = ""
+  action toServers:
+    connecting = false
+    dropping = ""
+    password = ""
+    nav = push(nav, path("servers"))
+  action addServer:
+    connecting = true
+  action setAddress(value: string):
+    address = value
+  action setUser(value: string):
+    user = value
+  action setPassword(value: string):
+    password = value
+  action connectNow:
+    if address.trim() != "" && !pending(connected):
+      send connected = connect(address.trim(), user.trim(), password)
+  action arrive_there:
+    address = ""
+    user = ""
+    password = ""
+    changes = changes + 1
+    let it_is = connected ?? Host(at="", title="")
+    if top(nav).name == "servers" && it_is.at != "":
+      nav = push(back(nav), path("there", it_is.at, it_is.title))
+  action letGo(which: string):
+    if dropping == which:
+      dropping = ""
+      send let_go = disconnect(which)
+    else:
+      dropping = which
+  // From the sheet, so it closes first.
+  action openServer(which: string, title: string):
+    seeking = ""
+    nav = push(back(nav), path("there", which, title))
+  action goInto(which: string, title: string):
+    seeking = ""
+    nav = push(nav, path("there", which, title))
+  // Every place in the stack has its own answers, and so does each further page of one.
+  derive spots = params(nav, "at").slice(0, 32)
+  state onwards: Onward[200] = []
+  derive leaf_ids = spots.filter((s, i) => spots.indexOf(s) == i).concat(onwards.filter(o => spots.includes(o.of)).map(o => o.at)).slice(0, 64)
+  resource leaves = browse(id) for id in leaf_ids as shape Listing
+  action askThere:
+    refresh leaves
+  action onwardThere(spot: string):
+    let after_it = first(pagesOf(spot, leaves.slice(0, 64), onwards).slice(-1).map(p => p.next ?? "")) ?? ""
+    if after_it != "" && !onwards.some(o => o.at == after_it):
+      onwards = onwards.slice(-199).concat([Onward(of=spot, at=after_it)])
+  state seeking = ""
+  action typeSeeking(value: string):
+    seeking = value
+  // Only when you press Search, because each one is a question to somebody's server.
+  action seekThere:
+    if seeking.trim() != "":
+      nav = push(nav, path("there", `${first(params(nav, "at")) ?? ""} ${seeking.trim()}`, `“${seeking.trim()}”`))
+  action keepThere(which: string, book: string, name: string):
+    haptic("selection")
+    if fresh_keep != "":
+      noteKeep()
+    fresh_keep = name
+    send keeping = keepFrom(which, book)
+
   state query = ""
   derive asked = query.trim()
   resource hits = find(asked, visit) as shape Found else empty() when asked != ""
 // Everything's on the screen once. What you're in the middle of comes first.
   derive known = going.map(g => g.id)
-  derive fresh_in = moving.filter(s => !known.includes(s.id))
+  // A series from a server has no place on the shelf until its first comic is here. Until then it's shown once, however many
+  // of its comics you asked for, and not at all if it's there already.
+  derive titles = going.map(g => g.title).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60).map(x => x.title)).flat())
+  derive fresh_in = moving.filter((s, i) => !known.includes(s.id) && (s.job != s.id || (!titles.includes(s.title) && moving.slice(0, i).every(x => x.title != s.title))))
   derive afloat_ids = moving.map(s => s.id)
   derive stock = (beside ? going.slice(1) : []).concat(fresh_in).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat().filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
   derive lead = beside && !going.isEmpty() ? each - 2 : 0
@@ -421,7 +512,9 @@ component App:
 
   action open(s: Series):
     let work = match s.matched { case some(m) => m.release ?? "", case none => "" }
-    if work != "" || s.chapters <= 1:
+    if s.chapters == 0:
+      toArriving()
+    elif work != "" || s.chapters <= 1:
       openBook(work != "" ? work : s.first ?? "", s.cover ?? "")
     else:
       words = ""
@@ -472,7 +565,10 @@ component App:
     nav = back(nav)
   // From the sheet, so it closes first.
   action openArriving(s: Series):
-    if s.chapters <= 1:
+    // Nothing of it is here yet, so there's nothing to open.
+    if s.chapters == 0:
+      haptic("selection")
+    elif s.chapters <= 1:
       swap(s.first ?? "")
     else:
       words = ""
@@ -617,6 +713,8 @@ component App:
                 text("Add comics")
               button(press=toCopy, popovertarget="new", popovertargetaction="hide", testId="copy"):
                 text("Copy a shelf")
+              button(press=toServers, popovertarget="new", popovertargetaction="hide", testId="servers-open"):
+                text("From a server")
             column(id="other", popover="auto", role="menu"):
               button(press=toMarks, popovertarget="other", popovertargetaction="hide", testId="marks"):
                 text("Bookmarks")
@@ -662,6 +760,14 @@ component App:
                 text(story.private ? "Stop keeping it private" : "Keep private")
               button(press=removeSeries, popovertarget="whole", popovertargetaction="hide", testId="remove-all"):
                 text(roomy ? "Remove from all your devices" : "Remove")
+        elif e.name == "there":
+          column(navigationKey=`${e.id}`, navigationScroll=`there-${e.params.at}`, -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
+            header(padding="8px 16px"):
+              button("Back", id="back", press=back)
+              text(e.params.title, role="heading", aria-level=2)
+              if !e.params.at.includes(" "):
+                input(type="search", value=seeking, input=typeSeeking, submit=seekThere, placeholder="Search this server", aria-label="Search this server", autocapitalize="none", testId="seek-there")
+            There(at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=fresh_keep, begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
         elif e.name == "contents":
           column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg):
             header(padding="8px 16px"):
@@ -719,6 +825,10 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your devices", edge=(20 + gutter), close=back)
             Yours(it=mine, mac=mac, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), tall=tall, adding=adding, leaving=leaving, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
+        elif e.name == "servers":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Your servers", edge=(20 + gutter), close=back)
+            Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, edge=(20 + gutter), tall=tall, open=openServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
         elif e.name == "removed":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Removed", edge=(20 + gutter), close=back)

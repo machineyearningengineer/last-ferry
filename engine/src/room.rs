@@ -8,7 +8,7 @@ use crate::{
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{many, unhex},
     coming::{self, Note},
-    gone,
+    gone, keeping,
     line::Line,
     ours::{self, Device},
     page,
@@ -80,6 +80,7 @@ fn remove(a: &Asked) -> R<Answer> {
         }
     };
     if a.yes("everywhere") {
+        keeping::forget_series(a.home, &shelf, id)?; // or the rest of it would still come
         return gone::everywhere(a, &shelf, &works);
     }
     let (mut others, mut gone, mut bytes, mut kept) = (others(&shelf, a.home)?, 0, 0, vec![]);

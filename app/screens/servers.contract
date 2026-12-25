@@ -1,0 +1,135 @@
+use Host, Listing, Series, Thing, coming, many, ready, said from "./shapes.contract"
+use Field, Go, Plain, Secret from "../look/parts.contract"
+use Look, Name, Small, Strong, Touch from "../look/style.contract"
+
+// A server of comics you already run, such as Komga. What you keep from one is a file of yours, like any other.
+component Servers:
+  props:
+    all: Host[100]
+    asking: bool
+    adding: bool
+    address: string
+    user: string
+    password: string
+    busy: bool
+    wrong: string
+    // The one you've asked to forget, until you say so twice.
+    leaving: string
+    edge: number
+    // The most room there is for it. It takes only what it needs.
+    tall: number
+    open: action
+    drop: action
+    more: action
+    set_address: action
+    set_user: action
+    set_password: action
+    connect: action
+  inject:
+    look: Look
+  view:
+    scroll(id="servers-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="servers"):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        for s in all key=s.at:
+          column(width="100%"):
+            row(gap=12, width="100%", align-items="center"):
+              button(press=open(s.at, s.title), appearance="none", class=Touch, flex=1, min-width=0, display="flex", align-items="center", testId=`server-${s.at}`):
+                text(s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+              button(press=drop(s.at), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`forget-${s.at}`, aria-label=(leaving == s.at ? `Yes, forget ${s.title}` : `Forget ${s.title}`)):
+                text(leaving == s.at ? "Yes, forget it" : "Forget", class=Strong, color=look.ink, text-decoration="underline")
+            if leaving == s.at:
+              text("What you kept from it stays. Anything still on its way won’t come.", class=Small, color=look.sub, role="alert", testId="forget-says")
+        if adding || (all.isEmpty() && !asking):
+          text("Do you run Komga, Kavita or Suwayomi? Look around in it here, and keep what you like on this device.", color=look.sub, testId="servers-say")
+          Field(value=address, typed=set_address, send=connect, hint="Its address", says="The server’s address", id="server-address")
+          text("For Kavita, paste the OPDS link from your settings there. It needs no name or password.", class=Small, color=look.sub)
+          Field(value=user, typed=set_user, send=connect, hint="Your name there", says="Your name there", id="server-user")
+          Secret(value=password, typed=set_password, send=connect, hint="Password", says="Your password there", id="server-password")
+          if wrong != "":
+            text(wrong, color=look.alarm, role="alert", testId="server-wrong")
+          Go(says=(busy ? "Connecting…" : "Connect"), press=connect, off=(address.trim() == "" || busy), id="server-go")
+        elif !all.isEmpty():
+          Plain(says="Connect another", press=more, id="servers-more")
+
+// Somewhere on a server. Everywhere you've been to get here stays as it was, so going back finds your place.
+component There:
+  props:
+    // A place, or a place and what you searched it for.
+    at: string
+    // Every page of it that has been asked for.
+    pages: Listing[64]
+    moving: Series[60]
+    // What you've just asked for, and what you asked for before that. Whatever isn't moving any more is here.
+    fresh: string
+    begun: string[30]
+    side: number
+    wrong: string
+    again: action
+    onward: action
+    open: action
+    keep: action
+    arriving: action
+  inject:
+    look: Look
+  derive why = first(pages.map(p => p.why).filter(w => w != "")) ?? ""
+  derive asking = pages.isEmpty()
+  derive things = pages.map(p => p.things).flat()
+  derive series = pages.some(p => p.series)
+  derive whole = first(pages.map(p => p.keep)) ?? ""
+  derive start = first(pages.map(p => p.on)) ?? ""
+  // One that ended with something left out is still in the list, to say so. It isn't on its way, and not all of it is here.
+  derive over = moving.filter(s => match s.coming { case some(c) => c.over, case none => false }).map(s => s.job)
+  derive on_way = moving.map(s => s.job).filter(j => !over.includes(j)).concat([fresh])
+  derive got = begun.filter(b => !on_way.includes(b) && !over.includes(b))
+  derive mine = first(moving.filter(s => whole != "" && s.job == whole))
+  derive lacking = !got.includes(whole) && things.some(t => t.keep != "" && !t.here && t.why == "" && !got.includes(t.keep))
+  view:
+    if why != "":
+      column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="there-broken"):
+        text(said(why), color=look.sub, text-align="center", role="alert", testId="there-why")
+        column(width="100%", max-width="22rem"):
+          Go(says="Try again", press=again, off=false, id="there-again")
+    elif things.isEmpty() && !asking:
+      column(flex=1, align-items="center", justify-content="center", padding=32, testId="there-empty"):
+        text(at.includes(" ") ? "Nothing there is called that" : "There’s nothing here", class=Strong, color=look.sub, text-align="center")
+    else:
+      list(id=`there-${at}`, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=56, reachend=onward(at), reach-margin="100%", testId="there"):
+        for t in (series ? [Thing(id="top", title="", on="", at=none, here=false, why="", keep="")].concat(things) : things) key=t.id:
+          // On a wide window what you press stays near what it's about.
+          column(width="100%", max-width="44rem"):
+            if t.id == "top":
+              column(gap=8, width="100%", max-width="32rem", box-sizing="border-box", padding=`12px ${side}px 16px`):
+                match mine:
+                  some(m):
+                    text(match m.coming { case some(c) => coming(c), case none => "" }, class=Strong, color=look.ink, role="status", testId="there-coming")
+                    if over.includes(whole):
+                      text(match m.coming { case some(c) => c.why != "" ? said(c.why) : `${many(c.odd.length, "comic")} couldn’t be kept.`, case none => "" }, class=Small, color=look.sub, testId="there-over")
+                    Plain(says="See what’s arriving", press=arriving, id="there-arriving")
+                  none:
+                    if lacking:
+                      Go(says="Keep them all", press=keep(start, "", whole), off=(fresh != "" && fresh == whole), id="keep-all")
+                      text("They’re yours then, even if the server goes. Only your own devices see them until you share them.", class=Small, color=look.sub)
+                    elif !asking:
+                      text(things.some(x => x.here || (x.why == "" && x.keep != "")) ? "You’ve kept all of these" : "None of these can be kept", class=Strong, color=look.ink, testId="kept-all")
+                if wrong != "":
+                  text(wrong, color=look.alarm, role="alert", testId="keep-wrong")
+            else:
+              match t.at:
+                some(to):
+                  button(press=open(to, t.title), appearance="none", width="100%", testId=`there-${t.id}`):
+                    row(gap=12, width="100%", min-height=56, box-sizing="border-box", padding=`8px ${side}px`, align-items="center"):
+                      text(t.title, class=Strong, color=look.ink, flex=1, min-width=0, line-clamp=2, text-align="left")
+                      image("symbol:sf/chevron.right", width=12, height=12, color=look.sub, flex-shrink=0, aria-hidden=true)
+                none:
+                  row(gap=12, width="100%", min-height=56, box-sizing="border-box", padding=`4px ${side}px`, align-items="center", testId=`there-${t.id}`):
+                    column(flex=1, min-width=0, gap=2):
+                      text(t.title, color=look.ink, line-clamp=2)
+                      if t.why != "":
+                        text(ready(t.why), class=Small, color=look.sub)
+                    if t.why == "" && on_way.includes(t.keep):
+                      text("On its way", class=Small, color=look.sub, testId=`way-${t.id}`)
+                    elif t.here || (t.why == "" && (got.includes(whole) || got.includes(t.keep))):
+                      text("Kept", class=Small, color=look.sub, testId=`kept-${t.id}`)
+                    elif t.why == "" && (mine == none || over.includes(whole)):
+                      button(press=keep(t.on, t.id, t.keep), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`keep-${t.id}`, aria-label=`Keep ${t.title}`):
+                        text("Keep", class=Strong, color=look.ink, text-decoration="underline")

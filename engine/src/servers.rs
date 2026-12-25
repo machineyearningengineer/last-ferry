@@ -9,7 +9,7 @@ use crate::{
     disk,
     feed::{self, Book, Feed, Holds},
     fetch::{Fail, Line, written},
-    keep,
+    keep, keeping,
 };
 use aws_lc_rs::aead::{AES_256_GCM_SIV, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -72,6 +72,10 @@ pub(crate) struct Server {
 fn rows(home: &Path) -> Vec<Value> {
     fs::read(home.join(FILE)).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default()
 }
+/// What lets you in everywhere, as it is now. It only says whether that changed.
+pub(crate) fn mark(home: &Path) -> Option<Print> {
+    fs::read(home.join(FILE)).ok().map(|raw| Print::of(&raw))
+}
 fn write(home: &Path, rows: &[Value]) -> R<()> {
     disk::secret(&home.join(FILE), &serde_json::to_vec_pretty(rows)?)
 }
@@ -83,6 +87,9 @@ fn random<const N: usize>() -> R<String> {
 impl Spot {
     pub(crate) fn path(&self) -> &str {
         &self.path
+    }
+    pub(crate) fn title(&self) -> &str {
+        &self.title
     }
 }
 impl Server {
@@ -225,6 +232,7 @@ fn connect(a: &Asked) -> R<Answer> {
     }
     rows.push(row);
     write(a.home, &rows)?;
+    keeping::again(a.home, &id)?;
     let text = format!(
         "Connected {name}. `ferry browse --at \"{name}\" FOLDER` shows what's on it. What you keep from it stays on your own devices until you share it"
     );
@@ -236,6 +244,7 @@ fn disconnect(a: &Asked) -> R<Answer> {
     let mut rows = rows(a.home);
     rows.retain(|row| row["id"] != server.id.as_str());
     write(a.home, &rows)?;
+    keeping::leave(a.home, &server.id)?;
     let text = format!("Forgot {}, and what let you in there. What you kept from it is still here", server.name);
     Ok(Answer::new(json!({ "server": server.name }), text))
 }
@@ -268,7 +277,9 @@ fn browse(a: &Asked) -> R<Answer> {
         let (here, why) = (keep::has(&shelf, &server, &id)?.unwrap_or(false), cannot(book.holds));
         let note = if here { ", kept".into() } else { why.as_ref().map_or(String::new(), |why| format!(" ({why})")) };
         writeln!(text, "  {id}  {}{note}", book.title)?;
-        books.push(json!({ "title": book.title, "book": id, "here": here, "why": why }));
+        books.push(
+            json!({ "title": book.title, "book": id, "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
+        );
     }
     let next = server.after(&page).map(|to| server.close(&to)).transpose()?;
     if folders.is_empty() && books.is_empty() {
@@ -284,7 +295,7 @@ fn browse(a: &Asked) -> R<Answer> {
         writeln!(text, "\nThere's more. `ferry browse --at {next} FOLDER` shows it")?;
     }
     let data = json!({
-        "server": server.name, "title": title, "at": at, "series": page.series.is_some(),
+        "server": server.name, "title": title, "at": at, "series": page.series.is_some(), "keep": keeping::called(&at, None),
         "folders": folders, "books": books, "next": next
     });
     Ok(Answer::new(data, text.trim_end().into()))

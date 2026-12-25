@@ -194,6 +194,20 @@ component Field:
   view:
     input(value=value, input=typed, submit=send, enterkeyhint="go", placeholder=hint, aria-label=says, autocapitalize="none", autocorrect="off", appearance="none", width="100%", min-height=54, box-sizing="border-box", padding="0 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
 
+// Somewhere to type a password. Nobody can read it over your shoulder, and your device can fill it in.
+component Secret:
+  props:
+    value: string
+    typed: action
+    send: action
+    hint: string
+    says: string
+    id: string
+  inject:
+    look: Look
+  view:
+    input(type="password", autocomplete="current-password", value=value, input=typed, submit=send, enterkeyhint="go", placeholder=hint, aria-label=says, appearance="none", width="100%", min-height=54, box-sizing="border-box", padding="0 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+
 // A button with a picture, for floating over somebody's pages.
 component Round:
   props:

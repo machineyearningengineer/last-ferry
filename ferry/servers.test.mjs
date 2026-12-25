@@ -116,6 +116,19 @@ T("and one who knows its prints hears what they'd hear about nothing", (await pr
   T("a comic that's cut off isn't kept, and it says so", cut.code === 1 && here.length === 2 && !files("ann").some(f => f.endsWith(".part")) && /stopped halfway/.test(cut.said), cut.said.split("\n").at(-1))
   const rest = await json("ann", "keep", way.at); T("the same command gets the rest, from every page of the list", rest.kept === 3 && rest.had === 2 && files("ann").filter(f => f.startsWith("Long Way/")).length === 5) }
 
+// Kept for later: the plug is pulled halfway through, and what's private stays private all along.
+{ const many = Array.from({ length: 6 }, () => [picture()]); many.forEach((pages, i) => file[`/f/Night ${i + 1}.cbz`] = comic(pages))
+  page[`${K}/series/5N`] = feed("Night Garden", many.map((_, i) => [`Night ${i + 1}`, `/f/Night%20${i + 1}.cbz`])); page[`${K}/catalog`] = page[`${K}/catalog`].replace("</feed>", `<entry><title>Night Garden</title><link rel="subsection" type="application/atom+xml;kind=navigation" href="${K}/series/5N"/></entry></feed>`)
+  const whole = file["/f/Night 3.cbz"], before = await news(); file["/f/Night 3.cbz"] = s => { s.writeHead(200, { "content-length": whole.length }); s.write(whole.subarray(0, 4000)) }
+  const way = await go("Komga", "Night Garden"), asked = await json("ann", "keep", way.at, "--later"), waits = await json("ann", "coming"), p = start("ann", "resume", [])
+  for (let n = 0; n < 80 && !files("ann").some(f => f.endsWith(".part")); n++) await nap(100)
+  const half = await json("ann", "coming"), died = new Promise(ok => p.on("close", ok)); p.kill("SIGKILL"); await died; file["/f/Night 3.cbz"] = whole
+  const rest = await json("ann", "resume"), done = await json("ann", "coming")
+  T("asking for later only writes it down", asked.id === waits.coming[0].id && waits.coming[0].comics === 0 && waits.coming[0].from === "Komga")
+  T("a pulled plug loses only the comic it was on", half.coming[0].have === 2 && half.coming[0].comics === 6 && rest.kept === 4 && rest.left === 0 && done.coming.length === 0 && files("ann").filter(f => f.startsWith("Night Garden/")).length === 6 && !files("ann").some(f => f.endsWith(".part")), JSON.stringify([half.coming[0], rest]))
+  T("and the people you invited hear nothing of it", await news() === before && await g.ask(`/f/${sha(many[0][0])}`) === nothing)
+  await json("ann", "remove", (await json("ann", "series", "--most", "99")).series.find(s => s.title === "Night Garden").id, "--everywhere") }
+
 // What isn't a comic, and what leads away.
 { const odd = await go("Komga", "Odd Things"), r = await run("ann", "keep", [odd.at]), says = ["a CBR", "a PDF", "isn't a comic", "an EPUB"]
   T("what it can't open is named and left out", r.code === 1 && says.every(s => r.said.includes(s)) && !files("ann").some(f => f.includes("Odd")), r.said.split("\n").slice(1).map(l => l.trim()).join("; "))

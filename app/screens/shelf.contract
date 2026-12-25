@@ -1,4 +1,4 @@
-use Series, aloud, arriving, filled, partly, under, where from "./shapes.contract"
+use Series, aloud, arriving, filled, partly, said, under, where from "./shapes.contract"
 use Cover, Hush, Lamp, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 
@@ -29,8 +29,9 @@ component Book:
               text(under(s), class=Small, color=look.sub, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left", testId=`says-${s.id}`)
       match s.coming:
         some(c):
-          column(position="absolute", right=-12, bottom=0):
-            Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
+          if !c.over:
+            column(position="absolute", right=-12, bottom=0):
+              Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
         none:
           column(width=0)
 
@@ -66,7 +67,8 @@ component Listed:
             Lamp(lit=true)
       match s.coming:
         some(c):
-          Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
+          if !c.over:
+            Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
         none:
           column(width=0)
 
@@ -82,7 +84,8 @@ component Arriving:
     drop: action
   inject:
     look: Look
-  derive resting = all.every(s => match s.coming { case some(c) => c.paused, case none => true })
+  derive resting = all.every(s => match s.coming { case some(c) => c.paused || c.over, case none => true })
+  derive left = all.some(s => match s.coming { case some(c) => !c.over, case none => false })
   view:
     if all.isEmpty():
       text("It’s all here.", padding=`0 ${edge}px 32px 20px`, color=look.sub, testId="all-here")
@@ -93,13 +96,21 @@ component Arriving:
           match s.coming:
             some(c):
               row(padding=`8px ${edge - 12}px 8px 20px`, width="100%", box-sizing="border-box"):
-                Listed(s=s, at=at, size=48, says=(s.title == c.label ? arriving(c) : `${c.label}: ${arriving(c)}`), more=(c.after > 0 ? `${c.after} more after it` : ""), line=false, id="arriving", open=open, hush=hush)
-              if c.paused:
-                button(press=drop(s.id), appearance="none", min-height=48, margin=`0 0 4px ${20 + 48 + 12}px`, display="flex", align-items="center", align-self="flex-start", testId=`drop-${s.id}`, aria-label=`Don’t copy the rest of ${s.title}`):
-                  text("Remove", class=Strong, color=look.ink, text-decoration="underline")
+                Listed(s=s, at=at, size=48, says=(c.from != none ? `From ${c.from ?? ""}: ${arriving(c)}` : s.title == c.label ? arriving(c) : `${c.label}: ${arriving(c)}`), more=(c.after > 0 ? `${c.after} more after it` : ""), line=false, id="arriving", open=open, hush=hush)
+              if c.why != "" || !c.odd.isEmpty():
+                column(gap=4, box-sizing="border-box", padding=`0 ${edge}px 8px ${20 + 48 + 12}px`, width="100%", testId=`why-${s.id}`):
+                  if c.why != "":
+                    text(said(c.why), class=Small, color=look.ink)
+                  for one in c.odd.slice(0, 20) key=one:
+                    text(`Not kept: ${one}`, class=Small, color=look.sub)
+                  if c.odd.length > 20:
+                    text(`and ${c.odd.length - 20} more`, class=Small, color=look.sub)
+              if c.paused || c.over:
+                button(press=drop(s.job != "" ? s.job : s.id), appearance="none", min-height=48, margin=`0 0 4px ${20 + 48 + 12}px`, display="flex", align-items="center", align-self="flex-start", testId=`drop-${s.id}`, aria-label=(c.over ? `Clear ${s.title} from this list` : `Don’t copy the rest of ${s.title}`)):
+                  text(c.over ? "Clear" : "Remove", class=Strong, color=look.ink, text-decoration="underline")
             none:
               column(width=0)
-      if !all.isEmpty():
+      if left:
         column(padding=`12px ${edge}px 32px 20px`):
           Plain(says=(resting ? "Resume everything" : "Pause everything"), press=hush("", resting), id="hush-all")
 

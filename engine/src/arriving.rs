@@ -6,6 +6,7 @@ use crate::{
     chapter,
     coming::{self, Note},
     copy::{Copier, Done},
+    keeping,
     shelf::Shelf,
     size,
 };
@@ -86,21 +87,32 @@ pub(crate) fn resume(a: &Asked) -> R<Answer> {
     let (shelf, mut done) = (a.shelf()?, Done::default());
     let woken = a.text("id").map(|id| coming::wake(&shelf, id, a.number("ahead"))).transpose()?;
     let waiting = coming::hold(&shelf, a.text("id"), true)?.max(woken.unwrap_or(0));
+    let waiting = waiting + keeping::hold(a.home, &shelf, a.text("id"), true)?;
+    let left = || -> R<usize> { Ok(coming::all(&shelf)?.len() + keeping::left(a.home, &shelf)) };
     if waiting == 0 {
         return Ok(Answer::new(copied(&done, 0), "Nothing is waiting".into()));
     }
     if a.yes("later") {
         let text = format!("{} ready to carry on", many(waiting as u64, "work"));
-        return Ok(Answer::new(copied(&done, coming::all(&shelf)?.len()), text));
+        return Ok(Answer::new(copied(&done, left()?), text));
     }
-    Copier { shelf: &shelf, home: a.home, keep: keep_free(a), say: a.say }.carry_on(&mut done)?;
-    let (left, mut text) = (coming::all(&shelf)?.len(), many(done.copied as u64, "work"));
+    let copier = Copier { shelf: &shelf, home: a.home, keep: keep_free(a), say: a.say };
+    copier.carry_on(&mut done)?;
+    let (kept, mut text) = (keeping::carry_on(&copier, &|| {})?, many(done.copied as u64, "work"));
     write!(text, " finished. {} fetched, {} already here", size(done.fetched), size(done.reused))?;
+    if kept > 0 {
+        write!(text, ". Kept {} from your servers", many(kept as u64, "comic"))?;
+    }
+    let (left, why) = (left()?, keeping::troubles(a.home, &shelf));
+    why.iter().try_for_each(|why| write!(text, "\n  {why}"))?;
     paused(&mut text, left)?;
-    Ok(Answer::new(copied(&done, left), text))
+    let mut data = copied(&done, left);
+    data["kept"] = kept.into();
+    Ok(Answer { well: why.is_empty(), ..Answer::new(data, text) })
 }
 pub(crate) fn hold(a: &Asked) -> R<Answer> {
-    let n = coming::hold(&a.shelf()?, a.text("id"), false)?;
+    let (shelf, id) = (a.shelf()?, a.text("id"));
+    let n = coming::hold(&shelf, id, false)? + keeping::hold(a.home, &shelf, id, false)?;
     let text = if n == 0 {
         "Nothing is arriving".into()
     } else {
@@ -117,21 +129,35 @@ pub(crate) fn forget(a: &Asked) -> R<Answer> {
     mine.iter().try_for_each(|note| coming::drop(&shelf, note))?;
     change.commit()?;
     coming::tidy(&shelf)?;
-    let text = format!("{} won't be copied. Finished ones are still yours", many(mine.len() as u64, "work"));
-    Ok(Answer::new(json!({ "forgotten": mine.len() }), text))
+    let all = mine.len() + keeping::forget(a.home, &shelf, id)?;
+    let text = format!("{} won't be copied. Finished ones are still yours", many(all as u64, "work"));
+    Ok(Answer::new(json!({ "forgotten": all }), text))
 }
 pub(crate) fn coming(a: &Asked) -> R<Answer> {
-    let rows = groups(&a.shelf()?, most(a))?;
+    let shelf = a.shelf()?;
+    let mut rows = groups(&shelf, most(a))?;
+    rows.extend(keeping::rows(a.home, &shelf)?);
     let mut text = String::new();
     for r in &rows {
         let series = r["series"].as_str().map(|s| format!("{s}, ")).unwrap_or_default();
         let paused = if r["paused"] == true { ", paused" } else { "" };
-        write!(text, "{series}{}: {} of {} pages{paused}", r["label"].as_str().unwrap_or(""), r["have"], r["pages"])?;
+        match r["from"].as_str() {
+            Some(from) => {
+                write!(text, "{} from {from}: {}{paused}", r["title"].as_str().unwrap_or(""), keeping::how_far(r))?
+            }
+            None => {
+                let label = r["label"].as_str().unwrap_or("");
+                write!(text, "{series}{label}: {} of {} pages{paused}", r["have"], r["pages"])?;
+            }
+        }
         if let Some(n @ 1..) = r["after"].as_u64() {
             write!(text, ", and {n} more after it")?;
         }
         if let Some(why) = r["stuck"].as_str() {
-            write!(text, "\n  waiting: {why}")?;
+            write!(text, "\n  {}: {why}", if r["over"] == true { "stopped" } else { "waiting" })?;
+        }
+        for one in keeping::refused(&r["refused"]) {
+            write!(text, "\n  not kept: {one}")?;
         }
         writeln!(text, "\n  id {}", r["id"].as_str().unwrap_or(""))?;
     }

@@ -42,11 +42,21 @@ type Series = {
   matched: Matched?,
   now: Edition?,
   coming: Coming?,
+  // What it’s known by while it comes from a server. Empty for anything else.
+  job: string,
 }
 // The chapter that's arriving, how much of it is here, and how many come after it.
-type Coming = { release: string, label: string, have: number, pages: number, after: number, paused: bool, stuck: bool }
+// From a server it’s comics that are counted, not pages. `why` is what’s wrong, `over` is when nothing more will come, and
+// `odd` is what couldn’t be kept.
+type Coming = { release: string, label: string, have: number, pages: number, after: number, paused: bool, stuck: bool, from: string?, why: string, over: bool, odd: string[500] }
 // `with` is the device of yours that has them.
 type Gaps = { release: string?, pages: number[5000], stuck: bool, with: string? }
+// A server you’ve connected, and one page of what’s on it. A thing with an `at` leads somewhere, and one without is a comic.
+// `on` is the page it’s on, which is where to keep it from.
+type Host = { at: string, title: string }
+type Listing = { leaf: string, on: string, why: string, series: bool, keep: string, things: Thing[5000], next: string? }
+type Onward = { of: string, at: string }
+type Thing = { id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string }
 type Found = { series: Series[60], guess: bool }
 type Shelf = { series: Series[60], next: string? }
 type Shelfful = { id: string, series: Series[] }
@@ -164,6 +174,9 @@ fn said(why: string) -> string = ended(quoted((why.includes("Error: ") ? why.spl
 fn quoted(why: string) -> string = why.split("`").map((s, i) => i == 0 ? s : i % 2 == 1 ? "“" + s : "”" + s).join("")
 fn ended(why: string) -> string = why == "" || why.endsWith(".") || why.endsWith("!") || why.endsWith("?") ? why : why + "."
 
+// The first letter of a reason big, for when it stands by itself.
+fn ready(why: string) -> string = why.slice(0, 1).toUpperCase() + why.slice(1).replaceAll("'", "’")
+
 fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
 
 // A wide screen may fold down the middle, so it always holds the same number on each side. Nothing sits on the crease.
@@ -174,6 +187,9 @@ fn across(width: number, room: number, covers: string, list: bool) -> number = l
 fn thumb(covers: string) -> number = covers == "large" ? 88 : covers == "small" ? 40 : 56
 fn rowsOf(all: Series[60], n: number) -> Shelfful[60] = range(60).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
 
+// Every page of one place that has answered, in order.
+fn pagesOf(spot: string, all: Listing[64], onwards: Onward[200]) -> Listing[64] = [spot].concat(onwards.filter(o => o.of == spot).map(o => o.at)).slice(0, 64).map(at => all.filter(p => p.leaf == at)).flat().slice(0, 64)
+
 // How much of a cover is here. One that has a whole chapter behind it is whole.
 fn filled(s: Series) -> number = match s.coming { case some(c) => s.here > 0 ? 1 : c.have / max(1, c.pages), case none => 1 }
 fn partly(s: Series) -> bool = s.read > 0 && s.read < s.chapters
@@ -181,7 +197,8 @@ fn partly(s: Series) -> bool = s.read > 0 && s.read < s.chapters
 fn saved(here: number, chapters: number) -> string = here == 0 ? "Not saved here" : `${here} of ${chapters} saved`
 // Under a cover: what’s missing here, how far you are, how many there are, or why it was found.
 fn count(s: Series) -> string = s.here < s.chapters ? saved(s.here, s.chapters) : partly(s) ? `${s.read} of ${s.chapters} read` : s.read > 0 && s.read == s.chapters ? "Read" : many(s.chapters, "chapter")
-fn arriving(c: Coming) -> string = c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
+fn coming(c: Coming) -> string = c.over ? (c.pages == 0 ? "Stopped" : `${c.have} of ${c.pages} kept`) : c.pages == 0 ? (c.paused ? "Paused" : "Not started yet") : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${many(c.pages, "comic")}`
+fn arriving(c: Coming) -> string = c.from != none ? coming(c) : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
 fn under(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => why(s) }
 fn why(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }
 

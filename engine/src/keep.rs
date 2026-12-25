@@ -10,12 +10,13 @@ use crate::{
     chapter,
     copy::{self, room},
     feed::Holds,
-    fetch::{Fail, Sent, plainly},
-    gone,
+    fetch::{Fail, Sent},
+    gone, keeping,
     scan::{self, Look},
     servers::{Server, cannot},
     shelf::{Opened, Shelf, same},
     sign,
+    wanted::{Odd, Wanted, titled, wanted},
 };
 use ferry_core::{Print, name};
 use serde_json::json;
@@ -27,6 +28,7 @@ use std::{
     io::{Read, Write},
     os::unix::{ffi::OsStrExt, fs::FileExt},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 pub(crate) const KEEP: Action = Action {
@@ -35,20 +37,28 @@ pub(crate) const KEEP: Action = Action {
     needs: &[
         Need { name: "at", kind: Kind::Text, must: true, says: "The `at` of the page it's on, from `browse`" },
         may("book", Kind::Text, "Only this one. It's the `book` from `browse`"),
+        may("later", Kind::Yes, "Only remember it. `resume` starts, and `coming` says how far it is"),
         may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise"),
     ],
     does: Does::Changes,
     run: keep,
 };
-/// More pages than any series has. A broken server can go on for ever.
-const PAGES: usize = 1000;
 /// How much arrives before looking again whether the disk has room.
 const SOME: usize = 1 << 20;
+/// How often to look whether it's still wanted, while a comic arrives.
+const LOOK: Duration = Duration::from_millis(250);
 
 /// Whether something on a server is here. Nothing, if it was never kept from there.
 pub(crate) fn has(shelf: &Shelf, server: &Server, book: &str) -> R<Option<bool>> {
     let Some(same) = kept(shelf, server, book)? else { return Ok(None) };
     here(shelf, &same).map(Some)
+}
+/// Which series it's in here, if it's here.
+pub(crate) fn place(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Vec<u8>>> {
+    let Some(same) = kept(shelf, server, book)? else { return Ok(None) };
+    let work = shelf.like(&same)?.into_iter().find(|work| work.here());
+    let Some(work) = work else { return Ok(None) };
+    shelf.series_of(work.id)?.map_or(Ok(None), |series| shelf.place_of(series.id))
 }
 fn kept(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Print>> {
     Ok(shelf.own(&format!("kept {}.{book}", server.id))?.and_then(|same| Print::read(&same)))
@@ -57,76 +67,42 @@ fn here(shelf: &Shelf, same: &Print) -> R<bool> {
     Ok(shelf.like(same)?.iter().any(|work| work.here()))
 }
 
-/// One comic on the server.
-struct Wanted {
-    id: String,
-    path: String,
-    title: String,
-    series: Option<String>,
-}
 #[derive(Default)]
-struct Done {
-    kept: usize,
-    had: usize,
+pub(crate) struct Done {
+    pub(crate) kept: usize,
+    pub(crate) had: usize,
     /// Left out, because you removed them from all your devices.
-    gone: usize,
+    pub(crate) gone: usize,
     /// Not something this version can open, or damaged, and why.
-    odd: Vec<(String, String)>,
+    pub(crate) odd: Vec<Odd>,
     /// Where they went.
-    places: BTreeMap<String, Vec<u8>>,
+    pub(crate) places: BTreeMap<String, Vec<u8>>,
 }
-struct Keeper<'a> {
-    shelf: &'a Shelf,
-    server: &'a Server,
-    home: &'a Path,
+pub(crate) struct Keeper<'a> {
+    pub(crate) shelf: &'a Shelf,
+    pub(crate) server: &'a Server,
+    pub(crate) home: &'a Path,
     /// Bytes of disk to leave alone.
-    free: u64,
-    say: &'a dyn Fn(&str),
+    pub(crate) free: u64,
+    pub(crate) say: &'a dyn Fn(&str),
     /// Only one was asked for.
-    one: bool,
+    pub(crate) one: bool,
     /// What arrived just now, before it's signed.
-    new: HashSet<Print>,
+    pub(crate) new: HashSet<Print>,
+    /// Somebody will ask again, so a comic the server can't find isn't given up on.
+    pub(crate) again: bool,
+    /// Whether it's still wanted.
+    pub(crate) go: &'a dyn Fn() -> bool,
 }
 
 fn keep(a: &Asked) -> R<Answer> {
-    let (server, mut spot) = Server::find(a.home, a.text("at").unwrap_or(""))?;
-    let (only, mut done, mut wanted) = (a.text("book"), Done::default(), vec![]);
-    let (mut been, mut inside) = (HashSet::new(), false);
-    for _ in 0..PAGES {
-        let page = server.page(&spot)?;
-        if only.is_none() && page.series.is_none() {
-            return Err("Keep one series at a time. `ferry browse` opens one, and its `at` goes here. Or --book keeps one comic".into());
-        }
-        inside |= !page.feed.folders.is_empty();
-        for book in &page.feed.books {
-            let Some((id, path)) = server.book(&page, book) else { continue };
-            if only.is_some_and(|only| only != id) || !been.insert(path.clone()) {
-                continue;
-            }
-            match cannot(book.holds) {
-                Some(why) => done.odd.push((book.title.clone(), why)),
-                None => wanted.push(Wanted { id, path, title: book.title.clone(), series: page.series.clone() }),
-            }
-        }
-        let found = only.is_some() && !(wanted.is_empty() && done.odd.is_empty());
-        match server.after(&page).filter(|to| !found && been.insert(to.path().into())) {
-            Some(to) => spot = to,
-            None => break,
-        }
+    let (server, spot) = Server::find(a.home, a.text("at").unwrap_or(""))?;
+    let only = a.text("book");
+    if a.yes("later") {
+        return keeping::ask(a, &server, &spot, only);
     }
-    if wanted.is_empty() {
-        let absent = cannot(Holds::Nothing);
-        return Err(match (done.odd.first(), only) {
-            (Some((_, why)), None) if done.odd.iter().all(|(_, w)| w == why) && Some(why) == absent.as_ref() => {
-                "The server hasn't downloaded any of them. Download them there first, then keep them here".into()
-            }
-            (Some((title, why)), _) => format!("Nothing there can be kept. {title}: {why}"),
-            (None, Some(_)) => "That comic isn't on this page of the server. `ferry browse` says what is".into(),
-            (None, None) if inside => "The comics are one step further in. `ferry browse` opens it".into(),
-            (None, None) => "There's nothing there to keep".into(),
-        }
-        .into());
-    }
+    let (wanted, odd) = wanted(&server, spot, only)?;
+    let mut done = Done { odd, ..Done::default() };
     fs::create_dir_all(a.folder)?;
     let shelf = a.shelf()?;
     let turn = copy::turn(a.home, &shelf.root)?;
@@ -135,7 +111,17 @@ fn keep(a: &Asked) -> R<Answer> {
     scan::scan(&shelf, Look::New, None)?;
     sign::refresh(&shelf, a.home)?; // so what's here is known by its pages
     let (server, one, new) = (&server, only.is_some(), HashSet::new());
-    let mut keeper = Keeper { shelf: &shelf, server, home: a.home, free: keep_free(a), say: a.say, one, new };
+    let mut keeper = Keeper {
+        shelf: &shelf,
+        server,
+        home: a.home,
+        free: keep_free(a),
+        say: a.say,
+        one,
+        new,
+        again: false,
+        go: &|| true,
+    };
     let mut stopped = None;
     for book in &wanted {
         if let Err(e) = keeper.one(book, &mut done) {
@@ -195,7 +181,7 @@ fn told(shelf: &Shelf, server: &Server, done: &Done, stopped: Option<String>) ->
 }
 
 impl Keeper<'_> {
-    fn one(&mut self, book: &Wanted, done: &mut Done) -> R<()> {
+    pub(crate) fn one(&mut self, book: &Wanted, done: &mut Done) -> R<()> {
         if let Some(same) = kept(self.shelf, self.server, &book.id)? {
             if here(self.shelf, &same)? {
                 done.had += 1;
@@ -208,7 +194,7 @@ impl Keeper<'_> {
         }
         let sent = match self.server.line.file(&book.path) {
             Ok(sent) => sent,
-            Err(e @ Fail::Nothing) => {
+            Err(e @ Fail::Nothing) if !self.again => {
                 done.odd.push((book.title.clone(), e.to_string()));
                 return Ok(());
             }
@@ -231,7 +217,14 @@ impl Keeper<'_> {
         let root = &self.shelf.root;
         room(root, sent.bytes.unwrap_or(0), self.free)?;
         let (mut file, mut body, mut some, mut have) = (File::create(part)?, sent.body, vec![0; SOME], 0u64);
+        let mut looked = Instant::now();
         loop {
+            if looked.elapsed() > LOOK {
+                looked = Instant::now();
+                if !(self.go)() {
+                    return Err("Nobody wants it any more".into());
+                }
+            }
             let cut = |_| Fail::Said("The server stopped halfway through a comic".into());
             let n = body.read(&mut some).map_err(cut)?;
             let Some(new) = some.get(..n).filter(|new| !new.is_empty()) else { break };
@@ -244,7 +237,8 @@ impl Keeper<'_> {
         if sent.bytes.is_some_and(|all| all != have) {
             return Err("The server stopped halfway through a comic".into());
         }
-        Ok(file.sync_all()?)
+        file.sync_all()?;
+        if (self.go)() { Ok(()) } else { Err("Nobody wants it any more".into()) }
     }
     /// Gives it its place on the shelf, unless its pages have one.
     fn land(&mut self, book: &Wanted, found: &Opened, part: &Path, title: &str, done: &mut Done) -> R<()> {
@@ -288,16 +282,6 @@ impl Keeper<'_> {
         (self.say)(&format!("  {}", to.strip_prefix(&shelf.root).unwrap_or(&to).display()));
         Ok(())
     }
-}
-/// What to call its file: what the server calls it, if that's the name of a comic.
-fn titled(sent: Option<&str>, book: &Wanted) -> String {
-    let last = book.path.split('?').next().and_then(|path| path.rsplit('/').next()).map(plainly);
-    let comic = |name: &str| {
-        let (title, kind) = name.rsplit_once('.')?;
-        ["cbz", "zip"].iter().any(|k| kind.eq_ignore_ascii_case(k)).then(|| title.to_string())
-    };
-    let named = sent.and_then(comic).or_else(|| last.as_deref().and_then(comic));
-    name::clean(&named.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| book.title.clone()))
 }
 /// What's in it, or why it isn't something to keep. A server can call a file anything, so this looks inside.
 fn opened(part: &Path) -> R<Result<Opened, String>> {
