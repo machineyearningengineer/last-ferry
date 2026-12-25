@@ -150,7 +150,13 @@ T("and one who knows its prints hears what they'd hear about nothing", (await pr
   // You share it there, and the next one goes with it.
   await run("pad", "private", [shown.private.find(s => s.title.startsWith("Long Way")).id, "--off"]); file["/f/Long Way 6.cbz"] = comic([next]); page[`${K}/series/7L`] = feed("Long Way", [row(6)])
   const six = await json("ann", "keep", (await go("Komga", "Long Way")).at); await run("pad", "copy", [`http://${at}/#${key}`]); let seen = false; for (let n = 0; n < 40 && !seen; n++) { seen = await sees(next); await nap(250) }
-  T("once you share it there, the next one goes with it", six.kept === 1 && within("Long Way (Komga)") === 2 && seen && await g.ask(`/f/${sha(next)}`) === nothing, files("pad").join("; ")); d.end() }
+  T("once you share it there, the next one goes with it", six.kept === 1 && within("Long Way (Komga)") === 2 && seen && await g.ask(`/f/${sha(next)}`) === nothing, files("pad").join("; "))
+  // Making room. What you kept stays where you kept it, because being on the server isn't enough. The copy may go.
+  const lights = async who => (await json(who, "shown")).private.find(s => s.title.startsWith("Harbour Lights")), here = await run("ann", "remove", [(await lights("ann")).id]), id = (await lights("pad")).id
+  T("a comic from a server stays on the device you kept it on", here.code === 1 && /you added it yourself/.test(here.said) && files("ann").filter(f => f.startsWith("Harbour Lights (Komga)/")).length === 4, here.said.split("\n").at(-1))
+  let room; for (let n = 0; n < 60; n++) { room = await run("pad", "remove", [id]); if (room.code === 0) break; await nap(500) }
+  let hushed = true; for (const p of prints) hushed &&= await d.ask(`/f/${p}`) === none
+  T("your other device can let its copy go, and it's still private there", room.code === 0 && within("Harbour Lights (Komga)") === 0 && !!await lights("pad") && hushed, room.said.split("\n").at(-1)); d.end() }
 
 // Sharing it is your choice, and lasts.
 { await run("ann", "private", [kept.series[0].id, "--off"]); for (let n = 0; n < 40 && await news() === first; n++) await nap(250)
