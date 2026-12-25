@@ -243,7 +243,7 @@ This works for anybody’s shelf. Your own devices do it for each other.
 | Compare | `GET /have/RELEASE`, one bit per page, lowest bit first. A half-finished copy answers too, and sends the pages it has |
 | Claim | `POST /claim/RELEASE`, signed by the ferry. `POST /leave/RELEASE` ends it. The beacon calls `GET /who` and `GET /have/RELEASE` before it believes a new one. Only a public ferry answers those |
 | Prove | `GET /f/PAGE`, a random one |
-| Withdraw | **Open** |
+| Withdraw | **Not built yet.** A signed request. Your own copy always stays. For a few releases, your ferry stops passing them on and says so. If many go at once, or a shelf suddenly empties, it asks you first. Repair doesn’t bring back what was withdrawn |
 
 ## Growing without breaking
 
@@ -251,4 +251,4 @@ This works for anybody’s shelf. Your own devices do it for each other.
 
 **Also proposed:** a shelf has `kinds`, such as `["image/webp", "text/plain"]`. It’s a promise, not proof. A release with a file outside its shelf’s `kinds` is refused, and a new kind needs the reader’s yes. The type of each file is already in the signed release, and its bytes have to match.
 
-**Also open:** several series per key, a shelf of shelves, several sizes of one page, the withdrawal notice, and what to do when a dock hides a newer notice from somebody who has never seen it.
+**Also open:** several series per key, a shelf of shelves, several sizes of one page, the exact form of the withdrawal notice, and what to do when a dock hides a newer notice from somebody who has never seen it.

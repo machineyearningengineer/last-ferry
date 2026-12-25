@@ -179,7 +179,7 @@
     { "method": "GET", "path": "/?follow=KEY,KEY", "who": "news", "what": "A live stream of new releases, as server-sent events" },
     { "method": "POST", "path": "/", "who": "news", "what": "Accepts a publisher’s signed notice" },
     { "method": "POST", "path": "/", "who": "community", "what": "Accepts a member’s signed message" },
-    { "method": "GET", "path": "/about/PRINT", "who": "community", "what": "Comments, answers and faults for one release. Works from any website" },
+    { "method": "GET", "path": "/about/PRINT", "who": "community", "what": "Comments, answers and faults for one release. Works from any website. It tells the community which chapter you opened, so an app should ask for a whole series at a time" },
     { "method": "GET", "path": "/wishes", "who": "community", "what": "Every request and its state" },
     { "method": "GET", "path": "/totals", "who": "community", "what": "Signed counts of wishes, with no names" },
     { "method": "GET", "path": "/", "who": "community", "what": "A live stream of what changed" }

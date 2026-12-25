@@ -40,6 +40,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Every claim is signed by the ferry that makes it | Without that, a stranger could take a live copy off the list. Only the prototype’s beacon keeps such a list. The program has none |
 | Shelves point at other shelves | One new chapter among 200,000 costs 83 KB, not 7.8 MB. Not in the program yet. [A long shelf already splits into parts](../spec/README.md#two-names) |
 | `number` is the version. `label` is the chapter | One word was doing two jobs |
+| A fix names the first release of its chapter, and only the same key’s counts | A stranger can’t replace your chapter. Places and bookmarks are copied with their old time, from older to newer only, and [`Carry.tla`](../research/proofs/Carry.tla) checks it |
 | Requests, ratings and bans belong to a community | Each one has its own members and rules. Nobody runs a global list |
 | Three answers, not five stars: loved, liked, not for me | YouTube found almost every rating was five stars. Netflix got about three times as many ratings with thumbs |
 | A copy is checked for faults, not rated for taste | “Two people say page 9 is missing” can be fixed. “3.5 stars” can’t |

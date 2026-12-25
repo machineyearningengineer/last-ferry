@@ -42,7 +42,7 @@ ferry sync --folder ~/Cloud ~/Comics  # for devices that are never on together
 ferry sync --shelves ~/Comics         # lists the whole library here too, without its pages
 ```
 
-**Listing a library is quick, and small.** `ferry copy 'LINK' --opened ~/Comics` does the same with somebody else’s. Every chapter is on your shelf at once, and you can find it, open it or bookmark it. Its pages come when you ask: `ferry resume --id ID` fetches a chapter or a whole series. A long shelf is sent in parts, so later you only get what changed. Listing 2,000 chapters took 11 seconds and 21 MB between two folders on one Mac.
+**Listing a library is quick. The first time, it’s about 10 KB a chapter.** `ferry copy 'LINK' --opened ~/Comics` does the same with somebody else’s. Every chapter is on your shelf at once, and you can find it, open it or bookmark it. Its pages come when you ask: `ferry resume --id ID` fetches a chapter or a whole series. A long shelf is sent in parts, so later you only get what changed. Listing 2,000 chapters took 11 seconds and 21 MB between two folders on one Mac.
 
 ```sh
 ferry pack shelf.ferry ~/Comics       # everything in one file, to move it somewhere else
