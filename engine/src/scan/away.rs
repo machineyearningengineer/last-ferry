@@ -1,5 +1,5 @@
 //! Tells a drive that's away from a folder that was emptied, and a disk that won't answer from a damaged comic.
-use super::comic;
+use super::{Look, comic};
 use crate::{
     R, alone,
     copy::PART,
@@ -17,10 +17,10 @@ use std::{
 
 /// Whether nothing's in it but what a computer hides there by itself. What Ferry hides counts, because that's only on
 /// the real drive. The numbers of your devices don't, because they may have been left where a drive should be.
-fn bare(root: &Path) -> io::Result<bool> {
+fn bare(entries: fs::ReadDir) -> io::Result<bool> {
     let ours =
         |name: &[u8]| !name.starts_with(b".") || (name.starts_with(PART.as_bytes()) && name != alone::PLACE.as_bytes());
-    for e in fs::read_dir(root)? {
+    for e in entries {
         if ours(e?.file_name().as_encoded_bytes()) {
             return Ok(false);
         }
@@ -30,25 +30,41 @@ fn bare(root: &Path) -> io::Result<bool> {
 /// Only if the folder is really there. One on a drive that isn't plugged in is missing, or looks empty. Ask before
 /// anything is taken for removed.
 pub(crate) fn plugged(shelf: &Shelf) -> R<()> {
-    let root = shelf.root.display();
-    let empty = bare(&shelf.root).map_err(|e| {
-        format!("I can't read {root}: {e}. If it's on a drive or a network share, connect that first. Your shelf stays as it was. If you deleted it yourself, make an empty folder there and run `ferry look --again`")
-    })?;
-    if empty && !shelf.stamps()?.is_empty() {
-        return Err(format!("{root} is empty, as if its drive isn't plugged in, so your shelf stays as it was. If you emptied it yourself, run `ferry look --again`").into());
+    match offline(shelf)? {
+        Some(why) => Err(why.into()),
+        None => Ok(()),
     }
-    Ok(())
 }
-/// Only if it's still there after a look that found `some` files. A folder that was empty from the start is the caller's
-/// to judge.
-pub(super) fn left(shelf: &Shelf, some: bool) -> R<()> {
-    if bare(&shelf.root).map_or(true, |empty| empty && some) {
+/// Only a missing, inaccessible or empty root can stand in for an unplugged drive. Once open,
+/// errors reading entries or the index must reach the caller.
+pub(crate) fn offline(shelf: &Shelf) -> R<Option<String>> {
+    let root = shelf.root.display();
+    let entries = match fs::read_dir(&shelf.root) {
+        Ok(entries) => entries,
+        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied) => {
+            return Ok(Some(format!(
+                "I can't read {root}: {e}. If it's on a drive or a network share, connect that first. Your shelf stays as it was. If you deleted it yourself, make an empty folder there and run `ferry look --again`"
+            )));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    if bare(entries)? && !shelf.stamps()?.is_empty() {
+        return Ok(Some(format!(
+            "{root} is empty, as if its drive isn't plugged in, so your shelf stays as it was. If you emptied it yourself, run `ferry look --again`"
+        )));
+    }
+    Ok(None)
+}
+/// A drive can go away while waiting for another look. An empty mount can't finish an interrupted
+/// look or replace a known shelf at startup. Only an explicit look with --again can confirm it.
+pub(super) fn left(shelf: &Shelf, expected: bool, look: Look) -> R<()> {
+    let empty = fs::read_dir(&shelf.root).and_then(bare)?;
+    if empty && (expected || (look != Look::Again && shelf.own("scanning")?.is_some())) {
         plugged(shelf)?;
         return Err("The folder went away for a moment, so your shelf stays as it was".into());
     }
     Ok(())
 }
-
 /// Remembers whether the disk couldn't give what's in the file. That says nothing about the comic.
 pub(super) struct Tried<'a>(Bytes<'a>, Cell<bool>);
 impl archive::Source for Tried<'_> {
