@@ -128,6 +128,7 @@ impl Db {
         if new {
             db.execute_batch(&format!("begin immediate; {} commit", SCHEMA))?;
         }
+        super::names::letters::upgrade(&mut db)?;
         db.execute("attach ? as yours", [at.with_file_name("yours.db").to_string_lossy()])?;
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
         // Somebody's place in a book can't be fetched again, so this waits for the disk.

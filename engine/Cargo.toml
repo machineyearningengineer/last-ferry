@@ -14,6 +14,7 @@ ferry-core = { path = "../core" }
 ferry-look = { path = "../brand" }                     # colours, and what a theme may change
 base64 = "0.23"                                       # how the web writes a name and password
 crc32fast = "1"                                        # the checksum inside every ZIP, the same one the core uses
+deunicode = { version = "1.6.2", default-features = false } # search spellings only, never identity
 getrandom = "0.4"                                      # a new key
 lepton_jpeg = "0.5.9"                                  # makes JPEG pages smaller in a pack, and gives back every byte
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }  # opens a list that was squeezed, with what the core uses
