@@ -24,9 +24,9 @@ const share = (name, data = name) => new Promise(ok => {
   invited(FERRY, p, folder, `${tmp}/${data}-data`).then(link => ok({ link, port: +new URL(link).port, key: keyOf(link) }))
 })
 let homes = 0
-const copy = (link, knows = [], to = `${tmp}/copy${homes++}`) => new Promise(ok => {
+const copy = (link, knows = [], to = `${tmp}/copy${homes++}`, ...options) => new Promise(ok => {
   if (knows.length) { mkdirSync(to + "-data"); writeFileSync(to + "-data/sources.json", JSON.stringify(knows.map(link => ({ link })))) }
-  const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data"]); let said = ""
+  const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data", ...options]); let said = ""
   for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("exit", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
 })
 const ann = await share("ann"), at = (port, key = ann.key, plain = "") => plain ? `http://127.0.0.1:${port}/${plain}#${key}` : ann.link.replace(/:\d+/, `:${port}`)
@@ -45,6 +45,28 @@ const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tm
   T("a copy arrives through somebody who's listening", shut.r.code === 0 && shut.r.here === 1, shut.r.said.trim().split("\n").at(-1))
   T("and they learn no names, no fingerprints and nothing that was asked", shut.size > 600_000 && !shut.found.length, `${(shut.size / 1e6).toFixed(1)} MB heard${shut.found.map(f => `, with ${f}`).join("")}`)
   T("where a copy in the open tells them all of it", open.r.here === 1 && open.found.length === open.of, open.found.join(", ")) }
+
+// Count turns on the private line without looking inside it. A serial copy needs at least one per chapter.
+{ const folder = tmp + "/many"; mkdirSync(folder)
+  for (let n = 0; n < 70; n++) writeFileSync(`${folder}/Chapter ${n}.cbz`, zip([["1.png", picture().subarray(0, 256)]]))
+  const many = await share("many")
+  let turns = 0, cut = false, dropped = false
+  const port = await listen(createServer(a => {
+    const b = connect(many.port, "127.0.0.1"); let answered = true
+    a.on("data", () => { if (answered) turns++; answered = false }); b.on("data", () => answered = true)
+    for (const s of [a, b]) s.on("error", () => {})
+    let bytes = 0
+    b.on("data", d => {
+      bytes += d.length
+      if (cut && !dropped && bytes > 200_000) { dropped = true; a.destroy(); b.destroy() }
+    })
+    a.pipe(b).pipe(a)
+  }))
+  const link = many.link.replace(/:\d+/, `:${port}`), r = await copy(link, [], tmp + "/queued", "--later")
+  T("a copy asks for chapter lists together, even across batches", r.code === 0 && r.said.includes("70 works to copy") && turns > 0 && turns < 20, `${turns} turns`)
+  cut = true
+  const retry = await copy(link, [], tmp + "/interrupted", "--later")
+  T("when the line breaks among the lists, every chapter still joins the queue", dropped && retry.code === 0 && retry.said.includes("70 works to copy")) }
 
 // Another program, written by other people, on the other end.
 const dial = more => new Promise(ok => { const s = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false, ...more }, () => ok(s)); s.on("error", e => ok({ refused: e.code ?? e.message })) })

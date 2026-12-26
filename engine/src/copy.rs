@@ -1,30 +1,30 @@
 //! Copies somebody's shelf into a folder. It checks everything will fit first, and every page before it's saved. Stop it
 //! at any moment, even halfway through a page, and it carries on from the same byte.
+mod queue;
+
 use crate::{
-    R, about, answers,
+    R, about,
     coming::{self, Note},
     crowd::Dark,
-    devices, disk,
+    disk,
     invite::SCHEME,
-    known,
-    line::{Line, Place},
+    line::Place,
     page::Lie,
-    scan::{self, Look},
-    shelf::{Shelf, numbered, own, same},
+    scan,
+    shelf::{Shelf, numbered, own},
     size,
-    theirs::{Odd, chapter, newest},
+    theirs::Odd,
     way::Way,
 };
 use ferry_core::{
     Print, PublicKey,
     archive::{self, Writer},
-    format::{Item, Release},
+    format::Release,
     http::Caller,
-    name,
     verdict::fits,
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs::{self, File},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
@@ -47,17 +47,6 @@ pub(crate) struct Copier<'a> {
     /// Bytes of disk to leave alone.
     pub(crate) keep: u64,
     pub(crate) say: &'a dyn Fn(&str),
-}
-/// What becomes of each chapter on their shelf. It's always exactly one of these, and each is counted, so the numbers we
-/// show add up to what they have.
-enum Fate {
-    New(Vec<u8>, Box<Release>),
-    /// Its list is here. Now somebody wants its pages too, and this is what they take up.
-    Asleep(Note, u64),
-    Coming,
-    Had,
-    Gone,
-    Unreadable(Odd),
 }
 #[derive(Default)]
 pub(crate) struct Done {
@@ -127,85 +116,6 @@ pub(crate) fn room(dir: &Path, need: u64, keep: u64) -> R<()> {
 }
 
 impl Copier<'_> {
-    /// Asks for everything on somebody's shelf that isn't here. Nothing is fetched yet.
-    pub(crate) fn queue(&self, from: &str, done: &mut Done) -> R<()> {
-        let (root, place) = (&self.shelf.root, known::place(self.home, from)?);
-        let (key, seen) = (place.by, known::seen(self.home, place.by));
-        scan::scan(self.shelf, Look::New, None)?;
-        let mut line = Line::new(place.clone());
-        line.wait_for_a_place(self.say)?;
-        let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
-        devices::hear_first(self.shelf, self.home, from)?;
-        done.name = name::clean(&name);
-        self.shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
-        let coming = coming::all(self.shelf)?;
-        let known: HashSet<Print> = coming.iter().map(|n| n.release).collect();
-        let (mut new, mut woken, mut turn) = (vec![], vec![], coming.last().map_or(0, |n| n.turn));
-        let (mut need, mut biggest, mut listed) = (0u64, 0, HashSet::new());
-        let theirs: Vec<Print> = items.iter().map(|item| item.release).collect();
-        for item in items {
-            // One chapter can be in two series there. It's kept once here.
-            let fate = if listed.insert(item.release) { self.fate(&mut line, &item, &known)? } else { Fate::Had };
-            match fate {
-                Fate::New(raw, list) => {
-                    let size = weight(&raw, &list);
-                    (need, biggest, turn) = (need.saturating_add(size), size.max(biggest), turn + 1);
-                    let (title, series) = (name::clean(&list.title), item.series.map(|s| name::clean(&s)));
-                    let (release, by, from) = (item.release, item.from, place.link());
-                    new.push((Note { release, by, from, title, series, turn, asleep: false }, raw));
-                }
-                Fate::Asleep(note, size) => {
-                    need = need.saturating_add(size);
-                    woken.push(note);
-                }
-                Fate::Coming => done.coming += 1,
-                Fate::Had => done.had += 1,
-                Fate::Gone => done.gone += 1,
-                Fate::Unreadable(odd) => done.unreadable.push(odd),
-            }
-        }
-        known::remember(self.home, &place, &now)?;
-        // Pages wait beside the queue until their chapter is whole, so for a moment one of them is here twice.
-        room(root, need.saturating_add(biggest), self.keep)?;
-        if !new.is_empty() {
-            (self.say)(&format!("{} to copy, {}. {} free", new.len(), size(need), size(disk::free(root)?)));
-        }
-        done.queued = new.len() + woken.len();
-        woken.iter().try_for_each(|note| note.wake(self.shelf))?;
-        self.save(&new)?;
-        self.shelf.lists(&key.to_string(), &theirs)?;
-        done.any()
-    }
-
-    fn fate(&self, line: &mut Line, item: &Item, known: &HashSet<Print>) -> R<Fate> {
-        if known.contains(&item.release) {
-            return Ok(Fate::Coming);
-        }
-        if self.shelf.here(&item.release)? {
-            return Ok(Fate::Had);
-        }
-        // One whose list went bad on the disk is fetched again.
-        if let Some(note) = coming::find(&self.shelf.root, &item.release)
-            && let Ok((raw, list)) = note.list(&self.shelf.root)
-        {
-            return Ok(Fate::Asleep(note, weight(&raw, &list)));
-        }
-        let (raw, list) = match chapter(line, item)? {
-            Ok(both) => both,
-            Err(odd) => return Ok(Fate::Unreadable(odd)),
-        };
-        let pages = same(list.files.iter().map(|p| p.print));
-        if let Some(work) = self.shelf.by_another(&pages, list.by)? {
-            self.shelf.set_twin(&item.release, &pages)?; // so they're asked for its pages too
-            let note = work.release.and_then(|print| coming::find(&self.shelf.root, &print));
-            let listed = note.map(|note| Fate::Asleep(note, weight(&raw, &list)));
-            if let Some(fate) = listed.or(work.here().then_some(Fate::Had)) {
-                return Ok(fate);
-            }
-        }
-        Ok(if self.shelf.removed(&pages)? { Fate::Gone } else { Fate::New(raw, Box::new(list)) })
-    }
-
     /// Fetches everything that's coming and isn't paused, in the order it was asked for. If somebody can't be reached,
     /// whatever comes from others still arrives.
     pub(crate) fn carry_on(&self, done: &mut Done) -> R<()> {
