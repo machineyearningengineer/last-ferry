@@ -58,13 +58,13 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 
 | Kind of proof | Have | Missing |
 |---|---|---|
-| Formal models, in TLA+ | Copying from several ferries, repair, new versions, reading on several devices, making room, and stolen keys. [What the real program does while copying](../ferry/trace.mjs) is checked against the model | The same check for repair |
-| Proofs about the idea, for any size, in Lean | A copy is only what was published, one honest ferry that will answer you is enough, and order doesn’t matter | The same for overlap and repair |
+| Formal models, in TLA+ | Copying from several ferries, repair, new versions, reading on several devices, making room, and stolen keys. The program’s [copies](../ferry/trace.mjs) and [repairs](../ferry/trace-mend.mjs) are checked against the models | Trace a repair that can reuse a local copy, and one with damaged notes |
+| Proofs about the idea, for any size, in Lean | Copies and device records agree regardless of order. [Adjacent checks catch overlapping files](../research/proofs/Overlap.lean). [Enough witnesses agree on one version](../research/proofs/Witness.lean). [Repair preserves surviving copies and respects withdrawals](../research/proofs/Repair.lean) | Eventual recovery and retirement under fair scheduling are still checked only in the [finite model](../research/proofs/Repair.tla) |
 | Proofs about the real code | The core’s reading of ZIPs, picture sizes, letters and numbers, for every input up to a set size | Inputs of any length |
 | Rules the compiler keeps | Everything on a shelf you copy ends one of five ways, and each is counted. Leaving one out doesn’t compile | Most of the engine’s other rules are only tested |
 | Planted bugs | The core | The program |
 | Random tests | Every rule in the core, the index, and thousands of made-up networks | The finished program on a bad line, for days |
-| Killed at any moment | Copying | The index, publishing and repair |
+| Killed at any moment | Copying, and [repair while fetching pages](../research/proofs/Mend.tla) | The index, publishing and repair during the final file swap |
 | Speed | One Mac, where [almost every everyday question takes under a millisecond](../ferry/speed.txt) with 10,000 chapters. A misspelt search takes about three, and a check that every question to the index does work in proportion to its answer | A cheap server, a Raspberry Pi, a spinning disk, and a fixed set of tests run on every change |
 | Is sharing close to the best possible? | [Within twice the shortest time arithmetic allows](../core/laws/spread.rs), for up to 31 people starting at once, in a pretend network | The same on real lines |
 | A standard | [A paper](../paper/last-ferry.pdf) where every claim names its proof, a first draft, two programs that understand each other, and [test cases](../spec/cases.json) both must pass | Cases for every kind of list |
