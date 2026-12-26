@@ -1,7 +1,26 @@
 //! Rules for a discussion on one chapter.
 #![allow(clippy::unwrap_used)]
 use ferry_core::{Print, SecretKey, list};
-use ferry_discussion::{Comment, Response};
+use ferry_discussion::{Comment, Decision, Response};
+
+#[test]
+fn signed_discussion_cases() {
+    let cases: serde_json::Value = serde_json::from_str(include_str!("../../../spec/cases.json")).unwrap();
+    let by = ferry_core::PublicKey::read(cases["by"].as_str().unwrap()).unwrap();
+    check::<Comment>(&cases, by);
+    check::<Decision>(&cases, by);
+    check::<Response>(&cases, by);
+}
+
+fn check<L: list::List>(cases: &serde_json::Value, by: ferry_core::PublicKey) {
+    for (result, good) in [("accept", true), ("refuse", false)] {
+        for case in cases["lists"][L::KIND][result].as_array().unwrap() {
+            let raw = case[1].as_str().unwrap().as_bytes();
+            let got = list::open::<L>(raw, by).map(|_| ());
+            assert_eq!(got.is_ok(), good, "{} {}: {got:?}", L::KIND, case[0]);
+        }
+    }
+}
 
 #[test]
 fn only_the_writer_can_take_words_back_in_the_right_group() {
