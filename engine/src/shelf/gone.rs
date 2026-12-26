@@ -5,7 +5,7 @@ use super::{
     rows::{Series, WORK, Work},
     yours::Fact,
 };
-use crate::R;
+use crate::{R, gone::Moved};
 use ferry_core::Print;
 use rusqlite::{Row, params};
 
@@ -31,6 +31,28 @@ impl Removal {
 }
 
 impl Shelf {
+    /// Forget the files and clear their requests together, or retry the whole group after a crash.
+    pub(crate) fn record_moves(&self, done: &[Moved]) -> R<()> {
+        if done.is_empty() {
+            return Ok(());
+        }
+        let change = self.begin()?;
+        for m in done {
+            // An undo or another removal may have arrived while the files were moving. Leave its request alone.
+            if self.removed(&m.same)? != m.removed {
+                continue;
+            }
+            for (at, was) in &m.files {
+                // Somebody may already have indexed a replacement under the old name.
+                if self.stamp(at)? == *was {
+                    self.forget(at)?;
+                }
+            }
+            self.unset(&format!("{MOVES}{}", m.same))?;
+        }
+        change.commit()
+    }
+
     pub(crate) fn removed(&self, same: &Print) -> R<bool> {
         Ok(self.said_of(same.as_bytes(), "gone")?.is_some())
     }
@@ -86,9 +108,6 @@ impl Shelf {
         let names = self.db.all(sql, [], |r| r.get::<_, String>(0))?;
         Ok(names.iter().filter_map(|name| Print::read(name.strip_prefix(MOVES)?)).collect())
     }
-    pub(crate) fn moved(&self, same: &Print) -> R<()> {
-        self.unset(&format!("{MOVES}{same}"))
-    }
     /// A file with pages you'd removed is here, and nobody has to move it. So you put it back yourself, and that counts.
     pub(super) fn put_back(&self, work: i64, same: &Print) -> R<()> {
         if !self.removed(same)? || self.own(&format!("{MOVES}{same}"))?.is_some() {
@@ -101,4 +120,37 @@ impl Shelf {
         }
         self.moves(same.as_bytes())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn removing_a_series_orders_the_rest_once_per_group() {
+    use super::{
+        Stamp,
+        tests::{Temp, holds},
+    };
+    let t = Temp::new();
+    let root = t.0.join("shelf");
+    std::fs::create_dir_all(root.join("Story")).unwrap();
+    let shelf = Shelf::open(&t.0.join("home"), &root).unwrap();
+    let change = shelf.begin().unwrap();
+    for n in 0..131 {
+        let path = root.join(format!("Story/Chapter {n}.cbz"));
+        std::fs::write(&path, n.to_string()).unwrap();
+        shelf.save(&path, Stamp::of(&path.metadata().unwrap()), &holds(&[n])).unwrap();
+    }
+    change.commit().unwrap();
+    let all = shelf.works(&[], 130).unwrap();
+    let mut gone = vec![];
+    for w in all {
+        let same = Print::of(w.title.as_bytes());
+        shelf.recall(w.id, &same).unwrap();
+        gone.push((same, w.title));
+    }
+    shelf.say_gone(&gone).unwrap();
+    shelf.db.run("create temp table orders(n integer)", []).unwrap();
+    shelf.db.run("create temp trigger ordered after update of stale on series when new.stale = 0 begin insert into orders values (new.works); end", []).unwrap();
+    crate::gone::settle(&shelf).unwrap();
+    assert_eq!(shelf.db.all("select n from orders order by rowid", [], |r| r.get::<_, i64>(0)).unwrap(), [3, 1]);
+    assert!(shelf.to_move().unwrap().is_empty());
 }

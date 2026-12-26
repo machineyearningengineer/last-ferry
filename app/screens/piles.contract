@@ -208,6 +208,9 @@ component Rest:
   inject:
     look: Look
   state ratings = false
+  state adding = false
+  action toggleAdd:
+    adding = !adding
   action flipRatings:
     ratings = !ratings
   view:
@@ -217,7 +220,7 @@ component Rest:
       if !it.all.isEmpty():
         column(gap=4, width="100%"):
           text("Tags on everything in it", class=Strong, color=look.ink)
-          Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+          Tags(adding=adding, toggle_add=toggleAdd, all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
         if it.all.some(m => m.s.id != ""):
           Plain(says="Edit several", press=edit("pile"), id="batch-pile")
         button(press=flipRatings, appearance="none", aria-pressed=ratings, class=Touch, testId="pile-ratings"):

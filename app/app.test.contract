@@ -117,6 +117,34 @@ test "a short unread series shows its count without repeating the chapter rail":
   expect tree missing "route-stops"
   expect tree missing "route-current"
 
+test "the first phone tag shares a row with Rate and opens into a full width editor":
+  size 402x874
+  answer call "about" with {"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":[],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect layout "tags-add" top == layout "rate-open" top
+  expect layout "tags-add" left >= layout "rate-open" right
+  expect layout "tags-add" right <= 386
+  tap "tags-add"
+  expect tree has "new-tag"
+  expect layout "tags" width >= 360
+  tap "tags-done"
+  expect layout "tags-add" top == layout "rate-open" top
+
+test "a longer rating wraps the tag control within a small phone":
+  size 375x812
+  answer call "about" with {"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":[],"makers":[],"maker":null,"way":null,"rating":"no","private":false,"with":[]}
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "rate-current" == "Not for me"
+  expect layout "tags-add" right <= 359
+  expect layout "tags-add" top >= layout "rate-open" bottom
+  expect layout "tags-add" bottom <= layout "begin" top
+
 test "a single finished chapter has one stop without a slider":
   size 1120x760
   answer call "about" with {"id":"1","title":"Blue Hour","here":1,"chapters":1,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["Harbour","Rainy"],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
