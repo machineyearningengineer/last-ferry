@@ -44,16 +44,18 @@ pub(crate) struct Put {
     /// For a choice, what undo has to say again: about what, the choice, and when it was made.
     back: Vec<Choice>,
     /// And every choice in each series that would reach, just after the script. Undo only happens if that's still so.
-    then: Vec<Vec<Choice>>,
+    then: choice::Written,
 }
 impl Put {
     pub(crate) fn json(&self) -> Value {
-        json!({
+        let mut row = json!({
             "about": hex(&self.about), "what": self.what, "spot": self.spot, "was": self.was,
             "old": self.old, "value": self.value, "at": self.at,
             "over": self.over.iter().map(|(place, was)| json!([hex(place), was])).collect::<Vec<_>>(),
-            "back": choice::json(&self.back), "then": self.then.iter().map(|all| choice::json(all)).collect::<Vec<_>>()
-        })
+            "back": choice::json(&self.back)
+        });
+        self.then.add_to(&mut row);
+        row
     }
     /// It says what it said before, and only its time is new. Another version of the chapter may have brought it along.
     fn quiet(&self) -> bool {
@@ -83,7 +85,7 @@ impl Put {
             at: v["at"].as_i64()?,
             over: v["over"].as_array()?.iter().map(over).collect::<Option<_>>()?,
             back: choice::read(&v["back"])?,
-            then: v["then"].as_array()?.iter().map(choice::read).collect::<Option<_>>()?,
+            then: choice::Written::read(v)?,
         })
     }
 }
@@ -127,8 +129,8 @@ impl Shelf {
                 return Err("One of those changes is too long to keep".into());
             }
             let old = was.as_ref().map_or(String::new(), |(value, _)| value.clone());
-            let (over, back, then) = (vec![], vec![], vec![]);
             let Fact { about, what, spot, value, at } = f;
+            let (over, back, then) = (vec![], vec![], choice::Written::default());
             let mut put = Put { about, what, spot, was, old, value, at, over, back, then };
             put.over = live.over(&put)?;
             all.push(put);
