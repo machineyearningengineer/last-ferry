@@ -1,4 +1,5 @@
 // Piles: comics somebody put together. One is a stack on the shelf, and it opens where it is.
+use { pile-place } from "local/ferry"
 use Tags from "./tags.contract"
 use Heap, Inside, Labelled, Member, Series, Shelfful, aloud, many, partly, under from "./shapes.contract"
 use Cover, Dashes, Drawn, Field, Go, Plain, Route from "../look/parts.contract"
@@ -45,6 +46,7 @@ component Ring:
 component Pile:
   props:
     h: Heap
+    finder: bool
     at: string
     open: bool
     row: bool
@@ -72,6 +74,8 @@ component Pile:
             column(height=20)
             text(h.title, class=Strong, color=look.ink, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
             text(held(h), class=Small, color=look.sub, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+      if finder:
+        pile-place(pile=h.id, position="absolute", inset=0, aria-hidden=true, pointer-events="none")
       if aim == `pile ${h.id}`:
         Ring()
 
@@ -79,6 +83,7 @@ component Pile:
 component Tray:
   props:
     it: Inside
+    finder: bool
     rename: action
     more: action
     close: action
@@ -86,7 +91,9 @@ component Tray:
   inject:
     look: Look
   view:
-    column(width="100%", box-sizing="border-box", padding="8px 4px 4px 12px", background-color=look.panel, border-top-left-radius=look.card_corner, border-top-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=land(it.id), testId="tray"):
+    column(width="100%", box-sizing="border-box", padding="8px 4px 4px 12px", background-color=look.panel, border-top-left-radius=look.card_corner, border-top-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=land(it.id), position="relative", testId="tray"):
+      if finder:
+        pile-place(pile=it.id, position="absolute", inset=0, aria-hidden=true, pointer-events="none")
       row(width="100%", align-items="center"):
         input(value=it.name, change=rename, placeholder="Name this pile", aria-label="Name of this pile", enterkeyhint="done", appearance="none", flex=1, min-width=0, height=48, class=Name, color=look.ink, testId="pile-name")
         button(press=more, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="More about this pile", testId="pile-more"):

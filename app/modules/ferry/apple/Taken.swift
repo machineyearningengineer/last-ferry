@@ -1,6 +1,18 @@
 import ExactAppModules
 import MetalKit
 
+/// A Finder destination follows its pile even when the shelf rearranges.
+final class PilePlace: LocalFerry_PilePlace {
+  #if os(macOS)
+  private let spot = PileSpot()
+  override func update(_ props: Props) { spot.pile = props.pile }
+  #else
+  private let spot = ExactNativeView()
+  override func update(_ props: Props) {}
+  #endif
+  override var view: ExactNativeView { spot }
+}
+
 /// Says where a cover is, so its book can be taken from there. It draws nothing.
 final class CoverPlace: LocalFerry_CoverPlace {
   private let slip = Slip()

@@ -151,6 +151,38 @@ impl Shelf {
         let there = self.db.one(sql, [id], |_| Ok(()))?;
         there.map(|()| self.read_pile(*id, &mut None)).transpose()
     }
+    /// The exact destinations of a Finder drop. A folder's slash is part of the
+    /// prefix, so "Book" never picks up "Book 2". One folder can hold many series.
+    pub(crate) fn file_drop(&self, id: &Id, names: &[String]) -> R<()> {
+        let change = self.begin()?;
+        let pile = self.pile(id)?.filter(Pile::shows).ok_or("That pile is no longer on your shelf")?;
+        let mut seen = BTreeSet::new();
+        for name in names {
+            if name.is_empty() || name.contains('/') || matches!(name.as_str(), "." | "..") {
+                return Err("That isn't a file on the shelf".into());
+            }
+            // File paths are blobs. '/' is immediately before '0' in byte order.
+            let sql = "select w.part from file f join work w on w.id = f.work
+                       where (f.path = ? or (f.path >= ? and f.path < ?)) and w.part is not null";
+            let parts: Vec<i64> = self.db.all(
+                sql,
+                [name.as_bytes(), format!("{name}/").as_bytes(), format!("{name}0").as_bytes()],
+                |r| r.get(0),
+            )?;
+            if parts.is_empty() {
+                return Err("A dropped item has no readable comics".into());
+            }
+            for part in parts {
+                if seen.insert(part) {
+                    let series = self.series_by(part)?.ok_or("A dropped comic is no longer here")?;
+                    if !pile.has(&series) {
+                        self.put_in(id, &series, &Goes::Along)?;
+                    }
+                }
+            }
+        }
+        change.finish()
+    }
     /// A series, by its number in the index.
     pub(crate) fn series_by(&self, part: i64) -> R<Option<Series>> {
         self.db.one(&format!("{SERIES} where id = ?"), [part], Series::read)

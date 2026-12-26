@@ -19,6 +19,7 @@ final class FerryModule: ExactModule {
   override class var views: [String: ExactNativeFactory] {
     [
       Book.tag: Book.factory { _, events in Book(events: events) }, Sea.tag: Sea.factory { _, events in Sea(events: events) },
+      PilePlace.tag: PilePlace.factory { _, events in PilePlace(events: events) },
       CoverPlace.tag: CoverPlace.factory { _, events in CoverPlace(events: events) },
       Flow.tag: Flow.factory { _, events in Flow(events: events) }, Spine.tag: Spine.factory { _, events in Spine(events: events) },
       LongPage.tag: LongPage.factory { _, events in LongPage(events: events) },

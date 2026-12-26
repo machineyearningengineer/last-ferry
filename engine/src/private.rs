@@ -117,6 +117,15 @@ pub struct Room {
     looks: Arc<Looks>,
 }
 impl Room {
+    /// Finish an app's local file import. Never file a drop under a different open folder.
+    pub fn dropped(&self, folder: &Path, pile: &str, names: &[String]) -> R<()> {
+        if folder != self.folder || names.is_empty() || names.len() > 500 {
+            return Err("The folder or selection changed".into());
+        }
+        let id = crate::answers::unhex(pile).and_then(|v| v.try_into().ok()).ok_or("Invalid pile")?;
+        self.ask("look", &Map::new())?;
+        self.shelf()?.file_drop(&id, names)
+    }
     /// Does one action, the same as the command line would. Copying goes on by itself, so nobody waits for it.
     pub fn ask(&self, name: &str, told: &Map<String, Value>) -> R<Value> {
         // Only an app has somebody looking beside it, so this isn't an action.

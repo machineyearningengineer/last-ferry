@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// A PDF becomes one ordinary folder of numbered pictures. Keep all the work off the drawing thread.
 nonisolated func addComics(
   _ files: [URL], into shelf: URL, copies: Bool,
-  progress: @escaping @Sendable (String) -> Void = { _ in }, other: @escaping @Sendable (URL, URL) -> Bool
+  progress: @escaping @Sendable (String) -> Void = { _ in }, saved: @escaping @Sendable (String) -> Void = { _ in }, other: @escaping @Sendable (URL, URL) -> Bool
 ) async throws -> Int64 {
   let task = Task.detached(priority: .userInitiated) {
     var budget = PDFComic()
@@ -32,8 +32,8 @@ nonisolated func addComics(
         // The phone's file chooser made a disposable copy. A Mac opens the original in place.
         defer { if copies { try? FileManager.default.removeItem(at: file) } }
         do {
-          if kind == "pdf" { try budget.add(file, into: shelf) }
-          else { try archives.add(file, into: shelf) }
+          if kind == "pdf" { saved(try budget.add(file, into: shelf)) }
+          else { saved(try archives.add(file, into: shelf)) }
           added += 1
         } catch {
           failed(file, error)
@@ -88,7 +88,7 @@ struct PDFComic {
   private var pixels = 1_200_000_000
   private var output = 384 * 1024 * 1024
   private var input = 256 * 1024 * 1024
-  nonisolated mutating func add(_ file: URL, into shelf: URL) throws {
+  nonisolated mutating func add(_ file: URL, into shelf: URL) throws -> String {
     try Task.checkCancellation()
     let info = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey])
     guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize, size > 0 else { throw Trouble.unreadable }
@@ -125,7 +125,7 @@ struct PDFComic {
       let destination = shelf.appending(path: n == 1 ? title : "\(title) \(n)", directoryHint: .isDirectory)
       do {
         try fm.moveItem(at: book, to: destination)
-        return
+        return destination.lastPathComponent
       } catch CocoaError.fileWriteFileExists { continue }
     }
     throw Trouble.write

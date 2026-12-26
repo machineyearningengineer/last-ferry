@@ -65,7 +65,12 @@ import ImageIO
     make(file)
     let original = try Data(contentsOf: file)
     let (messages, report) = AsyncStream<String>.makeStream()
-    let count = try await addComics([file, file], into: shelf, copies: false, progress: { report.yield($0) }) { _, _ in false }
+    let (saved, record) = AsyncStream<String>.makeStream()
+    let count = try await addComics([file, file], into: shelf, copies: false, progress: { report.yield($0) }, saved: { record.yield($0) }) { _, _ in false }
+    record.finish()
+    var destinations = [String]()
+    for await name in saved { destinations.append(name) }
+    precondition(destinations == ["Harbour", "Harbour 2"])
     report.finish()
     var steps = [String]()
     for await message in messages { steps.append(message) }

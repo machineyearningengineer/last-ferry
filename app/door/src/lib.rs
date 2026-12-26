@@ -22,7 +22,13 @@ fn open(folder: &str, home: &str, called: &str) -> R<Value> {
 fn act(name: &str, told: &str) -> R<Value> {
     // The lock is let go first, so a long copy doesn't stop anybody reading.
     let room = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Private::room);
-    room.ok_or("Nothing is open")?.ask(name, &serde_json::from_str(told)?)
+    let room = room.ok_or("Nothing is open")?;
+    if name == "finder-drop" {
+        let (folder, pile, names): (PathBuf, String, Vec<String>) = serde_json::from_str(told)?;
+        room.dropped(&folder, &pile, &names)?;
+        return Ok(Value::Bool(true));
+    }
+    room.ask(name, &serde_json::from_str(told)?)
 }
 
 /// Nothing may crash through to the app, so a crash becomes an answer too.
@@ -133,6 +139,19 @@ mod tests {
         assert!((0..500).any(|_| arrived() || (std::thread::sleep(std::time::Duration::from_millis(20)), false).1));
         assert_eq!(say(false, "shelf", "{}")["works"][0]["pages"], 9);
         assert_eq!(say(false, "resume", "{}")["left"], 0);
+
+        // A Finder drop can finish while another series is arriving. Only the chosen folder goes in.
+        let id = say(false, "pile", r#"{"name":"Weekend"}"#)["pile"]["id"].clone();
+        let dropped = folder.join("Weekend 2");
+        std::fs::create_dir_all(&dropped).unwrap();
+        std::fs::copy(theirs.join("1.png"), dropped.join("1.png")).unwrap();
+        let wrong = json!([home, id, ["Weekend 2"]]);
+        assert!(say(false, "finder-drop", &wrong.to_string())["error"].is_string());
+        let files = json!([folder, id, ["Weekend 2"]]);
+        assert_eq!(say(false, "finder-drop", &files.to_string()), true);
+        let got = say(false, "piles", &json!({"id":id}).to_string());
+        assert_eq!(got["pile"]["count"], 1);
+        assert_eq!(got["pile"]["comics"][0]["title"], "Weekend 2");
 
         // SAFETY: null is allowed, and says so.
         let none = unsafe { ferry_ask(std::ptr::null(), std::ptr::null()) };

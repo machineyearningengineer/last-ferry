@@ -39,7 +39,7 @@ Each PDF can be up to 128 MiB and must allow copying. One selection can contain 
 
 ## Organising the shelf
 
-On a Mac, drop a folder, CBZ, ZIP, PDF, CBR or CB7 onto the window. When only some files work, the message shows how many arrived and names up to three that failed. Retry just the ones that failed to avoid duplicates.
+On a Mac, drop a folder, CBZ, ZIP, PDF, CBR or CB7 onto the window. To put the imported series in a pile too, drop them onto its stack or the header of an open pile. The outline shows the destination. If a copied item has no readable comics, the copies stay on the shelf and the pile stays unchanged. When only some files work, the message shows how many arrived and names up to three that failed. Retry just the ones that failed to avoid duplicates.
 
 Press `/` on a Mac to search when you aren’t typing in another field. Close a sheet with Escape or its close button. Clicking behind the sheet keeps your draft open.
 

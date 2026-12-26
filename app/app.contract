@@ -1307,7 +1307,7 @@ component App:
                                   Carry(s=item.s, preview=(item.preview ?? ""), at=at, width=card, cover=carried, main=(latest == item.s.id), open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
                           elif r.id == "tray":
                             column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
-                              Tray(it=inner, rename=namePile, more=toRest, close=unfold, land=landIn)
+                              Tray(it=inner, finder=(mac && top(nav).name == "home"), rename=namePile, more=toRest, close=unfold, land=landIn)
                           elif r.id == "tray-end":
                             column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px 16px`):
                               column(width="100%", min-height=(inner.all.isEmpty() ? 64 : 24), box-sizing="border-box", padding="0 12px", background-color=look.panel, border-bottom-left-radius=look.card_corner, border-bottom-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=landIn(unfolded)):
@@ -1329,13 +1329,13 @@ component App:
                                 for item in front.slice(0, 1) key=item.s.id:
                                   Carry(s=item.s, preview=(item.preview ?? ""), at=at, width=card, cover=carried, main=true, open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
                               for h in r.heaps key=h.id:
-                                Pile(h=h, at=at, open=(unfolded == h.id), row=listed, aim=aim, press=unfold, enter=enter, leave=leaveIt, land=landIn)
+                                Pile(h=h, finder=(mac && top(nav).name == "home"), at=at, open=(unfolded == h.id), row=listed, aim=aim, press=unfold, enter=enter, leave=leaveIt, land=landIn)
                               for s in r.series key=s.id:
                                 Book(s=s, at=at, beneath=beneath, peek=(mac && opens && !screen.prefersReducedMotion), row=(listed ? thumb(covers) : 0), open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
                               if r.id == host_row:
                                 column(width=(spread_slots * (slot + 24) - 24), flex-shrink=0):
                                   column(width=(spread_slots * (slot + 24)), position="relative", left=-12, flex-shrink=0, min-width=0, translate=(shifting ? "-32px 0" : "0 0"), opacity=(shifting ? 0 : 1), transition="translate 250ms ease-out, opacity 250ms ease-out", background-color=look.panel, border-radius=look.card_corner):
-                                    Tray(it=inner, rename=namePile, more=toRest, close=unfold, land=landIn)
+                                    Tray(it=inner, finder=(mac && top(nav).name == "home"), rename=namePile, more=toRest, close=unfold, land=landIn)
                                     row(width="100%", box-sizing="border-box", gap=24, padding="8px 12px 12px", align-items="flex-start", dropAccept="x-exact/comic", drop=landIn(unfolded)):
                                       for m in inner.all.slice(0, spread_slots) key=m.number:
                                         Within(m=m, pile=unfolded, at=at, row=false, aim=aim, past=past, open=open, menu=openMenu, lift=liftIt, settle=settle, enter=enter, over=overIt, leave=leaveIt, land=landBy)

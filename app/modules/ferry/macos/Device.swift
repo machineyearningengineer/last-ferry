@@ -1,4 +1,6 @@
 import AppKit
+import FerryDoor
+import os
 import UniformTypeIdentifiers
 
 /// Comics stay in a folder you can see. It's `Comics` in your home folder until you choose your own, which is read where it
@@ -18,7 +20,7 @@ import UniformTypeIdentifiers
     for window in NSApp.windows where window.styleMask.contains(.titled) && window.sheetParent == nil {
       (window.titleVisibility, window.titlebarSeparatorStyle) = (.hidden, .none)
       Self.part(window.toolbar)
-      ComicDrop.install(in: window) { [weak self] files in self?.drop(files) ?? false }
+      ComicDrop.install(in: window) { [weak self] files, pile in self?.drop(files, pile: pile) ?? false }
     }
     guard bars == nil else { return }
     // Route sheets own Escape and Close. A stray click behind one must not discard a draft.
@@ -99,7 +101,7 @@ import UniformTypeIdentifiers
   nonisolated static func reach(_ folder: URL) -> Bool { true }
 
   private var copying = false
-  private func drop(_ files: [URL]) -> Bool {
+  private func drop(_ files: [URL], pile: String?) -> Bool {
     guard !open, !copying, let folder = Self.comics else { return false }
     copying = true
     Task {
@@ -107,13 +109,33 @@ import UniformTypeIdentifiers
         copying = false
         NotificationCenter.default.post(name: .ferryImported, object: nil)
       }
+      let destinations = OSAllocatedUnfairLock(initialState: [String]())
+      let record: @Sendable (String) -> Void = { name in destinations.withLock { $0.append(name) } }
+      var problem: Error?
       do {
-        _ = try await addComics(files, into: folder, copies: false, progress: progress, other: bring)
-      } catch {
-        if let front {
-          let alert = NSAlert(error: error)
-          alert.beginSheetModal(for: front, completionHandler: nil)
+        _ = try await addComics(files, into: folder, copies: false, progress: progress, saved: record) { file, root in
+          guard let name = copiedName(file, into: root) else { return false }
+          record(name)
+          return true
         }
+      } catch { problem = error }
+      let names = destinations.withLock { $0 }
+      if let pile, !names.isEmpty {
+        let filed = await Task.detached {
+          let body: [Any] = [folder.path(percentEncoded: false), pile, names]
+          guard let data = try? JSONSerialization.data(withJSONObject: body),
+                let answer = ferry_ask("finder-drop", String(decoding: data, as: UTF8.self)) else { return false }
+          defer { ferry_free(answer) }
+          return String(cString: answer) == "true"
+        }.value
+        if !filed {
+          let why = problem?.localizedDescription ?? ""
+          problem = NSError(domain: "Ferry", code: 1, userInfo: [NSLocalizedDescriptionKey:
+            "The files copied to your shelf couldn’t be added to that pile. Check the shelf and drag their covers onto a pile. " + why])
+        }
+      }
+      if let problem, let front {
+        NSAlert(error: problem).beginSheetModal(for: front, completionHandler: nil)
       }
     }
     return true
@@ -190,11 +212,15 @@ private final class Picked: NSObject {
 
 /// A name that's taken gets a number, so nothing is ever replaced.
 private nonisolated func bring(_ file: URL, into folder: URL) -> Bool {
+  copiedName(file, into: folder) != nil
+}
+private nonisolated func copiedName(_ file: URL, into folder: URL) -> String? {
   let (name, kind) = (file.deletingPathExtension().lastPathComponent, file.pathExtension.isEmpty ? "" : ".\(file.pathExtension)")
   try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   // A folder can't be copied into itself.
-  if folder.standardizedFileURL.path.hasPrefix(file.standardizedFileURL.path + "/") || folder.standardizedFileURL == file.standardizedFileURL { return false }
+  if folder.standardizedFileURL.path.hasPrefix(file.standardizedFileURL.path + "/") || folder.standardizedFileURL == file.standardizedFileURL { return nil }
   let names = ["\(name)\(kind)"] + (2...99).map { "\(name) \($0)\(kind)" }
-  guard let free = names.lazy.map({ folder.appending(path: $0) }).first(where: { !FileManager.default.fileExists(atPath: $0.path) }) else { return false }
-  return (try? FileManager.default.copyItem(at: file, to: free)) != nil
+  guard let free = names.lazy.map({ folder.appending(path: $0) }).first(where: { !FileManager.default.fileExists(atPath: $0.path) }) else { return nil }
+  guard (try? FileManager.default.copyItem(at: file, to: free)) != nil else { return nil }
+  return free.lastPathComponent
 }

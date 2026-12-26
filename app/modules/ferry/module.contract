@@ -39,6 +39,9 @@ module:
   // Closes the book that's open, and says whether it did. It goes back to where that cover is on the next screen. Leave the
   // reader either way, once this has answered.
   async put(cover: string) -> bool
+  // Where a Finder drop adds the imported series to a pile.
+  view pile-place:
+    prop pile: string
   // Where a cover is. It draws nothing. `round` is how round its corners are.
   view cover-place:
     prop cover: string
