@@ -12,6 +12,8 @@
     "test": "node prototype/check.mjs",
     "site": "node site/first/test.mjs && node site/build.mjs",
     "crossing": "node site/crossing.mjs",
-    "ferry": "cargo test --workspace && cargo build --release -p ferry && node ferry/suites.mjs && npm run site && node ferry/page.test.mjs"
+    "ferry": "npm run ferry:rust && npm run ferry:program",
+    "ferry:rust": "cargo test --workspace",
+    "ferry:program": "cargo build --release -p ferry && node ferry/suites.mjs && npm run site && node ferry/page.test.mjs"
   }
 }
