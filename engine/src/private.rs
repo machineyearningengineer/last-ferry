@@ -137,9 +137,7 @@ impl Room {
         if copies {
             told.insert("later".into(), json!(true));
         }
-        if AFTER.contains(&name) {
-            self.looks.wait();
-        }
+        let _turn = AFTER.contains(&name).then(|| self.looks.turn());
         // Until it's known what's here, everything on your other devices would look like it's missing.
         if name == "sync" && !self.shelf().and_then(|shelf| shelf.looked()).unwrap_or(true) {
             told.remove("shelves");
@@ -150,6 +148,10 @@ impl Room {
             self.carry_on();
         }
         Ok(said.data)
+    }
+    #[cfg(test)]
+    pub(crate) fn looks(&self) -> &Arc<Looks> {
+        &self.looks
     }
     #[cfg(test)]
     pub(crate) fn copying(&self) -> bool {

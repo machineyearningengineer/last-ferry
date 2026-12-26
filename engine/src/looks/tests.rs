@@ -139,3 +139,84 @@ fn opening_another_folder_ends_the_look_at_this_one() {
     assert_eq!(how["why"], "Another folder is open now");
     assert!(shelf.total().unwrap().works == 0 && !shelf.looked().unwrap());
 }
+
+/// Hold each look until the action has its place. The next look must see the completed change.
+#[test]
+fn later_looks_cannot_pass_a_removal_or_a_change_of_privacy() {
+    use std::time::{Duration, Instant};
+    let limit = Duration::from_secs(10);
+    for (name, ahead) in [("remove", 1), ("private", 2)] {
+        let t = Temp::new(name);
+        t.picture("One/1.png", 1);
+        let mut app = t.app();
+        app.open("Phone").unwrap();
+        over(&app);
+        let room = app.room();
+        let series = room.ask("series", &Map::new()).unwrap()["series"][0]["id"].clone();
+        let key = if name == "private" { "series" } else { "id" };
+        let mut args = Map::from_iter([(key.into(), series)]);
+        if name == "remove" {
+            args.insert("everywhere".into(), json!(true));
+        }
+        let (began, begins) = channel();
+        let (go, wait) = channel();
+        let root = t.0.clone();
+        room.looks()
+            .ask(move || {
+                let changed = if name == "private" {
+                    !Shelf::open(&root.join("home"), &root.join("shelf"))?.private()?.is_empty()
+                } else {
+                    !root.join("shelf/One/1.png").exists()
+                };
+                began.send(changed).unwrap();
+                wait.recv_timeout(limit).unwrap();
+                Ok(false)
+            })
+            .unwrap();
+        assert!(!begins.recv_timeout(limit).unwrap());
+        if ahead == 2 {
+            app.open("Phone").unwrap();
+        }
+        let other = room.clone();
+        let action = thread::spawn(move || other.ask(name, &args));
+        let start = Instant::now();
+        while room.looks().how().actions[ahead] == 0 {
+            assert!(start.elapsed() < limit && !action.is_finished());
+            thread::yield_now();
+        }
+        if ahead == 2 {
+            go.send(()).unwrap();
+            assert!(!begins.recv_timeout(limit).unwrap());
+        }
+        for _ in 0..10 {
+            app.open("Phone").unwrap();
+        }
+        go.send(()).unwrap();
+        assert!(begins.recv_timeout(limit).unwrap(), "{name} was overtaken");
+        go.send(()).unwrap();
+        action.join().unwrap().unwrap();
+        assert_eq!(over(&app)["done"], ahead + 2);
+    }
+}
+
+#[test]
+fn opening_during_an_action_queues_the_look_without_blocking() {
+    let looks = Arc::new(Looks::default());
+    let first = looks.turn();
+    let second = looks.turn();
+    let (began, begins) = channel();
+    let other = looks.clone();
+    looks
+        .ask(move || {
+            began.send(other.how().actions[0]).unwrap();
+            Ok(false)
+        })
+        .unwrap();
+    assert!(looks.on());
+    drop(first);
+    assert_eq!(looks.how().actions[0], 1);
+    drop(second);
+    assert_eq!(begins.recv_timeout(std::time::Duration::from_secs(10)).unwrap(), 0);
+    looks.wait();
+    assert!(!looks.on());
+}
