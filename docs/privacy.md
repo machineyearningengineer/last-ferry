@@ -111,7 +111,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | A publisher marking copies | Gives you a version nobody else has, and waits for it to appear | **Open.** `ferry` notices only if it’s shown both versions, and it asks one place. The [web reader](../prototype/ferry.js) compares every dock it was given |
 | A publisher’s own server | Writes down your address, each chapter, and when you look for news | **Open.** The same as any website |
 | Somebody on the way: your provider, school or work | Watches the line | On a private line they see which address you talk to, when, and how much. Not what |
-| Somebody holding your phone or laptop | Opens the app | **Open.** There’s no lock in the app, and no way to forget everything you’ve read at once |
+| Somebody holding your phone or laptop | Opens the app | **Open.** There’s no lock in the app. The `forget-history` command can clear current reading progress after a preview. Bookmarks and previously saved backups remain |
 | Another account on your computer | Reads Ferry’s files | **Closed,** for Ferry’s own folder. Your comics are as open as you left them |
 | Another program on your computer | Opens your own page | **Closed** to a program that isn’t you, because the link has a secret in it. A program running as you can read the file it’s in, just as it can read your comics |
 | Your own pictures | A photo or a scan can hold where and when it was taken | **Open.** Nothing takes it out, and nothing warns you yet |
@@ -194,3 +194,11 @@ These are from [a pretend network](../research/README.md#passing-things-on-for-s
 - Where a ferry gets its list of others, and whether a crowd of fake ones could bend it.
 - Whether the timing of forty small questions gives a reader away.
 - How a friend who helps isn’t blamed for what you fetch.
+
+# Forget reading progress
+
+Run `ferry forget-history Books --data HOME` to see how many chapters would be reset. Nothing is cleared until you repeat the command with `--confirm CODE` using the code from that preview. If your progress changes, preview again. With `--json`, `count` is the number of chapters, `confirm` is the code and `forgotten` is zero until you confirm. This command is only available to a person.
+
+Ferry clears the saved page and finished status for every edition of each started chapter in the current index. Identical pages share progress, even across folders in the same profile. Files missing from the index keep their progress unless their pages still appear in it. Books, bookmarks, tags, ratings and remembered entries stay.
+
+Sync your paired devices before clearing, then sync them again afterwards. Ferry keeps a dated reset so an older copy cannot bring back the previous page. A newer reading change can win on sync. The reset does not erase backups or past sync files, and a device that stays offline keeps its copy.

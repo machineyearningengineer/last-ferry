@@ -24,6 +24,7 @@ mod feed;
 mod fetch;
 mod find;
 mod follow;
+mod forget_history;
 mod given;
 mod gone;
 mod guests;

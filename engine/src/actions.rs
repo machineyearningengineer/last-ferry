@@ -207,6 +207,7 @@ pub const ALL: &[Action] = &[
     liking::TAGS,
     people::PEOPLE,
     crate::catalogue::CATALOGUE,
+    crate::forget_history::FORGET,
     crate::discussion::GROUP_ACTION,
     crate::discussion::RULES,
     crate::discussion::MODERATE,
