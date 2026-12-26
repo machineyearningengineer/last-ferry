@@ -27,6 +27,16 @@ answer call "mark" with [5]
 answer call "marks" with [{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}]
 
 answer call "servers" with []
+answer call "piles" with [{"id":"p1","name":"Rainy days","title":"Rainy days","note":"","count":2,"here":2,"covers":["aa","bb"]}]
+answer call "inPile" with {"id":"p1","name":"Rainy days","note":"","all":[{"number":7,"face":false,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":null,"job":""}},{"number":8,"face":false,"s":{"id":"","title":"Far Shore","here":0,"chapters":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":null,"job":""}}]}
+answer call "pilesWith" with ["p1"]
+answer call "putIn" with {"id":"p1","says":"Added to Rainy days","undo":"[]"}
+answer call "takeOut" with {"id":"p1","says":"Taken off the pile","undo":"[]"}
+answer call "newPile" with {"id":"p2","says":"Made Later","undo":"[]"}
+answer call "together" with {"id":"p2","says":"Made a pile of A and B","undo":"[]"}
+answer call "changePile" with {"id":"p1","says":"","undo":""}
+answer call "removePile" with {"id":"","says":"Removed Rainy days","undo":"[]"}
+answer call "stepBack" with true
 answer call "remembered" with {"all":[],"count":0}
 answer call "connect" with {"at":"s1","title":"Attic"}
 answer call "disconnect" with true
@@ -45,6 +55,7 @@ test "the shelf shows every series, and what you're in the middle of":
   expect layout "series-2" width == layout "series-3" width
 
 test "on an open screen, nothing sits on the crease or under the buttons":
+  answer call "piles" with []
   size 951x669
   prefer safe-area "0 85 0 0"
   clock data
@@ -552,6 +563,7 @@ test "a theme changes every colour at once, and the layout is a separate choice"
   expect tree missing "says-2"
 
 test "a list has one row for each, and two columns that miss the crease":
+  answer call "piles" with []
   size 951x669
   prefer safe-area "0 85 0 0"
   answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"list","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
@@ -1310,3 +1322,62 @@ test "a comic drawn as a strip isn't cut in two":
   clock settle
   expect tree missing "spaced"
   expect tree missing "breadth"
+
+test "a pile opens where it is on the shelf, and closes again":
+  size 951x669
+  clock data
+  expect tree has "pile-p1"
+  expect tree missing "tray"
+  expect name "pile-p1" == "Rainy days, pile, 2 comics"
+  expect layout "pile-p1" width == layout "series-2" width
+  tap "pile-p1"
+  clock settle
+  clock data
+  expect tree has "tray"
+  // It comes before the comics you haven't started, and what's in it stands under it, no bigger.
+  expect layout "pile-p1" right <= layout "series-2" left
+  expect layout "in-7" width == layout "pile-p1" width
+  expect layout "in-7" top >= layout "pile-p1" bottom
+  expect name "in-8" == "Far Shore, not on this device"
+  tap "pile-close"
+  clock settle
+  expect tree missing "tray"
+
+test "nobody has to drag, and what you did can be undone":
+  size 466x678
+  clock data
+  tap "series-2" contextmenu
+  tap "menu-piles"
+  tap "add-to-pile"
+  clock settle
+  clock data
+  expect state filing == "2"
+  expect tree has "into-p1"
+  answer call "takeOut" with {"id":"p1","says":"Taken off the pile","undo":"[]"}
+  tap "into-p1"
+  clock data
+  expect state undoable == "pile"
+  back
+  clock settle
+  expect tree has "undo-now"
+  tap "undo-now"
+  clock data
+  expect tree missing "undo-now"
+
+test "a pile's name can change, and the pile can go":
+  size 951x669
+  clock data
+  tap "pile-p1"
+  clock settle
+  clock data
+  tap "pile-more"
+  clock settle
+  expect tree has "rest-note"
+  answer call "piles" with []
+  tap "drop-pile"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "tray"
+  expect tree missing "pile-p1"
+  expect state undo_says == "Removed Rainy days"

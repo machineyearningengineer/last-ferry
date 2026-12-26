@@ -1,10 +1,10 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, hung, pick, put, take, which, woke } from "local/ferry"
-use About, Chapter, Closet, Copied, Devices, Edition, Found, Host, Joined, Line, Listing, Gone, Mark, Memory, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Trial, across, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use About, Chapter, Closet, Copied, Devices, Edition, Found, Heap, Host, Inside, Joined, Line, Listing, Gone, Mark, Memory, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, stands from "./screens/ways.contract"
-use Arriving, Book, Carry, Listed from "./screens/shelf.contract"
+use Arriving, Book, Carry from "./screens/shelf.contract"
 use ChapterRow, Editions, Hero from "./screens/series.contract"
 use Bars, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
@@ -13,6 +13,7 @@ use Yours from "./screens/devices.contract"
 use First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
+use Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
 use Servers, There from "./screens/servers.contract"
 use Elsewhere from "./screens/elsewhere.contract"
 
@@ -44,6 +45,8 @@ routes nav:
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
   join "/join" modal detents="fit-content,large"
   arriving "/arriving" modal detents="fit-content,large"
+  piles "/piles/:of" modal detents="fit-content,large"
+  pile "/pile" modal detents="fit-content,large"
 
 component App:
   resource screen = exactViewport() as shape Screen
@@ -63,6 +66,8 @@ component App:
   derive gutter = beside ? 0 : screen.safeAreaRight
   derive room = screen.width - 2 * side - gutter
   derive each = across(screen.width, room, covers, shape != "grid")
+  // Piles are covers, even above a shelf of spines.
+  derive abreast = across(screen.width, room, covers, listed)
   // The most a sheet can scroll, under its own title.
   derive tall = screen.height * 0.9 - 68
   // A sheet on a Mac is as wide as it reads well. A phone gives it the whole width.
@@ -133,7 +138,143 @@ component App:
   action askShelf:
     turn_seen = turn
     refresh shelves
+    refresh stacks
+    refresh inner
   resource going = reading(visit) as shape Series[12] else empty() when opened
+
+  // Piles. One is open at a time, where it is on the shelf.
+  resource stacks = piles(at) as shape Heap[200] else empty() when opened
+  state unfolded = ""
+  resource inner = inPile(unfolded, at) as shape Inside else empty() when unfolded != ""
+  derive heaps = asked == "" ? stacks : stacks.filter(h => h.title.toLowerCase().includes(asked.toLowerCase()))
+  // What you're about to drop on, and whether that's on its far half.
+  state aim = ""
+  state past = false
+  // The comic whose menu is open, and the pile it was in.
+  state held_id = ""
+  state held_in = ""
+  state held_no = 0
+  state held_title = ""
+  state step_back = ""
+  mutation restacked as shape Stacked then stackedUp
+  mutation stepped as shape bool then askPiles
+  action askPiles:
+    refresh stacks
+    refresh inner
+    refresh holding
+  action unfold(id: string):
+    unfolded = unfolded == id ? "" : id
+  // Just far enough to see what's in it.
+  task show_pile key=(unfolded != "" && inner.id == unfolded && top(nav).name == "home" ? unfolded : ""):
+    after(80, showPile)
+  action showPile:
+    if unfolded != "" && inner.id == unfolded:
+      scrollIntoView("shelf", inner.all.isEmpty() ? "tray-end" : "tray-0", block="nearest", behavior="smooth")
+  action stackedUp:
+    let it_did = restacked ?? Stacked(id="", says="", undo="")
+    unfolded = it_did.says.startsWith("Made ") && top(nav).name == "home" ? it_did.id : it_did.id == "" ? "" : unfolded
+    step_back = it_did.undo
+    undo_says = it_did.says
+    undoable = it_did.undo == "" ? "" : "pile"
+    refresh stacks
+    refresh inner
+    refresh holding
+  // Long enough to read and reach. What you removed from the shelf stays up, because that's a bigger thing to lose.
+  task forget_step when undoable == "pile" key=step_back:
+    after(10000, hideUndo)
+  // The one in your hand. It isn't somewhere to drop.
+  state grabbed = ""
+  action liftIt(key: string):
+    grabbed = key
+  action settle:
+    aim = ""
+    grabbed = ""
+  action enter(key: string):
+    aim = key == grabbed ? "" : key
+    past = false
+  action leaveIt(key: string):
+    aim = aim == key ? "" : aim
+  action overIt(e: DragEvent):
+    past = listed ? e.offsetY > 40 : e.offsetX > (room - 24 * (abreast - 1)) / abreast / 2
+  // Holding a comic over a closed pile opens it.
+  task spring when aim.startsWith("pile ") && aim != `pile ${unfolded}` key=aim:
+    after(700, springOpen)
+  action springOpen:
+    if aim.startsWith("pile "):
+      unfolded = aim.slice(5)
+  // Where a comic was dragged from decides what happens. From the shelf it's added, and from a pile it's moved.
+  action landOn(id: string, e: DragEvent):
+    aim = ""
+    let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
+    let from = first(bits) ?? ""
+    let which_one = first(bits.slice(2)) ?? ""
+    if from != "":
+      send restacked = takeOut(from, 0, which_one)
+    elif which_one != "" && which_one != id && id != "":
+      haptic("selection")
+      send restacked = together(id, which_one)
+  action landIn(pile: string, e: DragEvent):
+    aim = ""
+    let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
+    let which_one = first(bits.slice(2)) ?? ""
+    if which_one != "":
+      haptic("selection")
+      send restacked = putIn(pile, which_one, first(bits) ?? "", (first(bits) ?? "") == pile ? 0 : -1)
+  action landBy(n: number, e: DragEvent):
+    aim = ""
+    let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
+    let which_one = first(bits.slice(2)) ?? ""
+    let all = inner.all.map(m => m.number)
+    let goes_before = past ? first(all.slice(all.indexOf(n) + 1)) ?? 0 : n
+    if which_one != "" && !inner.all.some(m => m.number == n && m.s.id == which_one):
+      haptic("selection")
+      send restacked = putIn(unfolded, which_one, first(bits) ?? "", goes_before)
+  action openMenu(pile: string, n: number, id: string, title: string):
+    held_title = title
+    held_in = pile
+    held_no = n
+    held_id = id
+  action toPiles(id: string):
+    if id != "":
+      pile_name = ""
+      nav = push(nav, path("piles", id))
+  // One with a single chapter opens straight away, so this is the way to its page.
+  action aboutHeld:
+    if held_id != "":
+      words = ""
+      nav = push(nav, path("series", held_id, held_title))
+  action takeHeld:
+    send restacked = takeOut(held_in, held_no, held_id)
+  action wearHeld:
+    if held_id != "":
+      send restacked = changePile(held_in, "cover", held_id)
+  action namePile(value: string):
+    if value.trim() != inner.name:
+      send restacked = changePile(unfolded, "name", value.trim())
+  action notePile(value: string):
+    if value.trim() != inner.note:
+      send restacked = changePile(unfolded, "note", value.trim())
+  action toRest:
+    nav = push(nav, path("pile"))
+  action dropPile:
+    send restacked = removePile(unfolded)
+    nav = back(nav)
+  // The piles one comic is in.
+  derive filing = first(params(nav, "of")) ?? ""
+  resource holding = pilesWith(filing, visit) as shape string[200] else empty() when filing != ""
+  state pile_name = ""
+  action typePile(value: string):
+    pile_name = value
+  action filePile(pile: string, off: bool):
+    haptic("selection")
+    if off:
+      send restacked = takeOut(pile, 0, filing)
+    else:
+      send restacked = putIn(pile, filing, "", -1)
+  action makePile:
+    if pile_name.trim() != "" && !pending(restacked):
+      send restacked = newPile(pile_name.trim(), filing)
+      pile_name = ""
 
   // What's on its way. It's only watched while something is moving, and the shelf is asked again once a series begins
   // or ends. A chapter finishing only changes the list it's in.
@@ -233,7 +374,11 @@ component App:
   mutation undone as shape bool then broughtBack
   action undoIt(id: string):
     haptic("selection")
-    send undone = undo(id)
+    if id == "pile":
+      send stepped = stepBack(step_back)
+      undoable = ""
+    else:
+      send undone = undo(id)
   action hideUndo:
     undoable = ""
   action broughtBack:
@@ -501,15 +646,22 @@ component App:
   derive afloat_ids = moving.map(s => s.id)
   derive stock = (beside ? going.slice(1) : []).concat(fresh_in).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat().filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
   derive lead = beside && !going.isEmpty() ? each - 2 : 0
-  derive blocks = range(17).map(i => stock.slice(lead + i * 60).slice(0, 60))
+  // Piles go before the comics, in the same rows. Spines have rows of their own.
+  derive beside_it = asked == "" ? heaps.slice(0, lead) : []
+  derive heaps_on = asked == "" ? heaps.slice(lead) : heaps
+  derive found = asked != "" ? hits.series.slice(0, 60) : stock.slice(max(0, lead - heaps.length))
+  derive fill = shape == "spines" ? 0 : after_heaps(heaps_on.length, abreast)
+  derive blocks = range(17).map(i => found.slice(fill + i * 60).slice(0, 60))
   // Flow draws its own, and spines are packed by how thick they are.
   derive spines = stands(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, screen.height, covers)
-  derive rows = shape == "flow" ? [] : shape == "spines" ? racks(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, spines) : asked != "" ? rowsOf(hits.series.slice(0, 60), each) : blocks.map(b => rowsOf(b, each)).flat()
+  derive going_row = asked != "" || going.isEmpty() ? [] : [Shelfful(id="going", series=stock.slice(0, max(0, lead - heaps.length)), heaps=beside_it, within=[])].concat(beside_it.some(h => h.id == unfolded) && inner.id == unfolded ? tray(inner, abreast) : [])
+  derive heap_rows = heaped(heaps_on, found.slice(0, fill), unfolded, inner, abreast)
+  derive rows = shape == "flow" ? [] : shape == "spines" ? racks(found.slice(0, 1020), room, spines) : blocks.map(b => rowsOf(b, each)).flat()
   // The spine that has slid out to show its cover.
   state out = ""
   action slide(id: string):
     out = id
-  derive missed = asked != "" && !pending(hits) && hits.series.isEmpty()
+  derive missed = asked != "" && !pending(hits) && hits.series.isEmpty() && heaps.isEmpty()
   action search(value: string):
     query = value
   derive broken = failed(at) || failed(shelves)
@@ -750,8 +902,8 @@ component App:
                 image("symbol:more")
               if !empty:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
-            if undoable != "":
-              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo)
+            if undoable != "" && undoable != "pile":
+              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
             if broken:
               column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
                 text("Ferry couldn’t open your comics", class=Name, color=look.ink, text-align="center")
@@ -782,34 +934,66 @@ component App:
                         scroll(overflow-x="auto", overflow-y="hidden", width="100%", flex-shrink=0, testId="going"):
                           row(gap=24, padding=`8px ${side}px 20px`):
                             for s in (beside ? going.slice(0, 1) : going) key=s.id:
-                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read)
+                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
                       Flow(all=(asked != "" ? hits.series.slice(0, 60) : stock), at=at, side=side, open=open, hush=hush, onward=onward)
               else:
                 // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
-                list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", testId="shelf"):
-                  for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=stock.slice(0, lead))].concat(rows) : rows) key=r.id:
+                list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", dropAccept="x-exact/comic", drop=landOn(""), testId="shelf"):
+                  for r in going_row.concat(heap_rows).concat(rows) key=r.id:
                     column(width="100%"):
                       if r.id == "going" && !beside:
                         scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
                           row(gap=24, padding=`8px ${side}px 20px`):
                             for s in going key=s.id:
-                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read)
-                      elif shape == "spines" && r.id != "going":
+                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
+                      elif r.id == "tray":
+                        column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
+                          Tray(it=inner, rename=namePile, more=toRest, close=unfold, land=landIn)
+                      elif r.id == "tray-end":
+                        column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px 16px`):
+                          column(width="100%", min-height=(inner.all.isEmpty() ? 64 : 24), box-sizing="border-box", padding="0 12px", background-color=look.panel, border-bottom-left-radius=look.card_corner, border-bottom-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=landIn(unfolded)):
+                            if inner.all.isEmpty():
+                              text(mac ? "Drag comics here." : "Hold a comic, then drag it here.", class=Small, color=look.sub, testId="pile-empty")
+                      elif !r.within.isEmpty():
+                        column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
+                          row(gap=(beside ? 24 : 16), padding="8px 12px", align-items="flex-start", background-color=look.panel, dropAccept="x-exact/comic", drop=landIn(unfolded)):
+                            for m in r.within key=m.number:
+                              Within(m=m, pile=unfolded, at=at, row=listed, aim=aim, past=past, open=open, menu=openMenu, lift=liftIt, settle=settle, enter=enter, over=overIt, leave=leaveIt, land=landBy)
+                            for gap in range(min(12, abreast - r.within.length)) key=gap:
+                              column(flex=1, min-width=0)
+                      elif shape == "spines" && r.id != "going" && r.heaps.isEmpty():
                         column(width="100%", box-sizing="border-box", padding=`0 ${side}px`):
-                          Rack(all=r.series, at=at, room=room, covers=spines, out=out, mac=mac, slide=slide, open=open, hush=hush)
+                          Rack(all=r.series, at=at, room=room, covers=spines, out=out, mac=mac, slide=slide, open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
                       else:
                         row(gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
                           if r.id == "going":
                             for s in going.slice(0, 1) key=s.id:
-                              Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read)
+                              Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
+                          for h in r.heaps key=h.id:
+                            Pile(h=h, at=at, open=(unfolded == h.id), row=listed, aim=aim, press=unfold, enter=enter, leave=leaveIt, land=landIn)
                           for s in r.series key=s.id:
-                            if listed:
-                              Listed(s=s, at=at, size=thumb(covers), says=under(s), more="", line=true, id="series", open=open, hush=hush)
-                            else:
-                              Book(s=s, at=at, beneath=beneath, open=open, hush=hush)
+                            Book(s=s, at=at, beneath=beneath, row=(listed ? thumb(covers) : 0), open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
                           // A short row keeps its covers the same size.
-                          for gap in range(min(12, (r.id == "going" ? lead : each) - r.series.length)) key=gap:
+                          for gap in range(min(12, (r.id == "going" ? lead : abreast) - r.heaps.length - r.series.length)) key=gap:
                             column(flex=1, min-width=0)
+            if undoable == "pile":
+              column(position="absolute", left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
+                column(width="100%", max-width=420, pointer-events="auto"):
+                  Undo(says=undo_says, press=undoIt("pile"), hide=hideUndo, over=true)
+            // An iPhone only hangs this on a cover while it has a second menu inside.
+            column(id="cover-menu", popover="auto", role="menu"):
+              button(press=aboutHeld, popovertarget="cover-menu", popovertargetaction="hide", testId="about-it"):
+                text("About it")
+              button(popovertarget="cover-piles", testId="menu-piles"):
+                text("Piles")
+              column(id="cover-piles", popover="auto", role="menu"):
+                button(press=toPiles(held_id), popovertarget="cover-piles", popovertargetaction="hide", testId="add-to-pile"):
+                  text("Add to a pile")
+                if held_in != "":
+                  button(press=wearHeld, popovertarget="cover-piles", popovertargetaction="hide", testId="wear"):
+                    text("Use its cover")
+                  button(press=takeHeld, popovertarget="cover-piles", popovertargetaction="hide", testId="take-out"):
+                    text("Take off this pile")
             // iOS hangs a menu on a button in the bar only when both belong to this screen.
             column(id="new", popover="auto", role="menu"):
               button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):
@@ -844,7 +1028,7 @@ component App:
                 image("symbol:more")
               input(type="search", value=words, input=seek, placeholder="Chapter number or name", aria-label="Find a chapter", testId="seek")
             if undoable != "":
-              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo)
+              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
             row(flex=1, min-height=0):
               if beside:
                 scroll(flex=1, min-width=0, min-height=0, padding=`${8 + (undoable == "" ? bar_top : 0)}px 0 0 ${max(0, side - 16)}px`):
@@ -861,6 +1045,8 @@ component App:
                         else:
                           text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
             column(id="whole", popover="auto", role="menu"):
+              button(press=toPiles(inside), popovertarget="whole", popovertargetaction="hide", testId="series-pile"):
+                text("Add to a pile")
               button(press=flipPrivate, popovertarget="whole", popovertargetaction="hide", testId="keep-private"):
                 text(story.private ? "Stop keeping it private" : "Keep private")
               button(press=removeSeries, popovertarget="whole", popovertargetaction="hide", testId="remove-all"):
@@ -926,6 +1112,14 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Arriving", edge=(20 + gutter), close=back)
             Arriving(tall=tall, all=moving, at=at, edge=(20 + gutter), open=openArriving, hush=hush, drop=drop)
+        elif e.name == "piles":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Add to a pile", edge=(20 + gutter), close=back)
+            Piles(tall=tall, edge=(20 + gutter), all=stacks, has=holding, asking=pending(restacked), name=pile_name, at=at, flip=filePile, typed=typePile, make=makePile)
+        elif e.name == "pile":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="About this pile", edge=(20 + gutter), close=back)
+            Rest(edge=(20 + gutter), it=inner, rename=namePile, write=notePile, drop=dropPile)
         elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your devices", edge=(20 + gutter), close=back)

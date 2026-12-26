@@ -353,3 +353,68 @@ export async function exportAll(): Promise<boolean> {
   await act("export", { file });
   return save({ file });
 }
+
+// Piles: comics you put together. Each change says what it did, and how to take it back.
+type Heap = { id: string; name: string; title: string; note: string; count: number; here: number; covers: string[] };
+type Comic = Series & { number: number; face: boolean };
+type Stacked = { id: string; says: string; undo: string };
+const heap = (h: Heap): Heap => ({ id: h.id, name: h.name, title: h.title, note: h.note, count: h.count, here: h.here, covers: h.covers });
+const stacked = (id: string, says: string, ...back: [string, object][]): Stacked => ({ id, says, undo: back.length ? JSON.stringify(back) : "" });
+
+export async function piles(_at: string): Promise<Heap[]> {
+  return (await act("piles", {})).piles.slice(0, 200).map(heap);
+}
+export async function pilesWith(series: string, _turn: number): Promise<string[]> {
+  return (await act("piles", { series })).piles.slice(0, 200).map((h: Heap) => h.id);
+}
+export async function inPile(id: string, _at: string) {
+  const { pile, removed } = await act("piles", { id });
+  const none = { here: 0, chapters: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
+  const all = pile.comics.slice(0, 500).map((c: Comic) => ({ number: c.number, face: c.face, s: c.id ? row(c) : { ...none, id: "", title: c.title } }));
+  return { id: removed ? "" : pile.id, name: pile.name, note: pile.note, all };
+}
+// One cover on another.
+export async function together(one: string, other: string): Promise<Stacked> {
+  const { pile } = await act("pile", { series: one, with: other });
+  return stacked(pile.id, "Made a pile", ["pile", { id: pile.id, off: true }]);
+}
+export async function newPile(name: string, series: string): Promise<Stacked> {
+  const { pile } = await act("pile", { name, series });
+  return stacked(pile.id, `Made ${pile.title}`, ["pile", { id: pile.id, off: true }]);
+}
+// From the shelf it's added, and from another pile it's moved. `place` is the number of the comic it goes before, 0 for the end,
+// or -1 for wherever it is, or the end if it's new.
+export async function putIn(pile: string, series: string, from: string, place: number): Promise<Stacked> {
+  const was = (await act("piles", { id: pile })).pile.comics as Comic[];
+  const at = was.findIndex((c) => c.id === series);
+  // Something that isn't on this device can't be pointed at, so it goes before the next one that is.
+  const next = (n: number) => was.slice(n).find((c) => c.id && c.id !== series)?.id;
+  const before = place > 0 ? next(was.findIndex((c) => c.number === place)) : undefined;
+  const moved = from !== "" && from !== pile;
+  if (!moved && at >= 0 && place >= 0 && before === next(at + 1)) return stacked(pile, "");
+  const where = before ? { before } : place < 0 ? {} : { last: true };
+  const now = (await act("put", { series, pile, ...(moved ? { from } : {}), ...where })).pile;
+  const back: [string, object][] = [];
+  if (at < 0) back.push(["put", { series, from: pile }]);
+  else if (place >= 0) back.push(["put", { series, pile, ...(next(at + 1) ? { before: next(at + 1) } : { last: true }) }]);
+  if (moved) back.push(["put", { series, pile: from, back: true }]);
+  const called = now.name || "the pile";
+  if (!back.length) return stacked(pile, `Already in ${called}`);
+  return stacked(pile, moved ? `Moved to ${called}` : at < 0 ? `Added to ${called}` : "Moved", ...back);
+}
+export async function takeOut(pile: string, number: number, series: string): Promise<Stacked> {
+  await act("put", series ? { from: pile, series } : { from: pile, number });
+  return series ? stacked(pile, "Taken off the pile", ["put", { series, pile, back: true }]) : stacked(pile, "");
+}
+export async function changePile(id: string, what: string, value: string): Promise<Stacked> {
+  await act("pile", what === "name" ? { id, name: value } : what === "note" ? { id, note: value } : { id, cover: value });
+  return stacked(id, "");
+}
+export async function removePile(id: string): Promise<Stacked> {
+  const { pile } = await act("pile", { id, off: true });
+  return stacked("", `Removed ${pile.title}`, ["pile", { id, back: true }]);
+}
+export async function stepBack(undo: string): Promise<boolean> {
+  for (const [name, told] of JSON.parse(undo) as [string, object][]) await act(name, told);
+  return true;
+}

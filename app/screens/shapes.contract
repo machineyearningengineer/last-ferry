@@ -65,7 +65,15 @@ type Memory = { all: Kept[100], count: number }
 type Trial = { source: string, whole: bool, fresh: number, more: number, filled: number, same: number, removed: number, lost: number, parts: number, hides: number, scores: number, notes: number, odd: string[50], rows: Kept[50] }
 type Found = { series: Series[60], guess: bool }
 type Shelf = { series: Series[60], next: string? }
-type Shelfful = { id: string, series: Series[] }
+// A row of the shelf. It has series, or piles, or what's in an open pile.
+type Shelfful = { id: string, series: Series[], heaps: Heap[], within: Member[] }
+// A pile, as the shelf shows it. `here` is how many of its comics this device has.
+type Heap = { id: string, name: string, title: string, note: string, count: number, here: number, covers: string[3] }
+// One that isn't on this device has a title and nothing else.
+type Member = { number: number, face: bool, s: Series }
+type Inside = { id: string, name: string, note: string, all: Member[500] }
+// What was done to a pile, and how to take it back. Both are empty if nothing changed.
+type Stacked = { id: string, says: string, undo: string }
 type About = {
   id: string,
   title: string,
@@ -194,7 +202,7 @@ fn halves(width: number) -> bool = width >= 600
 // Bigger covers is one step fewer, and smaller is one step more. A list has one column for each side.
 fn across(width: number, room: number, covers: string, list: bool) -> number = list ? (halves(width) ? 2 : 1) : room >= 1560 ? (covers == "large" ? 6 : covers == "small" ? 12 : 10) : room >= 930 ? (covers == "large" ? 4 : covers == "small" ? 10 : 6) : room >= 600 || halves(width) ? (covers == "large" ? 2 : covers == "small" ? 6 : 4) : (covers == "large" ? 1 : covers == "small" ? 3 : 2)
 fn thumb(covers: string) -> number = covers == "large" ? 88 : covers == "small" ? 40 : 56
-fn rowsOf(all: Series[60], n: number) -> Shelfful[60] = range(60).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
+fn rowsOf(all: Series[60], n: number) -> Shelfful[60] = range(60).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s, heaps=[], within=[]))
 
 // Every page of one place that has answered, in order.
 fn pagesOf(spot: string, all: Listing[64], onwards: Onward[200]) -> Listing[64] = [spot].concat(onwards.filter(o => o.of == spot).map(o => o.at)).slice(0, 64).map(at => all.filter(p => p.leaf == at)).flat().slice(0, 64)
