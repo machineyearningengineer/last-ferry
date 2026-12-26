@@ -8,7 +8,8 @@ const here = new URL(".", import.meta.url).pathname, FERRY = process.env.FERRY ?
 const together = ["script.test.mjs", "fresh.test.mjs", "private.test.mjs", "mend.test.mjs", "line.test.mjs", "guests.test.mjs", "parts.test.mjs", "gone.test.mjs", "fix.test.mjs", "devices.test.mjs", "room.test.mjs", "home.test.mjs", "shelves.test.mjs", "pack.test.mjs", "listed.test.mjs", "changed.test.mjs", "kinds.test.mjs", "servers.test.mjs", "progress.test.mjs", "rss.test.mjs", "away.test.mjs"]
 // These can't. `update` opens thousands of connections, which could take a port another suite is about to use again.
 // `arrive` times its copies, and `test` holds 600 connections open and gives the ferry about a second to cut them.
-const alone = ["update.test.mjs", "test.mjs", "arrive.test.mjs"]
+// The interruption test observes short commit windows between scan and signing batches.
+const alone = ["interrupt.test.mjs", "update.test.mjs", "test.mjs", "arrive.test.mjs"]
 const LIMIT = 300000, at = process.argv.indexOf("--at-once"), most = at < 0 ? 4 : Number(process.argv[at + 1])
 
 const files = readdirSync(here).filter(f => /(^|\.)test\.mjs$/.test(f) && f !== "page.test.mjs"), listed = [...together, ...alone]

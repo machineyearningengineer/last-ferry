@@ -85,3 +85,12 @@ On 26 December 2026, an Apple M5 Max running macOS 27.2.1, Rust 1.100.1, engine 
 Requests ran in sequence with a 50 ms pause between pairs during import. No request failed. Reopening in the same process returned the first screen in 2.66 ms. The benchmark checked all titles in order, each chapter count and the last saved page. The two open timings are single observations. This measures the engine. Drawing covers, decoding full pages, phone storage and cold boot still need separate measurements.
 
 The index contained 100,000 signed records and one 2,690-byte publisher token. Their compressed payloads plus that token occupied 371,652,770 bytes. Inflating each payload and counting its token again gave 764,092,000 bytes. The complete SQLite database occupied 655,699,968 bytes including other tables and indexes. These payload counts exclude SQLite overhead. Run `cargo test -p ferry-engine shelf::lists::tests` to check exact reconstruction and damaged records.
+
+## Interrupt a write and start again
+
+Build with `cargo build --release -p ferry`. Both checks create disposable shelves and stop only the child processes they start. The seed selects the target, while the actual stopping point depends on scheduling.
+
+- `FERRY_SEED=42 node ferry/interrupt.test.mjs` stops indexing and then publication between committed batches. It checks SQLite integrity and the last published list after both stops, verifies the original files and saved page after restart, and reads the new shelf with a second implementation. The default seed runs in the integration suite.
+- `node ferry/interrupt-repair.mjs 42` stops repair four times as the replacement archive grows. It checks the original before retrying and compares every recovered entry, the spare and a second repair. Run this separately on a local filesystem where the temporary writes can be observed.
+
+These checks model process death. Power loss, controller failures and a disk filling during the write need separate tests.
