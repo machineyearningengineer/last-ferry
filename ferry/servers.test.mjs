@@ -67,6 +67,7 @@ const go = async (at, ...names) => { let now = await json("ann", "browse", "--at
 const guest = async (port, link) => {
   const s = await new Promise((ok, no) => { const s = secure({ port, host: lan, rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => ok(s)); s.on("error", no) })
   const ask = path => new Promise(ok => {
+    if (s.destroyed) throw new Error("The test connection closed before the next request")
     let got = Buffer.alloc(0)
     const over = () => { s.off("data", more); s.off("close", over); ok(got.toString("latin1")) }
     const more = d => { got = Buffer.concat([got, d]); const end = got.indexOf("\r\n\r\n"); if (end > 0 && got.length >= end + 4 + +/content-length: (\d+)/.exec(got.toString("latin1"))[1]) over() }
