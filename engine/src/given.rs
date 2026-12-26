@@ -7,13 +7,18 @@ use crate::{
     shelf::{Found, Shelf, Stamp, named},
     wire::Wire,
 };
-use ferry_core::{Picture, Print, archive::Entry, http::Thing};
+use ferry_core::{
+    Picture, Print,
+    archive::{Entry, PAGE, Source},
+    http::Thing,
+};
 use std::{fs::File, io};
 
 fn one_work(shelf: &Shelf, print: &Print) -> R<Option<serde_json::Value>> {
     shelf.work_of(print)?.map(|w| reading::chapter(shelf, &w)).transpose()
 }
 pub(crate) enum Body {
+    Head(u64),
     Bytes(Vec<u8>),
     Part(File, u64, u64),
 }
@@ -21,15 +26,27 @@ impl Body {
     pub(crate) fn size(&self) -> u64 {
         match self {
             Body::Bytes(b) => b.len() as u64,
-            Body::Part(_, _, n) => *n,
+            Body::Head(n) | Body::Part(_, _, n) => *n,
         }
     }
     pub(crate) fn send(self, from: u64, to: &mut impl Wire) -> io::Result<()> {
         match self {
+            Body::Head(_) => Err(io::Error::other("HEAD has no body")),
             Body::Bytes(b) => to.write_all(b.get(from as usize..).unwrap_or(&[])),
             Body::Part(mut f, start, n) => to.pour(&mut f, start + from, n - from),
         }
     }
+}
+/// The scan already unpacked this page and measured it. A provisional stamp only checks
+/// the file length, so keep trying to unpack it even for HEAD in that case.
+fn squeezed(entry: Entry, from: &impl Source, stamp: Stamp, only_head: bool) -> Option<Body> {
+    if entry.size > PAGE || entry.packed > PAGE || entry.start.checked_add(entry.packed)? > from.size() {
+        return None;
+    }
+    if only_head && stamp.changed != -1 {
+        return Some(Body::Head(entry.size));
+    }
+    entry.bytes(from).ok().map(Body::Bytes)
 }
 /// What a browser is told it's getting. It only hears about pictures. A publisher can call anything else what they like, and
 /// a page they wrote mustn't run as if it were ours.
@@ -37,7 +54,13 @@ fn kind(picture: Option<Picture>) -> &'static str {
     picture.map_or("application/octet-stream", Picture::mime)
 }
 /// `all` is for you and your own devices. Anybody else only gets what isn't private, and can't tell that there's more.
-pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Option<(Body, &'static str)>> {
+pub(crate) fn answer(
+    site: &Site,
+    thing: Thing,
+    after: &str,
+    all: bool,
+    only_head: bool,
+) -> R<Option<(Body, &'static str)>> {
     let text = |s: &str, kind| Ok(Some((Body::Bytes(s.as_bytes().to_vec()), kind)));
     if let Thing::File(print) | Thing::Have(print) = thing
         && !all
@@ -112,8 +135,8 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Opt
                 }
                 let entry =
                     Entry { name: x.name, start: x.start, packed: x.packed, size: x.bytes, squeezed: true, crc: 0 };
-                if let Ok(b) = entry.bytes(&Bytes(&f, now.size as u64)) {
-                    return Ok(Some((Body::Bytes(b), kind(x.kind.picture()))));
+                if let Some(body) = squeezed(entry, &Bytes(&f, now.size as u64), p.stamp, only_head) {
+                    return Ok(Some((body, kind(x.kind.picture()))));
                 }
             }
             if let Some((f, size, picture)) = coming::page(&site.with(|s| Ok(s.root.clone()))?, &print) {
@@ -135,21 +158,57 @@ fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Found>)>> {
 }
 
 /// A scoped line has no path to the full shelf, its parts or the owner's routes.
-pub(crate) fn limited(site: &Site, thing: Thing, scope: Print) -> R<Option<(Body, &'static str)>> {
+pub(crate) fn limited(site: &Site, thing: Thing, scope: Print, only_head: bool) -> R<Option<(Body, &'static str)>> {
     let offered =
         |what: &str| site.with(|s| s.offered(scope, what)).map(|v| v.map(|raw| (Body::Bytes(raw.into_bytes()), JSON)));
     match thing {
         Thing::Newest(key) if key == site.key.public() => offered("newest"),
         Thing::File(print) | Thing::Have(print) => {
             if site.with(|s| s.selected(scope, print))? {
-                answer(site, thing, "", false)
+                answer(site, thing, "", false, only_head)
             } else if matches!(thing, Thing::File(_)) {
                 offered(&print.to_string())
             } else {
                 Ok(None)
             }
         }
-        Thing::Who => answer(site, thing, "", false),
+        Thing::Who => answer(site, thing, "", false, only_head),
         _ => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    struct Count(Cell<u64>);
+    impl Source for Count {
+        fn size(&self) -> u64 {
+            PAGE
+        }
+        fn read(&self, _: u64, count: u64) -> Option<Vec<u8>> {
+            self.0.set(self.0.get() + count);
+            None
+        }
+    }
+
+    #[test]
+    fn head_reads_no_packed_bytes() {
+        let disk = Count(Cell::new(0));
+        let stamp = Stamp { size: PAGE as i64, changed: 1, touched: 2, inode: 3 };
+        for size in [1024, PAGE] {
+            let entry = Entry { name: String::new(), start: 10, packed: size / 2, size, squeezed: true, crc: 0 };
+            let head = squeezed(entry.clone(), &disk, stamp, true);
+            assert_eq!(head.map(|b| b.size()), Some(size));
+            assert_eq!(disk.0.get(), 0);
+            for start in [PAGE, u64::MAX] {
+                assert!(squeezed(Entry { start, ..entry.clone() }, &disk, stamp, true).is_none());
+            }
+            // Missing bytes still rule out this copy for GET and for an uncertain scan.
+            assert!(squeezed(entry.clone(), &disk, stamp, false).is_none());
+            assert!(squeezed(entry, &disk, Stamp { changed: -1, ..stamp }, true).is_none());
+            assert_eq!(disk.0.replace(0), size);
+        }
     }
 }
