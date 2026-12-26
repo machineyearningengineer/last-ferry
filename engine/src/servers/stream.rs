@@ -20,13 +20,11 @@ pub(crate) const STREAM: Action = Action {
 // Ferry numbers pages from one. The page streaming extension numbers them from zero.
 fn request(server: &Server, page: &Page, book: &Book, n: u64, width: u64) -> Option<(String, u32)> {
     let (link, count) = book.stream.as_ref()?;
+    let link = crate::feed::without_progress(link);
     if !(1..=u64::from(*count)).contains(&n) || !link.contains("{pageNumber}") {
         return None;
     }
-    let href = link
-        .replace("{pageNumber}", &(n - 1).to_string())
-        .replace("{maxWidth}", &width.to_string())
-        .replace("markAsRead=true", "markAsRead=false");
+    let href = link.replace("{pageNumber}", &(n - 1).to_string()).replace("{maxWidth}", &width.to_string());
     if href.contains(['{', '}']) {
         return None;
     }
