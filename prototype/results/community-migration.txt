@@ -1,0 +1,3 @@
+Current backup kept the thread, reply, wish, audit records and ban.
+Current ledger removed both deleted texts from an earlier snapshot and its next backup.
+Rejected changed backup or ledger, wrong or missing fingerprint, stale ledger, older revision and wrong group.

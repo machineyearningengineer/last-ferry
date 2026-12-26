@@ -1,0 +1,6 @@
+ok   quiet sets the review policy and survives restoration
+ok   normal sets the review policy and survives restoration
+ok   lively sets the review policy and survives restoration
+ok   review overrides, newcomer pause and comments off apply independently
+ok   literal terms in names and text wait without rewriting signed words or changing the source settings
+ok   invalid settings and oversized phrase lists are refused

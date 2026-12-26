@@ -133,4 +133,31 @@ The [supporter trial](../research/supporters.md) exercises expiry, renewal, repl
 
 A site sends a signed refund for a reader and a numbered term. That term and earlier terms cannot restore access. A later purchase needs a higher term. The private signed admission file includes member identities, expiry dates, bans, refunds and the last accepted message and key numbers. Restore it before accepting new messages. It excludes comments, votes, wishes and the event log.
 
-**Remaining gaps.** The prototype does not automatically save the admission file or detect an older backup. Starting with empty memory loses those protections. Content still lives in memory. Hiding a comment leaves its words stored. The local CLI discussion folder and the website prototype use separate transports.
+### Moderation and recovery trial
+
+The JavaScript prototype accepts a signed `rules` message from the owner. Quiet holds reader comments for review. Normal holds newcomers in an open group until their first approval. Lively shows new comments immediately. Blocked phrases in the name or words always wait, including moderator posts. A temporary pause can stop newcomers from posting. Turning comments off still allows a writer to retract. A rules change replaces the whole policy and leaves previous messages alone.
+
+```js
+await room.hear(owner("rules", { policy: {
+  preset: "normal", blocked: ["example phrase"], pauseNewcomers: true
+} }))
+```
+
+Moderators can approve, hide and ban within their authority. Hiding keeps the words. Only the owner can erase a comment with `owner("erase", {comment: id})`. Erasure and writer retraction leave the ID so replies keep their place. The private log records decisions and actors without copying comment text. It does not record every attempted action or provide an independent witness.
+
+For a small local trial, [openCommunity](../prototype/community-store.mjs) stores signed content and the ledger together in SQLite on each accepted change. It needs Node 26, an existing private directory and the same group key on restart. Keep the key outside the database.
+
+```js
+const store = await openCommunity(file, key, { door: "open" }, { create: true })
+const { room } = store
+const { content, ledger } = store.snapshot()
+const fingerprint = store.fingerprint // Keep this separately after the last write.
+store.close()
+const reopened = await openCommunity(file, key, { door: "open" }, { expected: fingerprint })
+```
+
+Creating a group refuses an existing file. Reopening refuses a missing database. A failed write stops the room until reopened. Use a single writer. The test covers a stale writer, abrupt exit and a parent process reading a committed snapshot. This implementation rewrites a whole snapshot per change. The 10,000-reader benchmark used memory and did not measure these writes.
+
+For [migration](../research/community-migration.md), move the signed content backup and latest signed ledger. Use `{create: true, from: {content, ledger}, expected}` with byte buffers and the independently trusted current ledger fingerprint. A synchronous function returning that fingerprint can also detect a change during restore. Quiesce the source during the handoff. The new private database saves only the surviving words. Record its new fingerprint. [The model](../research/erasure.md) shows why verifying signatures alone cannot detect a stale pair.
+
+**Limits.** A database opened without an external fingerprint trusts its own recorded version. Old files and independent copies can still contain erased words. The separate CLI discussion folder does not enforce these group rules. Public hosting and native controls remain open.
