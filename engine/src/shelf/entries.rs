@@ -18,6 +18,7 @@ use rusqlite::{Row, params};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod goes;
+mod matches;
 #[cfg(test)]
 mod tests;
 
@@ -185,24 +186,42 @@ impl Shelf {
         for (n, value, at) in self.db.all(sql, [entry], read)? {
             let sql = "select count(*) from yours.fact where what = 'is' and spot = ?";
             let all = self.db.one(sql, [n], |r| r.get::<_, i64>(0))?.unwrap_or(0) as usize;
-            let sql = "select part, same from yours.fact cross join work on same = about where what = 'is' and yours.fact.spot = ?";
-            let read = |r: &Row| Ok((r.get::<_, i64>(0)?, r.get::<_, Vec<u8>>(1)?));
-            let mut here = BTreeMap::new();
-            // The same chapter can be in a series twice.
-            for (part, _) in self.db.all(sql, [n], read)?.into_iter().collect::<BTreeSet<_>>() {
-                *here.entry(part).or_default() += 1;
-            }
+            let here = self.matches(n)?;
             for part in here.keys() {
                 if !view.series.contains_key(part) {
-                    let sql = "select title, (select count(distinct same) from work where part = series.id) from series where id = ?";
+                    let sql = "select title, works from series where id = ?";
                     let read = |r: &Row| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?));
-                    let (title, chapters) = self.db.one(sql, [part], read)?.unwrap_or_default();
-                    view.series.insert(*part, (named(entry, &title), chapters as usize));
+                    let (title, works) = self.db.one(sql, [part], read)?.unwrap_or_default();
+                    view.series.insert(*part, (named(entry, &title), works as usize));
                 }
             }
             view.slots.push(Slot { n, yes: !value.is_empty(), at, all, here });
         }
+        for (part, limit) in view.limits() {
+            let sql =
+                "select count(*) from (select distinct same from work where part = ? and same is not null limit ?)";
+            let chapters = self.db.one(sql, params![part, limit as i64], |r| r.get::<_, i64>(0))?.unwrap_or_default();
+            if let Some((_, count)) = view.series.get_mut(&part) {
+                *count = chapters as usize;
+            }
+        }
         Ok(view)
+    }
+    /// fact_is puts copies of one chapter together, even when they belong to different series.
+    fn matches(&self, n: i64) -> R<BTreeMap<i64, usize>> {
+        let sql = "select part, about from yours.fact cross join work on same = about
+            where what = 'is' and yours.fact.spot = ? order by about";
+        let mut seen = BTreeMap::<i64, (usize, Vec<u8>)>::new();
+        self.db.each(sql, [n], |row| {
+            let (count, last) = seen.entry(row.get(0)?).or_default();
+            let same = row.get_ref(1)?.as_blob()?;
+            if *count == 0 || last != same {
+                *count += 1;
+                same.clone_into(last);
+            }
+            Ok(())
+        })?;
+        Ok(seen.into_iter().map(|(part, (count, _))| (part, count)).collect())
     }
     /// The entries that chapters of a series point at.
     fn pointed(&self, series: i64) -> R<BTreeSet<Id>> {
@@ -296,15 +315,9 @@ impl Shelf {
     /// The series an entry is about, and others that have its name and belong to none. Those are never joined by themselves.
     pub(crate) fn series_for(&self, entry: &Entry, n: usize, which: &BTreeMap<i64, usize>) -> R<[Vec<Series>; 2]> {
         let mine: Vec<i64> = which.iter().filter(|(_, to)| **to == n).map(|(series, _)| *series).collect();
-        let sql = "select part from name where folded = ? and kind in (0, 2)";
-        let same: BTreeSet<i64> = self
-            .db
-            .all(sql, [fold(entry.told("title"))], |r| r.get(0))?
-            .into_iter()
-            .filter(|s| !which.contains_key(s))
-            .collect();
+        let same = self.names_for(entry)?.into_iter().filter(|s| !which.contains_key(s));
         let views = entry.every.iter().map(|id| self.view(id)).collect::<R<Vec<_>>>()?;
-        let maybe = same.into_iter().filter(|s| !views.iter().any(|view| view.refused(*s))).collect();
+        let maybe = same.filter(|s| !views.iter().any(|view| view.refused(*s))).collect();
         let read = |ids: Vec<i64>| -> R<Vec<Series>> {
             let one = |id| self.db.one(&format!("{SERIES} where id = ?"), [id], Series::read);
             Ok(ids.into_iter().map(one).collect::<R<Vec<_>>>()?.into_iter().flatten().collect())

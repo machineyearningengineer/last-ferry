@@ -20,7 +20,7 @@ jobs:
         with: { node-version: 26 }
       - run: npm run performance
       - name: The core works with no operating system at all
-        run: cargo build -p ferry-core --target wasm32v1-none
+        run: cargo build -p ferry-core -p ferry-discussion --target wasm32v1-none
       - name: The ML-DSA that web pages carry was made from the source here
         run: prototype/mldsa/make.sh check
   proofs:

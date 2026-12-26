@@ -19,7 +19,7 @@ const SOME: usize = 5;
 fn copied(done: &Done, left: usize) -> Value {
     let unreadable: Vec<_> = done.unreadable.iter().map(|o| json!({ "title": o.title, "why": o.why })).collect();
     json!({
-        "from": done.name, "queued": done.queued, "copied": done.copied, "already_had": done.had, "removed": done.gone, "coming": done.coming, "unreadable": unreadable,
+        "from": done.name, "fallback_used":done.fallback_used, "queued": done.queued, "copied": done.copied, "already_had": done.had, "removed": done.gone, "coming": done.coming, "unreadable": unreadable,
         "bytes_fetched": done.fetched, "bytes_reused": done.reused, "left": left
     })
 }
@@ -47,8 +47,17 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
     let (shelf, mut done) = (a.shelf()?, Done::default());
     let copier = Copier { shelf: &shelf, home: a.home, keep: keep_free(a), say: a.say };
     let link = a.text("link").ok_or("Copy what? It needs a link")?;
+    let fallback = a.text("fallback");
+    if let Some(at) = fallback
+        && (!link.starts_with(crate::invite::SCHEME)
+            || !crate::invite::has_port(at)
+            || !ferry_core::http::welcome(at, false)
+            || crate::copy::link(link)?.host == at)
+    {
+        return Err("Use an invitation and a different address and port for the same shelf".into());
+    }
     if a.yes("opened") {
-        copier.follow(link, &mut done)?;
+        copier.follow(link, fallback, &mut done)?;
         let mut text = format!(
             "{} more listed from {}. Each one comes when you open it",
             many(done.queued as u64, "work"),
@@ -57,7 +66,7 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
         unreadable(&mut text, &done)?;
         return Ok(Answer::new(copied(&done, coming::all(&shelf)?.len()), text));
     }
-    copier.queue(link, &mut done)?;
+    copier.queue(link, fallback, &mut done)?;
     if a.yes("later") {
         let mut text =
             format!("{} to copy from {}. `ferry resume` starts", many(done.queued as u64, "work"), done.name);

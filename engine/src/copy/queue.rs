@@ -33,12 +33,14 @@ enum Fate {
 
 impl Copier<'_> {
     /// Asks for everything on somebody's shelf that isn't here. Nothing is fetched yet.
-    pub(crate) fn queue(&self, from: &str, done: &mut Done) -> R<()> {
+    pub(crate) fn queue(&self, from: &str, fallback: Option<&str>, done: &mut Done) -> R<()> {
         let (root, place) = (&self.shelf.root, known::place(self.home, from)?);
         let (key, seen) = (place.by, known::seen(self.home, place.by));
         scan::scan(self.shelf, Look::New, None)?;
         let mut line = Line::new(place.clone());
-        line.wait_for_a_place(self.say)?;
+        let reached = line.wait_for_a_place(self.say, fallback)?;
+        done.fallback_used = place.host != reached.host;
+        let place = reached;
         let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
         devices::hear_first(self.shelf, self.home, from)?;
         done.name = name::clean(&name);

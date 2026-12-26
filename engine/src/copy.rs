@@ -50,6 +50,7 @@ pub(crate) struct Copier<'a> {
 }
 #[derive(Default)]
 pub(crate) struct Done {
+    pub(crate) fallback_used: bool,
     pub(crate) name: String,
     pub(crate) queued: usize,
     pub(crate) copied: usize,
@@ -88,6 +89,7 @@ pub(crate) fn link(text: &str) -> R<Place> {
     };
     let (host, way) = (host.trim_end_matches('/'), way.map(|secret| Way::from_link(Caller::Guest, secret)));
     Ok(Place {
+        fallback: None,
         host: if host.contains(':') { host.to_string() } else { format!("{host}:80") },
         by,
         lock: 0,
