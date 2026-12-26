@@ -143,6 +143,8 @@ impl Db {
                 [],
             )?;
         }
+        // A scan makes many small temporary tables. Let SQLite spill large index builds to disk before switching.
+        db.pragma_update(None, "temp_store", "memory")?;
         Ok(db)
     }
     pub(super) fn all<T>(&self, sql: &str, with: impl Params, read: impl Fn(&Row) -> rusqlite::Result<T>) -> R<Vec<T>> {
@@ -188,6 +190,21 @@ fn fair(ask: &Statement, sql: &str, rows: usize) {
 mod tests {
     #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
     use super::*;
+
+    #[test]
+    fn only_temporary_work_stays_in_memory() -> R<()> {
+        let dir = crate::shelf::tests::Temp::new();
+        fs::create_dir_all(&dir.0)?;
+        let db = Db::fresh(&dir.0.join("a.db"))?;
+        let number = |sql| db.query_row(sql, [], |r| r.get::<_, i64>(0));
+        assert_eq!(number("pragma temp_store")?, 2); // MEMORY
+        assert_eq!(number("pragma main.synchronous")?, 1); // NORMAL
+        assert_eq!(number("pragma yours.synchronous")?, 2); // FULL
+        for sql in ["pragma main.journal_mode", "pragma yours.journal_mode"] {
+            assert_eq!(db.query_row(sql, [], |r| r.get::<_, String>(0))?, "wal");
+        }
+        Ok(())
+    }
 
     #[test]
     fn an_index_kept_open_is_the_one_on_the_disk() {
