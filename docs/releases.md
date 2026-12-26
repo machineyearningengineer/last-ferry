@@ -13,6 +13,8 @@ There are two channels, and both come from `main`.
 
 `ferry version` says which one you have. A build you made yourself ends in `-dev`.
 
+Before publication, [Town](../research/town/README.md) copies a chapter to 100 simulated homes behind separate routers. Both channels wait for it to pass.
+
 ## The first release
 
 `v0.1.0` waits until all of it works end to end, on real things:

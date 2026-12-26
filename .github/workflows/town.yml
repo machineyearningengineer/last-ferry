@@ -1,9 +1,7 @@
 name: Town
 on:
-  schedule: [{ cron: "20 1 * * *" }]
   workflow_dispatch:
   workflow_call:
-  push: { tags: ["v[0-9]+.[0-9]+.[0-9]+"] }
 permissions:
   contents: read
 jobs:

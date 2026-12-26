@@ -56,8 +56,12 @@ jobs:
       - run: mkdir "$NAME" && cp "target/$TARGET/release/ferry" LICENSE README.md "$NAME" && tar -czf "$NAME.tar.gz" "$NAME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "${{ matrix.target }}", path: "*.tar.gz", if-no-files-found: error }
+  town:
+    needs: decide
+    if: needs.decide.outputs.channel != 'nothing'
+    uses: ./.github/workflows/town.yml
   publish:
-    needs: [decide, build]
+    needs: [decide, build, town]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: write, id-token: write, attestations: write }
