@@ -47,7 +47,7 @@ const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tm
   T("where a copy in the open tells them all of it", open.r.here === 1 && open.found.length === open.of, open.found.join(", ")) }
 
 // Count turns on the private line without looking inside it. A serial copy needs at least one per chapter.
-{ const folder = tmp + "/many"; mkdirSync(folder)
+{ const folder = tmp + "/many/Blue Hour"; mkdirSync(folder, { recursive: true })
   for (let n = 0; n < 70; n++) writeFileSync(`${folder}/Chapter ${n}.cbz`, zip([["1.png", picture().subarray(0, 256)]]))
   const many = await share("many")
   let turns = 0, cut = false, dropped = false
@@ -64,6 +64,9 @@ const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tm
   }))
   const link = many.link.replace(/:\d+/, `:${port}`), r = await copy(link, [], tmp + "/queued", "--later")
   T("a copy asks for chapter lists together, even across batches", r.code === 0 && r.said.includes("70 works to copy") && turns > 0 && turns < 20, `${turns} turns`)
+  turns = 0
+  const opened = await copy(link, [], tmp + "/opened", "--opened")
+  T("listing one series asks for its chapter lists together too", opened.code === 0 && opened.said.includes("70 works more listed") && turns > 0 && turns < 20, `${turns} turns`)
   cut = true
   const retry = await copy(link, [], tmp + "/interrupted", "--later")
   T("when the line breaks among the lists, every chapter still joins the queue", dropped && retry.code === 0 && retry.said.includes("70 works to copy")) }
