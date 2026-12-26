@@ -77,11 +77,26 @@ In a browser on the computer that’s sharing, give the site the link `allow` pr
 
 No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. Ferries’ own [private lines](../spec/README.md#private-lines) don’t help here, because a browser wants a certificate from a company it knows.
 
+### My app knows what somebody reads
+
+Write one small file, and `ferry import` brings it in. **Tested**
+
+```json
+{ "ferry": "list", "version": 1, "from": "My reader", "things": [
+  { "title": "Mars Mail", "kind": "comic", "links": ["anilist:30013"], "state": "reading", "upto": 43 }
+] }
+```
+
+Only a title and a kind are needed. [The schema](../spec/list.schema.json) has the rest, and [the rules](../spec/README.md#a-list-from-anywhere) say what happens to it. A script can send one straight in: `my-script | ferry import --file /dev/stdin`.
+
+There’s one importer. Mihon, MyAnimeList and AniList each have a small reader that turns what they write into these same lines, so a new place needs a reader and nothing else. `ferry export` writes this file too, with everything you did here in it.
+
 | You already use | How Ferry meets it |
 |---|---|
 | Any web host, S3 or R2 | It’s a dock. To copy from one with `ferry`, put `?plain` before the `#` in its link. Tested with plain file servers, not yet with S3 or R2 |
 | CBZ | In and out. **Tested** |
 | RSS, OPDS | Out. **Tested as files** |
 | Komga, Kavita, Suwayomi | `ferry connect` it, then `browse` and `keep` a series. In the app, press **+**, then **From a server**. It’s private until you share it. **Tested with all three**, but Suwayomi only as far as browsing. Or share the folder they read |
+| What you read in Mihon, on MyAnimeList, on AniList or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **⋯**, then **Read elsewhere** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
 | Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2. [E-readers today](clients.md#e-readers) |
 | BitTorrent | Export public work as a torrent. Step 3 |

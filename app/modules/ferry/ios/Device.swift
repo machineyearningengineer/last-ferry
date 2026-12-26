@@ -18,7 +18,7 @@ import UniformTypeIdentifiers
   /// Every start needs a stop.
   nonisolated static func reach(_ folder: URL) -> Bool { folder.startAccessingSecurityScopedResource() }
   func add(_ kinds: [UTType]) async -> Int64 {
-    await choose(kinds, many: true) { files in Int64(files.filter { keep($0, in: .documentsDirectory) }.count) }
+    (try? await choose(kinds, many: true) { files in Int64(files.filter { keep($0, in: .documentsDirectory) }.count) }) ?? 0
   }
   /// The device's own file chooser. Changing your mind is the same as choosing nothing.
   ///
@@ -27,15 +27,25 @@ import UniformTypeIdentifiers
   ///
   /// The device can refuse without saying so, and it can also take seconds to open the first one. They look the same, so
   /// nothing here gives up by itself. One that never opened ends when somebody asks again.
-  func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: @escaping ([URL]) -> T) async -> T {
+  func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: @escaping ([URL]) -> T) async throws -> T {
+    let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: copy)
+    chooser.allowsMultipleSelection = many
+    guard let chosen = await show(chooser) else { throw Unasked() }
+    return use(chosen)
+  }
+  /// Puts a copy where somebody chooses, and says whether they did.
+  func save(_ file: URL) async throws -> Bool {
+    guard let to = await show(UIDocumentPickerViewController(forExporting: [file], asCopy: true)) else { throw Unasked() }
+    return !to.isEmpty
+  }
+  /// Nothing, if there's nowhere to show it.
+  private func show(_ chooser: UIDocumentPickerViewController) async -> [URL]? {
     if let last = picker {
-      guard last.lost else { return use([]) }
+      guard last.lost else { return nil }
       last.say([])
       picker = nil
     }
-    guard let front = await inFront(), picker == nil else { return use([]) }
-    let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: copy)
-    chooser.allowsMultipleSelection = many
+    guard let front = await inFront(), picker == nil else { return nil }
     var mine: Picker?
     let chosen = await withCheckedContinuation { answer in
       let picker = Picker(chooser) { answer.resume(returning: $0) }
@@ -44,7 +54,7 @@ import UniformTypeIdentifiers
       front.present(chooser, animated: true)
     }
     if picker === mine { picker = nil }
-    return use(chosen)
+    return chosen
   }
   /// The screen, or the sheet on top of it. A menu that was just pressed is still closing and takes whatever's opened
   /// above it along, so this waits for it to go.

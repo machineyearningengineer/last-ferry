@@ -58,6 +58,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Look for something new | Your address, and that you’re still interested. If nothing changed, it’s one small question |
 | Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
 | Copy from a plain file server, with `?plain` | The same as any website. **Anybody on the way can read it too,** because it isn’t a private line |
+| Bring in your list from AniList, by name | AniList: your address, and the name you typed. A list from a file asks nobody |
 | Read a dock in a browser | Your address, and each page as it’s fetched |
 | Read a public shelf in a browser, from another computer | The same. **Anybody on the way can read it too,** because browsers can’t open a private line |
 
@@ -68,6 +69,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Where | What |
 |---|---|
 | On your computer | Your comics, what you’ve read, whose shelves you’ve copied from, the invitations they gave you, and the names you gave your guests. Ferry’s own folder can only be opened by you. One you chose with `--data` is left as you had it |
+| In a file you made with `ferry export` | Everything you’ve read, marked and remember, your private series too. Nothing in it lets anybody in, but **anyone you give it to can read it** |
 | About people who copy from you | **No record of who read what.** While it runs, Ferry remembers the addresses it’s talking to: for a few seconds, which page each had last, and for a day, how much each was sent. It keeps those in memory. On disk it writes the day’s total, and how many people are being sent something now and which works, with no addresses |
 | On somebody else’s ferry or dock | Whatever they choose. A changed ferry, or an ordinary web server, can keep a log |
 

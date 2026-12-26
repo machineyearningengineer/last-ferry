@@ -1,0 +1,150 @@
+use Kept, Trial, along, many, said from "./shapes.contract"
+use Field, Go, Plain from "../look/parts.contract"
+use Look, Name, Small, Strong, Touch from "../look/style.contract"
+
+// Somewhere a list comes from: how to get it there, and whether Ferry asks for your name or a file. A new
+// one is one more line here, and a reader in the engine if it doesn't write the list that any app can.
+type Origin = { id: string, name: string, how: string, asks: bool }
+fn origins() -> Origin[] = [
+  Origin(id="mihon", name="Mihon", how="In Mihon, open More, then Data and storage, then Create backup. Then choose that file here. Apps made from Mihon write the same one.", asks=false),
+  Origin(id="mal", name="MyAnimeList", how="On its website, open your list and choose Export. You get one file for what you read, and another for what you watched. Bring in either, or both.", asks=false),
+  Origin(id="anilist", name="AniList", how="Ferry asks AniList for the list that anyone can see. You don’t sign in.", asks=true),
+  Origin(id="app", name="Another app", how="Any app or script can write one. Ferry’s docs say how, and it’s short.", asks=false),
+  Origin(id="ferry", name="A file saved from Ferry", how="Choose the file you got from “Save it all to a file”, on this device or another.", asks=false)
+]
+
+fn offers(t: Trial) -> string = t.whole ? (t.fresh == 0 ? "Everything in that file is here already" : `That file has ${many(t.fresh, "thing")} that ${t.fresh == 1 ? "isn’t" : "aren’t"} here`) : t.fresh + t.more == 0 ? `Nothing new from ${t.source}` : t.more == 0 ? `${t.fresh} new from ${t.source}` : t.fresh == 0 ? `${t.more} further along on ${t.source}` : `${t.fresh} new from ${t.source}, and ${t.more} further along there`
+fn brings(t: Trial) -> bool = t.fresh + t.more + t.filled > 0
+fn besides(t: Trial) -> string[] = [t.filled > 0 ? `${t.filled} here already, and ${t.filled == 1 ? "gets" : "get"} a link or a date` : "", t.same > 0 && !t.whole ? `${t.same} already here` : "", t.removed > 0 ? `${t.removed} left out, because you removed them` : "", t.lost > 0 ? `${t.lost} couldn’t be read` : "", t.parts > 0 ? `${t.parts} with a part left out, because it isn’t written right` : "", t.hides > 0 ? `${t.hides} of your series ${t.hides == 1 ? "becomes" : "become"} private, as ${t.hides == 1 ? "it was" : "they were"} there` : "", t.scores > 0 ? `${many(t.scores, "score")} stay there, because Ferry can’t keep them yet` : "", t.notes > 0 ? `${many(t.notes, "note")} stay there` : ""].filter(s => s != "")
+
+fn came(t: Trial) -> string = t.whole ? "Everything in that file is here now" : `${t.fresh + t.more + t.filled} brought in from ${t.source}`
+
+// Two comics can have one name, so only you can say.
+component Ask:
+  props:
+    k: Kept
+    press: action
+  inject:
+    look: Look
+  view:
+    match k.maybe:
+      some(m):
+        row(gap=8, width="100%", align-items="center"):
+          text(`Is it ${m.title} on your shelf?`, class=Small, color=look.ink, flex=1, min-width=0, line-clamp=2)
+          button(press=press(k.id, m.id, true), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`is-${k.id}`, aria-label=`Yes, it’s ${m.title}`):
+            text("Yes", class=Strong, color=look.ink, text-decoration="underline")
+          button(press=press(k.id, m.id, false), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`isnt-${k.id}`, aria-label=`No, it isn’t ${m.title}`):
+            text("No", class=Strong, color=look.ink, text-decoration="underline")
+      none:
+        column(width=0)
+
+// What you read somewhere else, and how it gets here: where from, then a file or a name, then what it would bring. Nothing
+// changes until you've seen that.
+component Elsewhere:
+  props:
+    all: Kept[100]
+    count: number
+    asking: bool
+    // What you remember couldn't be read.
+    lost: bool
+    words: string
+    // Where a list is from. Empty until you say.
+    origin: string
+    // What a list would bring, once it's been read.
+    trial: Trial?
+    // What the last one did bring.
+    brought: Trial?
+    called: string
+    busy: bool
+    wrong: string
+    edge: number
+    // The most room there is for it. It takes only what it needs.
+    tall: number
+    start: action
+    choose: action
+    set_called: action
+    ask: action
+    bring: action
+    leave: action
+    set_words: action
+    is_it: action
+    save: action
+  inject:
+    look: Look
+  view:
+    scroll(id="elsewhere-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="elsewhere"):
+      column(gap=16, padding=`4px ${edge}px 40px 20px`):
+        match trial:
+          some(t):
+            text(offers(t), class=Strong, color=look.ink, role="status", testId="trial-says")
+            for one, n in besides(t) key=one:
+              text(one, class=Small, color=look.sub, testId=`trial-also-${n}`)
+            if wrong != "":
+              text(wrong, color=look.alarm, role="alert", testId="elsewhere-wrong")
+            column(gap=12, width="100%", padding="8px 0"):
+              if brings(t):
+                Go(says=(busy ? "Bringing them in…" : "Bring them in"), press=bring, off=busy, id="trial-go")
+              Plain(says=(brings(t) ? "Not now" : "Back"), press=leave, id="trial-leave")
+            for k in t.rows key=k.id:
+              column(gap=2, width="100%"):
+                text(k.title, color=look.ink, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%")
+                if along(k) != "":
+                  text(along(k), class=Small, color=look.sub, testId=`trial-${k.id}`)
+            if t.fresh + t.more > t.rows.length && !t.whole:
+              text(`and ${t.fresh + t.more - t.rows.length} more`, class=Small, color=look.sub)
+            for one in t.odd key=one:
+              text(`Left out: ${one}`, class=Small, color=look.sub)
+          none:
+            match first(origins().filter(o => o.id == origin)):
+              some(o):
+                text(o.name, class=Strong, color=look.ink, role="heading", aria-level=3, testId="origin-name")
+                text(o.how, color=look.sub, testId="origin-how")
+                if wrong != "":
+                  text(wrong, color=look.alarm, role="alert", testId="elsewhere-wrong")
+                if o.asks:
+                  Field(value=called, typed=set_called, send=ask, hint="Your name there", says=`Your name on ${o.name}`, id="elsewhere-name")
+                  Go(says=(busy ? "Asking for it…" : "Get my list"), press=ask, off=(busy || called.trim() == ""), id="elsewhere-ask")
+                else:
+                  Go(says=(busy ? "Reading it…" : "Choose the file"), press=choose, off=busy, id="elsewhere-file")
+                Plain(says="Back", press=leave, id="elsewhere-back")
+              none:
+                match brought:
+                  some(t):
+                    text(came(t), class=Strong, color=look.ink, role="status", testId="elsewhere-came")
+                  none:
+                    column(width=0)
+                // A few at a time, above everything else. The next ones come up as you answer.
+                if words == "":
+                  for k in all.filter(k => match k.maybe { case some(m) => true, case none => false }).slice(0, 3) key=k.id:
+                    column(gap=2, width="100%", testId=`ask-${k.id}`):
+                      text(k.title, class=Name, color=look.ink, line-clamp=2)
+                      if along(k) != "":
+                        text(along(k), class=Small, color=look.sub)
+                      Ask(k=k, press=is_it)
+                text("Where did you read? Bring in the names and how far you were. The comics don’t come with them.", color=look.sub, testId="elsewhere-says")
+                column(width="100%"):
+                  for o in origins() key=o.id:
+                    button(press=start(o.id), appearance="none", class=Touch, width="100%", testId=`from-${o.id}`):
+                      row(gap=12, width="100%", min-height=48, align-items="center"):
+                        text(o.name, class=Strong, color=look.ink, text-align="left", flex=1, min-width=0)
+                        image("symbol:sf/chevron.right", width=12, height=12, color=look.sub, flex-shrink=0, aria-hidden=true)
+                if wrong != "":
+                  text(wrong, color=look.alarm, role="alert", testId="elsewhere-wrong")
+                column(gap=8, width="100%", padding="8px 0 0"):
+                  Plain(says="Save it all to a file", press=save, id="elsewhere-save")
+                  text("Everything you read, marked and remember. Keep it safe, or take it to another app.", class=Small, color=look.sub)
+                if lost:
+                  text("Ferry couldn’t read what you remember. Close this and open it again.", color=look.alarm, role="alert", testId="elsewhere-lost")
+                if count > 0 || (words != "" && !lost):
+                  column(gap=12, width="100%", padding="16px 0 0"):
+                    text(words == "" ? `You remember ${many(count, "thing")}` : count == 0 && !asking ? "Nothing is called that" : many(count, "thing"), class=Strong, color=look.ink, role="status", testId="elsewhere-count")
+                    if count > 12 || words != "":
+                      Field(value=words, typed=set_words, send=set_words(words), hint="Find one", says="Find something you remember", id="elsewhere-find")
+                    for k in all key=k.id:
+                      column(gap=2, width="100%", testId=`kept-${k.id}`):
+                        text(k.title, class=Name, color=look.ink, line-clamp=2)
+                        text([along(k), k.here ? "on your shelf" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, testId=`along-${k.id}`)
+                        if words != "":
+                          Ask(k=k, press=is_it)
+                    if count > all.length:
+                      text(`and ${count - all.length} more. Type a name to find one.`, class=Small, color=look.sub)

@@ -6,6 +6,9 @@ import os
 
 import struct ExactModules.CallContext
 
+/// It couldn't be shown, which isn't the same as changing your mind.
+struct Unasked: LocalizedError { var errorDescription: String? { "This device couldn’t show your files. Try again" } }
+
 /// What the screens can ask the device for. `Device` is the part that's different on a phone and a Mac.
 final class FerryModule: ExactModule {
   override class var views: [String: ExactNativeFactory] {
@@ -63,17 +66,31 @@ final class FerryModule: ExactModule {
   }
   /// The engine decides whether it's a theme. This only makes sure it's small enough to be one.
   func pick(context: CallContext, args: LocalFerry_PickArgs) async throws -> String {
-    await device.choose([.json, .plainText], many: false) { files in
+    try await device.choose([.json, .plainText], many: false) { files in
       guard let file = files.first, let bytes = try? FileHandle(forReadingFrom: file).read(upToCount: 9000) else { return "" }
       // Anything that isn't written like one is still sent, so the engine can say why not.
       let words = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
       return words.hasPrefix("{") ? words : "{\(words)"
     }
   }
+  /// The engine decides what kind of file it is, because a backup's name means nothing to the device.
+  func which(context: CallContext, args: LocalFerry_WhichArgs) async throws -> String {
+    try await device.choose([.data], many: false) { $0.first?.path(percentEncoded: false) ?? "" }
+  }
+  func draft(context: CallContext, args: LocalFerry_DraftArgs) async throws -> String {
+    let file = FileManager.default.temporaryDirectory.appending(path: args.name)
+    try? FileManager.default.removeItem(at: file)
+    return file.path(percentEncoded: false)
+  }
+  func save(context: CallContext, args: LocalFerry_SaveArgs) async throws -> Bool {
+    let file = URL(filePath: args.file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    return try await device.save(file)
+  }
   /// A folder that iCloud or anything else carries between your devices. A phone lets an app keep one you chose, so this needs
   /// no account with anybody.
   func folder(context: CallContext, args: LocalFerry_FolderArgs) async throws -> String {
-    await device.choose([.folder], many: false, copy: false) { folders in
+    try await device.choose([.folder], many: false, copy: false) { folders in
       guard let folder = folders.first else { return "" }
       guard Device.reach(folder) else { return "/" }
       defer { folder.stopAccessingSecurityScopedResource() }

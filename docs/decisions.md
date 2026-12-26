@@ -58,6 +58,11 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | Only you can connect a server, and its address is asked for like a password | Kavita’s address has your key in it. An agent can look around and keep things, but it gets short names for places, never a link |
 | What you ask to keep from a server is written down, then comes by itself | A series can take an hour, so nobody waits at a screen for it. Only what you asked for is written down. What’s here is always looked up in the folder, so a pulled plug costs the comic it was on. A server that shuts you out is left alone until you connect it again or press Resume |
 | `ureq` asks those servers | It’s small and waits for its answer, like the rest of the program. It uses the `rustls` we have. `base64` writes a login the way those servers want it, and `rustix`, which was here already, hides what you type at the password prompt. Ferry itself refuses plain `http` outside your home network, and any link to another website |
+| There’s one importer, and one list that anything can write | Mihon, MyAnimeList and AniList are readers that fill in [the same lines](../spec/README.md#a-list-from-anywhere) as anybody’s script can. No site is special, and nobody has to wait for us to support theirs |
+| A list from elsewhere only ever moves you forward | An old backup can’t undo what you’ve read since, here or on a device that’s off, and what you removed stays removed. Bringing the same list in twice changes nothing |
+| A list never decides what’s on your shelf | Two comics can have one name. Ferry asks “Is it this one?”, and only you can say |
+| Scores and notes stay where they were | Ferry has nowhere to keep a score yet, and says so. Bring the list in again once it has |
+| `miniz_oxide` unpacks those lists | It’s Rust all the way down, `flate2` is built on it, and it stops at a size we choose, so a small file can’t fill the memory |
 | Every ferry will serve OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof. **Not built yet:** today it’s a file our prototype makes |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |
 | Apache 2.0 | Free for anyone to use, change and build on |

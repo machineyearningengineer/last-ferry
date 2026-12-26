@@ -27,6 +27,7 @@ answer call "mark" with [5]
 answer call "marks" with [{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}]
 
 answer call "servers" with []
+answer call "remembered" with {"all":[],"count":0}
 answer call "connect" with {"at":"s1","title":"Attic"}
 answer call "disconnect" with true
 answer call "keepFrom" with true
@@ -1110,3 +1111,106 @@ test "three comics of one series on their way from a server are one cover on the
   clock settle
   expect tree has "arriving-list"
   expect tree has "arriving-keep-c"
+
+test "a list from somewhere else is shown first, and only then brought in":
+  answer call "which__module" with "/tmp/mine.tachibk"
+  answer call "importList" with {"source":"Mihon","whole":false,"fresh":2,"more":1,"filled":0,"same":4,"removed":1,"lost":60,"parts":0,"hides":0,"scores":3,"notes":0,"odd":["Lost. It has no title"],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","upto":"10.5","here":false,"maybe":null},{"id":"1","title":"Night Train","kind":"film","along":"want","upto":"","here":false,"maybe":null},{"id":"2","title":"Mars Mail","kind":"comic","along":"","upto":"4","here":false,"maybe":null}]}
+  size 466x678
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  expect tree has "elsewhere-says"
+  expect tree missing "elsewhere-count"
+  tap "from-mihon"
+  expect text "origin-name" == "Mihon"
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect text "trial-says" == "2 new from Mihon, and 1 further along there"
+  expect text "trial-also-0" == "4 already here"
+  expect text "trial-also-1" == "1 left out, because you removed them"
+  expect text "trial-also-2" == "60 couldn’t be read"
+  expect text "trial-0" == "Reading, up to 10.5"
+  expect text "trial-1" == "Want to watch"
+  expect text "trial-2" == "Up to 4"
+  answer call "remembered" with {"all":[{"id":"a1","title":"Harbour Dog","kind":"comic","along":"reading","upto":"10.5","here":false,"maybe":{"id":"77","title":"Harbour Dog"}}],"count":130}
+  tap "trial-go"
+  clock data
+  clock data
+  expect tree missing "trial-says"
+  expect text "elsewhere-count" == "You remember 130 things"
+  expect tree has "elsewhere-find"
+  expect text "elsewhere-came" == "3 brought in from Mihon"
+  expect tree has "is-a1"
+  answer call "matchUp" with true
+  answer call "remembered" with {"all":[{"id":"a1","title":"Harbour Dog","kind":"comic","along":"reading","upto":"10.5","here":true,"maybe":null}],"count":130}
+  tap "is-a1"
+  clock data
+  clock data
+  expect tree missing "is-a1"
+  expect text "along-a1" == "Reading, up to 10.5, on your shelf"
+
+test "a file that isn't a list says so, and changing your mind says nothing":
+  answer call "which__module" with ""
+  size 466x678
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  tap "from-app"
+  tap "elsewhere-file"
+  clock data
+  expect tree missing "elsewhere-wrong"
+  answer call "which__module" with "/tmp/x"
+  fail call "importList" as unavailable times 1
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect tree has "elsewhere-wrong"
+  expect tree missing "trial-says"
+  // A step back is where it’s from, and nothing’s wrong there.
+  tap "elsewhere-back"
+  expect tree missing "elsewhere-wrong"
+  expect tree has "from-anilist"
+
+test "a place that can be asked wants your name, and brings what it showed you":
+  answer call "importList" with {"source":"AniList","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","upto":"3","here":false,"maybe":null}]}
+  size 466x678
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  tap "from-anilist"
+  expect tree missing "elsewhere-file"
+  expect disabled "elsewhere-ask"
+  type "elsewhere-name" "mira"
+  tap "elsewhere-ask"
+  clock data
+  clock data
+  expect text "trial-says" == "1 new from AniList"
+  expect state list_asked == "mira"
+  tap "trial-leave"
+  expect tree has "elsewhere-ask"
+  tap "elsewhere-back"
+  expect tree has "from-mihon"
+
+test "a list that only fills in a date still asks first":
+  answer call "which__module" with "/tmp/list.xml"
+  answer call "importList" with {"source":"MyAnimeList","whole":false,"fresh":0,"more":0,"filled":1,"same":3,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[]}
+  size 466x678
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  tap "from-mal"
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect text "trial-says" == "Nothing new from MyAnimeList"
+  expect text "trial-also-0" == "1 here already, and gets a link or a date"
+  expect tree has "trial-go"

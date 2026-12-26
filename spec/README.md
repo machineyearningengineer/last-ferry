@@ -213,7 +213,7 @@ What you’ve read isn’t published, so no other program has to understand this
 | `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. The rest are about [what you remember](#what-you-remember). Keep one you don’t know, and pass it on |
 | `spot` | The page, for a mark. The number of a choice, for `private`. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
-| `at` | Milliseconds since 1970, but always later than every fact this device has seen |
+| `at` | Milliseconds since 1970, but always later than every fact this device has seen. What [a list](#a-list-from-anywhere) says is much earlier |
 
 For each `about`, `what` and `spot`, the largest `(at, value)` wins. That’s the only rule. So it doesn’t matter which device tells which, in what order, or how often.
 
@@ -235,8 +235,9 @@ A comic, a book, a film or anything else you want to remember is an entry, and n
 
 | `what` | `spot` | `value` |
 |---|---|---|
-| `entry` | 0 | What kind of thing it is, in one word: `comic`, `book`, `audio`, `film` |
+| `entry` | 0 | What kind of thing it is, in one word: `comic`, `book`, `audio`, `film`, `show` |
 | `title` | 0 | What it’s called |
+| `state` | 0 | Where you are with it, in one word: `want`, `reading`, `paused`, `dropped`, `finished` |
 | `upto` | 0 | The last chapter you finished, like `43` or `10.5` |
 | `began`, `ended` | 0 | A date, as `2019`, `2019-05` or `2019-05-03` |
 | `off` | 0 | `1` once you removed it |
@@ -245,13 +246,26 @@ A comic, a book, a film or anything else you want to remember is an entry, and n
 
 **The number of some text** is the first 6 bytes of its SHA-256 after a byte that’s `01`, read as one big-endian number. A place’s number is that of `PLACE`.
 
-**Entries that say the same link are one thing.** Nothing joins them. It’s worked out each time, and the latest of each fact counts. Entries that were removed only go with others that have the same `at` for `off`, so what was removed at once comes back at once.
+**Entries that say the same link are one thing.** Nothing joins them. It’s worked out each time, and the latest of each fact counts. Entries that were removed only go with others that have the same `at` for `off`, so what was removed at once comes back at once. One that only a list ever told a device about goes with any that was removed.
 
 **A series is found by its chapters,** because its folder can be called something else on every device. Take the number of `entry name `, the entry’s 16 bytes and the series’ plain title, and clear its last 4 bits. That’s N, and it leaves room for 16 series with one name: take the first that no other series here goes by. Then each chapter of the series gets a fact `is`, with `spot` N and `value` `1`. A plain title is Unicode NFC, without space at either end, in lower case, and then NFC again.
 
 A series here is what the entry is about if one of its chapters points at a number of its own name, and the last thing said about any of those was `1`. Its new chapters then get the same facts. If no series here has the name, it’s one that has more than half of the chapters that point there, or is more than half made of them. That one doesn’t pass anything on, or a book of the best chapters would hand it to everything else in it. So saying “it isn’t this” counts on every device where the series has the same name, and where it has another, you say it there.
 
 For `anilist:30013` the entry is `6de5adfb9f75b7d77ad0284dc8a4b146`. The number of `anilist` is `446345481778200`, and N for a series called `One Piece` is `471881286517392`.
+
+### A list from anywhere
+
+What somebody read in another app comes in as one JSON file, and [its schema](list.schema.json) says what can be in it. Every reader we have, for a backup or a site, makes these same lines first. After that nothing knows where they’re from.
+
+- **A line needs a title and a kind.** Any other part that isn’t written right is left out.
+- **It’s something you remember already** if they share a link. If it has no link, it’s the one with the number of `name:KIND/PLAIN TITLE`, made like a link’s. If neither, it’s the only one here with its kind and plain title, or any you removed, unless the two have different links at one place.
+- **The furthest one counts.** A later chapter does, and so does the `state` that comes with it. If it’s just as far, it’s the `state` that’s later in the table above, unless you said yours yourself. A date or a link only fills an empty place.
+- **What you removed or took back stays that way.** Something that only a list ever told a device about is removed with whatever you removed that has the same link.
+- **It’s old news, so its facts say so.** For a chapter `n`, thrown into whole thousandths, `at` is 1 + `n` for `upto`, and 1 + 8 × `n` + the state’s place in the table, from 1, for `state`. For the rest it’s 1. If there’s a fact already, it’s one more than that has, if that’s later. So what you did on any device wins, and of two lists the furthest does. Before 2⁴⁰, only a list ever said it.
+- **What Ferry writes has `facts` too,** and if there are any, they count and `things` don’t. If you remember nothing yet, all of it goes in as it is. If you do, what it remembers is a list like any other, and which series that is gets asked again. Your place, your bookmarks and your choices count if they’re later, aren’t in the future and take nothing away.
+
+### How your devices swap them
 
 **A note** is every fact a device knows, as `[1, [fact, fact, …]]`, sorted by `about`, `what` and `spot`, closed with the AES key, a nonce of zeros and nothing extra signed. This cipher is safe to use like that: the most it gives away is that two notes are the same. And we want them to be the same, because then devices that agree have the same print.
 

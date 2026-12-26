@@ -250,12 +250,21 @@ impl Line {
             "The server keeps sending Ferry in circles. If its address starts with https://, connect it with that",
         ))
     }
+    /// Asks a question that's too long for an address.
+    pub(crate) fn post(&self, path: &str, json: &str) -> Result<Vec<u8>, Fail> {
+        let asked = self.agent.post(format!("{}{path}", self.origin)).header("Content-Type", "application/json");
+        let got = asked.send(json).map_err(|e| why(&e))?;
+        match got.status().as_u16() {
+            200 => whole(got.into_body()),
+            401 | 403 => Err(Fail::Login),
+            404 => Err(Fail::Nothing),
+            429 => Err(said("It has been asked too much. Try again in a minute")),
+            n => Err(Fail::Said(format!("The server has a problem of its own (it said {n})"))),
+        }
+    }
     /// One page of a catalogue.
     pub(crate) fn page(&self, path: &str) -> Result<Vec<u8>, Fail> {
-        let (mut raw, body) = (vec![], self.ask(path)?.into_body());
-        let cut = |_| said("The server stopped halfway through its answer");
-        body.into_reader().take(PAGE + 1).read_to_end(&mut raw).map_err(cut)?;
-        if raw.len() as u64 > PAGE { Err(said("The server's list is too long to read")) } else { Ok(raw) }
+        whole(self.ask(path)?.into_body())
     }
     pub(crate) fn file(&self, path: &str) -> Result<Sent, Fail> {
         let got = self.ask(path)?;
@@ -263,6 +272,13 @@ impl Line {
         let body = got.into_body();
         Ok(Sent { name, bytes: body.content_length(), body: Box::new(body.into_reader()) })
     }
+}
+/// An answer, if it ends before it's too long to be one.
+fn whole(body: Body) -> Result<Vec<u8>, Fail> {
+    let mut raw = vec![];
+    let cut = |_| said("The server stopped halfway through its answer");
+    body.into_reader().take(PAGE + 1).read_to_end(&mut raw).map_err(cut)?;
+    if raw.len() as u64 > PAGE { Err(said("The server's list is too long to read")) } else { Ok(raw) }
 }
 /// Only letters that belong in an address.
 fn clean(path: &str) -> String {

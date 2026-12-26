@@ -21,7 +21,7 @@ use crate::{R, chapter, order, scan};
 pub(crate) use away::numbered;
 pub(crate) use chapters::Chapter;
 use db::Db;
-pub(crate) use entries::{Entry, Id, Says, by_link, spot};
+pub(crate) use entries::{Entry, Id, LISTS, Says, by_link, entries_in, spot};
 use ferry_core::Print;
 pub(crate) use places::Elsewhere;
 pub use rows::News;

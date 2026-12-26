@@ -1,6 +1,6 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
-use { add, hung, pick, put, take, woke } from "local/ferry"
-use About, Chapter, Closet, Copied, Devices, Edition, Found, Host, Joined, Line, Listing, Gone, Mark, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, across, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use { add, hung, pick, put, take, which, woke } from "local/ferry"
+use About, Chapter, Closet, Copied, Devices, Edition, Found, Host, Joined, Line, Listing, Gone, Mark, Memory, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Trial, across, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks from "./screens/ways.contract"
@@ -14,6 +14,7 @@ use First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
 use Servers, There from "./screens/servers.contract"
+use Elsewhere from "./screens/elsewhere.contract"
 
 font "Ferry Words"
   400 = "assets/words-400.ttf"
@@ -38,6 +39,7 @@ routes nav:
   devices "/devices" modal detents="fit-content,large"
   servers "/servers" modal detents="fit-content,large"
   removed "/removed" modal detents="fit-content,large"
+  elsewhere "/elsewhere" modal detents="fit-content,large"
   seen "/seen" modal detents="fit-content,large"
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
   join "/join" modal detents="fit-content,large"
@@ -311,6 +313,91 @@ component App:
       pairing = ""
       adding = false
       changes = changes + 1
+
+  // What you read somewhere else. A list is only read at first, and nothing changes until you say so.
+  state memory_words = ""
+  resource memory = remembered(memory_words.trim(), visit) as shape Memory else empty() when top(nav).name == "elsewhere"
+  state list_file = ""
+  state list_name = ""
+  state list_from = ""
+  // The name that was asked for, because you can go on typing while it’s on its way.
+  state list_asked = ""
+  // Where that was. If you’ve gone back since, nobody’s waiting for the answer.
+  state list_place = ""
+  state offered = false
+  state list_done = false
+  mutation list_at as shape string then readList
+    on failed(e):
+      list_wrong = said(e.message)
+  mutation tried as shape Trial then offer
+    on failed(e):
+      list_wrong = list_from == list_place ? said(e.message) : list_wrong
+  mutation brought_in as shape Trial then list_in
+    on failed(e):
+      list_wrong = said(e.message)
+  mutation settled_it as shape bool then looked
+    on failed(e):
+      list_wrong = said(e.message)
+  mutation wrote as shape bool
+    on failed(e):
+      list_wrong = said(e.message)
+  state list_wrong = ""
+  action toElsewhere:
+    offered = false
+    list_wrong = ""
+    list_file = ""
+    list_from = ""
+    memory_words = ""
+    list_done = false
+    nav = push(nav, path("elsewhere"))
+  action startList(from: string):
+    list_from = from
+    list_done = false
+    list_wrong = ""
+  action chooseList:
+    send list_at = which()
+  action readList:
+    let file = list_at ?? ""
+    list_file = file
+    if file != "" && list_from != "":
+      list_place = list_from
+      list_wrong = ""
+      send tried = importList(file, "", "", true)
+  action setListName(value: string):
+    list_name = value
+  action askList:
+    let name = list_name.trim()
+    if name != "" && !pending(tried):
+      list_file = ""
+      list_asked = name
+      list_place = list_from
+      list_wrong = ""
+      send tried = importList("", list_from, name, true)
+  action offer:
+    offered = list_from == list_place
+  // One step back: from what it would bring to how to get it, and from there to where it’s from.
+  action leaveList:
+    list_from = offered ? list_from : ""
+    offered = false
+    list_wrong = ""
+  action bringList:
+    if !pending(brought_in):
+      list_wrong = ""
+      send brought_in = importList(list_file, list_place, list_asked, false)
+  action list_in:
+    offered = false
+    list_from = ""
+    list_done = true
+    changes = changes + 1
+  action setMemoryWords(value: string):
+    memory_words = value
+  action isIt(what: string, where: string, yes: bool):
+    haptic("selection")
+    send settled_it = matchUp(what, where, yes)
+  action saveAll:
+    if !pending(wrote):
+      list_wrong = ""
+      send wrote = exportAll()
 
   // The servers you've connected, and what you keep from them.
   resource hosts = servers(visit) as shape Host[100] else empty() when top(nav).name == "servers"
@@ -722,6 +809,8 @@ component App:
                 text("Your devices")
               button(press=toSeen, popovertarget="other", popovertargetaction="hide", testId="seen-open"):
                 text("What others can see")
+              button(press=toElsewhere, popovertarget="other", popovertargetaction="hide", testId="elsewhere-open"):
+                text("Read elsewhere")
               button(press=toRemoved, popovertarget="other", popovertargetaction="hide", testId="removed-open"):
                 text("Removed")
               button(press=toDress, popovertarget="other", popovertargetaction="hide", testId="dress-open"):
@@ -829,6 +918,10 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your servers", edge=(20 + gutter), close=back)
             Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, edge=(20 + gutter), tall=tall, open=openServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
+        elif e.name == "elsewhere":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Read elsewhere", edge=(20 + gutter), close=back)
+            Elsewhere(all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
         elif e.name == "removed":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Removed", edge=(20 + gutter), close=back)

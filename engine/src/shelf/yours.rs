@@ -71,8 +71,17 @@ pub(crate) struct Fact {
 
 impl Fact {
     /// Small enough to be one of ours. What it's about may be something this version has never heard of.
-    fn fits(&self) -> bool {
-        self.about.len() <= 64 && self.what.len() <= 16 && self.value.len() <= 500 && (0..1 << 53).contains(&self.at)
+    pub(crate) fn fits(&self) -> bool {
+        // A page that can't be one would stop every screen that shows it.
+        let page = match self.what.as_str() {
+            "place" => self.value.is_empty() || self.value.parse::<u32>().is_ok_and(|page| page > 0),
+            "mark" => u32::try_from(self.spot).is_ok_and(|page| page > 0),
+            _ => true,
+        };
+        page && self.about.len() <= 64
+            && self.what.len() <= 16
+            && self.value.len() <= 500
+            && (0..1 << 53).contains(&self.at)
     }
 }
 
@@ -118,6 +127,12 @@ impl Shelf {
     /// Takes in what another device of yours knows, and says how much of it was news.
     pub(crate) fn hear(&self, all: &[Fact]) -> R<usize> {
         let change = self.begin()?;
+        let news = self.heard(all)?;
+        change.finish()?;
+        Ok(news)
+    }
+    /// The same, as part of a bigger change.
+    pub(crate) fn heard(&self, all: &[Fact]) -> R<usize> {
         let (mut news, mut read) = (0, BTreeSet::new());
         for f in all.iter().filter(|f| f.fits()) {
             if self.keep(f)? {
@@ -142,7 +157,6 @@ impl Shelf {
         }
         read.into_iter().try_for_each(|chapter| self.bring_in(chapter))?;
         self.veil()?;
-        change.finish()?;
         Ok(news)
     }
     /// Says something about a device of yours, if it isn't what was said last.
@@ -225,6 +239,12 @@ impl Shelf {
         let sql = "select spot from yours.fact where about = (select same from work where id = ?) and what = 'mark'
             and value <> '' order by spot";
         self.db.all(sql, [work.id], |r| r.get(0))
+    }
+    /// Every chapter you opened, in the order of the shelf.
+    pub(crate) fn begun(&self) -> R<Vec<Work>> {
+        let mut all = self.db.all(&format!("{WORK} where seen > 0"), [], Work::read)?;
+        all.sort_by_key(|work| work.spot.clone());
+        Ok(all)
     }
     /// Everything you marked, the latest first. One that isn't on this shelf any more is kept, but not shown.
     pub(crate) fn marks(&self, before: i64, most: usize) -> R<Vec<Mark>> {

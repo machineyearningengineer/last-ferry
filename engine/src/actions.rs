@@ -7,7 +7,7 @@ use crate::{
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
     dress::{restyle, theme},
-    entry, gone, hide, invite, keep, limit, pack,
+    entry, gone, hide, history, invite, keep, limit, pack,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
     room, servers, sites, spare,
 };
@@ -172,6 +172,8 @@ pub const ALL: &[Action] = &[
     hide::SHOWN,
     entry::REMEMBER,
     entry::REMEMBERED,
+    history::IMPORT,
+    history::EXPORT,
     Action {
         name: "pause",
         says: "Stop sending to other people at once. You can still read everything yourself",

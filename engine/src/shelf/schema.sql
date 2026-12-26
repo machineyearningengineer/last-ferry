@@ -67,6 +67,7 @@ create index work_part on work(part, spot);
 create index work_chapter on work(chapter, spot);
 create index work_maker on work(part, maker);
 create index work_lang on work(part, lang, spot);
+create index work_begun on work(seen) where seen > 0;
 create index work_tongue on work(seen) where lang <> '';
 create index work_release on work(release);
 create index work_same on work(same);

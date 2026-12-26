@@ -121,7 +121,7 @@ T("and one who knows its prints hears what they'd hear about nothing", (await pr
   page[`${K}/series/5N`] = feed("Night Garden", many.map((_, i) => [`Night ${i + 1}`, `/f/Night%20${i + 1}.cbz`])); page[`${K}/catalog`] = page[`${K}/catalog`].replace("</feed>", `<entry><title>Night Garden</title><link rel="subsection" type="application/atom+xml;kind=navigation" href="${K}/series/5N"/></entry></feed>`)
   const whole = file["/f/Night 3.cbz"], before = await news(); file["/f/Night 3.cbz"] = s => { s.writeHead(200, { "content-length": whole.length }); s.write(whole.subarray(0, 4000)) }
   const way = await go("Komga", "Night Garden"), asked = await json("ann", "keep", way.at, "--later"), waits = await json("ann", "coming"), p = start("ann", "resume", [])
-  for (let n = 0; n < 80 && !files("ann").some(f => f.endsWith(".part")); n++) await nap(100)
+  for (let n = 0; n < 150 && !(files("ann").filter(f => /^Night Garden\/.*\.cbz$/.test(f)).length === 2 && files("ann").some(f => f.endsWith(".part"))); n++) await nap(100)
   const half = await json("ann", "coming"), died = new Promise(ok => p.on("close", ok)); p.kill("SIGKILL"); await died; file["/f/Night 3.cbz"] = whole
   const rest = await json("ann", "resume"), done = await json("ann", "coming")
   T("asking for later only writes it down", asked.id === waits.coming[0].id && waits.coming[0].comics === 0 && waits.coming[0].from === "Komga")

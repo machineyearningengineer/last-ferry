@@ -24,6 +24,7 @@ mod gone;
 mod guests;
 pub mod handover;
 mod hide;
+mod history;
 mod invite;
 mod keep;
 mod keeping;

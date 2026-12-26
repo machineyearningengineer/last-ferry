@@ -22,6 +22,8 @@ mod goes;
 mod tests;
 
 pub(crate) type Id = [u8; 16];
+/// A list from somewhere else says things long before anybody could have: before this, in 2004.
+pub(crate) const LISTS: i64 = 1 << 40;
 /// What was said last about one part of an entry.
 type Last = (i64, String);
 /// Something to say: what, its spot and its value.
@@ -34,6 +36,8 @@ pub(crate) struct Entry {
     pub(crate) id: Id,
     pub(crate) every: Vec<Id>,
     pub(crate) links: BTreeSet<String>,
+    /// The numbers of the places you ever gave it a link for, or took one back from.
+    pub(crate) places: BTreeSet<i64>,
     /// You removed it.
     pub(crate) off: bool,
     /// When you last said anything about it.
@@ -44,6 +48,10 @@ impl Entry {
     /// `entry` is what kind of thing it is.
     pub(crate) fn told(&self, what: &str) -> &str {
         self.said.get(what).map_or("", |(_, value)| value)
+    }
+    /// When that was, or nothing if it was never said. Before `LISTS`, only a list ever said it.
+    pub(crate) fn when(&self, what: &str) -> Option<i64> {
+        self.said.get(what).map(|(at, _)| *at)
     }
 }
 struct One {
@@ -61,16 +69,75 @@ impl One {
             .map(|(_, (_, link))| link)
     }
 }
-fn together(all: Vec<One>) -> Option<Entry> {
-    let (id, off) = (all.first()?.id, all.first()?.off().is_some());
+/// Which ones are the same thing. Each points at an earlier one of its set, and the first at itself.
+struct Sets(Vec<usize>);
+impl Sets {
+    fn first(&mut self, mut n: usize) -> usize {
+        while let Some(up) = self.0.get(n).copied().filter(|up| *up != n) {
+            // Half as far next time, so ten thousand with one link are still quick.
+            let over = self.0.get(up).copied().unwrap_or(up);
+            self.0.iter_mut().skip(n).take(1).for_each(|to| *to = over);
+            n = over;
+        }
+        n
+    }
+    fn join(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.first(a), self.first(b));
+        self.0.iter_mut().skip(a.max(b)).take(1).for_each(|to| *to = a.min(b));
+    }
+}
+/// The entries in some facts, as they'd be if they were all that's known.
+pub(crate) fn entries_in(all: &[Fact]) -> Vec<Entry> {
+    let mut ids = BTreeMap::<Id, One>::new();
+    for fact in all.iter().filter(|fact| fact.what != "joined") {
+        let Ok(id) = Id::try_from(fact.about.as_slice()) else { continue };
+        let said = &mut ids.entry(id).or_insert_with(|| One { id, said: BTreeMap::new() }).said;
+        let (last, old) = ((fact.at, fact.value.clone()), said.entry((fact.what.clone(), fact.spot)).or_default());
+        *old = last.max(std::mem::take(old));
+    }
+    gather(ids.into_values().filter(|one| one.said.contains_key(&("entry".into(), 0))).collect())
+}
+/// Puts together what's one thing.
+fn gather(all: Vec<One>) -> Vec<Entry> {
+    let (mut sets, mut off) = (Sets((0..all.len()).collect()), HashMap::<String, usize>::new());
+    let (mut by_link, mut by_time) = (HashMap::<String, usize>::new(), HashMap::<i64, usize>::new());
+    for (n, one) in all.iter().enumerate() {
+        // What was removed at once comes back at once. What's still there goes by its links.
+        if let Some(at) = one.off() {
+            sets.join(*by_time.entry(at).or_insert(n), n);
+            off.extend(one.links().map(|link| (link.clone(), n)));
+        } else {
+            one.links().for_each(|link| sets.join(*by_link.entry(link.clone()).or_insert(n), n));
+        }
+    }
+    let mut out = BTreeMap::<usize, Vec<One>>::new();
+    for (n, one) in all.into_iter().enumerate() {
+        out.entry(sets.first(n)).or_default().push(one);
+    }
+    // A device that hadn't heard you removed something can be given a list with it in. That's no reason for it to come back.
+    let gone = |all: &Vec<One>| {
+        let only_listed = all.iter().all(|one| one.off().is_none() && one.said.values().all(|(at, _)| *at < LISTS));
+        only_listed.then(|| all.iter().flat_map(One::links).find_map(|link| off.get(link).copied())).flatten()
+    };
+    for (n, to) in out.iter().filter_map(|(n, all)| Some((*n, gone(all)?))).collect::<Vec<_>>() {
+        let more = out.remove(&n).unwrap_or_default();
+        out.entry(sets.first(to)).or_default().extend(more);
+    }
+    out.into_values().filter_map(together).collect()
+}
+fn together(mut all: Vec<One>) -> Option<Entry> {
+    all.sort_by_key(|one| one.id);
+    let (id, off) = (all.first()?.id, all.iter().any(|one| one.off().is_some()));
     let (every, links) = (all.iter().map(|one| one.id).collect(), all.iter().flat_map(One::links).cloned().collect());
+    let places =
+        all.iter().flat_map(|one| one.said.keys()).filter(|(what, _)| what == "link").map(|(_, n)| *n).collect();
     let mut said = BTreeMap::<String, Last>::new();
     for ((what, _), last) in all.into_iter().flat_map(|one| one.said).filter(|((_, spot), _)| *spot == 0) {
         let old = said.entry(what).or_default();
         *old = last.max(std::mem::take(old));
     }
     let at = said.values().map(|(at, _)| *at).max().unwrap_or_default();
-    Some(Entry { id, every, links, off, at, said })
+    Some(Entry { id, every, links, places, off, at, said })
 }
 
 /// A number that JSON can carry, and never 0.
@@ -97,32 +164,11 @@ impl Shelf {
     /// Everything you remember, in no order. The ones you removed are in it too.
     pub(crate) fn entries(&self) -> R<Vec<Entry>> {
         let ids = self.db.all("select about from yours.fact where what = 'entry'", [], |r| r.get::<_, Vec<u8>>(0))?;
-        let mut sets = BTreeMap::<usize, Vec<One>>::new();
-        let (mut by_link, mut by_time) = (HashMap::<String, usize>::new(), HashMap::<i64, usize>::new());
         let ids: BTreeSet<Id> = ids.iter().filter_map(|id| id.as_slice().try_into().ok()).collect();
-        for (n, id) in ids.into_iter().enumerate() {
-            let sql = "select what, spot, value, at from yours.fact where about = ? and what <> 'joined'";
-            let read = |r: &Row| Ok(((r.get(0)?, r.get(1)?), (r.get(3)?, r.get(2)?)));
-            let one = One { id, said: self.db.all(sql, [id], read)?.into_iter().collect() };
-            // What was removed at once comes back at once. What's still there goes by its links.
-            let mut with: BTreeSet<usize> = match one.off() {
-                Some(at) => by_time.insert(at, n).into_iter().collect(),
-                None => one.links().filter_map(|link| by_link.get(link).copied()).collect(),
-            };
-            let to = with.pop_first().unwrap_or(n);
-            let mut all = sets.remove(&to).unwrap_or_default();
-            all.extend(with.into_iter().filter_map(|other| sets.remove(&other)).flatten());
-            all.push(one);
-            for one in &all {
-                match one.off() {
-                    Some(at) => by_time.extend([(at, to)]),
-                    None => by_link.extend(one.links().map(|link| (link.clone(), to))),
-                }
-            }
-            all.sort_by_key(|one| one.id);
-            sets.insert(to, all);
-        }
-        Ok(sets.into_values().filter_map(together).collect())
+        let sql = "select what, spot, value, at from yours.fact where about = ? and what <> 'joined'";
+        let read = |r: &Row| Ok(((r.get(0)?, r.get(1)?), (r.get(3)?, r.get(2)?)));
+        let one = |id| Ok(One { id, said: self.db.all(sql, [id], read)?.into_iter().collect() });
+        Ok(gather(ids.into_iter().map(one).collect::<R<_>>()?))
     }
     /// Says these things about one entry.
     pub(crate) fn note(&self, id: &Id, all: impl IntoIterator<Item = Says>, at: i64) -> R<()> {
@@ -263,6 +309,9 @@ impl Shelf {
             let one = |id| self.db.one(&format!("{SERIES} where id = ?"), [id], Series::read);
             Ok(ids.into_iter().map(one).collect::<R<Vec<_>>>()?.into_iter().flatten().collect())
         };
-        Ok([read(mine)?, read(maybe)?])
+        // One can go by two names, its folder's and the one inside it. What it's called here is the better guess.
+        let mut maybe = read(maybe)?;
+        maybe.sort_by_key(|s| fold(&s.title) != fold(entry.told("title")));
+        Ok([read(mine)?, maybe])
     }
 }

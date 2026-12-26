@@ -23,12 +23,21 @@ impl Home {
     }
     /// A comic with one page of its own.
     fn put(&self, name: &str, n: u8) {
+        self.put_as(name, n, None);
+    }
+    /// The same, with what its own file says the series is.
+    fn put_as(&self, name: &str, n: u8, series: Option<&str>) {
         let at = self.0.join("comics").join(name);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
         let page = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat();
         let mut zip = Writer::default();
         let mut file = zip.add("1.png", &page).unwrap();
         file.extend(&page);
+        if let Some(series) = series {
+            let info = format!("<ComicInfo><Series>{series}</Series></ComicInfo>");
+            file.extend(zip.add("ComicInfo.xml", info.as_bytes()).unwrap());
+            file.extend(info.as_bytes());
+        }
         file.extend(zip.finish().unwrap());
         std::fs::write(at, file).unwrap();
     }
@@ -97,6 +106,18 @@ fn what_you_remove_can_come_back() {
 }
 
 #[test]
+fn the_better_guess_is_the_one_called_that_here() {
+    let home = Home::new("guess");
+    home.put_as("Garden (Komga)/1.cbz", 1, Some("Garden"));
+    home.series();
+    home.put("Garden/1.cbz", 2);
+    home.series();
+    let one = home.say(json!({ "title": "Garden", "upto": "1" }));
+    let names: Vec<&str> = one["maybe"].as_array().unwrap().iter().map(|one| one["title"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Garden", "Garden (Komga)"]);
+}
+
+#[test]
 fn a_series_here_can_be_one_of_them() {
     let home = Home::new("series");
     for (n, name) in ["Garden/1.cbz", "Garden/2.cbz", "Boats/1.cbz", "Boats/2.cbz"].into_iter().enumerate() {
@@ -110,8 +131,10 @@ fn a_series_here_can_be_one_of_them() {
     // The same name is only a guess.
     let one = home.say(json!({ "title": "garden", "upto": "1" }));
     assert_eq!((ids(&one, "series"), ids(&one, "maybe")), (vec![], vec![garden.clone()]));
+    assert_eq!(home.titles(json!({ "maybe": true })).len(), 1);
     let one = home.say(json!({ "id": one["id"], "series": garden }));
     assert_eq!((ids(&one, "series"), ids(&one, "maybe")), (vec![garden.clone()], vec![]));
+    assert!(home.titles(json!({ "maybe": true })).is_empty());
     // From then on the series finds it, and a new chapter changes nothing.
     home.put("Garden/3.cbz", 9);
     assert_eq!(home.series().len(), 2);
@@ -156,6 +179,9 @@ fn a_long_list_comes_in_parts() {
     assert_eq!((&first["remembered"][0]["title"], &first["all"]), (&json!("Thing 0"), &json!(5)));
     let rest = home.titles(json!({ "after": first["next"] }));
     assert_eq!(rest, ["Thing 3", "Thing 2", "Thing 1"]);
+    // The last one it gave has moved on since. Nothing older is missed.
+    home.say(json!({ "title": "thing 4", "upto": "2" }));
+    assert_eq!(home.titles(json!({ "after": first["next"] })), ["Thing 3", "Thing 2", "Thing 1"]);
     assert_eq!(home.titles(json!({ "words": "4" })), ["Thing 4"]);
     assert!(home.ask("remembered", json!({ "after": "x" })).is_err());
 }

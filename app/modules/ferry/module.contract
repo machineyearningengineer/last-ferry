@@ -15,6 +15,11 @@ module:
   async add() -> int
   // Lets somebody choose one small text file, and says what's in it. Nothing, if they changed their mind.
   async pick() -> string
+  // Lets somebody choose any file, and says where it is. Nothing, if they changed their mind.
+  async which() -> string
+  // Somewhere to write a file called this before `save`, which lets somebody choose where it goes and says whether they did.
+  async draft(name: string) -> string
+  async save(file: string) -> bool
   // Lets somebody choose a folder that carries notes between their devices, and says what it's called, or "/" if it can't be
   // kept. `carried` says where it is now, and `uncarry` stops using it.
   async folder() -> string

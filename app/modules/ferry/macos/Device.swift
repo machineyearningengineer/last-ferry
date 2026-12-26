@@ -96,27 +96,43 @@ import UniformTypeIdentifiers
     guard let comics = Self.comics else { return 0 }
     let bare = ((try? FileManager.default.contentsOfDirectory(at: comics, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []).isEmpty
     let says = bare ? "Choose the folder your comics are in, or choose comics to copy into “\(comics.lastPathComponent)”." : "What you choose is copied into “\(comics.lastPathComponent)”."
-    let chosen = await panel(kinds + [.folder], many: true, says: says)
+    let chosen = await panel(kinds + [.folder], many: true, says: says) ?? []
     if bare, chosen.count == 1, let folder = chosen.first, folder.hasDirectoryPath { return Self.keep(folder) ? 1 : 0 }
     // A big folder takes a while on another disk.
     return await Task.detached { Int64(chosen.filter { bring($0, into: comics) }.count) }.value
   }
-  func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: ([URL]) -> T) async -> T {
-    use(await panel(kinds, many: many, says: ""))
+  func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: ([URL]) -> T) async throws -> T {
+    guard let chosen = await panel(kinds, many: many, says: "") else { throw Unasked() }
+    return use(chosen)
   }
-  /// Changing your mind is the same as choosing nothing.
-  private func panel(_ kinds: [UTType], many: Bool, says: String) async -> [URL] {
-    guard !open else { return [] }
+  /// Puts a copy where somebody chooses, and says whether they did. The panel asks before it replaces anything. A full disk
+  /// mustn't look like changing your mind.
+  func save(_ file: URL) async throws -> Bool {
+    guard !open, let front else { throw Unasked() }
+    open = true
+    defer { open = false }
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = file.lastPathComponent
+    guard await panel.beginSheetModal(for: Self.top(front)) == .OK, let to = panel.url else { return false }
+    try Data(contentsOf: file).write(to: to, options: .atomic)
+    return true
+  }
+  /// A window can only show one sheet, and a settings screen may already be one.
+  private static func top(_ window: NSWindow) -> NSWindow {
+    var front = window
+    while let sheet = front.attachedSheet { front = sheet }
+    return front
+  }
+  /// Changing your mind is the same as choosing nothing. Not being able to ask is nothing at all.
+  private func panel(_ kinds: [UTType], many: Bool, says: String) async -> [URL]? {
+    guard !open else { return nil }
     open = true
     defer { open = false }
     let panel = NSOpenPanel()
     (panel.canChooseDirectories, panel.canChooseFiles) = (kinds.contains(.folder), kinds != [.folder])
     (panel.allowedContentTypes, panel.allowsMultipleSelection, panel.message) = (kinds, many, says)
-    guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return [] }
-    // A window can only show one sheet, and a settings screen may already be one.
-    var front = window
-    while let sheet = front.attachedSheet { front = sheet }
-    return await panel.beginSheetModal(for: front) == .OK ? panel.urls : []
+    guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return nil }
+    return await panel.beginSheetModal(for: Self.top(window)) == .OK ? panel.urls : []
   }
 }
 

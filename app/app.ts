@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, folder, open, uncarry } from "local/ferry";
+import { ask, bare, carried, draft, folder, open, save, uncarry } from "local/ferry";
 
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
@@ -316,4 +316,40 @@ export async function browse(leaf: string): Promise<Listing> {
 export async function keepFrom(at: string, book: string): Promise<boolean> {
   await act("keep", book ? { at, book } : { at });
   return true;
+}
+// What you remember, whether or not it's here.
+type Kept = { id: string; title: string; kind: string; along: string; upto: string; here: boolean; maybe: { id: string; title: string } | null };
+type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; links: string[]; series?: unknown[]; maybe?: { id: string; title: string }[] };
+const told = (e: Told, n: number): Kept => ({
+  id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
+});
+export async function remembered(words: string, _visit: number): Promise<{ all: Kept[]; count: number }> {
+  if (words) {
+    const { remembered: all, all: count } = await act("remembered", { words, most: 100 });
+    return { all: all.map(told), count };
+  }
+  // The ones it has a question about come first, or you'd never find them in a long list.
+  const [asks, last] = [await act("remembered", { maybe: true, most: 30 }), await act("remembered", { most: 70 })];
+  const first = new Set(asks.remembered.map((e: Told) => e.id));
+  return { all: [...asks.remembered, ...last.remembered.filter((e: Told) => !first.has(e.id))].map(told), count: last.all };
+}
+// Whether something you remember is this series here.
+export async function matchUp(id: string, series: string, yes: boolean): Promise<boolean> {
+  await act("remember", yes ? { id, series } : { id, not: series });
+  return true;
+}
+type Trial = { source: string; whole: boolean; fresh: number; more: number; filled: number; same: number; removed: number; lost: number; parts: number; hides: number; scores: number; notes: number; odd: string[]; rows: Kept[] };
+// A list from somewhere else: a file, or your name at a place that can be asked. `only` says what it would bring, and changes nothing.
+export async function importList(file: string, from: string, name: string, only: boolean): Promise<Trial> {
+  const it = await act("import", { ...(file ? { file } : { from, name }), try: only, most: 50 });
+  const odd = it.odd.map((o: { title: string; why: string }) => `${o.title}. ${o.why}`);
+  return {
+    source: it.from, whole: it.whole, fresh: it.new, more: it.more, filled: it.filled, same: it.same, removed: it.removed, lost: it.left, parts: it.parts, hides: it.private, scores: it.scores, notes: it.notes, odd: [...new Set<string>(odd)], rows: it.rows.map(told),
+  };
+}
+// The engine writes it, and then you choose where it goes.
+export async function exportAll(): Promise<boolean> {
+  const file = await draft({ name: "What I read.json" });
+  await act("export", { file });
+  return save({ file });
 }
