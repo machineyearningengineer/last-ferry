@@ -1,6 +1,6 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
-use Reading, About, Chapter, Closet, Copied, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use Sharing, Reading, About, Chapter, Closet, Copied, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain, Problem from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, stands from "./screens/ways.contract"
@@ -585,6 +585,39 @@ component App:
     show = ""
     nav = go(nav, "/")
 
+  // The app never starts a public server. The same shelf can be serving guests from Ferry on this computer.
+  resource traffic = sharing(visit) as shape Sharing else empty() when opened
+  derive sharing_here = traffic.enabled || traffic.sent > 0 || traffic.recent > 0
+  task watch_sharing when opened && (traffic.enabled || traffic.recent > 0 || top(nav).name == "arriving"):
+    every(3000, checkSharing)
+  action checkSharing:
+    if !pending(traffic) && !pending(sharing_changed):
+      refresh traffic
+  // Refresh cover lamps on activity changes, including the last page going quiet.
+  state sent_seen = 0
+  state recent_seen = 0
+  task changed_lamps when (traffic.recent != recent_seen || (traffic.recent > 0 && traffic.sent != sent_seen)) key=`${traffic.recent} ${traffic.sent}`:
+    after(1, refreshLamps)
+  action refreshLamps:
+    recent_seen = traffic.recent
+    sent_seen = traffic.sent
+    refresh shelves
+    refresh continuing
+    refresh inner
+    refresh hits
+    refresh story
+    refresh detail
+    refresh parts
+  state sharing_screen = ""
+  mutation sharing_changed as shape bool then checkSharing
+    on failed(e):
+      changeFailed(sharing_screen, "Ferry couldn’t change guest sharing. Try again.")
+  action switchSharing:
+    if !pending(sharing_changed) && !pending(traffic) && !failed(traffic):
+      clearChange()
+      sharing_screen = active_screen
+      send sharing_changed = pauseSharing(!traffic.paused)
+
   // What's on its way. It's only watched while something is moving, and the shelf is asked again once a series begins
   // or ends. A chapter finishing only changes the list it's in.
   resource moving = coming(visit) as shape Series[60] else empty() when opened
@@ -789,6 +822,8 @@ component App:
     every(20000, askDevices)
   action askDevices:
     refresh mine
+    if !traffic.enabled && traffic.recent == 0:
+      checkSharing()
   // A big library takes a few seconds to list the first time, so the shelf fills while you watch.
   task fill_up when pending(mine):
     every(1500, fillUp)
@@ -1307,6 +1342,7 @@ component App:
       words = ""
       nav = push(back(nav), path("series", s.id, s.title))
   action toArriving:
+    checkSharing()
     nav = push(nav, path("arriving"))
   action toCopy:
     nav = push(nav, path("copy"))
@@ -1377,9 +1413,9 @@ component App:
               button(press=openRail, aria-label=(railing ? "Close the list" : "Parts of your shelf"), testId="rail-open"):
                 image(mac ? "symbol:sf/sidebar.left" : "symbol:sf/line.3.horizontal")
               text(place_name, role="heading", aria-level=2, flex=1)
-              button(press=toArriving, aria-label="What’s arriving", testId="arriving"):
+              button(press=toArriving, aria-label=(traffic.recent > 0 ? "Transfers, pages recently sent" : traffic.paused ? "Transfers, guest sharing paused" : sharing_here ? "Transfers" : "What’s arriving"), testId="arriving"):
                 // A Mac's bar only takes Apple's own pictures.
-                image((mac ? (busy ? "symbol:sf/lightbulb.fill" : "symbol:sf/lightbulb") : busy ? "symbol:icon.lit" : "symbol:icon.lamp"))
+                image((mac ? (busy || traffic.recent > 0 ? "symbol:sf/lightbulb.fill" : "symbol:sf/lightbulb") : busy || traffic.recent > 0 ? "symbol:icon.lit" : "symbol:icon.lamp"))
               button(popovertarget="new", aria-label="Add comics", testId="new"):
                 image("symbol:add")
               button(popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
@@ -1673,13 +1709,15 @@ component App:
                       text(m.series == none ? `Page ${m.page}` : `${m.label}, page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
         elif e.name == "arriving":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
-            Head(says="Arriving", edge=(20 + gutter), close=back)
+            Head(says=(sharing_here ? "Transfers" : "Arriving"), edge=(20 + gutter), close=back)
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
-            if failed(moving):
+            if failed(traffic):
+              Problem(message="Ferry couldn’t check guest sharing.", retry=true, press=checkSharing)
+            elif failed(moving):
               Problem(message="Ferry couldn’t load your downloads.", retry=true, press=lookOut)
-            else:
-              Arriving(tall=tall, all=moving, at=at, edge=(20 + gutter), open=openArriving, hush=hush, drop=drop)
+            if (!failed(moving) && !moving.isEmpty()) || (!failed(traffic) && sharing_here) || (!failed(moving) && !failed(traffic)):
+              Arriving(traffic=traffic, sharing=(sharing_here && !failed(traffic)), changing=pending(sharing_changed), toggle=switchSharing, tall=tall, all=moving, at=at, edge=(20 + gutter), open=openArriving, hush=hush, drop=drop)
         elif e.name == "piles":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Add to a pile", edge=(20 + gutter), close=back)

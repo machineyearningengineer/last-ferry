@@ -6,6 +6,8 @@ answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","h
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
 answer call "restyle" with true
 answer call "coming" with []
+answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false}
+answer call "pauseSharing" with true
 answer call "devices" with {"all":[],"news":0}
 answer call "join" with {"with":"Desk","heard":3,"others":[]}
 answer call "hold" with true
@@ -633,7 +635,7 @@ test "the lamp lists everything arriving, with one pause for all of it":
   answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":true,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   tap "hush-all"
   clock data
-  expect text "hush-all" == "Resume everything"
+  expect text "hush-all" == "Resume downloads"
   // Nothing is cut off, however many lines a row has.
   expect layout "drop-9" height >= 48
   expect layout "drop-9" bottom <= 640
@@ -2440,3 +2442,80 @@ test "failed chapter search is different from no matches":
   clock data
   expect tree missing "load-error"
   expect tree has "no-chapter"
+
+test "an idle private shelf does not advertise sharing controls":
+  size 375x667
+  clock data
+  tap "arriving"
+  clock settle
+  expect tree missing "sharing"
+  expect tree has "all-here"
+
+test "the lamp shows recent uploads and guest pause is separate from downloads":
+  answer call "sharing" with {"recent":1,"paused":false,"sent":1250000,"today":"1.3 MB","enabled":true}
+  size 375x667
+  clock data
+  expect name "arriving" == "Transfers, pages recently sent"
+  tap "arriving"
+  clock settle
+  expect text "sent-today" == "1.3 MB sent to guests today"
+  expect tree has "sending-now"
+  expect tree missing "hush-all"
+  expect tree missing "all-here"
+  expect text "pause-sharing" == "Pause guest sharing"
+  answer call "sharing" with {"recent":0,"paused":true,"sent":1250000,"today":"1.3 MB","enabled":true}
+  tap "pause-sharing"
+  clock data
+  expect text "pause-sharing" == "Resume guest sharing"
+  expect tree missing "sending-now"
+  answer call "pauseSharing" with false
+  answer call "sharing" with {"recent":0,"paused":false,"sent":1250000,"today":"1.3 MB","enabled":true}
+  tap "pause-sharing"
+  clock data
+  expect text "pause-sharing" == "Pause guest sharing"
+
+test "a cover and its chapter light up and go quiet without reopening the book":
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":true}
+  answer call "reading" with []
+  answer call "piles" with []
+  answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":3,"chapters":4,"missing":1,"read":2,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  size 375x667
+  clock data
+  clock settle
+  expect name "series-1" == "Blue Hour, 3 of 4 saved, 2 of 4 read, 1 chapter missing"
+  answer call "sharing" with {"recent":1,"paused":false,"sent":512,"today":"512 bytes","enabled":true}
+  answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":3,"chapters":4,"missing":1,"read":2,"cover":"aa","first":"r1","sending":true,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  clock +3000
+  clock data
+  clock +10
+  clock data
+  expect name "series-1" == "Blue Hour, 3 of 4 saved, 2 of 4 read, 1 chapter missing, being sent to somebody"
+  answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":true,"missing":0,"others":[],"heading":"Volume 1","ends":"top ","credit":"","came":false},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"heading":"","ends":" ","credit":"","came":true},{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":2,"others":[],"heading":"Volume 2","ends":" bottom","credit":"","came":false}]
+  tap "series-1"
+  clock settle
+  clock data
+  expect tree has "sending-r1"
+  expect layout "others-r1" right <= 375
+  answer call "sharing" with {"recent":0,"paused":false,"sent":512,"today":"512 bytes","enabled":true}
+  answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[],"heading":"Volume 1","ends":"top ","credit":"","came":false},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"heading":"","ends":" ","credit":"","came":true},{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":2,"others":[],"heading":"Volume 2","ends":" bottom","credit":"","came":false}]
+  clock +3000
+  clock data
+  clock +10
+  clock data
+  expect tree missing "sending-r1"
+
+test "when pausing sharing fails downloads stay separate and the button still offers pause":
+  answer call "sharing" with {"recent":1,"paused":false,"sent":1200,"today":"1.2 KB","enabled":true}
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
+  size 375x667
+  clock data
+  tap "arriving"
+  clock settle
+  fail call "pauseSharing" as unavailable times 1
+  tap "pause-sharing"
+  clock data
+  expect text "change-error" == "Ferry couldn’t change guest sharing. Try again."
+  expect text "pause-sharing" == "Pause guest sharing"
+  expect text "hush-all" == "Pause downloads"
+  expect layout "pause-sharing" right <= 375
+  expect layout "hush-all" bottom <= 667

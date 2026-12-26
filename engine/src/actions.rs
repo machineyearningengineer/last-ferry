@@ -263,6 +263,7 @@ pub const ALL: &[Action] = &[
         says: "Copy a shelf somebody is sharing. It only adds files",
         needs: &[
             Need { name: "link", kind: Kind::Text, must: true, says: "The link they gave you" },
+            may("fallback", Kind::Text, "Another address:port for this invitation if the first cannot be reached"),
             may("later", Kind::Yes, "Only make the queue. `resume` starts it"),
             may("opened", Kind::Yes, "List all of it now, and fetch each chapter when you open it"),
             KEEP_FREE,

@@ -47,6 +47,10 @@ If somebody re-saved a page, its fingerprint is new. When the pages either side 
 
 Send the `ferry://` invitation privately. Anyone with it can copy what it covers. Sam can paste it into **Copy a shelf** in the app or run `ferry copy 'LINK' ~/Comics`. Keep pairing links for your own devices.
 
+If the same shelf has a second reachable address, give Sam that address separately. For example, `ferry copy 'LINK' ~/Comics --fallback 192.0.2.8:7077` tries the address from the invitation first. Replace the example with the actual IP address and port. This also works with `--opened` or `--later`. The JSON field `fallback_used` describes the initial shelf connection.
+
+Ferry tries the second address only when it cannot connect to the first. It still checks the same publisher key and invitation. A refusal or a failed identity check stops the request. The working address and its alternative stay with the invitation for queued pages and repairs. To remove the alternative, successfully copy from the working invitation again without `--fallback`. Both addresses must already be reachable by the reader when in use. This does not set up a router or a relay.
+
 Already have the same chapter? Send just the [bookmark fragment](#open-a-bookmarked-picture). To share titles without giving access, [send a reading list](#give-someone-a-reading-list).
 
 ### Portable comic links in the prototype

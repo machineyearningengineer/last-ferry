@@ -13,7 +13,7 @@ The same everywhere, so nobody has to guess.
 | A cover, or its name | Opens it. Even while it’s still arriving, paused or damaged, because you can read whatever is here |
 | The amber button | Goes straight to the page you were on |
 | Pause, beside the words | Stops that one arriving. It’s a button of its own, so it never gets in the way of opening |
-| The lamp at the top | Shows everything arriving and being sent, with one pause for all of it |
+| The lamp at the top | Shows downloads and recent uploads. Pause downloads and guest sharing separately. Paired devices can still copy |
 | Hold a cover or a chapter | Everything else you can do with it |
 
 Pausing keeps every page that arrived. Resuming asks only for the rest. Pages arrive in reading order, and one you jump to goes first.

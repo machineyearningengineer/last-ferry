@@ -139,7 +139,7 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
         }
         let mut done = Done::default();
         if let (Some(copier), Some(link), Some(Ok(_))) = (shelves, &link, &heard)
-            && let Err(e) = copier.follow(link, &mut done)
+            && let Err(e) = copier.follow(link, None, &mut done)
         {
             heard = Some(Err(e));
         }

@@ -11,7 +11,7 @@ use std::{collections::HashMap, net::IpAddr};
 
 pub(crate) const PAUSE: Action = Action {
     name: "pause",
-    says: "Stop sending to other people at once. You can still read everything yourself",
+    says: "Pause new guest requests. You and your paired devices can still read",
     needs: &[may("off", Kind::Yes, "Start sending again")],
     does: Does::Changes,
     run: crate::answers::pause,
@@ -102,7 +102,7 @@ fn limit(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     match (a.number("gigabytes"), a.yes("off")) {
         (Some(_), true) => return Err("Say how many gigabytes, or --off, not both".into()),
-        (Some(0), _) => return Err("To send nothing at all, use `ferry pause`".into()),
+        (Some(0), _) => return Err("To pause guest requests, use `ferry pause`".into()),
         (Some(n), _) => shelf.set("limit", &n.saturating_mul(GB).to_string())?,
         (None, true) => shelf.set("limit", "")?,
         (None, false) => {}
