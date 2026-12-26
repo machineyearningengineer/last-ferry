@@ -74,6 +74,7 @@ impl Shelf {
     /// Finishes this chapter and every one before it that you hadn't, and says which, as they were. The last one is this one, so
     /// what comes next is the chapter after it.
     pub(crate) fn read_up_to(&self, work: Work) -> R<Vec<Work>> {
+        let change = self.begin_for(&work)?;
         let sql = "select place from series where id = (select part from work where id = ?)";
         let series: Vec<u8> = self.db.one(sql, [work.id], |r| r.get(0))?.ok_or("It isn't in a series")?;
         let sql = "select id from chapter where part = (select part from work where id = ?1)
@@ -84,7 +85,6 @@ impl Shelf {
         if let Some(last) = all.last_mut().filter(|last| last.chapter == work.chapter) {
             *last = work;
         }
-        let change = self.begin()?;
         for one in &all {
             self.does(one, [("place", progress(one.pages.max(1))), ("done", "1".into())].into_iter())?;
         }

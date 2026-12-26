@@ -28,6 +28,7 @@ unicode-normalization = "0.1"                          # the same name in any la
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }  # asks a server of comics, and trusts what this device trusts
 
 [dev-dependencies]
+rusqlite = { version = "0.44", features = ["functions"] } # pause signing at a specific write in tests
 proptest = "1"
 
 [lints]
