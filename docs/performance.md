@@ -59,3 +59,29 @@ These are proposed targets, not benchmark results or promises. Start at 100,000 
 Use the 95th percentile for latency unless specified. Measure at least 100 actions per case in release builds. Report cold and warm separately, the worst wait, failed operations, peak memory and bytes transferred. Say exactly which caches were cold. Compare the same inputs and hardware in alternating order. Record first usable output and total time separately.
 
 Try a real older phone as well as a desktop, fast storage and a network drive. Repeat at 50 and 200 ms round trips, 1 and 10 Mbit/s, then interrupt transfers, disconnect storage and restart during writes. Verify the saved page after reopening, compare ordered results and check that guests cannot fetch removed or private pages. A simulated delay cannot tell us how a phone draws or how a drive recovers.
+
+## A local shelf with 100,000 chapters
+
+Run the [generator](../research/large-shelf.mjs) with Node 26 and the [app engine benchmark](../engine/examples/large_shelf.rs) in a fresh directory. Allow about 2 GB of storage. The benchmark refuses to reuse a home.
+
+```sh
+where=$(mktemp -d)
+node research/large-shelf.mjs "$where/books" 1000
+cargo build --release -p ferry-engine --example large_shelf
+/usr/bin/time -l target/release/examples/large_shelf "$where"
+```
+
+On Linux use `time -v` in place of the Mac’s `time -l`. Remove the generated directory when finished.
+
+On 26 December 2026, an Apple M5 Max running macOS 27.2.1, Rust 1.100.1, engine revision `8f2013f`. Each of 1,000 series had 100 different CBZs with two one-pixel PNGs each. The index started empty. The same files had been scanned once before, so the filesystem cache could be warm. No remote traffic. The engine returned from open in 15 ms, listed the first chapter with a release in 292 ms and finished scanning and signing in 49.64 s. Peak resident memory was 171 MiB.
+
+| Local action | Samples | Median | 95th | 99th | Worst |
+|---|---:|---:|---:|---:|---:|
+| Ask for the first 20 series during import | 738 | 1.73 ms | 3.25 ms | 5.83 ms | 10.60 ms |
+| Save a page during import | 733 | 6.74 ms | 37.11 ms | 55.30 ms | 289.37 ms |
+| Last screen after import | 100 | 0.70 ms | 0.95 ms | 1.22 ms | 1.29 ms |
+| Exact title after import | 100 | 0.59 ms | 0.90 ms | 1.02 ms | 1.07 ms |
+
+Requests ran in sequence with a 50 ms pause between pairs during import. No request failed. Reopening in the same process returned the first screen in 2.66 ms. The benchmark checked all titles in order, each chapter count and the last saved page. The two open timings are single observations. This measures the engine. Drawing covers, decoding full pages, phone storage and cold boot still need separate measurements.
+
+The index contained 100,000 signed records and one 2,690-byte publisher token. Their compressed payloads plus that token occupied 371,652,770 bytes. Inflating each payload and counting its token again gave 764,092,000 bytes. The complete SQLite database occupied 655,699,968 bytes including other tables and indexes. These payload counts exclude SQLite overhead. Run `cargo test -p ferry-engine shelf::lists::tests` to check exact reconstruction and damaged records.
