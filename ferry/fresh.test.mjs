@@ -17,7 +17,7 @@ const nap = ms => new Promise(ok => setTimeout(ok, ms))
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
 const chapter = (n = 4) => zip(Array.from({ length: n }, (_, i) => [`${i + 1}.png`, picture()]))
 const run = (...a) => new Promise(ok => { const p = spawn(FERRY, a); p.on("exit", ok) })
-const says = (who, name, ...a) => new Promise(ok => { const p = spawn(FERRY, [name, `${tmp}/${who}`, ...a, "--json", "--data", `${tmp}/${who}-data`]); let said = ""; p.stdout.on("data", d => said += d); p.on("exit", () => ok(said)) })
+const says = (who, name, ...a) => new Promise(ok => { const p = spawn(FERRY, [name, `${tmp}/${who}`, ...a, "--json", "--data", `${tmp}/${who}-data`]); let said = ""; p.stdout.on("data", d => said += d); p.on("close", () => ok(said)) })
 const share = who => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${who}-data`]); let said = ""; up.push(p)
   invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)

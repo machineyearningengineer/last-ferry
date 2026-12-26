@@ -27,7 +27,7 @@ let homes = 0
 const copy = (link, knows = [], to = `${tmp}/copy${homes++}`) => new Promise(ok => {
   if (knows.length) { mkdirSync(to + "-data"); writeFileSync(to + "-data/sources.json", JSON.stringify(knows.map(link => ({ link })))) }
   const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data"]); let said = ""
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("exit", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
+  for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("close", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
 })
 const ann = await share("ann"), at = (port, key = ann.key, plain = "") => plain ? `http://127.0.0.1:${port}/${plain}#${key}` : ann.link.replace(/:\d+/, `:${port}`)
 
@@ -110,7 +110,7 @@ await Promise.all([drip, ...busy, slow, strangers].map(story => story()))
 { const rebound = connect(ann.port, "127.0.0.1"), said = await new Promise(ok => { let b = ""; rebound.on("data", d => b += d); rebound.on("end", () => ok(b)); rebound.write("GET /works HTTP/1.1\r\nhost: evil.local\r\nconnection: close\r\n\r\n") }); T("a website can't point its own name here and be taken for the owner", said.startsWith("HTTP/1.1 404")) }
 
 // Somebody copies Eve's whole computer. She has her spare code somewhere else.
-{ const ferry = (...a) => new Promise(ok => { const p = spawn(FERRY, a); let said = ""; for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("exit", code => ok({ code, said })) }), eve = await share("eve"), code = `${tmp}/safe.txt`, home = `${tmp}/eve-data`
+{ const ferry = (...a) => new Promise(ok => { const p = spawn(FERRY, a); let said = ""; for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("close", code => ok({ code, said })) }), eve = await share("eve"), code = `${tmp}/safe.txt`, home = `${tmp}/eve-data`
   const moved = await ferry("spare", code, `${tmp}/eve`, "--data", home), twice = await ferry("spare", code + "2", `${tmp}/eve`, "--data", home); T("the spare code leaves this computer", moved.code === 0 && !existsSync(home + "/spare") && twice.code === 2 && !moved.said.includes(readFileSync(code, "utf8").trim().split("\n").at(-1)))
   cpSync(home, `${tmp}/thief-data`, { recursive: true }); const ben = `${tmp}/ben`; T("Ben knew her before", (await copy(eve.link, [], ben)).code === 0)
   const back = await ferry("restore", code, `${tmp}/eve`, "--stolen", "--data", home), again = await share("eve"), heard = await copy(again.link, [], ben); T("her new key has the same name, and Ben hears about it", back.code === 0 && again.key === eve.key && heard.code === 0, heard.said.trim().split("\n").at(-1))

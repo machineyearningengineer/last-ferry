@@ -19,7 +19,7 @@ const pages = () => Array.from({ length: 4 }, (_, n) => [`${n + 1}.png`, picture
 
 const ferry = (who, name, ...a) => new Promise(ok => {
   const p = spawn(FERRY, [name, `${tmp}/${who}`, ...a, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
-  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("exit", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
+  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("close", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
 })
 const copy = (from, who) => new Promise(ok => { const p = spawn(FERRY, ["copy", from, `${tmp}/${who}`, "--keep-free", "0", "--data", `${tmp}/${who}-data`]); p.on("exit", ok) })
 const share = (who, port = "0") => new Promise(ok => {
@@ -104,7 +104,7 @@ await Promise.all([
     let r = await before("Three", skipped, ended); T("a page the first look missed is still in the old file", old("Three").equals(ended) && r.mended?.join() === "Three.cbz" && r.kept?.join() === "Three.cbz.old", `${ended.length} bytes, now ${size(who, "Three")} and ${old("Three").length} beside it`)
     const extra = zip([...pages(), ["bonus.gif", Buffer.concat([Buffer.from("GIF89a"), randomBytes(9000)])], ["note.txt", Buffer.from("from my aunt")]]), gone = endless(extra); writeFileSync(`${file(who, "Extra")}.old`, "mine")
     r = await before("Extra", extra, gone); T("so are a GIF and a note, and an older file with that name isn't written over", old("Extra", " (2)").equals(gone) && old("Extra").equals(Buffer.from("mine")) && r.kept?.join() === "Extra.cbz (2).old", r.kept?.join())
-    await ferry(who, "look"); const packed = await new Promise(ok => { const p = spawn(FERRY, ["pack", `${tmp}/all.ferry`, `${tmp}/${who}`, "--keep-free", "0", "--data", `${tmp}/${who}-data`]); let said = ""; p.stdout.on("data", d => said += d); p.stderr.on("data", d => said += d); p.on("exit", () => ok(said)) })
+    await ferry(who, "look"); const packed = await new Promise(ok => { const p = spawn(FERRY, ["pack", `${tmp}/all.ferry`, `${tmp}/${who}`, "--keep-free", "0", "--data", `${tmp}/${who}-data`]); let said = ""; p.stdout.on("data", d => said += d); p.stderr.on("data", d => said += d); p.on("close", () => ok(said)) })
     T("they aren't comics on the shelf, and a pack says they aren't in it", /Not in it, because Ferry can't read them: .*Extra\.cbz \(2\)\.old/.test(packed) && !index(who, db => db.prepare("select cast(path as text) as at from file").all()).some(f => f.at.endsWith(".old")), packed.trim().split("\n").at(-1))
     rot(who, "Low Tide", 3000); await ferry(who, "check"); await ferry(who, "repair"); T("and mending something else leaves them there", old("Three").equals(ended) && old("Extra", " (2)").equals(gone))
     // A mend that stopped halfway leaves only the new file, under a name that isn't on the shelf.

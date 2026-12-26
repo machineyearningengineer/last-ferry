@@ -217,7 +217,7 @@ fn your_place_survives_everything_but_a_new_book() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(15))]
+    #![proptest_config(ProptestConfig::with_cases(40))]
     /// How many you've read is kept as you go, and it's always what counting would say.
     #[test]
     fn read_counts_are_right(steps in prop::collection::vec((0..4u32, 0..5u8, 1..5u32), 1..40)) {
