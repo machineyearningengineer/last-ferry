@@ -33,6 +33,33 @@ Run only trusted builds on a disposable Linux worker. The test uses generated
 pages, temporary identities and documentation addresses. Docker removes the
 container and all its networks when the test ends.
 
-[Town](../../.github/workflows/town.yml) runs nightly at 01:20 UTC, on version
-tags and by hand. Run it on the candidate commit and check it passed before
-tagging a release. The separate tag run alone cannot hold up publication.
+## Stop the original provider
+
+For the second wave, set `TOWN_OUTAGE` to the minimum number of seconds to keep
+the original off, from 1 to 180. The default, 0, runs just the first wave and
+the closed-router check. The deadline is 10 minutes normally and 15 with an outage.
+
+```sh
+TOWN_OUTAGE=30 research/town/run.sh "target/$target/release/ferry" 100
+```
+
+Home 2 keeps sharing its copy. The other homes use fresh folders and identities
+and ask both providers for the signed list with `copy --later`. The original
+stops before anyone fetches pages. All 99 start `resume` together. Each archive
+must match the first wave byte for byte. A separate late reader waits out the
+requested interval before copying, so a quick burst can’t shorten the outage.
+The router reports packet drops after the burst. A timeout while refreshing
+the relay’s page list must leave the last list intact. Page requests that time
+out without receiving anything use the usual bounded backoff. Each reader
+still gets just one invocation of `resume`.
+
+One more reader knows only the original. It must fail while the original is off,
+keep its queue and leave no finished archive. Home 2 then stops as well. The
+isolated reader must still fail safely. Restarting only the original with its
+existing data must let the same queue finish with the same bytes. No new
+invitation is issued. The generated pages and failure order are repeatable.
+Keys and invitations are fresh each run.
+
+[Town](../../.github/workflows/town.yml) runs by hand with 100 homes and a
+30-second outage unless you choose another duration. [Ship](../../.github/workflows/ship.yml)
+runs the original 100-home check before publishing either channel.

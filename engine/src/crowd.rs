@@ -129,18 +129,20 @@ impl Sources {
             let all = Arc::clone(self);
             thread::spawn(move || {
                 let bits = line.get(Thing::Have(all.release), all.pages.div_ceil(8) as u64);
+                let stop = bits.as_ref().err().and_then(|e| e.downcast_ref());
                 let said = match bits.as_ref().ok().and_then(|bits| Have::read(bits, all.pages)) {
                     Some(have) => Said::Has(have),
+                    None if matches!(stop, Some(Stop::Quiet)) => Said::Quiet,
                     None if !line.answers() => Said::Gone,
                     // It's on the shelf we're copying, so they say they have all of it.
                     None if who == 0 => Said::Has(Have::all(all.pages)),
                     None => Said::Unsure,
                 };
                 let mut state = all.state();
-                if let (Said::Gone, Err(e)) = (&said, bits) {
+                if let (Said::Gone | Said::Quiet, Err(e)) = (&said, bits) {
                     state.blame(who, &e.to_string());
                 }
-                state.dark = if who == 0 { said == Said::Gone } else { state.dark };
+                state.dark = if who == 0 { matches!(said, Said::Gone | Said::Quiet) } else { state.dark };
                 state.crowd.says(who, said);
                 if let Some(f) = state.ferries.get_mut(who) {
                     f.asking = false;
@@ -309,8 +311,8 @@ impl Copier<'_> {
                                     (Went::Changed, why)
                                 }
                                 None if !line.answers() => (Went::Away, why),
-                                None if some => (Went::Part(pace), why),
-                                None => (Went::Nothing, why),
+                                None | Some(Stop::Quiet) if some => (Went::Part(pace), why),
+                                None | Some(Stop::Quiet) => (Went::Nothing, why),
                             })
                         };
                         let got = one();

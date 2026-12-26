@@ -1,6 +1,12 @@
 name: Town
 on:
   workflow_dispatch:
+    inputs:
+      outage:
+        description: Minimum seconds with the original provider offline (1–180, or 0 to skip)
+        type: number
+        required: true
+        default: 30
 permissions:
   contents: read
 jobs:
@@ -16,3 +22,4 @@ jobs:
         with: { node-version: 26 }
       - run: ferry/linux.sh "$TARGET"
       - run: research/town/run.sh "target/$TARGET/release/ferry" 100
+        env: { TOWN_OUTAGE: "${{ inputs.outage }}" }

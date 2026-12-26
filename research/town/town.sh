@@ -37,9 +37,13 @@ home() {
 share() {
   mkdir "$1"
   cp -p "$3" "$1/"
+  start "$1" "$2"
+}
+start() {
   ip netns exec "$1" ./ferry share "$1" --port 7000 --network --data "$1.data" >"$1.log" 2>&1 &
+  echo "$!" >"$1.server"
   for _ in $(seq 100); do
-    if ip netns exec "$1" nc -z "$2" 7000; then return; fi
+    if ip netns exec "$1" nc -z "$2" 7000 2>/dev/null; then return; fi
     sleep 0.1
   done
   echo "$1 did not start" >&2
@@ -88,3 +92,8 @@ ip netns exec r2 iptables -I FORWARD -i wan -p tcp --dport 7000 -j ACCEPT
 copy 3 neighbour
 cmp "$first" "$(find neighbour.got -name '*.cbz')"
 echo "The neighbour could copy only after port forwarding"
+
+if [ "${2:-0}" -gt 0 ]; then
+  outage=$2
+  . ./outage.sh
+fi

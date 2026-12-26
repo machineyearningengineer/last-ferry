@@ -28,6 +28,8 @@ pub enum Said {
     Unsure,
     /// They can't be reached. If they answer later, they count again.
     Gone,
+    /// No reply in time. Keep their last answer, if any.
+    Quiet,
 }
 /// How asking somebody for a page went. A pace is millionths of a second for each kilobyte.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,7 +40,7 @@ pub enum Went {
     Part(u64),
     /// We stopped it ourselves.
     Spared,
-    /// They answered, and nothing came.
+    /// Nothing came before the line closed or timed out.
     Nothing,
     /// They answered, and have too many guests just now.
     Full,
@@ -130,15 +132,14 @@ impl Crowd {
         });
         self.ferries.len().saturating_sub(1)
     }
-    /// What they have. They can say it again as often as they like, because somebody who's still copying has more
-    /// each time.
+    /// Somebody still copying can tell us about more pages each time.
     pub fn says(&mut self, who: usize, said: Said) {
-        if let Some(f) = self.ferries.get_mut(who) {
+        if let Some(f) = self.ferries.get_mut(who).filter(|f| said != Said::Quiet || f.have.is_none()) {
             f.sure = matches!(said, Said::Has(_));
             f.have = Some(match said {
                 Said::Has(have) => have,
                 Said::Unsure => Have::all(self.pages),
-                Said::Gone => Have::none(self.pages),
+                Said::Gone | Said::Quiet => Have::none(self.pages),
             });
         }
     }
