@@ -56,3 +56,11 @@ It takes a minute or two. Run again on 25 December 2026 with Python 3.14.6 and n
 - [Erasure coding or copies](https://pmg.csail.mit.edu/pubs/IPTPS05-abstract.html)
 - [The Anonymity Trilemma](https://eprint.iacr.org/2017/954)
 - [Popcorn](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/gupta-trinabh)
+
+[Distribution](proofs/Distribution.tla) models one edition on three hosts. Two hosts
+must have it online before publication. One host can then go offline while a
+copy remains available. Withdrawal takes effect locally when notice arrives.
+An uninformed host can still share, and a private copy can remain. The model
+checks all 368 reachable states. [The negative control](proofs/Distribution2.cfg)
+forgets withdrawals and lets a delayed listing restore an offer. These are
+protocol rules. The model assumes intact storage and does not test a deployed service.
