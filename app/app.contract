@@ -18,7 +18,7 @@ use Guests from "./screens/seen.contract"
 use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
 use Filters, Kept, Sought, filters, tagged from "./screens/filter.contract"
 use Here, Person, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
-use Comparison, Servers, StreamReader, There from "./screens/servers.contract"
+use Comparison, ServerAccess, ServerReview, Servers, StreamReader, There from "./screens/servers.contract"
 use Headings, MatchedField from "./screens/columns.contract"
 use Elsewhere from "./screens/elsewhere.contract"
 
@@ -1000,6 +1000,7 @@ component App:
     begun = begun.concat([fresh_keep]).slice(-30)
     fresh_keep = ""
   action toServers:
+    closeServerReview()
     disconnecting = ""
     connecting = false
     dropping = ""
@@ -1826,8 +1827,24 @@ component App:
             Yours(it=mine, mac=mac, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), tall=tall, adding=adding, leaving=leaving, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
         elif e.name == "servers":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
-            Head(says="Your servers", edge=(20 + gutter), close=back)
-            Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, forgetting=pending(let_go), forget_error=(failed(let_go) && !pending(let_go) ? disconnecting : ""), edge=(20 + gutter), tall=tall, open=openServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
+            if access_at != "":
+              Head(says="Sharing", edge=(20 + gutter), close=closeServerReview)
+              scroll(id="access-list", width="100%", max-height=tall, testId="server-review"):
+                column(gap=12, padding=`4px ${20 + gutter}px 32px 20px`):
+                  if pending(access_list):
+                    text("Checking sharing…", color=look.sub, role="status")
+                  elif access_wrong != "":
+                    text(access_wrong, color=look.alarm, role="alert", testId="access-wrong")
+                    Plain(says="Review again", press=reviewServer(""), id="access-review")
+                  else:
+                    match access_list:
+                      some(info):
+                        ServerReview(it=info, mode=access_mode, review=reviewServer, apply=confirmServer)
+                      none:
+                        text("No sharing details available.", color=look.sub)
+            else:
+              Head(says="Your servers", edge=(20 + gutter), close=back)
+              Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, forgetting=pending(let_go), forget_error=(failed(let_go) && !pending(let_go) ? disconnecting : ""), edge=(20 + gutter), tall=tall, open=openServer, inspect=inspectServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
         elif e.name == "elsewhere":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Read elsewhere", edge=(20 + gutter), close=back)

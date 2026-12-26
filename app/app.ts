@@ -354,6 +354,14 @@ export async function disconnect(server: string): Promise<boolean> {
   await act("disconnect", { server });
   return true;
 }
+type ServerSharing = { server: string; series: { id: string; title: string; private: boolean }[]; public: boolean; confirm: string; applied: boolean };
+// Keep the entire list visible for review. The engine checks that the confirmation still covers it.
+export async function serverSharing(server: string, mode: string, confirm: string): Promise<ServerSharing> {
+  if (!["", "share", "hide"].includes(mode) || (!mode && confirm)) throw new Error("Choose whether to share or hide these series.");
+  const change = mode === "share" ? { share: true } : mode === "hide" ? { hide: true } : {};
+  const result = await act("server-sharing", { server, ...change, ...(confirm ? { confirm } : {}) });
+  return { server: result.server, series: result.series, public: result.public, confirm: result.confirm ?? "", applied: result.applied ?? false };
+}
 // `on` is the page it's on, which is where to keep it from.
 type Thing = { stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };

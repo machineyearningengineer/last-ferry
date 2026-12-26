@@ -5,7 +5,41 @@ use Look, Name, Small, Strong, Touch from "../look/style.contract"
 
 type Comparison = { server: string, here: string, there: string, ahead: bool, behind: bool }
 
+type KeptSeries = { id: string, title: string, private: bool }
+type ServerAccess = { server: string, series: KeptSeries[], public: bool, confirm: string, applied: bool }
+
 members App:
+  state access_at = ""
+  state access_mode = ""
+  state access_wrong = ""
+  mutation access_list as shape ServerAccess then reviewedServer
+    on failed(e):
+      access_wrong = said(e.message)
+      access_mode = ""
+  action inspectServer(id: string):
+    if !pending(access_list):
+      dropping = ""
+      access_at = id
+      access_wrong = ""
+      access_mode = ""
+      send access_list = serverSharing(id, "", "")
+  action reviewServer(mode: string):
+    if !pending(access_list) && access_at != "":
+      access_wrong = ""
+      access_mode = mode
+      send access_list = serverSharing(access_at, mode, "")
+  action confirmServer:
+    let token = match access_list { case some(r) => r.confirm, case none => "" }
+    if !pending(access_list) && access_at != "" && access_wrong == "" && access_mode != "" && token != "":
+      send access_list = serverSharing(access_at, access_mode, token)
+  action reviewedServer:
+    if match access_list { case some(r) => r.applied, case none => false }:
+      changes = changes + 1
+      access_mode = ""
+  action closeServerReview:
+    access_at = ""
+    access_mode = ""
+
   // A page request is a choice. Opening a catalogue, dragging the dial and waking never make one.
   state stream_source = ""
   state stream_book = ""
@@ -70,6 +104,7 @@ component Servers:
     // The most room there is for it. It takes only what it needs.
     tall: number
     open: action
+    inspect: action
     drop: action
     more: action
     set_address: action
@@ -86,6 +121,8 @@ component Servers:
             row(gap=12, width="100%", align-items="center"):
               button(press=open(s.at, s.title), appearance="none", class=Touch, flex=1, min-width=0, display="flex", align-items="center", testId=`server-${s.at}`):
                 text(s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+              button(press=inspect(s.at), disabled=forgetting, appearance="none", class=Touch, display="flex", align-items="center", testId=`sharing-${s.at}`, aria-label=`Sharing for ${s.title}`):
+                text("Sharing", class=Strong, color=look.ink, text-decoration="underline")
               button(press=drop(s.at), disabled=forgetting, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`forget-${s.at}`, aria-label=(leaving == s.at ? `Yes, forget ${s.title}` : `Forget ${s.title}`)):
                 text(leaving == s.at ? "Yes, forget it" : "Forget", class=Strong, color=look.ink, text-decoration="underline")
             if forget_error == s.at && leaving != s.at:
@@ -251,3 +288,54 @@ component StreamReader:
             Dial(n=(drag > 0 ? drag : n), total=total, rtl=false, dragged=pick, dropped=show)
             Round(icon="symbol:sf/chevron.right", says="Next page", press=show(n + 1), off=(asking || n >= total), id="stream-next")
         text(`${drag > 0 ? drag : n} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="stream-count")
+
+component ServerReview:
+  props:
+    it: ServerAccess
+    mode: string
+    review: action
+    apply: action
+  inject:
+    look: Look
+  state skipped = 0
+  action pageList(n: number):
+    skipped = n
+  derive sharing = mode == "share"
+  derive hiding = mode == "hide"
+  derive last = skipped + 30 >= it.series.length
+  view:
+    column(gap=12, width="100%"):
+      text(it.server, class=Strong, color=look.ink, testId="access-name")
+      if it.applied:
+        text("Sharing updated.", color=look.ink, role="status", testId="access-done")
+      elif it.series.isEmpty():
+        text("You haven’t kept any series from this server.", color=look.sub, testId="access-empty")
+      else:
+        text(it.public ? "Your shelf is public. Anyone can see shared series." : "Only people you invite can see shared series.", color=look.sub, testId="access-who")
+        text(sharing ? "Share these series?" : hiding ? "Make these series private?" : `${it.series.length} kept from this server`, class=Strong, color=look.ink, testId="access-intent")
+        if it.series.length > 30:
+          text(`${skipped + 1}–${min(skipped + 30, it.series.length)} of ${it.series.length}`, class=Small, color=look.sub, testId="access-range")
+        column(gap=8):
+          for s in it.series.slice(skipped, skipped + 30).slice(0, 30) key=s.id:
+            row(width="100%", gap=12, align-items="center"):
+              text(s.title, color=look.ink, flex=1, min-width=0, testId=`access-title-${s.id}`)
+              text(s.private ? (sharing ? "Will share" : "Private") : (hiding ? "Will hide" : "Shared"), class=Small, color=look.sub, testId=`access-state-${s.id}`)
+        if skipped > 0:
+          Plain(says="Previous", press=pageList(max(0, skipped - 30)), id="access-prev")
+        if !last:
+          Plain(says="Next", press=pageList(skipped + 30), id="access-next")
+        else:
+          text("Later chapters follow these settings. New series stay private. Your paired devices may follow this change.", class=Small, color=look.sub, testId="access-scope")
+          if mode == "":
+            if it.series.some(s => s.private):
+              Plain(says="Preview sharing", press=review("share"), id="access-share")
+            if it.series.some(s => !s.private):
+              Plain(says="Preview making private", press=review("hide"), id="access-hide")
+          elif it.confirm != "":
+            if hiding:
+              text("Copies people already have stay with them.", class=Small, color=look.sub)
+            Go(says=(sharing ? (it.public ? "Share publicly" : "Share with guests") : "Make private"), press=apply, off=false, id="access-apply")
+          else:
+            text("The list changed. Review it again.", color=look.alarm, role="alert")
+      if mode != "" || it.applied:
+        Plain(says=(it.applied ? "Review sharing" : "Back to review"), press=review(""), id="access-review")

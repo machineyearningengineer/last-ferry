@@ -27,12 +27,22 @@ function call(name, args = {}) {
     encoding: "utf8", timeout: 30000, env: { ...process.env, HOME: dir },
   })
 }
-// Only this synthetic OPDS page and its native picture call bypass the CLI. Other fixtures use the real shelf.
+// OPDS fixtures use a synthetic server. Other fixtures use the real shelf.
 const counts = [undefined, null, 0, -1, 1.5, "3", 4294967296, 1, 6000, 4294967295]
 const image = "app:/tmp/ferry-stream/00000000-0000-4000-8000-000000000001/page.jpg"
 const requests = []
+const serverCalls = []
+const keptSeries = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), title: "Tide " + i, private: i % 2 === 0 }))
 export function ask({ name, told }) {
   const args = JSON.parse(told)
+  if (name === "server-sharing") {
+    serverCalls.push(args)
+    const reply = { server: "Tide", series: keptSeries, public: true }
+    if (args.confirm === "old") return JSON.stringify({ error: "The series changed. Check again." })
+    if (args.confirm) return JSON.stringify({ ...reply, applied: true, confirm: null })
+    if (args.share || args.hide) return JSON.stringify({ ...reply, confirm: args.share ? "show-token" : "hide-token" })
+    return JSON.stringify(reply)
+  }
   if (name === "browse" && args.at === "opds-fixture") {
     assert.deepEqual(args, { at: "opds-fixture" })
     return JSON.stringify({
@@ -81,6 +91,22 @@ async function generate() {
   await assert.rejects(app.streamed(target.on, target.id, 6001), /No such page/)
   assert.deepEqual(requests, [1, 6000, 6001].map(page => ({ at: "page-handle", book: "book-8", page })))
   console.log("ok   OPDS uses bounded page counts, forwards one-based page requests and reports native failures")
+  const server = "server-handle"
+  const inspected = await app.serverSharing(server, "", "")
+  assert.deepEqual(inspected, { server: "Tide", series: keptSeries, public: true, confirm: "", applied: false })
+  for (const mode of ["share", "hide"]) {
+    const preview = await app.serverSharing(server, mode, "")
+    assert.deepEqual(preview, { ...inspected, confirm: mode === "share" ? "show-token" : "hide-token" })
+    assert.deepEqual(await app.serverSharing(server, mode, preview.confirm), { ...inspected, applied: true })
+  }
+  await assert.rejects(app.serverSharing(server, "share", "old"), /series changed/)
+  await assert.rejects(app.serverSharing(server, "", "old"))
+  await assert.rejects(app.serverSharing(server, "public", "old"))
+  assert.deepEqual(serverCalls, [
+    { server }, { server, share: true }, { server, share: true, confirm: "show-token" },
+    { server, hide: true }, { server, hide: true, confirm: "hide-token" }, { server, share: true, confirm: "old" },
+  ])
+  console.log("ok   server sharing keeps the full list and only applies an explicit preview confirmation")
   assert.deepEqual(await app.sharing(0), { recent: 0, paused: false, sent: 0, today: "0 bytes", enabled: false })
   const first = (await app.shelf("", "", "name")).series[0].first
   call("read", { release: first })

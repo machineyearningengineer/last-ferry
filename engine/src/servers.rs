@@ -18,8 +18,10 @@ use serde_json::{Value, json};
 use std::{fmt::Write, fs, path::Path};
 
 mod progress;
+mod sharing;
 mod stream;
 pub(crate) use progress::PROGRESS;
+pub(crate) use sharing::SHARING;
 pub(crate) use stream::STREAM;
 
 const FILE: &str = "servers.json";
