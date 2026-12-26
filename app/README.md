@@ -78,6 +78,7 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 | Make room | **⋯** beside a chapter, then **Remove from this device**. It stays on your shelf and comes back when you open it. You only see this if another device of yours could have it, and Ferry asks that device first |
 | Read on several devices | **⋯**, then **Your devices**. On a computer with Ferry, run `ferry pair` and point the phone’s camera at the code, or paste the link. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
 | Bring comics from a server of yours | **+**, then **From a server**. Works with Komga, Kavita and Suwayomi. Look around, then **Keep them all**, or **Keep** beside one. They arrive by themselves while the app is open, a pause or a lost connection loses nothing, and only your own devices see them until you share them |
+| Read without keeping the book | Press **Read** beside a book in **From a server**. If the server offers [page streaming](../docs/fitting-in.md#read-one-page-from-a-server), the arrows and slider request one page at a time. Use **Keep** for offline reading |
 | Compare reading progress | In **From a server**, open a comic you kept from Komga or Kavita and press **Compare places**. To advance the side that’s behind, press **Send my place** or **Use the server’s place**. [What goes to the server](../docs/fitting-in.md#compare-reading-progress) |
 | Bring in what you read elsewhere | **⋯**, then **Read elsewhere**. Say where: Mihon, MyAnimeList, AniList, [Goodreads, Letterboxd, a CSV file](../docs/fitting-in.md#a-spreadsheet-goodreads-or-letterboxd), another app or Ferry. Then choose the file, or type your name there. You see what it would bring before anything changes. **Save it all to a file** there writes down everything you did here |
 | Read with no internet | Open a series and press **Save all**. It says how many are saved |
@@ -95,6 +96,7 @@ EXACT=~/dev/exact node app/build.mjs simulator
 EXACT=~/dev/exact node app/build.mjs mac      # makes app/.exact/build/macos/Ferry.app
 cargo build --release -p ferry
 node app/tests/fixtures.mjs
+sh app/tests/stream.sh    # temporary image storage and decoding on Mac
 node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
 (cd app && exact test)    # screen tests without a phone
 ```

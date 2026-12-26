@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, draft, folder, open, save, uncarry } from "local/ferry";
+import { ask, bare, carried, draft, folder, open, save, streamPage, uncarry } from "local/ferry";
 
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
@@ -355,7 +355,7 @@ export async function disconnect(server: string): Promise<boolean> {
   return true;
 }
 // `on` is the page it's on, which is where to keep it from.
-type Thing = { progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
+type Thing = { stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
 // `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
 // several are asked at once and each has its own trouble.
@@ -367,13 +367,24 @@ export async function browse(leaf: string): Promise<Listing> {
   } catch (e) {
     return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
   }
-  const folders = page.folders.map((f: Host) => ({ progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
-  const books = page.books.map((b: { progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({ progress: !!b.progress, id: b.book, title: b.title, on: page.at, at: null, here: b.here, why: b.why ?? "", keep: b.keep }));
+  const folders = page.folders.map((f: Host) => ({ stream: 0, progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
+  const books = page.books.map((b: { stream_pages?: number | null; progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({
+    stream: streamCount(b.stream_pages), progress: !!b.progress, id: b.book, title: b.title, on: page.at,
+    at: null, here: b.here, why: b.why ?? "", keep: b.keep,
+  }));
   // A server may list one thing twice, and a list on a screen can't.
   const things: Thing[] = [...folders, ...books];
   const seen = new Set<string>();
   const once = things.filter((t) => !seen.has(t.id) && seen.add(t.id));
   return { leaf, on: page.at, why: "", series: page.series, keep: page.keep, things: once.slice(0, 5000), next: page.next };
+}
+// OPDS counts fit a u32. Only one page is held at a time, regardless of the book’s length.
+function streamCount(n?: number | null): number {
+  return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 4294967295 ? n : 0;
+}
+export async function streamed(at: string, book: string, page: number): Promise<string> {
+  if (!streamCount(page)) throw new Error("Choose a page in this book.");
+  return streamPage({ at, book, page });
 }
 // A comparison never sends the local page. Only the button for that direction includes a flag.
 export async function serverProgress(at: string, book: string, direction: string): Promise<{ server: string; here: string; there: string; ahead: boolean; behind: boolean }> {

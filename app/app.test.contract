@@ -60,7 +60,7 @@ answer call "remembered" with {"all":[],"count":0}
 answer call "connect" with {"at":"s1","title":"Attic"}
 answer call "disconnect" with true
 answer call "keepFrom" with true
-answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":false,"keep":"keep-top","things":[{"id":"s1.a","title":"All series","on":"s1","at":"s1.a","progress":false,"here":false,"why":"","keep":""}],"next":null}
+answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":false,"keep":"keep-top","things":[{"id":"s1.a","title":"All series","on":"s1","at":"s1.a","stream":0,"progress":false,"here":false,"why":"","keep":""}],"next":null}
 
 test "the shelf shows every series, and what you're in the middle of":
   size 466x678
@@ -1228,12 +1228,13 @@ test "a server is connected, looked round, and a series kept":
   expect state address == ""
   expect tree has "there-s1.a"
   expect tree missing "keep-all"
-  answer call "browse" with {"leaf":"s1.a","on":"s1.a","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1.a","at":null,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.a","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"},{"id":"b3","title":"Night Garden 3","on":"s1.a","at":null,"progress":false,"here":false,"why":"a CBR, which Ferry can't open yet","keep":"keep-b3"}],"next":null}
+  answer call "browse" with {"leaf":"s1.a","on":"s1.a","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1.a","at":null,"stream":0,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.a","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b2"},{"id":"b3","title":"Night Garden 3","on":"s1.a","at":null,"stream":0,"progress":false,"here":false,"why":"a CBR, which Ferry can't open yet","keep":"keep-b3"}],"next":null}
   tap "there-s1.a"
   clock data
   clock settle
   clock data
   expect tree has "kept-b1"
+  expect tree missing "stream-b2"
   expect name "keep-b2" == "Keep Night Garden 2"
   expect tree missing "keep-b3"
   expect layout "keep-b2" height >= 48
@@ -1254,7 +1255,7 @@ test "a server is connected, looked round, and a series kept":
 
 test "one comic can be kept from a server, and the rest stay there":
   answer call "servers" with [{"at":"s1","title":"Attic"}]
-  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"progress":false,"here":false,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
   size 466x678
   clock data
   tap "new"
@@ -1276,7 +1277,7 @@ test "one comic can be kept from a server, and the rest stay there":
 
 test "a series that ended with some left out says so, and each can still be kept":
   answer call "servers" with [{"at":"s1","title":"Attic"}]
-  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.p2","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"stream":0,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.p2","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
   answer call "coming" with [{"id":"keep-1","title":"Night Garden","here":1,"chapters":1,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":{"release":"","label":"","have":1,"pages":2,"after":0,"paused":false,"stuck":true,"from":"Attic","why":"Left out 1 comic, because you removed them","over":true,"odd":[]},"job":"keep-1"}]
   size 466x678
   clock data
@@ -2217,7 +2218,7 @@ test "language and translator menus stack exclusions and let you remove just one
 
 test "server progress is a one-off choice for the comic you kept":
   answer call "servers" with [{"at":"s1","title":"Attic"}]
-  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"progress":true,"here":true,"why":"","keep":"keep-b1"}],"next":null}
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":0,"progress":true,"here":true,"why":"","keep":"keep-b1"}],"next":null}
   answer call "serverProgress" with {"server":"Attic","here":"Page 4","there":"Page 2","ahead":true,"behind":false}
   size 390x844
   clock data
@@ -2704,3 +2705,114 @@ test "a new incoming link clears the previous request and its private invitation
   expect state via == ""
   expect state link == "ferry:author/second"
   expect tree has "link-local"
+
+test "read one server page at a time without keeping the book":
+  answer call "streamed" with "app:/tmp/ferry-stream/one.png"
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":3,"progress":true,"here":false,"why":"","keep":"keep-b1"}],"next":null}
+  size 390x844
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  expect name "stream-b1" == "Read Night Garden from the server, one page at a time"
+  expect layout "stream-b1" height >= 48
+  expect tree has "keep-b1"
+  tap "stream-b1"
+  clock settle
+  clock data
+  expect tree has "stream-image"
+  expect text "stream-count" == "1 of 3"
+  expect state stream_source == "s1"
+  expect state stream_book == "b1"
+  tap "stream-next"
+  clock data
+  expect text "stream-count" == "2 of 3"
+  tap "stream-next"
+  clock data
+  expect text "stream-count" == "3 of 3"
+  tap "stream-before"
+  clock data
+  expect text "stream-count" == "2 of 3"
+  back
+  clock settle
+  expect tree has "keep-b1"
+  tap "stream-b1"
+  clock settle
+  clock data
+  expect text "stream-count" == "1 of 3"
+
+test "a failed server page hides the old image and retries that page":
+  answer call "streamed" with "app:/tmp/ferry-stream/one.png"
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":3,"progress":true,"here":false,"why":"","keep":"keep-b1"}],"next":null}
+  size 390x844
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  tap "stream-b1"
+  clock settle
+  clock data
+  fail call "streamed" as unavailable times 1
+  tap "stream-next"
+  clock data
+  expect tree has "stream-error"
+  expect tree missing "stream-image"
+  expect text "stream-count" == "2 of 3"
+  answer call "streamed" with "app:/tmp/ferry-stream/two.png"
+  tap "stream-retry"
+  clock data
+  expect tree has "stream-image"
+  expect text "stream-count" == "2 of 3"
+
+test "a one-page stream needs no slider or next button":
+  answer call "streamed" with "app:/tmp/ferry-stream/one.png"
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":1,"progress":true,"here":false,"why":"","keep":"keep-b1"}],"next":null}
+  size 320x568
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  tap "stream-b1"
+  clock settle
+  clock data
+  expect tree has "stream-image"
+  expect tree missing "slider"
+  expect tree missing "stream-next"
+  expect text "stream-count" == "1 of 1"
+
+test "moving the dial previews a number without requesting that page":
+  answer call "streamed" with "app:/tmp/ferry-stream/one.png"
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":3,"progress":true,"here":false,"why":"","keep":"keep-b1"}],"next":null}
+  size 844x390
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  tap "stream-b1"
+  clock settle
+  clock data
+  type "slider" "3"
+  expect text "stream-count" == "3 of 3"
+  expect state stream_number == 1
+  expect tree has "stream-image"
+  expect tree missing "stream-loading"

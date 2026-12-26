@@ -49,6 +49,8 @@ async function check(kavita) {
     if (pathOnly.startsWith(path + "?")) { archives++; archiveRequest = pathOnly; return res.end(comic) }
     if (pathOnly.startsWith(top + "/image?") || pathOnly.startsWith("/books/pages/")) {
       images.push(pathOnly)
+      // Kavita records the requested page by default, even without a separate progress request.
+      if (kavita && new URL(pathOnly, "http://localhost").searchParams.get("saveProgress") !== "false") page = 99
       if (pathOnly.includes("pages/2?") || pathOnly.includes("pageNumber=2")) return res.end("<html>Sign in</html>")
       return res.end(image)
     }
@@ -101,7 +103,7 @@ async function check(kavita) {
     await call("server-page", [...args, file + "-bad", "--page", "3"], "", false)
     assert.equal(existsSync(file + "-bad.png"), false)
     assert.deepEqual(images, kavita
-      ? [0, 3, 2].map(n => top + "/image?seriesId=4&volumeId=5&chapterId=6&libraryId=3&pageNumber=" + n)
+      ? [0, 3, 2].map(n => top + "/image?seriesId=4&volumeId=5&chapterId=6&libraryId=3&pageNumber=" + n + "&saveProgress=false")
       : ["/books/pages/0?w=900", "/books/pages/3?w=1600", "/books/pages/2?w=1600"])
     // Availability must agree with the current catalogue, even after browsing a working stream.
     for (const unavailable of [
@@ -119,7 +121,7 @@ async function check(kavita) {
     assert.equal(existsSync(file + "-bad.png"), false)
 
     // Disable only the progress option. Preserve similarly named settings and the requested width.
-    const flags = "&amp;" + options.replaceAll("&", "&amp;")
+    const flags = "&amp;" + options.replaceAll("&", "&amp;") + (kavita ? "&amp;SaveProgress=true&amp;save%50rogress=1" : "")
     catalogue = catalogue.replace(/(href="[^"]*\{pageNumber\}[^"]*)"/, '$1' + flags + '"')
     const single = await call("server-page", [...args, file + "-single", "--width", "16384"])
     assert.deepEqual([single.page, single.pages], [1, 1])
@@ -128,7 +130,13 @@ async function check(kavita) {
     assert.equal(query.get("MarkAsRead"), "false")
     assert.deepEqual(query.getAll("markAsRead"), ["false", "false"])
     assert.equal(query.get("bookmarkAsRead"), "true")
-    if (!kavita) assert.equal(query.get("w"), "16384")
+    if (!kavita) {
+      assert.equal(query.get("w"), "16384")
+      assert.equal(query.has("saveProgress"), false)
+    } else {
+      assert.deepEqual([...query].filter(([k]) => k.toLowerCase() === "saveprogress"), [["saveProgress", "false"]])
+      assert.equal(page, 2)
+    }
     catalogue = feed
     assert.equal(archives, 0)
     assert.equal(requests, 0)
