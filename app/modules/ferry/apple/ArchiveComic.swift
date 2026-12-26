@@ -27,14 +27,16 @@ struct ArchiveComic {
 
   nonisolated mutating func add(_ file: URL, into shelf: URL) throws {
     try Task.checkCancellation()
-    let fd = file.withUnsafeFileSystemRepresentation { open($0!, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK) }
+    let fd = file.withUnsafeFileSystemRepresentation { path in
+      path.map { open($0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK) } ?? -1
+    }
     guard fd >= 0 else { throw Trouble.unreadable }
     defer { close(fd) }
     var info = stat()
     guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0 else { throw Trouble.unreadable }
     guard info.st_size <= min(input, 128 * 1024 * 1024), pages > 0, entries > 0 else { throw Trouble.large }
     input -= Int(info.st_size)
-    var checks = try RAR4Checks(fd: fd)
+    var checks = RAR4Checks(fd: fd)
     guard let reader = archive_read_new() else { throw Trouble.unreadable }
     defer { archive_read_free(reader) }
     if file.pathExtension.lowercased() == "cb7" {
@@ -155,7 +157,7 @@ private struct RAR4Checks {
   private var at: Int64 = 0
   private var remaining = 4096
 
-  nonisolated init(fd: Int32) throws {
+  nonisolated init(fd: Int32) {
     self.fd = fd
     var signature = [UInt8](repeating: 0, count: 7)
     if pread(fd, &signature, 7, 0) == 7 && signature == [82, 97, 114, 33, 26, 7, 0] { at = 7 }

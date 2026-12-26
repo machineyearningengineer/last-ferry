@@ -26,11 +26,28 @@ def rar(name, entries):
             archive.write(block(0x74, 0x8000, fields + title) + data)
         archive.write(block(0x7b, 0, b""))
 
+def rar5(name, entries):
+    # RAR 5 uses variable-length unsigned fields and a full CRC on each header.
+    def vint(n):
+        return bytes([n]) if n < 128 else bytes([(n & 127) | 128]) + vint(n >> 7)
+    def header(fields):
+        body = vint(len(fields)) + fields
+        return pack("<I", crc32(body)) + body
+    with (root / name).open("wb") as archive:
+        archive.write(b"Rar!\x1a\x07\x01\x00" + header(bytes([1, 0, 0])))
+        for path, data in entries:
+            title = path.encode()
+            fields = bytes([2, 2]) + vint(len(data)) + vint(4) + vint(len(data)) + vint(0o100644)
+            fields += pack("<I", crc32(data)) + bytes([0, 1]) + vint(len(title)) + title
+            archive.write(header(fields) + data)
+        archive.write(header(bytes([5, 0, 0])))
+
 red, blue = png(b"\xff\0\0"), png(b"\0\0\xff")
 entries = [("10.png", blue), ("2.png", red), ("note.txt", b"skip me")]
 for name, data in entries:
     (root / name).write_bytes(data)
 rar("Night.CBR", entries)
+rar5("Dusk.cbr", entries)
 rar("Traversal.cbr", [("ok.png", red), ("../escaped.png", blue)])
 rar("Damaged.cbr", [("ok.png", red), ("2.png", b"not a picture")])
 rar("TooMany.cbr", [(f"{i}.png", red) for i in range(501)])

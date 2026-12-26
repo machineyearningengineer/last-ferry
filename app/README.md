@@ -25,6 +25,12 @@ A tablet is laid out like an open Duo, with six covers across. Held upright it s
 
 Folding or unfolding keeps your page, and what you were searching for.
 
+## Adding a CBR or CB7
+
+Choose **Add comics** and select the file itself on a Mac or iPhone. Ferry makes a folder of numbered pictures in natural filename order, so page 2 comes before page 10. JPEG, PNG, WebP and AVIF pictures keep their original bytes. The original archive stays where it is. Other files inside it stay behind. A CBR or CB7 inside a folder you add stays untouched.
+
+Choose an unlocked, single-volume comic the system archive reader can open. Each archive can be up to 128 MiB, with at most 32 MiB per entry. One selection shares a limit of 256 MiB of archives, 384 MiB unpacked, 2,000 entries, 500 pictures and 1.2 billion pixels. A failed import leaves no partial book.
+
 ## Adding a PDF
 
 Choose **Add comics** and select the PDF itself. On a Mac or iPhone, Ferry saves the pages as a folder of numbered JPEGs alongside your comics. The original stays where it is. A PDF already inside a folder you bring aboard stays untouched.

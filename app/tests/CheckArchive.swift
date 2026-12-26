@@ -6,9 +6,9 @@ import Foundation
     let fm = FileManager.default
     let shelf = root.appending(path: "Shelf", directoryHint: .isDirectory)
     let night = root.appending(path: "Night.CBR"), day = root.appending(path: "Day.cb7")
-    let count = try await addComics([night, day, night], into: shelf, copies: false) { _, _ in false }
-    precondition(count == 3 && fm.fileExists(atPath: night.path) && fm.fileExists(atPath: day.path))
-    for title in ["Night", "Day", "Night 2"] {
+    let count = try await addComics([night, day, night, root.appending(path: "Dusk.cbr")], into: shelf, copies: false) { _, _ in false }
+    precondition(count == 4 && fm.fileExists(atPath: night.path) && fm.fileExists(atPath: day.path))
+    for title in ["Night", "Day", "Night 2", "Dusk"] {
       let book = shelf.appending(path: title)
       let names = try fm.contentsOfDirectory(atPath: book.path).sorted()
       precondition(names == ["0001.png", "0002.png"])
@@ -27,7 +27,7 @@ import Foundation
       } catch is ArchiveComic.Trouble {}
       precondition(!fm.fileExists(atPath: file.path))
       let books = try fm.contentsOfDirectory(atPath: shelf.path).sorted()
-      precondition(books == ["Day", "Night", "Night 2"])
+      precondition(books == ["Day", "Dusk", "Night", "Night 2"])
     }
     precondition(!fm.fileExists(atPath: root.appending(path: "escaped.png").path))
     print("CBR and CB7 passed. Order, bytes, originals, collisions, limits, unsafe names, links, damage and cleanup checked.")
