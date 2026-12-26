@@ -11,8 +11,8 @@ use std::{
 };
 
 mod old;
-mod restore;
 mod open;
+mod restore;
 mod tables;
 
 struct Home(PathBuf);
