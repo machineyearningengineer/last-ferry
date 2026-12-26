@@ -1420,6 +1420,7 @@ test "a pile opens where it is on the shelf, and closes again":
 test "opening the second pile leaves the first and returns the stack on close":
   size 1120x760
   answer call "piles" with [{"id":"p2","name":"Earlier","title":"Earlier","note":"","count":1,"here":1,"covers":["aa"]},{"id":"p1","name":"Rainy days","title":"Rainy days","note":"","count":2,"here":2,"covers":["aa","bb"]}]
+  answer call "inPile" with {"id":"p1","name":"Rainy days","note":"","tags":["Harbour"],"all":[{"number":7,"face":false,"s":{"id":"2","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":null,"job":""}},{"number":8,"face":false,"s":{"id":"","title":"Far Shore","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":null,"job":""}}]}
   clock data
   tap "pile-p1"
   clock settle
@@ -1428,12 +1429,14 @@ test "opening the second pile leaves the first and returns the stack on close":
   expect tree missing "pile-p1"
   expect tree has "pile-p2"
   expect tree has "in-8"
+  expect tree missing "series-2"
   expect layout "pile-p2" right <= layout "in-7" left
   expect layout "in-7" width == layout "pile-p2" width within 1
   tap "pile-close"
   clock +500
   clock settle
   expect tree missing "tray"
+  expect tree has "series-2"
   expect tree has "pile-p1"
   expect tree has "pile-p2"
 
