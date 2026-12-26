@@ -220,6 +220,7 @@ impl Copier<'_> {
         let mut order = 0;
         loop {
             let before = done.copied;
+            let mut lines = vec![];
             for note in coming::all(self.shelf)? {
                 if note.held(root) {
                     continue;
@@ -231,7 +232,7 @@ impl Copier<'_> {
                 }
                 note.stuck(root, None);
                 let copied = done.copied;
-                if let Err(e) = self.chapter(&note, done) {
+                if let Err(e) = self.chapter(&note, done, &mut lines) {
                     if e.is::<Lie>() {
                         coming::drop(self.shelf, &note)?;
                     } else {
@@ -255,14 +256,14 @@ impl Copier<'_> {
     }
 
     /// One chapter, from wherever it had got to. If it's paused halfway, what's here stays.
-    fn chapter(&self, note: &Note, done: &mut Done) -> R<()> {
+    fn chapter(&self, note: &Note, done: &mut Done, lines: &mut Vec<Line>) -> R<()> {
         let (shelf, root) = (self.shelf, &self.shelf.root);
         let (raw, list) = note.list(root)?;
         if !shelf.here(&note.release)? {
             let dir = note.series.as_ref().map_or_else(|| root.clone(), |s| root.join(s));
             let to = loop {
                 room(root, weight(&raw, &list).saturating_mul(2), self.keep)?; // something else may be filling the disk too
-                if !self.gather(note, &list, done)? {
+                if !self.gather(note, &list, done, lines)? {
                     return Ok(());
                 }
                 fs::create_dir_all(&dir)?;

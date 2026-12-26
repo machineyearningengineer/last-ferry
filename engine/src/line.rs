@@ -5,11 +5,12 @@ use crate::{
     wire::{Timed, Wire},
 };
 use ferry_core::{
-    Fault, PublicKey, format,
+    Fault, Print, PublicKey, format,
     http::{self, Heard, Thing},
     list::List,
 };
 use std::{
+    collections::VecDeque,
     fmt,
     io::{self, BufRead, BufReader, Read, Write},
     net::{TcpStream, ToSocketAddrs},
@@ -109,12 +110,14 @@ type Open = BufReader<Box<dyn Wire + Send>>;
 pub(crate) struct Line {
     to: Place,
     on: Option<Open>,
+    /// Files already asked for on this connection, in reply order.
+    asked: VecDeque<Print>,
     /// Whether they picked up last time, even if they said no.
     picked_up: bool,
 }
 impl Line {
     pub(crate) fn new(to: Place) -> Line {
-        Line { to, on: None, picked_up: true }
+        Line { to, on: None, asked: VecDeque::new(), picked_up: true }
     }
     /// Opens it. If they're full, this waits for a place. Each wait is longer than the last, and nobody else's is as long,
     /// so people who were turned away together don't all come back together.
@@ -130,11 +133,16 @@ impl Line {
                     pause = (pause * 2).min(8000);
                 }
                 got => {
+                    self.asked.clear();
                     self.on = Some(got?);
                     return Ok(());
                 }
             }
         }
+    }
+    /// The whole place must match, including the invitation and the newest key we know.
+    pub(crate) fn to(&self, place: &Place) -> bool {
+        self.to == *place
     }
     /// Whether it's open, with nothing on it.
     pub(crate) fn ready(&self) -> bool {
@@ -163,8 +171,35 @@ impl Line {
             got => got,
         }
     }
+    /// A ferry answers in order. Send just the questions together, then read each list as usual.
+    /// Keep the whole write small even with a long host name. Plain servers may close after one reply.
+    pub(crate) fn ahead(&mut self, files: &[Print]) {
+        self.discard_pending();
+        let Some(s) = self.on.as_mut().filter(|_| !self.to.plain && files.len() > 1) else { return };
+        let mut words = String::new();
+        for &file in files {
+            let ask = http::ask(Thing::File(file), &self.to.host, 0);
+            if words.len() + ask.len() > http::HEAD {
+                break;
+            }
+            words.push_str(&ask);
+            self.asked.push_back(file);
+        }
+        s.get_mut().give(PIECE);
+        if s.get_mut().write_all(words.as_bytes()).is_err() {
+            self.discard_pending();
+        }
+    }
+    /// An unread reply or part of one must never be mistaken for the next answer.
+    fn discard_pending(&mut self) {
+        if !self.asked.is_empty() {
+            self.asked.clear();
+            self.on = None;
+        }
+    }
     /// Gives another ferry of yours what's new, and waits until it's written down there.
     pub(crate) fn give(&mut self, thing: Thing, what: &[u8]) -> R<()> {
+        self.discard_pending();
         let mut s = self.on.take().map_or_else(|| self.open(), Ok)?;
         s.get_mut().give(PIECE);
         s.get_mut().write_all(http::give(thing, &self.to.host, what.len() as u64).as_bytes())?;
@@ -174,6 +209,15 @@ impl Line {
         Ok(())
     }
     fn ask(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
+        if self.asked.front().is_some_and(|&p| thing == Thing::File(p) && to.size() == 0)
+            && let Some(mut s) = self.on.take()
+        {
+            self.asked.pop_front();
+            self.hear(&mut s, 0, most, to, true).inspect_err(|_| self.asked.clear())?;
+            self.on = Some(s);
+            return Ok(());
+        }
+        self.discard_pending();
         // Only a line that finished cleanly is put back.
         let mut s = match self.on.take() {
             Some(s) => s,
@@ -282,5 +326,74 @@ impl Line {
         open.get_mut().hush(MOMENT);
         self.picked_up = true;
         Ok(open)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    fn connected(plain: bool) -> R<(Line, TcpStream)> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let peer = TcpStream::connect(listener.local_addr()?)?;
+        let (client, _) = listener.accept()?;
+        let by = PublicKey::read(&"A".repeat(43)).ok_or(Fault::Damaged)?;
+        let mut line = Line::new(Place { host: "here".into(), by, lock: 0, plain, way: None });
+        line.on = Some(BufReader::new(Box::new(Timed::new(client, MOMENT)?)));
+        Ok((line, peer))
+    }
+
+    #[test]
+    fn lists_are_asked_together_and_read_one_at_a_time() -> R<()> {
+        let (mut line, mut peer) = connected(false)?;
+        let files = [Print::of(b"a"), Print::of(b"bc")];
+        line.ahead(&files);
+        let words: String = files.iter().map(|p| http::ask(Thing::File(*p), "here", 0)).collect();
+        peer.set_read_timeout(Some(MOMENT))?;
+        let mut got = vec![0; words.len()];
+        peer.read_exact(&mut got)?;
+        assert_eq!(got, words.as_bytes());
+        peer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 1\r\n\r\naHTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nbc")?;
+        assert_eq!(line.get(Thing::File(files[0]), 1)?, b"a");
+        assert_eq!(line.get(Thing::File(files[1]), 2)?, b"bc");
+        assert!(line.ready());
+        Ok(())
+    }
+
+    #[test]
+    fn a_bad_reply_discards_the_rest_without_reading_past_the_limit() -> R<()> {
+        let (mut line, mut peer) = connected(false)?;
+        let files = [Print::of(b"a"), Print::of(b"bc")];
+        line.ahead(&files);
+        peer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nab")?;
+        let mut raw = vec![];
+        let got = line.ask(Thing::File(files[0]), 1, &mut raw);
+        assert!(matches!(got.err().as_deref().and_then(|e| e.downcast_ref()), Some(Fault::TooBig)));
+        assert!(raw.is_empty() && line.asked.is_empty() && !line.ready());
+        Ok(())
+    }
+
+    #[test]
+    fn a_cut_keeps_only_the_bytes_of_the_current_file() -> R<()> {
+        let (mut line, mut peer) = connected(false)?;
+        let files = [Print::of(b"ab"), Print::of(b"c")];
+        line.ahead(&files);
+        peer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\na")?;
+        peer.shutdown(std::net::Shutdown::Write)?;
+        let mut raw = vec![];
+        assert!(line.ask(Thing::File(files[0]), 2, &mut raw).is_err());
+        assert_eq!(raw, b"a");
+        assert!(line.asked.is_empty() && !line.ready());
+        Ok(())
+    }
+
+    #[test]
+    fn plain_servers_get_one_request_at_a_time() -> R<()> {
+        let (mut line, mut peer) = connected(true)?;
+        line.ahead(&[Print::of(b"a"), Print::of(b"b")]);
+        peer.set_nonblocking(true)?;
+        assert!(matches!(peer.read(&mut [0]), Err(e) if e.kind() == io::ErrorKind::WouldBlock));
+        Ok(())
     }
 }

@@ -7,7 +7,12 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
 };
+
+/// SQLite normally backs off to a tenth of a second. A reader would miss the gaps between imports.
+const RETRY: Duration = Duration::from_millis(2);
+pub(crate) const GAP: Duration = RETRY.saturating_mul(3);
 
 const SCHEMA: &str = include_str!("schema.sql");
 const YOURS: &str = include_str!("yours.sql");
@@ -90,8 +95,18 @@ impl Db {
     /// can't be held while the way of writing is changed, and a long scan would keep everybody else waiting for it.
     fn fresh(at: &Path) -> R<Connection> {
         let _turn = disk::turn(at.parent().unwrap_or(at), "index")?;
-        let db = Connection::open(at)?;
-        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        let mut db = Connection::open(at)?;
+        let mut since = Instant::now();
+        db.busy_handler(Some(move |tries| {
+            if tries == 0 {
+                since = Instant::now();
+            }
+            if since.elapsed() >= Duration::from_secs(5) {
+                return false;
+            }
+            std::thread::sleep(RETRY);
+            true
+        }))?;
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "normal")?;
         db.pragma_update(None, "foreign_keys", true)?;
@@ -128,6 +143,8 @@ impl Db {
                 [],
             )?;
         }
+        // A scan makes many small temporary tables. Let SQLite spill large index builds to disk before switching.
+        db.pragma_update(None, "temp_store", "memory")?;
         Ok(db)
     }
     pub(super) fn all<T>(&self, sql: &str, with: impl Params, read: impl Fn(&Row) -> rusqlite::Result<T>) -> R<Vec<T>> {
@@ -173,6 +190,21 @@ fn fair(ask: &Statement, sql: &str, rows: usize) {
 mod tests {
     #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
     use super::*;
+
+    #[test]
+    fn only_temporary_work_stays_in_memory() -> R<()> {
+        let dir = crate::shelf::tests::Temp::new();
+        fs::create_dir_all(&dir.0)?;
+        let db = Db::fresh(&dir.0.join("a.db"))?;
+        let number = |sql| db.query_row(sql, [], |r| r.get::<_, i64>(0));
+        assert_eq!(number("pragma temp_store")?, 2); // MEMORY
+        assert_eq!(number("pragma main.synchronous")?, 1); // NORMAL
+        assert_eq!(number("pragma yours.synchronous")?, 2); // FULL
+        for sql in ["pragma main.journal_mode", "pragma yours.journal_mode"] {
+            assert_eq!(db.query_row(sql, [], |r| r.get::<_, String>(0))?, "wal");
+        }
+        Ok(())
+    }
 
     #[test]
     fn an_index_kept_open_is_the_one_on_the_disk() {

@@ -306,3 +306,38 @@ fn another_device_says_so() {
     tell(&here, &there);
     assert_eq!((here.seen().1, there.seen()), (vec![], both(&["Elsewhere"], &[])));
 }
+
+#[test]
+fn a_save_between_signing_batches_survives_an_interruption_and_private_pages_stay_hidden() {
+    let here = Here::new(TWO);
+    here.hide("Shy/", true);
+    let shelf = &here.shelf;
+    let old = shelf.own("newest").unwrap();
+    let change = shelf.begin().unwrap();
+    here.put("Open/Copy.cbz", &[11, 12]);
+    for n in 1..128 {
+        here.put(&format!("More/{n}.cbz"), &[100 + n]);
+    }
+    here.put("More/Stop.cbz", &[999]);
+    change.commit().unwrap();
+    let stop = "create temp trigger stop before update of release on work when new.title = 'Stop'
+        begin select raise(abort, 'interrupted'); end";
+    shelf.db.run(stop, []).unwrap();
+    let key = SecretKey::from_bytes([[1; 32]; 2]);
+    let err = crate::sign::publish(shelf, &key, "Mine").unwrap_err();
+    assert!(err.to_string().contains("interrupted"));
+    let copy = shelf.works(&[], 200).unwrap().into_iter().find(|w| w.title == "Copy").unwrap().release.unwrap();
+    assert!(!here.page(11) && !shelf.shows(&copy).unwrap());
+    assert_eq!(shelf.own("newest").unwrap(), old);
+    let other = shelf.again(&here.home).unwrap();
+    let book = other.works(&[], 200).unwrap().into_iter().find(|w| w.release == Some(copy)).unwrap();
+    other.read_to(&book, 2, false).unwrap();
+    other.mark(&book, 1, false).unwrap();
+    drop(other);
+    let again = shelf.again(&here.home).unwrap();
+    crate::sign::publish(&again, &key, "Mine").unwrap();
+    assert!(again.unsigned(1).unwrap().is_empty());
+    assert!(!again.shows(&copy).unwrap() && !here.page(11));
+    assert_eq!(again.marks_in(&book).unwrap(), [1]);
+    assert!(again.opened().unwrap().iter().any(|r| r.0 == copy && r.1 == 2));
+}
