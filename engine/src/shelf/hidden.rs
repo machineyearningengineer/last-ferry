@@ -235,8 +235,25 @@ impl Shelf {
         let sql = "select value from yours.choice where shelf = '' and name = 'private'";
         Ok(self.db.one(sql, [], |r| r.get(0))?.unwrap_or_default())
     }
+    /// Whether anybody has looked at all of this folder yet.
+    pub(crate) fn looked(&self) -> R<bool> {
+        Ok(self.own("known")?.is_some())
+    }
+    /// From here on, whatever is private stays private, even once it's signed. Something new is private too, and a chapter
+    /// that wasn't read yet may say that you chose it.
+    pub(crate) fn hold(&self) -> R<()> {
+        if self.held()? { Ok(()) } else { self.set("held", "1") }
+    }
+    pub(crate) fn held(&self) -> R<bool> {
+        Ok(self.own("held")?.is_some())
+    }
+    /// Every work's pages are known, so it's over if all of the folder was looked at too.
+    pub(crate) fn let_go(&self) -> R<()> {
+        if self.held()? && self.looked()? { self.unset("held") } else { Ok(()) }
+    }
     /// Works out again which series are private, wherever something changed. A new one is private until this has seen it.
     pub(crate) fn veil(&self) -> R<()> {
+        let held = self.held()?;
         loop {
             let mark = self.private_mark()?;
             let which = if self.own("veil")?.as_ref() == Some(&mark) { "where checked = 0" } else { "" };
@@ -245,6 +262,12 @@ impl Shelf {
                 Ok((r.get(0)?, r.get::<_, Vec<u8>>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get::<_, bool>(4)?))
             };
             for (id, place, title, was, checked) in self.db.all(&sql, [], read)? {
+                if held && was {
+                    if checked {
+                        self.db.run("update series set checked = 0 where id = ?", [id])?;
+                    }
+                    continue;
+                }
                 if !checked {
                     self.follow(id)?;
                 }

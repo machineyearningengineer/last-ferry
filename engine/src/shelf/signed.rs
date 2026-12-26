@@ -1,13 +1,13 @@
 //! The signed list of each work, and the shelf that points at all of them.
 use super::{
     Shelf,
-    rows::{Found, WORK, Work},
+    rows::{Found, WORK, Work, bytes},
     yours::same,
 };
 use crate::R;
 use ferry_core::{Print, PublicKey, format};
 use rusqlite::{Row, params};
-use std::collections::HashSet;
+use std::{collections::HashSet, path::Path};
 
 /// One work on the signed shelf, and the series it's in.
 pub(crate) struct Listed {
@@ -26,6 +26,15 @@ impl Shelf {
     /// A few works that nobody has signed yet.
     pub(crate) fn unsigned(&self, most: usize) -> R<Vec<Work>> {
         self.db.all(&format!("{WORK} where \"by\" is null order by id limit ?"), [most as i64], Work::read)
+    }
+    /// The work in this file, if it can be signed before the rest of the folder is known: nobody else sees its series, and
+    /// it isn't another try at something.
+    pub(crate) fn early_in(&self, at: &Path) -> R<Option<Work>> {
+        let sql = format!(
+            "{WORK} where id = (select work from file where path = ?) and \"by\" is null and revision < 2
+             and exists(select 1 from series where id = part and private = 1)"
+        );
+        self.db.one(&sql, [bytes(self.short(at))], Work::read)
     }
     /// The signed list for a work. With nothing in it, the work isn't shared.
     pub(crate) fn sign(

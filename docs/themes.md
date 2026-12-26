@@ -61,7 +61,7 @@ A layout never hides that something’s still arriving or paused.
 
 ## Your own front end
 
-Our app has no private way in. Everything it does is one of the [actions](../engine/src/actions.rs), so yours can do it too.
+Our app has no private way in. Everything it does is one of the [actions](../engine/src/actions.rs), so yours can do it too. The door answers one more question, `looking`: whether it’s still going through your folder, and why it stopped if it couldn’t.
 
 | From | Ask with |
 |---|---|

@@ -1,5 +1,6 @@
 answer call "editions" with [{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}]
-answer call "home" with "http://127.0.0.1:5000/pass"
+answer call "home" with {"at":"http://127.0.0.1:5000/pass","look":1}
+answer call "looking" with {"on":false,"done":1,"found":0,"why":""}
 answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}},{"id":"2","title":"Low Tide","here":1,"chapters":1,"missing":0,"read":0,"cover":"bb","first":"s1","sending":true,"matched":null,"coming":null,"job":"","now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"missing":0,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"job":"","now":null},{"id":"4","title":"Tin Whale","here":2,"chapters":2,"missing":0,"read":2,"cover":"dd","first":"u1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
 answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}}]
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
@@ -492,6 +493,50 @@ test "it says what went wrong":
   fail call "home" as unavailable times 1
   clock data
   expect tree has "broken"
+
+test "the shelf fills while Ferry is still looking, and never says it's empty before it knows":
+  answer call "shelf" with {"series":[],"next":null}
+  clock data
+  tap "aboard"
+  clock +1000
+  tap "first-look"
+  answer call "looking" with {"on":true,"done":0,"found":0,"why":""}
+  reload
+  clock data
+  expect tree missing "first-add"
+  answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"missing":0,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  clock +1000
+  clock data
+  // The shelf refresh runs on the next tick after the poll.
+  clock +10
+  clock data
+  expect tree has "series-2"
+  // The last of it comes when the look ends, and the folder isn't opened again for it.
+  answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"missing":0,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"job":"","now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"missing":0,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  answer call "looking" with {"on":false,"done":1,"found":1,"why":""}
+  clock +1000
+  clock data
+  clock +10
+  clock data
+  expect tree has "series-3"
+  expect state changes == 0
+
+test "if the folder can't be looked through, it says why":
+  answer call "looking" with {"on":false,"done":1,"found":0,"why":"the drive isn't there"}
+  clock data
+  expect tree has "broken"
+  expect text "why" == "the drive isn’t there."
+
+test "a comic that was only just found says so, and doesn't open yet":
+  answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"missing":0,"read":0,"cover":"bb","first":null,"sending":false,"matched":null,"coming":null,"job":"","now":null},{"id":"3","title":"Moth Season","here":1,"chapters":1,"missing":1,"read":0,"cover":"cc","first":null,"sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  size 466x678
+  clock data
+  expect name "series-2" == "Low Tide, Almost ready"
+  expect name "series-3" == "Moth Season, Almost ready, 1 chapter missing"
+  tap "series-2"
+  clock settle
+  expect tree has "shelf"
+  expect state release == ""
 
 test "what's arriving fills up on the shelf, and pausing is a button of its own":
   answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]

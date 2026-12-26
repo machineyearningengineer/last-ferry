@@ -187,6 +187,8 @@ fn removing_a_series_ends_a_second_ask_for_it_that_has_not_started() {
 #[test]
 fn comics_that_always_fail_do_not_keep_new_ones_from_being_tried() {
     let (app, server) = (App::new("fail"), Server::new());
+    // Opening the folder wakes the copy worker after the background scan finishes.
+    app.until("the first scan ends", |_| app.ask("looking", json!({}))["on"] == false);
     let bad = Says::Broken;
     server.has(&[("One", bad.clone()), ("Two", bad), ("Three", comic(3)), ("Four", comic(4))]);
     app.connect(&server);

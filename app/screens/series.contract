@@ -11,7 +11,7 @@ type Said = { says: string, all: string[40] }
 
 fn begin(it: About) -> string = match it.now { case some(now) => now.page == none ? `Next: ${now.label}` : `Continue ${now.label}`, case none => it.read > 0 ? "Read it again" : "Start reading" }
 // What a row says besides its name. Often that's nothing, and then it's only the name.
-fn beside(c: Chapter, mixed: bool) -> string = [c.credit, c.date, c.done ? "" : match c.page { case some(p) => p < c.pages ? `${many(c.pages - p, "page")} left` : "last page", case none => "" }, mixed && c.away == "" ? "saved" : c.away == "coming" ? "on its way" : ""].filter(s => s != "").join(", ")
+fn beside(c: Chapter, mixed: bool) -> string = [c.credit, c.date, c.done ? "" : match c.page { case some(p) => p < c.pages ? `${many(c.pages - p, "page")} left` : "last page", case none => "" }, mixed && c.away == "" ? "saved" : c.away == "coming" ? "on its way" : c.release == none ? "almost ready" : ""].filter(s => s != "").join(", ")
 
 // What its publisher put right. If you finished it, opening it goes straight there.
 fn news(c: Chapter) -> string = mended(c.fixed) != "" ? (c.done ? `${mended(c.fixed)}. Open it there` : mended(c.fixed)) : c.newer != none ? "A fixed one is listed, and isn’t saved here yet" : ""

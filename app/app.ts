@@ -45,8 +45,15 @@ const row = (s: Series): Series => ({
 });
 
 // `_visit` goes up when the folder may have changed, or you've read something, so the answer is asked for again.
-export async function home(_visit: number): Promise<string> {
-  return read(await open());
+// It opens before anybody has looked at what changed. `look` goes up each time somebody is asked to.
+export async function home(_visit: number): Promise<{ at: string; look: number }> {
+  const at = read(await open());
+  return { at, look: (await act("looking", {})).asked };
+}
+// How that's going. `done` is how many looks have ended, and `found` is how many of them found something.
+export async function looking(_look: number): Promise<{ on: boolean; done: number; found: number; why: string }> {
+  const { on, done, found, why } = await act("looking", {});
+  return { on, done, found, why: why ?? "" };
 }
 export async function shelf(after: string, show: string, sort: string): Promise<{ series: Series[]; next: string | null }> {
   // A pile is asked for by itself.

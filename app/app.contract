@@ -1,6 +1,6 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
-use Reading, About, Chapter, Closet, Copied, Devices, Edition, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use Reading, About, Chapter, Closet, Copied, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, stands from "./screens/ways.contract"
@@ -133,8 +133,27 @@ component App:
   resource wakes = woke() as shape number else empty()
   derive visit = changes + wakes
   state filling = 0
-  resource at = home(visit) as shape string else empty()
+  resource shelf_open = home(visit) as shape Opening else empty()
+  derive at = shelf_open.at
   derive opened = at != ""
+  // Somebody looks through the folder while you're already reading, so the shelf fills while you watch. It's asked again in
+  // place once they've found something. Opening it again would only send them round once more.
+  resource eyes = looking(shelf_open.look) as shape Eyes else empty() when opened
+  state found_seen = 0
+  task look_on when eyes.on:
+    every(1000, lookOn)
+  action lookOn:
+    refresh eyes
+    filling = filling + 1
+  task look_over when eyes.found != found_seen key=eyes.found:
+    after(1, foundSome)
+  action foundSome:
+    found_seen = eyes.found
+    filling = filling + 1
+    grown = grown + 1
+    refresh continuing
+    refresh moving
+    refresh mine
 
   // On a wide screen the card is two covers wide and as tall as one, and the shelf fills the rest of its row.
   // Closed, the edge of the next one shows there's more.
@@ -936,9 +955,10 @@ component App:
     manual_wrong = ""
     query = value
   derive place_name = titled(show, shape == "flow" ? first(stacks.filter(h => h.id == alone).map(h => h.title)) ?? "Piles" : "Piles")
-  derive broken = failed(at) || failed(shelves)
-  derive why = match failure(at) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
-  derive empty = opened && moving.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  derive broken = failed(shelf_open) || failed(shelves) || eyes.why != ""
+  derive why = eyes.why != "" ? said(eyes.why) : match failure(shelf_open) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
+  // Not while the first look is still going, because then nobody knows.
+  derive empty = opened && !(eyes.on && eyes.done == 0) && moving.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
   // A part of the shelf with nothing in it. An empty pile says so itself, except in Flow.
   derive nothing = sifted && stock.isEmpty() && (alone != "" ? shape == "flow" && !pending(inner) : !pending(shelves) && !failed(shelves))
   action onward:
@@ -989,7 +1009,8 @@ component App:
     send finished = finish(aimed, aimed_done)
   // From its row, without opening anything. The swipe has already been felt.
   action flipOne(release: string, off: bool):
-    send finished = finish(release, off)
+    if release != "":
+      send finished = finish(release, off)
   // Whether anything before it is still unread. If you've searched, the ones before it may not be in the list.
   derive aimed_at = parts.map(c => c.release == some(aimed) || c.others.some(o => o.release == some(aimed))).indexOf(true)
   derive behind = words.trim() != "" || (newest ? parts.slice(aimed_at + 1) : parts.slice(0, max(0, aimed_at))).some(c => !c.done)
@@ -1089,7 +1110,10 @@ component App:
     on failed(e):
       goRead()
   action openBook(release: string, cover: string):
-    if opens && cover != "":
+    // It was only just found, and it has no name to open it by yet. It says so.
+    if release == "":
+      haptic("selection")
+    elif opens && cover != "":
       next_up = release
       in_hand = cover
       send lifted = take(cover=`${at}/f/${cover}`)
@@ -1160,7 +1184,8 @@ component App:
     words = ""
     nav = push(nav, path("contents"))
   action toEditions(release: string):
-    nav = push(nav, path("editions", release))
+    if release != "":
+      nav = push(nav, path("editions", release))
   mutation put_back as shape bool then putDown
     on failed(e):
       putDown()

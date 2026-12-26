@@ -83,7 +83,7 @@ impl Shelf {
         self.db.run(sql, params![front, only, volume, number, revision, maker, lang, label, name, work]).map(drop)
     }
     /// Puts every series that changed back in order.
-    pub(super) fn settle(&self) -> R<()> {
+    pub(crate) fn settle(&self) -> R<()> {
         for (id, spot) in
             self.db.all("select id, spot from series where stale = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?
         {

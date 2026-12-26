@@ -45,8 +45,9 @@ unsafe fn words(text: *const c_char) -> R<String> {
     Ok(unsafe { CStr::from_ptr(text) }.to_str()?.to_string())
 }
 
-/// Opens a folder, and answers with where its pictures are. Do it again after adding files or waking up. `called` is
-/// this device's name, for your others.
+/// Opens a folder, and answers with where its pictures are. Do it again after adding files or waking up. What changed in
+/// the folder is looked at afterwards: ask for `looking` to hear when that's over. `called` is this device's name, for your
+/// others.
 ///
 /// # Safety
 /// All three are null, or end with a zero byte and outlive this call.
