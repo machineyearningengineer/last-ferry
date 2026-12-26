@@ -59,3 +59,28 @@ impl List for Response {
         self.valid()
     }
 }
+
+shape! {
+    Decision, "One signed group policy or moderation decision in order.",
+    by: PublicKey => "The owner or a delegated moderator.",
+    to: PublicKey => "The group owner.",
+    number: u64 => "One more than the previous decision, starting at 1.",
+    previous: Option<Print> [default] => "The preceding decision ID, absent only for the first entry.",
+    action: String => "rules, grant, revoke, ban, unban, approve or hide.",
+    target: Option<String> [default] => "The writer key or comment ID affected.",
+    author: Option<PublicKey> [default] => "Writer of a comment being reviewed.",
+    preset: Option<String> [default] => "quiet, normal or lively.",
+    blocked: Option<String> [default] => "Up to 100 phrases, one per line.",
+    pause: Option<u64> [default] => "1 pauses newcomers and 0 allows them.",
+    off: Option<u64> [default] => "1 stops new comments and 0 allows them.",
+}
+impl List for Decision {
+    const KIND: &'static str = "decision";
+    const MOST: u64 = 49152;
+    fn by(&self) -> PublicKey {
+        self.by
+    }
+    fn sound(&self) -> bool {
+        self.valid()
+    }
+}

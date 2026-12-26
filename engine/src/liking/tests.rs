@@ -107,3 +107,15 @@ fn everything_in_a_pile() {
     home.ask("tag", json!({ "series": ids["Birch"], "tag": "slow" })).unwrap();
     assert_eq!(shared(), json!(["Rainy", "Slow"]));
 }
+
+#[test]
+fn confirmations_name_the_series_and_the_rating_or_tag() {
+    let home = Home::new("confirm-liking");
+    home.put("Ash/1.cbz", 1);
+    let id = &home.series()["Ash"];
+    let rating = home.answer("rate", json!({"series":id,"as":"loved"})).unwrap();
+    assert!(rating.text.contains("Ash") && rating.text.contains("you loved it"), "{}", rating.text);
+    let tag = home.answer("tag", json!({"series":id,"tag":", rain, ,"})).unwrap();
+    assert_eq!(tag.text, "rain is on Ash");
+    assert_eq!(tag.data["changed"], json!([id]));
+}

@@ -15,6 +15,7 @@ component Settings:
     low: bool
     inside: bool
     way: string
+    way_wrong: bool
     // Where that takes you: ltr, rtl or down. Auto shows it, so you can see what it chose.
     goes: string
     strip: bool
@@ -48,6 +49,8 @@ component Settings:
       column(gap=(low ? 16 : 32), padding=(low ? "0 20px 16px" : `8px ${edge}px 40px 20px`)):
         if inside:
           Choice(says="Direction for this series", all=[Pick(id="auto", says="Auto", icon=(way == "auto" ? `icon.${goes}` : "icon.auto")), Pick(id="ltr", says="Right", icon="icon.ltr"), Pick(id="rtl", says="Left", icon="icon.rtl"), Pick(id="down", says="Down", icon="icon.down")], is=way, pick=set_way, id="way", low=low)
+          if way_wrong:
+            text("Ferry couldn’t save the reading direction. Choose it again.", role="alert", class=Small, color=look.alarm, testId="way-error")
         if strip && broad:
           Names(says="Width", all=[Pick(id="narrow", says="Narrow", icon=""), Pick(id="medium", says="Medium", icon=""), Pick(id="wide", says="Wide", icon="")], is=breadth, pick=set_breadth, id="breadth")
         if !strip:

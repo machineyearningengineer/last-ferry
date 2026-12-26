@@ -145,3 +145,20 @@ struct Leaf {
   }
   func soon(_ prints: [String]) { for print in prints where now(print) == nil { Task { _ = await get(print) } } }
 }
+
+/// What the reader shows: the pages on the screen from left to right, and every page there is.
+struct Spread {
+  var slots: [Leaf.Slot], leaves: [Leaf]
+  var rtl: Bool, light: Bool, base: String
+  /// How much closer pressing twice goes. One page with room beside it fills the width, so its words are as big as they can be
+  /// and you only move down.
+  func closer(in room: CGRect) -> (by: CGFloat, middle: CGFloat?) {
+    guard slots.count == 1, let page = slots.first?.frame(in: room), page.width > 0, room.width / page.width > 1.2 else { return (2, nil) }
+    return (min(4, room.width / page.width), page.midX)
+  }
+  /// The page at a point.
+  func page(at x: CGFloat, of wide: CGFloat) -> Page? {
+    let i = Int(x / max(1, wide) * CGFloat(slots.count))
+    return slots.indices.contains(i) ? slots[i].page : nil
+  }
+}

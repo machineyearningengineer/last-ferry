@@ -142,7 +142,7 @@ pub(crate) const PUBLIC: Action = Action {
     run: public,
 };
 
-fn has_port(at: &str) -> bool {
+pub(crate) fn has_port(at: &str) -> bool {
     at.rsplit_once(':').is_some_and(|(_, port)| port.parse::<NonZeroU16>().is_ok())
 }
 fn invite(a: &Asked) -> R<Answer> {

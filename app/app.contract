@@ -1,7 +1,7 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
-use Reading, About, Chapter, Closet, Copied, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
-use Field, Go, Head, Plain from "./look/parts.contract"
+use Sharing, Reading, About, Chapter, Closet, Copied, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use Field, Go, Head, Plain, Problem from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, stands from "./screens/ways.contract"
 use Arriving, Book, Carry from "./screens/shelf.contract"
@@ -58,6 +58,16 @@ routes nav:
   rail "/rail" modal detents="fit-content,large"
 
 component App:
+  // Keep a failed change with its screen. A different comic must not inherit the warning.
+  state change_wrong = ""
+  state change_screen = ""
+  derive active_screen = `${top(nav).id}`
+  action changeFailed(origin: string, message: string):
+    if origin == active_screen:
+      change_screen = origin
+      change_wrong = message
+  action clearChange:
+    change_wrong = ""
   resource screen = exactViewport() as shape Screen
   resource device = exactPage() as shape Place
   derive mac = device.platform == "macos"
@@ -176,7 +186,10 @@ component App:
   resource looked_for = sought(filtering ? query.trim() : "", visit) as shape Sought else empty() when piled
   resource views_kept = kept(visit) as shape Kept[200] else empty() when opened && (piled || railing || top(nav).name == "rail")
   resource people = others(visit) as shape Person[200] else empty() when opened && (railing || top(nav).name == "rail")
+  state view_kept_screen = ""
   mutation view_kept as shape Stacked then viewsChanged
+    on failed(e):
+      changeFailed(view_kept_screen, "Ferry couldn’t save this view. Try again.")
   action setFilters(typed: string):
     query = typed
     show = ""
@@ -194,10 +207,14 @@ component App:
       nav = back(nav)
   action keepThis(name: string):
     haptic("selection")
+    clearChange()
+    view_kept_screen = active_screen
     send view_kept = keepView(query.trim(), name)
   action dropThis(id: string):
     let v = first(views_kept.filter(v => v.id == id)) ?? Kept(id="", name="", where="", count=0)
     haptic("selection")
+    clearChange()
+    view_kept_screen = active_screen
     send view_kept = dropView(id, v.name, v.where)
   action viewsChanged:
     let did = view_kept ?? Stacked(id="", says="", undo="")
@@ -290,12 +307,26 @@ component App:
   state held_no = 0
   state held_title = ""
   state step_back = ""
+  state restacked_screen = ""
+  action changingPile:
+    clearChange()
+    restacked_screen = active_screen
   mutation restacked as shape Stacked then stackedUp
+    on failed(e):
+      making_pile = ""
+      changeFailed(restacked_screen, "Ferry couldn’t update this pile. Try again.")
+  state stepped_screen = ""
+  state stepping_back = ""
   mutation stepped as shape bool then steppedBack
     on failed(e):
-      batch_undo_wrong = said(e.message)
+      changeFailed(stepped_screen, "Ferry couldn’t finish undoing that change. Try again.")
+      refresh labels
+      changes = changes + 1
+      askPiles()
   action steppedBack:
-    batch_undo_wrong = ""
+    if stepping_back == step_back && (undoable == "pile" || undoable == "read"):
+      undoable = ""
+    stepping_back = ""
     refresh labels
     changes = changes + 1
     askPiles()
@@ -320,6 +351,9 @@ component App:
     if unfolded != "" && inner.id == unfolded && folding == "":
       scrollIntoView("shelf", host_row != "" ? host_row : inner.all.isEmpty() ? "tray-end" : "tray-0", block="nearest", behavior="smooth")
   action stackedUp:
+    if making_pile == pile_name:
+      pile_name = ""
+    making_pile = ""
     let it_did = restacked ?? Stacked(id="", says="", undo="")
     unfolded = it_did.says.startsWith("Made ") && top(nav).name == "home" ? it_did.id : it_did.id == "" ? "" : unfolded
     step_back = it_did.undo
@@ -329,7 +363,8 @@ component App:
     refresh inner
     refresh holding
   // Long enough to read and reach. What you removed from the shelf stays up, because that's a bigger thing to lose.
-  task forget_step when undoable == "pile" || undoable == "read" key=step_back:
+  // A pending or failed undo needs its own retry, even after the usual ten seconds.
+  task forget_step when (undoable == "pile" || undoable == "read") && (stepping_back == "" || stepping_back != step_back) key=step_back:
     after(10000, hideUndo)
   // The one in your hand. It isn't somewhere to drop.
   state grabbed = ""
@@ -361,11 +396,14 @@ component App:
     let from = first(bits) ?? ""
     let which_one = first(bits.slice(2)) ?? ""
     if from != "" && from == alone:
+      changingPile()
       send restacked = putIn(alone, which_one, from, 0)
     elif from != "":
+      changingPile()
       send restacked = takeOut(from, 0, which_one)
     elif which_one != "" && which_one != id && id != "":
       haptic("selection")
+      changingPile()
       send restacked = together(id, which_one)
   // On a part of the shelf that isn't a pile. There's nothing to add it to, but it can come off the one it was in.
   action landOff(part: string, e: DragEvent):
@@ -373,6 +411,7 @@ component App:
     let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
     let from = first(bits) ?? ""
     if from != "" && part == "":
+      changingPile()
       send restacked = takeOut(from, 0, first(bits.slice(2)) ?? "")
   action landIn(pile: string, e: DragEvent):
     aim = ""
@@ -380,6 +419,7 @@ component App:
     let which_one = first(bits.slice(2)) ?? ""
     if which_one != "":
       haptic("selection")
+      changingPile()
       send restacked = putIn(pile, which_one, first(bits) ?? "", (first(bits) ?? "") == pile ? 0 : -1)
   action landBy(n: number, e: DragEvent):
     aim = ""
@@ -389,6 +429,7 @@ component App:
     let goes_before = past ? first(all.slice(all.indexOf(n) + 1)) ?? 0 : n
     if which_one != "" && !inner.all.some(m => m.number == n && m.s.id == which_one):
       haptic("selection")
+      changingPile()
       send restacked = putIn(unfolded, which_one, first(bits) ?? "", goes_before)
   action openMenu(pile: string, n: number, id: string, title: string):
     held_title = title
@@ -400,15 +441,19 @@ component App:
       pile_name = ""
       nav = push(nav, path("piles", id))
   action takeHeld:
+    changingPile()
     send restacked = takeOut(held_in, held_no, held_id)
   action wearHeld:
     if held_id != "":
+      changingPile()
       send restacked = changePile(held_in, "cover", held_id)
   action namePile(value: string):
     if value.trim() != inner.name:
+      changingPile()
       send restacked = changePile(unfolded, "name", value.trim())
   action notePile(value: string):
     if value.trim() != inner.note:
+      changingPile()
       send restacked = changePile(unfolded, "note", value.trim())
   state sent_wrong = ""
   state sent_ready = false
@@ -458,24 +503,30 @@ component App:
     sent_wrong = ""
     nav = push(nav, path("pile"))
   action dropPile:
+    clearChange()
+    restacked_screen = `${top(back(nav)).id}`
     send restacked = removePile(unfolded)
     nav = back(nav)
   // The piles one comic is in.
   derive filing = first(params(nav, "of")) ?? subject
   resource holding = pilesWith(filing, visit) as shape string[200] else empty() when filing != ""
   state pile_name = ""
+  state making_pile = ""
   action typePile(value: string):
     pile_name = value
   action filePile(pile: string, off: bool):
     haptic("selection")
     if off:
+      changingPile()
       send restacked = takeOut(pile, 0, filing)
     else:
+      changingPile()
       send restacked = putIn(pile, filing, "", -1)
   action makePile:
     if pile_name.trim() != "" && !pending(restacked):
+      changingPile()
+      making_pile = pile_name
       send restacked = newPile(pile_name.trim(), filing)
-      pile_name = ""
 
   // What you made of it, and your tags.
   resource labels = tags(visit) as shape Labelled[500] else empty() when inside != "" || top(nav).name == "pile"
@@ -493,19 +544,31 @@ component App:
   action acceptedCorrection:
     correcting = ""
     changes = changes + 1
+  state rated_screen = ""
   mutation rated as shape bool then judged
+    on failed(e):
+      changeFailed(rated_screen, "Ferry couldn’t save your rating. Try again.")
+  state labelled_screen = ""
   mutation labelled as shape Stacked then judgedAll
+    on failed(e):
+      changeFailed(labelled_screen, "Ferry couldn’t save your tags. Try again.")
   action rateIt(how: string):
     haptic("selection")
+    clearChange()
+    rated_screen = active_screen
     send rated = rate(inside, how)
   action judged:
     refresh story
     refresh detail
   action tagStory(tag: string, off: bool):
     haptic("selection")
+    clearChange()
+    labelled_screen = active_screen
     send labelled = tagIt(inside, "", tag, off)
   action tagPile(tag: string, off: bool):
     haptic("selection")
+    clearChange()
+    labelled_screen = active_screen
     send labelled = tagIt("", unfolded, tag, off)
   // On a pile, only the ones that changed go back.
   action judgedAll:
@@ -521,6 +584,39 @@ component App:
     query = tagged(tag)
     show = ""
     nav = go(nav, "/")
+
+  // The app never starts a public server. The same shelf can be serving guests from Ferry on this computer.
+  resource traffic = sharing(visit) as shape Sharing else empty() when opened
+  derive sharing_here = traffic.enabled || traffic.sent > 0 || traffic.recent > 0
+  task watch_sharing when opened && (traffic.enabled || traffic.recent > 0 || top(nav).name == "arriving"):
+    every(3000, checkSharing)
+  action checkSharing:
+    if !pending(traffic) && !pending(sharing_changed):
+      refresh traffic
+  // Refresh cover lamps on activity changes, including the last page going quiet.
+  state sent_seen = 0
+  state recent_seen = 0
+  task changed_lamps when (traffic.recent != recent_seen || (traffic.recent > 0 && traffic.sent != sent_seen)) key=`${traffic.recent} ${traffic.sent}`:
+    after(1, refreshLamps)
+  action refreshLamps:
+    recent_seen = traffic.recent
+    sent_seen = traffic.sent
+    refresh shelves
+    refresh continuing
+    refresh inner
+    refresh hits
+    refresh story
+    refresh detail
+    refresh parts
+  state sharing_screen = ""
+  mutation sharing_changed as shape bool then checkSharing
+    on failed(e):
+      changeFailed(sharing_screen, "Ferry couldn’t change guest sharing. Try again.")
+  action switchSharing:
+    if !pending(sharing_changed) && !pending(traffic) && !failed(traffic):
+      clearChange()
+      sharing_screen = active_screen
+      send sharing_changed = pauseSharing(!traffic.paused)
 
   // What's on its way. It's only watched while something is moving, and the shelf is asked again once a series begins
   // or ends. A chapter finishing only changes the list it's in.
@@ -544,9 +640,18 @@ component App:
       changes = changes + 1
     tide_seen = tide
     afloat_seen = afloat
+  state hushed_screen = ""
   mutation hushed as shape bool then lookOut
-  mutation dropped_it as shape bool then lookOut
+    on failed(e):
+      changeFailed(hushed_screen, "Ferry couldn’t change this download. Try again.")
+  state dropped_it_screen = ""
+  mutation dropped_it as shape bool then stoppedDownload
+    on failed(e):
+      changeFailed(dropped_it_screen, "Ferry couldn’t stop this download. Try again.")
+  state kept_screen = ""
   mutation kept as shape bool then began
+    on failed(e):
+      changeFailed(kept_screen, "Ferry couldn’t start saving this comic. Try again.")
   // Opening a chapter that's only listed sets it moving, and so does saving a whole series.
   // The screen stays on while you read, and for ten minutes after you last did anything. Then it may sleep, because so may you.
   state dozed = ""
@@ -564,17 +669,28 @@ component App:
   action hush(id: string, paused: bool):
     haptic("selection")
     if paused:
+      clearChange()
+      hushed_screen = active_screen
       send hushed = resume(id)
     else:
+      clearChange()
+      hushed_screen = active_screen
       send hushed = hold(id)
   action keepAll(id: string):
     haptic("selection")
+    clearChange()
+    kept_screen = active_screen
     send kept = resume(id)
   mutation carrying as shape string then askDevices
   action useFolder:
     send carrying = carry()
+  state left_folder_screen = ""
   mutation left_folder as shape bool then askDevices
+    on failed(e):
+      changeFailed(left_folder_screen, "Ferry couldn’t stop sharing this folder. Try again.")
   action leaveFolder:
+    clearChange()
+    left_folder_screen = active_screen
     send left_folder = stopCarrying()
   // Making room only works if another device of yours can bring it back.
   derive roomy = mine.all.some(d => !d.folder)
@@ -585,12 +701,17 @@ component App:
   // Keeping something private that didn't work is said where you did it.
   state veiling = false
   derive veil_wrong = veiling && stays_on == `${top(nav).id}` ? (match failure(veiled) { case some(f) => said(f.message), case none => "" }) : ""
+  state left_screen = ""
   mutation left as shape string then leftIt
+    on failed(e):
+      changeFailed(left_screen, "Ferry couldn’t remove this copy. Try again.")
   action takeOff(id: string):
     stays = ""
     veiling = false
     stays_on = `${top(nav).id}`
     haptic("selection")
+    clearChange()
+    left_screen = active_screen
     send left = remove(id)
   action leftIt:
     stays = match left { case some(why) => why, case none => "" }
@@ -600,12 +721,19 @@ component App:
   // Gone from all of them, and one tap brings it back.
   state undoable = ""
   state undo_says = ""
+  state taken_screen = ""
   mutation taken as shape Gone then takenOff
+    on failed(e):
+      changeFailed(taken_screen, "Ferry couldn’t remove this from your devices. Try again.")
   action removeSeries:
     haptic("selection")
+    clearChange()
+    taken_screen = active_screen
     send taken = removeEverywhere(inside, called)
   action removeOne(id: string):
     haptic("selection")
+    clearChange()
+    taken_screen = active_screen
     send taken = removeEverywhere(id, first(told.map(x => x.label)) ?? "it")
   action takenOff:
     let it_was = taken ?? Gone(id="", removed=0, title="")
@@ -617,28 +745,41 @@ component App:
       nav = go(nav, "/")
     else:
       nav = back(nav)
+  state undone_screen = ""
   mutation undone as shape bool then broughtBack
+    on failed(e):
+      changeFailed(undone_screen, "Ferry couldn’t bring this back. Try again.")
   action undoIt(id: string):
     haptic("selection")
     if id == "pile" || id == "read":
-      send stepped = stepBack(step_back)
-      undoable = ""
+      if !pending(stepped):
+        clearChange()
+        stepped_screen = active_screen
+        stepping_back = step_back
+        send stepped = stepBack(step_back)
     else:
+      clearChange()
+      undone_screen = active_screen
       send undone = undo(id)
-  action clearUndoProblem:
-    batch_undo_wrong = ""
   action hideUndo:
     undoable = ""
+    if !pending(stepped):
+      stepping_back = ""
   action broughtBack:
     undoable = ""
     grown = grown + 1
     changes = changes + 1
   resource bin = removed(visit) as shape Removed[500] else empty() when top(nav).name == "removed"
   state sure = false
+  state emptied_screen = ""
   mutation emptied as shape bool then looked
+    on failed(e):
+      changeFailed(emptied_screen, "Ferry couldn’t empty Removed. Try again.")
   // The only thing here that can't be undone, so it takes two taps.
   action emptyIt:
     if sure:
+      clearChange()
+      emptied_screen = active_screen
       send emptied = emptyBin()
     sure = !sure
   action toRemoved:
@@ -664,9 +805,16 @@ component App:
   action toSeen:
     nav = push(nav, path("seen"))
 
+  state stopping = ""
+  action stoppedDownload:
+    begun = begun.filter(b => b != stopping)
+    lookOut()
   action drop(id: string):
-    begun = begun.filter(b => b != id)
-    send dropped_it = forget(id)
+    if !pending(dropped_it):
+      stopping = id
+      clearChange()
+      dropped_it_screen = active_screen
+      send dropped_it = forget(id)
 
   // Your other devices are asked now and then while the app is open, and straight after you close a chapter.
   resource mine = devices(visit) as shape Devices else empty() when opened
@@ -674,6 +822,8 @@ component App:
     every(20000, askDevices)
   action askDevices:
     refresh mine
+    if !traffic.enabled && traffic.recent == 0:
+      checkSharing()
   // A big library takes a few seconds to list the first time, so the shelf fills while you watch.
   task fill_up when pending(mine):
     every(1500, fillUp)
@@ -1004,23 +1154,44 @@ component App:
   state words = ""
   state newest = false persist
   resource parts = chapters(inside, words.trim(), newest, visit + grown) as shape Chapter[5000] else empty() when inside != ""
-  derive lines = parts.isEmpty() && !pending(parts) && words.trim() != "" ? [Line(id="none", chapter=none, mark=0)] : parts.map(c => Line(id=(c.release ?? c.title), chapter=some(c), mark=0))
+  derive lines = parts.isEmpty() && !pending(parts) && !failed(parts) && words.trim() != "" ? [Line(id="none", chapter=none, mark=0)] : parts.map(c => Line(id=(c.release ?? c.title), chapter=some(c), mark=0))
   derive current = top(nav).name == "contents" ? release : (match story.now { case some(now) => now.release ?? "", case none => "" })
+  action retryChapters:
+    refresh story
+    refresh parts
+  action retryMarks:
+    refresh marked_pages
+  action retryBin:
+    refresh bin
+  action retryEditions:
+    refresh told
   action seek(value: string):
     words = value
+  state finished_screen = ""
   mutation finished as shape bool then looked
+    on failed(e):
+      changeFailed(finished_screen, "Ferry couldn’t save your reading progress. Try again.")
   action flipDone:
+    clearChange()
+    finished_screen = active_screen
     send finished = finish(aimed, aimed_done)
   // From its row, without opening anything. The swipe has already been felt.
   action flipOne(release: string, off: bool):
     if release != "":
+      clearChange()
+      finished_screen = active_screen
       send finished = finish(release, off)
   // Whether anything before it is still unread. If you've searched, the ones before it may not be in the list.
   derive aimed_at = parts.map(c => c.release == some(aimed) || c.others.some(o => o.release == some(aimed))).indexOf(true)
   derive behind = words.trim() != "" || (newest ? parts.slice(aimed_at + 1) : parts.slice(0, max(0, aimed_at))).some(c => !c.done)
+  state caught_up_screen = ""
   mutation caught_up as shape Stacked then caughtUp
+    on failed(e):
+      changeFailed(caught_up_screen, "Ferry couldn’t mark these chapters as read. Try again.")
   action finishUpTo:
     haptic("selection")
+    clearChange()
+    caught_up_screen = active_screen
     send caught_up = finishTo(aimed)
   action caughtUp:
     let it_did = caught_up ?? Stacked(id="", says="", undo="")
@@ -1040,8 +1211,13 @@ component App:
   derive aimed = first(params(nav, "edition")) ?? ""
   resource told = editions(aimed, visit) as shape Edition[200] else empty() when aimed != ""
   derive aimed_done = told.some(x => x.done)
+  state stayed_screen = ""
   mutation stayed as shape bool then looked
+    on failed(e):
+      changeFailed(stayed_screen, "Ferry couldn’t save your preferred edition. Try again.")
   action stayWith(maker: string):
+    clearChange()
+    stayed_screen = active_screen
     send stayed = stay(inside, maker)
 
   state import_wrong = ""
@@ -1166,6 +1342,7 @@ component App:
       words = ""
       nav = push(back(nav), path("series", s.id, s.title))
   action toArriving:
+    checkSharing()
     nav = push(nav, path("arriving"))
   action toCopy:
     nav = push(nav, path("copy"))
@@ -1236,15 +1413,17 @@ component App:
               button(press=openRail, aria-label=(railing ? "Close the list" : "Parts of your shelf"), testId="rail-open"):
                 image(mac ? "symbol:sf/sidebar.left" : "symbol:sf/line.3.horizontal")
               text(place_name, role="heading", aria-level=2, flex=1)
-              button(press=toArriving, aria-label="What’s arriving", testId="arriving"):
+              button(press=toArriving, aria-label=(traffic.recent > 0 ? "Transfers, pages recently sent" : traffic.paused ? "Transfers, guest sharing paused" : sharing_here ? "Transfers" : "What’s arriving"), testId="arriving"):
                 // A Mac's bar only takes Apple's own pictures.
-                image((mac ? (busy ? "symbol:sf/lightbulb.fill" : "symbol:sf/lightbulb") : busy ? "symbol:icon.lit" : "symbol:icon.lamp"))
+                image((mac ? (busy || traffic.recent > 0 ? "symbol:sf/lightbulb.fill" : "symbol:sf/lightbulb") : busy || traffic.recent > 0 ? "symbol:icon.lit" : "symbol:icon.lamp"))
               button(popovertarget="new", aria-label="Add comics", testId="new"):
                 image("symbol:add")
               button(popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
                 image("symbol:more")
               if !empty:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
             if file_progress != "":
               text(file_progress, padding="8px 16px", class=Small, color=look.sub, testId="file-progress")
             if import_wrong != "":
@@ -1371,9 +1550,6 @@ component App:
               column(position="absolute", left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
                 column(width="100%", max-width=420, pointer-events="auto"):
                   Undo(says=undo_says, press=undoIt("pile"), hide=hideUndo, over=true)
-            elif batch_undo_wrong != "":
-              button(press=clearUndoProblem, appearance="none", position="absolute", left=20, right=20, bottom=32, min-height=48, padding=12, border-radius=look.card_corner, background-color=look.ink, testId="undo-error"):
-                text(batch_undo_wrong, role="alert", class=Small, color=look.bg)
             // An iPhone only hangs this on a cover while it has a second menu inside.
             column(id="cover-menu", popover="auto", role="menu"):
               button(press=aboutHeld, popovertarget="cover-menu", popovertargetaction="hide", testId="about-it"):
@@ -1428,6 +1604,10 @@ component App:
               button(popovertarget="whole", aria-label="More about this series", testId="whole"):
                 image("symbol:more")
               input(type="search", value=words, input=seek, placeholder="Chapter number or name", aria-label="Find a chapter", testId="seek")
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
+            if failed(parts) || failed(story):
+              Problem(message="Ferry couldn’t load the chapter list.", retry=true, press=retryChapters)
             if undoable != "":
               Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
             row(flex=1, min-height=0):
@@ -1464,6 +1644,8 @@ component App:
             There(comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=fresh_keep, begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
         elif e.name == "details":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg, testId="details-sheet"):
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
             Details(it=detail, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=shareOne)
         elif e.name == "contents":
           column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg):
@@ -1474,6 +1656,10 @@ component App:
               button(press=back, aria-label="Close", testId="close"):
                 image("symbol:close")
               input(type="search", value=words, input=seek, placeholder="Chapter number or name", aria-label="Find a chapter", testId="seek-here")
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
+            if failed(parts) || failed(story):
+              Problem(message="Ferry couldn’t load the chapter list.", retry=true, press=retryChapters)
             list(id="contents", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=48, testId="contents-list"):
               for l in (words.trim() == "" ? marksNow.map(n => Line(id=`mark-${n}`, chapter=none, mark=n)).concat(lines) : lines) key=l.id:
                 column(width="100%"):
@@ -1491,11 +1677,16 @@ component App:
         elif e.name == "editions":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf):
             Head(says=(first(told.map(x => x.label)) ?? "Editions"), edge=(20 + gutter), close=back)
-            Editions(tall=tall, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
+            if failed(told):
+              Problem(message="Ferry couldn’t load these editions.", retry=true, press=retryEditions)
+            else:
+              Editions(tall=tall, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
         elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)
-            Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)
+            Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)
         elif e.name == "dress":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Theme and layout"):
             Head(says="Theme and layout", edge=(20 + gutter), close=back)
@@ -1503,7 +1694,9 @@ component App:
         elif e.name == "marks":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Bookmarks", edge=(20 + gutter), close=back)
-            if marked_pages.isEmpty() && !pending(marked_pages):
+            if failed(marked_pages):
+              Problem(message="Ferry couldn’t load your bookmarks.", retry=true, press=retryMarks)
+            elif marked_pages.isEmpty() && !pending(marked_pages):
               text(`${mac ? "Click" : "Tap"} the bookmark while you read, and the page waits here.`, padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-marks")
             // A row is 86 tall. Many of them scroll.
             list(id="marks-list", padding-bottom=20, virtualized=true, listStyle="none", height=(marked_pages.isEmpty() ? 0 : min(tall, 86 * marked_pages.length + 20)), estimated-item-height=86, testId="marks-list"):
@@ -1516,15 +1709,26 @@ component App:
                       text(m.series == none ? `Page ${m.page}` : `${m.label}, page ${m.page}`, class=Small, color=look.sub, line-clamp=1)
         elif e.name == "arriving":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
-            Head(says="Arriving", edge=(20 + gutter), close=back)
-            Arriving(tall=tall, all=moving, at=at, edge=(20 + gutter), open=openArriving, hush=hush, drop=drop)
+            Head(says=(sharing_here ? "Transfers" : "Arriving"), edge=(20 + gutter), close=back)
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
+            if failed(traffic):
+              Problem(message="Ferry couldn’t check guest sharing.", retry=true, press=checkSharing)
+            elif failed(moving):
+              Problem(message="Ferry couldn’t load your downloads.", retry=true, press=lookOut)
+            if (!failed(moving) && !moving.isEmpty()) || (!failed(traffic) && sharing_here) || (!failed(moving) && !failed(traffic)):
+              Arriving(traffic=traffic, sharing=(sharing_here && !failed(traffic)), changing=pending(sharing_changed), toggle=switchSharing, tall=tall, all=moving, at=at, edge=(20 + gutter), open=openArriving, hush=hush, drop=drop)
         elif e.name == "piles":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Add to a pile", edge=(20 + gutter), close=back)
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
             Piles(tall=tall, edge=(20 + gutter), all=stacks, has=holding, asking=pending(restacked), name=pile_name, at=at, flip=filePile, typed=typePile, make=makePile)
         elif e.name == "rail":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your shelf", edge=(20 + gutter), close=back)
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
             Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
         elif e.name == "sent":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
@@ -1537,10 +1741,14 @@ component App:
         elif e.name == "pile":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="About this pile", edge=(20 + gutter), close=back)
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
             Rest(edge=(20 + gutter), it=inner, edit=selectSeveral, rename=namePile, write=notePile, every=labels, asking=pending(labelled), above=!mac, set_tag=tagPile, look_for=lookFor, drop=dropPile, list_out=savePile, busy=pending(sent_saved), wrong=sent_wrong)
         elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your devices", edge=(20 + gutter), close=back)
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
             Yours(it=mine, mac=mac, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), tall=tall, adding=adding, leaving=leaving, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
         elif e.name == "servers":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
@@ -1553,7 +1761,12 @@ component App:
         elif e.name == "removed":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Removed", edge=(20 + gutter), close=back)
-            Bin(tall=tall, all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), wrong=(match failure(undone) { case some(f) => said(f.message), case none => "" }), undo=undoIt, empty=emptyIt)
+            if change_wrong != "" && change_screen == `${e.id}`:
+              Problem(message=change_wrong, retry=false, press=clearChange)
+            if failed(bin):
+              Problem(message="Ferry couldn’t load removed comics.", retry=true, press=retryBin)
+            else:
+              Bin(tall=tall, all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), undo=undoIt, empty=emptyIt)
         elif e.name == "seen":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="What others can see", edge=(20 + gutter), close=back)
@@ -1600,9 +1813,9 @@ component App:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):
                   column(width=`${round(100 * max(on, last) / max(1, total))}%`, height=2, background-color=look.ink)
-              if unsaved || mark_problem == release || share_problem == release:
+              if unsaved || mark_problem == release || share_problem == release || keep_wrong:
                 row(position="absolute", left=16, right=max(16, screen.safeAreaRight), top=(screen.safeAreaTop + 68), align-items="center", padding="8px 12px", gap=8, background-color=look.night, border-radius=look.card_corner):
-                  text(unsaved ? "Ferry couldn’t save your place. Retry before leaving this chapter." : mark_problem == release ? "Ferry couldn’t update the bookmark. Try the bookmark button again." : "Ferry couldn’t share this page. Wait for it to load, then try sharing it again.", flex=1, class=Small, role="alert", color=look.pale, testId="reader-problem")
+                  text(unsaved ? "Ferry couldn’t save your place. Retry before leaving this chapter." : mark_problem == release ? "Ferry couldn’t update the bookmark. Try the bookmark button again." : keep_wrong ? "Ferry couldn’t save this chapter. Choose “Keep it anyway” to retry." : "Ferry couldn’t share this page. Wait for it to load, then try sharing it again.", flex=1, class=Small, role="alert", color=look.pale, testId="reader-problem")
                   if unsaved:
                     button(press=retryPage, appearance="none", min-height=48, aria-label="Retry saving your place", testId="place-retry"):
                       text("Retry", class=Strong, color=look.pale)
@@ -1612,4 +1825,4 @@ component App:
       // the window's own button isn't in the page at all, so they hang from a mark kept behind it.
       column(id="how-at", position="absolute", top=6, right=12, width=36, height=36, pointer-events="none", aria-hidden=true)
       column(id="how", popover="auto", role="group", aria-label="Reading settings", width=360, padding-top=16, background-color=look.bg, testId="how"):
-        Settings(tall=min(720, tall + 100), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)
+        Settings(tall=min(720, tall + 100), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)

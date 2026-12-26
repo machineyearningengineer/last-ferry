@@ -32,27 +32,116 @@ struct StripTile {
 
 /// Each layer has one immutable page. CATiledLayer can call draw on several threads.
 final class StripLayer: CATiledLayer, @unchecked Sendable {
-  private let picture: CGImage
-  init(_ image: CGImage) {
-    picture = image
+  private let page: StripPicture
+  init(_ picture: StripPicture) {
+    page = picture
     super.init()
     tileSize = CGSize(width: 1024, height: 512)
     needsDisplayOnBoundsChange = true
   }
   override init(layer: Any) {
-    picture = (layer as! StripLayer).picture
+    page = (layer as! StripLayer).page
     super.init(layer: layer)
   }
   required init?(coder: NSCoder) { nil }
   override class func fadeDuration() -> CFTimeInterval { 0 }
   override func draw(in ctx: CGContext) {
+    let picture = page.image
     let size = CGSize(width: picture.width, height: picture.height)
     StripTile(pixels: size, frame: bounds, clip: ctx.boundingBoxOfClipPath)?.draw(picture, in: ctx)
   }
-  nonisolated static func load(_ url: URL) async -> CGImage? {
+  nonisolated static func load(_ url: URL) async -> StripPicture? {
     guard let (data, response) = try? await URLSession.shared.data(from: url),
-          (response as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled,
-          let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-    return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
+          (response as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled else { return nil }
+    return StripPicture(data)
+  }
+}
+
+/// Layer copies share the same admission and lifetime. Keep the ordinary lazy
+/// image available so pressure can drop the cached one even while on screen.
+final class StripPicture: Sendable {
+  let original: CGImage
+  private let cache: StripCache?
+  var image: CGImage { cache?.image(for: self) ?? original }
+
+  init?(_ data: Data, cache: StripCache = .shared) {
+    let bytes = data as CFData
+    guard let source = CGImageSourceCreateWithData(bytes, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
+    else { return nil }
+    original = image
+    guard CGImageSourceGetType(source) as String? == "public.png",
+          let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let depth = properties[kCGImagePropertyDepth] as? Int,
+          let cost = StripCache.cost(width: image.width, height: image.height, depth: max(depth, image.bitsPerComponent)),
+          image.bitsPerPixel <= 32, image.bytesPerRow <= cost / image.height
+    else { self.cache = nil; return }
+    self.cache = cache
+    cache.add(self, bytes: bytes, cost: cost)
+  }
+
+  deinit { cache?.remove(self) }
+}
+
+/// Bound decoded PNG pixels across all live pages. The lock protects the
+/// budget and images together. Drawing always happens outside it.
+final class StripCache: @unchecked Sendable {
+  static let shared = StripCache(monitorPressure: true)
+  static let limit = 32 * 1024 * 1024
+  private let lock = NSLock()
+  private var images: [ObjectIdentifier: (image: CGImage, cost: Int)] = [:]
+  private var used = 0
+  private var paused = false
+  private let pressure: DispatchSourceMemoryPressure?
+
+  init(monitorPressure: Bool = false) {
+    guard monitorPressure else { pressure = nil; return }
+    let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical])
+    self.pressure = pressure
+    pressure.setEventHandler { [weak self] in
+      guard let self else { return }
+      setPressure(self.pressure?.data != .normal)
+    }
+    pressure.activate()
+  }
+
+  // Charge even grayscale as RGBA, rounding rows up for alignment. Exclude
+  // high-depth sources even if ImageIO presents an 8-bit output image.
+  static func cost(width: Int, height: Int, depth: Int) -> Int? {
+    guard (1...8).contains(depth), width > 0, width <= limit / 4, height > 0 else { return nil }
+    let stride = (width * 4 + 63) / 64 * 64
+    guard height <= limit / stride else { return nil }
+    return stride * height
+  }
+
+  fileprivate func add(_ page: StripPicture, bytes: CFData, cost: Int) {
+    lock.withLock {
+      guard !paused, cost <= Self.limit - used,
+            let source = CGImageSourceCreateWithData(bytes, nil),
+            let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: true] as CFDictionary)
+      else { return }
+      images[ObjectIdentifier(page)] = (image, cost)
+      used += cost
+    }
+  }
+
+  fileprivate func image(for page: StripPicture) -> CGImage? {
+    lock.withLock { images[ObjectIdentifier(page)]?.image }
+  }
+
+  fileprivate func remove(_ page: StripPicture) {
+    lock.withLock {
+      if let entry = images.removeValue(forKey: ObjectIdentifier(page)) { used -= entry.cost }
+    }
+  }
+
+  func setPressure(_ low: Bool) {
+    lock.withLock {
+      paused = low
+      if low {
+        images.removeAll()
+        used = 0
+      }
+    }
   }
 }
