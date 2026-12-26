@@ -1,5 +1,4 @@
-//! Everything Ferry can do, in one list. The command line, MCP and the apps are all made from it, so none of them
-//! can do something the others can't. The one exception is [`Does::Keys`], which an agent isn't given.
+//! Actions for the command line, apps and MCP. Agents cannot use [`Does::Keys`].
 pub use crate::action::{Action, Answer, Asked, Does, Kind, Need, for_agent, offered};
 use crate::{
     action::may,
@@ -15,15 +14,13 @@ use crate::{
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
 const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
-const RELEASE: Need =
-    Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
+const RELEASE: Need = Need { name: "release", kind: Kind::Text, must: true, says: "A `release` from works" };
 pub(crate) const SERIES: Need =
     Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
-const NOTE: Need =
-    may("note", Kind::Text, "What you fixed, for whoever read it before, like \"Fixed a typo on page 9\"");
+const NOTE: Need = may("note", Kind::Text, "What you fixed, like \"Fixed a typo on page 9\"");
 const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, translator:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
@@ -96,7 +93,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "pages",
         says: "The pages of one work, how to lay them out, where you are in it, its other editions, and what's before and after",
-        needs: &[RELEASE],
+        needs: &[RELEASE, may("portable", Kind::Yes, "Include shareable release and page links")],
         does: Does::Looks,
         run: pages,
     },
@@ -206,6 +203,8 @@ pub const ALL: &[Action] = &[
     liking::TAG,
     liking::TAGS,
     people::PEOPLE,
+    crate::catalogue::CATALOGUE,
+    crate::forget_history::FORGET,
     crate::discussion::GROUP_ACTION,
     crate::discussion::RULES,
     crate::discussion::MODERATE,
@@ -217,6 +216,7 @@ pub const ALL: &[Action] = &[
     view::VIEW,
     history::IMPORT,
     history::EXPORT,
+    crate::shelf::duplicates::DUPLICATES,
     crate::shelf::rss::RSS,
     limit::PAUSE,
     limit::LIMIT,
@@ -260,9 +260,11 @@ pub const ALL: &[Action] = &[
     },
     Action {
         name: "copy",
-        says: "Copy a shelf somebody is sharing. It only adds files",
+        says: "Copy a shared shelf or one signed release from a portable Ferry link",
         needs: &[
             Need { name: "link", kind: Kind::Text, must: true, says: "The link they gave you" },
+            may("via", Kind::Text, "A shelf link or invitation for a portable link"),
+            may("fallback", Kind::Text, "Another address:port for this invitation if the first cannot be reached"),
             may("later", Kind::Yes, "Only make the queue. `resume` starts it"),
             may("opened", Kind::Yes, "List all of it now, and fetch each chapter when you open it"),
             KEEP_FREE,
@@ -312,6 +314,8 @@ pub const ALL: &[Action] = &[
     servers::DISCONNECT,
     servers::BROWSE,
     servers::PROGRESS,
+    servers::STREAM,
+    servers::SHARING,
     keep::KEEP,
     pack::PACK,
     pack::UNPACK,

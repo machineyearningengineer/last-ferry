@@ -17,6 +17,7 @@ pub(crate) const CORRECT: Action = Action {
         may("title", Kind::Text, "Your title for the series or chapter"),
         may("number", Kind::Text, "Your chapter number, like 10.5"),
         may("cover", Kind::Text, "A page fingerprint from covers. Empty restores the original"),
+        may("source", Kind::Text, "Local label for the source of the selected fields"),
         may("creator", Kind::Text, "The series creator or creators. Empty restores the original"),
         may("summary", Kind::Text, "The series summary, up to 500 bytes. Empty restores the original"),
         may("genres", Kind::Text, "Tags to add to this series, separated by commas"),
@@ -54,7 +55,26 @@ fn correct(a: &Asked) -> R<Answer> {
     match (a.text("series"), a.text("release")) {
         (Some(_), None) if n.is_none() => {
             let series = reading::series(a, &shelf)?;
+            let source = a.text("source").unwrap_or("Manual").trim();
+            if !title(source) {
+                return Err("Use a short source name".into());
+            }
+            let remember = |field: &str, value: &str| -> R<()> {
+                let key = format!("details {} {field}", crate::answers::hex(&series.place));
+                let row = json!({"source":source,"value":value});
+                shelf.set(&key, &row.to_string())
+            };
+            if let Some(text) = by {
+                remember("creator", text)?;
+            }
+            if let Some(text) = summary {
+                remember("summary", text)?;
+            }
+            if let Some(text) = genres {
+                remember("genres", text)?;
+            }
             if reset || name.is_some() {
+                remember("title", name.unwrap_or(""))?;
                 shelf.rename(&series, name.unwrap_or(""))?;
             }
             shelf.personal_details(&series, by, summary)?;
@@ -95,3 +115,30 @@ fn correct(a: &Asked) -> R<Answer> {
 
 #[cfg(test)]
 mod tests;
+
+/// Keep local attribution out of signed catalogues. A changed value invalidates its old attribution.
+pub(crate) fn sources(shelf: &crate::shelf::Shelf, data: &mut serde_json::Value) -> R<()> {
+    let mut sources = json!({});
+    for field in ["title", "creator", "summary", "genres"] {
+        let key = format!("details {} {field}", data["id"].as_str().unwrap_or_default());
+        let Some(raw) = shelf.own(&key)? else { continue };
+        let row: serde_json::Value = serde_json::from_str(&raw)?;
+        let value = row["value"].as_str().unwrap_or_default();
+        if value.is_empty() {
+            continue;
+        }
+        let matches = match field {
+            "title" => data["title"] == value,
+            "summary" => data["blurb"] == value,
+            "creator" => data["people"].as_array().is_some_and(|p| p.iter().any(|n| n == value)),
+            _ => {
+                data["tags"].as_array().is_some_and(|tags| value.split(',').all(|t| tags.iter().any(|n| n == t.trim())))
+            }
+        };
+        if matches {
+            sources[field] = row["source"].clone();
+        }
+    }
+    data["sources"] = sources;
+    Ok(())
+}

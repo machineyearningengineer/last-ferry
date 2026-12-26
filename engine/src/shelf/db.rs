@@ -14,6 +14,20 @@ use std::{
 const RETRY: Duration = Duration::from_millis(2);
 pub(crate) const GAP: Duration = RETRY.saturating_mul(3);
 
+fn retry() -> impl FnMut(i32) -> bool {
+    let mut since = Instant::now();
+    move |tries| {
+        if tries == 0 {
+            since = Instant::now();
+        }
+        if since.elapsed() >= Duration::from_secs(5) {
+            return false;
+        }
+        std::thread::sleep(RETRY);
+        true
+    }
+}
+
 const SCHEMA: &str = include_str!("schema.sql");
 const YOURS: &str = include_str!("yours.sql");
 /// The first test versions kept each kind of fact in a table of its own. Those are read once and left alone.
@@ -85,6 +99,14 @@ impl Drop for Db {
     }
 }
 
+impl super::Shelf {
+    /// Scans and publishers take turns across processes, without holding the SQLite writer between batches.
+    pub(crate) fn scan_turn(&self) -> R<fs::File> {
+        let at = &self.db.at;
+        disk::turn(at.parent().unwrap_or(at), &format!("scan-{}", self.folder()))
+    }
+}
+
 impl Db {
     /// The index at this place, and whether it had to be opened.
     pub(super) fn open(at: &Path, idle: &'static Idle) -> R<(Db, bool)> {
@@ -101,17 +123,7 @@ impl Db {
     fn fresh(at: &Path) -> R<Connection> {
         let _turn = disk::turn(at.parent().unwrap_or(at), "index")?;
         let mut db = Connection::open(at)?;
-        let mut since = Instant::now();
-        db.busy_handler(Some(move |tries| {
-            if tries == 0 {
-                since = Instant::now();
-            }
-            if since.elapsed() >= Duration::from_secs(5) {
-                return false;
-            }
-            std::thread::sleep(RETRY);
-            true
-        }))?;
+        db.busy_handler(Some(retry()))?;
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "normal")?;
         db.pragma_update(None, "foreign_keys", true)?;
@@ -120,6 +132,7 @@ impl Db {
         if new {
             db.execute_batch(&format!("begin immediate; {} commit", SCHEMA))?;
         }
+        super::names::letters::upgrade(&mut db)?;
         db.execute("attach ? as yours", [at.with_file_name("yours.db").to_string_lossy()])?;
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
         // Somebody's place in a book can't be fetched again, so this waits for the disk.
@@ -154,10 +167,31 @@ impl Db {
         Ok(db)
     }
     pub(super) fn all<T>(&self, sql: &str, with: impl Params, read: impl Fn(&Row) -> rusqlite::Result<T>) -> R<Vec<T>> {
-        let mut ask = self.it()?.prepare_cached(sql)?;
-        let out = ask.query_map(with, read)?.collect::<Result<Vec<_>, _>>()?;
-        fair(&ask, sql, out.len());
+        let mut out = Vec::new();
+        self.each(sql, with, |row| {
+            out.push(read(row)?);
+            Ok(())
+        })?;
         Ok(out)
+    }
+    /// Visit rows as they arrive, without keeping a copy of every one.
+    pub(super) fn each(
+        &self,
+        sql: &str,
+        with: impl Params,
+        mut visit: impl FnMut(&Row) -> rusqlite::Result<()>,
+    ) -> R<()> {
+        let mut ask = self.it()?.prepare_cached(sql)?;
+        let mut count = 0;
+        {
+            let mut rows = ask.query(with)?;
+            while let Some(row) = rows.next()? {
+                visit(row)?;
+                count += 1;
+            }
+        }
+        fair(&ask, sql, count);
+        Ok(())
     }
     pub(super) fn one<T>(
         &self,
@@ -256,3 +290,6 @@ mod tests {
 
 #[cfg(test)]
 mod performance;
+
+#[cfg(test)]
+mod signing;

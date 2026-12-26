@@ -19,7 +19,7 @@ pub(super) struct Slot {
 #[derive(Default)]
 pub(super) struct View {
     pub(super) slots: Vec<Slot>,
-    /// Every series here with a chapter that points at one of them: the first number of its name, and its chapters.
+    /// For each matching series, the first number of its name and enough chapters to decide every majority.
     pub(super) series: BTreeMap<i64, (i64, usize)>,
 }
 /// A series that the entry is about.
@@ -33,6 +33,24 @@ pub(super) struct Claim {
 }
 
 impl View {
+    /// The file count bounds the number of distinct chapters. Only count when a majority is still
+    /// undecided, stopping as soon as even the largest overlap is at most half.
+    pub(super) fn limits(&self) -> BTreeMap<i64, usize> {
+        let mut limits = BTreeMap::<i64, usize>::new();
+        for slot in self.slots.iter().filter(|slot| slot.yes) {
+            for (&series, &both) in &slot.here {
+                if let Some(&(name, works)) = self.series.get(&series)
+                    && name != first(slot.n)
+                    && both * 2 <= slot.all
+                    && both * 2 <= works
+                {
+                    let limit = limits.entry(series).or_default();
+                    *limit = (*limit).max(both * 2);
+                }
+            }
+        }
+        limits
+    }
     /// The numbers of its own name that one of its chapters came with.
     fn known(&self, series: i64) -> impl Iterator<Item = &Slot> {
         let first = self.series.get(&series).map(|(first, _)| *first);

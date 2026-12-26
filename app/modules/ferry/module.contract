@@ -2,13 +2,17 @@
 type Spot = { at: number, last: number }
 
 // One cover in Flow. `part` is how much of it is here.
-type Shown = { id: string, says: string, cover: string, part: number, sending: bool }
+type Shown = { id: string, says: string, cover: string, layers: string[3], part: number, sending: bool }
 
 // The engine, carried inside the app. Every answer is JSON, straight from the list of actions.
 module:
   // Opens the folder, and says where its pictures are. Do it again after adding comics or coming back to the app.
   async open() -> string
   async ask(name: string, told: string) -> string
+  // Only a local discussion folder the reader picked for this public key during this session.
+  async discussion(action: string, group: string, told: string) -> string
+  // A temporary app:/tmp image for the reader. Asking for a page never sends a reading position.
+  async streamPage(at: string, book: string, page: number) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
   stream copying: string latest-value

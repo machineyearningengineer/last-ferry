@@ -3,10 +3,12 @@ import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
+import { createServer as privateServer } from "node:https"
 import { tmpdir } from "node:os"
 import { fromCbz } from "../prototype/cbz.mjs"
 import { share as shelf } from "../prototype/library.mjs"
-import { newKey, pack } from "../prototype/pack.mjs"
+import { newKey, pack, seal, sha } from "../prototype/pack.mjs"
+import { certificate } from "./certificate.mjs"
 import { own } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
@@ -25,24 +27,34 @@ const chapters = [1, 2].map(n => {
 shelf(dock, key, { name: "Ann", number: 1, items: chapters.map(c => ({ from: key.id, title: c.title, series: "Blue Hour", release: c.release })) })
 
 /** Serves the dock. `line` decides what happens to each page: how many bytes to send before hanging up, and how fast. */
-async function serve(line = () => ({}), at = dock, have) {
-  const asked = [], s = createServer(async (q, a) => {
+async function serve(line = () => ({}), at = dock, have, privateLine = false) {
+  const asked = [], requests = [], s = privateLine ? privateServer(certificate) : createServer()
+  s.on("request", async (q, a) => {
+    if (q.url === "/line") {
+      const line = sha(q.socket.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0)))
+      const proof = seal(key, { kind: "line", by: key.id, line })
+      return a.writeHead(200, { "content-length": proof.length }).end(proof)
+    }
+    requests.push(q.url)
     if (have && q.url.startsWith("/have/")) return a.writeHead(200, { "content-length": have.length }).end(have)
     let b; try { b = readFileSync(at + q.url) } catch { return a.writeHead(404, { "content-length": 0 }).end() }
     const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? "")?.[1] ?? 0), page = q.url.startsWith("/f/") && b[0] !== 123 /* lists always arrive */
-    const { cut = Infinity, slow = 0, whole = false, lie = false, silent = 0 } = page ? s.line(q.url.slice(3), from) : {}
+    const { cut = Infinity, slow = 0, whole = false, lie = false, silent = 0, before = 0, pause = 0, reject = false } = page ? s.line(q.url.slice(3), from) : {}
     if (page) asked.push({ print: q.url.slice(3), from })
+    if (from && reject) return a.writeHead(416, { "content-length": 0 }).end()
+    if (before) await nap(before)
     const start = whole ? 0 : from, rest = Buffer.from(b.subarray(start)); if (lie) rest[rest.length - 1] ^= 1
     a.writeHead(start ? 206 : 200, { "content-length": rest.length, ...(start && { "content-range": `bytes ${start}-${b.length - 1}/${b.length}` }) })
     if (silent) { a.flushHeaders(); await nap(silent) }
     for (let i = 0; i < rest.length && !a.destroyed; i += 20_000) {
       if (i >= cut) { await nap(20); return a.destroy() }
       a.write(rest.subarray(i, i + 20_000)); if (slow) await nap(slow)
+      if (!i && pause) await nap(pause)
     }
     a.end()
   })
   s.line = line; await new Promise(ok => s.listen(0, "127.0.0.1", ok))
-  return { asked, link: `http://127.0.0.1:${s.address().port}/?plain#${key.id}`, line: l => { s.line = l }, off: () => { s.close(); s.closeAllConnections() } }
+  return { asked, requests, link: `http://127.0.0.1:${s.address().port}/${privateLine ? "" : "?plain"}#${key.id}`, line: l => { s.line = l }, off: () => { s.close(); s.closeAllConnections() } }
 }
 const home = name => {
   const folder = `${tmp}/${name}`, data = `${tmp}/${name}-data`, all = a => [a[0], ...a.slice(1), folder, "--data", data, "--json"]; mkdirSync(folder)
@@ -55,6 +67,65 @@ const home = name => {
     left: () => existsSync(`${folder}/.ferry-coming`),
     right: async (n = 2) => { for (const c of chapters.slice(0, n)) { const b = await fromCbz(readFileSync(`${folder}/Blue Hour/${c.title}.cbz`)); if (b.release?.print !== c.release || b.missing) return false } return true }
   }
+}
+
+// A best-effort cover must survive both a broken connection and a bad answer.
+for (const privateLine of [true, false]) {
+  const way = privateLine ? "private" : "plain", s = await serve(undefined, dock, undefined, privateLine)
+  try {
+    for (const fault of ["healthy", "dropped", "corrupt"]) {
+      const h = home(way + fault), cover = chapters[0].prints[0], file = h.folder + "/.ferry-coming/pages/" + cover
+      const sync = async () => {
+        s.asked.length = s.requests.length = 0
+        const result = await h.run("copy", s.link, "--opened", "--keep-free", "0")
+        T(way + " " + fault + " lists the shelf", result.code === 0, result.said)
+      }
+      s.line((_, from) => ({ cut: fault === "dropped" ? 160000 - from : Infinity, lie: fault === "corrupt" }))
+      await sync()
+      if (fault !== "healthy") {
+        const kept = fault === "dropped" ? 160000 : 0
+        T(way + " " + fault + " leaves only resumable bytes", !existsSync(file) && statSync(file + ".part", { throwIfNoEntry: false })?.size === kept)
+        s.line(() => ({}))
+        await sync()
+        T(way + " retries only the missing cover", s.requests.length === 2 && s.asked.length === 1 && s.asked[0].print === cover && s.asked[0].from === kept, JSON.stringify(s.asked))
+      }
+      T(way + " " + fault + " has the exact picture", existsSync(file) && readFileSync(file).equals(chapters[0].pages[0]) && !existsSync(file + ".part"))
+      await sync()
+      T(way + " " + fault + " asks only for the latest list", s.requests.length === 1 && s.requests[0].startsWith("/by/"))
+    }
+  } finally { s.off() }
+}
+
+// The lists were committed, but the process never got to record the outcome of the first cover.
+{
+  const h = home("stop-cover"), s = await serve()
+  try {
+    const args = ["copy", s.link, "--opened", "--keep-free", "0"]
+    const child = h.start(...args)
+    s.line(() => { child.kill("SIGKILL"); return { cut: 0 } })
+    const stopped = await child.done
+    s.line(() => ({})); s.asked.length = 0
+    const retry = await h.run(...args)
+    T("a stop before recording the cover recovers from the saved lists", stopped.code === null && retry.code === 0 && retry.queued === 0 && s.asked.length === 1 && s.asked[0].print === chapters[0].prints[0])
+  } finally { s.off() }
+}
+
+// A second source lists the very same release. Only the source of the waiting note may hear the retry.
+{
+  const h = home("source-cover"), other = newKey(), at = tmp + "/other-cover", s = await serve(() => ({ lie: true }), at)
+  const item = { from: key.id, title: chapters[0].title, series: "Blue Hour", release: chapters[0].release }
+  const sync = who => h.run("copy", s.link.replace(key.id, who.id), "--opened", "--keep-free", "0")
+  try {
+    for (const who of [key, other]) shelf(at, who, { name: "Shared", number: 1, items: [item] })
+    for (const print of [item.release, chapters[0].prints[0]]) writeFileSync(at + "/f/" + print, readFileSync(dock + "/f/" + print))
+    const first = await sync(key), attempts = s.asked.length
+    s.line(() => ({})); s.asked.length = 0
+    const second = await sync(other)
+    T("a matching release from another source cannot take over the retry", first.code === 0 && attempts > 0 && second.code === 0 && !s.asked.length)
+    shelf(at, key, { name: "Shared", number: 2, items: [] })
+    const removed = await sync(key), again = await sync(key)
+    T("removing a pending release forgets the retry", removed.code === 0 && again.code === 0 && !s.asked.length && !existsSync(h.folder + "/.ferry-coming/" + item.release))
+  } finally { s.off() }
 }
 
 // The first chapter fails. Finishing the other one gives it another turn.
@@ -155,13 +226,22 @@ for (const recovers of [true, false]) {
   for (const answers of [true, false]) {
     const first = new Set(), a = await serve(print => {
       if (first.size < 4) first.add(print)
-      return { silent: first.has(print) ? 5000 : 0 }
+      return { before: first.has(print) ? 5000 : 0 }
     }, wide, answers ? bits(() => true) : undefined)
     const x = await go(answers ? "answered" : "quiet", a)
     const times = [...first].map(print => a.asked.filter(q => q.print === print).length)
     T(answers ? "a later answer on another line moves a silent page only once" : "without a later page list a busy line keeps its turn", x.right && times.every(n => n === (answers ? 2 : 1)), times.join())
     a.off()
   }
+  // A quick page list says nothing about a reply already under way. Pause one after headers
+  // and three after 20 KB, with servers that honour, ignore or reject a request for the rest.
+  { const delays = [{ silent: 4800 }, { pause: 4800 }, { pause: 4800, whole: true }, { pause: 4800, reject: true }]
+    const first = new Map(), a = await serve(print => {
+      if (!first.has(print) && delays.length) first.set(print, delays.shift())
+      return first.get(print) ?? {}
+    }, wide, bits(() => true)), x = await go("paused-body", a)
+    T("a pause after headers or part of a page costs no extra requests", x.right && once(a), `${a.asked.length} requests for 40 pages`)
+    a.off() }
   { const a = await serve(speed(20), wide), b = await serve(speed(20), wide, bits(() => true)), x = await go("both", a, b)
     T("two sources send different pages at the same time", x.right && a.asked.length > 10 && b.asked.length > 10 && once(a, b), `${a.asked.length} and ${b.asked.length}`); a.off(); b.off() }
   { const a = await serve(speed(60), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("quick", a, b)

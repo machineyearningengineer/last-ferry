@@ -47,6 +47,12 @@ fn change<T>(home: &Path, how: impl FnOnce(&mut Vec<Value>) -> R<T>) -> R<T> {
 fn called(row: &Value) -> &str {
     row["name"].as_str().unwrap_or("")
 }
+/// Hold the same lock as invite and uninvite until a reviewed change commits.
+/// Take it before the shelf transaction, as uninvite also writes to the shelf.
+pub(crate) fn audience(shelf: &Shelf, home: &Path) -> R<(fs::File, Print)> {
+    let guard = disk::turn(home, FILE)?;
+    Ok((guard, Print::of(&serde_json::to_vec(&mine(shelf, home)?)?)))
+}
 /// The ones for this shelf.
 fn mine(shelf: &Shelf, home: &Path) -> R<Vec<Value>> {
     Ok(rows(home)?.into_iter().filter(|row| row["shelf"] == shelf.folder()).collect())
@@ -142,7 +148,7 @@ pub(crate) const PUBLIC: Action = Action {
     run: public,
 };
 
-fn has_port(at: &str) -> bool {
+pub(crate) fn has_port(at: &str) -> bool {
     at.rsplit_once(':').is_some_and(|(_, port)| port.parse::<NonZeroU16>().is_ok())
 }
 fn invite(a: &Asked) -> R<Answer> {

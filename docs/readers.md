@@ -33,7 +33,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 **Fitting the width** isn’t a setting. Pressing a page twice fills the width with it, and choosing Down scrolls a whole comic that way, with a gap between its pages. A comic that’s drawn as a strip never gets the gap.
 
-**Sharing a page.** A [bookmark fragment](fitting-in.md#open-a-bookmarked-picture) works in the web reader for someone who has that release. Portable comic links are a prototype.
+**Sharing a page.** A [bookmark fragment](fitting-in.md#open-a-bookmarked-picture) works in the web reader for someone who has that release. The Apple reader and CLI also make and open [portable comic links](fitting-in.md#portable-comic-links) for exact chapters and pages.
 
 ## When several people make the same chapter
 
@@ -49,6 +49,14 @@ Ferry opens, in this order:
 If the one it picks was fixed by whoever published it, the fixed one opens instead.
 
 Going on to the next chapter follows the same order, so **a story never changes language by itself**. Finishing one edition finishes the chapter.
+
+Open **+2** and choose a maker under **Always open** to set a preference for this series. Choose **Whoever I read last** to clear it. In the terminal, use `ferry stay SERIES Books --maker "Blue Moon"`. Omit `--maker` to clear the choice.
+
+### Finding extra copies
+
+Run `ferry look Books` to update the index, then `ferry duplicates Books` to see which saved files contain exactly the same pages in the same order. Different titles and folders can appear together. Changing a page or swapping two pages keeps the copies separate. Ferry leaves every file and edition in place.
+
+For a long list, use `ferry duplicates Books --json --most 50 --skip 0`. The limit counts copies. Pass the returned `next` number as `--skip` until it is null. A group can span several results. Its `same` fingerprint stays the same across them.
 
 ### Fixing a chapter
 

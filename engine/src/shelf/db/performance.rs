@@ -31,6 +31,41 @@ fn measure(shelf: &Shelf, name: &str, run: impl FnOnce() -> R<()>) -> R<[u64; 3]
     Ok([calls, steps, writes])
 }
 
+#[test]
+fn an_unplugged_folder_skips_the_reading_history() -> R<()> {
+    for size in [40_u32, 1280] {
+        let t = Temp::new();
+        let root = t.0.join("books");
+        fs::create_dir_all(&root)?;
+        let shelf = Shelf::open(&t.0, &root)?;
+        crate::ours::secret(&t.0, false)?;
+        let folder = t.0.join("notes");
+        shelf.set("notes", &folder.to_string_lossy())?;
+        let facts: Vec<_> = (0..size)
+            .map(|n| crate::shelf::Fact {
+                about: ferry_core::Print::of(&n.to_le_bytes()).as_bytes().into(),
+                what: "place".into(),
+                spot: 0,
+                value: "123".into(),
+                at: 1_800_000_000_000,
+            })
+            .collect();
+        assert_eq!(shelf.hear(&facts)?, facts.len());
+        let sync = || crate::devices::once(&shelf, &t.0, None);
+        sync()?;
+        let [_, steps, _] = measure(&shelf, "unplugged folder", sync)?;
+        assert!(steps <= 500, "{size} facts took {steps} SQLite steps");
+        assert!(!folder.exists());
+        fs::create_dir(&folder)?;
+        sync()?;
+        let ours = crate::ours::ours(&t.0)?.ok_or("missing pairing")?;
+        let other = Shelf::open(&t.0.join("other"), &root)?;
+        ours.swap(&other, &mut crate::ours::Folder(folder))?;
+        assert_eq!(other.facts()?, shelf.facts()?);
+    }
+    Ok(())
+}
+
 fn sample(works: u32) -> R<[[u64; 3]; 4]> {
     let t = Temp::new();
     let shelf = Shelf::open(&t.0, Path::new("/comics"))?;
@@ -44,6 +79,7 @@ fn sample(works: u32) -> R<[[u64; 3]; 4]> {
     let book = shelf.works(&[], 1)?.remove(0);
     let pages = shelf.pages_of(book.id)?;
     shelf.recall(book.id, &crate::shelf::same(pages.iter().map(|p| p.print)))?;
+    let book = shelf.works(&[], 1)?.remove(0);
     Ok([
         measure(&shelf, "first screen", || {
             assert_eq!(shelf.series(&[], 5)?.len(), 5);
@@ -112,6 +148,52 @@ fn adding_one_chapter_reads_one_and_leaves_old_pages_in_place() -> R<()> {
         let report = scan::scan(&shelf, scan::Look::New, Some(1))?;
         assert_eq!((report.read, report.missed, report.gone), (expected, 0, 0));
         assert_eq!(shelf.total()?.pages, 64 + expected as u64);
+    }
+    Ok(())
+}
+
+#[test]
+fn remembered_skips_chapters_that_cannot_change_the_match() -> R<()> {
+    use crate::entry::tests::Home;
+    use serde_json::json;
+
+    let home = Home::new("remembered-cost");
+    home.put("Garden/1.cbz", 1);
+    let garden = &home.series()["Garden"];
+    home.ask("remember", json!({"title": "Garden", "series": garden}))?;
+    let shelf = Shelf::open(&home.0.join("home"), &home.0.join("comics").canonicalize()?)?;
+    let read = |matched| -> R<u64> {
+        // The action opens its own connection. Count instructions across both.
+        WORK.set((0, 0));
+        let out = home.ask("remembered", json!({}))?;
+        let series = &out["remembered"][0]["series"];
+        if matched {
+            assert_eq!(series[0]["id"], *garden);
+        } else {
+            assert_eq!(*series, json!([]));
+        }
+        let (calls, steps) = WORK.get();
+        eprintln!("remembered: {calls} statements, {steps} SQLite steps");
+        assert!(steps > 0);
+        Ok(steps)
+    };
+    let before = read(true)?;
+    // More files in the same series, with no new facts pointing at the entry.
+    shelf.db.run(
+        "with recursive t(i) as (values(1) union all select i+1 from t where i < 1280)
+         insert into work(place, spot, part, title, same)
+         select cast(i as blob), x'ff', series.id, 'New', randomblob(32) from t cross join series",
+        [],
+    )?;
+    let named = read(true)?;
+    // A different name and one chapter elsewhere. Two distinct chapters here rule out a majority.
+    shelf.db.run("update series set title = 'Other'", [])?;
+    shelf.db.run(
+        "insert into yours.fact select zeroblob(32), 'is', spot, '1', 1 from yours.fact where what = 'is' limit 1",
+        [],
+    )?;
+    for after in [named, read(false)?] {
+        assert!(after <= before * 2, "SQLite steps grew from {before} to {after}");
     }
     Ok(())
 }

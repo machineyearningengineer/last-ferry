@@ -26,9 +26,12 @@ final class FerryModule: ExactModule {
       StripPlace.tag: StripPlace.factory { _, events in StripPlace(events: events) },
     ]
   }
-  private let device = Device()
+  let device = Device()
+  let discussions = LocalDiscussions()
+  private let streamed = StreamPages()
 
   func open(context: CallContext, args: LocalFerry_OpenArgs) async throws -> String {
+    try? await streamed.prepare()
     let called = device.called
     device.clear()
     guard let comics = Device.comics else { return Device.lost }
@@ -38,6 +41,13 @@ final class FerryModule: ExactModule {
   }
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
     try await Self.say { ferry_ask(args.name, args.told) }
+  }
+  func streamPage(context: CallContext, args: LocalFerry_StreamPageArgs) async throws -> String {
+    try await streamed.fetch(at: args.at, book: args.book, page: args.page) { told in
+      guard let answer = ferry_ask("server-page", told) else { throw URLError(.badServerResponse) }
+      defer { ferry_free(answer) }
+      return String(cString: answer)
+    }
   }
   /// The engine reads files while you wait, so it never does that on the thread that draws.
   private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async throws -> String {
@@ -191,7 +201,7 @@ final class Flow: LocalFerry_CoverFlow {
     round = CGFloat(Double(props.corner.dropLast(2)) ?? 0)
     slip.round = round
     stage.show(
-      props.all.map { FlowCover(id: $0.id, says: $0.says, cover: $0.cover, part: $0.part, sending: $0.sending) },
+      props.all.map { FlowCover(id: $0.id, says: $0.says, cover: $0.cover, layers: $0.layers, part: $0.part, sending: $0.sending) },
       FlowLook(base: props.base, bg: props.bg, rule: props.rule, ink: props.ink, sub: props.sub, night: props.night, lamp: props.lamp, lit: props.lit, corner: props.corner),
       go: props.go, jump: props.jump, now: props.now)
   }

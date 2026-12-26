@@ -1,8 +1,8 @@
 // Stop the real scanner and publisher between durable batches. Vary the cut points with FERRY_SEED.
 import assert from "node:assert/strict"
-import { spawn, execFileSync } from "node:child_process"
+import { spawn, spawnSync, execFileSync } from "node:child_process"
 import { once } from "node:events"
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
 import { setTimeout as pause } from "node:timers/promises"
@@ -70,6 +70,15 @@ try {
     const cut = counts()
     console.log(`seed ${seed}, ${phase} threshold ${threshold}, stopped at ${cut.indexed} indexed, ${cut.signed} signed`)
     assert(cut[phase] >= threshold && cut[phase] < total)
+    if (phase === "indexed") {
+      renameSync(folder, folder + "-away")
+      try {
+        const offline = spawnSync(ferry, ["share", "--port", "0", "--json", ...args], { timeout: 10000 })
+        assert.equal(offline.status, 2)
+        assert.match(offline.stdout + offline.stderr, /didn't finish/)
+        console.log("ok  an unplugged restart can't publish interrupted batches")
+      } finally { renameSync(folder + "-away", folder) }
+    }
     assert.equal(published(), original)
     assert.equal(inspect(db => db.prepare("pragma integrity_check").get().integrity_check), "ok")
     console.log("ok  the previous published list survived interruption during " + (phase === "indexed" ? "indexing" : "publication"))

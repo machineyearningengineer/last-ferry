@@ -45,9 +45,13 @@ fn lookup_choices_only_change_the_fields_you_take() {
     assert!(home.ask("lookup", json!({"from":"unknown","title":"Ash"})).is_err());
     let about = || home.ask("about", json!({"series":id})).unwrap();
     let initial = about();
-    home.ask("correct", json!({"series":id,"creator":"Ember","genres":"Fantasy, Adventure","summary":"A return."}))
-        .unwrap();
+    home.ask(
+        "correct",
+        json!({"series":id,"source":"AniList","creator":"Ember","genres":"Fantasy, Adventure","summary":"A return."}),
+    )
+    .unwrap();
     let after = about();
+    assert_eq!(after["sources"], json!({"creator":"AniList","summary":"AniList","genres":"AniList"}));
     assert_eq!(after["title"], initial["title"]);
     assert_eq!(after["people"], json!(["Ember"]));
     assert_eq!(after["blurb"], "A return.");
@@ -55,6 +59,25 @@ fn lookup_choices_only_change_the_fields_you_take() {
     assert!(home.ask("correct", json!({"series":id,"title":"Wrong","genres":"Adventure,,"})).is_err());
     assert_eq!(about(), after);
     home.ask("correct", json!({"series":id,"creator":"","summary":""})).unwrap();
+    assert_eq!(about()["sources"], json!({"genres":"AniList"}));
     assert_eq!(about()["people"], initial["people"]);
     assert_eq!(about()["blurb"], initial["blurb"]);
+}
+
+#[test]
+fn picker_finds_volume_decimal_and_named_special() {
+    let home = Home::new("picker");
+    home.put("Bay/Volume 2 Chapter 1.5.cbz", 1);
+    home.put("Bay/Volume 3 Chapter 15.cbz", 2);
+    home.put("Bay/Special - Low tide.cbz", 3);
+    let id = &home.series()["Bay"];
+    let search = |words| home.ask("shelf", json!({"series":id,"words":words})).unwrap()["works"].clone();
+    for words in ["volume 2", "vol. 2", "v2", "1.5", "chapter 1.5"] {
+        let result = search(words);
+        assert_eq!(result.as_array().unwrap().len(), 1, "{words}");
+        assert_eq!(result[0]["number"], "1.5", "{words}");
+    }
+    for words in ["special", "low tide"] {
+        assert!(!search(words).as_array().unwrap().is_empty(), "{words}");
+    }
 }

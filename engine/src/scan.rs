@@ -27,7 +27,7 @@ mod batch;
 mod folders;
 mod walk;
 use away::Tried;
-pub(crate) use away::{plugged, reads, unpack};
+pub(crate) use away::{offline, plugged, reads, unpack};
 pub(crate) use folders::Folders;
 pub(crate) use walk::walk;
 
@@ -203,21 +203,12 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
 }
 /// The same, for these changes and nothing else. One that has changed again since is left for the next look.
 pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: Option<&Changes>) -> R<Report> {
-    scan_with(shelf, look, hands, only, open)
+    scan_by(shelf, look, hands, only, open, &|_| Ok(()))
 }
 /// Looks for files that changed. `along` hears which ones are being written down. What it does is part of the same change,
 /// and if it fails the look stops there.
 pub(crate) fn scan_along(shelf: &Shelf, along: &dyn Fn(&[&Path]) -> R<()>) -> R<Report> {
     scan_by(shelf, Look::New, None, None, open, along)
-}
-fn scan_with(
-    shelf: &Shelf,
-    look: Look,
-    hands: Option<usize>,
-    only: Option<&Changes>,
-    open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
-) -> R<Report> {
-    scan_by(shelf, look, hands, only, open, &|_| Ok(()))
 }
 fn scan_by(
     shelf: &Shelf,
@@ -227,7 +218,12 @@ fn scan_by(
     open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
     along: &dyn Fn(&[&Path]) -> R<()>,
 ) -> R<Report> {
+    let _turn = shelf.scan_turn()?;
+    if only.is_some() {
+        shelf.complete()?; // a few changes can't finish somebody else's look
+    }
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
+    let sharing = look == Look::Share;
     let (look, (files, later, _)) = match look {
         Look::Share => (Look::New, walk::together(&shelf.root)?),
         _ => (look, walk(&shelf.root)?),
@@ -236,6 +232,7 @@ fn scan_by(
     if only.is_some() && files.is_empty() && known.keys().any(|p| !coming::is_list(p)) {
         return Err("The folder is empty now, so what you share stays as it was".into());
     }
+    let was_shared = sharing && !known.is_empty();
     let first = known.is_empty() && only.is_none() && look == Look::New;
     let slow = disk::spins(&shelf.root);
     let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);
@@ -278,16 +275,22 @@ fn scan_by(
         // Anything newer than this is looked at again next time. `only` has already waited longer than that.
         let new = only.is_none().then_some(now - 2_000_000_000);
         let weight = |(_, got): &(&Job, Got)| got.as_ref().map_or(0, |(o, _)| batch::weight(o));
+        let mut first_batch = true;
         batch::each(hear, weight, |some| {
             let files: Vec<&Path> = some.iter().map(|(job, _)| job.path.as_path()).collect();
             let change = shelf.begin()?;
+            // A crash leaves this mark exactly when it leaves unfinished work in the index.
+            if first_batch {
+                shelf.set("scanning", "1")?;
+                first_batch = false;
+            }
             for (job, got) in some {
                 batch::save(shelf, look, job, got, new, &mut r)?;
             }
             along(&files)?;
             change.commit()
         })?;
-        away::left(shelf, r.files > 0)?;
+        away::left(shelf, was_shared || r.files > 0, look)?;
         let gone = known.iter().filter(|(at, _)| only.is_none_or(|only| only.get(*at) == Some(&None)));
         // Somebody may have put one back since we looked.
         let (back, gone): (Vec<_>, Vec<_>) = gone.partition(|(at, _)| batch::here(&shelf.root, at));

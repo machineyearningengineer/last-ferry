@@ -1,0 +1,2 @@
+// Timings in milliseconds. A reduced-motion transition settles immediately.
+fn timing(kind: string, reduced: bool) -> number = reduced ? 0 : kind == "press" ? 90 : kind == "icon" ? 160 : kind == "tag" ? 200 : kind == "reveal" ? 240 : kind == "pile" ? 280 : 300

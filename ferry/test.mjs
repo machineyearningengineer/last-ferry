@@ -12,7 +12,8 @@ const ANN = dir("ann"), credits = pic(40), chapter = n => [...Array.from({ lengt
 for (const n of [1, 2, 10]) writeFileSync(`${ANN}/Night Garden/Chapter ${n}.cbz`, zip(chapter(11)))
 for (const [n, b] of chapter(4)) writeFileSync(`${ANN}/Paper Fox/Chapter 1/${n}`, b)
 const pub = newKey(), pages = chapter(5).map(([, bytes]) => ({ bytes, type: "image/png", alt: "" })), print = pack(dir("pub"), pub, { title: "../../Low Tide", number: 1, pages, docks: [] }), sealed = readFileSync(`${dir("pub")}/f/${print}`); writeFileSync(`${ANN}/Low Tide.cbz`, toCbz(sealed.toString(), p => readFileSync(`${dir("pub")}/f/${p}`)))
-{ const one = pic(20), small = deflateRawSync(one), z = zip([["1.png", one]]), at = 30 + 5, tail = Buffer.from(z.subarray(at + one.length)); for (const [b, o] of [[z, 0], [tail, 2]]) { b.writeUInt16LE(8, o + 8); b.writeUInt32LE(small.length, o + 18) } tail.writeUInt32LE(at + small.length, tail.length - 6); writeFileSync(`${ANN}/Squeezed.cbz`, Buffer.concat([z.subarray(0, at), small, tail])) }
+const squeezed = pic(20)
+{ const one = squeezed, small = deflateRawSync(one), z = zip([["1.png", one]]), at = 30 + 5, tail = Buffer.from(z.subarray(at + one.length)); for (const [b, o] of [[z, 0], [tail, 2]]) { b.writeUInt16LE(8, o + 8); b.writeUInt32LE(small.length, o + 18) } tail.writeUInt32LE(at + small.length, tail.length - 6); writeFileSync(`${ANN}/Squeezed.cbz`, Buffer.concat([z.subarray(0, at), small, tail])) }
 writeFileSync(`${ANN}/broken.cbz`, randomBytes(5000)); writeFileSync(`${ANN}/old.cbr`, "Rar!"); writeFileSync(`${ANN}/page.jpg`, "<script>steal()</script>")
 for (const f of tree(ANN)) utimesSync(f, new Date(Date.now() - 1e7), new Date(Date.now() - 1e7))
 
@@ -21,12 +22,45 @@ r = run("ann", "look", ANN); T("looking again reads nothing", /Read 0 of/.test(r
 const ann = await share("ann", ANN, "--name", "Ann's shelf"), list = await visit(ann.url, ann.key); T("the first test programs can open its shelf", list.items.length === 6 && list.name === "Ann's shelf"); T("chapter 2 comes before chapter 10", list.items.filter(i => i.series === "Night Garden").map(i => i.title).join() === "Chapter 1,Chapter 2,Chapter 10")
 T("the publisher's own seal is passed on", list.items.some(i => i.from === pub.id && i.release === print)); const got = await copy(dir("node"), list.items); T("they can copy and prove every page", got.pages === 48 && (await Promise.all(list.items.map(i => audit(ann.url, i)))).every(a => a.good === a.asked), "48 pages")
 
+// HEAD must describe the unpacked page exactly, including how GET treats an unusable range.
+{
+  const folder = dir("head"), file = `${folder}/One.cbz`, archive = readFileSync(`${ANN}/Squeezed.cbz`)
+  mkdirSync(folder)
+  writeFileSync(file, archive)
+  utimesSync(file, 1, 1)
+  const server = await share("head", folder)
+  const url = new URL(server.url), path = `${url.pathname}/f/${sha(squeezed)}`
+  const ask = (method, range) => new Promise((ok, no) => {
+    const s = connect(+url.port, "127.0.0.1"), chunks = []
+    s.on("data", b => chunks.push(b)).on("error", no).on("end", () => ok(Buffer.concat(chunks)))
+    s.end(`${method} ${path} HTTP/1.1\r\nhost: ${url.host}\r\nconnection: close\r\n${range ? `range: bytes=${range}\r\n` : ""}\r\n`)
+  })
+  const lost = connect(+url.port, "127.0.0.1")
+  lost.on("error", () => {}).write(`HEAD ${path} HTTP/1.1\r\nhost: ${url.host}\r\n\r\n`, () => lost.destroy())
+  for (const [range, from] of [["", 0], ["37-", 37], [`${squeezed.length}-`, 0], ["bad-", 0]]) {
+    const head = await ask("HEAD", range), get = await ask("GET", range)
+    T(`HEAD matches GET without the squeezed page (${range || "whole"})`,
+      head.toString().startsWith(`HTTP/1.1 ${from ? 206 : 200}`) && head.length === head.indexOf("\r\n\r\n") + 4 &&
+      get.equals(Buffer.concat([head, squeezed.subarray(from)])))
+  }
+  for (const [why, change] of [
+    ["changed at the same length", () => writeFileSync(file, Buffer.alloc(archive.length))],
+    ["truncated", () => writeFileSync(file, archive.subarray(0, 40))],
+    ["gone", () => rmSync(file)],
+  ]) {
+    change()
+    const head = await ask("HEAD")
+    T(`HEAD and GET refuse a page that's ${why}`, head.toString().startsWith("HTTP/1.1 404") && head.equals(await ask("GET")))
+  }
+  await server.off()
+}
+
 // Agents. MCP and the command line come from one list, so every action has to be in both and give the same answer.
 const agent = (who, folder, asks) => { const r = spawnSync(FERRY, ["mcp", folder, "--data", dir(who + "-data")], { encoding: "utf8", input: asks.map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } })).join("\n") + "\n" }); return r.stdout.trim().split("\n").map(l => JSON.parse(l)) }
 { const steady = ({ bytes_free, last_check, ...o }) => JSON.stringify(o), json = (...a) => JSON.parse(run("ann", ...a, "--json").said), calls = [["look", {}], ["state", {}], ["shelf", { most: 2 }], ["series", {}], ["news", {}], ["check", {}]]
   const [found, tools, ...said] = agent("ann", ANN, [["server/discover"], ["tools/list"], ...calls.map(([name, args]) => ["tools/call", { name, arguments: args }])]), names = tools.result.tools.map(t => t.name), help = run("ann", "help").said
   T("MCP and the command line offer the same actions", found.result.supportedVersions[0] === "2026-07-28" && names.length === 60 && names.every(n => new RegExp(`^  ${n}\\b`, "m").test(help)), names.join(" "))
-  { const keys = ["pair", "join", "spare", "restore", "invite", "public", "private", "connect", "disconnect", "server-progress", "approve"], tried = agent("ann", ANN, [["pair", {}], ["join", { link: "ferry://127.0.0.1:1/?pair=x#y" }], ["spare", { to: `${tmp}/code` }], ["restore", { from: `${tmp}/code` }], ["invite", { name: "Ben" }], ["public", {}], ["private", { series: "00", off: true }], ["connect", { address: "http://127.0.0.1:1" }], ["disconnect", { server: "Komga" }], ["server-progress", { at: "Komga", book: "x", send: true }], ["approve", { undo: true }]].map(([name, args]) => ["tools/call", { name, arguments: args }]))
+  { const keys = ["pair", "join", "spare", "restore", "invite", "public", "private", "connect", "disconnect", "server-progress", "server-page", "server-sharing", "approve"], tried = agent("ann", ANN, [["pair", {}], ["join", { link: "ferry://127.0.0.1:1/?pair=x#y" }], ["spare", { to: `${tmp}/code` }], ["restore", { from: `${tmp}/code` }], ["invite", { name: "Ben" }], ["public", {}], ["private", { series: "00", off: true }], ["connect", { address: "http://127.0.0.1:1" }], ["disconnect", { server: "Komga" }], ["server-progress", { at: "Komga", book: "x", send: true }], ["server-page", { at: "Komga", book: "x", to: "page" }], ["server-sharing", { server: "Komga", share: true }], ["approve", { undo: true }]].map(([name, args]) => ["tools/call", { name, arguments: args }]))
     T("but an agent is never given what proves it's you", keys.every((k, i) => !names.includes(k) && new RegExp(`^  ${k}\\b`, "m").test(help) && tried[i].error?.code === -32602 && tried[i].error.message.includes(`ferry ${k}`)) && !existsSync(`${tmp}/code`)) }
   T("and give the same answers", calls.every(([name, args], i) => steady(said[i].result.structuredContent) === steady(json(name, ANN, ...Object.entries(args).flatMap(([k, v]) => ["--" + k, String(v)]))))); const next = json("shelf", ANN, "--most", "2").next; { const all = json("series", ANN).series, night = all.find(s => s.title === "Night Garden"); T("chapters in one folder are one series, and a work on its own is a series too", all.length === 4 && night.works === 3 && json("shelf", ANN, "--series", night.id).works.length === 3 && all.every(s => s.cover && s.works), all.map(s => `${s.title} ${s.works}`).join(", ")) }
   { const nosy = dir("nosy"), info = '<ComicInfo><Series>夜の庭</Series><Writer>Ann Lee</Writer><Manga>YesAndRightToLeft</Manga></ComicInfo>'; mkdirSync(nosy); writeFileSync(`${nosy}/Night Garden.cbz`, zip([...chapter(2), ["ComicInfo.xml", Buffer.from(info)]])); writeFileSync(`${nosy}/Low Tide.cbz`, zip(chapter(1)))
