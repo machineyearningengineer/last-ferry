@@ -8,6 +8,7 @@ mod alone;
 mod answers;
 mod approve;
 mod arriving;
+mod catalogue;
 mod chapter;
 mod coming;
 mod copy;

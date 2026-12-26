@@ -6,7 +6,7 @@ The rule for anything new: say who learns what before it’s built.
 
 ## In short
 
-- **Nobody sees your shelf until you invite them,** or make it public.
+- **You choose who can visit your shelf.** A saved catalogue or reading list can also reveal titles to anyone with the files.
 - **Whoever you copy from sees your internet address, what you fetch and when.** Two computers that talk directly always see each other’s address.
 - **What you’ve read stays on your own devices by default.** You can send your place in one comic to a server you connected. Your bookmarks stay with you.
 - **Ferry isn’t anonymous,** and we never say it is.
@@ -43,6 +43,7 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 - **Pair** gives another device access to your private library and reading history. Use it only for your own devices. **Choose a folder** lets them exchange encrypted notes through a service like iCloud Drive. The service can see file sizes and when they change. **Stop using this folder** stops syncing through it. It doesn't erase copies already there.
 - **Save a reading list** and **Save as a web page** include the pile name, note and titles in order, **even private titles**. Anyone with the file can read them. Ratings stay out unless you select **Include my ratings**. The JSON list also includes fingerprints to match copies. Neither file grants access to the comics.
 - **A [pile invitation](fitting-in.md#include-the-comics)** grants access separately. Adding titles later doesn't expand it. Deleting the pile doesn't cancel it. Use `ferry uninvite` to end the invitation. A public shelf still lets anyone in until you run `ferry public --off`.
+- **A [saved catalogue](fitting-in.md#save-a-signed-catalogue)** contains the full shelf metadata visible through the link. Even a filtered search saves the whole catalogue when you use `--from`. A private shelf can expose names, titles and release fingerprints this way. Keep the directory and the JSON output private. Ending an invitation doesn’t recall copies. An invitation typed on the command line may also remain in shell history.
 - **An [RSS file](fitting-in.md#follow-new-releases-with-rss)** lists up to 100 public releases. Ferry writes it locally. If you publish it, replace it when you hide a series and take it down when you close the shelf.
 
 **If you connect an [AI agent](../ferry/README.md#for-ai-agents)** with `ferry mcp`, it can read private titles and bookmarks. Check where the agent sends its results. Individual actions can change your library directly. A batch script needs your separate approval before its changes take effect.
@@ -74,6 +75,8 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 |---|---|
 | Copy a chapter | Your address, which chapter, when, and how far you’d got if you stopped and carried on |
 | Copy a chapter several people have | Each of them learns that you’re after it, and that you’re still at it: while pages come, everybody is asked every couple of seconds what they have. **Only people whose own shelf listed that chapter are asked** |
+| Save a catalogue with `--from` | The publisher sees your address, when you connected and which shelf lists you fetched. With `--wait`, the publisher can see repeated checks of the signed notice. Search words and the previous folder stay local. No comic pages are requested |
+| Export with `--saved` or read an existing catalogue offline | Nothing. Export uses the latest signed listing cached by a recent `copy` or `copy --opened`. Reading a catalogue doesn’t add the publisher as a download source |
 | List a whole library, and open chapters later | At first, only that you took every list and some covers. Then each chapter as you open it |
 | Look for something new | Your address, and that you’re still interested. If nothing changed, it’s one small question |
 | Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
@@ -92,7 +95,8 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 
 | Where | What |
 |---|---|
-| On your computer | Your comics, what you’ve read, whose shelves you’ve copied from, the invitations they gave you, and the names you gave your guests. Ferry’s own folder can only be opened by you. One you chose with `--data` is left as you had it |
+| On your computer | Your comics, what you’ve read, whose shelves you’ve copied from, the invitations they gave you, signed shelf listings cached by `copy` and `copy --opened`, and the names you gave your guests. Ferry’s own folder can only be opened by you. One you chose with `--data` is left as you had it |
+| In the directory you give `ferry catalogue` | The shelf owner’s signed notice in `by/KEY.json` and the root list and parts under `f/`. Anyone with these files can read the metadata. A signature authenticates the list to the key you checked separately. Only local history can flag a return to an older version automatically |
 | In a [discussion folder](communities.md) | Anyone with the files can read the words, including spoilers and retracted comments, see who voted and identify a writer within that group. Your signing keys stay in private data |
 | In a file you made with `ferry export` | Everything you’ve read, marked and remember, your private series too. Nothing in it lets anybody in, but **anyone you give it to can read it** |
 | About people who copy from you | **No record of who read what.** While it runs, Ferry remembers the addresses it’s talking to: for a few seconds, which page each had last, and for a day, how much each was sent. It keeps those in memory. On disk it writes the day’s total, and how many people are being sent something now and which works, with no addresses |
