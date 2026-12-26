@@ -110,16 +110,22 @@ mod tests {
             for n in 0..32 {
                 let (all, on, most, said) = (&all, &on, &most, said.clone());
                 s.spawn(move || {
-                    let mut turn = all.wait(who(n % 8), 640 << 10);
-                    for _ in 0..20 {
+                    let mut left = 640 << 10;
+                    let mut turn = all.wait(who(n % 8), left);
+                    while left > 0 {
                         *on.lock().unwrap() += 1;
+                        let start = Instant::now();
                         thread::sleep(Duration::from_millis(20));
                         let now = *on.lock().unwrap();
                         let mut most = most.lock().unwrap();
                         *most = now.max(*most);
                         drop(most);
                         *on.lock().unwrap() -= 1;
-                        turn.sent(32 << 10);
+                        // The line carries 32 KiB per 20 ms even when the OS wakes this thread late.
+                        // Count only time spent sending, since sent() can wait for another turn.
+                        let bytes = left.min((start.elapsed().as_micros() * (32 << 10) / 20_000) as u64);
+                        left -= bytes;
+                        turn.sent(bytes);
                     }
                     drop(turn);
                     said.send(()).unwrap();
