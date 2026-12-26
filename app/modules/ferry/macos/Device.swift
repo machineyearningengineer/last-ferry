@@ -92,14 +92,14 @@ import UniformTypeIdentifiers
   nonisolated static func reach(_ folder: URL) -> Bool { true }
 
   /// The first folder you choose is your shelf, if there's nothing on it yet. Anything after that is copied in beside the rest.
-  func add(_ kinds: [UTType]) async -> Int64 {
+  func add(_ kinds: [UTType]) async throws -> Int64 {
     guard let comics = Self.comics else { return 0 }
     let bare = ((try? FileManager.default.contentsOfDirectory(at: comics, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []).isEmpty
     let says = bare ? "Choose the folder your comics are in, or choose comics to copy into “\(comics.lastPathComponent)”." : "What you choose is copied into “\(comics.lastPathComponent)”."
     let chosen = await panel(kinds + [.folder], many: true, says: says) ?? []
     if bare, chosen.count == 1, let folder = chosen.first, folder.hasDirectoryPath { return Self.keep(folder) ? 1 : 0 }
     // A big folder takes a while on another disk.
-    return await Task.detached { Int64(chosen.filter { bring($0, into: comics) }.count) }.value
+    return try await addComics(chosen, into: comics, copies: false, other: bring)
   }
   func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: ([URL]) -> T) async throws -> T {
     guard let chosen = await panel(kinds, many: many, says: "") else { throw Unasked() }

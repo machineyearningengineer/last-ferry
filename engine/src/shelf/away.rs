@@ -147,8 +147,9 @@ mod tests {
         works.sort_by_key(|w| w.id);
         let [a, b, c, d] = [1, 2, 3, 4].map(|n| Print::of(&[n]));
         let sql = "update work set away = ?, release = ? where id = ?";
-        for (work, (away, release)) in works.iter().zip([(2, a), (1, b), (2, c), (1, d)]).rev() {
-            shelf.db.run(sql, params![away, release.as_bytes(), work.id])?;
+        for (work, (away, byte)) in works.iter().zip([(2, 1), (1, 2), (2, 3), (1, 4)]).rev() {
+            let release = shelf.keep_release(Some(&[byte]))?;
+            shelf.db.run(sql, params![away, release, work.id])?;
         }
         assert_eq!(shelf.coming()?, [b, d]);
         assert_eq!(shelf.asleep()?, [a, c]);

@@ -63,7 +63,8 @@ impl Shelf {
             if self.db.one("select 1 from work where id = ? and sealed = 0", [work], |_| Ok(()))?.is_some() {
                 self.changes(work)?;
             }
-            let sql = "update work set \"by\" = null, release = null, raw = null where id = ? and sealed = 0 and \"by\" is not null";
+            let sql =
+                "update work set \"by\" = null, release = null where id = ? and sealed = 0 and \"by\" is not null";
             if self.db.run(sql, [work])? > 0 {
                 self.set("changed", "1")?;
             }
@@ -145,7 +146,13 @@ impl Shelf {
         let one = |(kind, yours): (Kind, i64)| self.db.all(&sql, params![series.id, kind as i64, yours], Name::read);
         let all = [(Kind::Also, 0), (Kind::Person, 0), (Kind::Tag, 1), (Kind::Tag, 0)];
         let all = all.map(one).into_iter().collect::<R<Vec<_>>>()?;
-        Ok(all.into_iter().flatten().filter(|n| n.shown != series.title).map(|n| (n.kind, n.shown)).collect())
+        let by = self.choice(series, "byline")?;
+        let original_byline = by.is_none();
+        let original = all
+            .into_iter()
+            .flatten()
+            .filter(|n| n.shown != series.title && (original_byline || n.kind != Kind::Person));
+        Ok(original.map(|n| (n.kind, n.shown)).chain(by.map(|name| (Kind::Person, name))).collect())
     }
     /// The chapters of one series that fit these words, best first. "12" finds chapter 12 before chapter 120.
     pub(crate) fn works_called(&self, series: &[u8], words: &str, most: usize) -> R<Vec<Chapter>> {
@@ -159,6 +166,16 @@ impl Shelf {
             a.cmp(b).then_with(|| (x.folded.len(), &x.folded).cmp(&(y.folded.len(), &y.folded)))
         });
         let (mut seen, mut out) = (BTreeSet::new(), vec![]);
+        let sql = "select chapter, coalesce(retitle, name), coalesce(renumber, number) from work
+            where part = (select id from series where place = ?) and chapter is not null
+            and (retitle is not null or renumber is not null) order by spot";
+        let read = |r: &rusqlite::Row| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<u32>>(2)?));
+        for (chapter, name, number) in self.db.all(sql, [series], read)? {
+            let number = number.map(crate::chapter::shown).unwrap_or_default();
+            if fit(&asked, &fold(&format!("Chapter {number} {name}"))).is_some() && seen.insert(chapter) {
+                out.push(chapter);
+            }
+        }
         for (_, name) in all.into_iter().take(most) {
             let sql = "select chapter from said join work on work.id = said.work where said.name = ? and chapter is not null limit 20";
             out.extend(self.db.all(sql, [name.id], |r| r.get(0))?.into_iter().filter(|id: &i64| seen.insert(*id)));

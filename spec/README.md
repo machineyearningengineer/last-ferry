@@ -61,7 +61,20 @@ A release can hold any kind of file, so all four columns work today. What’s mi
 
 **A long file comes in pieces.** One entry holds up to 64 MB. A longer file is cut every 16 MB into entries that follow each other, all with the same `type`, and only the last is shorter. The first also says `whole`: the print and the length of what they make together. So everybody who cuts the same film gets the same pieces, and a list whose pieces don’t add up is refused. That only proves the lengths. Whoever joins the pieces checks `whole.print` before using what they make. A picture is never cut. This version reads releases of up to 4 GB.
 
-**One thing is missing: a place.** A bookmark, a comment, a link and “where I was” all point inside a release, and only comments can today, by page number. A place should be the file’s number, then how far into it: nothing for a picture, a position in text, or seconds. We’ll settle it once and use it for all four.
+### A place inside a release
+
+Bookmarks, links, comments and reading progress use the same place. The release is named separately. Count files in reading order from 1, counting a whole run of pieces once. A picture takes no further position. A viewer checks that the position exists before using it.
+
+| Where | Place |
+|---|---|
+| Third picture | `{"file":3}` |
+| Page 12 of a PDF | `{"file":1,"page":12}` |
+| Half a minute into the second recording | `{"file":2,"seconds":30}` |
+| In a book | `{"file":1,"part":"Text/one.xhtml","characters":3,"words":"the sea"}` |
+
+Use only one row’s fields. Counts are whole numbers. Pages start at 1, seconds and characters at 0. The part is a relative name inside the book, with no backslash, colon, control character, empty segment, `.` or `..`. Look it up by name inside the book. Never open it as an address or a path on disk. Count Unicode scalar values in that part’s plain text. Save a few words starting there. If they moved, use the closest exact match, taking the earlier one in a tie. If none remain, the place is unresolved.
+
+A place fits in 500 bytes of compact UTF-8 JSON. For a bookmark or progress value, keep writing a file alone as its decimal number. A link can carry the same value, percent-encoded in its fragment. A comment carries the object in `place`, or the older `page` number for a picture, never both. Neither means the whole release. A quotation in a shared link or comment is visible to whoever receives it.
 
 ## Signed lists
 

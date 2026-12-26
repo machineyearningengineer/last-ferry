@@ -10,6 +10,7 @@ mod arriving;
 mod chapter;
 mod coming;
 mod copy;
+mod correct;
 mod crowd;
 mod devices;
 pub mod disk;

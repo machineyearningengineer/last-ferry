@@ -13,10 +13,11 @@ use rusqlite::{Row, params};
 use std::collections::BTreeMap;
 
 /// The ones with one answer each, which the index has a column for.
-const ONE: [&str; 3] = ["way", "maker", "rating"];
+const ONE: [&str; 7] = ["way", "maker", "rating", "nickname", "byline", "synopsis", "jacket"];
 const TAG: &str = "tag";
 /// Everything of this kind. Another part of Ferry that says what goes in a file or a pack asks here.
-pub(crate) const WHAT: [&str; 4] = ["way", "maker", "rating", TAG];
+pub(crate) const WHAT: [&str; 10] =
+    ["way", "maker", "rating", TAG, "nickname", "retitle", "renumber", "byline", "synopsis", "jacket"];
 /// The longest tag, in letters.
 const LONG: usize = 60;
 
@@ -98,7 +99,13 @@ impl Shelf {
         for what in ONE {
             let value = told.remove(&(what.to_string(), 0)).map(|(_, value)| value).unwrap_or_default();
             let sql = format!("update series set {what} = ?1 where id = ?2 and {what} <> ?1");
-            self.db.run(&sql, params![value, series])?;
+            if self.db.run(&sql, params![value, series])? > 0 {
+                match what {
+                    "nickname" => self.personal_name(series, &value, Kind::Also)?,
+                    "byline" => self.personal_name(series, &value, Kind::Person)?,
+                    _ => {}
+                }
+            }
         }
         let mut tags = BTreeMap::new();
         for ((what, _), (_, value)) in told {

@@ -17,8 +17,9 @@ import UniformTypeIdentifiers
 
   /// Every start needs a stop.
   nonisolated static func reach(_ folder: URL) -> Bool { folder.startAccessingSecurityScopedResource() }
-  func add(_ kinds: [UTType]) async -> Int64 {
-    (try? await choose(kinds, many: true) { files in Int64(files.filter { keep($0, in: .documentsDirectory) }.count) }) ?? 0
+  func add(_ kinds: [UTType]) async throws -> Int64 {
+    let files = try await choose(kinds, many: true) { $0 }
+    return try await addComics(files, into: .documentsDirectory, copies: true, other: keep)
   }
   /// The device's own file chooser. Changing your mind is the same as choosing nothing.
   ///
@@ -104,7 +105,7 @@ private final class Picker: NSObject, UIDocumentPickerDelegate {
   }
 }
 /// Moves what was chosen in with the rest. A name that's taken gets a number, so nothing is ever replaced.
-private func keep(_ file: URL, in folder: URL) -> Bool {
+private nonisolated func keep(_ file: URL, in folder: URL) -> Bool {
   let (name, kind) = (file.deletingPathExtension().lastPathComponent, file.pathExtension)
   let names = ["\(name).\(kind)"] + (2...99).map { "\(name) \($0).\(kind)" }
   return names.contains { (try? FileManager.default.moveItem(at: file, to: folder.appending(path: $0))) != nil }

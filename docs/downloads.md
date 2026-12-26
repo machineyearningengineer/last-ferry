@@ -57,7 +57,15 @@ The Mac build isn’t signed with Apple yet. If you fetch it with a browser, you
 | The web reader stays under 50 KB | Measured on every change |
 | `ferry` is one file, with nothing else to install | The finished file is tested on each kind of computer before it goes out |
 | It idles under 20 MB of memory | Measured on the cheapest server we support |
-| Anyone can rebuild a download and get the same file | Not checked yet. It needs building twice, on different machines |
+| Anyone can rebuild a download and get the same file | [Rebuild](../.github/workflows/rebuild.yml) checks the Intel Linux program on request. Other targets are still to come |
 | Unpacking a stranger’s file can’t touch the rest of your computer | An attack test on each system |
 
 **The last one isn’t done.** Locking `ferry` in with Landlock and seccomp [worked in a test on Linux](../research/metal/hostile.txt), but it isn’t in the program yet. Until it is, `ferry` relies on being written in Rust with no unsafe code, on limits for everything it opens, and on [attack tests](../engine). Don’t run it on a public server.
+
+## Check a published build
+
+In GitHub Actions choose **Rebuild**, then **Run workflow** on main. Enter the full tag from [Releases](https://github.com/machineyearningengineer/last-ferry/releases), including the `v`. Edge tags work too.
+
+Two fresh Linux machines build the same commit with the version from the tag. A third checks the download against `SHA256SUMS`, then compares both programs and the one inside the download byte for byte. The log shows all three fingerprints. The archive itself includes timestamps, so only the program is compared across builds.
+
+This check runs on request and publishes nothing.

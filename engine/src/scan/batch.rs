@@ -3,7 +3,7 @@
 use super::{Got, Job, Look, Report, reads, same};
 use crate::{
     R, coming,
-    shelf::{Found, Opened, Shelf, Stamp},
+    shelf::{Found, GAP, Opened, Shelf, Stamp},
 };
 use ferry_core::Print;
 use std::{
@@ -17,10 +17,8 @@ use std::{
 const OFTEN: Duration = Duration::from_secs(1);
 /// The most that's held in memory before it's written down, in bytes. It's also what keeps each write short.
 const MOST: usize = 4 << 20;
-/// Every file counts for this much more, so there are never too many at once.
-const FILE: usize = 4096;
-/// Whoever waits for the shelf looks again at least every 100 ms, so it's free for longer than that.
-const GAP: Duration = Duration::from_millis(150);
+/// Even a tiny archive takes a turn in the index. Limit their number independently of their size.
+const FILES: usize = 128;
 
 /// Nothing's locked while it waits for more to come in, only during `write`. After each one, others get a turn.
 pub(super) fn each<T>(
@@ -30,12 +28,13 @@ pub(super) fn each<T>(
 ) -> R<()> {
     let mut free = Instant::now();
     while let Ok(first) = hear.recv() {
-        let (began, mut held, mut some) = (Instant::now(), FILE + weighs(&first), vec![first]);
-        while held < MOST
+        let (began, mut held, mut some) = (Instant::now(), weighs(&first), vec![first]);
+        while some.len() < FILES
+            && held < MOST
             && let Some(left) = OFTEN.checked_sub(began.elapsed())
             && let Ok(next) = hear.recv_timeout(left)
         {
-            held += FILE + weighs(&next);
+            held += weighs(&next);
             some.push(next);
         }
         thread::sleep(free.saturating_duration_since(Instant::now()));
@@ -210,6 +209,85 @@ mod tests {
         all
     }
 
+    #[test]
+    fn only_changed_folders_are_listed_again_but_every_change_is_checked_again() {
+        use crate::scan::{Changes, Folders};
+        let names = ["still/a.cbz", "move/inside/b.cbz", "old.cbz", "gone.cbz"];
+        let (_t, _, shelf) = Temp::with(&names);
+        for name in names {
+            known(&shelf, name);
+        }
+        let mut dirs = Folders::default();
+        let empty = Changes::new();
+        assert!(dirs.changes(&shelf, &empty, true).unwrap().is_empty());
+        assert!(dirs.changes(&shelf, &empty, false).unwrap().is_empty());
+        assert_eq!(dirs.listed, 0);
+        let at = |name: &str| shelf.root.join(name);
+        fs::rename(at("move"), at("moved")).unwrap();
+        fs::rename(at("old.cbz"), at("new.cbz")).unwrap();
+        fs::remove_file(at("gone.cbz")).unwrap();
+        cbz(&at("added.cbz"), 5, 100);
+        // Even on a disk with coarse timestamps, force a different stamp for the root.
+        dirs.changed(&shelf.root);
+        let first = dirs.changes(&shelf, &empty, false).unwrap();
+        assert_eq!(first.len(), 6);
+        assert_eq!(first, Folders::default().changes(&shelf, &empty, true).unwrap());
+        assert_eq!(dirs.listed, 3, "the root and the two moved folders");
+        cbz(&at("added.cbz"), 6, 200);
+        let second = dirs.changes(&shelf, &first, false).unwrap();
+        assert_ne!(first[&at("added.cbz")], second[&at("added.cbz")]);
+        assert_eq!(second, Folders::default().changes(&shelf, &empty, true).unwrap());
+        assert_eq!(dirs.changes(&shelf, &second, false).unwrap(), second);
+        super::super::scan_only(&shelf, Look::New, None, Some(&second)).unwrap();
+        assert!(dirs.changes(&shelf, &second, false).unwrap().is_empty());
+        cbz(&at("still/a.cbz"), 7, 300);
+        let edited = dirs.changes(&shelf, &empty, true).unwrap();
+        assert_eq!(edited.len(), 1);
+        assert_eq!(dirs.changes(&shelf, &edited, false).unwrap(), edited);
+    }
+
+    #[test]
+    fn failing_to_list_a_folder_isnt_a_second_sighting_of_a_deletion() {
+        use crate::scan::{Changes, Folders};
+        use std::os::unix::fs::PermissionsExt;
+        let (_t, _, shelf) = Temp::with(&["dir/a.cbz", "b.cbz"]);
+        let (file, _) = known(&shelf, "dir/a.cbz");
+        known(&shelf, "b.cbz");
+        let mut dirs = Folders::default();
+        fs::remove_file(&file).unwrap();
+        let first = dirs.changes(&shelf, &Changes::new(), true).unwrap();
+        assert_eq!(first.get(&file), Some(&None));
+        let dir = shelf.root.join("dir");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let blocked = fs::read_dir(&dir).is_err();
+        let second = dirs.changes(&shelf, &first, false);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        if blocked {
+            assert!(second.unwrap().is_empty());
+        }
+        assert_eq!(dirs.changes(&shelf, &Changes::new(), true).unwrap(), first);
+    }
+
+    #[test]
+    fn a_missing_drive_or_a_link_in_place_of_a_folder_is_never_a_source_of_pages() {
+        use crate::scan::{Changes, Folders};
+        let (t, _, shelf) = Temp::with(&["dir/a.cbz"]);
+        known(&shelf, "dir/a.cbz");
+        let mut dirs = Folders::default();
+        let empty = Changes::new();
+        dirs.changes(&shelf, &empty, true).unwrap();
+        let away = t.0.join("away");
+        fs::rename(&shelf.root, &away).unwrap();
+        assert!(dirs.changes(&shelf, &empty, false).is_err());
+        fs::create_dir(&shelf.root).unwrap();
+        assert!(dirs.changes(&shelf, &empty, false).is_err());
+        std::os::unix::fs::symlink(away.join("dir"), shelf.root.join("dir")).unwrap();
+        assert!(dirs.changes(&shelf, &empty, true).is_err());
+        fs::remove_file(shelf.root.join("dir")).unwrap();
+        fs::remove_dir(&shelf.root).unwrap();
+        fs::rename(away, &shelf.root).unwrap();
+        assert!(dirs.changes(&shelf, &empty, true).unwrap().is_empty());
+    }
     #[test]
     fn your_place_is_saved_while_a_slow_disk_is_read() {
         let names: Vec<String> = (0..16).map(|n| format!("{n}.cbz")).collect();
@@ -498,6 +576,25 @@ mod tests {
         scan(&shelf, Look::New, Some(1)).unwrap();
         let r = scan(&shelf, Look::Check, Some(1)).unwrap();
         assert!(r.missed == 0 && names(&shelf) == ["1.cbz"] && checked(&shelf, &r).unwrap().well);
+    }
+    #[test]
+    fn even_tiny_files_leave_room_to_save_a_page() {
+        let (tell, hear) = sync_channel(129);
+        for n in 0..129 {
+            tell.send(n).unwrap();
+        }
+        drop(tell);
+        let mut batches = vec![];
+        each(
+            hear,
+            |_| 0,
+            |some| {
+                batches.push(some.len());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(batches, [128, 1]);
     }
     #[test]
     fn whoever_waits_gets_a_turn_after_the_last_one_too() {

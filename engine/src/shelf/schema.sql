@@ -13,7 +13,7 @@ create table series(
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
   seen integer not null default 0,     -- when you last opened one
   came integer not null default 0,     -- when the newest of its files was written
-  way text not null default '', maker text not null default '', rating text not null default '', -- what you chose for it. Copied from yours.db
+  way text not null default '', maker text not null default '', rating text not null default '', nickname text not null default '', byline text not null default '', synopsis text not null default '', jacket text not null default '', -- what you chose for it. Copied from yours.db
   private integer not null default 1,  -- only your own devices see it. A new one is, until hidden.rs has looked
   checked integer not null default 0,  -- whether it has
   stage integer as (case when done > 0 and done >= chapters then 2 when seen > 0 or done > 0 then 1 else 0 end), -- from sift.rs
@@ -41,6 +41,19 @@ create table chapter(
 );
 create index chapter_part on chapter(part, spot);
 
+-- A list can belong to several copies. Its key is shared even across different lists.
+create table publisher(id integer primary key, token blob not null unique);
+create table signed(
+  print blob not null unique,
+  publisher integer not null references publisher,
+  at integer not null,
+  packed blob not null
+);
+create index signed_publisher on signed(publisher);
+create trigger signed_out after delete on signed begin
+  delete from publisher where id = old.publisher and not exists(select 1 from signed where publisher = old.publisher);
+end;
+
 -- A CBZ is one work. So is a folder of loose pictures, and its place ends with a slash.
 create table work(
   id integer primary key,
@@ -56,6 +69,7 @@ create table work(
   name text not null default '',       -- a chapter's own name, if it has one besides its number
   label text not null default '',      -- what to show, such as "Chapter 10.5"
   front text not null default '', solely text not null default '', volume integer, number integer, -- from chapter.rs
+  retitle text, renumber integer, -- your own corrections, separate from the signed details
   revision integer not null default 1,
   maker text not null default '',       -- who translated it
   lang text not null default '',
@@ -68,7 +82,7 @@ create table work(
   source text not null default '',     -- the key of whoever has its pages, if they aren't here
   was text not null default '',        -- the key of whoever published it before somebody changed it
   told text not null default '',       -- what it says about itself, ready to sign
-  "by" text, release blob, raw blob    -- the signed list we hand out. Empty until it's signed
+  "by" text, release blob references signed(print)    -- the signed list we hand out. Empty until it's signed
 );
 create index work_spot on work(spot);
 create index work_part on work(part, spot);
@@ -84,6 +98,10 @@ create index work_seen on work(part, seen);
 create index work_unsigned on work(id) where "by" is null;
 create index work_shared on work(spot) where release is not null and away = 0;
 create index work_away on work(away) where away > 0;
+
+create trigger work_unsigned_now after update of release on work when old.release is not new.release begin
+  delete from signed where print = old.release and not exists(select 1 from work where release = old.release);
+end;
 
 -- Everything a series or a work is called, and who made it. A name stays for as long as some work says it, or you do.
 create table name(
@@ -161,6 +179,7 @@ create trigger work_came after update of away on work when (old.away > 0) <> (ne
   update series set stale = 1 where id = new.part;
 end;
 create trigger work_out after delete on work begin
+  delete from signed where print = old.release and not exists(select 1 from work where release = old.release);
   update total set works = works - (old.away = 0);
   update series set works = works - 1, stale = 1 where id = old.part;
   update chapter set done = exists(select 1 from work where chapter = old.chapter and done = 1),
@@ -204,3 +223,6 @@ end;
 -- What changed, for people and agents who follow along.
 create table news(id integer primary key autoincrement, at integer not null, kind text not null, about text not null);
 create table own(name text primary key, value) without rowid;
+
+-- Rebuilding the index closes pile invitations.
+create table selected(scope blob not null, release blob not null, primary key(scope, release)) without rowid;

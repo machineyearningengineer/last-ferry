@@ -301,3 +301,19 @@ proptest! {
         prop_assert_eq!(moved(&old, &old), (0..old.len()).map(Some).collect::<Vec<_>>());
     }
 }
+
+#[test]
+fn your_corrections_outlive_the_publishers_fix() {
+    let [one, two, _] = three();
+    let reader = Reader::with(&[&one]);
+    let same = reader.work(&one).same().unwrap();
+    let change = reader.shelf.begin().unwrap();
+    reader.shelf.say(same.as_bytes(), "retitle", "Storm").unwrap();
+    reader.shelf.say(same.as_bytes(), "renumber", "6.5").unwrap();
+    change.commit().unwrap();
+    reader.gets(&two);
+    let latest = reader.work(&two);
+    assert_eq!(latest.name, "Storm");
+    assert_eq!(latest.label, "Chapter 6.5");
+    assert_eq!(reader.chapter().0.release, Some(two.print()));
+}

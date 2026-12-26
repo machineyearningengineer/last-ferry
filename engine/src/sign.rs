@@ -12,7 +12,7 @@ use ferry_core::{
 use std::{collections::HashSet, path::Path, thread, time::SystemTime};
 
 /// How many are signed before they're written down.
-const SOME: usize = 256;
+const SOME: usize = 64;
 
 /// Signs each of these, on every core. It's the slowest part of adding a big folder. They come back in the same order.
 fn seal_all(all: Vec<&Release>, key: &SecretKey) -> R<Vec<Option<Vec<u8>>>> {
@@ -39,12 +39,13 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
 }
 fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u64> {
     let (by, mut noted) = (key.public(), 0);
-    let change = shelf.begin()?;
+    let mut change = shelf.begin()?;
     loop {
         let some = shelf.unsigned(SOME)?;
         if some.is_empty() {
             break;
         }
+        let full = some.len() == SOME;
         let (mut new, mut had) = (vec![], HashSet::new());
         for w in some {
             let w = shelf.before(w)?;
@@ -77,6 +78,12 @@ fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u
             for listed in shelf.asleep_like(&same(found.iter().map(|f| f.print)))? {
                 coming::find(&shelf.root, &listed).map(|note| coming::drop(shelf, &note)).transpose()?;
             }
+        }
+        if full {
+            // Leave the series unchecked until we know all its pages. The last turn publishes both lists together.
+            change.finish()?;
+            thread::sleep(crate::shelf::GAP);
+            change = shelf.begin()?;
         }
     }
     // Only now is it known whose pages these are, so only now is it known what's private.

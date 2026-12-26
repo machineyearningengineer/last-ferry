@@ -13,7 +13,7 @@ use crate::{
 };
 use ferry_core::{
     Crowd, Fault, Have, Print,
-    crowd::{HANDS, Next, Said, Went},
+    crowd::{EACH, HANDS, Next, Said, Went},
     format::Release,
     http::Thing,
 };
@@ -61,6 +61,8 @@ impl Ferry {
     }
 }
 struct State {
+    /// Idle lines from the previous chapter's first ferry, for this copy alone.
+    previous: Vec<Line>,
     crowd: Crowd,
     /// In the order they joined the crowd. The first is who the link came from.
     ferries: Vec<Ferry>,
@@ -83,10 +85,10 @@ fn pace(took: Duration, bytes: u64) -> u64 {
     u64::try_from(took.as_micros()).unwrap_or(u64::MAX) / (bytes / 1024 + 1) + 1
 }
 impl Sources {
-    fn new((release, twins): (Print, Vec<Print>), here: Have, pages: usize) -> Arc<Sources> {
+    fn new((release, twins): (Print, Vec<Print>), here: Have, pages: usize, previous: Vec<Line>) -> Arc<Sources> {
         let dice = getrandom::u64().unwrap_or(0);
-        let state =
-            State { crowd: Crowd::new(pages, here, dice), ferries: vec![], looked: None, why: None, dark: false };
+        let crowd = Crowd::new(pages, here, dice);
+        let state = State { previous, crowd, ferries: vec![], looked: None, why: None, dark: false };
         Arc::new(Sources {
             release,
             twins,
@@ -115,7 +117,9 @@ impl Sources {
         state.looked = Some(Instant::now());
         for at in places {
             let who = state.ferries.iter().position(|f| f.at == at).unwrap_or_else(|| {
-                state.ferries.push(Ferry { at: at.clone(), lines: vec![], asking: false });
+                let mut lines = std::mem::take(&mut state.previous);
+                lines.retain(|line| line.to(&at));
+                state.ferries.push(Ferry { at: at.clone(), lines, asking: false });
                 state.crowd.join(by == Some(at.by) || theirs::listed(home, at.by, &listed))
             });
             let over = state.crowd.over(who);
@@ -239,7 +243,7 @@ struct Told {
 }
 impl Copier<'_> {
     /// Fetches every page of a chapter that anybody has. False means somebody paused it.
-    pub(crate) fn gather(&self, note: &Note, list: &Release, done: &mut Done) -> R<bool> {
+    pub(crate) fn gather(&self, note: &Note, list: &Release, done: &mut Done, lines: &mut Vec<Line>) -> R<bool> {
         let (root, pages) = (&self.shelf.root, &list.files);
         let (mut here, mut seen) = (Have::none(pages.len()), HashSet::new());
         for (n, p) in pages.iter().enumerate() {
@@ -255,7 +259,7 @@ impl Copier<'_> {
             }
         }
         let twins = self.shelf.twins(&same(pages.iter().map(|p| p.print)))?;
-        let all = Sources::new((note.release, twins), here, pages.len());
+        let all = Sources::new((note.release, twins), here, pages.len(), std::mem::take(lines));
         let told = Mutex::new(Told { well: Ok(true), fetched: 0 });
         let told = || told.lock().unwrap_or_else(PoisonError::into_inner);
         thread::scope(|s| {
@@ -325,7 +329,19 @@ impl Copier<'_> {
                 });
             }
         });
+        // All page workers have finished. A late availability answer stays with the old chapter.
         let mut told = told();
+        // Keep lines for chapters that fit in one round. On long transfers a line may have
+        // reconnected mid-page, and carrying it over can cost more bytes on a lossy link.
+        let mut state = all.state();
+        if seen.len() <= EACH
+            && matches!(told.well, Ok(true))
+            && !state.crowd.over(0)
+            && let Some(f) = state.ferries.first_mut()
+        {
+            f.lines.truncate(EACH);
+            *lines = std::mem::take(&mut f.lines);
+        }
         done.fetched += told.fetched;
         std::mem::replace(&mut told.well, Ok(true))
     }

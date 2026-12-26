@@ -207,7 +207,9 @@ fn row(shelf: &Shelf, all: &[Entry], n: usize, which: &BTreeMap<i64, usize>) -> 
     let [series, maybe] = shelf.series_for(one, n, which)?;
     let some = |what: &str| Some(one.told(what)).filter(|text| !text.is_empty());
     let mut text = format!("{} ({})", one.told("title"), one.told("entry"));
-    for (what, says) in [("state", ""), ("upto", "up to "), ("began", "began "), ("ended", "ended ")] {
+    for (what, says) in
+        [("state", ""), ("upto", "up to "), ("began", "began "), ("ended", "ended "), ("score", "score ")]
+    {
         if let Some(value) = some(what) {
             write!(text, ", {says}{value}")?;
         }
@@ -223,7 +225,7 @@ fn row(shelf: &Shelf, all: &[Entry], n: usize, which: &BTreeMap<i64, usize>) -> 
     let ids: Vec<_> = one.every.iter().map(|id| hex(id)).collect();
     let data = json!({
         "id": hex(&one.id), "ids": ids, "title": one.told("title"), "kind": one.told("entry"), "links": one.links,
-        "upto": some("upto"), "state": some("state"), "began": some("began"), "ended": some("ended"), "removed": one.off,
+        "score": some("score"), "upto": some("upto"), "state": some("state"), "began": some("began"), "ended": some("ended"), "removed": one.off,
         "series": list(&series), "maybe": list(&maybe)
     });
     Ok((data, text))

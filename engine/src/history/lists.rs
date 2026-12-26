@@ -58,6 +58,7 @@ pub(super) fn my_anime_list(text: &str) -> R<Option<Found>> {
             state: state(&says("my_status")).into(),
             began: their_day(&says("my_start_date")),
             ended: their_day(&says("my_finish_date")),
+            score: super::row::score(says("my_score").parse().unwrap_or_default(), 10.0),
             scored: says("my_score").parse::<f32>().is_ok_and(|n| n > 0.0),
             noted: !says("my_comments").is_empty(),
         })?;
@@ -69,7 +70,7 @@ pub(super) const ANILIST: &str = "https://graphql.anilist.co";
 const ASK: &str = "query($n:String,$c:Int){
     manga:MediaListCollection(userName:$n,type:MANGA,chunk:$c,perChunk:500){...all}
     anime:MediaListCollection(userName:$n,type:ANIME,chunk:$c,perChunk:500){...all}}
-    fragment all on MediaListCollection{hasNextChunk lists{entries{status progress score notes
+    fragment all on MediaListCollection{hasNextChunk lists{entries{status progress score(format: POINT_100) notes
     startedAt{year month day} completedAt{year month day} media{id idMal type format title{userPreferred}}}}}";
 /// More than anybody has. A broken answer can go on for ever.
 const CHUNKS: u64 = 100;
@@ -135,6 +136,7 @@ fn answered(all: &Value, found: &mut Found, seen: &mut HashSet<u64>) -> R<()> {
             state: state(one["status"].as_str().unwrap_or("")).into(),
             began: when("startedAt"),
             ended: when("completedAt"),
+            score: super::row::score(one["score"].as_f64().unwrap_or_default(), 100.0),
             scored: one["score"].as_f64().is_some_and(|n| n > 0.0),
             noted: one["notes"].as_str().is_some_and(|note| !note.trim().is_empty()),
         })?;

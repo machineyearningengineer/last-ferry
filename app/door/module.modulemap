@@ -1,0 +1,6 @@
+framework module FerryDoor {
+  header "FerryDoor.h"
+  header "ComicArchive.h"
+  link "archive"
+  export *
+}

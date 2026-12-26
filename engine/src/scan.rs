@@ -11,7 +11,7 @@ use ferry_core::{
 };
 use std::{
     collections::{BTreeSet, HashMap},
-    fs::{self, File},
+    fs::File,
     panic,
     path::{Path, PathBuf},
     sync::{
@@ -24,8 +24,12 @@ use std::{
 
 mod away;
 mod batch;
+mod folders;
+mod walk;
 use away::Tried;
-pub(crate) use away::{changes, plugged, reads, unpack};
+pub(crate) use away::{plugged, reads, unpack};
+pub(crate) use folders::Folders;
+pub(crate) use walk::walk;
 
 const PICTURES: [&str; 5] = ["jpg", "jpeg", "png", "webp", "avif"];
 const LATER: [&str; 6] = ["cbr", "cb7", "cbt", "rar", "pdf", "epub"];
@@ -44,36 +48,6 @@ pub(crate) fn ours(p: &Path) -> bool {
 /// Whether there can be pages in it.
 pub(crate) fn holds_pages(p: &Path) -> bool {
     archive(p) || is(p, &PICTURES)
-}
-
-type Files = Vec<(PathBuf, Stamp)>;
-/// Every file worth opening, the ones a later version might, and how many nobody here can read. Links aren't followed, so a folder can't lead us somewhere else on the disk.
-pub(crate) fn walk(root: &Path) -> R<(Files, Files, Vec<PathBuf>)> {
-    let (mut out, mut later, mut other, mut todo) = (vec![], vec![], vec![], vec![root.to_path_buf()]);
-    while let Some(dir) = todo.pop() {
-        let inside = match fs::read_dir(&dir) {
-            Ok(d) => d,
-            Err(e) if dir == root => return Err(e.into()),
-            Err(_) => continue,
-        };
-        for e in inside.flatten() {
-            let (path, name) = (e.path(), e.file_name());
-            if name.as_encoded_bytes().starts_with(b".") || name == "__MACOSX" {
-                continue;
-            }
-            let Ok(m) = e.metadata() else { continue };
-            if m.is_dir() {
-                todo.push(path);
-            } else if m.is_file() && (holds_pages(&path) || about::beside(&path)) {
-                out.push((path, Stamp::of(&m)));
-            } else if m.is_file() && is(&path, &LATER) {
-                later.push((path, Stamp::of(&m)));
-            } else {
-                other.push(path);
-            }
-        }
-    }
-    Ok((out, later, other))
 }
 
 /// What one picture is, or why it can't be shown.
@@ -206,6 +180,8 @@ pub(crate) struct Report {
 pub(crate) enum Look {
     /// Only files that changed.
     New,
+    /// Like New, but look in several folders at once before opening the door.
+    Share,
     /// Every file.
     Again,
     /// Every file, from the disk itself, and compare.
@@ -237,8 +213,14 @@ fn scan_with(
     open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
 ) -> R<Report> {
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
-    let (files, later, _) = walk(&shelf.root)?;
+    let (look, (files, later, _)) = match look {
+        Look::Share => (Look::New, walk::together(&shelf.root)?),
+        _ => (look, walk(&shelf.root)?),
+    };
     let mut known = shelf.stamps()?;
+    if only.is_some() && files.is_empty() && known.keys().any(|p| !coming::is_list(p)) {
+        return Err("The folder is empty now, so what you share stays as it was".into());
+    }
     let slow = disk::spins(&shelf.root);
     let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);
     let hands = hands.unwrap_or_else(|| if slow { 1 } else { cores() }).max(1);

@@ -50,8 +50,8 @@ fn rate(a: &Asked) -> R<Answer> {
     shelf.rate(&series, rating)?;
     change.finish()?;
     let text = match rating {
-        Some(rating) => format!("{}: {}", series.title, rated(rating)),
-        None => format!("{} has no rating", series.title),
+        Some(rating) => format!("{}: {}", series.display(), rated(rating)),
+        None => format!("{} has no rating", series.display()),
     };
     Ok(Answer::new(json!({ "rating": rating.map(Rating::name) }), text))
 }

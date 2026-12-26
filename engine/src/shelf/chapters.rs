@@ -8,7 +8,7 @@ use crate::order;
 use crate::{
     R,
     about::Kind,
-    chapter::{Told, arrange, gap},
+    chapter::{Told, gap},
 };
 use rusqlite::{Row, params};
 use std::{
@@ -103,12 +103,13 @@ impl Shelf {
                 Told { front: r.get(0)?, only: r.get(1)?, volume: r.get(2)?, number: r.get(3)?, ..Told::default() };
             Ok((told, (r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))
         };
-        let (told, works): (Vec<_>, Vec<Was>) = self.db.all(sql, [series], read)?.into_iter().unzip();
+        let (mut told, works): (Vec<_>, Vec<Was>) = self.db.all(sql, [series], read)?.into_iter().unzip();
         let sql = "select spot, id, missing from chapter where part = ? order by spot";
         let mut old: BTreeMap<Vec<u8>, (i64, u32)> =
             self.db.all(sql, [series], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?.into_iter().collect();
         let mut kept = BTreeSet::new();
-        for (slot, (work, place, was, chapter)) in arrange(&told).into_iter().zip(works) {
+        let ids = works.iter().map(|w| w.0).collect::<Vec<_>>();
+        for (slot, (work, place, was, chapter)) in self.corrected(series, &mut told, &ids)?.into_iter().zip(works) {
             let spot = [&start[..], &slot.key].concat();
             let id = match old.get(&spot).copied() {
                 Some((id, missing)) => {
