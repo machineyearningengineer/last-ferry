@@ -8,6 +8,7 @@ const required = [
   "given::tests::head_reads_no_packed_bytes",
   "shelf::db::performance::unrelated_series_cannot_multiply_the_cost_of_reading",
   "shelf::db::performance::remembered_skips_chapters_that_cannot_change_the_match",
+  "shelf::db::performance::an_unplugged_folder_skips_the_reading_history",
   "shelf::db::performance::adding_one_chapter_reads_one_and_leaves_old_pages_in_place",
   "scan::walk::tests::a_wide_folder_is_divided_once_and_every_file_keeps_its_turn",
 ]
