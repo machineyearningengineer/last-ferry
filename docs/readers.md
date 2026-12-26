@@ -20,7 +20,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 | From | We took | We left |
 |---|---|---|
-| [Mihon](https://github.com/mihonapp/mihon) | Working out chapter numbers from messy names, one row for each chapter, counting the missing ones, tapping the sides to turn, a direction for each series | Most of its settings. A setting has to earn its place |
+| [Mihon](https://github.com/mihonapp/mihon) | Working out chapter numbers from messy names, one row for each chapter, counting the missing ones, tapping the sides to turn, a direction for each series, a screen that stays on. Ours may sleep ten minutes after you last did anything, because so may you | Most of its settings. A setting has to earn its place |
 | Paper books, and Apple’s Books | A page that curls under your finger. Two pages that meet in the middle | |
 | Honbako | The cover lifts off the shelf and opens at your page. You can turn it off | |
 | E-readers | “Back to page 12” after you jump. The page shown while you drag | Percentages and minutes left |

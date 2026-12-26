@@ -3,7 +3,7 @@ use { add, hung, pick, put, take, which, woke } from "local/ferry"
 use About, Chapter, Closet, Copied, Devices, Edition, Found, Host, Joined, Line, Listing, Gone, Mark, Memory, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Trial, across, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
-use Flow, Rack, racks from "./screens/ways.contract"
+use Flow, Rack, racks, stands from "./screens/ways.contract"
 use Arriving, Book, Carry, Listed from "./screens/shelf.contract"
 use ChapterRow, Editions, Hero from "./screens/series.contract"
 use Bars, Reader from "./screens/reader.contract"
@@ -161,6 +161,13 @@ component App:
   mutation dropped_it as shape bool then lookOut
   mutation kept as shape bool then began
   // Opening a chapter that's only listed sets it moving, and so does saving a whole series.
+  // The screen stays on while you read, and for ten minutes after you last did anything. Then it may sleep, because so may you.
+  state dozed = ""
+  derive stirred = `${release} ${on} ${bars}`
+  task doze when release != "" key=stirred:
+    after(600000, drift)
+  action drift:
+    dozed = stirred
   task set_off when ready key=release:
     after(200, lookOut)
   action began:
@@ -496,7 +503,8 @@ component App:
   derive lead = beside && !going.isEmpty() ? each - 2 : 0
   derive blocks = range(17).map(i => stock.slice(lead + i * 60).slice(0, 60))
   // Flow draws its own, and spines are packed by how thick they are.
-  derive rows = shape == "flow" ? [] : shape == "spines" ? racks(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, covers) : asked != "" ? rowsOf(hits.series.slice(0, 60), each) : blocks.map(b => rowsOf(b, each)).flat()
+  derive spines = stands(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, screen.height, covers)
+  derive rows = shape == "flow" ? [] : shape == "spines" ? racks(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, spines) : asked != "" ? rowsOf(hits.series.slice(0, 60), each) : blocks.map(b => rowsOf(b, each)).flat()
   // The spine that has slid out to show its cover.
   state out = ""
   action slide(id: string):
@@ -780,7 +788,7 @@ component App:
                               Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read)
                       elif shape == "spines" && r.id != "going":
                         column(width="100%", box-sizing="border-box", padding=`0 ${side}px`):
-                          Rack(all=r.series, at=at, room=room, covers=covers, out=out, mac=mac, slide=slide, open=open, hush=hush)
+                          Rack(all=r.series, at=at, room=room, covers=spines, out=out, mac=mac, slide=slide, open=open, hush=hush)
                       else:
                         row(gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
                           if r.id == "going":
@@ -887,7 +895,7 @@ component App:
         elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)
-            Settings(tall=tall, edge=(20 + gutter), mac=mac, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
+            Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
         elif e.name == "dress":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Theme and layout"):
             Head(says="Theme and layout", edge=(20 + gutter), close=back)
@@ -944,7 +952,7 @@ component App:
                 text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
               Go(says=(pending(copied) ? "Looking…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")
         else:
-          column(navigationKey=`${e.id}`, navigationBar=(mac ? "auto" : "none"), -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), testId="reader"):
+          column(navigationKey=`${e.id}`, navigationBar=(mac ? "auto" : "none"), -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), wakelock=(dozed == stirred ? "none" : "screen"), testId="reader"):
             // On a Mac these are the window's own buttons. It keeps every click up there for itself, so painted ones do nothing.
             if mac:
               header(padding="8px 16px"):
@@ -965,5 +973,5 @@ component App:
       // On a Mac the settings hang from their button, so the page changes behind them. A panel can't belong to one page, and
       // the window's own button isn't in the page at all, so they hang from a mark kept behind it.
       column(id="how-at", position="absolute", top=6, right=12, width=36, height=36, pointer-events="none", aria-hidden=true)
-      column(id="how", popover="auto", role="group", aria-label="Reading settings", width=380, padding-top=16, background-color=look.bg, testId="how"):
-        Settings(tall=min(720, tall + 100), edge=20, mac=mac, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
+      column(id="how", popover="auto", role="group", aria-label="Reading settings", width=360, padding-top=16, background-color=look.bg, testId="how"):
+        Settings(tall=min(720, tall + 100), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)

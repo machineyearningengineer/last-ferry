@@ -456,7 +456,8 @@ struct SpineLook: Equatable {
     // Its name is in one colour on what's here, and in the page's own on what isn't.
     let from = 10 + CGFloat(look.top), room = size.height - foot - from - 6
     guard room > 12 else { return }
-    let big = min(15 * words, whole.width * 0.62)
+    // A taller book has a bigger name on it.
+    let big = min(15 * words * max(1, size.height / 232), whole.width * 0.62)
     for (colour, y, tall) in [(page, 0, dry), (ink, dry, size.height - dry)] where tall > 0 {
       c.saveGState()
       c.clip(to: CGRect(x: 0, y: y, width: size.width, height: tall))
