@@ -12,6 +12,8 @@ Use the group’s public key (for example a publisher key from `ferry people Boo
 mkdir Talk
 ferry comment GROUP Talk RELEASE Robin "Look at the clouds" Books --page 4
 ferry comments GROUP Talk RELEASE Books --json
+ferry replies GROUP Talk Books --wait 60
+ferry replies GROUP Talk Books --seen ID
 ferry comment GROUP Talk RELEASE Ash "I missed that" Books --reply ID
 ferry respond GROUP Talk RELEASE ID vote Books
 ferry comments GROUP Talk RELEASE Books --top
@@ -20,9 +22,11 @@ ferry respond GROUP Talk RELEASE ID retract Books
 
 Use the ID printed when posting. Only another reader can vote. Only the writer can retract. Replies keep their parent’s page. The saved reading position determines which comments are shown. Use `--reveal` to read ahead. A name can be reused by anyone, so compare the public keys too.
 
+**Replies.** Run `replies` to see unread replies across chapters, or use `--wait` to wait up to 300 seconds. Ferry checks every two seconds while waiting. It needs an existing local identity and scans the folder each time. A reply to yourself never alerts you. Replies to withdrawn messages are omitted. Use `--seen` with a reply ID to acknowledge it privately. Spoiler protection applies unless you use `--reveal`. No background service, device notification or shared read receipt is involved.
+
 **What travels with the folder.** Anyone who can open it can read the plain text, including covered spoilers, see who voted and copy the signed messages. Retraction hides the text in Ferry. The original file remains readable. A folder owner could omit a retraction or remove messages. Keep the files together when moving the discussion. There is no server or automatic sync. Comments entered on a command line may also remain in shell history.
 
-**What stays private.** Back up the discussion directory inside Ferry’s private data separately. It contains signing keys. Never put it in Talk. Paired devices do not yet share these identities. The three commands are unavailable to agents over MCP. This local trial reads at most 4,096 messages per release. It has no moderation or membership checks.
+**What stays private.** Back up the discussion directory inside Ferry’s private data separately. It contains signing keys. Never put it in Talk. Paired devices do not yet share these identities. The four commands are unavailable to agents over MCP. This local trial reads at most 4,096 messages per release. It has no moderation or membership checks.
 
 ## Community plan
 
@@ -121,14 +125,12 @@ You paste them, drag them in or choose them. There’s no search built in. A pic
 
 **Every feature is in every copy, unless a shop refuses one.** Then that shop’s copy is built without it, and the others keep it. It’s left out when the app is made, never hidden behind a switch, because Apple doesn’t allow hidden features. If early chapters are refused on an iPhone, people read those on the source’s own site.
 
-**Size.** One ferry should manage about 1,000 people, and a small server about 10,000. Those are estimates. Nobody has measured it.
+## Prototype trials
 
-## What the prototype gets wrong
+The [community benchmark](../research/community-scale.md) measures 1,000 and 10,000 fictional readers on one machine. The web reader now asks for at most 100 signed comments at once. These trials do not measure the capacity of a home server on a residential connection.
 
-| Fault | |
-|---|---|
-| A one-hour pass works for ever once it has been used | Its end date is only read at the door |
-| A comment can be up to 2,000 characters, but over the web about 800 is too long | 500 got through and 800 was dropped |
-| A replaced key still works | It never compares the keys’ numbers |
-| Nothing is kept on disk | Restarting forgets everything |
-| A hidden comment’s words are still stored | There’s no erasing |
+The [supporter trial](../research/supporters.md) exercises expiry, renewal, replacement keys, refunds and membership recovery with ten fictional supporters. The prototype checks timed passes on each action and counts active members only. The signed web request limit accommodates a 2,000-character comment and a site pass. A writer’s or issuing site’s previous key stops working once its replacement is observed.
+
+A site sends a signed refund for a reader and a numbered term. That term and earlier terms cannot restore access. A later purchase needs a higher term. The private signed admission file includes member identities, expiry dates, bans, refunds and the last accepted message and key numbers. Restore it before accepting new messages. It excludes comments, votes, wishes and the event log.
+
+**Remaining gaps.** The prototype does not automatically save the admission file or detect an older backup. Starting with empty memory loses those protections. Content still lives in memory. Hiding a comment leaves its words stored. The local CLI discussion folder and the website prototype use separate transports.
