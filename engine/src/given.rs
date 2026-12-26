@@ -24,10 +24,11 @@ impl Body {
             Body::Part(_, _, n) => *n,
         }
     }
-    pub(crate) fn send(self, from: u64, to: &mut impl Wire) -> io::Result<()> {
+    /// `gone` hears after each piece how much that was, and nothing more goes until it's done.
+    pub(crate) fn send(self, from: u64, to: &mut impl Wire, gone: &mut dyn FnMut(u64)) -> io::Result<()> {
         match self {
-            Body::Bytes(b) => to.write_all(b.get(from as usize..).unwrap_or(&[])),
-            Body::Part(mut f, start, n) => to.pour(&mut f, start + from, n - from),
+            Body::Bytes(b) => to.hand(b.get(from as usize..).unwrap_or(&[]), gone),
+            Body::Part(mut f, start, n) => to.pour(&mut f, start + from, n - from, gone),
         }
     }
 }

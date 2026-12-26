@@ -70,3 +70,7 @@ path = "laws/asking.rs"
 [[test]]
 name = "kinds"
 path = "laws/kinds.rs"
+
+[[test]]
+name = "turns"
+path = "laws/turns.rs"
