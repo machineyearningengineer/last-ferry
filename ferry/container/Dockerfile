@@ -4,7 +4,7 @@ FROM rust:alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e
 WORKDIR /src
 COPY . .
 # The pinned builder already contains the native musl compiler. Avoid rustup fetching extra targets.
-RUN version=$(awk -F'"' '/^channel =/ {print $2}' rust-toolchain.toml) && \
+RUN apk add --no-cache g++ && version=$(awk -F'"' '/^channel =/ {print $2}' rust-toolchain.toml) && \
     rm rust-toolchain.toml && test "$(rustc -V | cut -d' ' -f2)" = "$version" && \
     RUSTFLAGS="--remap-path-prefix=/src=." cargo build --release --locked -p ferry && \
     mkdir -p /out/data /out/library /out/tmp && chmod 700 /out/data /out/library /out/tmp

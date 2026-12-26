@@ -1,7 +1,9 @@
 //! Where you are in everything, and what you marked.
+mod forget;
+
 use super::{
     Shelf, liked,
-    rows::{FOUND, Found, SERIES, Series, WORK, Work},
+    rows::{SERIES, Series, WORK, Work},
 };
 use crate::R;
 use ferry_core::Print;
@@ -53,10 +55,15 @@ pub(crate) fn same(pages: impl IntoIterator<Item = Print>) -> Print {
     Print::of(&pages.into_iter().flat_map(|p| *p.as_bytes()).collect::<Vec<u8>>())
 }
 
+/// When you really read something that was put back, which is a new fact about an old time. It only counts beside a place
+/// that was written at the same moment.
+pub(super) const WHEN: &str = "when";
 /// Copies where you are from your own file into the index, for every work with these pages.
-const RECALL: &str =
-    "update work set page = cast(p.value as integer), done = d.value is not null, seen = p.at from (select 1)
+const RECALL: &str = "update work set page = cast(p.value as integer), done = d.value is not null,
+    seen = coalesce(cast(w.value as integer), p.at) from (select 1)
     left join yours.fact p on p.about = ?1 and p.what = 'place' and p.spot = 0 and p.value <> ''
+    left join yours.fact w on w.about = ?1 and w.what = 'when' and w.spot = 0 and w.at = p.at
+        and w.value glob '[1-9]*' and w.value not glob '*[^0-9]*' and length(w.value) < 17 and cast(w.value as integer) <= w.at
     left join yours.fact d on d.about = ?1 and d.what = 'done' and d.spot = 0 and d.value <> '' where same = ?1";
 
 /// One thing you did, or took back. For each `about`, `what` and `spot`, the latest one wins.
@@ -96,20 +103,21 @@ impl Shelf {
             where about = ?1 and what = 'retitle' and spot = 0) where id = ?2";
         self.db.run(sql, params![same.as_bytes(), work])?;
         self.remember(same.as_bytes())?;
-        // Signing can identify the pages after the scan has already ordered the chapters.
-        // A number restored before its file arrived must take part in the next ordering.
-        let sql = "update series set checked = 0, stale = stale or exists(
-            select 1 from yours.fact where about = ? and what = 'renumber' and spot = 0
-        ) where id = (select part from work where id = ?)";
-        self.db.run(sql, params![same.as_bytes(), work])?;
+        self.db.run(&liked::RECHECK, params![same.as_bytes(), work])?;
         self.put_back(work, same)
     }
     pub(super) fn remember(&self, same: &[u8]) -> R<()> {
         self.db.run(RECALL, [same]).map(drop)
     }
-    fn same_as(&self, work: i64) -> R<Vec<u8>> {
-        let same = self.db.one("select same from work where id = ?", [work], |r| r.get::<_, Option<Vec<u8>>>(0))?;
-        same.flatten().ok_or_else(|| "run `ferry look` first".into())
+    /// A scan can replace a file or reuse its row between opening a chapter and taking the writer's lock.
+    pub(super) fn begin_for(&self, work: &Work) -> R<super::change::Change<'_>> {
+        let change = self.begin()?;
+        let same = work.same.as_ref().ok_or("run `ferry look` first")?;
+        let sql = "select 1 from work where id = ? and release is ? and same = ? and pages = ? and chapter is ?";
+        let release = work.release.as_ref().map(Print::as_bytes);
+        let key = params![work.id, release, same, i64::try_from(work.pages)?, work.chapter];
+        self.db.one(sql, key, |_| Ok(()))?.ok_or("This chapter changed. Open it again")?;
+        Ok(change)
     }
     /// Later than everything that was here before, even if this computer's clock is slow. So what you do now always beats
     /// what you can see.
@@ -156,12 +164,12 @@ impl Shelf {
         for f in all.iter().filter(|f| f.fits()) {
             if self.keep(f)? {
                 news += 1;
-                if ["place", "done", "mark"].contains(&f.what.as_str()) {
+                if ["place", "done", "mark", WHEN].contains(&f.what.as_str()) {
                     let sql = "select chapter from work where same = ? and chapter is not null";
                     read.extend(self.db.all(sql, [&f.about], |r| r.get::<_, i64>(0))?);
                 }
                 match f.what.as_str() {
-                    "place" | "done" => self.remember(&f.about)?,
+                    "place" | "done" | WHEN => self.remember(&f.about)?,
                     "retitle" | "renumber" => {}
                     what if liked::WHAT.contains(&what) => told.extend(self.meant(&f.about, &mut names)?),
                     "gone" => self.moves(&f.about)?,
@@ -177,6 +185,12 @@ impl Shelf {
         }
         self.veil()?;
         Ok(news)
+    }
+    /// When you last read what this is about, if its place was written at `at`.
+    pub(super) fn when(&self, about: &[u8], at: i64) -> R<i64> {
+        let sql = "select cast(value as integer) from yours.fact where about = ? and what = ? and spot = 0 and at = ?
+            and value glob '[1-9]*' and value not glob '*[^0-9]*' and length(value) < 17 and cast(value as integer) <= at";
+        Ok(self.db.one(sql, params![about, WHEN, at], |r| r.get(0))?.unwrap_or(at))
     }
     /// Says something about a device of yours, if it isn't what was said last.
     pub(crate) fn say(&self, about: &[u8], what: &str, value: &str) -> R<()> {
@@ -207,7 +221,10 @@ impl Shelf {
         let page = page.clamp(1, pages.max(1));
         let done = page >= pages && !skipped;
         let all = [("place", super::places::progress(page.into())), ("done", "1".into())];
-        self.did(work, all.into_iter().take(if done { 2 } else { 1 }))
+        let change = self.begin_for(work)?;
+        let at = self.does(work, all.into_iter().take(if done { 2 } else { 1 }))?;
+        change.finish()?;
+        Ok(at)
     }
     /// Where you are in everything on this shelf you've opened: which chapter, which page of how
     /// many, whether you finished it, and when.
@@ -216,53 +233,39 @@ impl Shelf {
             where p.what = 'place' and p.spot = 0 and p.value <> '' and work.release is not null and work.page is not null";
         self.db.all(sql, [], |r| Ok((Print::from_bytes(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
     }
-    /// As if you'd never opened it, whichever edition you read.
-    pub(crate) fn unread(&self, work: &Work) -> R<At> {
-        let none = || [("place", String::new()), ("done", String::new())].into_iter();
-        for other in self.editions(work)?.iter().filter(|w| w.id != work.id) {
-            self.did(other, none())?;
-        }
-        self.did(work, none())
-    }
-    /// Your own file is written first. The copy in the index follows, for every work with the same pages.
-    fn did(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
-        let change = self.begin()?;
-        let at = self.does(work, all)?;
-        change.finish()?;
-        Ok(at)
-    }
-    /// The same, as part of a bigger change.
+    /// For a work selected or checked inside this change.
     pub(super) fn does(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
-        let same = self.same_as(work.id)?;
+        let same = work.same.as_ref().ok_or("run `ferry look` first")?;
         let at = self.tick()?;
         for (what, value) in all {
             if let Some(page) = (what == "place").then_some(&value).and_then(|page| page.parse().ok()) {
-                self.now_at(&same, page, at)?;
+                self.now_at(same, page, at)?;
             }
             self.keep(&Fact { about: same.clone(), what: what.into(), spot: 0, value, at })?;
         }
-        self.remember(&same)?;
+        self.remember(same)?;
         work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
         let read = |r: &Row| Ok(At { page: r.get(0)?, done: r.get(1)? });
         Ok(self.db.one("select page, done from work where id = ?", [work.id], read)?.unwrap_or_default())
     }
 
     pub(crate) fn mark(&self, work: &Work, page: u32, off: bool) -> R<()> {
+        let change = self.begin_for(work)?;
+        let about = work.same.as_ref().ok_or("run `ferry look` first")?;
         // Marking it twice doesn't move it to the top.
-        if self.marks_in(work)?.contains(&page) != off {
-            return Ok(());
+        let sql = "select 1 from yours.fact where about = ? and what = 'mark' and spot = ? and value <> ''";
+        if self.db.one(sql, params![about, page], |_| Ok(()))?.is_some() != off {
+            return change.finish();
         }
         let value = if off { "" } else { "1" }.into();
-        let (about, change) = (self.same_as(work.id)?, self.begin()?);
-        self.keep(&Fact { about, what: "mark".into(), spot: page.into(), value, at: self.tick()? })?;
+        self.keep(&Fact { about: about.clone(), what: "mark".into(), spot: page.into(), value, at: self.tick()? })?;
         work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
         change.finish()
     }
     /// The pages you marked in one work.
     pub(crate) fn marks_in(&self, work: &Work) -> R<Vec<u32>> {
-        let sql = "select spot from yours.fact where about = (select same from work where id = ?) and what = 'mark'
-            and value <> '' order by spot";
-        self.db.all(sql, [work.id], |r| r.get(0))
+        let sql = "select spot from yours.fact where about = ? and what = 'mark' and value <> '' order by spot";
+        self.db.all(sql, [&work.same], |r| r.get(0))
     }
     /// Every chapter you opened, in the order of the shelf.
     pub(crate) fn begun(&self) -> R<Vec<Work>> {
@@ -299,18 +302,6 @@ impl Shelf {
             }
         }
     }
-
-    /// The page you stopped on. Never ask for a download just to draw the shelf.
-    pub(crate) fn preview(&self, work: &Work) -> R<Option<Print>> {
-        let Some(offset) = work.at.page.and_then(|n| n.checked_sub(1)).filter(|_| work.here()) else {
-            return Ok(None);
-        };
-        let sql = format!(
-            "select {FOUND} from file join page on page.file = file.id where file.work = ? order by file.spot, file.id, page.spot limit 1 offset ?"
-        );
-        let page = self.db.one(&sql, params![work.id, offset], |r| Found::read(r, 0))?;
-        Ok(page.filter(|p| p.opens() && p.packed > 0).map(|p| p.print))
-    }
     /// What to carry on with, the latest first: the work you're in the middle of, or the next one if you finished it.
     pub(crate) fn reading(&self, most: usize) -> R<Vec<(Series, Work)>> {
         let sql = format!("{SERIES} where seen > 0 order by seen desc limit ?");
@@ -346,3 +337,9 @@ impl Shelf {
         Ok(self.choice(series, "way")?.and_then(|w| Way::read(&w)))
     }
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod replacement;

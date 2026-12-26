@@ -61,12 +61,12 @@ A layout never hides that something’s still arriving or paused.
 
 ## Your own front end
 
-Our app has no private way in. Everything it does is one of the [actions](../engine/src/actions.rs), so yours can do it too.
+Our app has no private way in. Everything it does is one of the [actions](../engine/src/actions.rs), so yours can do it too. The door answers one more question, `looking`: whether it’s still going through your folder, and why it stopped if it couldn’t.
 
 | From | Ask with |
 |---|---|
 | A script | `ferry ACTION FOLDER --json` |
-| An agent, or an app that speaks MCP | `ferry mcp FOLDER` |
+| An agent, or an app that speaks MCP | `ferry mcp FOLDER`, or [one script for many things](../ferry/README.md#many-things-in-one-script) |
 | A Rust program | [`engine/`](../engine): `actions::find("series")`, then `run` |
 | A phone app | [`app/door/`](../app/door): the same, as three C functions |
 | A website that only reads | [Three plain web requests](fitting-in.md#i-make-an-app-or-a-server), and no Ferry software. To read somebody’s ferry, [they have to let it](fitting-in.md#i-make-an-app-or-a-server) |

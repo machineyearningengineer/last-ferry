@@ -11,7 +11,7 @@ In this order:
 
 ## The promise
 
-**A comic you can open today still opens tomorrow, in any app, even if whoever served it is gone.** If its publisher asks for it back, ferries will stop passing it on, and your copy stays.
+**Keep a complete copy and you can read it after the source goes away.** Saving only the chapter list still leaves the pages to fetch. Publisher withdrawals are planned. A withdrawal would stop onward sharing while leaving your own copy in place.
 
 ## The problems
 
@@ -50,7 +50,7 @@ Each step ends with something you can see working. We don’t start the next one
 | 9 | **[What you’ve read, on all your devices](../spec/README.md#your-own-devices).** `ferry pair`, `ferry join` and `ferry sync` | Done in the program and the phone app, with [the same library on each](../spec/README.md#the-same-library). A phone joins by scanning a code, and `ferry remove` makes room, or takes something off all of them with 30 days to undo it. Devices that are never on together can share a folder. Next: a phone’s own files on the others |
 | 10 | **Two real homes.** One switches off, and the other still opens everything | Two computers in one home do this, once one has [invited the other](../spec/README.md#who-may-come-in). A home behind a router can’t be reached yet, and that finishes step 1 |
 
-Members, early chapters and comments are planned in [Communities](communities.md), and wait for part 10.
+[Signed chapter discussions and moderation](communities.md) work in a separate folder through the CLI. Membership, early access and hosted discussions remain planned.
 
 How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
 
@@ -58,13 +58,13 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 
 | Kind of proof | Have | Missing |
 |---|---|---|
-| Formal models, in TLA+ | Copying from several ferries, repair, new versions, reading on several devices, making room, and stolen keys. The program’s [copies](../ferry/trace.mjs) and [repairs](../ferry/trace-mend.mjs) are checked against the models | Trace a repair that can reuse a local copy, and one with damaged notes |
-| Proofs about the idea, for any size, in Lean | Copies and device records agree regardless of order. [Adjacent checks catch overlapping files](../research/proofs/Overlap.lean). [Enough witnesses agree on one version](../research/proofs/Witness.lean). [Repair preserves surviving copies and respects withdrawals](../research/proofs/Repair.lean) | Eventual recovery and retirement under fair scheduling are still checked only in the [finite model](../research/proofs/Repair.tla) |
+| Formal models, in TLA+ | Copying from several ferries, repair, new versions, [resetting progress and keeping bookmarks across three devices](../research/proofs/Records.tla), making room, and stolen keys. The program’s [copies](../ferry/trace.mjs) and [repairs](../ferry/trace-mend.mjs) are checked against the models | Trace a repair that can reuse a local copy, and one with damaged notes |
+| Proofs about the idea, for any size, in Lean | Copies and [device records](../research/proofs/Sync.lean) agree regardless of order. Sending the winning record for every key, including dated resets, gives the same merged state as sending the full history. This assumes both devices accept the same records and order ties alike. [Adjacent checks catch overlapping files](../research/proofs/Overlap.lean). [Enough witnesses agree on one version](../research/proofs/Witness.lean). [Repair preserves surviving copies and respects withdrawals](../research/proofs/Repair.lean) | Eventual recovery and retirement under fair scheduling are still checked only in the [finite model](../research/proofs/Repair.tla) |
 | Proofs about the real code | The core’s reading of ZIPs, picture sizes, letters and numbers, for every input up to a set size | Inputs of any length |
 | Rules the compiler keeps | Everything on a shelf you copy ends one of five ways, and each is counted. Leaving one out doesn’t compile | Most of the engine’s other rules are only tested |
-| Planted bugs | The core | The program |
+| Planted bugs | The core and [rating and tag commands](../engine/README.md#check-ratings-and-tags) | Other engine and app paths |
 | Random tests | Every rule in the core, the index, and thousands of made-up networks | The finished program on a bad line, for days |
-| Killed at any moment | Copying, and [repair while fetching pages](../research/proofs/Mend.tla) | The index, publishing and repair during the final file swap |
+| Killed at any moment | Copying, [indexing and publishing between batches](../ferry/interrupt.test.mjs), and [repair during replacement writes](../ferry/interrupt-repair.mjs) | Power loss and the final file swap |
 | Speed | One Mac, where [almost every everyday question takes under a millisecond](../ferry/speed.txt) with 10,000 chapters. A misspelt search takes about three, and a check that every question to the index does work in proportion to its answer | A cheap server, a Raspberry Pi, a spinning disk, and a fixed set of tests run on every change |
 | Is sharing close to the best possible? | [Within twice the shortest time arithmetic allows](../core/laws/spread.rs), for up to 31 people starting at once, in a pretend network | The same on real lines |
 | A standard | [A paper](../paper/last-ferry.pdf) where every claim names its proof, a first draft, two programs that understand each other, and [test cases](../spec/cases.json) both must pass | Cases for every kind of list |
@@ -74,8 +74,8 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 
 | | Why |
 |---|---|
-| Search beyond your own shelf | `ferry find` looks through yours. People you follow come next, then communities |
-| Search between scripts | 龍 doesn’t find 竜 or “ryu” unless the comic lists that name too |
+| Search beyond your own shelf | `ferry copy LINK Books --opened` lists a shelf from an invitation. Then `ferry find tide Books` searches those titles offline, even before the chapters arrive. Refresh with the same copy command. [Carry a signed catalogue](fitting-in.md#save-a-signed-catalogue) and use `--since` to find new releases offline. Search trusted community catalogues locally with `--also`. Live community queries remain open |
+| Search between scripts | Try `ferry find sakura Books` for さくら or `seoul` for 서울. Type at least two Latin letters. Literal matches come first. The index also covers Cyrillic, Greek and Mandarin readings of Han characters. A Japanese reading like “ryu” for 龍 still needs an alternate title. |
 | Small covers | The apps draw a shelf from full-size first pages |
 | Carry on in a terminal after a dropped line | [Rex’s draft for resuming](https://rex.dev) does this. Copying already carries on by itself |
 | The web reader remembers the newest number it saw | The program does. A web page forgets, so it could be shown an old shelf |

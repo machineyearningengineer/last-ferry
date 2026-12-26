@@ -2,6 +2,8 @@
 
 ## Map
 
+[Which test fits?](../performance.md#which-test-fits) See the checks to run while editing and the targets to measure on a device.
+
 | Path | Holds |
 |---|---|
 | `prototype/ferry.js` | The whole web client |
@@ -12,7 +14,7 @@
 | `prototype/comments.js` | The comments tag, `thread()` and `say()` |
 | `site/launch/night.js` | The shader on the home page |
 | `prototype/format.mjs` | Reads `spec/format.json` and checks lists against it |
-| `prototype/line.test.mjs`, `budget.test.mjs` | Bad signal, and limits on size and requests |
+| `prototype/line.test.mjs`, `shelf.test.mjs`, `budget.test.mjs` | Bad signal, a long shelf in parts, and limits on size and requests |
 | `site/docs`, `site/play`, `site/pretend.js` | Docs page, browser demo, and the pretend network both use |
 | `prototype/check.mjs` | Runs every test in order and writes `prototype/results/` |
 | `research/metal` | Linux tests in a container: sending, SQLite, attacks. `run.sh`, about 1.5 GB download |
@@ -33,4 +35,4 @@
 
 ## Not built or tested
 
-Real S3 or R2, phones, Safari, Firefox, a live network, Komga, KOReader, Mihon, working out a company from a network address, Withdraw in the fleet code, picture patches, books, shelves of shelves, several sizes of a page. Communities run in one process and have never met a real crowd.
+Real S3 or R2, phones, Safari, Firefox, a live network, KOReader, Mihon, working out a company from a network address, Withdraw in the fleet code, picture patches, books, shelves of shelves, several sizes of a page. Communities run in one process and have never met a real crowd.

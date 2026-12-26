@@ -1,13 +1,15 @@
 // Piles: comics somebody put together. One is a stack on the shelf, and it opens where it is.
+use { pile-place, book-spine } from "local/ferry"
 use Tags from "./tags.contract"
 use Heap, Inside, Labelled, Member, Series, Shelfful, aloud, many, partly, under from "./shapes.contract"
 use Cover, Dashes, Drawn, Field, Go, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
 
-fn held(h: Heap) -> string = h.here < h.count ? `${h.here} of ${h.count} here` : h.count == 0 ? "Empty" : many(h.count, "comic")
-// The piles come first on the shelf, and comics fill what's left of their last row. An open one has its comics straight under
-// the row it's in.
-fn heaped(all: Heap[200], fill: Series[], open: string, it: Inside, n: number) -> Shelfful[] = range(200).map(i => all.slice(i * n, i * n + n)).filter(h => !h.isEmpty()).map(h => [Shelfful(id=`heaps-${first(h.map(x => x.id)) ?? ""}`, series=(h.length < n ? fill : []), heaps=h, within=[])].concat(h.some(x => x.id == open) && it.id == open ? tray(it, n) : [])).flat()
+fn held(h: Heap) -> string = h.here < h.count ? `${h.here} of ${h.count} here` : h.count == 0 ? "Empty" : many(h.count, "item")
+fn suggested(it: Inside) -> string = it.all.isEmpty() ? "Name this pile" : `${first(it.all.map(m => m.s.title)) ?? ""}${it.all.length > 1 ? ` + ${it.all.length - 1}` : ""}`
+// The expanded pile takes the stack's place. Nothing after it can stay in
+// the gap above the open covers. Pack that part of the shelf afresh below.
+fn heaped(all: Heap[200], fill: Series[], n: number) -> Shelfful[] = range(200).map(i => all.slice(i * n, i * n + n)).filter(h => !h.isEmpty()).map(h => Shelfful(id=`heaps-${first(h.map(x => x.id)) ?? ""}`, series=(h.length < n ? fill : []), heaps=h, within=[]))
 // How many comics fit after the last pile in its row.
 fn after_heaps(all: number, n: number) -> number = all % n == 0 ? 0 : n - all % n
 fn tray(it: Inside, n: number) -> Shelfful[] = [Shelfful(id="tray", series=[], heaps=[], within=[])].concat(range(500).map(i => it.all.slice(i * n, i * n + n)).filter(m => !m.isEmpty()).map((m, i) => Shelfful(id=`tray-${i}`, series=[], heaps=[], within=m))).concat([Shelfful(id="tray-end", series=[], heaps=[], within=[])])
@@ -28,11 +30,11 @@ component Stack:
           Dashes(color=look.sub, down=false, up=false)
           Dashes(color=look.sub, down=false, up=false)
       for c in covers.slice(2, 3) key=c:
-        image(`${at}/f/${c}`, position="absolute", left="6%", top="6%", width="88%", aspect-ratio="600 / 880", rotate="-4deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
+        image(`${at}/f/${c}`, position="absolute", left="13%", top="4%", width="82%", aspect-ratio="600 / 880", rotate="5deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
       for c in covers.slice(1, 2) key=c:
-        image(`${at}/f/${c}`, position="absolute", left="6%", top="6%", width="88%", aspect-ratio="600 / 880", rotate="5deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
+        image(`${at}/f/${c}`, position="absolute", left="8%", top="8%", width="82%", aspect-ratio="600 / 880", rotate="2deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
       for c in covers.slice(0, 1) key=c:
-        image(`${at}/f/${c}`, position="absolute", left="6%", top="6%", width="88%", aspect-ratio="600 / 880", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
+        image(`${at}/f/${c}`, position="absolute", left="3%", top="12%", width="82%", aspect-ratio="600 / 880", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
 
 // Round whatever you're about to drop on.
 component Ring:
@@ -41,13 +43,44 @@ component Ring:
   view:
     column(position="absolute", inset=-8, border-width=2, border-style="solid", border-color=look.ink, border-radius=look.card_corner, pointer-events="none", aria-hidden=true, testId="ring")
 
+// Draw the same spines as the rest of the shelf. A small band holds the group together.
+component Bound:
+  props:
+    h: Heap
+    at: string
+    tall: number
+  inject:
+    look: Look
+  view:
+    column(width="100%", min-width=0, position="relative", testId=`bound-${h.id}`, aria-hidden=true):
+      row(width="100%", height=tall):
+        for i in range(max(1, min(3, h.count))) key=i:
+          column(flex=1, min-width=0):
+            book-spine(called="", more="", cover=(h.covers.at(i) == none ? "" : `${at}/f/${h.covers.at(i) ?? ""}`), here=1, clear=0, ink=look.ink, sub=look.sub, rule=look.rule, pale=look.pale, night=look.night, family=look.font, corner=look.cover_corner, width="100%", height=tall)
+      column(position="absolute", top="32%", left=0, right=0, background-color=look.panel, padding="8px 4px", align-items="center", border-radius=look.cover_corner):
+        text(h.title, class=Strong, color=look.ink, line-clamp=2, max-width="100%", text-align="center", overflow="hidden", text-overflow="ellipsis")
+        text(held(h), class=Small, color=look.sub, line-clamp=1, max-width="100%", text-align="center")
+
+component StandingMember:
+  props:
+    s: Series
+    at: string
+    tall: number
+  inject:
+    look: Look
+  view:
+    column(width="100%", max-width=64, min-width=0):
+      book-spine(called=s.title, more="", cover=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), here=(s.id == "" ? 0 : 1), clear=0, ink=look.ink, sub=look.sub, rule=look.rule, pale=look.pale, night=look.night, family=look.font, corner=look.cover_corner, width="100%", height=tall)
+
 // One pile on the shelf. Pressing it opens or closes it, and holding a comic over it does too.
 component Pile:
   props:
     h: Heap
+    finder: bool
     at: string
     open: bool
-    row: bool
+    layout: string
+    tall: number
     aim: string
     press: action
     enter: action
@@ -55,23 +88,28 @@ component Pile:
     land: action
   inject:
     look: Look
+  derive row = layout == "list"
   view:
     column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(h.id), dragenter=enter(`pile ${h.id}`), dragleave=leave(`pile ${h.id}`)):
-      button(press=press(h.id), appearance="none", width="100%", testId=`pile-${h.id}`, aria-label=`${h.title}, pile, ${held(h)}`, aria-expanded=open):
-        if row:
+      button(press=press(h.id), title=h.title, min-width=0, appearance="none", width="100%", testId=`pile-${h.id}`, aria-label=`${h.title}, pile, ${held(h)}`, aria-expanded=open):
+        if layout == "spines":
+          Bound(h=h, at=at, tall=tall)
+        elif row:
           row(gap=12, width="100%", align-items="center"):
             column(width=56, flex-shrink=0):
               Stack(covers=h.covers, at=at, small=true)
             column(flex=1, min-width=0, align-items="flex-start"):
-              text(h.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+              text(h.title, class=Strong, color=look.ink, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
               text(held(h), class=Small, color=look.sub, line-clamp=1, text-align="left")
         else:
           column(width="100%", align-items="flex-start"):
             Stack(covers=h.covers, at=at, small=false)
             // As much room as a cover's route takes, so names stay level along the row.
             column(height=20)
-            text(h.title, class=Strong, color=look.ink, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+            text(h.title, class=Strong, color=look.ink, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
             text(held(h), class=Small, color=look.sub, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+      if finder:
+        pile-place(pile=h.id, position="absolute", inset=0, aria-hidden=true, pointer-events="none")
       if aim == `pile ${h.id}`:
         Ring()
 
@@ -79,6 +117,7 @@ component Pile:
 component Tray:
   props:
     it: Inside
+    finder: bool
     rename: action
     more: action
     close: action
@@ -86,9 +125,11 @@ component Tray:
   inject:
     look: Look
   view:
-    column(width="100%", box-sizing="border-box", padding="8px 4px 4px 12px", background-color=look.panel, border-top-left-radius=look.card_corner, border-top-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=land(it.id), testId="tray"):
+    column(width="100%", box-sizing="border-box", padding="8px 4px 4px 12px", background-color=look.panel, border-top-left-radius=look.card_corner, border-top-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=land(it.id), position="relative", testId="tray"):
+      if finder:
+        pile-place(pile=it.id, position="absolute", inset=0, aria-hidden=true, pointer-events="none")
       row(width="100%", align-items="center"):
-        input(value=it.name, change=rename, placeholder="Name this pile", aria-label="Name of this pile", enterkeyhint="done", appearance="none", flex=1, min-width=0, height=48, class=Name, color=look.ink, testId="pile-name")
+        input(value=it.name, change=rename, placeholder=suggested(it), title=(it.name == "" ? suggested(it) : it.name), aria-label="Name of this pile", enterkeyhint="done", appearance="none", flex=1, min-width=0, height=48, class=Name, color=look.ink, testId="pile-name")
         button(press=more, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="More about this pile", testId="pile-more"):
           image("symbol:more", width=20, height=20, color=look.sub, aria-hidden=true)
         button(press=close(it.id), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Close this pile", testId="pile-close"):
@@ -102,7 +143,8 @@ component Within:
     m: Member
     pile: string
     at: string
-    row: bool
+    layout: string
+    tall: number
     aim: string
     past: bool
     open: action
@@ -116,29 +158,34 @@ component Within:
   inject:
     look: Look
   derive me = `${m.number}`
+  derive row = layout == "list"
   view:
     column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(m.number), dragenter=enter(me), dragover=over, dragleave=leave(me)):
       if m.s.id == "":
         // Nothing to open or drag. It keeps its place for a device that has it.
-        link(href=path("home"), press=settle, contextmenu=menu(pile, m.number, "", ""), contextPopover="cover-menu", text-decoration="none", width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, not on this device`):
-          if row:
+        link(href=path("home"), press=settle, contextmenu=menu(pile, m.number, "", ""), contextPopover="cover-menu", text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, not on this device`):
+          if layout == "spines":
+            StandingMember(s=m.s, at=at, tall=tall)
+          elif row:
             column(width="100%", align-items="flex-start", padding="8px 0"):
-              text(m.s.title, class=Strong, color=look.sub, line-clamp=1, text-align="left")
+              text(m.s.title, class=Strong, color=look.sub, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
               text("Not on this device", class=Small, color=look.sub, text-align="left")
           else:
             column(width="100%", align-items="flex-start"):
               Cover(src="", sending=false, part=0, small=false)
               column(height=20)
-              text(m.s.title, class=Strong, color=look.sub, line-clamp=1, text-align="left")
+              text(m.s.title, class=Strong, color=look.sub, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
               text("Not on this device", class=Small, color=look.sub, line-clamp=1, text-align="left")
       else:
-        link(href=path("series", m.s.id, m.s.title), press=open(m.s), draggable=true, dataTransfer=DataTransfer(text=m.s.title, type="x-exact/comic", data=`${pile} ${m.number} ${m.s.id}`), dragstart=lift(me), dragend=settle, contextmenu=menu(pile, m.number, m.s.id, m.s.title), contextPopover="cover-menu", text-decoration="none", width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, ${aloud(m.s)}`):
-          if row:
+        link(href=path("series", m.s.id, m.s.title), press=open(m.s), draggable=true, dataTransfer=DataTransfer(text=m.s.title, type="x-exact/comic", data=`${pile} ${m.number} ${m.s.id}`), dragstart=lift(me), dragend=settle, contextmenu=menu(pile, m.number, m.s.id, m.s.title), contextPopover="cover-menu", text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, ${aloud(m.s)}`):
+          if layout == "spines":
+            StandingMember(s=m.s, at=at, tall=tall)
+          elif row:
             row(gap=12, width="100%", align-items="center"):
               column(width=56, flex-shrink=0):
                 Cover(src=`${at}/f/${m.s.cover ?? ""}`, sending=false, part=1, small=true)
               column(flex=1, min-width=0, align-items="flex-start"):
-                text(m.s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+                text(m.s.title, class=Strong, color=look.ink, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
                 text(under(m.s), class=Small, color=look.sub, line-clamp=1, text-align="left")
           else:
             column(width="100%", align-items="flex-start"):
@@ -146,7 +193,7 @@ component Within:
               column(width="100%", height=20, justify-content="center"):
                 if partly(m.s):
                   Route(part=m.s.read, whole=m.s.chapters, size=12)
-              text(m.s.title, class=Strong, color=look.ink, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+              text(m.s.title, class=Strong, color=look.ink, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
               text(under(m.s), class=Small, color=look.sub, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
       // Where it would go.
       if aim == me:
@@ -174,14 +221,14 @@ component Piles:
     look: Look
   view:
     scroll(id="piles-list", width="100%", max-height=tall, testId="piles"):
-      column(gap=16, padding=`4px ${edge}px 40px 20px`):
+      column(width="100%", min-width=0, box-sizing="border-box", gap=16, padding=`4px ${edge}px 40px 20px`):
         column(width="100%"):
           for h in all key=h.id:
-            button(press=flip(h.id, has.includes(h.id)), appearance="none", width="100%", min-height=64, display="flex", align-items="center", gap=16, disabled=asking, role="checkbox", aria-checked=has.includes(h.id), testId=`into-${h.id}`):
+            button(press=flip(h.id, has.includes(h.id)), title=h.title, aria-label=`${h.title}, ${held(h)}`, appearance="none", width="100%", min-height=64, display="flex", align-items="center", gap=16, disabled=asking, role="checkbox", aria-checked=has.includes(h.id), testId=`into-${h.id}`):
               column(width=40, flex-shrink=0):
                 Stack(covers=h.covers, at=at, small=true)
               column(flex=1, min-width=0, align-items="flex-start"):
-                text(h.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+                text(h.title, class=Strong, color=look.ink, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
                 text(held(h), class=Small, color=look.sub, text-align="left")
               if has.includes(h.id):
                 Drawn(name="icon.check", size=22, color=look.ink)
@@ -208,16 +255,21 @@ component Rest:
   inject:
     look: Look
   state ratings = false
+  state adding = false
+  action toggleAdd:
+    adding = !adding
   action flipRatings:
     ratings = !ratings
   view:
-    column(gap=12, padding=`4px ${edge}px 40px 20px`):
+    column(width="100%", min-width=0, box-sizing="border-box", gap=12, padding=`4px ${edge}px 40px 20px`):
+      if it.name != "" || !it.all.isEmpty():
+        text(it.name == "" ? suggested(it) : it.name, role="heading", aria-level=2, class=Name, color=look.ink, width="100%", min-width=0, testId="pile-full-name")
       input(value=it.name, change=rename, placeholder="Name", aria-label="Name", enterkeyhint="done", appearance="none", width="100%", min-height=54, box-sizing="border-box", padding="0 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="rest-name")
       textarea(value=it.note, change=write, placeholder="Why they’re together", aria-label="Note", appearance="none", width="100%", height=120, box-sizing="border-box", padding="12px 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="rest-note")
       if !it.all.isEmpty():
         column(gap=4, width="100%"):
           text("Tags on everything in it", class=Strong, color=look.ink)
-          Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+          Tags(adding=adding, toggle_add=toggleAdd, all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
         if it.all.some(m => m.s.id != ""):
           Plain(says="Edit several", press=edit("pile"), id="batch-pile")
         button(press=flipRatings, appearance="none", aria-pressed=ratings, class=Touch, testId="pile-ratings"):

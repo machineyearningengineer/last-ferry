@@ -1,0 +1,194 @@
+//! Reading discussions and replies. Read receipts stay outside the shared discussion.
+use super::{
+    Action, Answer, Asked, BTreeMap, BTreeSet, Comment, DIR, Does, Folder, GROUP, History, Kind, Print, R, Thread,
+    Visibility, disk, fs, govern, json, may,
+};
+use ferry_core::SecretKey;
+use std::{
+    fmt::Write,
+    thread,
+    time::{Duration, Instant},
+};
+
+pub(crate) const REPLIES: Action = Action {
+    name: "replies",
+    says: "New replies to your comments across this group’s chapters",
+    needs: &[
+        GROUP,
+        DIR,
+        may("seen", Kind::Text, "Mark one visible reply as read by its id"),
+        may("wait", Kind::Number, "Wait up to this many seconds for a reply, up to 300"),
+        may("reveal", Kind::Yes, "Include replies beyond your saved reading position"),
+    ],
+    does: Does::Keys,
+    run: replies,
+};
+fn replies(a: &Asked) -> R<Answer> {
+    let folder = Folder::open(a)?;
+    let seen = a.text("seen").map(|s| Print::read(s).ok_or("Use the id of a reply")).transpose()?;
+    let wait = a.number("wait").unwrap_or(0);
+    if wait > 300 || (wait > 0 && seen.is_some()) {
+        return Err("Wait up to 300 seconds or mark one reply as read".into());
+    }
+    let start = Instant::now();
+    let key = folder.identity.join("key");
+    let me = if key.try_exists()? {
+        Some(SecretKey::read(&fs::read(key)?).ok_or("The discussion key is damaged")?.public())
+    } else {
+        None
+    };
+    let receipts = folder.identity.join("seen");
+    loop {
+        let mut alerts = vec![];
+        let mut text = String::new();
+        let mut found = false;
+        if let Some(me) = me {
+            let history = super::History::read(&folder)?;
+            let shelf = a.shelf()?;
+            for (release, files) in folder.files(None)? {
+                let t = Thread::load(&folder, release, files)?;
+                let through = shelf
+                    .work_of(&release)?
+                    .map_or(0, |w| if w.at.done { w.pages } else { u64::from(w.at.page.unwrap_or(0)) });
+                for (id, p) in &t.posts {
+                    let Some(parent) = p.reply.and_then(|id| t.posts.get(&id).filter(|_| !t.removed.contains(&id)))
+                    else {
+                        continue;
+                    };
+                    if parent.by != me
+                        || p.by == me
+                        || t.removed.contains(id)
+                        || history.policy.visibility(*id, p) != super::Visibility::Shown
+                        || p.reply.is_none_or(|id| history.policy.visibility(id, parent) != super::Visibility::Shown)
+                        || !p.answers(parent)
+                        || (!a.yes("reveal") && !p.visible(through))
+                    {
+                        continue;
+                    }
+                    let marker = receipts.join(id.to_string());
+                    if seen == Some(*id) {
+                        disk::make(&receipts)?;
+                        let _lock = disk::turn(&receipts, "write")?;
+                        disk::secret(&marker, b"")?;
+                        found = true;
+                    } else if !marker.try_exists()? {
+                        location(&mut text, p)?;
+                        writeln!(text, "{} · {} replied on {release}\n{}\n{id}", p.name, p.by, p.say)?;
+                        alerts.push(json!({"id":id,"release":release,"reply":p.reply,"page":p.page,"place":p.place,"by":p.by,"name":p.name,"say":p.say}));
+                    }
+                }
+            }
+        }
+        if seen.is_some() && !found {
+            return Err("That reply isn't visible in your inbox".into());
+        }
+        let left = Duration::from_secs(wait).saturating_sub(start.elapsed());
+        if !alerts.is_empty() || left.is_zero() || me.is_none() {
+            if alerts.is_empty() {
+                text.push_str("No new replies");
+            }
+            return Ok(Answer::new(json!({"replies":alerts,"seen":seen}), text.trim_end().into()));
+        }
+        thread::sleep(left.min(Duration::from_secs(2)));
+    }
+}
+
+fn location(text: &mut String, post: &Comment) -> R<()> {
+    if let Some(page) = post.page {
+        writeln!(text, "Page {page}")?;
+    }
+    if let Some(place) = &post.place {
+        if let Some(seconds) = place.seconds {
+            writeln!(text, "File {} · {seconds} seconds", place.file)?;
+        } else if let Some(raw) = place.write() {
+            writeln!(text, "Place {raw}")?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn comments(a: &Asked) -> R<Answer> {
+    let anchor = a.text("release").and_then(Print::read).ok_or("Use a release from shelf")?;
+    let folder = Folder::open(a)?;
+    let h = History::read(&folder)?;
+    let review = a.yes("review");
+    if review && !govern::existing(&folder.identity).is_ok_and(|k| h.policy.can_review(k.public())) {
+        return Err("Only a moderator can review comments".into());
+    }
+    let shelf = a.shelf()?;
+    let series = a.yes("series");
+    // Membership is local. A series title never becomes an identifier in the signed discussion.
+    let releases = if series {
+        let work = shelf.work_of(&anchor)?.ok_or("Choose a release on this shelf for the series view")?;
+        let group = shelf.series_of(work.id)?.ok_or("That release is not in a series")?;
+        shelf.all_in(&group)?.into_iter().filter_map(|w| w.release).collect::<Vec<_>>()
+    } else {
+        vec![anchor]
+    };
+    let selected: BTreeSet<_> = releases.iter().copied().collect();
+    let mut files = folder.selected(|p| selected.contains(&p))?;
+    let (mut covered, mut ignored) = (0, 0);
+    let mut rows = vec![];
+    for release in releases {
+        let Some(paths) = files.remove(&release) else { continue };
+        let t = Thread::load(&folder, release, paths)?;
+        ignored += t.ignored;
+        let through =
+            shelf.work_of(&release)?.map_or(0, |w| if w.at.done { w.pages } else { u64::from(w.at.page.unwrap_or(0)) });
+        let mut totals = BTreeMap::new();
+        for (id, voter) in &t.votes {
+            if h.policy.banned(*voter) {
+                continue;
+            }
+            *totals.entry(*id).or_insert(0usize) += 1;
+        }
+        for (id, p) in &t.posts {
+            if t.removed.contains(id) {
+                continue;
+            }
+            if p.reply.is_some_and(|parent| !t.posts.get(&parent).is_some_and(|original| p.answers(original))) {
+                continue;
+            }
+            let state = match h.policy.visibility(*id, p) {
+                Visibility::Shown => "shown",
+                Visibility::Waiting if review => "waiting",
+                Visibility::Hidden if review => "hidden",
+                _ => continue,
+            };
+            if !a.yes("reveal") && !p.visible(through) {
+                covered += 1;
+                continue;
+            }
+            rows.push((totals.get(id).copied().unwrap_or(0), *id, p.clone(), state));
+        }
+    }
+    if a.yes("top") {
+        rows.sort_by_key(|row| std::cmp::Reverse(row.0));
+    }
+    let mut text = String::new();
+    let mut out = vec![];
+    for (votes, id, p, state) in rows {
+        if review {
+            writeln!(text, "{state}")?;
+        }
+        if series {
+            writeln!(text, "Release {}", p.about)?;
+        }
+        location(&mut text, &p)?;
+        if let Some(reply) = p.reply {
+            writeln!(text, "Reply to {reply}")?;
+        }
+        writeln!(text, "{} · {} · {votes} votes\n{}\n{id}", p.name, p.by, p.say)?;
+        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":p.name,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state}));
+    }
+    if out.is_empty() {
+        text.push_str("No visible comments yet\n");
+    }
+    if covered > 0 {
+        writeln!(text, "{covered} covered until you read further")?;
+    }
+    if ignored > 0 {
+        writeln!(text, "{} messages could not be verified here", ignored)?;
+    }
+    Ok(Answer::new(json!({"comments":out,"covered":covered,"ignored":ignored}), text.trim_end().into()))
+}

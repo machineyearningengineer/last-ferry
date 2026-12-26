@@ -5,11 +5,11 @@ export const sha = async b => [...new Uint8Array(await crypto.subtle.digest("SHA
 const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]), PRINT = /^[0-9a-f]{64}$/, KIND = /^(?=.{3,100}$)[a-z0-9][a-z0-9+._-]*\/[a-z0-9][a-z0-9+._-]*$/, ENTRY = 64 << 20, PIECE = 16 << 20
 /** Whether this version can show a file. A list may name kinds that nobody had thought of when this was written. */
 export const opens = p => PICTURES.has(p.type), CANT = "This version can’t open this yet"
-/** Read a reply into `into`, starting at `at`. Gives up only when nothing has arrived for `quiet` ms, so a slow line is fine and a dead one isn't. */
+/** Stop after quiet ms without data or whole ms in total. */
 async function drink(url, { most, headers, quiet, whole, seen, start, chunk }) {
   const stop = new AbortController, hush = () => stop.abort(Error("went quiet")), end = setTimeout(() => stop.abort(Error("too slow")), whole); let t = setTimeout(hush, quiet), n = 0
   try {
-    const r = await fetch(url, { signal: stop.signal, headers, credentials: "omit", referrerPolicy: "no-referrer" }); if (!r.ok) throw Error("missing"); seen?.(r.headers); n = start?.(r.status) ?? 0
+    const r = await fetch(url, { signal: stop.signal, headers, credentials: "omit", referrerPolicy: "no-referrer" }); if (!r.ok) { await r.body?.cancel(); throw Error("missing") }; seen?.(r.headers); n = start?.(r.status) ?? 0
     for (const s = r.body.getReader(); ;) { const { done, value } = await s.read(); if (done) return n; if (n + value.length > most) { await s.cancel(); throw Error("too big") } chunk(value, n); n += value.length; clearTimeout(t); t = setTimeout(hush, quiet) }
   } finally { clearTimeout(t); clearTimeout(end) }
 }
@@ -28,7 +28,7 @@ export async function pull(docks, print, bytes, { why, quiet = 2000, tries = 6 }
       if (await sha(job.out) === print) return job.out
       why?.push(`${d}: changed page, thrown away`); if (job.from.size === 1) { bad.add(d); shared = fresh() } else alone = true // two docks shared the job and one lied. From now on each does the whole page itself
     }
-    if (moved) round = Math.max(-1, round - 2); else if (round < tries - 1) await nap(250 * 2 ** round * (.5 + Math.random() / 2)) // getting somewhere, so keep going. Otherwise wait a little longer each time
+    if (moved) round = Math.max(-1, round - 2); else if (round < tries - 1) await nap(250 * 2 ** round * (.5 + Math.random() / 2)) // getting somewhere. Otherwise wait longer each time
   }
   throw Error("No copy can be reached")
 }
@@ -51,18 +51,43 @@ const adds = files => {
 export const sound = pages => Array.isArray(pages) && pages.length > 0 && pages.length <= 5000 && pages.every(p => PRINT.test(p.print) && KIND.test(p.type) && Number.isInteger(p.bytes) && p.bytes > 0 && p.bytes <= ENTRY) && adds(pages)
 /** Ask each dock in turn. A dock that is down, wrong or lying is skipped, and `why` says so. */
 export async function any(docks, path, most, ok, why) { for (const d of docks) try { const b = await get(`${d}/${path}`, most); return [await ok(b), d] } catch (e) { why?.push(`${d}: ${e.message}`) } throw Error("No copy can be reached") }
-/** The newest thing a key has signed, as raw bytes and as a list. It's a shelf or one release, whatever `by/KEY.json` points at. */
+/** The newest signed shelf or release. */
 export async function newest(by, docks, why) {
   if (!globalThis.crypto?.subtle) throw Error("This browser only checks pages on a secure address")
   const heads = (await Promise.allSettled(docks.map(async d => signed(await get(`${d}/by/${by}.json`, 8192), by)))).flatMap(r => r.status === "fulfilled" && PRINT.test(r.value.list) ? [r.value] : []).sort((a, b) => newer(b, a)); if (!heads.length) throw Error("No copy can be reached")
   const { list } = heads[0]; if (heads.some(h => !newer(h, heads[0]) && h.list !== list)) throw Error("This publisher signed two different versions. Its key may be stolen")
   const [[raw, it]] = await any(docks, "f/" + list, 16 << 20, async b => { if (await sha(b) !== list) throw Error("changed"); return [b, await signed(b, by)] }, why); return { ...it, print: list, raw }
 }
-/** Everything on somebody's shelf. The end of a long one is in parts, and each only counts because the signed list named it. */
+/** Up to six parts at once. Drain before retrying each miss alone. */
 export async function shelf(by, docks, why) {
-  const { parts = [], ...it } = await newest(by, docks, why), items = [...it.items ?? []]; let left = (64 << 20) - it.raw.length
-  if (!it.items || parts.length > 4096 || !parts.every(p => PRINT.test(p))) throw Error("Not a library")
-  for (const p of parts) { const [raw] = await any(docks, "f/" + p, Math.min(1 << 20, left), async b => { if (await sha(b) !== p) throw Error("changed"); return b }, why); left -= raw.length; items.push(...JSON.parse(text(raw))) }
+  const { parts = [], ...it } = await newest(by, docks, why)
+  const print = p => typeof p === "string" && PRINT.test(p)
+  const checked = a => { if (!Array.isArray(a) || !a.every(i => print(i?.release))) throw Error("Not a library"); return a }
+  const items = checked(it.items)
+  if (!Array.isArray(parts) || parts.length > 4096 || !parts.every(print)) throw Error("Not a library")
+  const got = {}, todo = [...parts], failed = []; let wide = 1, busy = 0, left = (64 << 20) - it.raw.length
+  const next = async retry => {
+    const p = retry ?? todo.shift(), most = Math.min(1 << 20, left), t = Date.now(); left -= most; busy++
+    let raw
+    try { [raw] = await any(docks, "f/" + p, most, async b => { if (await sha(b) !== p) throw Error("changed"); return b }, why) }
+    catch (e) { if (retry) throw e; failed.push(p) }
+    left += most; busy--
+    if (raw) {
+      try { got[p] = checked(JSON.parse(text(raw))) } catch (e) { todo.length = 0; throw e }
+      left -= raw.length; wide = Date.now() - t < 2000 ? Math.min(6, wide + 1) : -5
+    }
+    if (failed.length) return
+    const more = []; while (todo.length && (!busy || busy < wide && left >= 1 << 20)) more.push(next()); await Promise.all(more)
+  }
+  while (todo.length) {
+    await next()
+    if (failed.length) {
+      await nap(1000)
+      for (const p of failed) await next(p)
+      failed.length = 0; wide = -5
+    }
+  }
+  for (const p of parts) items.push(...got[p])
   return { ...it, items }
 }
 export async function open(by, docks, why) {
@@ -74,7 +99,7 @@ export const page = async (release, i, why) => { const p = release.files[i], fro
 if (globalThis.customElements) customElements.define("ferry-reader", class extends HTMLElement {
   async connectedCallback() { const root = this.attachShadow({ mode: "open" }), bar = document.createElement("p"), next = document.createElement("button"); next.textContent = "Next page"; next.part = "next"; bar.setAttribute("role", "status"); let img = new Image, at = -1, lost = -1, turn = 0, r; root.append(img, bar, next)
     const fail = e => { bar.textContent = e.message }
-    // The picture, its words and the page number change together, and only for the last page asked for. If that one can't be had, Next asks for it once more, and then goes on.
+    // The picture, its words and the page number change together, only for the last page asked for. If it can't be had, Next asks once more, then goes on.
     const show = async () => {
       const n = at = (at + 1) % r.files.length, mine = ++turn; let pic = new Image; pic.style = "display:block;width:100%;height:auto"
       if (!opens(r.files[n])) { pic.alt = ""; img.replaceWith(pic); img = pic; lost = -1; bar.textContent = `${r.title}, page ${n + 1} of ${r.files.length}. ${CANT}`; return }

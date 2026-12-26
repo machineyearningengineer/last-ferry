@@ -11,17 +11,17 @@ use std::path::Path;
 
 /// One version of a chapter, as its publisher signed it.
 #[derive(Clone)]
-struct Made {
+pub(in crate::shelf) struct Made {
     raw: Vec<u8>,
     list: Release,
     pages: Vec<u32>,
 }
 impl Made {
-    fn print(&self) -> Print {
+    pub(in crate::shelf) fn print(&self) -> Print {
         Print::of(&self.raw)
     }
 }
-fn made(who: u8, pages: &[u32], number: u64, replaces: Option<Print>) -> Made {
+pub(in crate::shelf) fn made(who: u8, pages: &[u32], number: u64, replaces: Option<Print>) -> Made {
     let key = SecretKey::from_bytes([[who; 32]; 2]);
     let list = Release {
         by: key.public(),
@@ -37,27 +37,31 @@ fn made(who: u8, pages: &[u32], number: u64, replaces: Option<Print>) -> Made {
     Made { raw: list::seal(&list, &key).unwrap(), list, pages: pages.into() }
 }
 /// Three pages, then one of them fixed twice.
-fn three() -> [Made; 3] {
+pub(in crate::shelf) fn three() -> [Made; 3] {
     let first = made(5, &[1, 2, 3, 4], 1, None);
     let root = Some(first.print());
     [first, made(5, &[1, 20, 3, 4], 2, root), made(5, &[1, 20, 3, 40], 3, root)]
 }
 
-struct Reader {
-    shelf: Shelf,
+pub(in crate::shelf) struct Reader {
+    pub(in crate::shelf) shelf: Shelf,
     _t: Temp,
 }
 impl Reader {
-    fn new() -> Reader {
+    pub(in crate::shelf) fn new() -> Reader {
         let t = Temp::new();
         Reader { shelf: Shelf::open(&t.0, Path::new("/comics")).unwrap(), _t: t }
     }
-    fn with(all: &[&Made]) -> Reader {
+    /// Another folder, on the same computer.
+    pub(in crate::shelf) fn beside(&self) -> Reader {
+        Reader { shelf: Shelf::open(&self._t.0, Path::new("/other")).unwrap(), _t: Temp::new() }
+    }
+    pub(in crate::shelf) fn with(all: &[&Made]) -> Reader {
         let reader = Reader::new();
         all.iter().for_each(|one| reader.gets(one));
         reader
     }
-    fn save(&self, at: &str, made: &Made, away: Option<Away>) {
+    pub(in crate::shelf) fn save(&self, at: &str, made: &Made, away: Option<Away>) {
         let sealed = Some(Sealed { raw: made.raw.clone(), list: made.list.clone() });
         let mut opened = Opened { sealed, away, ..holds(&made.pages) };
         if opened.away.is_some() {
@@ -67,22 +71,22 @@ impl Reader {
         crate::sign::publish(&self.shelf, &SecretKey::from_bytes([[1; 32]; 2]), "Mine").unwrap();
     }
     /// Its file, called something else for each version, as a folder that already has one would.
-    fn gets(&self, made: &Made) {
+    pub(in crate::shelf) fn gets(&self, made: &Made) {
         self.save(&format!("/comics/Low Tide/Chapter 1 ({}).cbz", made.print()), made, None);
     }
     /// Only the list of it.
-    fn hears(&self, made: &Made) {
+    pub(in crate::shelf) fn hears(&self, made: &Made) {
         let lands = format!("Low Tide/Chapter 1 ({}).cbz", made.print()).into();
         let away = Some(Away { lands, asleep: true, source: "somebody".into() });
         self.save(&format!("/comics/.ferry/coming/{}/list", made.print()), made, away);
     }
-    fn work(&self, made: &Made) -> Work {
+    pub(in crate::shelf) fn work(&self, made: &Made) -> Work {
         self.shelf.work_of(&made.print()).unwrap().unwrap()
     }
     fn reads(&self, made: &Made, page: u32) {
         self.shelf.read_to(&self.work(made), page, false).unwrap();
     }
-    fn marks(&self, made: &Made) -> Vec<u32> {
+    pub(in crate::shelf) fn marks(&self, made: &Made) -> Vec<u32> {
         self.shelf.marks_in(&self.work(made)).unwrap()
     }
     /// The one chapter, as the list shows it: what opens, and how many others there are.

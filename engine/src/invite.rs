@@ -15,7 +15,7 @@ use ferry_core::{
     name,
 };
 use serde_json::{Value, json};
-use std::{fs, num::NonZeroU16, path::Path};
+use std::{collections::BTreeSet, fs, num::NonZeroU16, path::Path};
 
 /// Everybody who was invited, to any shelf. It's never swapped with your devices, and it's never in the comics folder.
 const FILE: &str = "guests.json";
@@ -46,6 +46,12 @@ fn change<T>(home: &Path, how: impl FnOnce(&mut Vec<Value>) -> R<T>) -> R<T> {
 }
 fn called(row: &Value) -> &str {
     row["name"].as_str().unwrap_or("")
+}
+/// Hold the same lock as invite and uninvite until a reviewed change commits.
+/// Take it before the shelf transaction, as uninvite also writes to the shelf.
+pub(crate) fn audience(shelf: &Shelf, home: &Path) -> R<(fs::File, Print)> {
+    let guard = disk::turn(home, FILE)?;
+    Ok((guard, Print::of(&serde_json::to_vec(&mine(shelf, home)?)?)))
 }
 /// The ones for this shelf.
 fn mine(shelf: &Shelf, home: &Path) -> R<Vec<Value>> {
@@ -124,7 +130,7 @@ pub(crate) const GUESTS: Action = Action {
     name: "guests",
     says: "Who you've invited to this shelf, and whether it's public",
     needs: &[],
-    does: Does::Looks,
+    does: Does::LooksFurther,
     run: guests,
 };
 pub(crate) const UNINVITE: Action = Action {
@@ -142,7 +148,7 @@ pub(crate) const PUBLIC: Action = Action {
     run: public,
 };
 
-fn has_port(at: &str) -> bool {
+pub(crate) fn has_port(at: &str) -> bool {
     at.rsplit_once(':').is_some_and(|(_, port)| port.parse::<NonZeroU16>().is_ok())
 }
 fn invite(a: &Asked) -> R<Answer> {
@@ -226,6 +232,11 @@ fn guests(a: &Asked) -> R<Answer> {
         .map(|row| json!({ "name": row["name"], "made": row["made"], "limited":row.get("limited").is_some() }))
         .collect();
     Ok(Answer::new(json!({ "guests": rows, "public": open }), text.join("\n")))
+}
+/// The invitation that `uninvite` would end.
+pub(crate) fn stands(shelf: &Shelf, home: &Path, who: &str) -> R<BTreeSet<String>> {
+    let who = name::clean(who);
+    Ok(mine(shelf, home)?.iter().filter(|row| called(row) == who).map(Value::to_string).collect())
 }
 fn uninvite(a: &Asked) -> R<Answer> {
     let (shelf, who) = (a.shelf()?, name::clean(a.text("name").unwrap_or("")));

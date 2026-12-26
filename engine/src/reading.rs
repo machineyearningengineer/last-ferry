@@ -12,7 +12,6 @@ use crate::{
 use ferry_core::{Print, picture::Size};
 use serde_json::{Value, json};
 use std::fmt::Write;
-
 pub(crate) fn work(a: &Asked, shelf: &Shelf) -> R<Work> {
     let release = a.text("release").and_then(Print::read).ok_or("`release` isn't from the list of works")?;
     shelf.work_of(&release)?.ok_or_else(|| "There's no such work on this shelf".into())
@@ -90,8 +89,7 @@ pub(crate) fn chapters(all: &[Chapter], next: Option<String>, sending: &[i64]) -
 
 pub(crate) fn pages(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let work = work(a, &shelf)?;
-    let data = chapter(&shelf, &work)?;
+    let data = crate::portable::pages(a, &shelf)?;
     let mut text =
         format!("{}, {}", data["title"], many(data["pages"].as_array().map_or(0, |p| p.len() as u64), "page"));
     if let Some(page) = data["page"].as_u64() {
@@ -101,6 +99,7 @@ pub(crate) fn pages(a: &Asked) -> R<Answer> {
         let who = if e["here"] == true { "This device" } else { e["name"].as_str().unwrap_or("") };
         text += &format!(". {who} was on page {}", e["page"]);
     }
+    crate::portable::describe(&data, &mut text)?;
     Ok(Answer::new(data, text))
 }
 /// Everything needed to lay out a whole work before any page arrives. `rows` says how many pages sit side by side on a
@@ -173,7 +172,10 @@ pub(crate) fn placed(shelf: &Shelf, given: &[u8]) -> R<()> {
 }
 fn reached(shelf: &Shelf, work: &Work, page: u32, skipped: bool) -> R<At> {
     let at = shelf.read_to(work, page, skipped)?;
-    if let (Some(page), Some(note)) = (at.page, work.release.and_then(|p| coming::find(&shelf.root, &p))) {
+    // A trial writes nothing in the folder.
+    if !shelf.is_trial()?
+        && let (Some(page), Some(note)) = (at.page, work.release.and_then(|p| coming::find(&shelf.root, &p)))
+    {
         note.read_to(&shelf.root, page.saturating_sub(1) as usize)?; // so those pages come first
     }
     Ok(at)
@@ -280,16 +282,18 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
     let of = |kind| names.iter().filter(|(k, _)| *k == kind).map(|(_, n)| n.as_str()).collect::<Vec<_>>();
     let now = shelf.now_in(&series)?;
     let mut data = one_series(&series, &sending(&shelf)?);
+    data["original_title"] = series.title.as_str().into();
     data["blurb"] = series.blurb.as_str().into();
     data["also"] = of(Kind::Also).into();
     data["people"] = of(Kind::Person).into();
     data["tags"] = of(Kind::Tag).into();
+    crate::correct::sources(&shelf, &mut data)?;
     data["makers"] = shelf.makers(&series)?.into();
     data["maker"] = shelf.maker(&series)?.into();
     data["way"] = shelf.way(&series)?.map(Way::name).into();
     data["private"] = shelf.is_private(&series)?.into();
     data["now"] = now.as_ref().map(link).into();
-    let mut text = format!("{}, {}, {} read", series.display(), many(series.chapters, "chapter"), series.done);
+    let mut text = format!("{}, {}, {} read", series.display(), answers::chapter_count(&series), series.done);
     write!(text, "\n{} of {} saved on this device", series.saved, series.chapters)?;
     if let Some(rating) = series.rating {
         write!(text, "\nRated: {}", rated(rating))?;

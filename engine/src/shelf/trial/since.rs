@@ -1,0 +1,78 @@
+//! Which records go together, and whether you did something to them after the script did.
+use super::{Fact, Put, Shelf, rank, ranks};
+use crate::R;
+use rusqlite::{Row, params};
+
+/// The oldest version, what kind of record, and which one.
+pub(super) type Beside = (Vec<u8>, String, i64);
+
+impl Put {
+    /// Only facts that a script can list, check and put back. The rest belong to their own actions.
+    pub(super) fn supported(what: &str) -> Option<&str> {
+        matches!(what, "place" | "done" | "mark" | "fixed" | "way" | "maker").then_some(what)
+    }
+    pub(super) fn fact(&self, value: &str, at: i64) -> Fact {
+        Fact { about: self.about.clone(), what: self.what.clone(), spot: self.spot, value: value.into(), at }
+    }
+}
+
+impl Shelf {
+    /// What this record belongs with: the same thing in every version of what it's about. `mark` tells bookmarks apart.
+    /// A choice belongs with the others for the same series.
+    pub(super) fn goes_with(&self, put: &Put, mark: i64) -> R<Vec<Beside>> {
+        if put.series() {
+            // And with itself, because its chapter can have left every series.
+            let places = self.reaches(put)?.into_iter().map(|(_, place)| place).chain([put.about.clone()]);
+            return Ok(places.map(|place| (place, put.what.clone(), 0)).collect());
+        }
+        let (kind, at) = match put.what.as_str() {
+            "place" | "done" | "fixed" => ("place", 0),
+            "mark" => ("mark", mark),
+            what => (what, put.spot),
+        };
+        Ok(self.lines_of(&put.about)?.into_iter().map(|line| (line, kind.into(), at)).collect())
+    }
+    /// Bookmarks you made or took off later than this.
+    pub(super) fn marks_since(&self, at: i64) -> R<Vec<Fact>> {
+        let sql = "select about, spot, value, at from yours.fact where at > ? and what = 'mark'";
+        let read = |r: &Row| {
+            Ok(Fact { about: r.get(0)?, what: "mark".into(), spot: r.get(1)?, value: r.get(2)?, at: r.get(3)? })
+        };
+        self.db.all(sql, [at], read)
+    }
+    /// Says these bookmarks again, in the same order, if one of them isn't what you made it any more.
+    pub(super) fn say_again(&self, marks: &[Fact]) -> R<()> {
+        let sql = "select 1 from yours.fact where about = ? and what = 'mark' and spot = ? and value = ?";
+        let mut same = true;
+        for f in marks {
+            same &= self.db.one(sql, params![f.about, f.spot, f.value], |_| Ok(()))?.is_some();
+        }
+        if !same {
+            let (times, now) = (ranks(marks.iter().map(|f| f.at)), self.tick()?);
+            let all: Vec<_> = marks.iter().map(|f| Fact { at: now + rank(&times, f.at), ..f.clone() }).collect();
+            self.write(&all)?;
+        }
+        Ok(())
+    }
+    /// Whether you did something here after the script did: to this record, or to your place in any version.
+    pub(super) fn since(&self, put: &Put, all: &[Put]) -> R<bool> {
+        if self.is_now(put)? != Some((put.value.clone(), put.at)) {
+            return Ok(true);
+        }
+        if put.series() {
+            return Ok(self.all_written(put)? != put.then || self.chose_right_after(&put.what, all)?);
+        }
+        if !["place", "done"].contains(&put.what.as_str()) {
+            return Ok(false);
+        }
+        // A version that came since has the time of the one it was brought from, until you read on in it.
+        let sql = "select at from yours.fact where about = ? and what in ('place', 'done') and spot = 0 and +at > ?";
+        for about in self.in_line(&put.about)? {
+            let later: Vec<i64> = self.db.all(sql, params![about, put.at], |r| r.get(0))?;
+            if later.iter().any(|at| all.iter().all(|p| p.at != *at)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}

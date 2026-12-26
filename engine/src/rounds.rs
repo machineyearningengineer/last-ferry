@@ -61,6 +61,10 @@ fn round(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
 }
 /// Reads today's part, from where the last one stopped.
 fn read(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
+    // An app may still be reading everything for the first time.
+    if !shelf.looked()? {
+        return Ok(());
+    }
     let today = now() / DAY;
     let kept = shelf.own("round")?.unwrap_or_default();
     let mut kept = kept.split(' ').map(|n| n.parse().unwrap_or(0));

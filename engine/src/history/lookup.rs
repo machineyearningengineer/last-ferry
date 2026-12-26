@@ -16,7 +16,7 @@ pub(crate) const LOOKUP: Action = Action {
         Need { name: "from", kind: Kind::Text, must: true, says: "The site to ask, anilist" },
         Need { name: "title", kind: Kind::Text, must: true, says: "The title to send to AniList" },
     ],
-    does: Does::Looks,
+    does: Does::LooksFurther,
     run: lookup,
 };
 

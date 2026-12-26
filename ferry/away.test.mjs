@@ -1,5 +1,5 @@
 // A drive or a network share that isn't there, checked from outside: nothing is taken off the shelf, sharing carries on, and when it's back there's nothing to repair. node ferry/away.test.mjs
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -28,7 +28,8 @@ const share = (who, program = FERRY) => new Promise(ok => {
 const asked = async (it, path) => { try { const r = await fetch(`${it.door}/${path}`); return r.ok ? await r.json() : null } catch { return null } }
 const has = async (it, release) => { try { const r = await fetch(`${it.door}/have/${release}`); return r.ok && Buffer.from(await r.arrayBuffer()).some(Boolean) } catch { return null } }
 // Read from the index itself, because asking Ferry to look would be cheating.
-const own = (who, name) => { const at = `${tmp}/${who}-data`, db = new DatabaseSync(`${at}/${readdirSync(at).find(x => /^[0-9a-f]+-.*\.db$/.test(x))}`, { readOnly: true }); try { return db.prepare("select value from own where name = ?").get(name)?.value } finally { db.close() } }
+const index = who => { const at = `${tmp}/${who}-data`; return `${at}/${readdirSync(at).find(x => /^[0-9a-f]+-.*\.db$/.test(x))}` }
+const own = (who, name) => { const db = new DatabaseSync(index(who), { readOnly: true }); try { return db.prepare("select value from own where name = ?").get(name)?.value } finally { db.close() } }
 const told = who => JSON.parse(JSON.parse(own(who, "library")).body).items
 const titles = who => told(who).map(i => i.title).sort().join(), releases = who => told(who).map(i => i.release).sort().join()
 const home = async (who, ...names) => { mkdirSync(`${tmp}/${who}`); for (const n of names) writeFileSync(`${tmp}/${who}/${n}.cbz`, chapter()); return run(who, "look") }
@@ -37,6 +38,41 @@ const ways = {
   empty: [who => { renameSync(`${tmp}/${who}`, `${tmp}/${who}-away`); mkdirSync(`${tmp}/${who}`); writeFileSync(`${tmp}/${who}/.DS_Store`, "") }, who => { rmSync(`${tmp}/${who}`, { recursive: true }); renameSync(`${tmp}/${who}-away`, `${tmp}/${who}`) }],
   gone: [who => renameSync(`${tmp}/${who}`, `${tmp}/${who}-away`), who => renameSync(`${tmp}/${who}-away`, `${tmp}/${who}`)],
   unreadable: [who => chmodSync(`${tmp}/${who}`, 0), who => chmodSync(`${tmp}/${who}`, 0o755)],
+}
+
+// A failed share must exit on its own, before it announces a port or signs a new list.
+for (const width of [3, 40]) {
+  const who = "wide-" + width, root = tmp + "/" + who, child = root + "/Series 0"
+  const add = n => { const dir = root + "/Series " + n; mkdirSync(dir, { recursive: true }); writeFileSync(dir + "/One.cbz", chapter()) }
+  const refuse = reason => {
+    const r = spawnSync(FERRY, ["share", root, "--json", "--port", "0", "--data", root + "-data"], { encoding: "utf8", timeout: 10000 })
+    return r.status === 2 && reason.test(r.stdout + r.stderr) && !own(who, "port")
+  }
+  const change = sql => { const db = new DatabaseSync(index(who)); try { db.exec(sql) } finally { db.close() } }
+  for (let i = 0; i < width; i++) add(i)
+  chmodSync(child, 0)
+  try { T(width + ": a first share can't skip a folder", refuse(/Series 0/) && !own(who, "known")) }
+  finally { chmodSync(child, 0o755) }
+  await run(who, "look")
+  await run(who, "public")
+  const was = own(who, "library"), old = releases(who).split(",")
+  for (const mode of [0, 0o444]) {
+    chmodSync(child, mode)
+    try { T(width + ": a folder or its entries can't be read, so nothing is forgotten", refuse(/Series 0/) && own(who, "library") === was) }
+    finally { chmodSync(child, 0o755) }
+  }
+  rmSync(child, { recursive: true }); add(width)
+  change("create trigger fail before delete on file begin select raise(abort,'test_failure'); end")
+  for (const action of ["look", "share"]) {
+    const failed = action === "look" ? (await run(who, action)).code === 2 : refuse(/test_failure/)
+    ways.gone[0](who)
+    try { T(width + ": a failed " + action + " can't publish a batch, even offline", failed && refuse(/didn't finish/) && own(who, "library") === was) }
+    finally { ways.gone[1](who) }
+  }
+  change("drop trigger fail")
+  const recovered = await share(who), now = releases(who).split(",")
+  T(width + ": a complete share replaces exactly one chapter", !!recovered.door && now.length === width && old.filter(id => now.includes(id)).length === width - 1)
+  recovered.p.kill()
 }
 
 await Promise.all([

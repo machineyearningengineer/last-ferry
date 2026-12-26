@@ -1,6 +1,12 @@
 name: Town
 on:
   workflow_dispatch:
+    inputs:
+      outage:
+        description: Minimum seconds with the original provider offline (1–180, or 0 to skip)
+        type: number
+        required: true
+        default: 30
 permissions:
   contents: read
 jobs:
@@ -14,6 +20,6 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
-      - run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: rustup target add "$TARGET" && CC=musl-gcc cargo build --release --locked -p ferry --target "$TARGET"
+      - run: ferry/linux.sh "$TARGET"
       - run: research/town/run.sh "target/$TARGET/release/ferry" 100
+        env: { TOWN_OUTAGE: "${{ inputs.outage }}" }

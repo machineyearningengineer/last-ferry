@@ -36,3 +36,30 @@ ferry/container/check.sh ferry:local
 ```
 
 The check needs Docker and `jq`. It creates two temporary volumes, scans an empty shelf, adds a two-page test comic and opens a fresh container for every command. It verifies that the release, index, progress and bookmark survive, then removes the test volumes. It never mounts a personal library or starts a server. The [container workflow](../../.github/workflows/container.yml) runs the check on both Linux architectures and publishes nothing. Starting it manually also compares the two image IDs after rebuilding with the layer cache disabled.
+
+## Check both architectures locally
+
+Use a builder that can build and run both platforms. Check the list with `docker buildx inspect --bootstrap`. On a Mac, one of the builds may run under emulation. From an unchanged checkout, run this in a POSIX shell.
+
+```sh
+(
+  set -eu
+  for arch in arm64 amd64; do
+    export DOCKER_DEFAULT_PLATFORM="linux/$arch"
+    first=
+    for pass in 1 2; do
+      image="ferry:check-$$-$arch-$pass"
+      docker build --platform "$DOCKER_DEFAULT_PLATFORM" --provenance=false --no-cache \
+        -f ferry/container/Dockerfile -t "$image" .
+      test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$arch"
+      id=$(docker image inspect --format '{{.Id}}' "$image")
+      echo "$arch build $pass $id"
+      ferry/container/check.sh "$image"
+      docker image rm "$image" >/dev/null
+      if [ "$pass" = 1 ]; then first=$id; else test "$first" = "$id"; fi
+    done
+  done
+)
+```
+
+The two IDs for each architecture should match. The ARM and Intel IDs will differ. This checks repeatability on one builder with the packages available that day. The Rust image and Cargo dependencies are pinned, but Alpine supplies the current C++ compiler package during each build.

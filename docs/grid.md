@@ -30,6 +30,16 @@ For any device of yours, a chapter is in one of these states:
 | Arriving | It opens, and says which pages aren’t here. [Proof](../ferry/arrive.test.mjs) |
 | Removed, deleted | You can’t, until you undo it. [Proof](../ferry/gone.test.mjs) |
 
+## You return to a chapter with a saved place
+
+| If it’s | Then |
+|---|---|
+| Saved | Paired devices use the latest place, even when you went back. A different place on the other device is offered too. [Proof](../ferry/devices.test.mjs) |
+| Listed | Your page and bookmark wait for the chapter to arrive. [Proof](../ferry/shelves.test.mjs) |
+| Arriving | You can open the saved page once it arrives, even if other pages are missing. [Proof](../ferry/arrive.test.mjs) |
+| Removed | Undo puts it back with your saved page. [Proof](../ferry/gone.test.mjs) |
+| Deleted | The saved place cannot restore the file. Even syncing with a device that still had a copy leaves it off the shelf. [Proof](../ferry/gone.test.mjs) |
+
 ## You make room for something else
 
 | If it’s | Then |

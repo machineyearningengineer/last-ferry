@@ -10,7 +10,6 @@ members App:
   state batch_pile = ""
   state batch_words = ""
   state batch_wrong = ""
-  state batch_undo_wrong = ""
   mutation many_edits as shape Stacked then editsDone
     on failed(e):
       batch_wrong = said(e.message)
@@ -21,7 +20,6 @@ members App:
       chosen_ids = whole_pile ? inner.all.map(m => m.s.id).filter(id => id != "").slice(0, 500) : source == "held" && held_id != "" ? [held_id] : []
       batch_words = source == "held" ? held_title : whole_pile ? "" : asked
       batch_wrong = ""
-      batch_undo_wrong = ""
       nav = push(source == "pile" ? back(nav) : nav, path("batch"))
   action chooseOne(id: string):
     batch_wrong = ""

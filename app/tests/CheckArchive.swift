@@ -6,7 +6,12 @@ import Foundation
     let fm = FileManager.default
     let shelf = root.appending(path: "Shelf", directoryHint: .isDirectory)
     let night = root.appending(path: "Night.CBR"), day = root.appending(path: "Day.cb7")
-    let count = try await addComics([night, day, night, root.appending(path: "Dusk.cbr")], into: shelf, copies: false) { _, _ in false }
+    let (saved, record) = AsyncStream<String>.makeStream()
+    let count = try await addComics([night, day, night, root.appending(path: "Dusk.cbr")], into: shelf, copies: false, saved: { record.yield($0) }) { _, _ in false }
+    record.finish()
+    var destinations = [String]()
+    for await name in saved { destinations.append(name) }
+    precondition(destinations == ["Night", "Day", "Night 2", "Dusk"])
     precondition(count == 4 && fm.fileExists(atPath: night.path) && fm.fileExists(atPath: day.path))
     for title in ["Night", "Day", "Night 2", "Dusk"] {
       let book = shelf.appending(path: title)

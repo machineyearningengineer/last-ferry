@@ -17,9 +17,12 @@ impl Home {
         Home(at)
     }
     pub(crate) fn ask(&self, name: &str, told: Value) -> R<Value> {
+        Ok(self.answer(name, told)?.data)
+    }
+    pub(crate) fn answer(&self, name: &str, told: Value) -> R<Answer> {
         let told: Map<String, Value> = told.as_object().unwrap().clone();
         let asked = Asked { folder: &self.0.join("comics"), home: &self.0.join("home"), told: &told, say: &|_| {} };
-        Ok(find(name).unwrap().run(&asked)?.data)
+        find(name).unwrap().run(&asked)
     }
     /// A comic with one page of its own.
     pub(crate) fn put(&self, name: &str, n: u8) {
@@ -214,4 +217,59 @@ fn what_makes_no_sense_is_refused() {
     assert_eq!([upto("0").unwrap(), upto("007.0").unwrap()], ["0", "7"]);
     // As much as another device takes, and never half a letter.
     assert!(title(&"が".repeat(400)).len() <= 500 && title(&"が".repeat(400)).ends_with('が'));
+}
+
+#[test]
+fn an_import_can_find_a_tagged_folder_that_arrives_later_without_claiming_it() {
+    let home = Home::new("labels");
+    let file = home.0.join("list.csv");
+    std::fs::write(&file, "title,kind,status\nNight Garden,comic,reading\nSea Glass [en],comic,finished\n").unwrap();
+    assert_eq!(home.ask("import", json!({"file":file})).unwrap()["new"], 2);
+    let asks = || home.ask("remembered", json!({"maybe":true})).unwrap()["remembered"].clone();
+    assert_eq!(asks(), json!([]));
+    home.put("Night Garden (Komga)/1.cbz", 1);
+    home.put("Night Garden 2/1.cbz", 2);
+    home.put("Night Garden (Side Stories)/1.cbz", 3);
+    home.put("Sea Glass/1.cbz", 4);
+    let all = home.series();
+    let found = asks();
+    let mut rows = found.as_array().unwrap().clone();
+    rows.sort_by_key(|row| row["title"].as_str().unwrap().to_owned());
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|r| r["series"] == json!([])));
+    let garden = &all["Night Garden (Komga)"];
+    assert_eq!(rows[0]["maybe"][0]["id"], *garden);
+    assert_eq!(rows[1]["maybe"][0]["id"], all["Sea Glass"]);
+    home.say(json!({"id":rows[0]["id"], "not":garden}));
+    home.say(json!({"id":rows[1]["id"], "series":all["Sea Glass"]}));
+    home.put("Night Garden (Komga)/2.cbz", 5);
+    home.series();
+    assert_eq!(asks(), json!([]));
+}
+
+#[test]
+fn a_label_never_breaks_a_tie_or_displaces_an_exact_name() {
+    let home = Home::new("label-tie");
+    home.put("Night Garden [en]/1.cbz", 1);
+    home.put("Night Garden [fr]/1.cbz", 2);
+    home.series();
+    let one = home.say(json!({"title":"Night Garden", "kind":"comic"}));
+    assert_eq!(one["maybe"], json!([]));
+    home.put("Night Garden/1.cbz", 3);
+    let exact = home.series()["Night Garden"].clone();
+    let now = home.ask("remembered", json!({"maybe":true})).unwrap();
+    assert_eq!(now["remembered"][0]["maybe"], json!([{"id":exact,"title":"Night Garden"}]));
+}
+
+#[test]
+fn a_sequel_a_subtitle_and_a_film_do_not_match_by_label() {
+    let home = Home::new("other-works");
+    home.put("Garden 2/1.cbz", 1);
+    home.put("Harbour (Side Stories)/1.cbz", 2);
+    home.put("Lantern [en]/1.cbz", 3);
+    home.put("Blue [fr]/1.cbz", 4);
+    home.series();
+    for (title, kind) in [("Garden", "comic"), ("Harbour", "comic"), ("Lantern", "film"), ("Blue [en]", "comic")] {
+        assert_eq!(home.say(json!({"title":title,"kind":kind}))["maybe"], json!([]));
+    }
 }

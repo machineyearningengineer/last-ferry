@@ -33,6 +33,23 @@ impl Here {
 }
 
 #[test]
+fn finder_uses_only_the_dropped_paths() {
+    let here = Here::new(FILES);
+    let id = here.made(&["B", "C"]);
+    here.put("A 2/1.cbz", &[90]);
+    here.sign();
+    let put = |names: &[&str]| here.shelf.file_drop(&id, &names.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(put(&["A", "missing"]).is_err());
+    assert!(put(&["../D"]).is_err());
+    assert_eq!(here.inside(&id), "BC");
+    put(&["C", "A", "A"]).unwrap();
+    assert_eq!(here.inside(&id), "BCA");
+    here.shelf.heap(Some(id), &[("pile", "".into())]).unwrap();
+    assert!(put(&["D"]).is_err());
+    assert_eq!(here.inside(&id), "BCA");
+}
+
+#[test]
 fn it_keeps_your_order() {
     let here = Here::new(FILES);
     let id = here.made(&["A", "B", "C"]);

@@ -5,6 +5,12 @@ use rusqlite::params;
 use std::path::{Path, PathBuf};
 
 impl Shelf {
+    /// The files a page is in, without any that are known to be damaged or couldn't be read last time.
+    pub(crate) fn holding(&self, print: &Print) -> R<Vec<PathBuf>> {
+        let sql = "select path from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0
+            and not exists(select 1 from own where name = 'doubt ' || file.id)";
+        self.db.all(sql, [print.as_bytes()], |r| Ok(self.root.join(path(r, 0)?)))
+    }
     pub(crate) fn stamps(&self) -> R<std::collections::HashMap<PathBuf, Stamp>> {
         let sql = "select path, size, changed, touched, inode from file";
         Ok(self.db.all(sql, [], |r| Ok((self.root.join(path(r, 0)?), Stamp::read(r, 1)?)))?.into_iter().collect())

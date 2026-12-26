@@ -76,6 +76,9 @@ impl Went {
     }
 }
 fn send(home: &Home, rule: Rule) -> Went {
+    changing(home, rule, |_| home.line)
+}
+fn changing(home: &Home, rule: Rule, line: impl Fn(f64) -> f64) -> Went {
     const STEP: f64 = 5.0;
     let people = home.theirs.len();
     let (mut turns, mut all, mut now) = (Turns::default(), Vec::<Page>::new(), 0.0f64);
@@ -110,7 +113,7 @@ fn send(home: &Home, rule: Rule) -> Went {
         // Somebody whose turn was taken back still gets what's on its way.
         let moving: Vec<usize> =
             (0..all.len()).filter(|i| all[*i].sent > all[*i].here || all[*i].began.is_some()).collect();
-        let shares = shares(home.line, &home.theirs, &moving.iter().map(|i| all[*i].to).collect::<Vec<_>>());
+        let shares = shares(line(now), &home.theirs, &moving.iter().map(|i| all[*i].to).collect::<Vec<_>>());
         now += STEP;
         for (i, share) in moving.iter().zip(shares) {
             let p = &mut all[*i];
@@ -139,6 +142,37 @@ fn send(home: &Home, rule: Rule) -> Went {
     ends.sort_by(f64::total_cmp);
     Went { ends, most, paused }
 }
+#[test]
+fn a_sender_that_slows_down_stops_admitting_extra_pages() {
+    let home = Home { line: mb(1000.0), theirs: vec![mb(16.0); 24], pages: 12, page: 500.0, keeps: 64.0 };
+    for speed in [10.0, 20.0] {
+        let line = |now| if now < 1800.0 { home.line } else { mb(speed) };
+        let result = changing(&home, Rule::Now, line);
+        assert!(result.most <= 32, "{} pages at once after falling to {speed} Mb/s", result.most);
+        assert!(result.paused < 18.0, "paused for {}s", result.paused);
+    }
+}
+
+#[test]
+fn paused_pages_resume_even_when_the_original_two_are_still_busy() {
+    let mut turns = Turns::default();
+    let ids: Vec<_> = (0..8).map(|who| turns.ask(who, 3_000_000)).collect();
+    for now in (0..=10_000).step_by(100) {
+        for &id in &ids {
+            if turns.goes(id) {
+                turns.sent(id, now.min(900) * 2000 + now, now);
+            }
+        }
+        while let Next::Go(_) = turns.next(now) {}
+        if now == 1000 || now == 10_000 {
+            assert!(ids.iter().all(|&id| turns.goes(id)), "missing a turn at {now}");
+        }
+        if now == 1800 {
+            assert_eq!(ids.iter().filter(|&&id| turns.goes(id)).count(), FEW);
+        }
+    }
+}
+
 #[test]
 fn a_quick_line_is_used() {
     for (their, people, pages, page) in [(16.0, 8, 4, 3000.0), (16.0, 24, 2, 3000.0), (16.0, 24, 12, 500.0)] {

@@ -1,9 +1,10 @@
 //! Ferry for AI agents, over MCP. The person who starts it chooses one folder, and an agent can't reach any other.
 //!
 //! It speaks 2026-07-28, answers apps on older versions, and has the Events extension (SEP-3415) for what's new.
+use crate::short::{self, Back};
 use ferry_engine::{
     R,
-    actions::{self, Action, Asked, Does, Kind},
+    actions::{Action, Asked, Does, Kind, for_agent, offered},
     shelf::{News, Shelf},
 };
 use serde_json::{Map, Value, json};
@@ -32,14 +33,14 @@ impl Wrong {
 }
 type Said = Result<Value, Wrong>;
 
-pub(crate) fn run(folder: &Path, home: &Path) -> R<()> {
+pub(crate) fn run(folder: &Path, home: &Path, few: bool) -> R<()> {
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let reply = match serde_json::from_str::<Value>(&line?) {
             Err(_) => json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Not JSON" } }),
             Ok(m) => {
                 let Some(id) = m.get("id") else { continue };
-                match answer(&m, folder, home) {
+                match answer(&m, folder, home, few) {
                     Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
                     Err(Wrong(code, message, data)) => {
                         let mut error = json!({ "code": code, "message": message });
@@ -75,7 +76,7 @@ fn lasting(mut result: Value) -> Said {
     done(result)
 }
 
-fn answer(m: &Value, folder: &Path, home: &Path) -> Said {
+fn answer(m: &Value, folder: &Path, home: &Path, few: bool) -> Said {
     let p = &m["params"];
     let version = &p["_meta"]["io.modelcontextprotocol/protocolVersion"];
     if !version.is_null() && version != NOW {
@@ -90,20 +91,23 @@ fn answer(m: &Value, folder: &Path, home: &Path) -> Said {
         }
         "ping" => Ok(json!({})),
         "server/discover" => lasting(json!({ "supportedVersions": [NOW], "capabilities": can() })),
-        "tools/list" => lasting(json!({ "tools": offered().map(tool).collect::<Vec<_>>() })),
+        "tools/list" => lasting(json!({ "tools": if few { short::tools() } else { offered().map(tool).collect() } })),
         "tools/call" => {
             let name = p["name"].as_str().unwrap_or("");
-            let person = |a: &&Action| a.does == Does::Keys;
-            if let Some(a) = actions::find(name).filter(person) {
-                let why = format!("Only a person can do that. Ask them to run `ferry {}` themselves", a.name);
-                return Err(Wrong::told(why));
-            }
-            let action = offered().find(|a| a.name == name);
-            let action = action.ok_or_else(|| Wrong::told(format!("Unknown tool: {name}")))?;
             let told = p["arguments"].as_object().cloned().unwrap_or_default();
-            action.fits(&told).map_err(Wrong::told)?;
-            let (data, wrong) = match action.run(&Asked { folder, home, told: &told, say: &|_| {} }) {
-                Ok(a) => (a.data, false),
+            let back = if few {
+                short::answer(name, &told, folder, home).map_err(Wrong::told)?
+            } else {
+                let action = for_agent(name).map_err(Wrong::told)?;
+                action.fits(&told).map_err(Wrong::told)?;
+                action.run(&Asked { folder, home, told: &told, say: &|_| {} }).map(|a| Back::Data(a.data))
+            };
+            let (data, wrong) = match back {
+                Ok(Back::Data(data)) => (data, false),
+                Ok(Back::Picture(kind, bytes, name)) => {
+                    let picture = json!({ "type": "image", "mimeType": kind, "data": short::base64(&bytes) });
+                    return done(json!({ "content": [{ "type": "text", "text": name }, picture], "isError": false }));
+                }
                 Err(e) => (json!({ "error": e.to_string() }), true),
             };
             let text = data.to_string();
@@ -119,11 +123,7 @@ fn answer(m: &Value, folder: &Path, home: &Path) -> Said {
     }
 }
 
-/// What an agent may do: everything but [`Does::Keys`].
-fn offered() -> impl Iterator<Item = &'static Action> {
-    actions::ALL.iter().filter(|a| a.does != Does::Keys)
-}
-fn tool(a: &Action) -> Value {
+pub(crate) fn tool(a: &Action) -> Value {
     let mut properties = Map::new();
     for need in a.needs {
         let kind = match need.kind {
@@ -138,7 +138,7 @@ fn tool(a: &Action) -> Value {
         "name": a.name,
         "description": a.says,
         "inputSchema": { "type": "object", "properties": properties, "required": must, "additionalProperties": false },
-        "annotations": { "readOnlyHint": a.does == Does::Looks, "destructiveHint": matches!(a.name, "repair" | "remove" | "empty"), "openWorldHint": matches!(a.name, "copy" | "repair" | "browse" | "keep") }
+        "annotations": { "readOnlyHint": matches!(a.does, Does::Looks | Does::LooksFurther), "destructiveHint": matches!(a.name, "repair" | "remove" | "empty"), "openWorldHint": matches!(a.name, "copy" | "repair" | "browse" | "keep" | "lookup" | "import") }
     })
 }
 /// News of one kind since a cursor. The cursor is the number of the last news seen, so nothing is remembered here.

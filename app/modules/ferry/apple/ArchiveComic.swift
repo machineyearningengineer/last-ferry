@@ -25,7 +25,7 @@ struct ArchiveComic {
   private var pages = 500
   private var pixels = 1_200_000_000
 
-  nonisolated mutating func add(_ file: URL, into shelf: URL) throws {
+  nonisolated mutating func add(_ file: URL, into shelf: URL) throws -> String {
     try Task.checkCancellation()
     let fd = file.withUnsafeFileSystemRepresentation { path in
       path.map { open($0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK) } ?? -1
@@ -106,7 +106,7 @@ struct ArchiveComic {
       let name = n == 1 ? title : "\(title) \(n)"
       do {
         try fm.moveItem(at: book, to: shelf.appending(path: name, directoryHint: .isDirectory))
-        return
+        return name
       } catch CocoaError.fileWriteFileExists { continue }
     }
     throw Trouble.write

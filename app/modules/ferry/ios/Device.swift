@@ -50,11 +50,12 @@ import UniformTypeIdentifiers
     hang?.sourceView = front.view
     hang?.permittedArrowDirections = []
     hang?.sourceRect = CGRect(x: front.view.bounds.midX, y: front.view.bounds.midY, width: 0, height: 0)
-    return await withCheckedContinuation { answer in
-      sheet.completionWithItemsHandler = { [weak sheet] _, went, _, _ in
+    return try await withCheckedThrowingContinuation { answer in
+      sheet.completionWithItemsHandler = { [weak sheet] _, went, _, error in
         // It may say so again when it closes.
         sheet?.completionWithItemsHandler = nil
-        answer.resume(returning: went)
+        if let error { answer.resume(throwing: error) }
+        else { answer.resume(returning: went) }
       }
       front.present(sheet, animated: true)
     }

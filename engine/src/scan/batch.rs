@@ -1,6 +1,6 @@
 //! Writes down what was read a little at a time. Somebody who's reading a comic has to be able to save their place in
 //! between.
-use super::{Got, Job, Look, Report, reads, same};
+use super::{Got, Job, Look, reads, same};
 use crate::{
     R, coming,
     shelf::{Found, GAP, Opened, Shelf, Stamp},
@@ -14,11 +14,46 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Default)]
+pub(crate) struct Report {
+    pub(crate) files: usize,
+    pub(crate) read: usize,
+    pub(crate) bytes: u64,
+    pub(crate) later: usize,
+    pub(crate) gone: usize,
+    /// Known, but nobody read it, because it was away for some of the time. The next look decides.
+    pub(crate) missed: usize,
+    /// Even a newly restored file with no previous index entry can need another read.
+    pub(crate) incomplete: bool,
+    pub(crate) hands: usize,
+    pub(crate) took: Duration,
+    pub(crate) edited: Vec<PathBuf>,
+    pub(crate) damaged: Vec<(PathBuf, Vec<String>)>,
+}
+
 const OFTEN: Duration = Duration::from_secs(1);
 /// The most that's held in memory before it's written down, in bytes. It's also what keeps each write short.
 const MOST: usize = 4 << 20;
 /// Even a tiny archive takes a turn in the index. Limit their number independently of their size.
 const FILES: usize = 128;
+
+/// The walk already keeps each folder together. Keep that order so fewer writes have to put the same series back
+/// in order. Start outliers first so one hand isn't left reading a huge file after the others finish.
+pub(super) fn schedule(todo: &mut [Job], slow: bool, hands: usize, first: bool) {
+    if slow {
+        todo.sort_by_key(|j| j.now.inode);
+        return;
+    }
+    // On a shelf people are already reading, grouping rewrites can make them wait longer to save a page.
+    if !first {
+        todo.sort_by_key(|j| -i128::from(j.now.size));
+        return;
+    }
+    let bytes: i128 = todo.iter().map(|j| i128::from(j.now.size)).sum();
+    // Keep any one remaining file at most an eighth of one hand's share of the bytes.
+    let large = bytes / hands as i128 / 8;
+    todo.sort_by_key(|j| if i128::from(j.now.size) > large { -i128::from(j.now.size) } else { 0 });
+}
 
 /// Nothing's locked while it waits for more to come in, only during `write`. After each one, others get a turn.
 pub(super) fn each<T>(
@@ -58,6 +93,7 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
     // It had to wait its turn, so look at the disk again. If the file's gone, or somebody already wrote down what's there
     // instead, they know better.
     let Ok(disk) = fs::metadata(&job.path).map(|m| Stamp::of(&m)) else {
+        r.incomplete = true;
         // Nobody read it, and nobody took it off the shelf either.
         r.missed += usize::from(!coming::is_list(&job.path) && shelf.stamp(&job.path)?.is_some());
         return Ok(());
@@ -72,6 +108,7 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
         Ok((o, _)) => o.unread && (look != Look::Check || !reads(&job.path)),
         Err(e) => e.is::<io::Error>(),
     };
+    r.incomplete |= unread;
     // Or it was away when it was opened, and it's back.
     if !list && job.before.is_some() && (unread || (got.is_err() && disk != job.now)) {
         r.missed += 1;
@@ -122,7 +159,7 @@ pub(super) fn here(root: &Path, at: &Path) -> bool {
 }
 /// Forgets files that are gone, with what was known about each. All at once, so a folder that was only half looked at is
 /// never taken for one that's known.
-pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report) -> R<()> {
+pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report, requested: Option<&str>) -> R<()> {
     let change = shelf.begin()?;
     for (path, was) in gone {
         let (now, comic) = (shelf.stamp(path)?, usize::from(!coming::is_list(path)));
@@ -133,13 +170,22 @@ pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report)
             r.missed += comic; // somebody put it back and wrote it down since we looked
         }
     }
+    shelf.unset("scanning")?;
     shelf.set("known", "1")?;
+    // A later open needs its own walk, even if it came while this one was finishing.
+    if r.missed == 0
+        && !r.incomplete
+        && let Some(name) = requested
+        && shelf.requested()?.as_deref() == Some(name)
+    {
+        shelf.set("looked", name)?;
+    }
     change.commit()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{add, again, open, scan, scan_with};
+    use super::super::{Changes, add, again, open, scan, scan_by};
     use super::*;
     use crate::answers::looks::checked;
     use ferry_core::{
@@ -150,11 +196,48 @@ mod tests {
     };
     use std::{
         fs::File,
+        panic,
         sync::{
             atomic::{AtomicUsize, Ordering::Relaxed},
             mpsc::sync_channel,
         },
     };
+
+    fn scan_with(
+        shelf: &Shelf,
+        look: Look,
+        hands: Option<usize>,
+        only: Option<&Changes>,
+        open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
+    ) -> R<Report> {
+        scan_by(shelf, look, hands, only, open, &|_| Ok(()))
+    }
+
+    #[test]
+    fn only_the_big_files_jump_the_queue_on_fast_disks() {
+        let mut jobs = vec![];
+        for folder in 0..8 {
+            for file in 1..=10 {
+                let size = match (folder, file) {
+                    (3, 5) => 200,
+                    (7, 9) => 300,
+                    _ => file,
+                };
+                let now = Stamp { size, changed: 0, touched: 0, inode: file * 10 + folder };
+                jobs.push(Job { path: PathBuf::from(format!("{folder}/{file}.cbz")), now, before: None });
+            }
+        }
+        schedule(&mut jobs, false, 2, true);
+        assert_eq!(jobs.iter().take(2).map(|j| j.now.size).collect::<Vec<_>>(), [300, 200]);
+        let ordinary = jobs.iter().skip(2).map(|j| j.path.parent()).collect::<Vec<_>>();
+        assert_eq!(ordinary.chunk_by(|a, b| a == b).count(), 8);
+
+        schedule(&mut jobs, false, 2, false);
+        assert!(jobs.is_sorted_by_key(|j| -j.now.size));
+
+        schedule(&mut jobs, true, 2, true);
+        assert!(jobs.is_sorted_by_key(|j| j.now.inode));
+    }
 
     struct Temp(PathBuf);
     impl Drop for Temp {
@@ -289,6 +372,35 @@ mod tests {
         assert!(dirs.changes(&shelf, &empty, true).unwrap().is_empty());
     }
     #[test]
+    fn only_a_whole_look_can_finish_an_interrupted_one() {
+        let (_t, home, shelf) = Temp::with(&["Old.cbz"]);
+        let other = shelf.again(&home).unwrap();
+        let was = shelf.own("library").unwrap();
+        for n in 0..=FILES {
+            cbz(&shelf.root.join(format!("{n}.cbz")), n as u8, 100);
+        }
+        let batches = std::cell::Cell::new(0);
+        let fail = |_: &[&Path]| {
+            batches.set(batches.get() + 1);
+            if batches.get() == 1 {
+                return Ok(());
+            }
+            // The first batch is visible on another connection before this one rolls back.
+            assert!(other.complete().is_err());
+            Err("stopped during the second batch".into())
+        };
+        assert!(super::super::scan_along(&shelf, &fail).is_err());
+        assert_eq!(batches.get(), 2);
+        assert!(super::super::scan_only(&other, Look::New, None, Some(&Changes::new())).is_err());
+        assert!(crate::sign::refresh(&other, &home).is_err());
+        assert_eq!(other.own("library").unwrap(), was);
+        scan(&other, Look::New, Some(1)).unwrap();
+        crate::sign::refresh(&shelf, &home).unwrap();
+        assert_eq!(shelf.stamps().unwrap().len(), FILES + 2);
+        assert_ne!(shelf.own("library").unwrap(), was);
+    }
+
+    #[test]
     fn your_place_is_saved_while_a_slow_disk_is_read() {
         let names: Vec<String> = (0..16).map(|n| format!("{n}.cbz")).collect();
         let (_t, home, shelf) = Temp::with(&names.iter().map(String::as_str).collect::<Vec<_>>());
@@ -404,7 +516,23 @@ mod tests {
         let (job, mut r) = (Job { path: path.clone(), now, before: None }, Report::default());
         save(&shelf, Look::New, &job, Ok((half(), now)), None, &mut r).unwrap();
         assert_eq!(shelf.stamp(&path).unwrap().unwrap().changed, -1);
-        assert!(scan(&shelf, Look::New, Some(1)).unwrap().read == 1 && shelf.pages(&path).unwrap() == pages);
+        assert!(r.incomplete);
+        let retry = scan(&shelf, Look::New, Some(1)).unwrap();
+        assert!(!retry.incomplete && retry.read == 1 && shelf.pages(&path).unwrap() == pages);
+    }
+    #[test]
+    fn an_unread_new_file_keeps_the_startup_request_pending() {
+        let (_t, _, shelf) = Temp::with(&["1.cbz"]);
+        shelf.forget(&shelf.root.join("1.cbz")).unwrap();
+        shelf.request_look().unwrap();
+        let request = shelf.requested().unwrap();
+        let partial = |_: &Path, _: &File, _: u64| Ok(Opened { unread: true, ..Opened::default() });
+        let report = scan_with(&shelf, Look::New, Some(1), None, partial).unwrap();
+        assert!(report.incomplete && report.missed == 0);
+        assert_ne!(shelf.own("looked").unwrap(), request);
+        let retry = scan(&shelf, Look::New, Some(1)).unwrap();
+        assert!(!retry.incomplete && retry.read == 1);
+        assert_eq!(shelf.own("looked").unwrap(), request);
     }
     /// Another of your devices may delete its own copy because this one says it has every page.
     #[test]
@@ -525,7 +653,7 @@ mod tests {
         let ((back, was), (gone, old)) = (known(&shelf, "1.cbz"), known(&shelf, "2.cbz"));
         put_back(&t, &shelf, &back);
         let mut r = Report::default();
-        forget(&shelf, &[(&back, &was), (&gone, &old)], &mut r).unwrap();
+        forget(&shelf, &[(&back, &was), (&gone, &old)], &mut r, None).unwrap();
         assert_eq!((names(&shelf), r.gone, r.missed), (vec!["1.cbz".into()], 1, 1));
     }
     /// Three are there when the check starts. Then a drive drops one, and somebody takes another off the shelf.

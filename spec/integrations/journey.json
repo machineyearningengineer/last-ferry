@@ -1,0 +1,14 @@
+{
+  "profile": "opds:kavita-atom:0",
+  "connection": "https://shelf.invalid/books/api/opds/EXAMPLE_KEY",
+  "page": 3,
+  "requests": [
+    {"effect":"catalogue.read","method":"GET","path":"/books/api/opds/EXAMPLE_KEY","status":200,"type":"application/atom+xml"},
+    {"effect":"catalogue.read","method":"GET","path":"/books/api/opds/EXAMPLE_KEY?page=2","status":200,"type":"application/atom+xml"},
+    {"effect":"catalogue.read","method":"GET","path":"/books/api/opds/EXAMPLE_KEY/series/4","status":200,"type":"application/atom+xml"},
+    {"effect":"page.read","method":"GET","path":"/books/api/opds/EXAMPLE_KEY/image?seriesId=4&volumeId=5&chapterId=6&libraryId=3&pageNumber=2&saveProgress=false","status":200,"type":"image/png"},
+    {"effect":"library.keep","method":"GET","path":"/books/api/opds/EXAMPLE_KEY/series/4/volume/5/chapter/6/download/a.cbz?markAsRead=false","status":200,"type":"application/x-cbz"},
+    {"effect":"progress.read","method":"GET","path":"/books/api/Reader/get-progress?chapterId=6","headers":{"x-api-key":"EXAMPLE_KEY"},"status":200,"type":"application/json","result":{"seriesId":4,"volumeId":5,"chapterId":6,"libraryId":3,"pageNum":1}},
+    {"effect":"progress.write","method":"POST","path":"/books/api/Reader/progress","headers":{"x-api-key":"EXAMPLE_KEY","content-type":"application/json"},"body":{"seriesId":4,"volumeId":5,"chapterId":6,"libraryId":3,"pageNum":2},"status":200,"type":"application/json","result":true}
+  ]
+}

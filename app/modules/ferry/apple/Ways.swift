@@ -57,59 +57,9 @@ enum Paint {
   }
 }
 
-/// Covers that are ready to draw. It keeps the ones you were just looking at, up to a limit, and forgets the rest.
-@MainActor final class Prints {
-  static let shared = Prints()
-  final class Print {
-    let image: CGImage
-    /// The colour there's most of, not counting greys unless that's all there is.
-    let dye: CGColor
-    init(_ image: CGImage, _ dye: CGColor) { (self.image, self.dye) = (image, dye) }
-  }
-  private let kept = NSCache<NSString, Print>()
-  init() { kept.totalCostLimit = 96 << 20 }
-
-  private func name(_ from: String, _ most: Int) -> NSString { "\(most) \(from)" as NSString }
-  func now(_ from: String, most: Int) -> Print? { kept.object(forKey: name(from, most)) }
-  func get(_ from: String, most: Int) async -> Print? {
-    if let it = now(from, most: most) { return it }
-    guard let url = URL(string: from), let data = try? await URLSession.shared.data(from: url).0, !Task.isCancelled,
-      let image = await unpack(data, most: most)
-    else { return nil }
-    let it = Print(image, await Task.detached { Self.dye(image) }.value)
-    kept.setObject(it, forKey: name(from, most), cost: image.bytesPerRow * image.height)
-    return it
-  }
-  nonisolated static func dye(_ image: CGImage) -> CGColor {
-    let (w, h) = (24, 36)
-    var dots = [UInt8](repeating: 0, count: w * h * 4)
-    let drawn = dots.withUnsafeMutableBytes { raw -> Bool in
-      guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-        let paper = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-      else { return false }
-      paper.interpolationQuality = .medium
-      paper.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-      return true
-    }
-    guard drawn else { return CGColor(gray: 0.5, alpha: 1) }
-    // Twelve families of colour, and one for greys. Greys count for less, so a white page with a red coat is red.
-    var sums = [SIMD4<Double>](repeating: .zero, count: 13)
-    for i in 0..<(w * h) {
-      let (r, g, b) = (Double(dots[i * 4]) / 255, Double(dots[i * 4 + 1]) / 255, Double(dots[i * 4 + 2]) / 255)
-      let top = max(r, g, b), low = min(r, g, b), far = top - low
-      var hue = 0.0
-      if far > 0 { hue = top == r ? (g - b) / far : top == g ? 2 + (b - r) / far : 4 + (r - g) / far }
-      let grey = far < 0.12, weight = grey ? 0.25 : 0.3 + far
-      sums[grey ? 12 : Int((hue * 2 + 12).rounded()) % 12] += SIMD4(r, g, b, 1) * weight
-    }
-    guard let most = sums.max(by: { $0.w < $1.w }), most.w > 0 else { return CGColor(gray: 0.5, alpha: 1) }
-    return Paint.mix(most.x / most.w, most.y / most.w, most.z / most.w)
-  }
-}
-
 /// One series, as Flow draws it. `part` is how much of its cover is here.
 struct FlowCover: Equatable {
-  var id = "", says = "", cover = "", part = 1.0, sending = false
+  var id = "", says = "", cover = "", layers: [String] = [], part = 1.0, sending = false
 }
 struct FlowLook: Equatable {
   var base = "", bg = "", rule = "", ink = "", sub = "", night = "", lamp = "", lit = "", corner = ""
@@ -155,11 +105,14 @@ final class Turned: CALayer {
   func show(_ new: [FlowCover], _ look: FlowLook, dark: Bool) {
     if look != self.look || dark != self.dark {
       (self.look, self.dark) = (look, dark)
-      cards.values.forEach { $0.layer.removeFromSuperlayer() }
+      cards.values.forEach { $0.close() }
       cards = [:]
     }
+    // Paging in another batch of ordinary books should leave the current view still.
+    func piles(_ items: [FlowCover]) -> [String] { items.compactMap { $0.id.hasPrefix("pile ") ? $0.id : nil } }
+    let change = !calm && !all.isEmpty && piles(all) != piles(new)
     all = new
-    place()
+    place(rearrange: change)
   }
 
   /// Where the one that's `far` from the middle goes.
@@ -228,7 +181,7 @@ final class Turned: CALayer {
   }
   private static let lens = CIContext()
 
-  func place() {
+  func place(rearrange: Bool = false) {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     var gone = cards
@@ -242,7 +195,15 @@ final class Turned: CALayer {
       }
       card.show(it, base: look.base, size: size, calm: calm)
       card.layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+      let old = rearrange ? (card.layer.presentation()?.transform ?? card.layer.transform) : nil
       card.layer.transform = pose(far)
+      if let old, !CATransform3DEqualToTransform(old, card.layer.transform) {
+        let slide = CABasicAnimation(keyPath: "transform")
+        slide.fromValue = NSValue(caTransform3D: old)
+        slide.duration = 0.28
+        slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        card.layer.add(slide, forKey: "pile")
+      }
       card.layer.zPosition = -abs(far)
       card.shade.opacity = Float(min(1, abs(far)) * 0.18 + min(1, max(0, abs(far) - 1) / 6) * 0.5)
     }
@@ -261,12 +222,14 @@ final class Turned: CALayer {
   private let tide = CALayer(), art = CALayer(), rim = CAShapeLayer(), wave = CAShapeLayer(), lamp = CALayer()
   private var now = FlowCover(), size = CGSize.zero, load: Task<Void, Never>?
   private let round: CGFloat
+  private var behind: [Card] = []
+  private let makeBack: () -> Card
 
   init(_ look: FlowLook, dark: Bool, scale: CGFloat) {
+    makeBack = { Card(look, dark: dark, scale: scale) }
     func paint(_ said: String) -> CGColor { Paint.read(said, dark: dark) }
     round = CGFloat(Double(look.corner.replacingOccurrences(of: "px", with: "")) ?? 6)
     layer.allowsEdgeAntialiasing = true
-    layer.backgroundColor = paint(look.bg)
     (layer.cornerRadius, shade.cornerRadius, tide.cornerRadius) = (round, round, round)
     tide.masksToBounds = true
     tide.backgroundColor = paint(look.rule)
@@ -286,6 +249,7 @@ final class Turned: CALayer {
   }
   func close() {
     load?.cancel()
+    behind.forEach { $0.close() }
     layer.removeFromSuperlayer()
   }
   func show(_ it: FlowCover, base: String, size: CGSize, calm: Bool) {
@@ -293,6 +257,23 @@ final class Turned: CALayer {
     let (old, grew) = (now, size != self.size)
     (now, self.size) = (it, size)
     layer.bounds.size = size
+    // Reuse the ordinary cover loader and its cancellation when a pile leaves the visible strip.
+    let backs = it.layers.prefix(2)
+    while behind.count > backs.count { behind.removeLast().close() }
+    layer.backgroundColor = backs.isEmpty ? shade.backgroundColor : nil
+    layer.sublayerTransform = backs.isEmpty ? CATransform3DIdentity : CATransform3DMakeScale(0.84, 0.84, 1)
+    for (i, cover) in backs.enumerated() {
+      if i == behind.count {
+        let back = makeBack()
+        layer.insertSublayer(back.layer, at: 0)
+        behind.append(back)
+      }
+      let back = behind[i]
+      back.show(FlowCover(id: cover, cover: cover), base: base, size: size, calm: calm)
+      let side: CGFloat = i == 0 ? 1 : -1
+      back.layer.position = CGPoint(x: size.width * (0.5 + side * 0.045), y: size.height * 0.49)
+      back.layer.setAffineTransform(CGAffineTransform(rotationAngle: side * 0.066))
+    }
     shade.frame = CGRect(origin: .zero, size: size)
     lamp.position = CGPoint(x: size.width - 21, y: 21)
     lamp.isHidden = !it.sending

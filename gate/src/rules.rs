@@ -67,6 +67,8 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
     let missing = RUN_EVERYWHERE.iter().filter(|c| !github.contains(**c));
     wrong.extend(missing.map(|c| format!("GitHub doesn't run `{c}`. Add it to .github/workflows/test.yml")));
 
+    wrong.extend(performance(&github, &read("package.json")?)?);
+
     let never = strays::never(&read("docs/words.md")?);
     for path in files.iter().filter(|p| p.starts_with("app/") && p.ends_with(".contract") && !p.contains(".test.")) {
         wrong.extend(strays::strays(path, &read(path)?, &never));
@@ -81,6 +83,19 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
         let text = read(path)?;
         wrong.extend(dead_links(root, path, &text));
         wrong.extend(expired(path, &text, today));
+    }
+    Ok(wrong)
+}
+
+/// A comment or a different npm command must not stand in for running the work limits.
+fn performance(workflow: &str, package: &str) -> Any<Vec<String>> {
+    let mut wrong = vec![];
+    let package: Value = serde_json::from_str(package)?;
+    if package["scripts"]["performance"] != "node ferry/performance.mjs" {
+        wrong.push("Restore npm run performance in package.json to run node ferry/performance.mjs".into());
+    }
+    if !workflow.lines().any(|line| line.trim() == "- run: npm run performance") {
+        wrong.push("Run npm run performance in .github/workflows/test.yml".into());
     }
     Ok(wrong)
 }
@@ -176,6 +191,9 @@ mod tests {
 
     #[test]
     fn each_rule_notices_when_it_is_broken() {
+        let package = r#"{"scripts":{"performance":"node ferry/performance.mjs"}}"#;
+        assert!(performance("      - run: npm run performance", package).unwrap().is_empty());
+        assert_eq!(performance("# - run: npm run performance", "{}").unwrap().len(), 2);
         let files = ["core/a.rs".to_string(), ".github/x".into()];
         assert!(map("| [`core/`](core) | x |", &files).is_empty());
         assert_eq!(map("| [`gone/`](gone) | x |", &files).len(), 2);

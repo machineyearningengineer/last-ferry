@@ -8,6 +8,7 @@ create table series(
   title text not null,
   works integer not null default 0,
   chapters integer not null default 0, -- fewer than works, if some have several editions
+  missing integer not null default 0,  -- whole chapters skipped between known numbers, across all editions
   done integer not null default 0,     -- how many chapters you've finished
   saved integer not null default 0,    -- how many chapters are really here, in one edition or another
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again

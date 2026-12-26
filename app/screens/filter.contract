@@ -1,4 +1,5 @@
 // What you're looking for, as pills. Each one is a few words you could have typed in the search box, and it's written there too.
+use chevron from "../look/parts.contract"
 use Face, Look, Small from "../look/style.contract"
 
 type Term = { key: string, text: string, says: string, not: bool }
@@ -56,17 +57,19 @@ component Filters:
                 image("symbol:close", width=10, height=10, color=look.bg, aria-hidden=true)
           // The pill is drawn round the button, because an iPhone hangs a menu only on a button of its own.
           row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "is") == "" ? look.rule : look.ink), background-color=(picked(it, "is") == "" ? look.bg : look.ink)):
-            button(popovertarget="progress", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "is") == "" ? look.ink : look.bg), aria-label=(picked(it, "is") == "" ? "Progress" : `Progress: ${picked(it, "is")}`), testId="by-progress"):
+            button(popovertarget="progress", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 16 : 0), padding=(mac ? "0 8px 0 0" : "0 40px 0 12px"), buttonStyle="plain", color=(picked(it, "is") == "" ? look.ink : look.bg), aria-label=(picked(it, "is") == "" ? "Progress" : `Progress: ${picked(it, "is")}`), testId="by-progress"):
               text(picked(it, "is") == "" ? "Progress" : picked(it, "is"), class=Face, font-weight=(picked(it, "is") == "" ? 400 : 600), color=(picked(it, "is") == "" ? look.ink : look.bg))
-            image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "is") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
+            svg(viewBox="0 0 16 16", width=16, height=16, position="absolute", right=12, color=(picked(it, "is") == "" ? look.ink : look.bg), pointer-events="none", aria-hidden=true):
+              path(d=chevron(false), fill="currentColor")
             column(id="progress", popover="auto", role="menu", aria-label="Progress"):
               for o in stages() key=o.text:
                 button(press=set(chosen(it, "is", o.text)), popovertarget="progress", popovertargetaction="hide", role="menuitemradio", aria-checked=holds(it, o.text), testId=`offer-${o.text}`):
                   text(o.says)
           row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "rated") == "" ? look.rule : look.ink), background-color=(picked(it, "rated") == "" ? look.bg : look.ink)):
-            button(popovertarget="rating", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "rated") == "" ? look.ink : look.bg), aria-label=(picked(it, "rated") == "" ? "Rating" : `Rating: ${picked(it, "rated")}`), testId="by-rating"):
+            button(popovertarget="rating", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 16 : 0), padding=(mac ? "0 8px 0 0" : "0 40px 0 12px"), buttonStyle="plain", color=(picked(it, "rated") == "" ? look.ink : look.bg), aria-label=(picked(it, "rated") == "" ? "Rating" : `Rating: ${picked(it, "rated")}`), testId="by-rating"):
               text(picked(it, "rated") == "" ? "Rating" : picked(it, "rated"), class=Face, font-weight=(picked(it, "rated") == "" ? 400 : 600), color=(picked(it, "rated") == "" ? look.ink : look.bg))
-            image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "rated") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
+            svg(viewBox="0 0 16 16", width=16, height=16, position="absolute", right=12, color=(picked(it, "rated") == "" ? look.ink : look.bg), pointer-events="none", aria-hidden=true):
+              path(d=chevron(false), fill="currentColor")
             column(id="rating", popover="auto", role="menu", aria-label="Rating"):
               for o in ratings() key=o.text:
                 button(press=set(chosen(it, "rated", o.text)), popovertarget="rating", popovertargetaction="hide", role="menuitemradio", aria-checked=holds(it, o.text), testId=`offer-${o.text}`):
@@ -75,9 +78,10 @@ component Filters:
           Facet(kind="lang", name="Language", current=picked(it, "lang"), menu=it.languages, mac=mac, set=set)
           Facet(kind="translator", name="Translator", current=picked(it, "translator"), menu=it.translators, mac=mac, set=set)
           row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "added") == "" ? look.rule : look.ink), background-color=(picked(it, "added") == "" ? look.bg : look.ink)):
-            button(popovertarget="added", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "added") == "" ? look.ink : look.bg), aria-label=(picked(it, "added") == "" ? "Added" : `Added: ${picked(it, "added")}`), testId="by-added"):
+            button(popovertarget="added", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 16 : 0), padding=(mac ? "0 8px 0 0" : "0 40px 0 12px"), buttonStyle="plain", color=(picked(it, "added") == "" ? look.ink : look.bg), aria-label=(picked(it, "added") == "" ? "Added" : `Added: ${picked(it, "added")}`), testId="by-added"):
               text(picked(it, "added") == "" ? "Added" : picked(it, "added"), class=Face, font-weight=(picked(it, "added") == "" ? 400 : 600), color=(picked(it, "added") == "" ? look.ink : look.bg))
-            image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "added") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
+            svg(viewBox="0 0 16 16", width=16, height=16, position="absolute", right=12, color=(picked(it, "added") == "" ? look.ink : look.bg), pointer-events="none", aria-hidden=true):
+              path(d=chevron(false), fill="currentColor")
             column(id="added", popover="auto", role="menu", aria-label="Added"):
               for o in times() key=o.text:
                 button(press=set(chosen(it, "added", o.text)), popovertarget="added", popovertargetaction="hide", role="menuitemradio", aria-checked=holds(it, o.text), testId=`offer-${o.text}`):
@@ -103,9 +107,10 @@ component Facet:
   view:
     if !menu.isEmpty():
       row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(current == "" ? look.rule : look.ink), background-color=(current == "" ? look.bg : look.ink)):
-        button(popovertarget=kind, aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(current == "" ? look.ink : look.bg), aria-label=(current == "" ? name : `${name}: ${current}`), testId=`by-${kind}`):
+        button(popovertarget=kind, aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 16 : 0), padding=(mac ? "0 8px 0 0" : "0 40px 0 12px"), buttonStyle="plain", color=(current == "" ? look.ink : look.bg), aria-label=(current == "" ? name : `${name}: ${current}`), testId=`by-${kind}`):
           text(current == "" ? name : current, class=Face, font-weight=(current == "" ? 400 : 600), color=(current == "" ? look.ink : look.bg), line-clamp=1)
-        image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(current == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
+        svg(viewBox="0 0 16 16", width=16, height=16, position="absolute", right=12, color=(current == "" ? look.ink : look.bg), pointer-events="none", aria-hidden=true):
+          path(d=chevron(false), fill="currentColor")
         column(id=kind, popover="auto", role="menu", aria-label=name):
           for o in menu key=o.text:
             button(press=set(o.include), popovertarget=kind, popovertargetaction="hide", role="menuitemcheckbox", aria-checked=o.on, testId=`offer-${o.text}`):

@@ -17,8 +17,14 @@ use ferry_core::Print;
 use serde_json::{Value, json};
 use std::{fmt::Write, fs, path::Path};
 
+mod connect;
+mod kavita;
 mod progress;
+mod sharing;
+mod stream;
 pub(crate) use progress::PROGRESS;
+pub(crate) use sharing::SHARING;
+pub(crate) use stream::STREAM;
 
 const FILE: &str = "servers.json";
 /// Where Komga and Suwayomi keep their catalogues, for whoever only knows the server's address.
@@ -34,6 +40,11 @@ pub(crate) const CONNECT: Action = Action {
             must: true,
             says: "Its address. For Kavita, the OPDS link in your settings there, which has your key in it",
         },
+        may(
+            "profile",
+            Kind::Text,
+            "Experimental opds:kavita-atom:0. Requires HTTPS except on loopback for local trials",
+        ),
         may("user", Kind::Text, "Your name there, if it asks for one"),
         may("password", Kind::Secret, "Ask for your password there too"),
         may("name", Kind::Text, "What to call it. What it calls itself, unless you say"),
@@ -55,7 +66,7 @@ pub(crate) const BROWSE: Action = Action {
         may("at", Kind::Text, "A server's name, or an `at` from the last answer"),
         may("words", Kind::Text, "Search the whole server for a series called something like this"),
     ],
-    does: Does::Looks,
+    does: Does::LooksFurther,
     run: browse,
 };
 
@@ -71,6 +82,7 @@ pub(crate) struct Server {
     pub(crate) name: String,
     pub(crate) line: Line,
     seal: LessSafeKey,
+    kavita: bool,
 }
 fn rows(home: &Path) -> Vec<Value> {
     fs::read(home.join(FILE)).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default()
@@ -98,9 +110,19 @@ impl Spot {
 impl Server {
     fn read(row: &Value) -> Option<Server> {
         let word = |name: &str| row[name].as_str();
-        let line = Line::new(word("address")?, word("user").map(|user| (user, word("password").unwrap_or(""))));
+        let kavita = match row.get("profile") {
+            Some(p) if p == kavita::PROFILE && word("user").is_none() => true,
+            Some(_) => return None,
+            None => false,
+        };
+        let line = Line::new(word("address")?, word("user").map(|user| (user, word("password").unwrap_or(""))))
+            .ok()?
+            .connected(kavita);
+        if kavita {
+            kavita::check(&line).ok()?;
+        }
         let seal = LessSafeKey::new(UnboundKey::new(&AES_256_GCM_SIV, &unhex(word("seal")?)?).ok()?);
-        Some(Server { id: word("id")?.into(), name: word("name")?.into(), line: line.ok()?, seal })
+        Some(Server { id: word("id")?.into(), name: word("name")?.into(), line, seal, kavita })
     }
     fn all(home: &Path) -> Vec<Server> {
         rows(home).iter().filter_map(Server::read).collect()
@@ -137,8 +159,7 @@ impl Server {
     }
     pub(crate) fn page(&self, spot: &Spot) -> R<Page> {
         let path = self.line.whole(&spot.path);
-        let feed = feed::read(&self.line.page(&path)?)
-            .ok_or("The server answered with something that isn't a list of comics")?;
+        let feed = kavita::read(&self.line, &path, self.kavita)?;
         let series = feed::series(&spot.path, &spot.title, &feed.title);
         Ok(Page { path, series, title: spot.title.clone(), feed })
     }
@@ -155,7 +176,16 @@ impl Server {
     /// What a file on it is known by here, and where it is.
     pub(crate) fn book(&self, from: &Page, book: &Book) -> Option<(String, String)> {
         let path = self.line.follow(&from.path, &book.link)?;
-        let print = Print::of(format!("{} {}", self.id, self.line.short(&path)).as_bytes()).to_string();
+        // Keep the old spelling for IDs only. Otherwise existing copies would disappear from browse and progress.
+        let legacy;
+        let identity = if book.holds != Holds::Nothing && book.link.contains("markAsRead=true") {
+            legacy = self.line.follow(&from.path, &book.link.replace("markAsRead=true", "markAsRead=false"))?;
+            &legacy
+        } else {
+            &path
+        };
+        let print = Print::of(format!("{} {}", self.id, self.line.short(identity)).as_bytes()).to_string();
+        let path = if self.kavita { kavita::archive(&self.line, &path)? } else { feed::without_progress(&path) };
         Some((print.chars().take(12).collect(), path))
     }
     /// The page that answers a search.
@@ -180,33 +210,15 @@ pub(crate) struct Page {
     pub(crate) feed: Feed,
 }
 
-/// Goes there with what you gave, and says what it calls itself.
-fn meet(address: &str, login: Option<(&str, &str)>) -> R<(Line, Feed)> {
-    let asked = |line: Line| -> R<Option<(Line, Feed)>> {
-        let path = if line.path().is_empty() { "/".into() } else { line.path().to_string() };
-        Ok(feed::read(&line.page(&path)?).map(|feed| (line, feed)))
-    };
-    let first = Line::new(address, login)?;
-    let bare = first.path().is_empty();
-    let tries = if bare { USUAL.as_slice() } else { &[] };
-    for path in tries {
-        match asked(Line::new(address, login)?.at(path)) {
-            Ok(Some(found)) => return Ok(found),
-            Err(e) if !matches!(e.downcast_ref(), Some(Fail::Nothing)) => return Err(e),
-            _ => {}
-        }
-    }
-    let lost = "There's no list of comics at that address. In Kavita, copy the OPDS link from your settings. For Komga and Suwayomi, the server's own address is enough";
-    match asked(first) {
-        Ok(found) => found.ok_or_else(|| lost.into()),
-        Err(e) if matches!(e.downcast_ref(), Some(Fail::Nothing)) => Err(lost.into()),
-        Err(e) => Err(e),
-    }
-}
 fn connect(a: &Asked) -> R<Answer> {
     let (address, user) = (a.text("address").unwrap_or(""), a.text("user").filter(|user| !user.is_empty()));
     let login = user.map(|user| (user, a.text("password").unwrap_or("")));
-    let (line, feed) = meet(address, login).map_err(|e| match (e.downcast_ref(), user) {
+    let kavita = match a.text("profile") {
+        None => false,
+        Some(kavita::PROFILE) if login.is_none() && a.text("password").is_none() => true,
+        _ => return Err("Choose a supported server profile and its required sign-in".into()),
+    };
+    let (line, feed) = connect::meet(address, login, kavita).map_err(|e| match (e.downcast_ref(), user) {
         (Some(Fail::Login), None) => "The server wants to know who you are. Add --user with your name there, and --password. For Kavita, connect the OPDS link from your settings there instead".into(),
         (Some(Fail::Login), Some(_)) => "The server doesn't know that name and password".into(),
         _ => e,
@@ -219,7 +231,9 @@ fn connect(a: &Asked) -> R<Answer> {
     let called: String = ferry_core::name::clean(&called).replace('.', " ").chars().take(40).collect();
     // The same one with another password or key is still the same one, so what you kept from it is still known.
     let same = |row: &Value| {
-        let was = Server::read(row).is_some_and(|was| was.line.origin() == line.origin());
+        let was = Server::read(row).is_some_and(|was| {
+            was.line.origin() == line.origin() && was.kavita == kavita && (!kavita || was.line.path() == line.path())
+        });
         was && (row["name"] == called.as_str() || row["address"] == line.address().as_str())
     };
     let was = rows.iter().position(same).map(|n| rows.remove(n));
@@ -229,6 +243,10 @@ fn connect(a: &Asked) -> R<Answer> {
     let old = |field: &str| was.as_ref().and_then(|was| was[field].as_str().map(str::to_string));
     let (id, seal) = (old("id").map_or_else(random::<4>, Ok)?, old("seal").map_or_else(random::<32>, Ok)?);
     let mut row = json!({ "id": id, "name": name, "address": line.address(), "seal": seal });
+    if kavita {
+        kavita::public(&line, &name)?;
+        row["profile"] = kavita::PROFILE.into();
+    }
     if let Some((user, password)) = login {
         row["user"] = user.into();
         row["password"] = password.into();
@@ -281,7 +299,7 @@ fn browse(a: &Asked) -> R<Answer> {
         let note = if here { ", kept".into() } else { why.as_ref().map_or(String::new(), |why| format!(" ({why})")) };
         writeln!(text, "  {id}  {}{note}", book.title)?;
         books.push(
-            json!({ "title": book.title, "book": id, "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
+            json!({ "title": book.title, "book": id, "stream_pages": stream::count(&server, &page, book), "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
         );
     }
     let next = server.after(&page).map(|to| server.close(&to)).transpose()?;
@@ -293,6 +311,9 @@ fn browse(a: &Asked) -> R<Answer> {
             Some(_) => format!("\n`ferry keep {at} FOLDER` keeps the whole series, and --book keeps one of them\n"),
             None => format!("\n`ferry keep {at} --book ID FOLDER` keeps one of them\n"),
         };
+    }
+    if books.iter().any(|book| book["stream_pages"].is_number()) {
+        writeln!(text, "\n`ferry server-page {at} BOOK FILE --page 1 FOLDER` gets one picture")?;
     }
     if books.iter().any(|book| book["here"] == true && book["progress"] == true) {
         writeln!(text, "\n`ferry server-progress {at} BOOK FOLDER` compares where you are")?;

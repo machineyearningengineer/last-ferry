@@ -37,9 +37,13 @@ home() {
 share() {
   mkdir "$1"
   cp -p "$3" "$1/"
+  start "$1" "$2"
+}
+start() {
   ip netns exec "$1" ./ferry share "$1" --port 7000 --network --data "$1.data" >"$1.log" 2>&1 &
+  echo "$!" >"$1.server"
   for _ in $(seq 100); do
-    if ip netns exec "$1" nc -z "$2" 7000; then return; fi
+    if ip netns exec "$1" nc -z "$2" 7000 2>/dev/null; then return; fi
     sleep 0.1
   done
   echo "$1 did not start" >&2
@@ -76,6 +80,23 @@ done
 echo "$good of $n copied all 4 MiB with identical archives"
 test "$good" = "$n"
 
+# Leave one MiB for a four MiB chapter on a disposable filesystem.
+# Never fill the container's own disk, even if the mount failed.
+mkdir tight.got
+mount -t tmpfs -o size=32m tmpfs tight.got
+dd if=/dev/zero of=tight.got/.reserved bs=1048576 count=31 2>/dev/null
+invite sam 203.0.113.200 tight
+status=0
+copy 3 tight || status=$?
+test "$status" = 2
+grep -q 'Ferry always leaves' tight.log
+test -z "$(find tight.got -name '*.cbz')"
+rm tight.got/.reserved
+copy 3 tight
+cmp "$first" "$(find tight.got -name '*.cbz')"
+umount tight.got
+echo "A full disk left no partial chapter. The same invitation worked after making room"
+
 # The same invitation must work once the router lets the neighbour in.
 share h2 192.168.1.2 "$first"
 invite h2 203.0.113.2 neighbour
@@ -88,3 +109,8 @@ ip netns exec r2 iptables -I FORWARD -i wan -p tcp --dport 7000 -j ACCEPT
 copy 3 neighbour
 cmp "$first" "$(find neighbour.got -name '*.cbz')"
 echo "The neighbour could copy only after port forwarding"
+
+if [ "${2:-0}" -gt 0 ]; then
+  outage=$2
+  . ./outage.sh
+fi

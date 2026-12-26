@@ -11,12 +11,14 @@ use std::{
 };
 
 /// The number of the last list you signed is here too, so it never goes back.
-const CHOICES: [&str; 8] = ["called", "limit", "name", "notes", "number", "paused", "public", "sites"];
+const CHOICES: [&str; 10] =
+    ["called", "limit", "name", "notes", "number", "paused", "public", "script", "sites", "undo"];
 /// Which version a chapter of yours is counts too. If that were forgotten, a fix would look like something new. So does a
 /// publisher's seal that a file lost, or what you changed would look like yours alone, what people are called, and which
 /// comics on a server you kept.
 fn chosen(name: &str) -> bool {
-    CHOICES.contains(&name) || ["fix ", "heard ", "kept ", "seal "].iter().any(|kind| name.starts_with(kind))
+    CHOICES.contains(&name)
+        || ["fix ", "heard ", "kept ", "seal ", "details "].iter().any(|kind| name.starts_with(kind))
 }
 /// Long enough that nobody is still going back and forth between two versions.
 const OLD: Duration = Duration::from_secs(30 * 86_400);
@@ -30,6 +32,10 @@ impl Shelf {
     /// What this folder is known as in Ferry's home.
     pub(crate) fn folder(&self) -> &str {
         &self.called
+    }
+    /// Only the default or an explicit resume lets guests receive new replies.
+    pub(crate) fn guest_pause(&self) -> R<bool> {
+        Ok(!matches!(self.own("paused")?.as_deref(), None | Some("0")))
     }
     pub(crate) fn own(&self, name: &str) -> R<Option<String>> {
         if chosen(name) {
@@ -104,6 +110,11 @@ mod tests {
         let (one, two) = (home.join("one"), home.join("two"));
         let at = home.join(format!("{}-{}.db", called(&home, &one), db::shape()));
         let shelf = Shelf::open(&home, &one).unwrap();
+        assert!(!shelf.guest_pause().unwrap());
+        shelf.set("paused", "unknown").unwrap();
+        assert!(shelf.guest_pause().unwrap());
+        shelf.set("paused", "0").unwrap();
+        assert!(!shelf.guest_pause().unwrap());
         shelf.set("limit", "5").unwrap();
         shelf.set("paused", "1").unwrap();
         shelf.set("known", "1").unwrap();

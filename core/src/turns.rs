@@ -1,8 +1,5 @@
 //! Whose page goes out next, and how many go at once.
 //!
-//! It holds no lines, bytes or clock, like [`Crowd`](crate::Crowd). A program tells it who's waiting and how much of each
-//! page has gone, and it says who goes.
-//!
 //! When our own line is the slow one, only a couple go at once. Sending to everybody takes just as long, and then nobody
 //! has a whole page to pass on until the end. When theirs are the slow ones, that leaves most of ours unused. Nothing
 //! tells the two apart until more are let in: only on a full line does that slow down whoever was going already. So we try
@@ -44,7 +41,6 @@ struct Wait<W> {
     id: u64,
     who: W,
     size: u64,
-    /// How much of it they had before it was somebody else's turn, and when they have to go on.
     sent: u64,
     due: u64,
 }
@@ -53,10 +49,8 @@ struct Turn<W> {
     who: W,
     since: u64,
     size: u64,
-    /// What they had when it began, and what they have now.
     from: u64,
     sent: u64,
-    /// When they last took something.
     moved: u64,
     /// What they'd been sent, and when they'd last taken something, when we started to time them.
     mark: Option<(u64, u64)>,
@@ -137,7 +131,7 @@ impl<W: Copy + Eq> Turns<W> {
             self.room = FEW;
         }
     }
-    /// Whether it's their turn.
+    /// Whether it is their turn.
     pub fn goes(&self, id: u64) -> bool {
         self.on.iter().any(|t| t.id == id)
     }
@@ -149,9 +143,9 @@ impl<W: Copy + Eq> Turns<W> {
             self.look = now.saturating_add(LOOK);
         }
         let first = self.waiting.iter().min_by_key(|w| (w.due > now, self.going(w.who), w.id));
-        let Some(&Wait { id, who, size, sent, .. }) = first else { return Next::Nobody };
+        let Some(&Wait { id, who, size, sent, due }) = first else { return Next::Nobody };
         let more = matches!(self.step, Step::Trying { most, .. } if self.on.len() < most && self.going(who) == 0);
-        if more || self.count(now) < self.room {
+        if more || due.saturating_add(DUE) <= now || self.count(now) < self.room {
             self.waiting.retain(|w| w.id != id);
             self.on.push(Turn { id, who, since: now, size, from: sent, sent, moved: now, mark: None });
             return Next::Go(id);
@@ -169,6 +163,11 @@ impl<W: Copy + Eq> Turns<W> {
     }
 
     fn look(&mut self, now: u64) {
+        // A page once expected to be quick is still here. Stop filling the old number of slots.
+        if self.room > FEW && self.on.iter().any(|t| now.saturating_sub(t.since) >= QUICK) {
+            self.room = FEW;
+            self.step(Step::Resting(now.saturating_add(LONG)));
+        }
         match self.step {
             Step::Resting(until) if now < until => {}
             // Things change, so what there was room for has to be shown again.

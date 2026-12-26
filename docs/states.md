@@ -14,7 +14,7 @@ Hidden state is where bugs live. Anything that can be in more than one state get
 | Claimed | Expired | Nobody asks again for 90 days |
 | Filled, Expired | Nothing | It’s finished. Asking again starts a new one |
 
-This one is in the code, as `WISH` in `prototype/community.mjs`.
+Requests and comments run in the [community prototype](../prototype/community.mjs) only. The request table is called `WISH`.
 
 ## A comment
 
@@ -25,7 +25,7 @@ This one is in the code, as `WISH` in `prototype/community.mjs`.
 | Hidden | Shown, Gone | A moderator changes their mind, or the writer takes it back |
 | Gone | Nothing | The words are deleted. Its place stays, so replies still make sense |
 
-This one is `COMMENT` in the same file.
+This one is `COMMENT` in the same prototype.
 
 ## A copy of a release
 
@@ -55,6 +55,10 @@ Which files are there says it, so nothing can remember it wrongly.
 [What happens in each state, whatever happens to it](grid.md), has a square for everything we could think of, and the build fails if one is empty.
 
 A chapter never goes from Saved to Deleted in one step, and [`research/proofs/Gone.tla`](../research/proofs/Gone.tla) checks that with one of three devices off for as long as it likes. [`ferry/gone.test.mjs`](../ferry/gone.test.mjs) does it with real ones.
+
+## Two devices read the same chapter
+
+If the tablet stops at page four and the phone then goes back to page one before they sync, both resume on page one. The reader offers the other position when it differs. Tap it to jump there, or keep reading to dismiss it. A jump can be undone. [Device test](../ferry/devices.test.mjs) · [Reader test](../app/app.test.contract)
 
 ## Another ferry, as we see it
 

@@ -87,7 +87,8 @@ impl Shelf {
     }
     /// Your other tries at the same chapter, by the same maker and in the same language.
     fn tries(&self, work: &Work) -> R<Vec<Work>> {
-        let sql = format!("{WORK} where chapter = ? and maker = ? and lang = ? and id <> ?");
+        // The plus keeps SQLite from going by language, which reads everything in it for each one that's signed.
+        let sql = format!("{WORK} where chapter = ? and maker = ? and +lang = ? and id <> ?");
         self.db.all(&sql, params![work.chapter, work.maker, work.lang, work.id], Work::read)
     }
     /// The one to sign now. An earlier try that isn't signed yet goes first, so this can say it's a fix of it.
