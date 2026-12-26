@@ -69,7 +69,15 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 // Each of them was somewhere else. The latest wins, and the other place is offered once.
 { const at = async who => (await ferry(who, "pages", await release(who, 5))).is.elsewhere; await ferry("tablet", "read", await release("tablet", 5), "--page", "2"); await ferry("desk", "read", await release("desk", 5), "--page", "4"); await both()
   const [desk, tablet] = [await at("desk"), await at("tablet")]; T("the latest place wins on both, and each hears where the other one was", await page("tablet") === 4 && await page("desk") === 4 && desk.length === 1 && desk[0].page === 2 && !desk[0].here && tablet.length === 1 && tablet[0].page === 2 && tablet[0].here, JSON.stringify([desk, tablet]))
-  await ferry("desk", "read", await release("desk", 5), "--page", "3"); T("and once you've read on, it isn't said again", (await at("desk")).length === 0); await ferry("desk", "read", await release("desk", 5), "--off"); await both() }
+  await ferry("desk", "read", await release("desk", 5), "--page", "3"); T("and once you've read on, it isn't said again", (await at("desk")).length === 0)
+  // Both read offline again, this time with the newest position nearer the beginning.
+  await both()
+  await ferry("desk", "read", await release("desk", 5), "--page", "4")
+  await ferry("tablet", "read", await release("tablet", 5), "--page", "1")
+  await both()
+  const previous = await at("tablet")
+  T("rereading wins too, without losing the other device’s later page", await page("desk") === 1 && await page("tablet") === 1 && previous.some(p => !p.here && p.page === 4))
+  await ferry("desk", "read", await release("desk", 5), "--off"); await both() }
 
 // Somebody who can reach the desk but isn't one of its devices.
 { const plain = await fetch(`http://127.0.0.1:${new URL(link).port}/by/${key}.json`, { method: "PUT", body: "{}" }).then(r => r.status, () => 0); T("nobody can give it anything in the open", plain === 404 || plain === 405, plain)

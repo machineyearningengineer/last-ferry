@@ -56,6 +56,10 @@ Which files are there says it, so nothing can remember it wrongly.
 
 A chapter never goes from Saved to Deleted in one step, and [`research/proofs/Gone.tla`](../research/proofs/Gone.tla) checks that with one of three devices off for as long as it likes. [`ferry/gone.test.mjs`](../ferry/gone.test.mjs) does it with real ones.
 
+## Two devices read the same chapter
+
+If the tablet stops at page four and the phone then goes back to page one before they sync, both resume on page one. The reader offers the other position when it differs. Tap it to jump there, or keep reading to dismiss it. A jump can be undone. [Device test](../ferry/devices.test.mjs) · [Reader test](../app/app.test.contract)
+
 ## Another ferry, as we see it
 
 One record for each ferry, kept while a chapter is copied. It’s [`core/src/crowd.rs`](../core/src/crowd.rs), and it runs against a pretend network of up to sixty ferries in [`core/laws/crowd.rs`](../core/laws/crowd.rs).

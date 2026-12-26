@@ -78,14 +78,20 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 
 ## Build it
 
-You need Xcode, Rust, Node 22 and a checkout of [Exact](https://github.com/expo/exact).
+You need Xcode, Rust, Node 24.8 or newer and a checkout of [Exact](https://github.com/expo/exact).
 
 ```sh
 rustup target add aarch64-apple-ios-sim
 EXACT=~/dev/exact node app/build.mjs simulator
 EXACT=~/dev/exact node app/build.mjs mac      # makes app/.exact/build/macos/Ferry.app
-cd app && exact test      # every screen, without a phone, in under a second
+cargo build --release -p ferry
+node app/tests/fixtures.mjs
+(cd app && exact test)    # screen tests without a phone
 ```
+
+The fixture check builds three comics in a temporary library, finishes one and runs the app’s own TypeScript against the local Ferry binary. It compares the shelf, series details, chapter list and next chapter with the answers in `app.test.contract`. Only the release IDs change with each temporary signing identity. The check verifies their links before giving them stable names. It needs no server or personal library.
+
+After an intentional change, run `node app/tests/fixtures.mjs --write` from the repository root. Review `git diff -- app/app.test.contract` and rerun both checks. The generator replaces only the marked answers, leaving the screen assertions alone.
 
 ## Not done yet
 

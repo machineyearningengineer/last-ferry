@@ -17,6 +17,12 @@
       {"in": ["listed"], "does": "Its pages come, and the next chapter’s too", "proof": ["ferry/shelves.test.mjs", "opening one fetches it and the next one, and nothing else"]},
       {"in": ["arriving"], "does": "It opens, and says which pages aren’t here", "proof": ["ferry/arrive.test.mjs", "a chapter that's half here opens, and says what's missing"]},
       {"in": ["removed", "deleted"], "does": "You can’t, until you undo it", "proof": ["ferry/gone.test.mjs", "a series leaves this device's shelf at once"]} ] },
+    { "when": "You return to a chapter with a saved place", "squares": [
+      {"in": ["saved"], "does": "Paired devices use the latest place, even when you went back. A different place on the other device is offered too", "proof": ["ferry/devices.test.mjs", "rereading wins too, without losing the other device’s later page"]},
+      {"in": ["listed"], "does": "Your page and bookmark wait for the chapter to arrive", "proof": ["ferry/shelves.test.mjs", "and your place and your bookmark waited for it"]},
+      {"in": ["arriving"], "does": "You can open the saved page once it arrives, even if other pages are missing", "proof": ["ferry/arrive.test.mjs", "a chapter that's half here opens, and says what's missing"]},
+      {"in": ["removed"], "does": "Undo puts it back with your saved page", "proof": ["ferry/gone.test.mjs", "on all of them, with your page"]},
+      {"in": ["deleted"], "does": "The saved place cannot restore the file. Even syncing with a device that still had a copy leaves it off the shelf", "proof": ["ferry/gone.test.mjs", "and it brings nothing back"]} ] },
     { "when": "You make room for something else", "squares": [
       {"in": ["saved"], "does": "It leaves if another of your devices has every page. If none can be reached, it stays and says why", "proof": ["ferry/room.test.mjs", "if nobody who has it can be reached, it stays"]},
       {"in": ["listed", "arriving"], "does": "There’s nothing to let go of. You can stop one that’s arriving", "proof": ["ferry/arrive.test.mjs", "forgetting it leaves nothing"]},
