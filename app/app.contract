@@ -906,11 +906,14 @@ component App:
   derive beside_it = asked == "" ? before_pile.slice(0, lead) : []
   derive heaps_on = split >= 0 ? heaps.slice(split + 1) : heaps.slice(lead)
   derive first_books = split >= 0 ? 0 : max(0, lead - heaps.length)
-  derive found = asked != "" ? hits.series.slice(0, 60) : alone != "" ? [] : stock.slice(first_books)
+  // An open pile already shows these comics. Keep their ordinary shelf order for when it closes.
+  derive shown_inside = split < 0 || shape == "flow" ? [] : inner.all.map(m => m.s.id).filter(id => id != "")
+  derive shelf_matches = asked != "" ? hits.series.slice(0, 60) : alone != "" ? [] : stock.slice(first_books)
+  derive found = shown_inside.isEmpty() ? shelf_matches : shelf_matches.filter(s => !shown_inside.includes(s.id))
   derive fill = shape == "spines" ? 0 : after_heaps(heaps_on.length, abreast)
   derive blocks = range(17).map(i => found.slice(fill + i * 60).slice(0, 60))
   // Flow draws its own, and spines are packed by how thick they are.
-  derive spines = stands(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, screen.height, covers)
+  derive spines = stands(alone != "" ? stock.slice(0, 1020) : found.slice(0, 1020), room, screen.height, covers)
   derive going_row = front.isEmpty() ? [] : [Shelfful(id="going", series=stock.slice(0, first_books), heaps=beside_it, within=[])]
   // Start at the stack's own column when there is room for the name and the two controls.
   derive prior_rows = split < 0 ? [] : heaped(before_pile.slice(lead), [], abreast)
