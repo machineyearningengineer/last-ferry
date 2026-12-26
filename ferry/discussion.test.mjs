@@ -1,5 +1,5 @@
 // Separate homes, one portable discussion folder, and only one reader with the book.
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
@@ -28,8 +28,15 @@ const reply = ask("bob","comment","Red","Agreed", "--reply", post.id)
 check("a reader without the comic can reply", reply.by && reply.by !== post.by)
 const hidden = ask("alice","comments")
 check("a reply inherits the spoiler boundary and neither text is returned", hidden.covered === 2 && hidden.comments.length === 0 && !JSON.stringify(hidden).includes("ending"))
+const inbox = (who,...args) => run(who,"replies",group,talk,...args)
+check("reply alerts respect the same spoiler boundary", inbox("alice").replies.length === 0 && inbox("alice","--seen",reply.id).error)
+check("a reader gets no alert for replying to someone else", inbox("bob","--reveal").replies.length === 0)
 run("alice","read",release,"--page","2")
 check("saved progress uncovers both messages", ask("alice","comments").comments.length === 2)
+check("the saved page releases the reply notification", inbox("alice").replies[0].id === reply.id)
+const files = readdirSync(talk).sort().join()
+check("marking a reply read changes nothing in the discussion folder", inbox("alice","--seen",reply.id).seen === reply.id && files === readdirSync(talk).sort().join())
+check("read receipts persist across restarts", inbox("alice").replies.length === 0)
 check("another writer cannot retract a comment", ask("bob","respond",post.id,"retract").error)
 check("upvoting once succeeds", ask("bob","respond",post.id,"vote").id)
 check("a repeat vote is refused", ask("bob","respond",post.id,"vote").error)
@@ -57,3 +64,18 @@ const copied = JSON.parse(original)
 writeFileSync(talk + "/" + release + "-repacked.comment", JSON.stringify(copied,null,2))
 const after = ask("alice","comments","--reveal")
 check("copying the original signed message again cannot undo a retraction", after.comments.length === 1 && after.comments[0].id === recovered.id)
+
+const another = "9".repeat(64)
+const question = run("alice","comment",group,talk,another,"Blue","Has anyone read this?")
+run("alice","comment",group,talk,another,"Blue","One more thought","--reply",question.id)
+check("replying to yourself sends no alert", inbox("alice").replies.length === 0)
+const watcher = spawn(ferry,["replies",group,talk,root+"/alice","--wait","10","--json","--data",root+"/alice-data"])
+let output = ""
+watcher.stdout.on("data",chunk => output += chunk)
+const ended = new Promise(resolve=>watcher.on("close",resolve))
+await new Promise(resolve=>setTimeout(resolve,350))
+const newReply = run("bob","comment",group,talk,another,"Red","Yes","--reply",question.id)
+check("a waiting reader is notified across chapters", await ended === 0 && JSON.parse(output).replies[0].id === newReply.id)
+check("a reply cannot notify a different group", run("alice","replies",other,talk).replies.length === 0)
+run("bob","respond",group,talk,another,newReply.id,"retract")
+check("a retracted reply leaves the inbox", inbox("alice").replies.length === 0)

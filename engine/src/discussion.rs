@@ -1,4 +1,5 @@
 //! Signed chapter discussions in a folder the readers choose separately from their books.
+mod inbox;
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
@@ -9,6 +10,7 @@ use ferry_core::{
     list::{self, List},
 };
 use ferry_discussion::{Comment, Response};
+pub(crate) use inbox::REPLIES;
 use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -79,10 +81,14 @@ fn data(path: &Path) -> R<Vec<u8>> {
     }
     Ok(bytes)
 }
-impl Thread {
+struct Folder {
+    group: PublicKey,
+    dir: PathBuf,
+    identity: PathBuf,
+}
+impl Folder {
     fn open(a: &Asked) -> R<Self> {
         let group = a.text("group").and_then(PublicKey::read).ok_or("Use the community’s public key")?;
-        let release = a.text("release").and_then(Print::read).ok_or("Use a release from works")?;
         let dir = Path::new(a.text("discussion").filter(|s| !s.is_empty()).ok_or("Choose a discussion folder")?)
             .canonicalize()?;
         let books = a.folder.canonicalize()?;
@@ -95,33 +101,56 @@ impl Thread {
             return Err("Keep your private data outside the discussion folder".into());
         }
         let identity = home.join("discussion").join(Print::of(group.to_string().as_bytes()).to_string());
+        Ok(Self { group, dir, identity })
+    }
+    fn files(&self, only: Option<Print>) -> R<BTreeMap<Print, Vec<PathBuf>>> {
+        let mut files = BTreeMap::<Print, Vec<PathBuf>>::new();
+        for entry in fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some((prefix, _)) =
+                name.to_str().and_then(|s| s.strip_suffix(".comment")).and_then(|s| s.split_once('-'))
+            else {
+                continue;
+            };
+            let Some(release) = Print::read(prefix) else { continue };
+            if only.is_some_and(|r| r != release) || !entry.file_type()?.is_file() {
+                continue;
+            }
+            let batch = files.entry(release).or_default();
+            if batch.len() >= 4096 {
+                return Err(
+                    "More than 4,096 messages for this chapter. Split the discussion into smaller folders".into()
+                );
+            }
+            batch.push(entry.path());
+        }
+        Ok(files)
+    }
+}
+impl Thread {
+    fn open(a: &Asked) -> R<Self> {
+        let release = a.text("release").and_then(Print::read).ok_or("Use a release from shelf")?;
+        let folder = Folder::open(a)?;
+        let files = folder.files(Some(release))?.remove(&release).unwrap_or_default();
+        Self::load(&folder, release, files)
+    }
+    fn load(folder: &Folder, release: Print, files: Vec<PathBuf>) -> R<Self> {
+        let group = folder.group;
         let mut t = Self {
-            dir,
-            identity,
+            dir: folder.dir.clone(),
+            identity: folder.identity.clone(),
             group,
             release,
             posts: BTreeMap::new(),
             votes: BTreeSet::new(),
             removed: BTreeSet::new(),
             ignored: 0,
-            count: 0,
+            count: files.len(),
         };
         let mut responses = vec![];
-        let prefix = format!("{release}-");
-        for entry in fs::read_dir(&t.dir)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if !name.starts_with(&prefix) || !name.ends_with(".comment") || !entry.file_type()?.is_file() {
-                continue;
-            }
-            t.count += 1;
-            if t.count > 4096 {
-                return Err(
-                    "More than 4,096 messages for this chapter. Split the discussion into smaller folders".into()
-                );
-            }
-            let Ok(raw) = data(&entry.path()) else {
+        for path in files {
+            let Ok(raw) = data(&path) else {
                 t.ignored += 1;
                 continue;
             };
