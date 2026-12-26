@@ -9,17 +9,20 @@ All homes start copying together. Each gets one attempt, so only Ferry itself
 can retry. Every copy must finish within three minutes, contain all 4 MiB of
 the original pages in order and match the other archives byte for byte.
 
+One home tries again on a separate 32 MiB filesystem with only 1 MiB free.
+Ferry must report the space shortage and leave no visible archive. After the
+test frees the reserved space, the same invitation must yield identical bytes.
+
 Then one home shares. A neighbour must fail to copy through the closed router
 and succeed with the same invitation once port forwarding is on.
 
 ## Run it
 
-On x86-64 Ubuntu with Docker, Node 26, Rust and musl-tools, from the project root
+On x86-64 Ubuntu with Docker and Node 26, from the project root
 
 ```sh
 target=x86_64-unknown-linux-musl
-rustup target add "$target"
-CC=musl-gcc cargo build --locked --release -p ferry --target "$target"
+ferry/linux.sh "$target"
 research/town/run.sh "target/$target/release/ferry" 100
 ```
 

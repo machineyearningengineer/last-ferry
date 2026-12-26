@@ -80,6 +80,23 @@ done
 echo "$good of $n copied all 4 MiB with identical archives"
 test "$good" = "$n"
 
+# Leave one MiB for a four MiB chapter on a disposable filesystem.
+# Never fill the container's own disk, even if the mount failed.
+mkdir tight.got
+mount -t tmpfs -o size=32m tmpfs tight.got
+dd if=/dev/zero of=tight.got/.reserved bs=1048576 count=31 2>/dev/null
+invite sam 203.0.113.200 tight
+status=0
+copy 3 tight || status=$?
+test "$status" = 2
+grep -q 'Ferry always leaves' tight.log
+test -z "$(find tight.got -name '*.cbz')"
+rm tight.got/.reserved
+copy 3 tight
+cmp "$first" "$(find tight.got -name '*.cbz')"
+umount tight.got
+echo "A full disk left no partial chapter. The same invitation worked after making room"
+
 # The same invitation must work once the router lets the neighbour in.
 share h2 192.168.1.2 "$first"
 invite h2 203.0.113.2 neighbour
