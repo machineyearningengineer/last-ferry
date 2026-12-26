@@ -18,6 +18,7 @@ use rusqlite::{Row, params};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod goes;
+mod matches;
 #[cfg(test)]
 mod tests;
 
@@ -296,15 +297,9 @@ impl Shelf {
     /// The series an entry is about, and others that have its name and belong to none. Those are never joined by themselves.
     pub(crate) fn series_for(&self, entry: &Entry, n: usize, which: &BTreeMap<i64, usize>) -> R<[Vec<Series>; 2]> {
         let mine: Vec<i64> = which.iter().filter(|(_, to)| **to == n).map(|(series, _)| *series).collect();
-        let sql = "select part from name where folded = ? and kind in (0, 2)";
-        let same: BTreeSet<i64> = self
-            .db
-            .all(sql, [fold(entry.told("title"))], |r| r.get(0))?
-            .into_iter()
-            .filter(|s| !which.contains_key(s))
-            .collect();
+        let same = self.names_for(entry)?.into_iter().filter(|s| !which.contains_key(s));
         let views = entry.every.iter().map(|id| self.view(id)).collect::<R<Vec<_>>>()?;
-        let maybe = same.into_iter().filter(|s| !views.iter().any(|view| view.refused(*s))).collect();
+        let maybe = same.filter(|s| !views.iter().any(|view| view.refused(*s))).collect();
         let read = |ids: Vec<i64>| -> R<Vec<Series>> {
             let one = |id| self.db.one(&format!("{SERIES} where id = ?"), [id], Series::read);
             Ok(ids.into_iter().map(one).collect::<R<Vec<_>>>()?.into_iter().flatten().collect())
