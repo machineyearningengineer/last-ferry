@@ -282,7 +282,7 @@ component Bars:
             Pale(says="Keep it anyway", press=keep, id="keep-anyway")
         elif stuck:
           column(border-radius=look.card_corner, padding="12px 20px", max-width="22rem", background-color=look.night):
-            text(who_has != "" ? `These pages are on ${who_has}, which can’t be reached now. They come by themselves when it’s back.` : "Whoever has these pages can’t be reached now. They come by themselves when that changes.", role="status", class=Small, color=look.pale, testId="stuck")
+            text(who_has != "" ? `Waiting for ${who_has}, which has these pages` : "Waiting for somebody who has these pages", role="status", class=Small, color=look.pale, testId="stuck")
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if drag > 0:
           column(width=(wide ? "46%" : "100%"), align-items="center"):

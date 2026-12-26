@@ -6,11 +6,11 @@ use Look, Name, Small, Strong, Touch from "../look/style.contract"
 // one is one more line here, and a reader in the engine if it doesn't write the list that any app can.
 type Origin = { id: string, name: string, how: string, asks: bool }
 fn origins() -> Origin[] = [
-  Origin(id="mihon", name="Mihon", how="In Mihon, open More, then Data and storage, then Create backup. Then choose that file here. Apps made from Mihon write the same one.", asks=false),
+  Origin(id="mihon", name="Mihon", how="In Mihon, open More, then Data and storage, then Create backup. Apps made from Mihon write the same one.", asks=false),
   Origin(id="mal", name="MyAnimeList", how="On its website, open your list and choose Export. You get one file for what you read, and another for what you watched. Bring in either, or both.", asks=false),
-  Origin(id="anilist", name="AniList", how="Ferry asks AniList for the list that anyone can see. You don’t sign in.", asks=true),
-  Origin(id="app", name="Another app", how="Any app or script can write one. Ferry’s docs say how, and it’s short.", asks=false),
-  Origin(id="ferry", name="A file saved from Ferry", how="Choose the file you got from “Save it all to a file”, on this device or another.", asks=false)
+  Origin(id="anilist", name="AniList", how="Your list there has to be public. You don’t sign in.", asks=true),
+  Origin(id="app", name="Another app", how="Any app or script can write one. Ferry’s docs say how.", asks=false),
+  Origin(id="ferry", name="A file saved from Ferry", how="", asks=false)
 ]
 
 fn offers(t: Trial) -> string = t.whole ? (t.fresh == 0 ? "Everything in that file is here already" : `That file has ${many(t.fresh, "thing")} that ${t.fresh == 1 ? "isn’t" : "aren’t"} here`) : t.fresh + t.more == 0 ? `Nothing new from ${t.source}` : t.more == 0 ? `${t.fresh} new from ${t.source}` : t.fresh == 0 ? `${t.more} further along on ${t.source}` : `${t.fresh} new from ${t.source}, and ${t.more} further along there`
@@ -98,7 +98,8 @@ component Elsewhere:
             match first(origins().filter(o => o.id == origin)):
               some(o):
                 text(o.name, class=Strong, color=look.ink, role="heading", aria-level=3, testId="origin-name")
-                text(o.how, color=look.sub, testId="origin-how")
+                if o.how != "":
+                  text(o.how, color=look.sub, testId="origin-how")
                 if wrong != "":
                   text(wrong, color=look.alarm, role="alert", testId="elsewhere-wrong")
                 if o.asks:
@@ -121,7 +122,7 @@ component Elsewhere:
                       if along(k) != "":
                         text(along(k), class=Small, color=look.sub)
                       Ask(k=k, press=is_it)
-                text("Where did you read? Bring in the names and how far you were. The comics don’t come with them.", color=look.sub, testId="elsewhere-says")
+                text("Bring in what you read and how far you got. The comics don’t come with it.", color=look.sub, testId="elsewhere-says")
                 column(width="100%"):
                   for o in origins() key=o.id:
                     button(press=start(o.id), appearance="none", class=Touch, width="100%", testId=`from-${o.id}`):
@@ -132,7 +133,6 @@ component Elsewhere:
                   text(wrong, color=look.alarm, role="alert", testId="elsewhere-wrong")
                 column(gap=8, width="100%", padding="8px 0 0"):
                   Plain(says="Save it all to a file", press=save, id="elsewhere-save")
-                  text("Everything you read, marked and remember. Keep it safe, or take it to another app.", class=Small, color=look.sub)
                 if lost:
                   text("Ferry couldn’t read what you remember. Close this and open it again.", color=look.alarm, role="alert", testId="elsewhere-lost")
                 if count > 0 || (words != "" && !lost):

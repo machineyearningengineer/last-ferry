@@ -12,6 +12,8 @@ component Settings:
     low: bool
     inside: bool
     way: string
+    // Where that takes you: ltr, rtl or down. Auto shows it, so you can see what it chose.
+    goes: string
     strip: bool
     style: string
     taps: bool
@@ -31,7 +33,7 @@ component Settings:
     scroll(id="settings-list", width="100%", max-height=tall, testId="settings"):
       column(gap=(low ? 16 : 32), padding=(low ? "0 20px 16px" : `8px ${edge}px 40px 20px`)):
         if inside:
-          Choice(says="Direction for this series", all=[Pick(id="auto", says="Auto", icon="icon.auto"), Pick(id="ltr", says="Right", icon="icon.ltr"), Pick(id="rtl", says="Left", icon="icon.rtl"), Pick(id="down", says="Down", icon="icon.down")], is=way, pick=set_way, id="way", low=low)
+          Choice(says="Direction for this series", all=[Pick(id="auto", says="Auto", icon=(way == "auto" ? `icon.${goes}` : "icon.auto")), Pick(id="ltr", says="Right", icon="icon.ltr"), Pick(id="rtl", says="Left", icon="icon.rtl"), Pick(id="down", says="Down", icon="icon.down")], is=way, pick=set_way, id="way", low=low)
         if !strip:
           Choice(says="Page turn", all=[Pick(id="curl", says="Curl", icon="icon.curl"), Pick(id="slide", says="Slide", icon="icon.slide"), Pick(id="fade", says="Fade", icon="icon.fade"), Pick(id="none", says="None", icon="icon.still")].filter(p => !mac || p.id != "curl"), is=style, pick=set_style, id="style", low=low)
           Choice(says="Around the page", all=[Pick(id="black", says="Dark", icon="icon.dark"), Pick(id="white", says="Light", icon="icon.light")], is=paper, pick=set_paper, id="paper", low=low)
@@ -41,4 +43,4 @@ component Settings:
             Switch(says="Two pages side by side", more="", on=pair, flip=set_pair, id="pair")
           // The book in front of you is open already.
           if !inside:
-            Switch(says="Open like a book", more="The cover lifts off the shelf and opens at your page", on=opens, flip=set_opens, id="opens")
+            Switch(says="Covers open like a book", more="", on=opens, flip=set_opens, id="opens")

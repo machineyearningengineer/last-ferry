@@ -2,10 +2,12 @@
 use super::{
     Shelf,
     rows::{Series, Work},
+    yours::Way,
 };
 use crate::order;
 use crate::{
     R,
+    about::Kind,
     chapter::{Told, arrange, gap},
 };
 use rusqlite::{Row, params};
@@ -57,6 +59,23 @@ impl Taste {
 }
 
 impl Shelf {
+    /// Which way a whole series goes, as far as anything in it says. One chapter often says nothing, and a story that turned
+    /// the other way half way through would be wrong. Something in Japanese goes right to left, and so does its translation.
+    ///
+    /// The shape of its pages comes from its first few chapters, so a long series is as quick as a short one.
+    pub(crate) fn leans(&self, series: &Series) -> R<Option<Way>> {
+        let yes =
+            |sql: &str| -> R<bool> { Ok(self.db.one(sql, [series.id], |r| r.get(0))?.flatten().unwrap_or(false)) };
+        let tag = Kind::Tag as i64;
+        if yes(&format!(
+            "select exists(select 1 from name where part = ? and kind = {tag} and folded in ('long strip', 'webtoon', 'webtoons'))"
+        ))? || yes(
+            "select sum(tall >= wide * 2) * 2 > count(*) from page where file in (select id from file where work in (select id from work where part = ? order by spot limit 8))",
+        )? {
+            return Ok(Some(Way::Down));
+        }
+        Ok(yes("select exists(select 1 from work where part = ? and (leftward or lang = 'ja'))")?.then_some(Way::Rtl))
+    }
     /// Writes down what a work's name says.
     pub(super) fn told(&self, work: i64, told: &Told) -> R<()> {
         let sql = "update work set front = ?, solely = ?, volume = ?, number = ?, revision = ?, maker = ?, lang = ?, label = ?, name = ? where id = ?";
@@ -146,7 +165,12 @@ impl Shelf {
             .filter(|w| mine(w) || first(w, &mut seen))
             .map(|w| w.id)
             .collect();
+        // It stands where the first of them would, so giving a file another name never changes which edition opens.
+        let first: Vec<_> = all.iter().map(|w| w.same.clone().ok_or(w.id)).collect();
+        let stands: BTreeMap<i64, _> =
+            all.iter().zip(&first).map(|(w, same)| (w.id, first.iter().position(|s| s == same))).collect();
         all.retain(|w| kept.contains(&w.id));
+        all.sort_by_key(|w| stands.get(&w.id).copied());
         Ok(all)
     }
     pub(super) fn chapters(&self, series: &[u8], ids: Vec<i64>) -> R<Vec<Chapter>> {

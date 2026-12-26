@@ -753,7 +753,7 @@ component App:
             elif empty:
               column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
                 text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
-                text("Bring any comics you own, as CBZ or ZIP files. There’s no hurry.", class=Small, color=look.sub, text-align="center", max-width="22rem")
+                text("Any comics you own, as CBZ or ZIP files.", class=Small, color=look.sub, text-align="center", max-width="22rem")
                 column(width="100%", max-width="22rem", gap=12, margin-top=16):
                   Go(says="Add comics", press=choose, off=false, id="first-add")
                   Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
@@ -895,7 +895,7 @@ component App:
         elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)
-            Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
+            Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
         elif e.name == "dress":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Theme and layout"):
             Head(says="Theme and layout", edge=(20 + gutter), close=back)
@@ -942,7 +942,7 @@ component App:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Copy a shelf", edge=(20 + gutter), close=back)
             column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
-              text("Paste the link they gave you. Every page is checked before it’s kept.", color=look.sub)
+              text("Paste the link they gave you.", color=look.sub)
               Field(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
               if failed(copied):
                 text("That didn’t work. Check the link, and that they’re still sharing.", color=look.alarm, role="alert", testId="copy-failed")
@@ -974,4 +974,4 @@ component App:
       // the window's own button isn't in the page at all, so they hang from a mark kept behind it.
       column(id="how-at", position="absolute", top=6, right=12, width=36, height=36, pointer-events="none", aria-hidden=true)
       column(id="how", popover="auto", role="group", aria-label="Reading settings", width=360, padding-top=16, background-color=look.bg, testId="how"):
-        Settings(tall=min(720, tall + 100), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
+        Settings(tall=min(720, tall + 100), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)

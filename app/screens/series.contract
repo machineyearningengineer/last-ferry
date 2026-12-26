@@ -59,7 +59,7 @@ component Hero:
           text(it.chapters == 1 ? "Saved" : `All ${it.chapters} saved`, class=Small, color=look.sub, text-align="left")
           text(busy ? "Asking your other devices…" : "Remove", class=Strong, color=look.ink, text-decoration=(busy ? "none" : "underline"), flex-shrink=0)
       if it.private:
-        text("Private. Only you and your own devices can see it.", class=Small, color=look.sub, testId="private")
+        text("Private", class=Small, color=look.sub, testId="private")
       if stays != "":
         text(stays, class=Small, color=look.sub, role="alert", testId="stays")
       if it.blurb != "" || !lists.isEmpty():

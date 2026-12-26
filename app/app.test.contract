@@ -881,7 +881,7 @@ test "one screen shows what others can see, and shares a private one again":
   clock data
   expect text "seen-who" == "If you share this shelf, only people you invite can see it. They’d see 2 series."
   expect name "share-3" == "Moth Season"
-  expect text "share-3-more" == "Only you can see it"
+  expect text "share-3-more" == "Private"
   answer call "seen" with {"open":false,"all":3,"kept":0,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":4,"shared":true}]}
   tap "share-3"
   clock settle

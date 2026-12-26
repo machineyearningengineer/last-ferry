@@ -108,7 +108,6 @@ component There:
                   none:
                     if lacking:
                       Go(says="Keep them all", press=keep(start, "", whole), off=(fresh != "" && fresh == whole), id="keep-all")
-                      text("They’re yours then, even if the server goes. Only your own devices see them until you share them.", class=Small, color=look.sub)
                     elif !asking:
                       text(things.some(x => x.here || (x.why == "" && x.keep != "")) ? "You’ve kept all of these" : "None of these can be kept", class=Strong, color=look.ink, testId="kept-all")
                 if wrong != "":

@@ -23,7 +23,7 @@
 
 ## Leave out what people expect
 
-If nobody would think otherwise, don’t say it. “Many languages” is enough. “The art is stored once” is our business, not theirs. Say what they can do, or what surprises them.
+If nobody would think otherwise, don’t say it. “Many languages” is enough. “The art is stored once” is our business, not theirs. Say what they can do, or what surprises them. A line under a button or a switch has to say something its name doesn’t. Most don’t need one.
 
 ## Say what’s true
 

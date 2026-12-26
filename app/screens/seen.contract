@@ -24,10 +24,8 @@ component Guests:
         if !asking:
           column(gap=8):
             text(it.all + it.kept == 0 ? "Nothing here is for anybody else to see." : it.open ? `Your shelf is public. Anybody can see ${it.all} series.` : `If you share this shelf, only people you invite can see it. They’d see ${it.all} series.`, color=look.sub, testId="seen-who")
-            if !it.series.isEmpty():
-              text("Switch one off to keep it private.", color=look.sub)
         column(gap=8):
           for s in it.series key=s.id:
-            Switch(says=s.title, more=(s.shared ? many(s.chapters, "chapter") : "Only you can see it"), on=s.shared, flip=share(s.id), id=`share-${s.id}`)
+            Switch(says=s.title, more=(s.shared ? many(s.chapters, "chapter") : "Private"), on=s.shared, flip=share(s.id), id=`share-${s.id}`)
         if it.all + it.kept > it.series.length:
           text(`And ${it.all + it.kept - it.series.length} more`, class=Small, color=look.sub, testId="seen-more")

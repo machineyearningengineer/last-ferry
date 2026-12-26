@@ -29,6 +29,8 @@ One big comic site kept a public list of what its readers wanted. We read throug
 | Video apps | A card always opens, and pausing a copy is somewhere else. A picture that says how far you are | A screen of numbers about other computers. Playing something just because you pointed at it |
 | Komga and Kavita | Reading what `ComicInfo.xml` says | |
 
+**Which way it reads.** Your choice for a series comes first. If you haven’t made one, tall pages scroll down, and otherwise it’s what the chapter says. If it says nothing, the rest of its series decides: a “Long Strip” or “Webtoon” tag scrolls down, and anything in Japanese goes right to left, with its translations. When nothing says, it’s left to right.
+
 **Still worth taking:** a link to an exact page, dimming, cropping white borders, and “everything up to here is read”.
 
 ## When several people make the same chapter

@@ -26,15 +26,15 @@ pub(crate) fn called(a: &Asked, shelf: &Shelf, name: &str) -> R<Series> {
     shelf.series_at(&place)?.ok_or_else(|| "There's no such series on this shelf".into())
 }
 
-/// Your choice comes first, then what the comic says. If it says nothing, pages at least twice as tall as they're wide
-/// are a strip, because one of those shrunk to fit a screen can't be read.
-fn way(chosen: Option<Way>, leftward: bool, pages: &[Size]) -> Way {
+/// Your choice comes first. Pages at least twice as tall as they're wide are a strip, because one of those shrunk to fit a
+/// screen can't be read. Then it's what this chapter says, and if it says nothing, what the rest of its series does.
+fn way(chosen: Option<Way>, leftward: bool, pages: &[Size], series: Option<Way>) -> Way {
     let tall = pages.iter().filter(|p| p.tall >= p.wide.saturating_mul(2)).count();
     match chosen {
         Some(way) => way,
         None if tall * 2 > pages.len() => Way::Down,
         None if leftward => Way::Rtl,
-        None => Way::Ltr,
+        None => series.unwrap_or(Way::Ltr),
     }
 }
 /// Enough to open one edition, and to tell it from the others.
@@ -107,6 +107,7 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     let sizes: Vec<Size> = found.iter().map(|f| f.size).collect();
     let series = shelf.series_of(work.id)?;
     let chosen = series.as_ref().map(|s| shelf.way(s)).transpose()?.flatten();
+    let leans = series.as_ref().map(|s| shelf.leans(s)).transpose()?.flatten();
     let (before, after) = shelf.beside(work)?;
     let (mine, others): (Vec<Work>, Vec<Work>) = shelf.editions(work)?.into_iter().partition(|w| w.id == work.id);
     let work = mine.first().unwrap_or(work);
@@ -137,15 +138,15 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
         out.extend(more);
     }
-    laid_out(&mut out, &found, &sizes, chosen, work.leftward);
+    laid_out(&mut out, &found, &sizes);
+    out["way"] = way(chosen, work.leftward, &sizes, leans).name().into();
     Ok(out)
 }
-/// The pages in reading order, which of them share a row, and which way they turn.
-fn laid_out(out: &mut Value, found: &[Found], sizes: &[Size], chosen: Option<Way>, leftward: bool) {
+/// The pages in reading order, and which of them share a row.
+fn laid_out(out: &mut Value, found: &[Found], sizes: &[Size]) {
     let row = |f: &Found| json!({ "print": f.print.to_string(), "wide": f.size.wide, "tall": f.size.tall, "opens": f.opens() });
     out["pages"] = found.iter().map(row).collect();
     out["rows"] = json!(spread::rows(sizes));
-    out["way"] = way(chosen, leftward, sizes).name().into();
 }
 
 /// Where you are in everything you've opened, for our own page in a browser.

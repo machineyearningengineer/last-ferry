@@ -1,5 +1,9 @@
 use super::super::tests::{Temp, holds, stamp};
 use super::*;
+use crate::{
+    about::{About, Kind},
+    shelf::Opened,
+};
 use ferry_core::SecretKey;
 use proptest::prelude::*;
 use std::path::Path;
@@ -14,6 +18,65 @@ fn put(shelf: &Shelf, name: &str, pages: &[u32]) {
 fn all(shelf: &Shelf, series: &str) -> Vec<(String, u32)> {
     let one = |c: Chapter| (format!("{}/{}+{}", c.work.label, c.work.maker, c.others.len()), c.missing);
     shelf.chapters_in(format!("{series}/").as_bytes(), &[], 99).unwrap().into_iter().map(one).collect()
+}
+#[test]
+fn a_story_never_turns_round_half_way() {
+    let t = Temp::new();
+    let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
+    let mut print = 0;
+    let mut put = |name: &str, tall: u32, about: About| {
+        let mut one = holds(&[print, print + 1]);
+        print += 2;
+        one.pages.iter_mut().for_each(|p| p.size.tall = tall);
+        shelf.save(Path::new(&format!("/comics/{name}.cbz")), stamp(1), &Opened { about: Some(about), ..one }).unwrap();
+    };
+    let nothing = About::default;
+    let tag = |tag: &str| About { names: [(Kind::Tag, tag.to_string())].into(), ..nothing() };
+    put("Said Once/Ch.1", 1200, About { leftward: true, ..nothing() });
+    put("Said Once/Ch.2", 1200, nothing());
+    put("Raw/Ch.1", 1200, About { lang: "ja".into(), ..nothing() });
+    put("Raw/Ch.1 [Ann] [en]", 1200, nothing());
+    put("Tall/Ch.1", 9000, nothing());
+    put("Tall/Ch.2", 9000, nothing());
+    put("Tall/Notice", 1200, nothing());
+    put("Sliced/Ch.1", 1200, tag("Long-Strip"));
+    put("Plain/Ch.1", 1200, tag("Strip club of the sea"));
+    put("Korean/Ch.1", 1200, About { lang: "ko".into(), ..nothing() });
+    look(&shelf);
+    let leans: Vec<_> =
+        shelf.series(&[], 9).unwrap().into_iter().map(|s| (shelf.leans(&s).unwrap(), s.title)).collect();
+    let way = |title: &str| leans.iter().find(|(_, t)| t == title).unwrap().0;
+    assert_eq!(
+        ["Said Once", "Raw", "Tall", "Sliced", "Plain", "Korean"].map(way),
+        [Some(Way::Rtl), Some(Way::Rtl), Some(Way::Down), Some(Way::Down), None, None]
+    );
+    // What each chapter opens as.
+    let opens: Vec<_> = shelf
+        .works(&[], 99)
+        .unwrap()
+        .iter()
+        .map(|w| {
+            (
+                w.series.clone().unwrap(),
+                crate::reading::chapter(&shelf, w).unwrap()["way"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    for (series, want) in [
+        ("Said Once", "rtl"),
+        ("Raw", "rtl"),
+        ("Tall", "down"),
+        ("Sliced", "down"),
+        ("Plain", "ltr"),
+        ("Korean", "ltr"),
+    ] {
+        assert!(opens.iter().filter(|(s, _)| s == series).all(|(_, w)| w == want), "{series}: {opens:?}");
+    }
+    let all = shelf.series(&[], 9).unwrap();
+    let tall = all.iter().find(|s| s.title == "Tall").unwrap();
+    shelf.turn(tall, Some(Way::Ltr)).unwrap();
+    let work = shelf.works(&[], 99).unwrap().into_iter().find(|w| w.series.as_deref() == Some("Tall")).unwrap();
+    assert_eq!(crate::reading::chapter(&shelf, &work).unwrap()["way"], "ltr", "your own choice comes first");
 }
 #[test]
 fn it_opens_the_edition_you_would() {
@@ -90,6 +153,23 @@ fn it_never_changes_language_by_itself() {
     assert_eq!(beside("4 [en]"), (s("1 [en]"), Some(("6".into(), 1))), "nobody said what language that is");
     assert_eq!(beside("5 [es]"), (s("4 [es]"), Some(("6".into(), 0))));
     assert_eq!(beside("6").1, None);
+}
+#[test]
+fn a_new_name_never_changes_what_opens() {
+    let t = Temp::new();
+    let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
+    let add = |name: &str, page: u32| {
+        put(&shelf, &format!("Night Garden/{name}"), &[page]);
+        look(&shelf);
+    };
+    add("Vol.1 Ch.2 [Ann]", 1);
+    add("Ch.2 [Ben]", 2);
+    shelf.forget(Path::new("/comics/Night Garden/Vol.1 Ch.2 [Ann].cbz")).unwrap();
+    look(&shelf);
+    // The same pages under a new name, and then under another one too.
+    add("Ch.2 [Ann]", 1);
+    add("Vol.2 Ch.2 [Ann]", 1);
+    assert_eq!(all(&shelf, "Night Garden"), [("Chapter 2/Ann+1".into(), 0)]);
 }
 #[test]
 fn a_folder_for_each_volume_is_one_series() {
