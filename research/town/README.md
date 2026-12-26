@@ -39,7 +39,7 @@ container and all its networks when the test ends.
 ## Stop the original provider
 
 For the second wave, set `TOWN_OUTAGE` to the minimum number of seconds to keep
-the original off, from 1 to 180. The default, 0, runs just the first wave and
+the original off, from 1 to 180. The default, 0, runs the first wave, the disk check and
 the closed-router check. The deadline is 10 minutes normally and 15 with an outage.
 
 ```sh
@@ -66,3 +66,22 @@ Keys and invitations are fresh each run.
 [Town](../../.github/workflows/town.yml) runs by hand with 100 homes and a
 30-second outage unless you choose another duration. [Ship](../../.github/workflows/ship.yml)
 runs the original 100-home check before publishing either channel.
+
+## Keep a failed case
+
+Set `TOWN_FAILURES` to a local directory when running the test. A successful
+run leaves nothing there. On a failed container run, Ferry prints a path to a
+new directory with the exact Linux binary, chapter, scripts, image ID, image
+archive, settings and original exit code. Keep the console output separately.
+Only the inputs are copied. Keys, invitations and shelf data created inside the
+container disappear with it.
+
+```sh
+TOWN_FAILURES="$PWD/target/town-failures" TOWN_OUTAGE=30 research/town/run.sh "target/$target/release/ferry" 100
+```
+
+Run `sh path/to/town.XXXXXX/replay.sh` on a trusted worker of the same
+architecture. If the image is absent, the script restores it from the archive.
+Only replay your own trusted cases. The same input and outage sequence can
+produce different packet timing, identities and scheduling. Replaying a case
+doesn't guarantee that a timing failure happens again.

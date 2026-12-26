@@ -13,8 +13,20 @@ cp "$here/town.sh" "$here/outage.sh" "$work/"
 node "$here/chapter.mjs" "$work/Chapter.cbz"
 touch -t 202501010000 "$work/Chapter.cbz"
 image=${TOWN_IMAGE:-$(docker build -q - < "$here/Dockerfile")}
-# Pass only the test inputs. No host mounts, published ports or outside network.
-COPYFILE_DISABLE=1 tar -C "$work" -cf - ferry town.sh outage.sh Chapter.cbz |
-  docker run --rm -i --network none --pull never --cap-add NET_ADMIN --cap-add SYS_ADMIN \
-    --security-opt apparmor=unconfined --ulimit nofile=8192:8192 "$image" \
-    sh -ec 'mkdir /town && cd /town && tar -xf - && exec timeout "$3" sh town.sh "$1" "$2"' sh "${2:-100}" "$outage" "$limit"
+# Pin even a locally tagged image. A saved replay must not pick up a different build.
+docker image inspect --format '{{.Id}}' "$image" >"$work/image"
+printf '%s\n' "${2:-100}" >"$work/homes"
+printf '%s\n' "$outage" >"$work/outage"
+printf '%s\n' "$limit" >"$work/limit"
+cp "$here/replay.sh" "$work/"
+if sh "$work/replay.sh"; then exit 0; else status=$?; fi
+if [ -n "${TOWN_FAILURES:-}" ]; then
+  mkdir -p "$TOWN_FAILURES"
+  dest=$(mktemp -d "$TOWN_FAILURES/town.XXXXXX")
+  cp -p "$work/"* "$dest/"
+  printf '%s\n' "$status" >"$dest/status"
+  printf 'Saved inputs for exit %s. Run sh "%s/replay.sh" to repeat.\n' "$status" "$dest" >&2
+  docker image save -o "$dest/image.tar" "$(cat "$work/image")" ||
+    echo "Could not save the image. Replay needs the same local image." >&2
+fi
+exit "$status"
