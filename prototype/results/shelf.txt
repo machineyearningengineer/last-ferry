@@ -7,13 +7,22 @@ ok   a dock or a line that can only do one at a time still gives all of it (72 r
 ok   on a slow line they take turns, so none runs out of time
 ok   and one slow moment doesn't stop the rest
 ok   one that drops is asked for again, and nothing else is
+ok   even the first part gets another turn
+ok   one drop on a slow line costs just one request
+ok   after a brief disconnect only the missing parts come again, one at a time
+ok   a persistent drop ends after one retry and both replies are cancelled
+ok   a bad release stops the list or part on receipt (empty)
+ok   a bad release stops the list or part on receipt (missing)
+ok   a bad release stops the list or part on receipt (array)
+ok   a bad release stops the list or part on receipt (uppercase)
+ok   a bad release stops the list or part on receipt (short)
 ok   a shelf of exactly 64 MB opens
 ok   one byte more is refused
 ok   what's on its way counts, so a shelf that says too much takes no more room than before (64.0 MB held)
 ok   nor can one part be too big
-ok   one that can't be had stops the rest (asked for 24 of 60)
+ok   one that can't be had stops the rest (asked for 23 of 60)
 ok   and it says why
-ok   six failing together is one answer (asked for 13 of 60)
+ok   six failing together is one answer (asked for 16 of 60)
 ok   a part that isn't a list stops it too
 ok   each part can come from the next dock (100 requests)
 ok   and it says what the first one did
