@@ -13,11 +13,11 @@ use rusqlite::{Row, params};
 use std::collections::BTreeMap;
 
 /// The ones with one answer each, which the index has a column for.
-const ONE: [&str; 6] = ["way", "maker", "rating", "nickname", "byline", "synopsis"];
+const ONE: [&str; 7] = ["way", "maker", "rating", "nickname", "byline", "synopsis", "jacket"];
 const TAG: &str = "tag";
 /// Everything of this kind. Another part of Ferry that says what goes in a file or a pack asks here.
-pub(crate) const WHAT: [&str; 9] =
-    ["way", "maker", "rating", TAG, "nickname", "retitle", "renumber", "byline", "synopsis"];
+pub(crate) const WHAT: [&str; 10] =
+    ["way", "maker", "rating", TAG, "nickname", "retitle", "renumber", "byline", "synopsis", "jacket"];
 /// The longest tag, in letters.
 const LONG: usize = 60;
 

@@ -41,6 +41,8 @@ answer call "removePile" with {"id":"","says":"Removed Rainy days","undo":"[]"}
 answer call "stepBack" with true
 answer call "rate" with true
 answer call "correct" with true
+answer call "coverChoices" with {"current":"aa","picked":true,"next":0,"pictures":[{"print":"ba","title":"Blue Hour 2","label":"Chapter 2","wide":420,"tall":750,"small":true,"page":1,"pages":23,"release":"r2"}]}
+answer call "setCover" with true
 answer call "lookup" with {"matches":[{"id":"a","title":"Moonlit","year":"1998","creator":"Sora","summary":"A boat.","genres":"Travel"},{"id":"b","title":"Night lights","year":"2000","creator":"Moth","summary":"Another boat.","genres":"Fantasy"}]}
 answer call "saveDetails" with true
 answer call "tags" with [{"tag":"Harbour","count":3},{"tag":"Horror","count":2}]
@@ -1603,7 +1605,7 @@ test "the reader groups chapters under the same volumes as the series":
 
 test "a reading list shows what is here before making a pile":
   answer call "which__module" with "/tmp/list.json"
-  answer call "previewPile" with {"name":"For you","print":"p","here":1,"note":"Read in order","comics":[{"id":"0","title":"Ash","here":true,"rating":""},{"id":"1","title":"Birch","here":false,"rating":"liked"}]}
+  answer call "previewPile" with {"name":"For you","print":"p","here":1,"note":"Read in order","comics":[{"id":"0","title":"Ash","here":true,"source":"","rating":""},{"id":"1","title":"Birch","here":false,"source":"North Pier","rating":"liked"}]}
   answer call "acceptPile" with {"id":"received","says":"Made a pile","undo":"back"}
   size 466x678
   clock data
@@ -1615,6 +1617,7 @@ test "a reading list shows what is here before making a pile":
   clock data
   clock data
   expect text "pile-count" == "1 of 2 on your shelf"
+  expect text "listed-1" == "Last listed by North Pier"
   expect tree missing "undo-now"
   tap "pile-keep"
   clock data
@@ -1747,3 +1750,40 @@ test "a failed comic reports the problem and leaves the shelf usable":
   expect tree has "series-1"
   tap "clear-import"
   expect tree missing "import-error"
+
+test "a cover comes from a saved page, with its size and a way back":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "find-details"
+  tap "lookup-cover"
+  clock data
+  expect text "size-r2-1" == "420 × 750, small"
+  tap "cover-pages-r2"
+  clock data
+  expect tree has "cover-chapters"
+  tap "pick-r2-1"
+  clock data
+  expect tree missing "cover-picker"
+  expect state changes == 1
+  tap "cancel-lookup"
+  tap "choose-cover"
+  clock data
+  tap "cover-reset"
+  clock data
+  expect tree missing "cover-picker"
+  expect state changes == 2
+
+test "a missing comic can be remembered without any files":
+  answer call "find" with {"series":[],"guess":false}
+  answer call "rememberTitle" with "North Pier"
+  clock data
+  type "search" "North Pier"
+  clock data
+  expect tree has "remember-search"
+  tap "remember-search"
+  clock data
+  clock settle
+  expect state memory_words == "North Pier"

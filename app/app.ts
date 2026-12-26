@@ -340,6 +340,11 @@ type Told = { id?: string; title: string; kind: string; state: string | null; up
 const told = (e: Told, n: number): Kept => ({
   id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", score: e.score ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
 });
+// An existing entry keeps its state, dates and progress.
+export async function rememberTitle(title: string): Promise<string> {
+  const entry = await act("remember", { title });
+  return entry.title;
+}
 export async function remembered(words: string, _visit: number): Promise<{ all: Kept[]; count: number }> {
   if (words) {
     const { remembered: all, all: count } = await act("remembered", { words, most: 100 });
@@ -437,6 +442,14 @@ export async function stepBack(undo: string): Promise<boolean> {
 }
 
 // What you made of a comic, and your tags.
+type Candidate = { print: string; title: string; label: string; wide: number; tall: number; small: boolean; page: number; pages: number; release: string };
+export async function coverChoices(series: string, release: string, skip: number, _visit: number): Promise<{ pictures: Candidate[]; current: string | null; picked: boolean; next: number }> {
+  return await act("covers", { series, ...(release ? { release } : {}), skip });
+}
+export async function setCover(series: string, cover: string): Promise<boolean> {
+  await act("correct", { series, cover });
+  return true;
+}
 type Suggestion = { id: string; title: string; year: string; creator: string; summary: string; genres: string };
 export async function lookup(title: string): Promise<{ matches: Suggestion[] }> {
   const { matches } = await act("lookup", { from: "anilist", title });
@@ -506,8 +519,8 @@ export async function writePile(id: string, ratings: boolean, page: boolean): Pr
 }
 export async function previewPile(file: string) {
   const list = await act("open-pile", { file });
-  const comics = list.comics.map((c: { title: string; here: boolean; rating: string | null }, i: number) =>
-    ({ id: String(i), title: c.title, here: c.here, rating: c.rating ?? "" }));
+  const comics = list.comics.map((c: { title: string; here: boolean; sources?: string[]; rating: string | null }, i: number) =>
+    ({ id: String(i), title: c.title, here: c.here, source: (c.sources ?? []).join(", "), rating: c.rating ?? "" }));
   return { name: list.name, note: list.note, print: list.print, here: list.here, comics };
 }
 export async function acceptPile(file: string, print: string): Promise<Stacked> {

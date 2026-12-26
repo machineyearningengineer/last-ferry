@@ -16,6 +16,7 @@ pub(crate) const CORRECT: Action = Action {
         may("release", Kind::Text, "The release of one chapter"),
         may("title", Kind::Text, "Your title for the series or chapter"),
         may("number", Kind::Text, "Your chapter number, like 10.5"),
+        may("cover", Kind::Text, "A page fingerprint from covers. Empty restores the original"),
         may("creator", Kind::Text, "The series creator or creators. Empty restores the original"),
         may("summary", Kind::Text, "The series summary, up to 500 bytes. Empty restores the original"),
         may("genres", Kind::Text, "Tags to add to this series, separated by commas"),
@@ -35,7 +36,7 @@ fn correct(a: &Asked) -> R<Answer> {
     let by = a.text("creator").map(str::trim);
     let summary = a.text("summary").map(str::trim);
     let genres = a.text("genres");
-    let details = by.is_some() || summary.is_some() || genres.is_some();
+    let details = a.text("cover").is_some() || by.is_some() || summary.is_some() || genres.is_some();
     if by.is_some_and(|s| !s.is_empty() && !title(s))
         || summary.is_some_and(|s| s.len() > 500 || s.chars().any(char::is_control))
     {
@@ -57,6 +58,9 @@ fn correct(a: &Asked) -> R<Answer> {
                 shelf.rename(&series, name.unwrap_or(""))?;
             }
             shelf.personal_details(&series, by, summary)?;
+            if let Some(cover) = a.text("cover") {
+                shelf.pick_cover(&series, cover)?;
+            }
             if let Some(genres) = genres {
                 for (i, genre) in genres.split(',').enumerate() {
                     if i >= 12 {

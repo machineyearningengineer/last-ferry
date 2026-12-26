@@ -226,7 +226,7 @@ component Rest:
           text(wrong, class=Small, color=look.ink)
       Plain(says="Remove the pile", press=drop, id="drop-pile")
 
-type SentComic = { id: string, title: string, here: bool, rating: string }
+type SentComic = { id: string, title: string, here: bool, source: string, rating: string }
 type SentPile = { name: string, note: string, print: string, here: number, comics: SentComic[500] }
 
 component SentList:
@@ -255,7 +255,10 @@ component SentList:
             Go(says="Keep as a new pile", off=busy, press=accept(list.print), id="pile-keep")
             for c in list.comics key=c.id:
               row(gap=8, width="100%", align-items="center"):
-                text(c.title, class=Strong, color=look.ink, flex=1)
+                column(gap=2, flex=1):
+                  text(c.title, class=Strong, color=look.ink)
+                  if c.source != "":
+                    text(`Last listed by ${c.source}`, class=Small, color=look.sub, testId=`listed-${c.id}`)
                 if c.rating != "":
                   text(c.rating == "loved" ? "Loved it" : c.rating == "liked" ? "Liked it" : "Not for me", class=Small, color=look.sub)
                 text(c.here ? "Here" : "Missing", class=Small, color=look.sub)

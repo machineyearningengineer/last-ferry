@@ -1,3 +1,4 @@
+use Picker, PickCover from "./covers.contract"
 use Lookup, Search from "./lookup.contract"
 use Correct from "./correct.contract"
 use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./shapes.contract"
@@ -19,6 +20,9 @@ fn news(c: Chapter) -> string = mended(c.fixed) != "" ? (c.done ? `${mended(c.fi
 component Hero:
   props:
     it: About
+    picker: Picker
+    show_covers: action
+    pick_cover: action
     search: Search
     find_details: action
     lookup_now: action
@@ -53,13 +57,19 @@ component Hero:
     column(gap=20, padding="8px 16px 24px", testId="about"):
       row(gap=20, align-items="flex-end"):
         column(width=(wide ? 180 : 132), flex-shrink=0):
-          Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
+          if it.here > 0 && it.cover != none:
+            button(press=show_covers(it.id, "", 0), appearance="none", display="flex", width="100%", aria-label="Choose a cover", testId="choose-cover"):
+              Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
+          else:
+            Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
         column(flex=1, min-width=0, gap=8):
           Correct(target=it.id, chapter=false, title=title, number="", editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
           if !it.people.isEmpty():
             text(it.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=2)
           if it.usual != "":
             text(it.usual, class=Small, color=look.sub, line-clamp=2, testId="usual")
+      if picker.target == it.id && it.id != "" && search.target != it.id:
+        PickCover(at=at, picker=picker, show=show_covers, pick=pick_cover)
       if it.read > 0:
         column(gap=8):
           Route(part=it.read, whole=it.chapters, size=16)
@@ -91,7 +101,10 @@ component Hero:
             text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
       Rating(is=(it.rating ?? ""), rate=rate)
       Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
-      Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
+      if search.target == it.id && it.id != "" && picker.target == it.id:
+        PickCover(at=at, picker=picker, show=show_covers, pick=pick_cover)
+      else:
+        Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details, show_covers=show_covers)
 
 // Where each chapter's piece of the route is drawn, reading down the screen.
 fn stop(c: Chapter, now: string) -> string = c.done ? "done" : c.release == some(now) ? "here" : "ahead"

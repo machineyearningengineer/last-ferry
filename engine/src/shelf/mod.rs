@@ -4,6 +4,7 @@ mod away;
 mod change;
 mod chapters;
 mod corrections;
+pub(crate) mod covers;
 mod db;
 mod entries;
 pub(crate) mod filter;

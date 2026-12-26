@@ -12,7 +12,7 @@ use crate::{
 };
 use ferry_core::Print;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs::File, io::Read, path::Path};
 
 const FILE: Need = Need { name: "file", kind: Kind::Text, must: true, says: "A reading list, as a JSON file" };
@@ -171,7 +171,11 @@ fn open(a: &Asked) -> R<Answer> {
             }
             here += 1;
         }
-        rows.push(json!({"title":comic.title,"here":part.is_some(),"rating":comic.rating,"release":comic.release}));
+        let sql = "select substr(c.value,instr(c.value,' ')+1) as who from yours.theirs t
+            join yours.choice c on c.shelf=t.shelf and c.name='heard '||t.who
+            where t.shelf=? and t.same=? and instr(c.value,' ')>0 limit 3";
+        let sources: Vec<String> = shelf.db.all(sql, rusqlite::params![shelf.folder(), same], |r| r.get(0))?;
+        rows.push(json!({"sources":sources,"title":comic.title,"here":part.is_some(),"rating":comic.rating,"release":comic.release}));
     }
     let id = if keep.is_some() { Some(shelf.accept_pile(&data)?) } else { None };
     let mut summary = format!("{}\n{here} of {count} on your shelf", data.name);
@@ -182,6 +186,9 @@ fn open(a: &Asked) -> R<Answer> {
     let mut text = rows.iter().fold(summary, |mut out, row| {
         out.push_str("\n  ");
         out.push_str(row["title"].as_str().unwrap_or(""));
+        for source in row["sources"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            out.push_str(&format!(" — last listed by {source}"));
+        }
         if let Some(rating) = row["rating"].as_str() {
             out.push_str(&format!(" ({rating})"));
         }
@@ -250,9 +257,20 @@ mod tests {
         let b = Home::new("receive-pile");
         b.put("Ash/1.cbz", 2);
         let _ = b.series();
+        let shelf = super::Shelf::open(&b.0.join("home"), &b.0.join("comics").canonicalize().unwrap()).unwrap();
+        let file_data: super::List = serde_json::from_str(&s).unwrap();
+        let pages = super::unhex(&file_data.comics[0].pages).unwrap();
+        shelf.heard_from("friend", "North Pier", 1).unwrap();
+        shelf
+            .db
+            .run("insert into yours.theirs values(?,?,?)", rusqlite::params![shelf.folder(), "friend", pages])
+            .unwrap();
+        drop(shelf);
         let see = b.ask("open-pile", json!({"file":file})).unwrap();
         assert_eq!(see["here"], 1);
         assert_eq!(see["count"], 2);
+        assert_eq!(see["comics"][0]["sources"], json!(["North Pier"]));
+        assert_eq!(see["comics"][1]["sources"], json!([]));
         assert!(see["id"].is_null());
         assert_eq!(see["comics"][0]["title"], "Birch");
         let keep = json!({"file":file,"keep":see["print"]});

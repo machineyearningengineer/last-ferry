@@ -77,6 +77,7 @@ impl Fact {
             "place" => self.value.is_empty() || self.value.parse::<u32>().is_ok_and(|page| page > 0),
             "mark" => u32::try_from(self.spot).is_ok_and(|page| page > 0),
             "retitle" | "nickname" | "byline" => self.value.is_empty() || crate::correct::title(&self.value),
+            "jacket" => self.value.is_empty() || Print::read(&self.value).is_some(),
             "renumber" => self.value.is_empty() || crate::chapter::written_number(&self.value).is_some(),
             "order" => super::piles::order::sound(&self.value),
             _ => true,
