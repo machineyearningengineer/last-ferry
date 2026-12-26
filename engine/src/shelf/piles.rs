@@ -17,6 +17,7 @@ use rusqlite::{Row, params};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(crate) mod order;
+pub(crate) mod portable;
 #[cfg(test)]
 mod tests;
 

@@ -1,0 +1,105 @@
+// A quick look from a cover. The full chapter list stays a separate destination.
+use About, Heap, kept, many from "./shapes.contract"
+use begin from "./series.contract"
+use Rating from "./tags.contract"
+use Correct from "./correct.contract"
+use Cover, Go, Head, Plain from "../look/parts.contract"
+use Switch from "../look/choice.contract"
+use Look, Small, Strong from "../look/style.contract"
+
+members App:
+  // Keep the selection separate from the context menu. Cancelling a second menu leaves this one alone.
+  state inspected = ""
+  derive subject = mac ? inspected : (first(params(nav, "subject")) ?? "")
+  derive inspector = mac && inspected != ""
+  // Leave room for the shelf. In a small window the pane floats over its right edge.
+  derive reserved = inspector && screen.width - (docked ? 236 : 0) >= 980 ? 364 : 0
+  resource detail = about(subject, visit + grown) as shape About else empty() when subject != ""
+  action aboutHeld:
+    if held_id != "":
+      editDetails("")
+      stays = ""
+      stays_on = ""
+      if mac:
+        inspected = held_id
+      else:
+        nav = push(nav, path("details", held_id))
+  action closeDetails:
+    correcting = ""
+    if mac:
+      inspected = ""
+    else:
+      nav = back(nav)
+  action fullSeries:
+    let selected = detail.id
+    let title = detail.title
+    inspected = ""
+    correcting = ""
+    words = ""
+    nav = push(mac ? nav : back(nav), path("series", selected, title))
+  action carryOn:
+    let work = match detail.now { case some(now) => now.release ?? "", case none => detail.first ?? "" }
+    let cover = detail.cover ?? ""
+    if work != "":
+      correcting = ""
+      if mac:
+        inspected = ""
+        openBook(work, cover)
+      else:
+        toMark(work, 0)
+  action judgeDetail(how: string):
+    haptic("selection")
+    send rated = rate(subject, how)
+
+component Details:
+  props:
+    it: About
+    subject: string
+    at: string
+    edge: number
+    all: Heap[200]
+    has: string[200]
+    wrong: string
+    editing: string
+    error: string
+    busy: bool
+    edit: action
+    amend: action
+    close: action
+    read: action
+    more: action
+    rate: action
+    file: action
+    share: action
+  inject:
+    look: Look
+  derive piles = all.filter(h => has.includes(h.id)).map(h => h.title)
+  derive can_read = match it.now { case some(now) => now.release != none, case none => it.first != none }
+  view:
+    Head(says="About it", edge=edge, close=close)
+    scroll(flex=1, min-height=0, testId="details"):
+      column(gap=16, padding=`8px ${edge}px 24px 20px`):
+        if it.id == subject && subject != "":
+          row(gap=16, align-items="center"):
+            if editing != subject && it.cover != none:
+              column(width=76, flex-shrink=0):
+                Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
+            column(flex=1, min-width=0, gap=4):
+              Correct(target=subject, chapter=false, title=it.title, number="", editing=editing, wrong=error, busy=busy, edit=edit, amend=amend)
+              if it.usual != "":
+                text(it.usual, class=Small, color=look.sub, line-clamp=2, testId="details-maker")
+              text(it.read > 0 ? `${it.read} of ${it.chapters} read` : many(it.chapters, "chapter"), class=Small, color=look.sub)
+          if can_read:
+            Go(says=begin(it), press=read, off=false, id="details-read")
+          Plain(says="All chapters", press=more, id="details-all")
+          Rating(is=(it.rating ?? ""), rate=rate)
+          button(press=file(subject), appearance="none", width="100%", min-height=48, testId="details-piles"):
+            column(gap=4, align-items="flex-start"):
+              text(piles.isEmpty() ? "Add to a pile" : "Piles", class=Strong, color=look.ink, text-decoration="underline")
+              if !piles.isEmpty():
+                text(piles.join(", "), class=Small, color=look.sub, text-align="left", line-clamp=3, testId="details-membership")
+          Switch(says="Visible to guests", more=(it.private ? "Only on your own devices" : "People you invite can see it"), on=!it.private, flip=share(subject), id="details-share")
+          for k in it.with key=`${k.name} ${k.when}`:
+            text(kept(k), class=Small, color=look.sub, testId="details-source")
+        if wrong != "":
+          text(wrong, class=Small, color=look.sub, role="alert", testId="details-error")

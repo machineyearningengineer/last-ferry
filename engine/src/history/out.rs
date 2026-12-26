@@ -24,9 +24,9 @@ use std::{
 
 /// What can go in and out this way. A file can come from anybody, so it can't remove a comic or open one that's private, and
 /// it says nothing about your devices.
-const PARTS: [&str; 14] = [
+const PARTS: [&str; 15] = [
     "place", "done", "mark", "fixed", "entry", "title", "state", "upto", "began", "ended", "off", "link", "joined",
-    "is",
+    "is", "score",
 ];
 fn goes(fact: &Fact) -> bool {
     let private = fact.what == "private" && fact.spot != 0 && ["1", "name", "chapter"].contains(&fact.value.as_str());
@@ -42,6 +42,7 @@ pub(super) fn write(shelf: &Shelf) -> R<(Vec<u8>, usize, usize)> {
         let some = |what: &str| Some(one.told(what)).filter(|text| !text.is_empty());
         things.push(json!({
             "title": one.told("title"), "kind": one.told("entry"), "state": some("state"), "upto": some("upto"),
+            "score": one.told("score").strip_suffix("/100").and_then(|n| n.parse::<f64>().ok()),
             "began": some("began"), "ended": some("ended"), "links": one.links
         }));
     }
@@ -157,6 +158,7 @@ impl Thing {
             },
             began: some(self.began),
             ended: some(self.ended),
+            score: super::row::score(self.score.unwrap_or_default(), 100.0),
             scored: self.score.is_some_and(|n| n > 0.0),
             noted: self.note.is_some_and(|note| !note.trim().is_empty()),
         }
@@ -190,13 +192,14 @@ pub(super) fn read(raw: &[u8]) -> R<Option<Says>> {
 }
 
 /// What a thing you remember is told in.
-const THING: [&str; 9] = ["entry", "title", "state", "upto", "began", "ended", "off", "link", "joined"];
+const THING: [&str; 10] = ["score", "entry", "title", "state", "upto", "began", "ended", "off", "link", "joined"];
 /// Whether one of those is written the way it should be.
 fn sound(fact: &Fact) -> bool {
     let read = |read: fn(&str) -> R<String>| read(&fact.value).is_ok_and(|value| value == fact.value);
     match fact.what.as_str() {
         "entry" => read(kind),
         "state" => read(state),
+        "score" => super::row::valid_score(&fact.value),
         "upto" => read(upto),
         "began" | "ended" => read(date),
         "link" => fact.value.is_empty() || (read(link) && spot(&fact.value) == fact.spot),
@@ -216,6 +219,7 @@ pub(super) fn sort(shelf: &Shelf, all: Vec<Fact>, plan: &mut Plan, odd: &mut Vec
                 title: told("title"),
                 kind: told("entry"),
                 links: one.links.iter().cloned().collect(),
+                score: told("score"),
                 upto: told("upto"),
                 state: told("state"),
                 began: told("began"),

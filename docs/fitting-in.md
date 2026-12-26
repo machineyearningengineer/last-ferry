@@ -100,3 +100,20 @@ There’s one importer. Mihon, MyAnimeList and AniList each have a small reader 
 | What you read in Mihon, on MyAnimeList, on AniList or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **⋯**, then **Read elsewhere** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
 | Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2. [E-readers today](clients.md#e-readers) |
 | BitTorrent | Export public work as a torrent. Step 3 |
+
+## Give someone a reading list
+
+Open a pile, choose **About this pile**, then **Save a reading list**. Send the JSON file however you like. On the other device, choose **+**, then **Open a reading list**. Ferry shows how many titles are on that shelf before offering to make a new pile. Missing titles stay on the list. A match on the shelf doesn't mean the pages are saved on that device.
+
+**Save as a web page** makes a single HTML file you can read offline or put on your own site. Both files include the name, note, titles and order. Ratings are optional. Check the note before sharing it. No comics, invitations or reading history go with the list. The JSON also carries fingerprints to help match editions. Ratings on someone else's list never change yours.
+
+From a terminal, get the pile's id with `ferry piles`. Use a new file name each time.
+
+```sh
+ferry list-pile --id ID --file list.json ~/Comics
+ferry list-pile --id ID --file list.html --page --ratings ~/Comics
+ferry open-pile --file list.json --json ~/Comics
+ferry open-pile --file list.json --keep PRINT ~/Comics
+```
+
+Use the print from the preview. If the file changes, open it again. Each accepted list creates a separate pile. A list can hold up to 500 comics.

@@ -1,7 +1,7 @@
 //! Where you are in everything, and what you marked.
 use super::{
     Shelf, liked,
-    rows::{SERIES, Series, WORK, Work},
+    rows::{FOUND, Found, SERIES, Series, WORK, Work},
 };
 use crate::R;
 use ferry_core::Print;
@@ -76,6 +76,8 @@ impl Fact {
         let page = match self.what.as_str() {
             "place" => self.value.is_empty() || self.value.parse::<u32>().is_ok_and(|page| page > 0),
             "mark" => u32::try_from(self.spot).is_ok_and(|page| page > 0),
+            "retitle" | "nickname" => self.value.is_empty() || crate::correct::title(&self.value),
+            "renumber" => self.value.is_empty() || crate::chapter::written_number(&self.value).is_some(),
             "order" => super::piles::order::sound(&self.value),
             _ => true,
         };
@@ -89,7 +91,9 @@ impl Fact {
 impl Shelf {
     /// The index keeps a copy of where you are, so a screen of covers can be drawn without counting.
     pub(super) fn recall(&self, work: i64, same: &Print) -> R<()> {
-        self.db.run("update work set same = ? where id = ?", params![same.as_bytes(), work])?;
+        let sql = "update work set same = ?1, retitle = (select nullif(value, '') from yours.fact
+            where about = ?1 and what = 'retitle' and spot = 0) where id = ?2";
+        self.db.run(sql, params![same.as_bytes(), work])?;
         self.remember(same.as_bytes())?;
         self.db.run("update series set checked = 0 where id = (select part from work where id = ?)", [work])?;
         self.put_back(work, same)
@@ -113,6 +117,14 @@ impl Shelf {
         let sql = "insert into yours.fact(about, what, spot, value, at) values(?, ?, ?, ?, ?)
             on conflict do update set value = excluded.value, at = excluded.at where (excluded.at, excluded.value) > (at, value)";
         let new = self.db.run(sql, params![f.about, f.what, f.spot, f.value, f.at])? > 0;
+        // A publisher’s fix can inherit a title after the chapter list has already been ordered.
+        if new && f.what == "retitle" {
+            self.db.run("update work set retitle = nullif(?, '') where same = ?", params![f.value, f.about])?;
+        }
+        if new && f.what == "renumber" {
+            self.db
+                .run("update series set stale = 1 where id in (select part from work where same = ?)", [&f.about])?;
+        }
         if new && f.what == "private" {
             self.private_told()?;
         }
@@ -144,6 +156,7 @@ impl Shelf {
                 }
                 match f.what.as_str() {
                     "place" | "done" => self.remember(&f.about)?,
+                    "retitle" | "renumber" => {}
                     what if liked::WHAT.contains(&what) => told.extend(self.meant(&f.about, &mut names)?),
                     "gone" => self.moves(&f.about)?,
                     "is" | "joined" => self.unfollowed(f)?,
@@ -153,6 +166,9 @@ impl Shelf {
         }
         read.into_iter().try_for_each(|chapter| self.bring_in(chapter))?;
         told.into_iter().try_for_each(|series| self.chosen(series))?;
+        if all.iter().any(|f| f.what == "renumber") {
+            self.settle()?;
+        }
         self.veil()?;
         Ok(news)
     }
@@ -278,6 +294,17 @@ impl Shelf {
         }
     }
 
+    /// The page you stopped on. Never ask for a download just to draw the shelf.
+    pub(crate) fn preview(&self, work: &Work) -> R<Option<Print>> {
+        let Some(offset) = work.at.page.and_then(|n| n.checked_sub(1)).filter(|_| work.here()) else {
+            return Ok(None);
+        };
+        let sql = format!(
+            "select {FOUND} from file join page on page.file = file.id where file.work = ? order by file.spot, file.id, page.spot limit 1 offset ?"
+        );
+        let page = self.db.one(&sql, params![work.id, offset], |r| Found::read(r, 0))?;
+        Ok(page.filter(|p| p.opens() && p.packed > 0).map(|p| p.print))
+    }
     /// What to carry on with, the latest first: the work you're in the middle of, or the next one if you finished it.
     pub(crate) fn reading(&self, most: usize) -> R<Vec<(Series, Work)>> {
         let sql = format!("{SERIES} where seen > 0 order by seen desc limit ?");

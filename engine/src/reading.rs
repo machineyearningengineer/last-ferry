@@ -13,7 +13,7 @@ use ferry_core::{Print, picture::Size};
 use serde_json::{Value, json};
 use std::fmt::Write;
 
-fn work(a: &Asked, shelf: &Shelf) -> R<Work> {
+pub(crate) fn work(a: &Asked, shelf: &Shelf) -> R<Work> {
     let release = a.text("release").and_then(Print::read).ok_or("`release` isn't from the list of works")?;
     shelf.work_of(&release)?.ok_or_else(|| "There's no such work on this shelf".into())
 }
@@ -130,7 +130,7 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     let elsewhere = |e: &Elsewhere| json!({ "name": e.name, "page": e.page, "here": e.here });
     let mut out = link(work);
     let more = json!({
-        "series": work.series, "series_id": series.map(|s| hex(&s.place)), "others": others.iter().map(link).collect::<Vec<_>>(),
+        "series": series.as_ref().and_then(|s| s.nickname.as_deref()).or(work.series.as_deref()), "series_id": series.map(|s| hex(&s.place)), "others": others.iter().map(link).collect::<Vec<_>>(),
         "way_chosen": chosen.is_some(), "missing": missing, "asks": work.away() == "asleep" && !found.iter().all(Found::opens),
         "stuck": note.and_then(|note| note.why(&shelf.root)), "with": with,
         "elsewhere": shelf.elsewhere(work)?.iter().map(elsewhere).collect::<Vec<_>>(),
@@ -231,17 +231,18 @@ pub(crate) fn marks(a: &Asked) -> R<Answer> {
 pub(crate) fn reading(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let (all, sending) = (shelf.reading(most(a))?, sending(&shelf)?);
-    let row = |(s, w): &(Series, Work)| {
+    let row = |(s, w): &(Series, Work)| -> R<Value> {
         let mut row = one_series(s, &sending);
         row["now"] = link(w);
-        row
+        row["preview"] = shelf.preview(w)?.map(|p| p.to_string()).into();
+        Ok(row)
     };
     let line = |(s, w): &(Series, Work)| {
         let page = w.at.page.map(|p| format!(", page {p} of {}", w.pages)).unwrap_or_default();
-        format!("{}: {}{page}\n", s.title, w.title)
+        format!("{}: {}{page}\n", s.display(), w.title)
     };
     let text = if all.is_empty() { "Nothing started".into() } else { all.iter().map(line).collect::<String>() };
-    Ok(Answer::new(json!({ "series": all.iter().map(row).collect::<Vec<_>>() }), text.trim_end().into()))
+    Ok(Answer::new(json!({ "series": all.iter().map(row).collect::<R<Vec<_>>>()? }), text.trim_end().into()))
 }
 
 /// How long ago, for a person.
@@ -272,7 +273,7 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
     data["way"] = shelf.way(&series)?.map(Way::name).into();
     data["private"] = shelf.is_private(&series)?.into();
     data["now"] = now.as_ref().map(link).into();
-    let mut text = format!("{}, {}, {} read", series.title, many(series.chapters, "chapter"), series.done);
+    let mut text = format!("{}, {}, {} read", series.display(), many(series.chapters, "chapter"), series.done);
     write!(text, "\n{} of {} saved on this device", series.saved, series.chapters)?;
     if let Some(rating) = series.rating {
         write!(text, "\nRated: {}", rated(rating))?;
@@ -302,12 +303,12 @@ pub(crate) fn stay(a: &Asked) -> R<Answer> {
     if let Some(maker) = maker
         && !shelf.makers(&series)?.iter().any(|m| m == maker)
     {
-        return Err(format!("Nothing in {} says it's by {maker}", series.title).into());
+        return Err(format!("Nothing in {} says it's by {maker}", series.display()).into());
     }
     shelf.stay(&series, maker)?;
     let text = match maker {
-        Some(maker) => format!("{} opens {maker}'s edition when there is one", series.title),
-        None => format!("{} opens the edition most like the last one you read", series.title),
+        Some(maker) => format!("{} opens {maker}'s edition when there is one", series.display()),
+        None => format!("{} opens the edition most like the last one you read", series.display()),
     };
     Ok(Answer::new(json!({ "maker": maker }), text))
 }
@@ -325,5 +326,5 @@ pub(crate) fn turn(a: &Asked) -> R<Answer> {
         Some(Way::Down) => "reads as one long strip",
         None => "reads whichever way it says",
     };
-    Ok(Answer::new(json!({ "way": way.map(Way::name) }), format!("{} {text}", series.title)))
+    Ok(Answer::new(json!({ "way": way.map(Way::name) }), format!("{} {text}", series.display())))
 }

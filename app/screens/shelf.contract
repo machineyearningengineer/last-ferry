@@ -8,6 +8,7 @@ component Book:
     s: Series
     at: string
     beneath: string
+    peek: bool
     // How wide its cover is as a row, or 0 for a cover that fills its place.
     row: number
     open: action
@@ -22,18 +23,30 @@ component Book:
     land: action
   inject:
     look: Look
+  state pointed = ""
+  action hoverBook(on: bool):
+    pointed = on ? s.id : ""
+  derive lifted = peek && pointed == s.id && s.cover != none && s.coming == none && aim == ""
   // Whatever the layout hides, it never hides that something isn't saved or is still arriving, or why it was found.
   derive told = s.here < s.chapters || s.coming != none || s.matched != none
   view:
     column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id)):
-      link(href=path("series", s.id, s.title), press=open(s), draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), contextPopover="cover-menu", text-decoration="none", width="100%", testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}${s.sending ? ", being sent to somebody" : ""}`):
+      link(href=path("series", s.id, s.title), press=open(s), hover=hoverBook, draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), contextPopover="cover-menu", text-decoration="none", width="100%", testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}${s.sending ? ", being sent to somebody" : ""}`):
         if row > 0:
           // The pause has its own room at the end.
           column(width="100%", box-sizing="border-box", padding=(s.coming == none ? "0" : "0 40px 0 0")):
             Told(s=s, at=at, size=row, says=under(s), more="", line=true)
         else:
           column(width="100%", align-items="flex-start"):
-            Cover(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), sending=s.sending, part=filled(s), small=false)
+            // The fore edge stays put as the cover moves. Nothing shifts under the pointer.
+            column(width="100%", position="relative", border-radius=look.cover_corner, overflow="hidden"):
+              if peek && s.cover != none && s.coming == none:
+                column(position="absolute", inset=0, background-color=look.panel, border-width=2, border-style="solid", border-color=look.rule, border-radius=look.cover_corner, aria-hidden=true)
+              column(width="100%", translate=(lifted ? "-12px 0" : "0 0"), transition="translate 250ms ease-out"):
+                Cover(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), sending=s.sending, part=filled(s), small=false)
+              if lifted && partly(s):
+                svg(viewBox="0 0 24 16", width=24, height=16, color=look.lamp, position="absolute", right=0, top=`${8 + 80 * s.read / max(1, s.chapters)}%`, aria-hidden=true, pointer-events="none", testId=`ribbon-${s.id}`):
+                  path(d="M0 0H24V16H0L6 8Z", fill="currentColor")
             // The route has its own room, so names stay level whether or not you've started.
             column(width="100%", height=20, justify-content="center"):
               if partly(s):
@@ -149,6 +162,7 @@ component Arriving:
 // the page. Only the latest gets the lamp.
 component Carry:
   props:
+    preview: string
     s: Series
     at: string
     width: number
@@ -172,7 +186,10 @@ component Carry:
           if aim == s.id:
             Ring()
           link(href=path("series", s.id, s.title), press=open(s), draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), contextPopover="cover-menu", text-decoration="none", width=cover, flex-shrink=0, testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}`):
-            Cover(src=`${at}/f/${s.cover ?? ""}`, sending=s.sending, part=1, small=false)
+            column(width="100%", position="relative"):
+              Cover(src=`${at}/f/${s.cover ?? ""}`, sending=s.sending, part=1, small=false)
+              if preview != "" && preview != (s.cover ?? ""):
+                image(`${at}/f/${preview}`, position="absolute", right=4, bottom=4, width="40%", aspect-ratio="600 / 880", object-fit="contain", background-color=look.panel, border-radius=look.cover_corner, border-width=2, border-style="solid", border-color=look.panel, pointer-events="none", aria-label="", testId=`preview-${s.id}`)
           column(flex=1, min-width=0, gap=4, align-items="flex-start"):
             text(s.title, class=Name, color=look.ink, line-clamp=2, text-align="left")
             text(`${now.label}${now.away == "" ? "" : now.away == "coming" ? ", on its way" : ", not saved here"}`, class=Small, color=look.sub, line-clamp=2, text-align="left")

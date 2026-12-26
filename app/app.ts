@@ -60,8 +60,9 @@ export async function tally(_at: string): Promise<{ fresh: number; reading: numb
   const { new: fresh, reading, read, lacking } = await act("state", {});
   return { fresh, reading, read, lacking };
 }
-export async function reading(_visit: number): Promise<Series[]> {
-  return (await act("reading", { most: 12 })).series.map(row);
+export async function reading(_visit: number): Promise<{ s: Series; preview: string | null }[]> {
+  const { series } = await act("reading", { most: 12 });
+  return series.map((s: Series & { preview?: string }) => ({ s: row(s), preview: s.preview ?? null }));
 }
 export async function find(words: string, _visit: number): Promise<{ series: Series[]; guess: boolean }> {
   const { series, guess } = await act("find", { words, most: 60 });
@@ -334,10 +335,10 @@ export async function keepFrom(at: string, book: string): Promise<boolean> {
   return true;
 }
 // What you remember, whether or not it's here.
-type Kept = { id: string; title: string; kind: string; along: string; upto: string; here: boolean; maybe: { id: string; title: string } | null };
-type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; links: string[]; series?: unknown[]; maybe?: { id: string; title: string }[] };
+type Kept = { id: string; title: string; kind: string; along: string; upto: string; score: string; here: boolean; maybe: { id: string; title: string } | null };
+type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; score?: string | null; links: string[]; series?: unknown[]; maybe?: { id: string; title: string }[] };
 const told = (e: Told, n: number): Kept => ({
-  id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
+  id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", score: e.score ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
 });
 export async function remembered(words: string, _visit: number): Promise<{ all: Kept[]; count: number }> {
   if (words) {
@@ -436,6 +437,10 @@ export async function stepBack(undo: string): Promise<boolean> {
 }
 
 // What you made of a comic, and your tags.
+export async function correct(target: string, chapter: boolean, title: string, number: string, reset: boolean): Promise<boolean> {
+  await act("correct", { ...(chapter ? { release: target } : { series: target }), ...(title ? { title } : {}), ...(number ? { number } : {}), reset });
+  return true;
+}
 export async function rate(series: string, how: string): Promise<boolean> {
   await act("rate", { series, as: how });
   return true;
@@ -482,4 +487,21 @@ export async function dropView(id: string, name: string, where: string): Promise
 export async function others(_visit: number): Promise<{ name: string; where: string; count: number }[]> {
   const { people } = await act("people", {});
   return people.filter((p: { yours: boolean }) => !p.yours).map((p: { name: string; where: string; count: number }) => ({ name: p.name, where: p.where, count: p.count }));
+}
+
+// A reading list has no addresses or invitations. Only the recipient decides to keep it.
+export async function writePile(id: string, ratings: boolean, page: boolean): Promise<boolean> {
+  const file = await draft({ name: page ? "Reading list.html" : "Reading list.json" });
+  await act("list-pile", { id, file, ratings, page });
+  return save({ file });
+}
+export async function previewPile(file: string) {
+  const list = await act("open-pile", { file });
+  const comics = list.comics.map((c: { title: string; here: boolean; rating: string | null }, i: number) =>
+    ({ id: String(i), title: c.title, here: c.here, rating: c.rating ?? "" }));
+  return { name: list.name, note: list.note, print: list.print, here: list.here, comics };
+}
+export async function acceptPile(file: string, print: string): Promise<Stacked> {
+  const { id } = await act("open-pile", { file, keep: print });
+  return stacked(id, "Made a pile", ["pile", { id, off: true }]);
 }

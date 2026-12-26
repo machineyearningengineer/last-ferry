@@ -61,7 +61,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | There’s one importer, and one list that anything can write | Mihon, MyAnimeList and AniList are readers that fill in [the same lines](../spec/README.md#a-list-from-anywhere) as anybody’s script can. No site is special, and nobody has to wait for us to support theirs |
 | A list from elsewhere only ever moves you forward | An old backup can’t undo what you’ve read since, here or on a device that’s off, and what you removed stays removed. Bringing the same list in twice changes nothing |
 | A list never decides what’s on your shelf | Two comics can have one name. Ferry asks “Is it this one?”, and only you can say |
-| Scores and notes stay where they were | Ferry has nowhere to keep a score yet, and says so. Bring the list in again once it has |
+| Imported scores stay separate from your own ratings | Lists use points out of 100. Mihon backups can omit the scale, so keep the original number. Notes stay at the source |
 | `miniz_oxide` unpacks those lists | It’s Rust all the way down, `flate2` is built on it, and it stops at a size we choose, so a small file can’t fill the memory |
 | Every ferry will serve OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof. **Not built yet:** today it’s a file our prototype makes |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |

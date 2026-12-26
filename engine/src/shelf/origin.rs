@@ -59,8 +59,8 @@ impl Shelf {
     }
     /// The last seal this work had, however often its file was changed since.
     fn last_seal(&self, work: i64, was: &[Found]) -> R<Option<Sealed>> {
-        let sql = "select raw from work where id = ? and sealed = 1";
-        let raw = self.db.one(sql, [work], |r| r.get::<_, Option<Vec<u8>>>(0))?.flatten();
+        let sql = "select release from work where id = ? and sealed = 1";
+        let raw = self.list_bytes(sql, [work])?;
         Ok(raw.and_then(read).or(self.seal_of(was)?))
     }
     /// What to say these pages were changed from, when they're signed as yours.
