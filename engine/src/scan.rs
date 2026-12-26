@@ -216,6 +216,7 @@ fn scan_with(
         _ => (look, walk(&shelf.root)?),
     };
     let mut known = shelf.stamps()?;
+    let first = known.is_empty() && only.is_none() && look == Look::New;
     let slow = disk::spins(&shelf.root);
     let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);
     let hands = hands.unwrap_or_else(|| if slow { 1 } else { cores() }).max(1);
@@ -228,8 +229,7 @@ fn scan_with(
         .filter(|j| only.is_none_or(|only| only.get(&j.path) == Some(&Some(j.now))))
         .filter(|j| (look != Look::New && !coming::is_list(&j.path)) || j.before != Some(j.now))
         .collect();
-    // Biggest first, so nobody is left with a huge file at the end. On a spinning disk, in the order they sit.
-    todo.sort_by_key(|j| if slow { j.now.inode } else { -j.now.size });
+    batch::schedule(&mut todo, slow, hands, first);
 
     let next = AtomicUsize::new(0);
     thread::scope(|s| -> R<()> {

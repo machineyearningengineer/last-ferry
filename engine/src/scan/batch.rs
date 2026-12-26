@@ -20,6 +20,24 @@ const MOST: usize = 4 << 20;
 /// Even a tiny archive takes a turn in the index. Limit their number independently of their size.
 const FILES: usize = 128;
 
+/// The walk already keeps each folder together. Keep that order so fewer writes have to put the same series back
+/// in order. Start outliers first so one hand isn't left reading a huge file after the others finish.
+pub(super) fn schedule(todo: &mut [Job], slow: bool, hands: usize, first: bool) {
+    if slow {
+        todo.sort_by_key(|j| j.now.inode);
+        return;
+    }
+    // On a shelf people are already reading, grouping rewrites can make them wait longer to save a page.
+    if !first {
+        todo.sort_by_key(|j| -i128::from(j.now.size));
+        return;
+    }
+    let bytes: i128 = todo.iter().map(|j| i128::from(j.now.size)).sum();
+    // Keep any one remaining file at most an eighth of one hand's share of the bytes.
+    let large = bytes / hands as i128 / 8;
+    todo.sort_by_key(|j| if i128::from(j.now.size) > large { -i128::from(j.now.size) } else { 0 });
+}
+
 /// Nothing's locked while it waits for more to come in, only during `write`. After each one, others get a turn.
 pub(super) fn each<T>(
     hear: Receiver<T>,
@@ -155,6 +173,32 @@ mod tests {
             mpsc::sync_channel,
         },
     };
+
+    #[test]
+    fn only_the_big_files_jump_the_queue_on_fast_disks() {
+        let mut jobs = vec![];
+        for folder in 0..8 {
+            for file in 1..=10 {
+                let size = match (folder, file) {
+                    (3, 5) => 200,
+                    (7, 9) => 300,
+                    _ => file,
+                };
+                let now = Stamp { size, changed: 0, touched: 0, inode: file * 10 + folder };
+                jobs.push(Job { path: PathBuf::from(format!("{folder}/{file}.cbz")), now, before: None });
+            }
+        }
+        schedule(&mut jobs, false, 2, true);
+        assert_eq!(jobs.iter().take(2).map(|j| j.now.size).collect::<Vec<_>>(), [300, 200]);
+        let ordinary = jobs.iter().skip(2).map(|j| j.path.parent()).collect::<Vec<_>>();
+        assert_eq!(ordinary.chunk_by(|a, b| a == b).count(), 8);
+
+        schedule(&mut jobs, false, 2, false);
+        assert!(jobs.is_sorted_by_key(|j| -j.now.size));
+
+        schedule(&mut jobs, true, 2, true);
+        assert!(jobs.is_sorted_by_key(|j| j.now.inode));
+    }
 
     struct Temp(PathBuf);
     impl Drop for Temp {
