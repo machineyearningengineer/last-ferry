@@ -3,7 +3,7 @@
 use super::{Got, Job, Look, Report, reads, same};
 use crate::{
     R, coming,
-    shelf::{Found, Opened, Shelf, Stamp},
+    shelf::{Found, GAP, Opened, Shelf, Stamp},
 };
 use ferry_core::Print;
 use std::{
@@ -17,10 +17,8 @@ use std::{
 const OFTEN: Duration = Duration::from_secs(1);
 /// The most that's held in memory before it's written down, in bytes. It's also what keeps each write short.
 const MOST: usize = 4 << 20;
-/// Every file counts for this much more, so there are never too many at once.
-const FILE: usize = 4096;
-/// Whoever waits for the shelf looks again at least every 100 ms, so it's free for longer than that.
-const GAP: Duration = Duration::from_millis(150);
+/// Even a tiny archive takes a turn in the index. Limit their number independently of their size.
+const FILES: usize = 128;
 
 /// Nothing's locked while it waits for more to come in, only during `write`. After each one, others get a turn.
 pub(super) fn each<T>(
@@ -30,12 +28,13 @@ pub(super) fn each<T>(
 ) -> R<()> {
     let mut free = Instant::now();
     while let Ok(first) = hear.recv() {
-        let (began, mut held, mut some) = (Instant::now(), FILE + weighs(&first), vec![first]);
-        while held < MOST
+        let (began, mut held, mut some) = (Instant::now(), weighs(&first), vec![first]);
+        while some.len() < FILES
+            && held < MOST
             && let Some(left) = OFTEN.checked_sub(began.elapsed())
             && let Ok(next) = hear.recv_timeout(left)
         {
-            held += FILE + weighs(&next);
+            held += weighs(&next);
             some.push(next);
         }
         thread::sleep(free.saturating_duration_since(Instant::now()));
@@ -498,6 +497,25 @@ mod tests {
         scan(&shelf, Look::New, Some(1)).unwrap();
         let r = scan(&shelf, Look::Check, Some(1)).unwrap();
         assert!(r.missed == 0 && names(&shelf) == ["1.cbz"] && checked(&shelf, &r).unwrap().well);
+    }
+    #[test]
+    fn even_tiny_files_leave_room_to_save_a_page() {
+        let (tell, hear) = sync_channel(129);
+        for n in 0..129 {
+            tell.send(n).unwrap();
+        }
+        drop(tell);
+        let mut batches = vec![];
+        each(
+            hear,
+            |_| 0,
+            |some| {
+                batches.push(some.len());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(batches, [128, 1]);
     }
     #[test]
     fn whoever_waits_gets_a_turn_after_the_last_one_too() {
