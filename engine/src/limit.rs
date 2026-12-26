@@ -9,6 +9,14 @@ use crate::{
 use serde_json::json;
 use std::{collections::HashMap, net::IpAddr};
 
+pub(crate) const PAUSE: Action = Action {
+    name: "pause",
+    says: "Stop sending to other people at once. You can still read everything yourself",
+    needs: &[may("off", Kind::Yes, "Start sending again")],
+    does: Does::Changes,
+    run: crate::answers::pause,
+};
+
 pub(crate) const LIMIT: Action = Action {
     name: "limit",
     says: "How much this ferry may send other people in a day, and how much it has. No limit, unless you set one",

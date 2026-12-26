@@ -3,7 +3,7 @@
 pub use crate::action::{Action, Answer, Asked, Does, Kind, Need, for_agent, offered};
 use crate::{
     action::may,
-    answers::{check, find as search, look, mend, news, pause, series, share, state, works},
+    answers::{check, find as search, look, mend, news, series, share, state, works},
     approve,
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
@@ -206,6 +206,9 @@ pub const ALL: &[Action] = &[
     liking::TAG,
     liking::TAGS,
     people::PEOPLE,
+    crate::discussion::GROUP_ACTION,
+    crate::discussion::RULES,
+    crate::discussion::MODERATE,
     crate::discussion::COMMENTS,
     crate::discussion::REPLIES,
     crate::discussion::COMMENT,
@@ -215,13 +218,7 @@ pub const ALL: &[Action] = &[
     history::IMPORT,
     history::EXPORT,
     crate::shelf::rss::RSS,
-    Action {
-        name: "pause",
-        says: "Stop sending to other people at once. You can still read everything yourself",
-        needs: &[may("off", Kind::Yes, "Start sending again")],
-        does: Does::Changes,
-        run: pause,
-    },
+    limit::PAUSE,
     limit::LIMIT,
     sites::SITES,
     sites::ALLOW,

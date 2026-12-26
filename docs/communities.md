@@ -1,12 +1,12 @@
 # Members, early chapters and comments
 
-**Chapter discussions work locally through the command line.** Membership, public hosting, payment and moderation are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
+**Chapter discussions work locally through the command line.** Group owners can delegate moderation. Membership, public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
 
 ## Try a discussion
 
 Choose an existing folder outside both the library and Ferry’s private data. Use one folder per group. Exchange that folder with readers you trust. Nobody needs an account. Each writer keeps a separate signing key for each group.
 
-Use the group’s public key (for example a publisher key from `ferry people Books --json`) and an exact release from `ferry shelf Books --json`. Replace the capitalised values below. Use an empty Books folder to follow a discussion without keeping the book.
+Use the group’s public key from `ferry group Dawn Books --json` or ask its owner for the key and an exact release from `ferry shelf Books --json`. Replace the capitalised values below. Use an empty Books folder to follow a discussion without keeping the book.
 
 ```sh
 mkdir Talk
@@ -26,7 +26,43 @@ Use the ID printed when posting. Only another reader can vote. Only the writer c
 
 **What travels with the folder.** Anyone who can open it can read the plain text, including covered spoilers, see who voted and copy the signed messages. Retraction hides the text in Ferry. The original file remains readable. A folder owner could omit a retraction or remove messages. Keep the files together when moving the discussion. There is no server or automatic sync. Comments entered on a command line may also remain in shell history.
 
-**What stays private.** Back up the discussion directory inside Ferry’s private data separately. It contains signing keys. Never put it in Talk. Paired devices do not yet share these identities. The four commands are unavailable to agents over MCP. This local trial reads at most 4,096 messages per release. It has no moderation or membership checks.
+**What stays private.** Back up the `groups` and `discussion` directories inside Ferry’s private data separately. They contain signing keys. Never put them in Talk. Paired devices do not yet share these identities. The discussion commands are unavailable to agents over MCP. This local trial allows 4,096 messages per release and 4,096 decisions per group.
+
+## Moderate a discussion
+
+Run `ferry group Dawn Books` to create a group or look up its key again. The name stays local. The owner posts under the group key. A reader who chooses the same name on another computer gets a different key.
+
+```sh
+ferry rules GROUP Talk Books --preset normal --blocked "plot twist"
+ferry comments GROUP Talk RELEASE Books --review --json
+ferry moderate GROUP Talk approve ID Books --release RELEASE
+ferry moderate GROUP Talk hide ID Books --release RELEASE
+ferry moderate GROUP Talk grant WRITER Books
+ferry moderate GROUP Talk revoke WRITER Books
+ferry moderate GROUP Talk ban WRITER Books
+ferry moderate GROUP Talk unban WRITER Books
+ferry rules GROUP Talk Books --json
+```
+
+Use the writer’s public key from a comment. Only the owner can appoint moderators or replace the rules. A moderator can review posts and ban ordinary writers. Review still covers spoilers unless you add `--reveal`. Bans hide existing posts and votes. Unbanning leaves individual decisions and retractions in place.
+
+- **Quiet** holds ordinary readers’ posts for individual approval.
+- **Normal** holds a writer’s posts until one is approved. Approval can make their other posts visible too.
+- **Lively** lets everyone post immediately. Groups without rules start here.
+
+Each preset replaces the previous settings. Include `--blocked` with up to 100 phrases separated by newlines to hold matches in names or text, even from moderators. Ferry compares lowercase words with spaces collapsed. Explicit reviews take priority. Changing the preset also changes how earlier unreviewed posts appear. Add `--pause` to stop newcomers posting or `--off` to stop everyone posting through this command. Writers can still retract. Other software can write directly to the folder.
+
+**Check the history before joining.** Get the owner’s group key and latest decision ID separately from someone you trust. Run `ferry rules GROUP Talk Books --expect ID` before opening the discussion. It accepts that decision or a history that extends it. Without this check a first-time reader can accept an intact older copy. Ferry remembers the latest verified decision privately and refuses missing links, conflicting branches and rollbacks on later visits. Exchange decisions in order. If two moderators sign concurrently on separate machines, stop and restore the agreed history. Readers who already accepted a different branch will refuse it. See the [history trial](../research/moderation-history.md).
+
+## Move or recover a local group
+
+1. Pause writes by agreement with everyone who can change the folder. Finish exchanging outstanding files. Run `ferry rules GROUP Talk Books --json` and save the group key and `latest` value separately. A group without decisions has no checkpoint.
+2. Copy the entire shared folder. Compare its files byte for byte with the source while both are available. The decision ID alone cannot detect missing posts, votes or retractions.
+3. To move ownership, privately back up both `groups` and `discussion` from the owner’s data directory. Restore them into a fresh private data directory. Keep the old copy offline. Two active copies of one key can sign conflicting changes.
+4. On the destination, run `ferry group Dawn Books` with the original local name and compare the public key. Stop if it differs. Run `ferry rules GROUP Talk Books --expect ID` with the saved decision ID. Compare the latest ID, roles and review queue with the source before resuming. Readers can use the same check without receiving any private files.
+5. If verification fails, preserve both folders and recover the missing files from a trusted copy. Avoid deleting local checkpoints. There is no automatic branch merge or owner key recovery. Losing every private backup means the group must agree on a new owner key and start a separate discussion.
+
+This procedure preserves raw files, including hidden and retracted words. The [prototype migration](../research/community-migration.md) uses a different format and a deletion ledger. It cannot restore a CLI discussion.
 
 ## Community plan
 

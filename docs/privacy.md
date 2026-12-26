@@ -13,6 +13,12 @@ The rule for anything new: say who learns what before it’s built.
 
 # What works today
 
+## Chapter discussions
+
+Everyone with the [discussion folder](communities.md) can read the original words, hidden posts, votes, blocked phrases, bans and moderator decisions. Even a retracted post can be copied. Anyone with write access could disrupt the discussion by removing or adding files. Use a separate folder and share it only with people you trust.
+
+Ferry uses a different local identity per group. Reusing a name or personal details can still connect those identities. The owner’s posts identify the group key. Keep the private `groups` and `discussion` folders out of the exchange. They hold keys, read receipts and the last verified decision. Shell history may also contain your words.
+
 ## Whose copy is whose
 
 Everybody has a library of their own.
