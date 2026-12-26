@@ -23,17 +23,45 @@ const LATER: Duration = Duration::from_secs(3600);
 /// What was read and still doesn't match the shelf: how it was, when to try again, and how long to wait after that.
 type Tried = HashMap<PathBuf, (Option<Stamp>, Instant, Duration)>;
 
+/// Leave two thirds of the time for complete looks. Each clock pays for its own work, so even if both are
+/// always busy, together they spend at most a hundredth of the time looking. Small shelves always fit a full look.
+struct Next {
+    full: Instant,
+    folders: Instant,
+}
+impl Next {
+    fn after(&mut self, full: bool, start: Instant, end: Instant) -> Duration {
+        let took = end.duration_since(start);
+        if full {
+            self.full = end + took * (SHARE * 3 / 2);
+        } else {
+            self.folders = end + took * (SHARE * 3);
+        }
+        self.full.min(self.folders).saturating_duration_since(end).max(OFTEN)
+    }
+}
+
 /// Looks for as long as it's `open`.
 pub(crate) fn keep(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) {
     let (mut wait, mut last, mut said, mut tried) = (OFTEN, Changes::new(), String::new(), Tried::new());
+    let mut dirs = scan::Folders::default();
+    let now = Instant::now();
+    let mut next = Next { full: now, folders: now };
     loop {
         sleep(wait);
         if !open() {
             return;
         }
         let start = Instant::now();
-        let seen = catch_unwind(AssertUnwindSafe(|| scan::changes(shelf)));
-        wait = (start.elapsed() * SHARE).max(OFTEN);
+        let full = start >= next.full;
+        let seen = catch_unwind(AssertUnwindSafe(|| dirs.changes(shelf, &last, full)));
+        wait = next.after(full, start, Instant::now());
+        if !matches!(seen, Ok(Ok(_))) {
+            next.folders = next.folders.max(next.full);
+            wait = next.full.saturating_duration_since(Instant::now()).max(OFTEN);
+            dirs = scan::Folders::default();
+            last.clear();
+        }
         let done = seen.unwrap_or_else(|_| Err("couldn't look at the folder".into())).and_then(|now| {
             let ready = settled(&last, &now);
             tried.retain(|path, (was, ..)| now.get(path) == Some(was));
@@ -91,6 +119,19 @@ mod tests {
     use super::*;
     use proptest::{collection::hash_map, option, prelude::*};
     use std::{cell::Cell, sync::LazyLock};
+
+    #[test]
+    fn complete_and_between_looks_pay_for_their_own_time() {
+        let start = Instant::now();
+        let mut next = Next { full: start, folders: start };
+        let after = |ms| start + Duration::from_millis(ms);
+        assert_eq!(next.after(true, start, after(1000)), OFTEN);
+        assert_eq!(next.full, after(151000));
+        assert_eq!(next.after(false, after(6000), after(6040)), Duration::from_secs(12));
+        assert_eq!(next.after(false, after(18040), after(19040)), Duration::from_millis(131960));
+        assert_eq!(next.after(true, after(151000), after(151010)), OFTEN);
+        assert_eq!(next.folders, after(319040));
+    }
 
     fn some() -> impl Strategy<Value = Changes> {
         let stamp = option::of((0..3i64).prop_map(|size| Stamp { size, changed: 1, touched: 1, inode: 1 }));
