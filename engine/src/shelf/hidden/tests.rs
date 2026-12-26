@@ -7,6 +7,8 @@ use crate::shelf::yours::Fact;
 use ferry_core::{Print, SecretKey};
 use std::path::{Path, PathBuf};
 
+mod early;
+
 mod servers;
 
 pub(in crate::shelf) struct Here {

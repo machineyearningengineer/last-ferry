@@ -205,12 +205,27 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
 pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: Option<&Changes>) -> R<Report> {
     scan_with(shelf, look, hands, only, open)
 }
+/// Looks for files that changed. `along` hears which ones are being written down. What it does is part of the same change,
+/// and if it fails the look stops there.
+pub(crate) fn scan_along(shelf: &Shelf, along: &dyn Fn(&[&Path]) -> R<()>) -> R<Report> {
+    scan_by(shelf, Look::New, None, None, open, along)
+}
 fn scan_with(
     shelf: &Shelf,
     look: Look,
     hands: Option<usize>,
     only: Option<&Changes>,
     open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
+) -> R<Report> {
+    scan_by(shelf, look, hands, only, open, &|_| Ok(()))
+}
+fn scan_by(
+    shelf: &Shelf,
+    look: Look,
+    hands: Option<usize>,
+    only: Option<&Changes>,
+    open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
+    along: &dyn Fn(&[&Path]) -> R<()>,
 ) -> R<Report> {
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
     let (look, (files, later, _)) = match look {
@@ -264,10 +279,12 @@ fn scan_with(
         let new = only.is_none().then_some(now - 2_000_000_000);
         let weight = |(_, got): &(&Job, Got)| got.as_ref().map_or(0, |(o, _)| batch::weight(o));
         batch::each(hear, weight, |some| {
+            let files: Vec<&Path> = some.iter().map(|(job, _)| job.path.as_path()).collect();
             let change = shelf.begin()?;
             for (job, got) in some {
                 batch::save(shelf, look, job, got, new, &mut r)?;
             }
+            along(&files)?;
             change.commit()
         })?;
         away::left(shelf, r.files > 0)?;

@@ -6,9 +6,9 @@ use crate::{
     coming::{self, Note},
     copy::{Copier, Done, KEEP},
     disk, keeping,
+    looks::Looks,
     owner::{self, Pass},
-    scan::{self, Look},
-    share,
+    scan, share,
     shelf::Shelf,
     sign, tls,
 };
@@ -18,7 +18,7 @@ use std::{
     net::{SocketAddr, TcpListener, TcpStream},
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, Mutex, PoisonError},
+    sync::{Arc, Condvar, Mutex, PoisonError, Weak},
     thread,
     time::Duration,
 };
@@ -27,20 +27,24 @@ use std::{
 pub struct Private {
     room: Room,
     door: Option<(SocketAddr, String)>,
+    /// Gone once the app has opened another folder. Whoever is still looking through this one stops then.
+    open: Arc<()>,
 }
 impl Private {
-    /// Looks at what changed in the folder, and says where its pictures are, like `http://127.0.0.1:5000/a1b2`.
+    /// Says where the folder's pictures are, like `http://127.0.0.1:5000/a1b2`, and has somebody look at what changed in it.
+    /// Nobody waits for that. Ask for `looking` to hear how it's going.
     ///
     /// Do this at the start, after adding files, and whenever the app comes back to the front. A phone shuts the door
     /// while an app sleeps, so this opens another if it has to. `called` is what your other devices show for this one.
     pub fn open(&mut self, called: &str) -> R<String> {
         let Room { folder, home, .. } = &self.room;
         std::fs::create_dir_all(folder)?;
-        let shelf = Shelf::open(home, &folder.canonicalize()?)?;
-        shelf.set("called", called)?;
-        scan::scan(&shelf, Look::New, None)?;
-        let (key, name) = (disk::key(home)?, shelf.own("name")?);
-        sign::publish(&shelf, &key, name.as_deref().unwrap_or("My shelf"))?;
+        let (root, key) = (folder.canonicalize()?, disk::key(home)?);
+        let shelf = Shelf::open(home, &root)?;
+        // Only if it changed, because somebody else may be writing.
+        if shelf.own("called")?.as_deref() != Some(called) {
+            shelf.set("called", called)?;
+        }
         let open = |(at, _): &&(SocketAddr, String)| TcpStream::connect_timeout(at, Duration::from_millis(200)).is_ok();
         let (at, pass) = match self.door.as_ref().filter(open) {
             Some(door) => door,
@@ -54,12 +58,21 @@ impl Private {
             }
         };
         let at = format!("http://{at}/{pass}");
-        self.room.carry_on();
+        let (room, open) = (self.room.clone(), Arc::downgrade(&self.open));
+        self.room.looks.ask(move || {
+            let found = look(&root, &room.home, &open)?;
+            room.carry_on();
+            Ok(found)
+        })?;
         Ok(at)
     }
     /// A folder of comics, and where to keep Ferry's key and index. Nothing happens until [`Private::open`].
     pub fn new(folder: PathBuf, home: PathBuf) -> Private {
-        Private { room: Room { folder, home, worker: Arc::default() }, door: None }
+        Private {
+            room: Room { folder, home, worker: Arc::default(), looks: Arc::default() },
+            door: None,
+            open: Arc::default(),
+        }
     }
     /// Whether it's these two folders that are open.
     pub fn is(&self, folder: &Path, home: &Path) -> bool {
@@ -71,6 +84,20 @@ impl Private {
     }
 }
 
+/// Reads whatever changed in the folder, and signs it. Says whether anything did.
+fn look(root: &Path, home: &Path, open: &Weak<()>) -> R<bool> {
+    let still = || if open.strong_count() > 0 { Ok(()) } else { Err("Another folder is open now".into()) };
+    let (shelf, key) = (Shelf::open(home, root)?, disk::key(home)?);
+    let r = scan::scan_along(&shelf, &|files| still().and_then(|()| sign::early(&shelf, &key, files)))?;
+    // One that was stopped may have left some.
+    let left = !shelf.unsigned(1)?.is_empty();
+    still()?;
+    sign::refresh(&shelf, home)?;
+    Ok(r.read + r.gone > 0 || left)
+}
+
+/// These look through the folder too, or sign it. They wait their turn, or half a chapter could be signed as a whole one.
+const AFTER: [&str; 7] = ["copy", "join", "look", "private", "remove", "undo", "unpack"];
 /// How long to leave somebody who can't be reached, before trying them again. It doubles each time.
 const FIRST: Duration = Duration::from_secs(5);
 const LONGEST: Duration = Duration::from_secs(300);
@@ -87,14 +114,26 @@ pub struct Room {
     folder: PathBuf,
     home: PathBuf,
     worker: Arc<Worker>,
+    looks: Arc<Looks>,
 }
 impl Room {
     /// Does one action, the same as the command line would. Copying goes on by itself, so nobody waits for it.
     pub fn ask(&self, name: &str, told: &Map<String, Value>) -> R<Value> {
+        // Only an app has somebody looking beside it, so this isn't an action.
+        if name == "looking" {
+            return Ok(self.looks.said());
+        }
         let action = actions::find(name).ok_or_else(|| format!("I don't know “{name}”"))?;
         let (copies, mut told) = (matches!(name, "copy" | "resume" | "keep"), told.clone());
         if copies {
             told.insert("later".into(), json!(true));
+        }
+        if AFTER.contains(&name) {
+            self.looks.wait();
+        }
+        // Until it's known what's here, everything on your other devices would look like it's missing.
+        if name == "sync" && !self.shelf().and_then(|shelf| shelf.looked()).unwrap_or(true) {
+            told.remove("shelves");
         }
         let said = action.run(&Asked { folder: &self.folder, home: &self.home, told: &told, say: &|_| {} })?;
         // What waited for a server can go on once it's connected again.
@@ -132,11 +171,16 @@ impl Room {
             wait = if now.1 { FIRST } else { (wait * 2).min(LONGEST) };
         }
     }
+    fn shelf(&self) -> R<Shelf> {
+        Shelf::open(&self.home, &self.folder.canonicalize()?)
+    }
     /// Goes round everybody once. Says whether anything came, and whether there's more to come.
     fn once(&self) -> (bool, bool) {
-        let Ok(shelf) = self.folder.canonicalize().map_err(Into::into).and_then(|f| Shelf::open(&self.home, &f)) else {
+        let Ok(shelf) = self.shelf() else { return (false, true) };
+        // Something may be here already, and only not be known yet. When the look ends it says so.
+        if !shelf.looked().unwrap_or(false) {
             return (false, true);
-        };
+        }
         let copier = Copier { shelf: &shelf, home: &self.home, keep: KEEP, say: &|_| {} };
         // Why it stopped is written beside the chapter, where `coming` finds it.
         let fetched = Cell::new(0);
@@ -154,7 +198,8 @@ impl Room {
                 copy();
             }
         };
-        let kept = keeping::carry_on(&copier, &new).unwrap_or(0);
+        // This one looks and signs for itself.
+        let kept = if self.looks.on() { 0 } else { keeping::carry_on(&copier, &new).unwrap_or(0) };
         let more = waiting(&|_| true) || keeping::more(&self.home, &shelf);
         (fetched.get() > 0 || kept > 0, more)
     }
@@ -175,9 +220,11 @@ mod tests {
         let mut app = Private::new(folder.clone(), home.clone());
         let works = || Shelf::open(&home, &folder.canonicalize().unwrap()).unwrap().total().unwrap().works;
         app.open("A phone").unwrap();
+        app.room().looks.wait();
         assert_eq!(works(), 1);
         fs::remove_file(folder.join("One.png")).unwrap();
         app.open("A phone").unwrap();
+        app.room().looks.wait();
         assert_eq!(works(), 0);
         let _ = fs::remove_dir_all(&base);
     }

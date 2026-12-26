@@ -1,7 +1,7 @@
 //! Signs the shelf, so anybody who copies it can check it.
 use crate::{
-    R, coming, disk, parts,
-    shelf::{Shelf, named, same},
+    R, coming, disk, parts, scan,
+    shelf::{Shelf, Work, named, same},
 };
 use ferry_core::{
     Print, SecretKey,
@@ -46,39 +46,7 @@ fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u
             break;
         }
         let full = some.len() == SOME;
-        let (mut new, mut had) = (vec![], HashSet::new());
-        for w in some {
-            let w = shelf.before(w)?;
-            if !had.insert(w.id) {
-                continue;
-            }
-            let found = shelf.pages_of(w.id)?;
-            let files = found.iter().map(|f| f.page()).collect();
-            let mut release = Release {
-                by,
-                title: w.title.clone(),
-                number: 1,
-                replaces: None,
-                note: None,
-                was: shelf.changed_from(&found, by)?,
-                docks: vec![],
-                files,
-                about: shelf.told_by(w.id)?,
-            };
-            let was = shelf.number(&w, &mut release, note)?;
-            noted += u64::from(note.is_some() && was.is_some() && release.note.is_some());
-            new.push((w, was, found, release));
-        }
-        let sealed = seal_all(new.iter().map(|(.., release)| release).collect(), key)?;
-        for ((work, was, found, release), raw) in new.into_iter().zip(sealed) {
-            // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
-            shelf.sign(work.id, &found, by, release.was.as_ref().map(|was| was.from), raw.as_deref())?;
-            shelf.numbered(&work, release, was)?;
-            // You had these pages all along, or just added them, so there's nothing left to fetch.
-            for listed in shelf.asleep_like(&same(found.iter().map(|f| f.print)))? {
-                coming::find(&shelf.root, &listed).map(|note| coming::drop(shelf, &note)).transpose()?;
-            }
-        }
+        noted += sign_some(shelf, key, some, note)?;
         if full {
             // Leave the series unchecked until we know all its pages. The last turn publishes both lists together.
             change.finish()?;
@@ -87,6 +55,7 @@ fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u
         }
     }
     // Only now is it known whose pages these are, so only now is it known what's private.
+    shelf.let_go()?;
     shelf.veil()?;
     let own = |field, value: &str| shelf.own(field).map(|kept| kept.as_deref() == Some(value));
     // A new key signs everything again, so people hear that the old one was replaced.
@@ -106,6 +75,57 @@ fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u
     }
     change.commit()?;
     Ok(noted)
+}
+
+/// Signs a few works, as part of a bigger change. Says how many of them got the note.
+fn sign_some(shelf: &Shelf, key: &SecretKey, some: Vec<Work>, note: Option<&str>) -> R<u64> {
+    let (by, mut noted, mut new, mut had) = (key.public(), 0, vec![], HashSet::new());
+    for w in some {
+        let w = shelf.before(w)?;
+        if !had.insert(w.id) {
+            continue;
+        }
+        let found = shelf.pages_of(w.id)?;
+        let files = found.iter().map(|f| f.page()).collect();
+        let mut release = Release {
+            by,
+            title: w.title.clone(),
+            number: 1,
+            replaces: None,
+            note: None,
+            was: shelf.changed_from(&found, by)?,
+            docks: vec![],
+            files,
+            about: shelf.told_by(w.id)?,
+        };
+        let was = shelf.number(&w, &mut release, note)?;
+        noted += u64::from(note.is_some() && was.is_some() && release.note.is_some());
+        new.push((w, was, found, release));
+    }
+    let sealed = seal_all(new.iter().map(|(.., release)| release).collect(), key)?;
+    for ((work, was, found, release), raw) in new.into_iter().zip(sealed) {
+        // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
+        shelf.sign(work.id, &found, by, release.was.as_ref().map(|was| was.from), raw.as_deref())?;
+        shelf.numbered(&work, release, was)?;
+        // You had these pages all along, or just added them, so there's nothing left to fetch.
+        for listed in shelf.asleep_like(&same(found.iter().map(|f| f.print)))? {
+            coming::find(&shelf.root, &listed).map(|note| coming::drop(shelf, &note)).transpose()?;
+        }
+    }
+    Ok(noted)
+}
+/// Signs comics that were just written down, as part of the same change, so they open as soon as they're on the shelf.
+/// Only in the first look at a folder, and nobody else can see them until it's over. Later on, one that was renamed has to
+/// wait until its old name is forgotten, or it wouldn't be a fix of it. The rest waits for [`publish`] too: a folder of
+/// pictures may be half read, and a second try has to know the first.
+pub(crate) fn early(shelf: &Shelf, key: &SecretKey, files: &[&Path]) -> R<()> {
+    if shelf.looked()? {
+        return Ok(());
+    }
+    shelf.hold()?;
+    shelf.settle()?; // each has to be in its chapter, beside its other tries
+    let new = files.iter().filter(|at| scan::archive(at)).filter_map(|at| shelf.early_in(at).transpose());
+    sign_some(shelf, key, new.collect::<R<_>>()?, None).map(drop)
 }
 
 /// Signs one of your two shelves, and says whether it had to. If it says what it said last time it's left alone, so people you
