@@ -9,7 +9,7 @@ use crate::{
     answers::{hex, many, now, unhex},
     coming, room,
     scan::{self, Look},
-    shelf::{Shelf, Work, numbered},
+    shelf::{Shelf, Stamp, Work, numbered},
     sign, size,
 };
 use ferry_core::Print;
@@ -79,8 +79,18 @@ fn moved(from: &Path, to: &Path) -> R<()> {
     fs::rename(from, to).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e.into()) })
 }
 
+// Reorder once per group, leaving the index free between groups and during every file move.
+const BATCH: usize = 128;
+
+/// A finished move, with the old index entries that can now be forgotten.
+pub(crate) struct Moved {
+    pub(crate) same: Print,
+    pub(crate) removed: bool,
+    pub(crate) files: Vec<(PathBuf, Option<Stamp>)>,
+}
+
 /// Off the shelf, and into the hidden folder.
-fn put(shelf: &Shelf, same: &Print) -> R<()> {
+fn put(shelf: &Shelf, same: &Print) -> R<Vec<(PathBuf, Option<Stamp>)>> {
     let (root, mut all, mut lists) = (&shelf.root, vec![], vec![]);
     for work in shelf.like(same)? {
         if work.here() {
@@ -88,17 +98,17 @@ fn put(shelf: &Shelf, same: &Print) -> R<()> {
                 if at.exists() && room::changing(shelf, &at)? {
                     return Err(format!("{}: its file is being changed", work.title).into());
                 }
-                lists.push(at.clone());
+                lists.push((at.clone(), shelf.stamp(&at)?));
                 all.push(at);
             }
         } else if let Some(note) = work.release.and_then(|p| coming::find(root, &p)) {
             let list = note.at(root);
             all.extend(list.parent().map(Path::to_path_buf));
-            lists.push(list);
+            lists.push((list.clone(), shelf.stamp(&list)?));
         }
     }
     if all.is_empty() {
-        return Ok(());
+        return Ok(lists);
     }
     let dir = place(root, same);
     let mut kept = Kept::read(&dir).unwrap_or(Kept { days: 0, day: today(), was: vec![] });
@@ -109,9 +119,7 @@ fn put(shelf: &Shelf, same: &Print) -> R<()> {
         moved(at, &dir.join((first + n).to_string()))?;
         let _ = at.ancestors().skip(1).take_while(|up| up != root).try_for_each(fs::remove_dir); // only empty ones
     }
-    let change = shelf.begin()?;
-    lists.iter().try_for_each(|at| shelf.forget(at))?;
-    change.commit()
+    Ok(lists)
 }
 /// Back where they were. Says how many files that is, also if some had moved before a plug was pulled.
 fn back(shelf: &Shelf, same: &Print) -> R<usize> {
@@ -159,14 +167,24 @@ pub(crate) fn settle(shelf: &Shelf) -> R<()> {
         return Ok(()); // its drive is away, so what has to move is still written down
     }
     let (mut came, mut why) = (0, None);
-    for same in shelf.to_move()? {
-        match if shelf.removed(&same)? { put(shelf, &same).map(|()| 0) } else { back(shelf, &same) } {
-            Ok(n) => {
-                came += n;
-                shelf.moved(&same)?;
+    for group in shelf.to_move()?.chunks(BATCH) {
+        let mut done = vec![];
+        for &same in group {
+            let removed = shelf.removed(&same)?;
+            let result = if removed {
+                put(shelf, &same)
+            } else {
+                back(shelf, &same).map(|n| {
+                    came += n;
+                    vec![]
+                })
+            };
+            match result {
+                Ok(files) => done.push(Moved { same, removed, files }),
+                Err(e) => drop(why.get_or_insert(e)),
             }
-            Err(e) => drop(why.get_or_insert(e)),
         }
+        shelf.record_moves(&done)?;
     }
     for (same, dir) in everything(&shelf.root) {
         let Some(mut kept) = Kept::read(&dir) else { continue };
@@ -329,6 +347,70 @@ mod tests {
         file.extend(w.finish().unwrap());
         file
     }
+    #[test]
+    fn a_replacement_and_an_undo_during_a_group_survive() {
+        let base = std::env::temp_dir().join(format!("ferry-gone-race-{}", std::process::id()));
+        let (home, root) = (base.join("home"), base.join("shelf"));
+        fs::create_dir_all(&root).unwrap();
+        let shelf = Shelf::open(&home, &root).unwrap();
+        let paths = ["One.cbz", "Two.cbz"].map(|n| root.join(n));
+        for (n, at) in paths.iter().enumerate() {
+            fs::write(at, comic(n as u8)).unwrap();
+        }
+        scan::scan(&shelf, Look::New, None).unwrap();
+        sign::refresh(&shelf, &home).unwrap();
+        let all: Vec<_> = shelf.works(&[], 2).unwrap().into_iter().map(|w| (w.same().unwrap(), w.title)).collect();
+        shelf.say_gone(&all).unwrap();
+        let done: Vec<_> =
+            all.iter().map(|&(same, _)| Moved { same, removed: true, files: put(&shelf, &same).unwrap() }).collect();
+        let other = shelf.again(&home).unwrap();
+        fs::write(&paths[0], comic(3)).unwrap();
+        scan::scan(&other, Look::New, None).unwrap();
+        sign::refresh(&other, &home).unwrap();
+        let replacement = other.stamp(&paths[0]).unwrap().unwrap();
+        other.say_gone(&[(all[1].0, String::new())]).unwrap();
+        shelf.record_moves(&done).unwrap();
+        assert_eq!(shelf.stamp(&paths[0]).unwrap(), Some(replacement));
+        assert_eq!(shelf.to_move().unwrap(), [all[1].0]);
+        settle(&shelf).unwrap();
+        other.say_gone(&[(all[0].0, String::new())]).unwrap();
+        settle(&shelf).unwrap();
+        assert_eq!(fs::read(&paths[0]).unwrap(), comic(3));
+        assert_eq!(fs::read(&paths[1]).unwrap(), comic(1));
+        assert_eq!(fs::read(root.join("One (2).cbz")).unwrap(), comic(0));
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn one_stuck_chapter_leaves_only_its_own_move_to_retry() {
+        let base = std::env::temp_dir().join(format!("ferry-gone-stuck-{}", std::process::id()));
+        let (home, root) = (base.join("home"), base.join("shelf"));
+        fs::create_dir_all(&root).unwrap();
+        let shelf = Shelf::open(&home, &root).unwrap();
+        for n in 0..3 {
+            fs::write(root.join(format!("{n}.cbz")), comic(n)).unwrap();
+        }
+        scan::scan(&shelf, Look::New, None).unwrap();
+        sign::refresh(&shelf, &home).unwrap();
+        let all: Vec<_> = shelf.works(&[], 3).unwrap().into_iter().map(|w| (w.same().unwrap(), w.title)).collect();
+        shelf.say_gone(&all).unwrap();
+        let stuck = shelf.to_move().unwrap()[1];
+        let dir = place(&root, &stuck);
+        fs::create_dir_all(dir.join("about.part")).unwrap();
+        assert!(settle(&shelf).is_err());
+        assert_eq!(shelf.to_move().unwrap(), [stuck]);
+        assert_eq!(shelf.stamps().unwrap().len(), 1);
+        fs::remove_dir(dir.join("about.part")).unwrap();
+        settle(&shelf).unwrap();
+        assert!(shelf.to_move().unwrap().is_empty() && shelf.stamps().unwrap().is_empty());
+        shelf.say_gone(&all.iter().map(|w| (w.0, String::new())).collect::<Vec<_>>()).unwrap();
+        settle(&shelf).unwrap();
+        for n in 0..3 {
+            assert_eq!(fs::read(root.join(format!("{n}.cbz"))).unwrap(), comic(n));
+        }
+        fs::remove_dir_all(&base).unwrap();
+    }
+
     /// Another device says so while this one's drive is away. The files move when it's back.
     #[test]
     fn what_was_heard_while_the_drive_was_away_happens_later() {
