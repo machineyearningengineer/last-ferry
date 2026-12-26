@@ -1,0 +1,16 @@
+{
+  "id": "opds:kavita-atom:0",
+  "contract": { "major": 0, "minor": 0 },
+  "adapterVersion": "0.1.0",
+  "input": "private-opds-link",
+  "authentication": "connection-key",
+  "help": "server.kavita.link",
+  "extensions": [],
+  "capabilities": [
+    { "effect": "catalogue.read", "version": 0, "required": true, "permission": "catalogue.read", "local": "none", "remote": "read-catalogue", "preview": true, "result": "catalogue" },
+    { "effect": "page.read", "version": 0, "required": false, "permission": "page.read", "local": "temporary-image", "remote": "read-image", "preview": false, "result": "image" },
+    { "effect": "library.keep", "version": 0, "required": false, "permission": "library.keep", "local": "private-copy", "remote": "read-archive", "preview": false, "result": "copy-receipt" },
+    { "effect": "progress.read", "version": 0, "required": false, "permission": "progress.read", "local": "read-position", "remote": "read-position", "preview": false, "result": "comparison" },
+    { "effect": "progress.write", "version": 0, "required": false, "permission": "progress.write", "local": "read-position", "remote": "advance-position", "preview": false, "result": "progress-receipt" }
+  ]
+}

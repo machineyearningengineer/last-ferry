@@ -210,10 +210,10 @@ fn scan_by(
         shelf.complete()?; // a few changes can't finish somebody else's look
     }
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
-    let sharing = look == Look::Share;
-    let (look, (files, later, _)) = match look {
-        Look::Share => (Look::New, walk::together(&shelf.root)?),
-        _ => (look, walk(&shelf.root)?),
+    let requested = if only.is_none() { shelf.requested()? } else { None };
+    let (look, sharing, (files, later, _)) = match look {
+        Look::Share => (Look::New, true, walk::together(&shelf.root)?),
+        _ => (look, false, walk(&shelf.root)?),
     };
     let mut known = shelf.stamps()?;
     if only.is_some() && files.is_empty() && known.keys().any(|p| !coming::is_list(p)) {
@@ -282,7 +282,7 @@ fn scan_by(
         // Somebody may have put one back since we looked.
         let (back, gone): (Vec<_>, Vec<_>) = gone.partition(|(at, _)| batch::here(&shelf.root, at));
         r.missed += back.iter().filter(|(at, _)| !coming::is_list(at)).count();
-        batch::forget(shelf, &gone, &mut r)
+        batch::forget(shelf, &gone, &mut r, requested.as_deref())
     })?;
     r.took = began.elapsed();
     Ok(r)

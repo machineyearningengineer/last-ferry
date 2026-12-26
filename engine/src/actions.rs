@@ -14,15 +14,12 @@ use crate::{
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
 const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
-const RELEASE: Need =
-    Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
-pub(crate) const SERIES: Need =
-    Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
+const RELEASE: Need = Need { name: "release", kind: Kind::Text, must: true, says: "A `release` from works" };
+pub(crate) const SERIES: Need = Need { name: "series", kind: Kind::Text, must: true, says: "An id from series" };
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
-const NOTE: Need =
-    may("note", Kind::Text, "What you fixed, for whoever read it before, like \"Fixed a typo on page 9\"");
+const NOTE: Need = may("note", Kind::Text, "What you fixed, like \"Fixed a typo on page 9\"");
 const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, translator:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
@@ -217,7 +214,9 @@ pub const ALL: &[Action] = &[
     view::VIEWS,
     view::VIEW,
     history::IMPORT,
+    history::MIHON,
     history::EXPORT,
+    crate::shelf::duplicates::DUPLICATES,
     crate::shelf::rss::RSS,
     limit::PAUSE,
     limit::LIMIT,
@@ -316,6 +315,7 @@ pub const ALL: &[Action] = &[
     servers::BROWSE,
     servers::PROGRESS,
     servers::STREAM,
+    servers::SHARING,
     keep::KEEP,
     pack::PACK,
     pack::UNPACK,

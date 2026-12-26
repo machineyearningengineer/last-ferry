@@ -159,7 +159,7 @@ pub(super) fn here(root: &Path, at: &Path) -> bool {
 }
 /// Forgets files that are gone, with what was known about each. All at once, so a folder that was only half looked at is
 /// never taken for one that's known.
-pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report) -> R<()> {
+pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report, requested: Option<&str>) -> R<()> {
     let change = shelf.begin()?;
     for (path, was) in gone {
         let (now, comic) = (shelf.stamp(path)?, usize::from(!coming::is_list(path)));
@@ -172,6 +172,14 @@ pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report)
     }
     shelf.unset("scanning")?;
     shelf.set("known", "1")?;
+    // A later open needs its own walk, even if it came while this one was finishing.
+    if r.missed == 0
+        && !r.incomplete
+        && let Some(name) = requested
+        && shelf.requested()?.as_deref() == Some(name)
+    {
+        shelf.set("looked", name)?;
+    }
     change.commit()
 }
 
@@ -512,6 +520,20 @@ mod tests {
         let retry = scan(&shelf, Look::New, Some(1)).unwrap();
         assert!(!retry.incomplete && retry.read == 1 && shelf.pages(&path).unwrap() == pages);
     }
+    #[test]
+    fn an_unread_new_file_keeps_the_startup_request_pending() {
+        let (_t, _, shelf) = Temp::with(&["1.cbz"]);
+        shelf.forget(&shelf.root.join("1.cbz")).unwrap();
+        shelf.request_look().unwrap();
+        let request = shelf.requested().unwrap();
+        let partial = |_: &Path, _: &File, _: u64| Ok(Opened { unread: true, ..Opened::default() });
+        let report = scan_with(&shelf, Look::New, Some(1), None, partial).unwrap();
+        assert!(report.incomplete && report.missed == 0);
+        assert_ne!(shelf.own("looked").unwrap(), request);
+        let retry = scan(&shelf, Look::New, Some(1)).unwrap();
+        assert!(!retry.incomplete && retry.read == 1);
+        assert_eq!(shelf.own("looked").unwrap(), request);
+    }
     /// Another of your devices may delete its own copy because this one says it has every page.
     #[test]
     fn nobody_counts_on_a_comic_until_all_of_it_can_be_read_again() {
@@ -631,7 +653,7 @@ mod tests {
         let ((back, was), (gone, old)) = (known(&shelf, "1.cbz"), known(&shelf, "2.cbz"));
         put_back(&t, &shelf, &back);
         let mut r = Report::default();
-        forget(&shelf, &[(&back, &was), (&gone, &old)], &mut r).unwrap();
+        forget(&shelf, &[(&back, &was), (&gone, &old)], &mut r, None).unwrap();
         assert_eq!((names(&shelf), r.gone, r.missed), (vec!["1.cbz".into()], 1, 1));
     }
     /// Three are there when the check starts. Then a drive drops one, and somebody takes another off the shelf.

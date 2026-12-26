@@ -1,5 +1,8 @@
-//! Read receipts stay with the local identity, outside the shared discussion.
-use super::{Action, Answer, Asked, DIR, Does, Folder, GROUP, Kind, Print, R, Thread, disk, fs, json, may};
+//! Reading discussions and replies. Read receipts stay outside the shared discussion.
+use super::{
+    Action, Answer, Asked, BTreeMap, BTreeSet, Comment, DIR, Does, Folder, GROUP, History, Kind, Print, R, Thread,
+    Visibility, disk, fs, govern, json, may,
+};
 use ferry_core::SecretKey;
 use std::{
     fmt::Write,
@@ -69,8 +72,9 @@ fn replies(a: &Asked) -> R<Answer> {
                         disk::secret(&marker, b"")?;
                         found = true;
                     } else if !marker.try_exists()? {
+                        location(&mut text, p)?;
                         writeln!(text, "{} · {} replied on {release}\n{}\n{id}", p.name, p.by, p.say)?;
-                        alerts.push(json!({"id":id,"release":release,"reply":p.reply,"page":p.page,"by":p.by,"name":p.name,"say":p.say}));
+                        alerts.push(json!({"id":id,"release":release,"reply":p.reply,"page":p.page,"place":p.place,"by":p.by,"name":p.name,"say":p.say}));
                     }
                 }
             }
@@ -87,4 +91,104 @@ fn replies(a: &Asked) -> R<Answer> {
         }
         thread::sleep(left.min(Duration::from_secs(2)));
     }
+}
+
+fn location(text: &mut String, post: &Comment) -> R<()> {
+    if let Some(page) = post.page {
+        writeln!(text, "Page {page}")?;
+    }
+    if let Some(place) = &post.place {
+        if let Some(seconds) = place.seconds {
+            writeln!(text, "File {} · {seconds} seconds", place.file)?;
+        } else if let Some(raw) = place.write() {
+            writeln!(text, "Place {raw}")?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn comments(a: &Asked) -> R<Answer> {
+    let anchor = a.text("release").and_then(Print::read).ok_or("Use a release from shelf")?;
+    let folder = Folder::open(a)?;
+    let h = History::read(&folder)?;
+    let review = a.yes("review");
+    if review && !govern::existing(&folder.identity).is_ok_and(|k| h.policy.can_review(k.public())) {
+        return Err("Only a moderator can review comments".into());
+    }
+    let shelf = a.shelf()?;
+    let series = a.yes("series");
+    // Membership is local. A series title never becomes an identifier in the signed discussion.
+    let releases = if series {
+        let work = shelf.work_of(&anchor)?.ok_or("Choose a release on this shelf for the series view")?;
+        let group = shelf.series_of(work.id)?.ok_or("That release is not in a series")?;
+        shelf.all_in(&group)?.into_iter().filter_map(|w| w.release).collect::<Vec<_>>()
+    } else {
+        vec![anchor]
+    };
+    let selected: BTreeSet<_> = releases.iter().copied().collect();
+    let mut files = folder.selected(|p| selected.contains(&p))?;
+    let (mut covered, mut ignored) = (0, 0);
+    let mut rows = vec![];
+    for release in releases {
+        let Some(paths) = files.remove(&release) else { continue };
+        let t = Thread::load(&folder, release, paths)?;
+        ignored += t.ignored;
+        let through =
+            shelf.work_of(&release)?.map_or(0, |w| if w.at.done { w.pages } else { u64::from(w.at.page.unwrap_or(0)) });
+        let mut totals = BTreeMap::new();
+        for (id, voter) in &t.votes {
+            if h.policy.banned(*voter) {
+                continue;
+            }
+            *totals.entry(*id).or_insert(0usize) += 1;
+        }
+        for (id, p) in &t.posts {
+            if t.removed.contains(id) {
+                continue;
+            }
+            if p.reply.is_some_and(|parent| !t.posts.get(&parent).is_some_and(|original| p.answers(original))) {
+                continue;
+            }
+            let state = match h.policy.visibility(*id, p) {
+                Visibility::Shown => "shown",
+                Visibility::Waiting if review => "waiting",
+                Visibility::Hidden if review => "hidden",
+                _ => continue,
+            };
+            if !a.yes("reveal") && !p.visible(through) {
+                covered += 1;
+                continue;
+            }
+            rows.push((totals.get(id).copied().unwrap_or(0), *id, p.clone(), state));
+        }
+    }
+    if a.yes("top") {
+        rows.sort_by_key(|row| std::cmp::Reverse(row.0));
+    }
+    let mut text = String::new();
+    let mut out = vec![];
+    for (votes, id, p, state) in rows {
+        if review {
+            writeln!(text, "{state}")?;
+        }
+        if series {
+            writeln!(text, "Release {}", p.about)?;
+        }
+        location(&mut text, &p)?;
+        if let Some(reply) = p.reply {
+            writeln!(text, "Reply to {reply}")?;
+        }
+        writeln!(text, "{} · {} · {votes} votes\n{}\n{id}", p.name, p.by, p.say)?;
+        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":p.name,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state}));
+    }
+    if out.is_empty() {
+        text.push_str("No visible comments yet\n");
+    }
+    if covered > 0 {
+        writeln!(text, "{covered} covered until you read further")?;
+    }
+    if ignored > 0 {
+        writeln!(text, "{} messages could not be verified here", ignored)?;
+    }
+    Ok(Answer::new(json!({"comments":out,"covered":covered,"ignored":ignored}), text.trim_end().into()))
 }

@@ -56,6 +56,7 @@ pub(super) fn count(server: &Server, page: &Page, book: &Book) -> Option<u32> {
 
 fn fetch(a: &Asked) -> R<Answer> {
     let (server, spot) = Server::find(a.home, a.text("at").unwrap_or_default())?;
+    server.require("page.read")?;
     let id = a.text("book").unwrap_or_default();
     let n = a.number("page").unwrap_or(1);
     let width = a.number("width").unwrap_or(1600);

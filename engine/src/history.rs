@@ -23,7 +23,9 @@ use std::{
 };
 
 mod csv;
+mod journey;
 mod lists;
+pub(crate) use journey::MIHON;
 pub(crate) mod lookup;
 mod mihon;
 mod out;

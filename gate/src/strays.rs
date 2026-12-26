@@ -182,6 +182,7 @@ mod tests {
             "row(padding=\"var(--safe-top) max(16px, var(--safe-right)) 8px\")",
             "row(border-radius=look.pill_corner)",
             "row(width=20, height=20, border-radius=99)",
+            "text(a, transition=\"opacity 300ms ease\")",
             "text(a, transition=\"opacity 700ms ease 1s\")",
         ] {
             assert_eq!(count(good), 0, "{good}");
@@ -197,7 +198,7 @@ mod tests {
             "row(margin-top=-9)",
             "row(border-radius=24)",
             "row(border-radius=99)",
-            "text(a, transition=\"opacity 300ms ease\")",
+            "text(a, transition=\"opacity 301ms ease\")",
             "text(a, transition=\"opacity 2s ease\")",
         ] {
             assert_eq!(count(bad), 1, "{bad}");
