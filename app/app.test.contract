@@ -1721,6 +1721,7 @@ test "AniList only sees a title after you ask and you choose what to keep":
   clock settle
   clock data
   expect tree missing "lookup"
+  tap "whole"
   tap "find-details"
   expect tree has "lookup-disclosure"
   expect tree missing "match-title"
@@ -1757,6 +1758,7 @@ test "a cover comes from a saved page, with its size and a way back":
   tap "series-1"
   clock settle
   clock data
+  tap "whole"
   tap "find-details"
   tap "lookup-cover"
   clock data

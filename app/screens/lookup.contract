@@ -54,9 +54,6 @@ component Lookup:
   inject:
     look: Look
   state which = 0
-  action start:
-    which = 0
-    edit(it.id, it.title)
   action typeQuery(value: string):
     which = 0
     edit(it.id, value)
@@ -67,9 +64,7 @@ component Lookup:
     which = which + delta
   derive all = search.results.matches
   view:
-    if search.target != it.id || it.id == "":
-      Plain(says="Find details", id="find-details", press=start)
-    else:
+    if search.target == it.id && it.id != "":
       column(width="100%", gap=12, testId="lookup"):
         if !search.sent && !search.busy && it.here > 0 && it.cover != none:
           Plain(says="Choose a saved cover", press=show_covers(it.id, "", 0), id="lookup-cover")

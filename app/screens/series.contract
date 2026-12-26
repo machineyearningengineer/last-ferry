@@ -68,8 +68,10 @@ component Hero:
             text(it.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=2)
           if it.usual != "":
             text(it.usual, class=Small, color=look.sub, line-clamp=2, testId="usual")
-      if picker.target == it.id && it.id != "" && search.target != it.id:
+      if picker.target == it.id && it.id != "":
         PickCover(at=at, picker=picker, show=show_covers, pick=pick_cover)
+      elif search.target == it.id && it.id != "":
+        Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details, show_covers=show_covers)
       if it.read > 0:
         column(gap=8):
           Route(part=it.read, whole=it.chapters, size=16)
@@ -101,10 +103,6 @@ component Hero:
             text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
       Rating(is=(it.rating ?? ""), rate=rate)
       Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
-      if search.target == it.id && it.id != "" && picker.target == it.id:
-        PickCover(at=at, picker=picker, show=show_covers, pick=pick_cover)
-      else:
-        Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details, show_covers=show_covers)
 
 // Where each chapter's piece of the route is drawn, reading down the screen.
 fn stop(c: Chapter, now: string) -> string = c.done ? "done" : c.release == some(now) ? "here" : "ahead"

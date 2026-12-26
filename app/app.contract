@@ -1332,6 +1332,8 @@ component App:
                         else:
                           text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
             column(id="whole", popover="auto", role="menu"):
+              button(press=looking(inside, story.title), popovertarget="whole", popovertargetaction="hide", testId="find-details"):
+                text("Find details")
               button(press=toPiles(inside), popovertarget="whole", popovertargetaction="hide", testId="series-pile"):
                 text("Add to a pile")
               button(press=flipPrivate, popovertarget="whole", popovertargetaction="hide", testId="keep-private"):
