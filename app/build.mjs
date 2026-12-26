@@ -25,8 +25,9 @@ writeFileSync(`${kit}/Modules/module.modulemap`, `framework module FerryDoor {\n
 if (where === "mac") { run(here, `${exact}/target/release/exact`, "build", "macos"); icon(`${here}.exact/build/macos/Ferry.app`); process.exit() }
 run(exact, "cargo", "run", "--locked", "-q", "-p", "exact-apple-tool", "--", "build", where, "--app", here + "app.contract")
 
-// Exact's builder leaves two things out: why the app asks to use your network, and Apple's privacy form.
+// Exact's builder leaves three things out: why the app asks to use your network, why it asks to add to your photos, and Apple's privacy form.
 const app = `${exact}/target/skelios/${where}-app-core-release/Ferry.app`, why = JSON.parse(readFileSync(here + "app.json", "utf8")).host.ios.localNetworking
 run(here, "plutil", "-replace", "NSLocalNetworkUsageDescription", "-string", why, `${app}/Info.plist`)
+run(here, "plutil", "-replace", "NSPhotoLibraryAddUsageDescription", "-string", "Ferry adds a page to your photos when you choose Save Image.", `${app}/Info.plist`)
 copyFileSync(here + "PrivacyInfo.xcprivacy", `${app}/PrivacyInfo.xcprivacy`)
 if (where === "simulator") run(here, "codesign", "--force", "--sign", "-", app)

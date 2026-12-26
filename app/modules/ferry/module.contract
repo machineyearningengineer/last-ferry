@@ -20,6 +20,8 @@ module:
   // Somewhere to write a file called this before `save`, which lets somebody choose where it goes and says whether they did.
   async draft(name: string) -> string
   async save(file: string) -> bool
+  // Hands one page to another app, to a person or to a file, however this device does that. `called` is what the file is named.
+  async give(from: string, called: string) -> bool
   // Lets somebody choose a folder that carries notes between their devices, and says what it's called, or "/" if it can't be
   // kept. `carried` says where it is now, and `uncarry` stops using it.
   async folder() -> string
@@ -67,10 +69,14 @@ module:
     prop end: string
     prop before: bool
     prop after: bool
+    // Leaves out the blank edges of a page that's on its own.
+    prop trim: bool
     event turned(spot: Spot)
     // Past the end is 1, and before the start is -1.
     event beyond(way: number)
     event middle(nothing: string)
+    // Held down, or pressed with the other button.
+    event held(page: number)
   // Covers side by side, with the middle one facing you. `jump` goes up to bring `go` to the middle.
   view cover-flow:
     prop all: Shown[]

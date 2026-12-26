@@ -7,11 +7,12 @@ final class LeafController: UIViewController {
   private let pages: Pages
   private let words: String
   private let paper: UIColor
+  private let held: (Int) -> Void
   private var papers: [(slot: Leaf.Slot, view: UIView)] = []
   private let label = UILabel()
 
-  init(index: Int, leaf: Leaf, pages: Pages, words: String, paper: UIColor) {
-    (self.index, self.leaf, self.pages, self.words, self.paper) = (index, leaf, pages, words, paper)
+  init(index: Int, leaf: Leaf, pages: Pages, words: String, paper: UIColor, held: @escaping (Int) -> Void) {
+    (self.index, self.leaf, self.pages, self.words, self.paper, self.held) = (index, leaf, pages, words, paper, held)
     super.init(nibName: nil, bundle: nil)
   }
   required init?(coder: NSCoder) { nil }
@@ -31,7 +32,7 @@ final class LeafController: UIViewController {
       label.textColor = white < 0.5 ? .white : .black
       view.addSubview(label)
     case .pages(let slots):
-      for slot in slots {
+      for (i, slot) in slots.enumerated() {
         let sheet = UIView()
         view.addSubview(sheet)
         papers.append((slot, sheet))
@@ -42,22 +43,29 @@ final class LeafController: UIViewController {
         sheet.accessibilityLabel = page.says
         sheet.accessibilityIdentifier = "page-\(page.at)"
         sheet.layer.contentsRect = slot.part
+        if page.opens { sheet.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Share this page") { [held] _ in held(page.at); return true }] }
         if !page.opens {
           _ = Self.words(Page.cant, on: sheet, dark: white < 0.5)
         } else if let image = pages.now(page.print) {
-          sheet.layer.contents = image
+          show(image, i)
         } else {
           // The number holds its place until it's here.
-          Task { [weak sheet, pages] in
+          Task { [weak self, weak sheet, pages] in
             var number: UILabel?
             let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.words("\(page.at)", on: sheet, dark: white < 0.5) } })
             guard let image else { return }
-            sheet?.layer.contents = image
+            self?.show(image, i)
             number?.removeFromSuperview()
           }
         }
       }
     }
+  }
+  /// Its edges are known by now, so it can be as big as what's on it.
+  private func show(_ image: CGImage, _ i: Int) {
+    if case .pages(let slots) = leaf.kind { papers[i].slot = pages.trimmed(slots)[i] }
+    (papers[i].view.layer.contents, papers[i].view.layer.contentsRect) = (image, papers[i].slot.part)
+    view.setNeedsLayout()
   }
   private static func words(_ words: String, on sheet: UIView, dark: Bool) -> UILabel {
     let label = UILabel(frame: sheet.bounds)

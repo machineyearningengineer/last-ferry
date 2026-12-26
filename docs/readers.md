@@ -20,7 +20,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 | From | We took | We left |
 |---|---|---|
-| [Mihon](https://github.com/mihonapp/mihon) | Working out chapter numbers from messy names, one row for each chapter, counting the missing ones, tapping the sides to turn, a direction for each series, a screen that stays on. Ours may sleep ten minutes after you last did anything, because so may you | Most of its settings. A setting has to earn its place |
+| [Mihon](https://github.com/mihonapp/mihon) | Working out chapter numbers from messy names, one row for each chapter, counting the missing ones, tapping the sides to turn, a direction for each series, a screen that stays on. Ours may sleep ten minutes after you last did anything, because so may you. Blank edges trimmed off, a page darker than the screen goes, and holding a page to share it | Most of its settings. A setting has to earn its place |
 | Paper books, and Apple’s Books | A page that curls under your finger. Two pages that meet in the middle | |
 | Honbako | The cover lifts off the shelf and opens at your page. You can turn it off | |
 | E-readers | “Back to page 12” after you jump. The page shown while you drag | Percentages and minutes left |
@@ -31,7 +31,9 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 **Which way it reads.** Your choice for a series comes first. If you haven’t made one, tall pages scroll down, and otherwise it’s what the chapter says. If it says nothing, the rest of its series decides: a “Long Strip” or “Webtoon” tag scrolls down, and anything in Japanese goes right to left, with its translations. When nothing says, it’s left to right.
 
-**Still worth taking:** a link to an exact page, dimming, cropping white borders, and “everything up to here is read”.
+**Fitting the width** isn’t a setting. Pressing a page twice fills the width with it, and choosing Down scrolls a whole comic that way, with a gap between its pages. A comic that’s drawn as a strip never gets the gap.
+
+**Still worth taking:** a link to an exact page, and “everything up to here is read”.
 
 ## When several people make the same chapter
 

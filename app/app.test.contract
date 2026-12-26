@@ -1233,3 +1233,80 @@ test "a few spines stand taller when there's room to":
   clock data
   clock settle
   expect layout "series-9" height == 340
+
+test "the page can be darker than the screen goes, and stays that way":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect tree missing "dimmed"
+  type "app" "/how"
+  clock settle
+  type "dim-slider" "40"
+  expect state dim == 40
+  expect tree has "dimmed"
+  type "dim-slider" "0"
+  expect tree missing "dimmed"
+
+test "blank edges are only offered for a page on its own":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  type "app" "/how"
+  clock settle
+  expect tree has "trim"
+  tap "trim"
+  expect state trim == true
+  expect tree missing "breadth"
+  expect tree missing "spaced"
+  resize 951x669
+  clock settle
+  expect tree missing "trim"
+  tap "pair"
+  expect tree has "trim"
+
+test "pages you chose to scroll have a gap between them, and a strip never does":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "give" with true
+  size 1000x700
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect layout "page-1" height >= 979
+  expect layout "page-1" height <= 981
+  expect state loose == true
+  tap "page-1" contextmenu
+  clock settle
+  expect state given == true
+  type "app" "/how"
+  clock settle
+  tap "breadth-wide"
+  expect state share == 100
+  expect state half == 700
+  tap "breadth-narrow"
+  expect state share == 50
+  expect state half == 350
+  tap "spaced"
+  expect state spaced == false
+  back
+  clock settle
+  expect layout "page-1" height >= 699
+
+test "a comic drawn as a strip isn't cut in two":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state loose == false
+  type "app" "/how"
+  clock settle
+  expect tree missing "spaced"
+  expect tree missing "breadth"

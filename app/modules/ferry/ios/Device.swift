@@ -38,6 +38,24 @@ import UniformTypeIdentifiers
     guard let to = await show(UIDocumentPickerViewController(forExporting: [file], asCopy: true)) else { throw Unasked() }
     return !to.isEmpty
   }
+  /// The device's own way to share: it saves, copies, prints and sends.
+  func give(_ file: URL) async throws -> Bool {
+    guard let front = await inFront() else { throw Unasked() }
+    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    // On an open screen it hangs from a point, so it hangs from the middle.
+    let hang = sheet.popoverPresentationController
+    hang?.sourceView = front.view
+    hang?.permittedArrowDirections = []
+    hang?.sourceRect = CGRect(x: front.view.bounds.midX, y: front.view.bounds.midY, width: 0, height: 0)
+    return await withCheckedContinuation { answer in
+      sheet.completionWithItemsHandler = { [weak sheet] _, went, _, _ in
+        // It may say so again when it closes.
+        sheet?.completionWithItemsHandler = nil
+        answer.resume(returning: went)
+      }
+      front.present(sheet, animated: true)
+    }
+  }
   /// Nothing, if there's nowhere to show it.
   private func show(_ chooser: UIDocumentPickerViewController) async -> [URL]? {
     if let last = picker {

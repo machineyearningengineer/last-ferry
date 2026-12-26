@@ -1,6 +1,7 @@
 import ExactAppModules
 import FerryDoor
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 import os
 
@@ -86,6 +87,19 @@ final class FerryModule: ExactModule {
     let file = URL(filePath: args.file)
     defer { try? FileManager.default.removeItem(at: file) }
     return try await device.save(file)
+  }
+  /// The page as it was published. It stays where it's put until the next one, because whoever gets it may take a while.
+  func give(context: CallContext, args: LocalFerry_GiveArgs) async throws -> Bool {
+    guard let url = URL(string: args.from), let data = try? await URLSession.shared.data(from: url).0,
+      let kind = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap({ UTType($0 as String)?.preferredFilenameExtension })
+    else { return false }
+    let folder = FileManager.default.temporaryDirectory.appending(path: "given")
+    try? FileManager.default.removeItem(at: folder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let name = String(args.called.map { "/:\\".contains($0) ? "-" : $0 }.prefix(120))
+    let file = folder.appending(path: "\(name).\(kind)")
+    try data.write(to: file)
+    return try await device.give(file)
   }
   /// A folder that iCloud or anything else carries between your devices. A phone lets an app keep one you chose, so this needs
   /// no account with anybody.

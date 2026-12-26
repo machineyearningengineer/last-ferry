@@ -600,6 +600,14 @@ component App:
     taps = value
   action setPaper(value: string):
     paper = value
+  action setTrim(value: bool):
+    trim = value
+  action setDim(value: number):
+    dim = value
+  action setSpaced(value: bool):
+    spaced = value
+  action setBreadth(value: string):
+    breadth = value
   action setPair(value: bool):
     pair = value
   action setOpens(value: bool):
@@ -895,7 +903,7 @@ component App:
         elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)
-            Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
+            Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)
         elif e.name == "dress":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Theme and layout"):
             Head(says="Theme and layout", edge=(20 + gutter), close=back)
@@ -963,7 +971,9 @@ component App:
                 button(press=openHow, aria-label="How it reads", testId="options"):
                   image("symbol:sf/textformat.size")
             if ready:
-              Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+              Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+              if dim > 0:
+                column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
               if bars && !tuning:
                 Bars(docked=mac, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt)
               else:
@@ -974,4 +984,4 @@ component App:
       // the window's own button isn't in the page at all, so they hang from a mark kept behind it.
       column(id="how-at", position="absolute", top=6, right=12, width=36, height=36, pointer-events="none", aria-hidden=true)
       column(id="how", popover="auto", role="group", aria-label="Reading settings", width=360, padding-top=16, background-color=look.bg, testId="how"):
-        Settings(tall=min(720, tall + 100), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
+        Settings(tall=min(720, tall + 100), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)

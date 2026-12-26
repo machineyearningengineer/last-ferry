@@ -117,6 +117,22 @@ import UniformTypeIdentifiers
     try Data(contentsOf: file).write(to: to, options: .atomic)
     return true
   }
+  /// A menu where the pointer is, like any other picture on a Mac has.
+  func give(_ file: URL) async throws -> Bool {
+    let menu = NSMenu(), picker = NSSharingServicePicker(items: [file])
+    let copy = menu.addItem(withTitle: "Copy", action: #selector(Picked.pick), keyEquivalent: "")
+    let save = menu.addItem(withTitle: "Save…", action: #selector(Picked.pick), keyEquivalent: "")
+    menu.addItem(picker.standardShareMenuItem)
+    let picked = Picked()
+    (copy.target, save.target, sharing) = (picked, picked, picker)
+    menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    if picked.item === save { return try await self.save(file) }
+    guard picked.item === copy, let image = NSImage(contentsOf: file) else { return false }
+    NSPasteboard.general.clearContents()
+    return NSPasteboard.general.writeObjects([image])
+  }
+  /// Kept while somebody chooses where it goes.
+  private var sharing: NSSharingServicePicker?
   /// A window can only show one sheet, and a settings screen may already be one.
   private static func top(_ window: NSWindow) -> NSWindow {
     var front = window
@@ -134,6 +150,12 @@ import UniformTypeIdentifiers
     guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return nil }
     return await panel.beginSheetModal(for: Self.top(window)) == .OK ? panel.urls : []
   }
+}
+
+/// Remembers which line of a menu was chosen.
+private final class Picked: NSObject {
+  var item: NSMenuItem?
+  @objc func pick(_ item: NSMenuItem) { self.item = item }
 }
 
 /// A name that's taken gets a number, so nothing is ever replaced.

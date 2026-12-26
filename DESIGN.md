@@ -105,6 +105,8 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Said` | What the first screen says, over the water. It's bigger on a big window, and it can wait and fade in. |
 | `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
 | `Names` | The same choice with no pictures, for names. It wraps, so there can be any number of them. |
+| `Dial` | The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with a screen reader, a keyboard or a thumb. |
+| `Slide` | Some of it, from none to `most`. What you see is ours, and what you touch is the device's own slider. |
 | `Switch` | On or off. The stop sails across. |
 | `Swatch` | A theme to choose, wearing itself: its page, its words and a route in its own colours. |
 <!-- end -->

@@ -11,10 +11,11 @@ final class Book: LocalFerry_BookPages {
     stage.turned = { [weak self] at, last in try? self?.emitTurned(Spot(at: Double(at), last: Double(last))) }
     stage.beyond = { [weak self] way in try? self?.emitBeyond(Double(way)) }
     stage.middle = { [weak self] in try? self?.emitMiddle("") }
+    stage.held = { [weak self] in try? self?.emitHeld(Double($0)) }
   }
   override func update(_ props: Props) {
     stage.show(
-      Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after),
+      Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after, trim: props.trim),
       taps: props.taps, go: (Int(props.page), props.jump))
   }
   override func destroy() { stage.close() }
@@ -23,12 +24,14 @@ final class Book: LocalFerry_BookPages {
 final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDelegate, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
   /// Everything that changes how the book is made. The rest can change while it's open.
   struct Look: Equatable {
-    var rows = "", base = "", rtl = false, wide = false, turn = "", end = "", paper = "", before = false, after = false
+    var rows = "", base = "", rtl = false, wide = false, turn = "", end = "", paper = "", before = false, after = false, trim = false
     var sides: Bool { wide && turn == "curl" }
   }
   var turned: (Int, Int) -> Void = { _, _ in }
   var beyond: (Int) -> Void = { _ in }
   var middle: () -> Void = {}
+  /// Somebody wants to do something with this page.
+  var held: (Int) -> Void = { _ in }
 
   private var look = Look()
   private var taps = true
@@ -42,6 +45,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   private var busy = false
   private var waiting = 0
   private lazy var once = UITapGestureRecognizer(target: self, action: #selector(tapped))
+  private lazy var long = UILongPressGestureRecognizer(target: self, action: #selector(pressing))
   private lazy var twice = UITapGestureRecognizer(target: self, action: #selector(magnify))
 
   override init(frame: CGRect) {
@@ -55,7 +59,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     addSubview(zoom)
     twice.numberOfTapsRequired = 2
     once.require(toFail: twice)
-    for tap in [once, twice] {
+    for tap in [once, twice, long] {
       tap.delegate = self
       zoom.addGestureRecognizer(tap)
     }
@@ -85,7 +89,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     close()
     let rows = (try? JSONDecoder().decode([[Page]].self, from: Data(look.rows.utf8))) ?? []
     guard !rows.isEmpty else { return }
-    pages.base = look.base
+    (pages.base, pages.trims) = (look.base, look.trim)
     leaves = Leaf.all(rows, wide: look.wide, sides: look.sides, rtl: look.rtl, before: look.before, after: look.after)
     let spine: UIPageViewController.SpineLocation = look.sides ? .mid : look.rtl ? .max : .min
     let curl = look.turn == "curl"
@@ -107,13 +111,19 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   }
   /// What's on the screen, if it's pages and you haven't zoomed in on them.
   var spread: Spread? {
-    guard !leaves.isEmpty, zoom.zoomScale == 1 else { return nil }
+    zoom.zoomScale == 1 ? shown : nil
+  }
+  /// The same, however close you are.
+  private var shown: Spread? {
+    guard !leaves.isEmpty else { return nil }
     let slots = leaves[here..<min(leaves.count, here + (look.sides ? 2 : 1))].flatMap { leaf -> [Leaf.Slot] in
       if case .pages(let slots) = leaf.kind { return slots }
       return []
     }
-    return slots.isEmpty ? nil : Spread(slots: look.sides && look.rtl ? slots.reversed() : slots, leaves: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base)
+    return slots.isEmpty ? nil : Spread(slots: pages.trimmed(look.sides && look.rtl ? slots.reversed() : slots), leaves: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base)
   }
+  /// Waits until the edges of what's on the screen are known.
+  func known() async { if look.trim, let print = spread?.slots.first?.page?.print { _ = await pages.get(print) } }
   var there: Bool { window != nil }
   private var paper: UIColor { look.paper == "white" ? .white : .black }
   /// UIKit wants to know which screen a book is on.
@@ -143,7 +153,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   private func leaf(with page: Int) -> Int { leaves.firstIndex { $0.pages.contains(page) } ?? leaves.firstIndex { !$0.pages.isEmpty } ?? 0 }
   private func make(_ index: Int) -> UIViewController? {
     guard leaves.indices.contains(index) else { return nil }
-    return LeafController(index: index, leaf: leaves[index], pages: pages, words: look.end, paper: paper)
+    return LeafController(index: index, leaf: leaves[index], pages: pages, words: look.end, paper: paper, held: held)
   }
   private var here: Int { book?.viewControllers?.compactMap { ($0 as? LeafController)?.index }.min() ?? 0 }
   func pageViewController(_: UIPageViewController, viewControllerBefore old: UIViewController) -> UIViewController? { near(old, look.rtl ? 1 : -1) }
@@ -217,8 +227,13 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   }
   @objc private func magnify() {
     if zoom.zoomScale > 1 { return zoom.setZoomScale(1, animated: true) }
-    let (point, size) = (twice.location(in: book?.view), CGSize(width: bounds.width / 2, height: bounds.height / 2))
-    zoom.zoom(to: CGRect(origin: CGPoint(x: point.x - size.width / 2, y: point.y - size.height / 2), size: size), animated: true)
+    let closer = spread?.closer(in: bounds) ?? (by: 2, middle: nil)
+    let (point, size) = (twice.location(in: book?.view), CGSize(width: bounds.width / closer.by, height: bounds.height / closer.by))
+    zoom.zoom(to: CGRect(origin: CGPoint(x: (closer.middle ?? point.x) - size.width / 2, y: point.y - size.height / 2), size: size), animated: true)
+  }
+  @objc private func pressing() {
+    guard long.state == .began, let view = book?.view, let page = shown?.page(at: long.location(in: view).x, of: view.bounds.width), page.opens else { return }
+    held(page.at)
   }
   func viewForZooming(in _: UIScrollView) -> UIView? { book?.view }
   func scrollViewDidZoom(_: UIScrollView) {

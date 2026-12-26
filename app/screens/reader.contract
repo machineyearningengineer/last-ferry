@@ -1,7 +1,8 @@
 use Chapter, Edition, Gaps, Open, Page, Strip, many, where, who from "./shapes.contract"
-use Dashes, Go, Pale, Round from "../look/parts.contract"
+use Dial from "../look/choice.contract"
+use Go, Pale, Round from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
-use { book-pages, strip-place, Spot } from "local/ferry"
+use { book-pages, give, strip-place, Spot } from "local/ferry"
 
 // What the last leaf says.
 fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
@@ -13,6 +14,11 @@ members App:
   state paper = "black" persist
   state pair = true persist
   state opens = true persist
+  state trim = false persist
+  // How much of the light is kept back, out of 100. The screen itself only goes so low.
+  state dim = 0 persist
+  state spaced = true persist
+  state breadth = "medium" persist
 
   derive release = first(params(nav, "release")) ?? ""
   // Asked again each time you open it, because you may have read on somewhere else since. Until that’s answered, nothing
@@ -34,6 +40,10 @@ members App:
   derive tuning = top(nav).name == "how"
   derive reading = tuning ? back(nav) : nav
   derive strip = it.way == "down"
+  // Pages somebody chose to read as a strip. In a comic that's drawn as one, a gap would cut the picture in two.
+  derive loose = strip && it.chosen && it.all.filter(p => p.tall >= p.wide * 2).length * 2 <= total
+  // How much of an open screen's width a strip takes.
+  derive share = !facing ? 100 : breadth == "narrow" ? 50 : breadth == "wide" ? 100 : 70
   derive rtl = it.way == "rtl"
   derive total = it.all.length
 
@@ -119,6 +129,15 @@ members App:
         nav = replace(reading, path("read", e.release ?? ""))
       none:
         bars = true
+  // Hands the page to whatever you choose: a person, another app, or a file.
+  mutation given as shape bool
+  action held(n: number):
+    match first(it.all.filter(p => p.at == n && p.opens)):
+      some(p):
+        haptic("impact-light")
+        send given = give(from=`${at}/f/${p.print}`, called=`${[it.series ?? "", it.label == "" ? it.title : it.label].filter(s => s != "").join(", ")}, page ${n}`)
+      none:
+        drag = 0
   action middle(nothing: string):
     if tuning:
       nav = reading
@@ -145,8 +164,7 @@ members App:
   action moved(x: number, y: number, e: ScrollEvent):
     top_page = parseNumber(e.firstVisibleKey ?? "") ?? top_page
     gone = e.firstVisibleOffset
-  // On an open screen a page is drawn at 70% of the width.
-  derive half = first(it.all.filter(p => p.at == max(1, top_page)).map(p => p.tall / p.wide * screen.width * (facing ? 0.7 : 1) / 2)) ?? 0
+  derive half = first(it.all.filter(p => p.at == max(1, top_page)).map(p => p.tall / p.wide * screen.width * share / 200)) ?? 0
   action rested:
     let n = min(total, max(1, gone > half ? top_page + 1 : top_page))
     if n != here:
@@ -160,10 +178,12 @@ members App:
       scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + way * screen.height * 0.85))
     else:
       middle("")
-  task settle key=(strip && ready ? `${release} ${beside}` : ""):
+  task settle key=(strip && ready ? `${release} ${beside} ${share}` : ""):
     after(50, settled)
   action settled:
+    // It may have been two pages side by side until now.
     if strip && ready:
+      last = on
       scrollIntoView("strip", `${on}`)
 
 component Reader:
@@ -179,6 +199,10 @@ component Reader:
     style: string
     paper: string
     taps: bool
+    trim: bool
+    share: number
+    loose: bool
+    held: action
     turned: action
     beyond: action
     middle: action
@@ -197,20 +221,20 @@ component Reader:
           column(width="100%"):
             match s.page:
               some(p):
-                column(width="100%", position="relative"):
+                column(width="100%", position="relative", margin-bottom=(loose ? 12 : 0)):
                   if !p.opens:
-                    column(width=(wide ? "70%" : "100%"), margin="0 auto", aspect-ratio=(p.wide / p.tall), padding=32, box-sizing="border-box", align-items="center", justify-content="center"):
+                    column(width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), padding=32, box-sizing="border-box", align-items="center", justify-content="center"):
                       text("This version can’t open this yet", class=Name, color=look.mist, text-align="center", aria-hidden=true, testId=`cant-${p.at}`)
                   elif absent.includes(p.at):
-                    column(width=(wide ? "70%" : "100%"), margin="0 auto", aspect-ratio=(p.wide / p.tall), align-items="center", justify-content="center"):
+                    column(width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), align-items="center", justify-content="center"):
                       text(`${p.at}`, class=Name, color=look.mist, aria-hidden=true)
                   else:
-                    image(`${at}/f/${p.print}`, width=(wide ? "70%" : "100%"), margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
+                    image(`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
                   // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
                   row(position="absolute", inset=0, align-items="stretch"):
-                    button(press=touched(-1), appearance="none", width="30%", aria-hidden=true)
-                    button(press=touched(0), appearance="none", flex=1, aria-label=(p.opens ? `Page ${p.at}` : `Page ${p.at}. This version can’t open this yet`), testId=`page-${p.at}`)
-                    button(press=touched(1), appearance="none", width="30%", aria-hidden=true, testId=`on-${p.at}`)
+                    button(press=touched(-1), contextmenu=held(p.at), appearance="none", width="30%", aria-hidden=true)
+                    button(press=touched(0), contextmenu=held(p.at), appearance="none", flex=1, aria-label=(p.opens ? `Page ${p.at}` : `Page ${p.at}. This version can’t open this yet`), testId=`page-${p.at}`)
+                    button(press=touched(1), contextmenu=held(p.at), appearance="none", width="30%", aria-hidden=true, testId=`on-${p.at}`)
               none:
                 // The last 140 is kept clear for the controls that float there.
                 column(gap=20, align-items="center", padding=`64px 32px ${140}px`):
@@ -219,7 +243,7 @@ component Reader:
                     column(width="100%", max-width="22rem"):
                       Go(says="Go on", press=next, off=false, id="go-on")
     else:
-      book-pages(rows=it.book, base=at, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), turned=turned, beyond=beyond, middle=middle, position="absolute", inset=0, testId="book")
+      book-pages(rows=it.book, base=at, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, held=held, turned=turned, beyond=beyond, middle=middle, position="absolute", inset=0, testId="book")
 
 // They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
 component Bars:
@@ -315,33 +339,3 @@ component Bars:
             else:
               button(press=editions, appearance="none", min-height=48, display="flex", align-items="center", testId="editions-here"):
                 text(`${it.maker == "" ? "Editions" : it.maker} +${it.others.length}`, class=Strong, color=look.pale, line-clamp=1)
-
-// The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with
-// a screen reader, a keyboard or a thumb.
-component Dial:
-  props:
-    n: number
-    total: number
-    rtl: bool
-    dragged: action
-    dropped: action
-  inject:
-    look: Look
-  derive been = max(0, min(n, total) - 1)
-  derive left = max(0, total - max(1, n))
-  view:
-    column(flex=1, min-width=0, height=48, position="relative", justify-content="center"):
-      row(width="100%", padding="0 4px", box-sizing="border-box", align-items="center", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true):
-        if been > 0:
-          column(flex=been, min-width=0, height=2, background-color=look.pale)
-        column(width=22, height=22, flex-shrink=0, box-sizing="border-box", border-radius=99, background-color=look.lamp, border-width=3, border-style="solid", border-color=look.pale)
-        if left > 0:
-          column(flex=left, min-width=0):
-            Dashes(color=look.pale, down=false, up=false)
-      // iOS always counts a slider from the left, so right to left it's turned around.
-      // The box is what's clear, because a Mac draws its slider solid whatever it's told.
-      column(position="absolute", inset=0, justify-content="center", opacity=0.02):
-        if rtl:
-          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), rotate="180deg", width="100%", aria-label="Page", testId="slider")
-        else:
-          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), width="100%", aria-label="Page", testId="slider")

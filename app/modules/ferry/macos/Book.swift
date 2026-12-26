@@ -12,10 +12,11 @@ final class Book: LocalFerry_BookPages {
     stage.turned = { [weak self] at, last in try? self?.emitTurned(Spot(at: Double(at), last: Double(last))) }
     stage.beyond = { [weak self] way in try? self?.emitBeyond(Double(way)) }
     stage.middle = { [weak self] in try? self?.emitMiddle("") }
+    stage.held = { [weak self] in try? self?.emitHeld(Double($0)) }
   }
   override func update(_ props: Props) {
     stage.show(
-      Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after),
+      Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after, trim: props.trim),
       taps: props.taps, go: (Int(props.page), props.jump))
   }
   override func destroy() { stage.close() }
@@ -35,11 +36,13 @@ private final class Zoom: NSScrollView {
 final class Stage: ExactNativeView {
   /// Everything that changes how the book is made. The rest can change while it's open.
   struct Look: Equatable {
-    var rows = "", base = "", rtl = false, wide = false, turn = "", end = "", paper = "", before = false, after = false
+    var rows = "", base = "", rtl = false, wide = false, turn = "", end = "", paper = "", before = false, after = false, trim = false
   }
   var turned: (Int, Int) -> Void = { _, _ in }
   var beyond: (Int) -> Void = { _ in }
   var middle: () -> Void = {}
+  /// Somebody wants to do something with this page.
+  var held: (Int) -> Void = { _ in }
 
   private var look = Look()
   private var taps = true
@@ -97,7 +100,7 @@ final class Stage: ExactNativeView {
     layer?.backgroundColor = paper
     let rows = (try? JSONDecoder().decode([[Page]].self, from: Data(look.rows.utf8))) ?? []
     guard !rows.isEmpty else { return }
-    pages.base = look.base
+    (pages.base, pages.trims) = (look.base, look.trim)
     leaves = Leaf.all(rows, wide: look.wide, sides: false, rtl: look.rtl, before: look.before, after: look.after)
     (busy, waiting, pull) = (false, 0, nil)
     zoom.magnification = 1
@@ -106,9 +109,15 @@ final class Stage: ExactNativeView {
   }
   /// What's on the screen, if it's pages and you haven't zoomed in on them.
   var spread: Spread? {
-    guard leaves.indices.contains(here), !zoom.near, case .pages(let slots) = leaves[here].kind else { return nil }
-    return Spread(slots: slots, leaves: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base)
+    zoom.near ? nil : open
   }
+  /// The same, however close you are.
+  private var open: Spread? {
+    guard leaves.indices.contains(here), case .pages(let slots) = leaves[here].kind else { return nil }
+    return Spread(slots: pages.trimmed(slots), leaves: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base)
+  }
+  /// Waits until the edges of what's on the screen are known.
+  func known() async { if look.trim, let print = spread?.slots.first?.page?.print { _ = await pages.get(print) } }
   var there: Bool { window != nil && !isHiddenOrHasHiddenAncestor }
   private var paper: CGColor { CGColor(gray: look.paper == "white" ? 1 : 0, alpha: 1) }
 
@@ -271,6 +280,7 @@ final class Stage: ExactNativeView {
     pressed = nil
     let to = event.locationInWindow
     guard hypot(to.x - from.x, to.y - from.y) < 5 else { return }
+    if event.modifierFlags.contains(.control) { return ask(table.convert(to, from: nil).x) }
     let point = convert(to, from: nil), side = zoom.near ? 0 : zone(point.x)
     if side != 0 { return step(look.rtl ? -side : side) }
     once?.cancel()
@@ -281,7 +291,15 @@ final class Stage: ExactNativeView {
       if !Task.isCancelled { self?.middle() }
     }
   }
-  private func magnify(_ point: NSPoint) { zoom.animator().setMagnification(zoom.near ? 1 : 2, centeredAt: point) }
+  private func magnify(_ point: NSPoint) {
+    let closer = spread?.closer(in: table.bounds) ?? (by: 1, middle: nil)
+    zoom.animator().setMagnification(closer.by, centeredAt: NSPoint(x: closer.middle ?? point.x, y: point.y))
+  }
+  override func rightMouseDown(with event: NSEvent) { ask(table.convert(event.locationInWindow, from: nil).x) }
+  override func accessibilityPerformShowMenu() -> Bool { ask(0); return true }
+  private func ask(_ x: CGFloat) {
+    if let page = open?.page(at: x, of: table.bounds.width), page.opens { held(page.at) }
+  }
 
   override var acceptsFirstResponder: Bool { true }
   override func keyDown(with event: NSEvent) {
@@ -293,78 +311,6 @@ final class Stage: ExactNativeView {
     case .pageUp, .upArrow: step(-1)
     case _ where event.charactersIgnoringModifiers == " ": step(event.modifierFlags.contains(.shift) ? -1 : 1)
     default: super.keyDown(with: event)
-    }
-  }
-}
-
-/// One leaf of the book, on a Mac.
-final class LeafView: Sheet {
-  let index: Int
-  private var papers: [(slot: Leaf.Slot, view: NSView)] = []
-  private var label: NSTextField?
-
-  init(leaf: Leaf, index: Int, pages: Pages, words: String, dark: Bool) {
-    self.index = index
-    super.init(frame: .zero)
-    wantsLayer = true
-    layer?.backgroundColor = CGColor(gray: dark ? 0 : 1, alpha: 1)
-    switch leaf.kind {
-    case .beyond: break
-    case .end:
-      let label = NSTextField(wrappingLabelWithString: words)
-      (label.alignment, label.font, label.textColor) = (.center, .preferredFont(forTextStyle: .title2), dark ? .white : .black)
-      addSubview(label)
-      self.label = label
-    case .pages(let slots):
-      for slot in slots {
-        let sheet = Sheet()
-        sheet.wantsLayer = true
-        addSubview(sheet)
-        papers.append((slot, sheet))
-        guard let page = slot.page else { continue }
-        sheet.layer?.backgroundColor = CGColor(gray: dark ? 0.12 : 0.92, alpha: 1)
-        sheet.layer?.contentsGravity = .resize
-        sheet.layer?.minificationFilter = .trilinear
-        sheet.layer?.contentsRect = slot.part
-        sheet.setAccessibilityElement(true)
-        sheet.setAccessibilityRole(.image)
-        sheet.setAccessibilityLabel(page.says)
-        sheet.setAccessibilityIdentifier("page-\(page.at)")
-        if !page.opens {
-          _ = Self.words(Page.cant, on: sheet, dark: dark)
-        } else if let image = pages.now(page.print) {
-          sheet.layer?.contents = image
-        } else {
-          // The number holds its place until it's here.
-          Task { [weak sheet, pages] in
-            var number: NSTextField?
-            let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.words("\(page.at)", on: sheet, dark: dark) } })
-            guard let image else { return }
-            sheet?.layer?.contents = image
-            number?.removeFromSuperview()
-          }
-        }
-      }
-    }
-  }
-  required init?(coder: NSCoder) { nil }
-  private static func words(_ words: String, on sheet: NSView, dark: Bool) -> NSTextField {
-    let label = NSTextField(wrappingLabelWithString: words)
-    (label.alignment, label.font, label.textColor) = (.center, .preferredFont(forTextStyle: .title2), NSColor(white: dark ? 0.6 : 0.4, alpha: 1))
-    label.translatesAutoresizingMaskIntoConstraints = false
-    sheet.addSubview(label)
-    NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo: sheet.centerXAnchor), label.centerYAnchor.constraint(equalTo: sheet.centerYAnchor), label.widthAnchor.constraint(lessThanOrEqualTo: sheet.widthAnchor, constant: -48)])
-    return label
-  }
-  override func layout() {
-    super.layout()
-    if let label {
-      let wide = min(480, bounds.width - 64), size = label.sizeThatFits(NSSize(width: wide, height: .greatestFiniteMagnitude))
-      label.frame = NSRect(x: (bounds.width - wide) / 2, y: (bounds.height - size.height) / 2, width: wide, height: size.height)
-    }
-    let across = bounds.width / CGFloat(max(1, papers.count))
-    for (i, (slot, sheet)) in papers.enumerated() {
-      if let frame = slot.frame(in: CGRect(x: across * CGFloat(i), y: 0, width: across, height: bounds.height)) { sheet.frame = frame }
     }
   }
 }
