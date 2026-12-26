@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from "node:fs"
 
 const here = new URL(".", import.meta.url).pathname, FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 // Each makes its own folders and lets the system pick its ports, so these can share the computer. The slowest go first.
-const together = ["fresh.test.mjs", "private.test.mjs", "mend.test.mjs", "line.test.mjs", "guests.test.mjs", "parts.test.mjs", "gone.test.mjs", "fix.test.mjs", "devices.test.mjs", "room.test.mjs", "home.test.mjs", "shelves.test.mjs", "pack.test.mjs", "listed.test.mjs", "changed.test.mjs", "kinds.test.mjs", "servers.test.mjs", "progress.test.mjs", "away.test.mjs"]
+const together = ["fresh.test.mjs", "private.test.mjs", "mend.test.mjs", "line.test.mjs", "guests.test.mjs", "parts.test.mjs", "gone.test.mjs", "fix.test.mjs", "devices.test.mjs", "room.test.mjs", "home.test.mjs", "shelves.test.mjs", "pack.test.mjs", "listed.test.mjs", "changed.test.mjs", "kinds.test.mjs", "servers.test.mjs", "progress.test.mjs", "rss.test.mjs", "away.test.mjs"]
 // These can't. `update` opens thousands of connections, which could take a port another suite is about to use again.
 // `arrive` times its copies, and `test` holds 600 connections open and gives the ferry about a second to cut them.
 const alone = ["update.test.mjs", "test.mjs", "arrive.test.mjs"]

@@ -30,7 +30,7 @@ pub(crate) const ALLOW: Action = Action {
 const MOST: usize = 50;
 
 /// A website's address, written the one way a browser writes it: `https://reader.example`, with nothing after the name.
-fn address(text: &str) -> Option<String> {
+pub(crate) fn address(text: &str) -> Option<String> {
     let text = text.trim().to_ascii_lowercase();
     let text = text.strip_suffix('/').unwrap_or(&text);
     let (kind, name) = text.split_once("://")?;

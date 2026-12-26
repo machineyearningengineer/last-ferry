@@ -26,6 +26,7 @@ ferry guests ~/Comics                 # who you’ve invited
 ferry uninvite Ben ~/Comics           # that link stops working at once
 ferry shown ~/Comics                  # what they can see
 ferry private SERIES ~/Comics         # keep one series to yourself and your own devices
+ferry rss https://comics.example releases.xml ~/Comics  # save the public shelf’s newest releases locally
 ```
 
 **Nobody sees your shelf until you invite them.** Anybody else who calls gets the same refusal, whatever they ask. `ferry public` lets everybody in, and then your address and every title are visible to whoever can reach your computer. Ending an invitation doesn’t take back what somebody has copied, and neither does keeping a series private.

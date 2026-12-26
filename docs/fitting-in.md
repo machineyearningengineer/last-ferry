@@ -15,6 +15,18 @@ You can follow ten shelves and merge them. Each chapter still carries its own pu
 
 A shelf also comes out as RSS and as OPDS, the list format comic apps read. The OPDS file passes the official 1.2 checks. We haven’t opened them in the apps yet.
 
+### Follow new releases with RSS
+
+If your shelf is already public and you serve its web reader at an HTTPS address, write a new file with
+
+```sh
+ferry rss https://comics.example releases.xml ~/Comics
+```
+
+Use the address where the reader opens, without a path, invitation or token. Ferry never visits it. The command writes an RSS 2.0 file on this computer and leaves existing files alone. You choose whether to publish it. To let people subscribe, serve it at a stable address such as `https://comics.example/releases.xml`. After a new `ferry look`, export to a fresh file and replace the copy you serve.
+
+Readers see the shelf name and up to 100 distinct public releases, most recently added to the index first. Each links to the chapter and keeps its signed release ID across exports. Ferry leaves dates out because it doesn’t know when you published a chapter. A private title, your own notes and your reading history stay out. If you hide a series, refresh your published file too. If you close the shelf, remove the feed from your site. Copies people already have stay with them.
+
 ## I have a folder of comics
 
 CBZ files stay CBZ files. If a release came from Ferry, the CBZ holds the publisher’s signed list, so opening it anywhere gives the proof back. **Tested**

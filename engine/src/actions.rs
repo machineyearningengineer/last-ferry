@@ -207,6 +207,7 @@ pub const ALL: &[Action] = &[
     view::VIEW,
     history::IMPORT,
     history::EXPORT,
+    crate::shelf::rss::RSS,
     Action {
         name: "pause",
         says: "Stop sending to other people at once. You can still read everything yourself",

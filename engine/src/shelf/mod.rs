@@ -21,6 +21,7 @@ mod people;
 pub(crate) mod piles;
 mod places;
 mod rows;
+pub(crate) mod rss;
 mod selection;
 mod sift;
 mod signed;
