@@ -7,7 +7,12 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
 };
+
+/// SQLite normally backs off to a tenth of a second. A reader would miss the gaps between imports.
+const RETRY: Duration = Duration::from_millis(2);
+pub(crate) const GAP: Duration = RETRY.saturating_mul(3);
 
 const SCHEMA: &str = include_str!("schema.sql");
 const YOURS: &str = include_str!("yours.sql");
@@ -90,8 +95,18 @@ impl Db {
     /// can't be held while the way of writing is changed, and a long scan would keep everybody else waiting for it.
     fn fresh(at: &Path) -> R<Connection> {
         let _turn = disk::turn(at.parent().unwrap_or(at), "index")?;
-        let db = Connection::open(at)?;
-        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        let mut db = Connection::open(at)?;
+        let mut since = Instant::now();
+        db.busy_handler(Some(move |tries| {
+            if tries == 0 {
+                since = Instant::now();
+            }
+            if since.elapsed() >= Duration::from_secs(5) {
+                return false;
+            }
+            std::thread::sleep(RETRY);
+            true
+        }))?;
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "normal")?;
         db.pragma_update(None, "foreign_keys", true)?;

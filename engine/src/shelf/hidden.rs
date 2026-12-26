@@ -304,7 +304,8 @@ impl Shelf {
     /// Whether somebody who isn't you may have this: a page, a signed list, or a part of the shelf they see. If they may
     /// not, they hear the same as if it weren't here.
     pub(crate) fn shows(&self, print: &Print) -> R<bool> {
-        let fits = "release is not null and away < 2 and private = 0 limit 1";
+        // A new chapter can make a previously shared series private. Signing clears checked until veil decides.
+        let fits = "release is not null and away < 2 and private = 0 and checked = 1 limit 1";
         let list = format!("select 1 from work join series on series.id = part where release = ? and {fits}");
         let page = format!(
             "select 1 from page join work on work.id = page.work join series on series.id = part where print = ? and {fits}"
