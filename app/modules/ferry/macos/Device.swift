@@ -21,10 +21,14 @@ import UniformTypeIdentifiers
       ComicDrop.install(in: window) { [weak self] files in self?.drop(files) ?? false }
     }
     guard bars == nil else { return }
-    outside = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-      // A click beside a sheet closes it. Apple's own panels stay, because closing one throws away what you were choosing.
-      guard let sheet = event.window?.attachedSheet, sheet.attachedSheet == nil, sheet.className.contains("MacRouteSheet") else { return event }
-      sheet.cancelOperation(nil)
+    // Route sheets own Escape and Close. A stray click behind one must not discard a draft.
+    shortcuts = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self, !self.reading, !self.open, let window = event.window, window === self.front,
+            window.isKeyWindow, window.attachedSheet == nil, !event.isARepeat,
+            SearchKey.accepts(event.characters, event.modifierFlags, editing: window.firstResponder is NSText),
+            let item = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first,
+            item.isEnabled, item.searchField.isEnabled else { return event }
+      item.beginSearchInteraction()
       return nil
     }
     bars = NotificationCenter.default.addObserver(forName: NSToolbar.willAddItemNotification, object: nil, queue: .main) { _ in
@@ -36,7 +40,7 @@ import UniformTypeIdentifiers
       Task { @MainActor in NSApp.windows.forEach { $0.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
     }
   }
-  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, outside: Any?
+  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, shortcuts: Any?
 
   func hung() -> Bool {
     if panels == nil {
