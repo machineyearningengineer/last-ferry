@@ -434,6 +434,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferry-discussion"
+version = "0.1.0"
+dependencies = [
+ "ferry-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ferry-door"
 version = "0.1.0"
 dependencies = [
@@ -449,6 +458,7 @@ dependencies = [
  "base64",
  "crc32fast",
  "ferry-core",
+ "ferry-discussion",
  "ferry-look",
  "getrandom 0.4.4",
  "lepton_jpeg",

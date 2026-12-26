@@ -13,6 +13,12 @@ The rule for anything new: say who learns what before it’s built.
 
 # What works today
 
+## Chapter discussions
+
+Everyone with the [discussion folder](communities.md) can read the original words, hidden posts, votes, blocked phrases, bans and moderator decisions. Even a retracted post can be copied. Anyone with write access could disrupt the discussion by removing or adding files. Use a separate folder and share it only with people you trust.
+
+Ferry uses a different local identity per group. Reusing a name or personal details can still connect those identities. The owner’s posts identify the group key. Keep the private `groups` and `discussion` folders out of the exchange. They hold keys, read receipts and the last verified decision. Shell history may also contain your words.
+
 ## Whose copy is whose
 
 Everybody has a library of their own.
@@ -30,7 +36,10 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 
 ## Before you share
 
+- **A whole-shelf invitation includes later additions.** A normal copy from another Ferry can be shared immediately with existing guests or anyone allowed by your public setting. Copy into a separate closed shelf if you need to review it first. Files kept from a connected server with `keep` start private.
+- **A [second address](fitting-in.md#i-want-to-send-someone-a-link)** is optional. If the first address is unreachable, the second can see your IP address and connection timing. Ferry remembers the route privately with that invitation for downloads and repairs.
 - **Keep private** turns **Visible to guests** off. Your paired devices still see the series. Turning it back on lets people with shelf access see it again. It doesn't start sharing. Check `ferry shown` for other series affected by the change.
+- **Pause guest sharing** blocks new guest requests, including public readers. Your own devices can still copy. An answer already in flight can finish. Resuming restores the same audience.
 - **Pair** gives another device access to your private library and reading history. Use it only for your own devices. **Choose a folder** lets them exchange encrypted notes through a service like iCloud Drive. The service can see file sizes and when they change. **Stop using this folder** stops syncing through it. It doesn't erase copies already there.
 - **Save a reading list** and **Save as a web page** include the pile name, note and titles in order, **even private titles**. Anyone with the file can read them. Ratings stay out unless you select **Include my ratings**. The JSON list also includes fingerprints to match copies. Neither file grants access to the comics.
 - **A [pile invitation](fitting-in.md#include-the-comics)** grants access separately. Adding titles later doesn't expand it. Deleting the pile doesn't cancel it. Use `ferry uninvite` to end the invitation. A public shelf still lets anyone in until you run `ferry public --off`.
@@ -84,6 +93,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Where | What |
 |---|---|
 | On your computer | Your comics, what you’ve read, whose shelves you’ve copied from, the invitations they gave you, and the names you gave your guests. Ferry’s own folder can only be opened by you. One you chose with `--data` is left as you had it |
+| In a [discussion folder](communities.md) | Anyone with the files can read the words, including spoilers and retracted comments, see who voted and identify a writer within that group. Your signing keys stay in private data |
 | In a file you made with `ferry export` | Everything you’ve read, marked and remember, your private series too. Nothing in it lets anybody in, but **anyone you give it to can read it** |
 | About people who copy from you | **No record of who read what.** While it runs, Ferry remembers the addresses it’s talking to: for a few seconds, which page each had last, and for a day, how much each was sent. It keeps those in memory. On disk it writes the day’s total, and how many people are being sent something now and which works, with no addresses |
 | On somebody else’s ferry or dock | Whatever they choose. A changed ferry, or an ordinary web server, can keep a log |

@@ -1,0 +1,12 @@
+Refused an unaffiliated reader and a pass issued to somebody else.
+10 fictional payments. 10 accepted passes. 10 independently verified chapter copies.
+The trial copied files after admission. The public folder contains neither the early release nor its page.
+10 replacement keys admitted. All 10 previous keys refused. No duplicate votes.
+Restoring the signed membership file refused a replaced key. A different group could not load the file.
+Old phone after group state loss: accepted
+All 10 admissions expired at the cutoff. Renewal restored access. An expired pass stayed expired.
+A ban overruled a current pass.
+A signed refund stopped current access and old passes. Refunds and bans survived restore. Replaying the refund left a later purchase intact.
+After loading an empty group with the same identity, banned identity with a current pass: accepted
+Manual publication retained the release and page fingerprints.
+All 10 copies verified after the early source disappeared and the memberships expired.

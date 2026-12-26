@@ -94,6 +94,8 @@ fn quiet(e: &io::Error) -> bool {
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Place {
     pub(crate) host: String,
+    /// Explicit second address, scoped to one invitation.
+    pub(crate) fallback: Option<String>,
     pub(crate) by: PublicKey,
     /// The newest of their keys we've seen. An older one isn't good enough any more.
     pub(crate) lock: u8,
@@ -107,6 +109,19 @@ impl Place {
     pub(crate) fn link(&self) -> String {
         format!("http://{}/{}#{}", self.host, if self.plain { "?plain" } else { "" }, self.by)
     }
+}
+fn dial(host: &str) -> R<TcpStream> {
+    let mut last = None;
+    let reach = |at| TcpStream::connect_timeout(&at, RING).map_err(|e| last = Some(e)).ok();
+    let s = host.to_socket_addrs()?.find_map(reach);
+    Ok(s.ok_or_else(|| match last {
+        None => "that address doesn't lead anywhere".into(),
+        // A computer that's on says no straight away. Silence is one that's off, or a firewall.
+        Some(e) if e.kind() == io::ErrorKind::TimedOut => {
+            format!("nothing answered at {}. It may be off, or its firewall may not let Ferry in", host)
+        }
+        Some(e) => format!("can't reach {}: {e}", host),
+    })?)
 }
 type Open = BufReader<Box<dyn Wire + Send>>;
 
@@ -124,7 +139,8 @@ impl Line {
     }
     /// Opens it. If they're full, this waits for a place. Each wait is longer than the last, and nobody else's is as long,
     /// so people who were turned away together don't all come back together.
-    pub(crate) fn wait_for_a_place(&mut self, say: &dyn Fn(&str)) -> R<()> {
+    pub(crate) fn wait_for_a_place(&mut self, say: &dyn Fn(&str), fallback: Option<&str>) -> R<Place> {
+        self.to.fallback = fallback.map(String::from);
         let (began, mut pause) = (Instant::now(), 250);
         loop {
             match self.open() {
@@ -138,7 +154,7 @@ impl Line {
                 got => {
                     self.asked.clear();
                     self.on = Some(got?);
-                    return Ok(());
+                    return Ok(self.to.clone());
                 }
             }
         }
@@ -296,17 +312,16 @@ impl Line {
     /// until they've proved who they are, so a stranger in the middle doesn't learn what you want.
     fn open(&mut self) -> R<Open> {
         self.picked_up = false;
-        let mut last = None;
-        let reach = |at| TcpStream::connect_timeout(&at, RING).map_err(|e| last = Some(e)).ok();
-        let s = self.to.host.to_socket_addrs()?.find_map(reach);
-        let s = s.ok_or_else(|| match last {
-            None => "that address doesn't lead anywhere".into(),
-            // A computer that's on says no straight away. Silence is one that's off, or a firewall.
-            Some(e) if e.kind() == io::ErrorKind::TimedOut => {
-                format!("nothing answered at {}. It may be off, or its firewall may not let Ferry in", self.to.host)
+        // Only a failed TCP connection can switch addresses. A refusal or a
+        // verification error on a connected line must reach the caller.
+        let s = match (dial(&self.to.host), &mut self.to.fallback) {
+            (Err(_), Some(at)) => {
+                let stream = dial(at)?;
+                std::mem::swap(&mut self.to.host, at);
+                stream
             }
-            Some(e) => format!("can't reach {}: {e}", self.to.host),
-        })?;
+            (result, _) => result?,
+        };
         // Somebody with no room may be gone before we've said a word.
         let s = Timed::new(s, PATIENCE).map_err(|_| Stop::Full).inspect_err(|_| self.picked_up = true)?;
         let wrap = |s| BufReader::with_capacity(64 << 10, s);
@@ -341,7 +356,7 @@ mod tests {
         let peer = TcpStream::connect(listener.local_addr()?)?;
         let (client, _) = listener.accept()?;
         let by = PublicKey::read(&"A".repeat(43)).ok_or(Fault::Damaged)?;
-        let mut line = Line::new(Place { host: "here".into(), by, lock: 0, plain, way: None });
+        let mut line = Line::new(Place { host: "here".into(), fallback: None, by, lock: 0, plain, way: None });
         line.on = Some(BufReader::new(Box::new(Timed::new(client, MOMENT)?)));
         Ok((line, peer))
     }

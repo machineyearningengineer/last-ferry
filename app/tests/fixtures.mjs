@@ -1,5 +1,5 @@
 // Run the same TypeScript as the screens. Only the native bridge changes, from
-// Swift to the local CLI. No server, sample download or existing library.
+// Swift to the local CLI. --sharing adds a loopback guest to this temporary library.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -18,7 +18,11 @@ function call(name, args = {}) {
   // else so a new input cannot silently disappear from the contract test.
   const positional = { about: "series", pages: "release", read: "release" }[name]
   const options = positional ? [args[positional]] : []
-  for (const [key, value] of Object.entries(args)) if (key !== positional) options.push("--" + key, String(value))
+  for (const [key, value] of Object.entries(args)) {
+    if (key === positional || value === false) continue
+    options.push("--" + key)
+    if (value !== true) options.push(String(value))
+  }
   return execFileSync(ferry, [name, ...options, root, "--data", join(dir, "Index"), "--json"], {
     encoding: "utf8", timeout: 30000, env: { ...process.env, HOME: dir },
   })
@@ -44,6 +48,7 @@ async function generate() {
     },
   })
   const app = await import("../app.ts").finally(() => hook.deregister())
+  assert.deepEqual(await app.sharing(0), { recent: 0, paused: false, sent: 0, today: "0 bytes", enabled: false })
   const first = (await app.shelf("", "", "name")).series[0].first
   call("read", { release: first })
   const shelf = await app.shelf("", "", "name")
@@ -80,6 +85,10 @@ async function generate() {
   if (process.argv.includes("--write")) writeFileSync(test, source.slice(0, a) + block + source.slice(b + end.length))
   else assert.equal(source.slice(a, b + end.length), block, "Engine or app changed. Review with node app/tests/fixtures.mjs --write and git diff")
   console.log("Engine and app agree on shelf, series, chapters and the next page.")
+  if (process.argv.includes("--sharing")) {
+    const { exercise } = await import("./sharing.mjs")
+    await exercise({ app, call, dir, root, ferry, page, print: chapter.all[0].print })
+  }
 }
 // Finish loading this module before app.ts imports its bridge.
 generate().finally(() => rmSync(dir, { recursive: true, force: true }))

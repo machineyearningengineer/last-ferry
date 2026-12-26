@@ -14,6 +14,7 @@ mod copy;
 mod correct;
 mod crowd;
 mod devices;
+mod discussion;
 pub mod disk;
 mod door;
 mod dress;
