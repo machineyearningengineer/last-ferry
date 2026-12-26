@@ -52,16 +52,20 @@ component Hero:
   state whole = false
   action more:
     whole = !whole
+  derive choosing = picker.target == it.id && it.id != ""
+  derive finding = search.target == it.id && it.id != ""
   derive keep_label = it.missing > 0 ? `Save ${it.chapters - it.here} more` : "Save all"
   derive kept_label = it.chapters == 1 ? "Saved" : it.missing > 0 ? `${it.chapters} saved` : `All ${it.chapters} saved`
   derive lists = [Said(says="Also called", all=it.also), Said(says="By", all=it.people)].filter(l => !l.all.isEmpty())
   view:
-    column(gap=20, padding="8px 16px 24px", testId="about"):
-      row(gap=20, align-items="flex-end"):
-        column(width=(wide ? 180 : 132), flex-shrink=0):
+    column(gap=12, padding="8px 16px 24px", testId="about"):
+      row(gap=16, align-items="flex-start"):
+        column(width=(wide ? 180 : 120), flex-shrink=0):
           if it.here > 0 && it.cover != none:
-            button(press=show_covers(it.id, "", 0), appearance="none", display="flex", width="100%", aria-label="Choose a cover", testId="choose-cover"):
+            button(press=show_covers(it.id, "", 0), appearance="none", display="flex", position="relative", width="100%", aria-label="Choose a cover", testId="choose-cover"):
               Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
+              row(position="absolute", bottom=8, right=8, width=28, height=28, border-radius=look.pill_corner, background-color=look.bg, justify-content="center", align-items="center", pointer-events="none", aria-hidden=true):
+                image("symbol:sf/pencil", width=14, height=14, color=look.ink, aria-hidden=true)
           else:
             Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
         column(flex=1, min-width=0, gap=8):
@@ -70,16 +74,28 @@ component Hero:
             text(it.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=2)
           if it.usual != "":
             text(it.usual, class=Small, color=look.sub, line-clamp=2, testId="usual")
-      if picker.target == it.id && it.id != "":
+          if !choosing && !finding:
+            Rating(is=(it.rating ?? ""), rate=rate)
+            if wide:
+              if it.read > 0:
+                column(gap=8):
+                  Route(part=it.read, whole=it.chapters, size=16)
+                  text(`${it.read} of ${it.chapters} read`, class=Small, color=look.sub, testId="read")
+              Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+          elif finding && !choosing && wide && !search.sent:
+            Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
+      if choosing:
         PickCover(at=at, picker=picker, show=show_covers, pick=pick_cover)
-      elif search.target == it.id && it.id != "":
-        Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details, show_covers=show_covers)
+      elif finding:
+        if !wide || search.sent:
+          Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
       else:
-        if it.read > 0:
-          column(gap=8):
-            Route(part=it.read, whole=it.chapters, size=16)
-            text(`${it.read} of ${it.chapters} read`, class=Small, color=look.sub, testId="read")
-        Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+        if !wide:
+          if it.read > 0:
+            column(gap=8):
+              Route(part=it.read, whole=it.chapters, size=16)
+              text(`${it.read} of ${it.chapters} read`, class=Small, color=look.sub, testId="read")
+          Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
         // The rest is somewhere else, and each chapter comes when you open it.
         if it.here < it.chapters:
           button(press=keep(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, testId="keep", aria-label=`${it.here} of ${it.chapters} saved. ${it.missing > 0 ? keep_label : "Save them all"}`):
@@ -104,7 +120,6 @@ component Hero:
                 for l in lists key=l.says:
                   text(`${l.says}: ${l.all.join(", ")}`, class=Small, color=look.sub, text-align="left")
               text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
-        Rating(is=(it.rating ?? ""), rate=rate)
         Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
 
 // Where each chapter's piece of the route is drawn, reading down the screen.
