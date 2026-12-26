@@ -15,7 +15,7 @@ const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\
 
 const ferry = (who, name, ...a) => new Promise(ok => {
   const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
-  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("exit", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
+  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("close", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
 })
 const share = who => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", "0", "--data", `${tmp}/${who}-data`]); let said = ""; stops.push(() => p.kill("SIGKILL"))
@@ -39,7 +39,7 @@ const missing = async (who, w) => (await ferry(who, "pages", w.release)).is.miss
   T("each series has its cover, and no other page", await missing("tablet", works[0]) === PAGES - 1 && await missing("tablet", works[1]) === PAGES); T("you can search it", (await ferry("tablet", "find", "night")).is.series[0].title === "Night Garden") }
 const knows = async (who, maker) => { const w = (await chapters(who, 1))[0], p = (await ferry(who, "pages", w.release)).is, tags = (await ferry(who, "find", "Ann Lee")).is.series; return w.maker === maker && w.lang === "pt" && w.name === "The Lamplighter" && p.way === "rtl" && tags.length === 1 }
 T("it knows who made it, its language and which way it reads", await knows("tablet", "Moth"), JSON.stringify((await chapters("tablet", 1))[0]))
-{ await new Promise(ok => setTimeout(ok, 1100)); writeFileSync(`${tmp}/desk/Night Garden/Chapter 1.cbz`, told("Owl", first)); await ferry("desk", "look"); await ferry("tablet", "sync", "--shelves"); T("putting that right at home puts it right everywhere", await knows("tablet", "Owl") && (await chapters("tablet", 1)).length === 4)
+{ writeFileSync(`${tmp}/desk/Night Garden/Chapter 1.cbz`, told("Owl", first)); await ferry("desk", "look"); await ferry("tablet", "sync", "--shelves"); T("putting that right at home puts it right everywhere", await knows("tablet", "Owl") && (await chapters("tablet", 1)).length === 4)
   T("nothing private in the file is signed", !(await fetch(`${near(link)}/f/${(await chapters("desk", 1))[0].release}`).then(r => r.text())).includes("my own note")) }
 { const again = await ferry("tablet", "sync", "--shelves"); T("asking again lists nothing twice", again.is.devices[0].listed === 0 && (await chapters("tablet", 1)).length === 4) }
 

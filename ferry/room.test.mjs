@@ -24,7 +24,7 @@ const inside = z => { let at = z.readUInt32LE(z.length - 6); return Array.from({
 
 const ferry = (who, name, ...a) => new Promise(ok => {
   const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
-  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("exit", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
+  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("close", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
 })
 const share = (who, port = "0") => new Promise(ok => {
   const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
@@ -112,13 +112,14 @@ T("each has what it was told to fetch", [lone, volume, loose, wet].every(n => ha
 await share(pad); await share(lap)
 { let know = false; for (let n = 0; n < 20 && !know; n++) know = (await Promise.all([pad, lap].map(met))).every(Boolean); T("these two know where each other are", know) }
 await stop(desk2)
-const mini = "mini"; mkdirSync(`${tmp}/mini`); await ferry(mini, "join", (await ferry(pad, "pair")).is.link); await ferry(mini, "sync", "--shelves")
+const mini = "mini"; mkdirSync(`${tmp}/mini`); for (let n = 0; n < 5 && (await ferry(mini, "join", (await ferry(pad, "pair")).is.link)).code; n++); await ferry(mini, "sync", "--shelves")
 { const [a, b] = await Promise.all([drop(pad, volume), drop(lap, first)])
   T("a volume and its chapters don't count as each other, because both could leave", a.is.removed === 0 && b.is.removed === 0 && has(pad, volume) && has(lap, first), `${files(pad)} and ${files(lap)}`) }
 // It's private from here on, and your own devices still have to hear the truth about it.
 { const hide = async who => ferry(who, "private", (await ferry(who, "series")).is.series.find(s => s.title === "Lone").id), done = [await hide(pad), await hide(lap)]; T("a series can be private here", done.every(r => r.code === 0), done.map(r => r.said.trim().slice(0, 60)).join(" / ")) }
 // The cover stays behind, and here that's every page.
-{ const a = await drop(pad, lone), b = await drop(lap, lone); T("a chapter with one page stays if the other one has only its cover", a.is.removed === 1 && b.is.removed === 0 && has(lap, lone), b.is.kept?.[0]?.why ?? "it was deleted")
+// On a busy computer the first may not hear from the other in time. Then it keeps its own, and says so.
+{ let a; for (let n = 0; n < 10 && a?.is.removed !== 1; n++) a = await drop(pad, lone); const b = await drop(lap, lone); T("a chapter with one page stays if the other one has only its cover", a.is.removed === 1 && b.is.removed === 0 && has(lap, lone), a.is.removed === 1 ? b.is.kept?.[0]?.why ?? "it was deleted" : `the first one never let go: ${a.is.kept?.[0]?.why}`)
   for (let n = 0; n < 6; n++) for (const who of [pad, lap]) await ferry(who, "sync", "--shelves")
   T("and it's still there after they've talked", has(lap, lone)) }
 { await ferry(pad, "resume", "--id", its[lone].release, "--later"); const now = (await all(pad))[lone]?.away, b = await drop(lap, lone)

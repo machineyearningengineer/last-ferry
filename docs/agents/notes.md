@@ -7,7 +7,7 @@
 | `prototype/ferry.js` | The whole web client |
 | `prototype/pack.mjs`, `library.mjs`, `news.mjs`, `swarm.mjs`, `fleet.mjs` | Publishing, shelves, beacon feed, real sharing, the turn model |
 | `prototype/cbz.mjs`, `mine.mjs`, `feeds.mjs`, `link.mjs` | CBZ with seal, tracing a mixed copy, RSS and OPDS, Ferry links |
-| `prototype/words.mjs`, `private.mjs`, `onefile.mjs`, `agent.mjs` | Languages, asking through a helper, `.ferry` files, the first MCP server |
+| `prototype/words.mjs`, `private.mjs`, `onefile.mjs` | Languages, asking through a helper, `.ferry` files |
 | `prototype/community.mjs`, `tree.mjs` | Members, requests, ratings, bans. Flat shelf against nested, as arithmetic |
 | `prototype/comments.js` | The comments tag, `thread()` and `say()` |
 | `site/launch/night.js` | The shader on the home page |

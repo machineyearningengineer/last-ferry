@@ -64,15 +64,16 @@ T("to start with a guest sees everything", before.items.length === 303 && code(a
 // Hidden, while they're on the line and know every print.
 const hid = await run("ann", "private", id), after = await shelf(g, key), nothing = await g.ask(`/f/${"0".repeat(64)}`), had = [`/f/${shy}`, `/f/${release}`, `/have/${release}`, `/f/${before.list}`, ...before.parts.filter(p => !after.parts.includes(p)).map(p => `/f/${p}`)]
 T("keeping a series private says what that can't do", hid.code === 0 && /already keeps their copy/.test(hid.said), hid.said.trim())
-const told = async (g, paths = had) => (await paths.reduce(async (all, p) => [...await all, [p, await g.ask(p)]], [])).filter(([, said]) => said !== nothing).map(([p]) => p)
+const more = put("ann", "Shy", 3), number = after.number, told = async (g, paths = had) => (await paths.reduce(async (all, p) => [...await all, [p, await g.ask(p)]], [])).filter(([, said]) => said !== nothing).map(([p]) => p)
 T("a guest who has all its prints hears what they'd hear about nothing", (await told(g)).length === 0 && code(nothing) === 404, `${had.length} asked, ${await told(g)}`)
 T("it's off the shelf they're told about, with a later number", after.items.length === 301 && !after.items.some(i => i.series === "Shy") && after.number > before.number)
 T("everything else is still there", code(await g.ask(`/f/${open}`)) === 200 && code(await g.ask(`/f/${after.parts[0]}`)) === 200)
 const shown = await json("ann", "shown", "--most", "3"), rest = await json("ann", "shown", "--after", shown.next); T("and you can see what they see", shown.all === 7 && shown.chapters === 301 && shown.series.length === 3 && shown.series.every(s => s.id) && rest.series.length === 4 && rest.next === null && shown.private.map(s => s.title).join() === "Shy")
 
-// More of it arrives, and nobody can tell.
-const more = put("ann", "Shy", 3), number = after.number; for (let n = 0; n < 60 && (await near(`/f/${more}`)).status !== 200; n++) await new Promise(ok => setTimeout(ok, 500))
-T("a new chapter is private too, and yours at once", (await near(`/f/${more}`)).status === 200 && await g.ask(`/f/${more}`) === nothing)
+// More of it has arrived meanwhile, and nobody can tell.
+// The guest keeps asking, because a line that's quiet for 15 seconds is closed.
+let heard = false; for (let n = 0; n < 60 && (await near(`/f/${more}`)).status !== 200; n++) { heard ||= await g.ask(`/f/${more}`) !== nothing; await new Promise(ok => setTimeout(ok, 500)) }
+T("a new chapter is private too, and yours at once", (await near(`/f/${more}`)).status === 200 && !heard && await g.ask(`/f/${more}`) === nothing)
 await new Promise(ok => setTimeout(ok, 1500)); T("a guest can't even tell that something came", (await shelf(g, key)).number === number)
 
 { const c = await run("cat", "copy", await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, at, "Cat"), "--opened"), all = await json("cat", "series", "--most", "99"); T("somebody new never hears of it", c.code === 0 && all.series.length === 7 && !all.series.some(s => s.title === "Shy")) }
@@ -84,12 +85,12 @@ T("a website open on your computer doesn't", (await as(`/f/${open}`)).status ===
 await run("ann", "public"); { const s = await fetch(`http://${at}/f/${shy}`), o = await fetch(`http://${at}/f/${open}`); T("nor does anybody at all, when the shelf is public", s.status === 404 && o.status === 200) } await run("ann", "public", "--off")
 
 // Your own devices.
-const joined = await pair("desk"), copied = await run("desk", "copy", bare, "--keep-free", "0"); T("your own device copies all of it", joined.code === 0 && copied.code === 0 && has("desk").filter(s => s === "Shy").length === 3 && has("desk").length === 304, copied.said.trim().split("\n").at(-1))
+// Another is hidden here just now, and copied from there before they've swapped anything. Both copy at the same time.
+const joined = await pair("desk"), long = (await json("ann", "series", "--most", "99")).series.find(s => s.title === "Long 5").id; await run("ann", "private", long); mkdirSync(`${tmp}/tab`); await pair("tab"); await run("ann", "private", long, "--off"); await run("ann", "private", long)
+const [copied] = await Promise.all(["desk", "tab"].map(who => run(who, "copy", bare, "--keep-free", "0"))); T("your own device copies all of it", joined.code === 0 && copied.code === 0 && has("desk").filter(s => s === "Shy").length === 3 && has("desk").length === 304, copied.said.trim().split("\n").at(-1))
 const desk = await share("desk"), there = `${lan}:${desk.port}`, deans = await invite(FERRY, `${tmp}/desk`, `${tmp}/desk-data`, there, "Dean"), d = await guest(there, deans)
 T("and doesn't pass it on to the people invited there", !(await shelf(d, keyOf(deans))).items.some(i => i.series === "Shy") && await d.ask(`/f/${shy}`) === nothing && code(await d.ask(`/f/${open}`)) === 200); d.end()
-// Hidden here just now, and copied from there before they've swapped anything.
-{ const id = (await json("ann", "series", "--most", "99")).series.find(s => s.title === "Long 5").id; await run("ann", "private", id); mkdirSync(`${tmp}/tab`); await pair("tab"); await run("ann", "private", id, "--off"); await run("ann", "private", id)
-  await run("tab", "copy", bare, "--keep-free", "0"); const t = await json("tab", "shown"); T("one that copies it later hears first that it's private", t.private.map(s => s.title).sort().join() === "Long 5,Shy" && has("tab").includes("Long 5"), t.private.map(s => s.title).join()); await run("ann", "private", id, "--off") }
+{ const t = await json("tab", "shown"); T("one that copies it later hears first that it's private", t.private.map(s => s.title).sort().join() === "Long 5,Shy" && has("tab").includes("Long 5"), t.private.map(s => s.title).join()); await run("ann", "private", long, "--off") }
 
 // People become devices, and the other way round.
 { const first = await run("ben", "copy", bare, "--opened"), count = async () => (await json("ben", "series", "--most", "99")).series.find(s => s.title === "Shy")?.chapters ?? 0, was = await count(); await pair("ben"); const now = await run("ben", "copy", bare, "--opened"), sees = await count()

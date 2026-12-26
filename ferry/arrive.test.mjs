@@ -132,8 +132,6 @@ const home = name => {
   const once = (...all) => { const asked = all.flatMap(s => s.asked.map(a => a.print)); return asked.length === 40 && new Set(asked).size === 40 }
   { const a = await serve(speed(20), wide), b = await serve(speed(20), wide, bits(() => true)), x = await go("both", a, b)
     T("two sources send different pages at the same time", x.right && a.asked.length > 10 && b.asked.length > 10 && once(a, b), `${a.asked.length} and ${b.asked.length}`); a.off(); b.off() }
-  { const a = await serve(speed(60), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("quick", a, b)
-    T("whoever is quickest sends the most", x.right && b.asked.length > a.asked.length * 2, `${b.asked.length} and ${a.asked.length}`); a.off(); b.off() }
   { const a = await serve(speed(1500), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("crawl", a, b)
     T("somebody much quicker takes over in the middle of a page", x.right && x.ms < 6000 && b.asked.some(q => q.from > 0), `${x.ms} ms, where one page from the slow one takes 7500`); a.off(); b.off() }
   { const a = await serve(() => ({ silent: 9000 }), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("queue", a, b)

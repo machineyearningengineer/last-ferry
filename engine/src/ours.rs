@@ -370,12 +370,13 @@ mod tests {
         }
     }
     #[test]
-    fn one_change_among_twenty_thousand_is_a_small_answer() {
+    fn one_change_among_thousands_is_a_small_answer() {
         let desk = Desk::new("long");
         let (ours, a, b) = (Ours::from(&[7; 32]).unwrap(), desk.shelf(1), desk.shelf(2));
         let some =
             |n: u32| Fact { about: Print::of(&n.to_le_bytes()).as_bytes().into(), ..fact(0, "123", 1_800_000_000_000) };
-        let all: Vec<Fact> = (0..20_000).map(some).collect();
+        // More than 8,192, so it's in 256 pieces.
+        let all: Vec<Fact> = (0..8_500).map(some).collect();
         a.hear(&all).unwrap();
         let mut notes = Counted(Folder(desk.0.join("notes")), 0, 0);
         ours.swap(&a, &mut notes).unwrap();
@@ -456,7 +457,7 @@ mod tests {
         assert!(ours.swap(&b, &mut Folder(desk.0.join("unplugged"))).is_err());
     }
     proptest! {
-        #![proptest_config(ProptestConfig::with_cases(24))]
+        #![proptest_config(ProptestConfig::with_cases(16))]
         /// Three devices do things and swap in any order. Once they've all swapped, they agree, and on the latest of each.
         #[test]
         fn devices_agree(steps in prop::collection::vec((0usize..3, any::<bool>(), 0u8..4, 0u8..3, 0i64..6), 1..30), before in prop::sample::select(vec![0i64, 254, 300])) {

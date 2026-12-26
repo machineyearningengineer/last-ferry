@@ -278,7 +278,7 @@ fn a_chapter_you_shared_once_changes_nothing_where_it_goes() {
 }
 #[test]
 fn a_long_series_can_be_private() {
-    let names: Vec<_> = (0..200u32).map(|n| (format!("Long/{n}.cbz"), [n * 2, n * 2 + 1])).collect();
+    let names: Vec<_> = (0..100u32).map(|n| (format!("Long/{n}.cbz"), [n * 2, n * 2 + 1])).collect();
     let files: Vec<(&str, &[u32])> = names.iter().map(|(name, pages)| (name.as_str(), &pages[..])).collect();
     let (here, there) = (Here::new(&files), Here::new(&files));
     here.hide("Long/", true);

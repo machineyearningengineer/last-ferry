@@ -129,11 +129,11 @@ fn a_very_worn_gap_is_spaced_out_again() {
     assert!(here.shelf.db.one(sql, [], |r| r.get::<_, i64>(0)).unwrap().unwrap() <= order::LONG as i64);
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig { cases: 40, ..ProptestConfig::default() })]
-    #[test]
-    fn devices_that_heard_the_same_agree(all in prop::collection::vec((0_usize..2, 0_usize..5, 0_usize..5, 0_u8..5), 1..30)) {
-        let both = [Here::new(FILES), Here::new(FILES)];
+#[test]
+fn devices_that_heard_the_same_agree() {
+    // The same two devices every time, with a new pile.
+    let both = [Here::new(FILES), Here::new(FILES)];
+    proptest!(ProptestConfig::with_cases(40), |(all in prop::collection::vec((0_usize..2, 0_usize..5, 0_usize..5, 0_u8..5), 1..30))| {
         let id = both[0].made(&["A", "B", "C"]);
         both[1].told_by(&both[0]);
         let names = ["A", "B", "C", "D", "E"];
@@ -159,5 +159,5 @@ proptest! {
         both[0].told_by(&both[1]);
         both[1].told_by(&both[0]);
         prop_assert_eq!(both[0].inside(&id), both[1].inside(&id));
-    }
+    });
 }

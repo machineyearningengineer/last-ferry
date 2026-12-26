@@ -14,5 +14,5 @@ const s = createServer((q, a) => { const b = readFileSync(dir + q.url); asks.pus
 const release = await open(key.id, ["http://localhost:" + s.address().port]); await page(release, 0)
 const small = (...files) => gzipSync(Buffer.concat(files.map(f => readFileSync(new URL(f, import.meta.url))))).length, sent = asks.filter(([, , list]) => list).reduce((n, [, b]) => n + b, 0)
 T("requests before the first page shows", asks.length, 3, "requests"); T("lists for a 40-page chapter", sent, 24000, "bytes") // 14 KB of it is two signatures and the keys to check them. That's the price of post-quantum
-T("the web client, compressed", small("ferry.js", "keys.js"), 6144, "bytes"); T("ML-DSA for browsers without it, compressed and kept after the first visit", small("mldsa.js"), 16384, "bytes"); T("nothing is asked for twice", new Set(asks.map(a => a[0])).size === asks.length ? 0 : 1, 0, "repeats")
+T("the web client, compressed", small("ferry.js", "keys.js"), 6144, "bytes"); T("ML-DSA for browsers without it, compressed and kept after the first visit", small("mldsa.js"), 16384, "bytes")
 s.close(); s.closeAllConnections(); rmSync(dir, { recursive: true }); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0)

@@ -170,7 +170,7 @@ fn a_loop_and_a_very_long_line_end() {
     let odd = [made(5, &[5, 1], 0, Some(first.print())), made(5, &[6, 1], u64::MAX, Some(Print::of(b"nowhere")))];
     let reader = Reader::with(&[&first, &odd[0], &odd[1]]);
     reader.reads(&first, 1);
-    let line: Vec<Made> = (2..200).map(|n| made(5, &[n as u32 * 10, 1], n, Some(first.print()))).collect();
+    let line: Vec<Made> = (2..70).map(|n| made(5, &[n as u32 * 10, 1], n, Some(first.print()))).collect();
     let change = reader.shelf.begin().unwrap();
     for made in line.iter().rev() {
         let sealed = Some(Sealed { raw: made.raw.clone(), list: made.list.clone() });

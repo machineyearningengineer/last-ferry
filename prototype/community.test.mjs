@@ -67,5 +67,4 @@ c.server.listen(0, "127.0.0.1"); await once(c.server, "listening"); const port =
 for (let i = 0; i < N; i += 100) await Promise.all(Array.from({ length: 100 }, () => new Promise(ok => http.get({ port, agent }, r => { r.on("data", d => { if (`${d}`.includes(guest.id) && ++heard === N) done() }); ok() }))))
 const t = performance.now(); await c.hear(boss("ban", { who: guest.id, why: "test" })); const local = performance.now() - t; await allHeard; const told = performance.now() - t
 T("a ban works at once, and 1,000 listening apps hear about it", heard === N, `${local.toFixed(0)} ms here, ${told.toFixed(0)} ms for all ${N}`)
-const votes = Array.from({ length: 5000 }, (_, i) => ben.say("rate", { about: "story", of: "s" + i, answer: "liked" })), t2 = performance.now(); for (const v of votes) await c.hear(v); console.log(`rate: ${Math.round(5000 / (performance.now() - t2) * 1000)} signed votes a second, one at a time, on one core. ${Buffer.byteLength(votes[0])} bytes each`)
 c.server.close(); c.server.closeAllConnections(); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0)

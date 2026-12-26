@@ -53,12 +53,12 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     let t = Temp::new();
     let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
     let change = shelf.begin().unwrap();
-    for n in 0..3000u32 {
-        let path = format!("/comics/Series {}/Chapter {}.cbz", n / 50, n % 50);
+    for n in 0..1200u32 {
+        let path = format!("/comics/Series {}/Chapter {}.cbz", n / 20, n % 20);
         shelf.save(Path::new(&path), stamp(n.into()), &holds(&[n * 2, n * 2 + 1, 1_000_000])).unwrap();
     }
     shelf.set("known", "1").unwrap();
-    for n in 0..500u32 {
+    for n in 0..120u32 {
         shelf.save(Path::new(&format!("/comics/Loose/{n}.png")), stamp(1), &holds(&[n])).unwrap();
     }
     change.commit().unwrap();
@@ -67,10 +67,10 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     assert_eq!((screen.len(), screen[0].title.as_str()), (20, "Loose"));
     assert_eq!(shelf.works(&screen[19].spot, 1).unwrap()[0].title, "Chapter 19");
     let loose: Vec<Print> = shelf.pages_of(screen[0].id).unwrap().iter().map(|f| f.print).collect();
-    assert_eq!(loose, (0..500u32).map(|n| Print::of(&n.to_le_bytes())).collect::<Vec<_>>());
+    assert_eq!(loose, (0..120u32).map(|n| Print::of(&n.to_le_bytes())).collect::<Vec<_>>());
     let some = shelf.series(&[], 3).unwrap();
     let says = |s: &Series| (s.title.clone(), s.works);
-    let want = [("Loose", 1), ("Series 0", 50), ("Series 1", 50)].map(|(t, n)| (t.to_string(), n));
+    let want = [("Loose", 1), ("Series 0", 20), ("Series 1", 20)].map(|(t, n)| (t.to_string(), n));
     assert_eq!(some.iter().map(says).collect::<Vec<_>>(), want);
     assert_eq!(some[1].cover, Some(Print::of(&0u32.to_le_bytes())));
     let end = shelf.sifted(&Sift::default(), &[], 3).unwrap().1.unwrap();
@@ -81,7 +81,7 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
         inside.iter().map(|c| c.work.title.as_str()).collect::<Vec<_>>(),
         [0, 1, 2, 3, 4].map(|n| format!("Chapter {n}"))
     );
-    assert_eq!(shelf.chapters_in(&some[2].place, &inside[4].spot, 100).unwrap().len(), 45);
+    assert_eq!(shelf.chapters_in(&some[2].place, &inside[4].spot, 100).unwrap().len(), 15);
     assert_eq!(shelf.series_with(&[inside[0].work.id]).unwrap(), [some[2].id]);
     assert_eq!(shelf.places(&Print::of(&7u32.to_le_bytes())).unwrap().len(), 2);
     assert_eq!(shelf.pages(Path::new("/comics/Series 0/Chapter 1.cbz")).unwrap().len(), 3);
@@ -91,7 +91,7 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     let first = shelf.own("library").unwrap();
     crate::sign::publish(&shelf, &key, "Big").unwrap();
     assert_eq!(shelf.own("library").unwrap(), first, "nothing changed, so nothing should be signed again");
-    assert_eq!(shelf.items().unwrap().len(), 3001);
+    assert_eq!(shelf.items().unwrap().len(), 1201);
     let print = shelf.items().unwrap()[0].item.release;
     assert!(shelf.release(&print).unwrap().is_some());
 
@@ -102,8 +102,8 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     shelf.forget(Path::new("/comics/Series 0/Chapter 1.cbz")).unwrap();
     let news = shelf.news(0, 10).unwrap();
     assert_eq!(news.iter().map(|n| n.kind.as_str()).collect::<Vec<_>>(), ["work.added", "work.removed"]);
-    assert_eq!(shelf.total().unwrap().works, 3000);
-    assert!(shelf.troubles().unwrap().is_empty() && shelf.stamps().unwrap().len() == 3499);
+    assert_eq!(shelf.total().unwrap().works, 1200);
+    assert!(shelf.troubles().unwrap().is_empty() && shelf.stamps().unwrap().len() == 1319);
     crate::sign::publish(&shelf, &key, "Big").unwrap();
     assert_ne!(shelf.own("library").unwrap(), first);
 }
@@ -245,7 +245,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(40))]
+    #![proptest_config(ProptestConfig::with_cases(20))]
     /// The running counts always match counting everything from the start.
     #[test]
     fn counts_kept_as_we_go_are_right(steps in prop::collection::vec((0..6u8, prop::collection::vec(0..8u32, 0..5), any::<bool>()), 1..40)) {

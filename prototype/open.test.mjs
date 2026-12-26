@@ -6,7 +6,7 @@ import { randomBytes, createHash } from "node:crypto"
 import { tmpdir } from "node:os"
 import { pack, newKey } from "./pack.mjs"
 import { open } from "./ferry.js"
-import { share, visit, copy } from "./library.mjs"
+import { share, visit } from "./library.mjs"
 import { toCbz, fromCbz } from "./cbz.mjs"
 import { trace, finish, diff } from "./mine.mjs"
 import { catalogue, added, rss, opds } from "./feeds.mjs"
@@ -66,11 +66,10 @@ T("a site follows one address and gets the whole shelf", first.items.length === 
 T("next time it learns only what's new", added(first, second).map(i => i.label).join() === "Season 2, 1")
 const flat = catalogue({ items: items.map(i => ({ ...i, from: one })) })
 T("chapters keep the publisher's order, odd labels included", flat.length === 2 && flat[0].chapters.map(c => c.label).join("|") === labels.join("|"))
-const SITE = tmp + "/site"; await copy(SITE, second.items.slice(0, 2)); const own = await host(SITE), item = second.items[0]
-T("the site serves pages from its own dock first, then the library", (await open(item.from, [own.url, b.url])).files.length === 2)
-b.off(); T("the library goes offline and the site still opens what it kept", (await open(item.from, [own.url, b.url])).title === "Night Garden")
+b.off()
+
 const feeds = [rss({ name: 'A & B "library"', items }, "https://site.example", i => "https://site.example/read/" + i.release), opds({ name: "A & B", by: big.id, items }, "https://site.example")]
 for (const [i, f] of feeds.entries()) { writeFileSync(`${tmp}/${i}.xml`, f); run("xmllint", ["--noout", `${tmp}/${i}.xml`]) }
 T("the shelf comes out as RSS and OPDS that parse", feeds[0].match(/<item>/g).length === 10 && feeds[1].match(/<entry>/g).length === 10)
 
-h.off(); own.off(); rmSync(tmp, { recursive: true }); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0)
+h.off(); rmSync(tmp, { recursive: true }); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0)

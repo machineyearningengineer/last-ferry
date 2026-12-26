@@ -14,7 +14,7 @@ let bad = 0
 process.on("exit", () => { for (const p of up) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
 const picture = n => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), Buffer.from(String(n)), randomBytes(16)])
-const run = (...a) => new Promise(ok => { const p = spawn(FERRY, a); let said = ""; for (const s of [p.stdout, p.stderr]) s.on("data", d => said += d); p.on("exit", code => ok({ code, said })) })
+const run = (...a) => new Promise(ok => { const p = spawn(FERRY, a); let said = ""; for (const s of [p.stdout, p.stderr]) s.on("data", d => said += d); p.on("close", code => ok({ code, said })) })
 const start = dir => new Promise(ok => { const p = spawn(FERRY, ["share", dir, "--port", "0", "--data", dir + "-data"]); up.push(p); invited(FERRY, p, dir, dir + "-data").then(link => ok({ link, off: () => new Promise(done => { p.on("exit", done); p.kill("SIGKILL") }) })) })
 // A plain file server that counts, so what's asked for can be seen.
 const dock = async dir => { const asked = [], s = createServer((q, a) => { try { const b = readFileSync(dir + q.url); asked.push([q.url, b.length]); a.setHeader("content-length", b.length); a.end(b) } catch { asked.push([q.url, 0]); a.writeHead(404, { "content-length": 0 }).end() } }); await new Promise(ok => s.listen(0, "127.0.0.1", ok)); s.unref(); return { asked, at: `127.0.0.1:${s.address().port}` } }

@@ -14,7 +14,5 @@ ok   a damaged link, or one to a file on your disk, is refused
 ok   a site follows one address and gets the whole shelf
 ok   next time it learns only what's new
 ok   chapters keep the publisher's order, odd labels included
-ok   the site serves pages from its own dock first, then the library
-ok   the library goes offline and the site still opens what it kept
 ok   the shelf comes out as RSS and OPDS that parse
 all passed
