@@ -180,6 +180,18 @@ In a browser on the computer that’s sharing, give the site the link `allow` pr
 
 No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. Ferries’ own [private lines](../spec/README.md#private-lines) don’t help here, because a browser wants a certificate from a company it knows.
 
+### Read one page from a server
+
+On the command line, use `ferry browse --at NAME ~/Comics --json`. For a book with a `stream_pages` count, use the catalogue’s `at` and the book’s `book` to ask for one picture.
+
+```sh
+ferry server-page AT BOOK ~/Desktop/sample --page 3 --width 1200 ~/Comics
+```
+
+Ferry checks the current catalogue and asks for page 3 without downloading the archive. Leave off `--page` for page 1. Servers with a width option get a request for up to 1600 pixels unless you choose another width. Give a new filename outside your shelf and Ferry’s data folder. Ferry adds the picture’s extension if you omit it.
+
+This needs a book with a download link and a compatible [OPDS page stream](https://vaemendis.net/opds-pse/) on the same server. Ferry checks the picture header and size. There’s no publisher signature for the picture. The server sees which page you request and may record it. Ferry sends no progress update and leaves your shelf and reading place alone. The native reader still needs a kept copy.
+
 ### Compare reading progress
 
 In **From a server**, choose **Compare places** beside a comic you kept. Ferry asks the connected server which page you reached, using the same sign-in and the server’s own book or chapter ID. Choose **Use the server’s place** to advance your copy. **Send my place** sends your page or completion to that server once. Kavita also needs its own library, series and volume IDs. No other titles, bookmarks or ratings go with it. An agent cannot perform this action.

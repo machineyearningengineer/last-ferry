@@ -18,6 +18,8 @@ use serde_json::{Value, json};
 use std::{fmt::Write, fs, path::Path};
 
 mod progress;
+mod stream;
+pub(crate) use stream::STREAM;
 pub(crate) use progress::PROGRESS;
 
 const FILE: &str = "servers.json";
@@ -281,7 +283,7 @@ fn browse(a: &Asked) -> R<Answer> {
         let note = if here { ", kept".into() } else { why.as_ref().map_or(String::new(), |why| format!(" ({why})")) };
         writeln!(text, "  {id}  {}{note}", book.title)?;
         books.push(
-            json!({ "title": book.title, "book": id, "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
+            json!({ "title": book.title, "book": id, "stream_pages": stream::count(&server, &page, book), "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
         );
     }
     let next = server.after(&page).map(|to| server.close(&to)).transpose()?;
@@ -293,6 +295,9 @@ fn browse(a: &Asked) -> R<Answer> {
             Some(_) => format!("\n`ferry keep {at} FOLDER` keeps the whole series, and --book keeps one of them\n"),
             None => format!("\n`ferry keep {at} --book ID FOLDER` keeps one of them\n"),
         };
+    }
+    if books.iter().any(|book| book["stream_pages"].is_number()) {
+        writeln!(text, "\n`ferry server-page {at} BOOK FILE --page 1 FOLDER` gets one picture")?;
     }
     if books.iter().any(|book| book["here"] == true && book["progress"] == true) {
         writeln!(text, "\n`ferry server-progress {at} BOOK FOLDER` compares where you are")?;

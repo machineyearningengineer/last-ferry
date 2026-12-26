@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
@@ -28,7 +28,10 @@ async function check(kavita) {
   const name = kavita ? "Kavita" : "Komga"
   const api = "/books/api", top = kavita ? api + "/opds/" + key : "/books/opds/v1.2/catalog"
   const path = kavita ? top + "/series/4/volume/5/chapter/6/download/a.cbz" : "/books/opds/v1.2/books/AB6/file/a.cbz"
-  const stream = kavita ? `<link rel="http://vaemendis.net/opds-pse/stream" href="${top}/image?seriesId=4&amp;volumeId=5&amp;chapterId=6&amp;libraryId=3&amp;pageNumber={pageNumber}" xmlns:p="http://vaemendis.net/opds-pse/ns" p:count="4"/>` : ""
+  const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64")
+  const images = []
+  let archives = 0
+  const stream = kavita ? `<link rel="http://vaemendis.net/opds-pse/stream" href="${top}/image?seriesId=4&amp;volumeId=5&amp;chapterId=6&amp;libraryId=3&amp;pageNumber={pageNumber}" xmlns:p="http://vaemendis.net/opds-pse/ns" p:count="4" type="image/png"/>` : `<link rel="http://vaemendis.net/opds-pse/stream" type="image/png" href="/books/pages/{pageNumber}?w={maxWidth}" xmlns:p="http://vaemendis.net/opds-pse/ns" p:count="4"/>`
   const feed = `<feed xmlns="http://www.w3.org/2005/Atom"><title>${name}</title><entry><title>Harbour</title><link rel="http://opds-spec.org/acquisition" type="application/zip" href="${path}"/>${stream}</entry></feed>`
   const comic = zip([1, 2, 3, 4].map(n => [n + ".png", Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d4948445200000320000004b0", "hex"), randomBytes(800)])]))
   const read = kavita ? api + "/Reader/get-progress?chapterId=6" : api + "/v1/books/AB6"
@@ -40,7 +43,12 @@ async function check(kavita) {
     const pathOnly = req.url
     if (!kavita && req.headers.authorization !== basic) { res.writeHead(401); return res.end() }
     if (pathOnly === top) return res.end(feed)
-    if (pathOnly === path) return res.end(comic)
+    if (pathOnly === path) { archives++; return res.end(comic) }
+    if (pathOnly.startsWith(top + "/image?") || pathOnly.startsWith("/books/pages/")) {
+      images.push(pathOnly)
+      if (pathOnly.includes("pages/2?") || pathOnly.includes("pageNumber=2")) return res.end("<html>Sign in</html>")
+      return res.end(image)
+    }
     if (kavita && req.headers["x-api-key"] !== key) { res.writeHead(401); return res.end() }
     requests++
     if (redirect) { res.writeHead(307, { location: "/elsewhere" }); return res.end() }
@@ -66,6 +74,25 @@ async function check(kavita) {
     await call("connect", ["--name", name, ...(kavita ? [] : ["--user", "reader", "--password"])], address + "\n" + (kavita ? "" : pass + "\n"))
     const list = await call("browse", ["--at", name])
     const args = [list.at, list.books[0].book]
+    assert.equal(list.books[0].stream_pages, 4)
+    const file = root + "/" + name + "-page"
+    const one = await call("server-page", [...args, file, "--width", "900"])
+    assert.equal(one.page, 1)
+    assert.equal(one.pages, 4)
+    assert.deepEqual(readFileSync(file + ".png"), image)
+    await call("server-page", [...args, file + ".png"], "", false)
+    await call("server-page", [...args, root + "/" + name + "/on-shelf"], "", false)
+    for (const n of ["0", "5"]) await call("server-page", [...args, file + "-bad", "--page", n], "", false)
+    const last = await call("server-page", [...args, file + "-last.png", "--page", "4"])
+    assert.equal(last.page, 4)
+    await call("server-page", [...args, file + "-bad", "--page", "3"], "", false)
+    assert.equal(existsSync(file + "-bad.png"), false)
+    assert.deepEqual(images, kavita
+      ? [0, 3, 2].map(n => top + "/image?seriesId=4&volumeId=5&chapterId=6&libraryId=3&pageNumber=" + n)
+      : ["/books/pages/0?w=900", "/books/pages/3?w=1600", "/books/pages/2?w=1600"])
+    assert.equal(archives, 0)
+    assert.equal(requests, 0)
+    assert.equal((await call("shelf")).works.length, 0)
     await call("server-progress", args, "", false)
     await call("keep", [list.at, "--book", list.books[0].book])
     assert.equal((await call("browse", ["--at", name])).books[0].progress, true)
