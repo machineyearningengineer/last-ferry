@@ -49,9 +49,13 @@ Both scrolled without a blank page. These are single runs on a simulator, so sma
 
 **The risk** is that Exact is an early preview and has its own language. So the screens stay thin: which pages go side by side, and where you are, belong in the engine. If Exact stops, we lose the screens and nothing else.
 
-## Computers serve. Phones post
+## Sharing from a computer or phone
 
-**Today, only a computer shares with other people,** and only once you run `ferry share`. The phone app sends to your own devices. The rest of this part is the plan.
+**Today**, `ferry share Books` answers only on this computer. Add `--network` to let other devices reach it. A new shelf has no guests and starts closed to the public. The phone app can exchange data with your paired devices. It doesn’t serve your shelf to strangers in the background.
+
+For a metered connection, [choose how much to copy](weak-lines.md#how-much-to-copy) and check [guest sharing](#seeing-it-on-your-shelf). Ferry has no automatic Wi-Fi-only or charging-only switch today.
+
+### Proposed background sharing
 
 Sharing will be on by default for things you’ve kept, and the first run will say so with a switch. A phone can’t wait in the background for strangers to ask for pages. It can send pages somewhere that’s always on.
 
@@ -83,18 +87,22 @@ We haven’t tried Ferry’s files on any of them.
 
 ## Seeing it on your shelf
 
-| What’s true | On the cover | At the top |
-|---|---|---|
-| Private | Nothing. This is the usual case, so it stays quiet | Nothing |
-| Shared | The outline of a lamp | “3 shared” |
-| Being sent now | The lamp is lit. The line under a cover is only ever how far you’ve read | “Sending to 2 people” |
-| Paused | Nothing | “Sharing paused” |
+Open the lamp in the app. **Pages sent moments ago** can include your paired devices. **Sent to guests today** counts only guests. When the same shelf is shared from the command line, the app can pause guest sharing separately from downloads.
 
-**Pause** sits beside it and stops everything at once. The marks differ in shape as well as colour, and a screen reader hears them after the title. `first.html` shows it with pretend sending. The engine has to count who it’s sending to before an app can show the real thing.
+| I want to | What to use |
+|---|---|
+| Check who can see a new comic | `ferry guests Books` shows invitations and public access. `ferry shown Books` lists visible and private series |
+| Stop new guest requests | **Pause guest sharing** or `ferry pause Books`. A page already on its way can finish. Paired devices can still copy |
+| Resume for the same audience | **Resume guest sharing** or `ferry pause Books --off` |
+| Set a daily allowance | `ferry limit Books --gigabytes 2` sets a 2 GB daily cap across all guests. `ferry limit Books` shows usage. `ferry limit Books --off` removes the cap |
+
+There’s **no daily cap by default**. The 24-hour period starts with the first transfer to a guest. One guest can reach their limit before the whole allowance runs out. Downloads and copies between your paired devices don’t count towards it.
+
+[Check your audience before adding a comic](privacy.md#before-you-share). An existing whole-shelf invitation includes later copies from other ferries. To review them first, copy into a separate closed shelf. A series kept from a connected server starts private.
 
 ## Can a source ask you to share?
 
-**Yes, as an option for each source. Never a rule of the format.**
+**Proposed only.** A source could ask readers to contribute. The rules below aren’t active in Ferry.
 
 | | |
 |---|---|
