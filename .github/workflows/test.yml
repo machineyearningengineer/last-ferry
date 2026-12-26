@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Keep assertions and overflow checks. CI doesn't need debugger symbols for test binaries.
+env: { CARGO_PROFILE_TEST_DEBUG: "0" }
 # A newer push makes the last one's run pointless, and Macs are scarce.
 concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: true }
 jobs:
