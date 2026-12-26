@@ -1,5 +1,7 @@
 //! A Mihon import and its receipt live beside the same facts in yours.db. Each batch commits both or neither.
 //! Only the proposed fields are staged. The backup, its original addresses and receipt never go into sync.
+mod list;
+
 use super::{Entry, Fact, Id, Says, Shelf};
 use crate::R;
 use rusqlite::params;
@@ -87,6 +89,8 @@ pub(crate) struct Receipt {
     pub(crate) committed: usize,
     pub(crate) undone: usize,
     pub(crate) conflicts: usize,
+    #[serde(default)]
+    started: Option<i64>,
     snapshot: String,
 }
 
@@ -133,6 +137,7 @@ impl Shelf {
             committed: 0,
             undone: 0,
             conflicts: 0,
+            started: Some(self.next_start()?),
             snapshot,
         };
         let sql = "insert or ignore into yours.mihon_job values(?,?,?,null)";
@@ -249,6 +254,9 @@ mod tests {
         shelf.start_history("two", &items, 0, shelf.history_snapshot()?)?;
         shelf.db.run("update yours.mihon_job set expires = 1 where expires is not null", [])?;
         assert!(shelf.history_receipt("one").is_err());
+        let jobs = shelf.history_jobs(0, 10)?;
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].0, "two");
         assert_eq!(shelf.history_receipt("two")?.state, "partial");
         shelf.start_history("three", &items, 0, shelf.history_snapshot()?)?;
         let exists = |key: &str| shelf.db.one("select 1 from yours.mihon_item where operation = ?", [key], |_| Ok(()));

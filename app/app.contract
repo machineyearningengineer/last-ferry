@@ -1,4 +1,4 @@
-use Backup, BackupReview from "./screens/backup.contract"
+use ImportLog, ImportHistory, Backup, BackupReview from "./screens/backup.contract"
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
 use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
@@ -1946,7 +1946,23 @@ component App:
         elif e.name == "elsewhere":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Read elsewhere", edge=(20 + gutter), close=back)
-            if backup_open:
+            if showing_jobs:
+              scroll(id="import-history", width="100%", max-height=tall):
+                column(gap=12, padding="12px 20px 32px"):
+                  text("Mihon imports", class=Strong, color=look.ink)
+                  if pending(import_jobs):
+                    text("Checking saved imports…", color=look.sub)
+                  elif failed(import_jobs):
+                    text("Couldn’t read the saved imports.", role="alert", color=look.alarm)
+                    Plain(says="Try again", press=readJobs(job_offset), id="jobs-retry")
+                  else:
+                    match import_jobs:
+                      some(log):
+                        ImportHistory(log=log, offset=job_offset, page=readJobs, inspect=openJob)
+                      none:
+                        text("No imports available.", color=look.sub)
+                  Plain(says="Back to history", press=closeBackup, id="jobs-close")
+            elif backup_open:
               scroll(id="backup", width="100%", max-height=tall):
                 column(width="100%", gap=12, padding="12px 20px 32px"):
                   if pending(backup_result):
@@ -1964,8 +1980,8 @@ component App:
                   Plain(says="Back to history", press=closeBackup, id="backup-close")
             else:
               if backup_id != "" && list_from == "":
-                Plain(says="Last Mihon import", press=savedBackup("status"), id="backup-last")
-              Elsewhere(fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(backup_result) || pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
+                Plain(says="Reopen selected import", press=savedBackup("status"), id="backup-last")
+              Elsewhere(history=readJobs, fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(backup_result) || pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
         elif e.name == "removed":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Removed", edge=(20 + gutter), close=back)

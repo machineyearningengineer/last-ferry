@@ -30,6 +30,9 @@ const find = id => list().find(x => x.id === id)
 try {
   mkdirSync(books)
   run("look")
+  assert.deepEqual(call("--list"), {effect:"history.read", jobs:[], next:0})
+  run("mihon", ["--list", "--file", file], true)
+  run("mihon", ["--list", "--confirm", "oops"], true)
   const original = run("remember", ["--title", "Low Tide", "--upto", "1", "--state", "want"]).id
   const other = run("remember", ["--title", "Low Tide", "--another", "--upto", "2"]).id
   save(comic("Low Tide", "/tide", 3), comic("Rain", "/rain", 4), comic("Rain", "/rain", 5), comic("Light", "/sun", 6))
@@ -66,6 +69,11 @@ try {
   const id = first.operation
   assert.equal(id, current.operation)
   rmSync(file)
+  const recovered = call("--list").jobs[0]
+  assert.equal(recovered.operation, id)
+  assert.equal(recovered.state, "partial")
+  assert.equal(recovered.committed, 1)
+  assert.match(recovered.started, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/)
   assert.equal(call("--status", id).committed, 1)
   assert.equal(call("--resume", id).state, "complete")
   assert.equal(call("--resume", id).committed, 3)
@@ -78,6 +86,7 @@ try {
   run("remember", ["--id", original, "--upto", "9"])
   const undo = call("--undo", id, "--batch", "1")
   assert.equal(undo.state, "undoing")
+  assert.equal(call("--list").jobs[0].state, "undoing")
   assert.equal(call("--status", id).undone, 1)
   run("mihon", ["--resume", id], true)
   const done = call("--undo", id)
@@ -126,6 +135,20 @@ try {
   const stable = call("--file", file)
   call("--file", file, "--confirm", stable.confirm)
   assert.equal(call("--file", file).rows[0].change, "same")
+  save(comic("Last", "/last", 2))
+  const last = call("--file", file)
+  call("--file", file, "--confirm", last.confirm)
+  rmSync(file)
+  const recent = call("--list", "--most", "2")
+  assert.deepEqual(recent.jobs.map(j => j.operation), [last.operation, stable.operation])
+  assert.ok(recent.jobs.every(j => j.state === "complete"))
+  assert.equal(recent.next, 2)
+  const older = call("--list", "--skip", String(recent.next))
+  assert.equal(older.next, 0)
+  assert.deepEqual([...recent.jobs, ...older.jobs], call("--list").jobs)
+  for (const job of call("--list").jobs) {
+    assert.deepEqual(Object.keys(job).sort(), ["committed","conflicts","operation","skipped","started","state","total","undone"])
+  }
   assert.deepEqual(run("shelf").works, [])
   console.log("ok  Mihon cancellation, stale resume, private paths, removed titles and deferred matches")
   console.log("ok  Mihon offline review, stale inputs, explicit choice, safe retry, conditional undo and later edits")

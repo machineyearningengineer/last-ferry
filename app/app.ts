@@ -710,3 +710,12 @@ export async function mihonBackup(file: string, previous: string, row: string, c
     { file, resolve, skip, most: 20, ...(confirm ? { confirm } : {}) });
   return { ...result, picks: resolve };
 }
+
+type ImportJob = {
+  operation: string; started: string; state: string; total: number; committed: number;
+  undone: number; skipped: number; conflicts: number;
+};
+export async function mihonHistory(skip: number): Promise<{ jobs: ImportJob[]; next: number }> {
+  const { jobs, next } = await act("mihon", { list: true, most: 20, skip });
+  return { jobs, next };
+}
