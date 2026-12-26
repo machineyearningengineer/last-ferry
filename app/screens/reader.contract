@@ -76,6 +76,8 @@ members App:
     jumps = jumps + 1
     here = 0
     last = 0
+    top_page = 0
+    gone = 0
     skipped = false
     back_to = 0
     drag = 0
@@ -86,7 +88,9 @@ members App:
         back_to = 0
     here = s.at
     last = s.last
-    send place = readTo(release, s.last >= total ? s.last : s.at, skipped)
+    // In a strip the start of the final page can be many screens from the end.
+    // Only reaching the bottom counts as finishing it.
+    send place = readTo(release, s.last >= total ? s.last : s.at, skipped || strip)
     skipped = false
   action goTo(n: number):
     if (n - on) * (n - on) > 4:
@@ -170,7 +174,7 @@ members App:
     if n != here:
       turned(Spot(at=n, last=n))
   action ended:
-    if ready && here > 0:
+    if ready && total > 0 && absent.isEmpty():
       send place = readTo(release, total, false)
   // A tap at the side moves most of a screen, so the last lines you read are still there.
   action touched(way: number):
