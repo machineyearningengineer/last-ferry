@@ -94,6 +94,18 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 // Losing the tablet.
 { await share("desk", new URL(link).port); const again = await ferry("desk", "pair", "--again"); await ferry("phone", "join", again.is.link); await ferry("desk", "read", await release("desk", 5), "--page", "3"); const lost = await ferry("tablet", "sync"), kept = await ferry("phone", "sync")
   T("starting again leaves the lost one out", lost.code === 1 && await page("tablet") === null && /pair them again/.test(lost.said)); T("and the new one is up to date", kept.code === 0 && await page("phone") === 3) }
+// Even with access to the same notes folder, the lost tablet gets no later bookmarks.
+// Stop the only server so the phone can learn this one only from the folder.
+{ await stops.get("desk")()
+  const notes = `${tmp}/cloud`, marked = async who => (await ferry(who, "pages", await release(who, 5))).is.marks.includes(4)
+  const met = result => result.is.devices.some(d => d.name.endsWith("/cloud") && d.heard !== null)
+  T("neither device has the new bookmark yet", !await marked("tablet") && !await marked("phone"))
+  await ferry("desk", "mark", await release("desk", 5), "--page", "4")
+  const sent = await ferry("desk", "sync", "--folder", notes), lost = await ferry("tablet", "sync"), kept = await ferry("phone", "sync", "--folder", notes)
+  T("the paired phone gets the new bookmark from the folder", met(sent) && met(kept) && await marked("phone"))
+  T("the lost tablet still reaches that folder but gets no new bookmark", met(lost) && !await marked("tablet"))
+  await ferry("phone", "sync", "--folder", "") // The next checks use the direct line again.
+  await share("desk", new URL(link).port) }
 // Nobody presses anything.
 { await share("phone"); await ferry("phone", "read", await release("phone", 5), "--page", "2"); let took = 0; while (await page("desk") !== 2 && took < 80) { await wait(1000); took++ } T("while they share, it happens by itself", await page("desk") === 2, `${took} s`) }
 // Enough read that the note is in pieces.

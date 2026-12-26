@@ -20,12 +20,23 @@ Everybody has a library of their own.
 | Who | Sees | Can change yours |
 |---|---|---|
 | You, and [devices you’ve paired](../spec/README.md#your-own-devices) | Everything, and what you’ve read. Together they’re one library | Yes. Removing something from all of them can be undone for 30 days |
-| Somebody you invited | Everything on that shelf, except series you keep private. They can copy it into a library of their own | No |
-| Anybody, if you made the shelf public | The same as somebody you invited | No |
-| A website you let in with `ferry allow` | What somebody you invited sees, and only in a browser that can reach your ferry | No |
+| Somebody with a shelf invitation | Every series on that shelf except those you keep private. They can keep their own copies | No |
+| Somebody with a pile invitation | Only the chapters on this device in the pile when you made the invitation | No |
+| Anybody, if you made the shelf public | The same as somebody with a shelf invitation | No |
+| A website you let in with `ferry allow` | What somebody with a shelf invitation sees, and only in a browser that can reach your ferry | No |
 | Everybody else | That something answers there | No |
 
 An invitation goes one way. They see yours, and you don’t see theirs until they invite you. Taking a chapter off your shelf doesn’t take it off theirs.
+
+## Before you share
+
+- **Keep private** turns **Visible to guests** off. Your paired devices still see the series. Turning it back on lets people with shelf access see it again. It doesn't start sharing. Check `ferry shown` for other series affected by the change.
+- **Pair** gives another device access to your private library and reading history. Use it only for your own devices. **Choose a folder** lets them exchange encrypted notes through a service like iCloud Drive. The service can see file sizes and when they change. **Stop using this folder** stops syncing through it. It doesn't erase copies already there.
+- **Save a reading list** and **Save as a web page** include the pile name, note and titles in order, **even private titles**. Anyone with the file can read them. Ratings stay out unless you select **Include my ratings**. The JSON list also includes fingerprints to match copies. Neither file grants access to the comics.
+- **A [pile invitation](fitting-in.md#include-the-comics)** grants access separately. Adding titles later doesn't expand it. Deleting the pile doesn't cancel it. Use `ferry uninvite` to end the invitation. A public shelf still lets anyone in until you run `ferry public --off`.
+- **An [RSS file](fitting-in.md#follow-new-releases-with-rss)** lists up to 100 public releases. Ferry writes it locally. If you publish it, replace it when you hide a series and take it down when you close the shelf.
+
+**If you connect an [AI agent](../ferry/README.md#for-ai-agents)** with `ferry mcp`, it can read private titles and bookmarks. Check where the agent sends its results. Individual actions can change your library directly. A batch script needs your separate approval before its changes take effect.
 
 ## Who can ask your ferry
 
@@ -36,7 +47,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | A connection, before any question | Anybody who can reach your computer | That a ferry answers there. Its made-up certificate says “ferry”. If every place is taken, it says it’s busy |
 | `/line` | People you invited, your devices, or anybody if the shelf is public | Your ferry’s permanent key |
 | `/who`, `/by/KEY.json` | The same | Your key, the shelf’s name, and its newest list |
-| `/f/PRINT` | The same | A list or a page. The lists hold every title on the shelf that isn’t private |
+| `/f/PRINT` | The same | A list or a page. The lists cover the titles that person can see |
 | `/have/PRINT` | The same | Which pages of one release you have |
 | Your notes between devices | Your own devices | What you’ve read, closed so only they can open it |
 | `/PASS/` and everything under it | Your own computer, with the secret in the link | Everything: your shelf, your place, your bookmarks |
@@ -58,8 +69,10 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Look for something new | Your address, and that you’re still interested. If nothing changed, it’s one small question |
 | Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
 | Copy from a plain file server, with `?plain` | The same as any website. **Anybody on the way can read it too,** because it isn’t a private line |
+| Connect to a server, browse or save chapters | The server sees your address, any sign-in you supply and which lists and files you request. Ferry saves connection details on this device |
 | Compare places or use the server’s place | The Komga or Kavita server gets your usual sign-in, the catalogue request and the ID of the book or chapter you asked about. It doesn’t get your local page |
 | Send my place | That same server also gets the page or that you’ve finished. Kavita gets the library, series and volume IDs too. [Only when you ask](fitting-in.md#compare-reading-progress) |
+| Ask AniList for details | AniList sees your address and the title you send, even for a private series. You choose which details to keep on your own devices |
 | Bring in your list from AniList, by name | AniList: your address, and the name you typed. A list from a file asks nobody |
 | Read a dock in a browser | Your address, and each page as it’s fetched |
 | Read a public shelf in a browser, from another computer | The same. **Anybody on the way can read it too,** because browsers can’t open a private line |
