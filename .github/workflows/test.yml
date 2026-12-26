@@ -60,7 +60,7 @@ jobs:
         run: |
           PATH="$RUNNER_TEMP:$PATH" typst compile --root . --ignore-system-fonts --creation-timestamp 0 paper/last-ferry.typ "$RUNNER_TEMP/last-ferry.pdf"
           cmp "$RUNNER_TEMP/last-ferry.pdf" paper/last-ferry.pdf || { echo "Make it again. paper/README.md says how"; exit 1; }
-  ferry:
+  rust:
     strategy:
       # GitHub often has no Apple-chip Mac to spare. Those are kept for ship.yml, which tests the finished program on one.
       matrix: { os: [ubuntu-latest, macos-15-intel] }
@@ -69,8 +69,6 @@ jobs:
     env: { CARGO_INCREMENTAL: 0 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 26 }
       # Other people's crates, already built. Ours are left out, so they're always built from what's here. Shipping never uses this.
       # This file is part of the name, because a setting changed here can mean building them all again.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -86,19 +84,54 @@ jobs:
             !target/debug/build/gate
             !target/release/build/ferry*
             !target/x86_64-unknown-linux-musl/release/build/ferry*
-          key: ferry-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/test.yml') }}
-          restore-keys: ferry-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-
-      - run: npm run ferry
+          key: rust-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/test.yml') }}
+          restore-keys: rust-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-
+      - run: npm run ferry:rust
+      # Never from a pull request, so nobody else's code can leave something behind for main.
+      - if: github.event_name != 'pull_request' && steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: *built, key: "${{ steps.built.outputs.cache-primary-key }}" }
+  program:
+    strategy:
+      matrix: { os: [ubuntu-latest, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: 0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: *built
+          key: program-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/test.yml') }}
+          restore-keys: program-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-
+      - run: npm run ferry:program
       - name: What the program does is something the model allows
         if: matrix.os == 'ubuntu-latest'
         run: research/proofs/trace/check.sh
+      - if: github.event_name != 'pull_request' && steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: *built, key: "${{ steps.built.outputs.cache-primary-key }}" }
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: 0, TARGET: x86_64-unknown-linux-musl, CC: musl-gcc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: *built
+          key: download-ubuntu-latest-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/test.yml') }}
+          restore-keys: download-ubuntu-latest-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-
       - name: The Linux program people download is built this way
-        if: matrix.os == 'ubuntu-latest'
-        env: { TARGET: x86_64-unknown-linux-musl, CC: musl-gcc }
         run: |
           sudo apt-get update && sudo apt-get install -y musl-tools && rustup target add "$TARGET"
           cargo build --release --locked -p ferry --target "$TARGET" && FERRY="$PWD/target/$TARGET/release/ferry" node ferry/line.test.mjs
-      # Never from a pull request, so nobody else's code can leave something behind for main.
       - if: github.event_name != 'pull_request' && steps.built.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: *built, key: "${{ steps.built.outputs.cache-primary-key }}" }
@@ -118,7 +151,7 @@ jobs:
         with: { path: site/dist }
   website:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    # Not `ferry`, because the site doesn't carry the program and Macs can take an hour to come free.
+    # Not `rust` or `program`, because the site doesn't carry the program and Macs can take an hour to come free.
     needs: [rules, proofs, models, paper, prototype]
     runs-on: ubuntu-latest
     timeout-minutes: 10

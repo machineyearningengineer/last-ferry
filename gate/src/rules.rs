@@ -18,13 +18,15 @@ const AGENTS_LINES: usize = 30;
 /// Each one is something we have to trust. Adding to this list is a decision, so it goes in docs/decisions.md.
 const CORE_TRUSTS: [&str; 7] = ["crc32fast", "ed25519-dalek", "miniz_oxide", "ml-dsa", "serde", "serde_json", "sha2"];
 /// What GitHub has to run on every change. A check nobody runs isn't a check.
-const RUN_EVERYWHERE: [&str; 10] = [
+const RUN_EVERYWHERE: [&str; 12] = [
     "cargo gate",
     "cargo clippy",
     "cargo kani",
     "wasm32v1-none",
     "npm test",
-    "npm run ferry",
+    "npm run ferry:rust",
+    "npm run ferry:program",
+    "cargo build --release --locked -p ferry --target",
     "research/proofs/check.sh",
     "research/proofs/trace/check.sh",
     "typst compile",
