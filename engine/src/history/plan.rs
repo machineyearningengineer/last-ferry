@@ -12,6 +12,8 @@ use std::{
     fmt::Write,
 };
 
+pub(super) mod selective;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Did {
     New,
@@ -231,10 +233,7 @@ impl Plan {
             }
         };
         if let Some(n) = self.find(&row) {
-            self.seen.insert(n);
-            let Some(one) = self.all.get_mut(n).filter(|one| one.did != Did::Removed) else { return Ok(()) };
-            one.learn(&row);
-            self.here.link.extend(one.links.iter().map(|link| (link.clone(), n)));
+            self.update(n, &row);
             return Ok(());
         }
         let own = row.links.first().map_or_else(|| by_name(&row), |link| by_link(link));
@@ -245,14 +244,23 @@ impl Plan {
         } else {
             own
         };
+        self.fresh(id, &row);
+        Ok(())
+    }
+    fn update(&mut self, n: usize, row: &Row) {
+        self.seen.insert(n);
+        let Some(one) = self.all.get_mut(n).filter(|one| one.did != Did::Removed) else { return };
+        one.learn(row);
+        self.here.link.extend(one.links.iter().map(|link| (link.clone(), n)));
+    }
+    fn fresh(&mut self, id: Id, row: &Row) {
         let (links, places) = (BTreeSet::new(), BTreeSet::new());
         let mut one = One { id, did: Did::New, says: vec![], links, places, told: BTreeMap::new() };
         one.say("entry", row.kind.clone(), FIRST);
         one.say("title", row.title.clone(), FIRST);
-        one.learn(&row);
+        one.learn(row);
         let n = self.put(one, &[id]);
         self.seen.insert(n);
-        Ok(())
     }
     /// Everything that was in the list, in its order.
     pub(super) fn done(self) -> Vec<One> {

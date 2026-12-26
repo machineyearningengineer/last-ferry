@@ -2,6 +2,7 @@
 import { spawn, spawnSync } from "node:child_process"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
+import { newKey, pack } from "../prototype/pack.mjs"
 import { zip } from "../prototype/onefile.mjs"
 import assert from "node:assert/strict"
 const root = mkdtempSync(tmpdir() + "/discussion-")
@@ -79,3 +80,53 @@ check("a waiting reader is notified across chapters", await ended === 0 && JSON.
 check("a reply cannot notify a different group", run("alice","replies",other,talk).replies.length === 0)
 run("bob","respond",group,talk,another,newReply.id,"retract")
 check("a retracted reply leaves the inbox", inbox("alice").replies.length === 0)
+
+// The discussion travels without a recording, and a position is part of what the writer signs.
+const audio = pack(root + "/recording", newKey(), {
+  title: "Ferry sounds", number: 1, docks: [], pages: [{ type: "audio/mpeg", alt: "", bytes: Buffer.alloc(300) }],
+})
+const moment = JSON.stringify({ file: 1, seconds: 45 })
+const at = run("alice", "comment", group, talk, audio, "Blue", "Fog horn", "--place", moment)
+assert(at.id)
+const echo = run("bob", "comment", group, talk, audio, "Red", "I heard it", "--reply", at.id)
+assert(echo.id)
+const covered = run("bob", "comments", group, talk, audio)
+check("a timestamp and replies stay covered without playback progress", covered.covered === 2 &&
+  !JSON.stringify(covered).includes("Fog horn") && inbox("alice").replies.length === 0)
+const revealed = run("bob", "comments", group, talk, audio, "--reveal").comments
+check("a signed moment survives a restart and a reply without media", revealed.length === 2 &&
+  revealed.every(p => p.place.file === 1 && p.place.seconds === 45 && p.page === null) &&
+  inbox("alice", "--reveal").replies.find(p => p.id === echo.id)?.place.seconds === 45)
+check("a reply cannot move the timestamp", run("bob", "comment", group, talk, audio, "Red", "Move",
+  "--reply", at.id, "--place", '{"file":1,"seconds":0}').error)
+check("a timestamp cannot be attached to an indexed picture", ask("alice", "comment", "Blue", "No", "--place", moment).error)
+for (const bad of ['{"file":0,"seconds":4}', '{"file":1,"seconds":-1}', '{"file":1,"seconds":4,"page":1}']) {
+  assert(run("bob", "comment", group, talk, audio, "Red", "Wrong", "--place", bad).error)
+}
+check("a comment uses either the old page or a place", ask("bob", "comment", "Red", "Wrong", "--page", "1", "--place", "1").error)
+
+// This shelf knows which chapters belong together. The discussion files carry no grouping.
+mkdirSync(root + "/alice/Sunrise")
+for (const n of [1, 2]) {
+  const image = Buffer.concat([jpg, Buffer.from([n])])
+  writeFileSync(root + "/alice/Sunrise/Chapter " + n + ".cbz", zip([["1.jpg", image], ["2.jpg", image]]))
+}
+run("alice", "look")
+const series = run("alice", "series").series.find(s => s.title === "Sunrise")
+const [dawn, day] = run("alice", "shelf", "--series", series.id).works.map(w => w.release)
+const early = run("alice", "comment", group, talk, dawn, "Blue", "Dawn", "--page", "2")
+const late = run("bob", "comment", group, talk, day, "Red", "Day", "--place", "2")
+assert(early.id && late.id)
+run("alice", "read", dawn)
+const together = (...flags) => run("alice", "comments", group, talk, dawn, "--series", ...flags)
+const view = together()
+check("a series view uses each chapter’s own spoiler boundary", view.covered === 1 && view.comments.length === 1 &&
+  view.comments[0].id === early.id && view.comments[0].release === dawn && !JSON.stringify(view).includes("Day"))
+check("an empty library can read a release but cannot infer its series",
+  run("bob", "comments", group, talk, dawn, "--series").error && run("bob", "comments", group, talk, dawn, "--reveal").comments.length === 1)
+run("alice", "respond", group, talk, day, late.id, "vote")
+const best = together("--reveal", "--top").comments
+check("votes sort across the selected series without mixing other releases", best.length === 2 &&
+  best[0].id === late.id && best[0].release === day && best[0].votes === 1 && best[1].id === early.id)
+run("bob", "respond", group, talk, day, late.id, "retract")
+check("a retraction applies in the series view too", together("--reveal").comments.length === 1 && together().covered === 0)

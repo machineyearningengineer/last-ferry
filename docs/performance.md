@@ -61,6 +61,16 @@ Use the 95th percentile for latency unless specified. Measure at least 100 actio
 
 Try a real older phone as well as a desktop, fast storage and a network drive. Repeat at 50 and 200 ms round trips, 1 and 10 Mbit/s, then interrupt transfers, disconnect storage and restart during writes. Verify the saved page after reopening, compare ordered results and check that guests cannot fetch removed or private pages. A simulated delay cannot tell us how a phone draws or how a drive recovers.
 
+## Check save latency during import
+
+Run `npm run save-latency` on a quiet machine with 4 GB free. The [standalone check](../ferry/save-latency.mjs) uses the release engine and a fresh temporary shelf. To run it directly, build with `cargo build --release -p ferry-engine --example large_shelf`, then run `node ferry/save-latency.mjs`. This hardware check stays separate from the repeatable work limits in CI.
+
+The check requires at least 100 successful saves while 100,000 chapters are being imported. The 95th percentile must be at most 50 ms, the 99th at most 200 ms, and the worst below the one-second limit from the [slow-disk test](../engine/src/scan/batch.rs). Any engine error, incorrect chapter count or missing final position after reopening fails the run. After the run, only the last saved position is checked for durability.
+
+The scanner hands off after at most 128 files per batch. The [database](../engine/src/shelf/db.rs) retries a busy write every 2 ms and the importer yields for 6 ms between batches. A busy statement can still wait five seconds. Slow storage or scheduling can extend a save further. These thresholds detect regressions on the measured hardware. They do not guarantee a deadline on another device.
+
+On 26 December 2026 the release build on an Apple M5 Max (macOS 27.2.1, Rust 1.100.1, Node 26.12.1, checkout `6cb00ff` with local changes) passed with 730 saves and no failed actions. Median 10.10 ms, 95th 36.60 ms, 99th 73.79 ms, worst 324.35 ms. The first readable chapter arrived in 326 ms. Indexing and signing finished in 51.08 s. Peak resident memory was 183 MiB. The index started empty, source files were freshly written and the filesystem cache could be warm. Other work ran on the machine. No network requests were made.
+
 ## A local shelf with 100,000 chapters
 
 Run the [generator](../research/large-shelf.mjs) with Node 26 and the [app engine benchmark](../engine/examples/large_shelf.rs) in a fresh directory. Allow 4 GB of storage. The benchmark refuses to reuse a home.

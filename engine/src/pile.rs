@@ -76,7 +76,7 @@ fn short(shelf: &Shelf, pile: &Pile) -> R<Value> {
     let here = pile.all.iter().filter(|one| one.part.is_some()).count();
     Ok(json!({
         "id": hex(&pile.id), "name": pile.called, "title": pile.title(), "note": pile.note, "count": pile.all.len(),
-        "here": here, "covers": covers
+        "here": here, "covers": covers, "first_title": pile.all.first().map(|member| &member.title)
     }))
 }
 fn told(shelf: &Shelf, pile: &Pile) -> R<Value> {

@@ -10,6 +10,7 @@
   },
   "scripts": {
     "test": "node prototype/check.mjs",
+    "save-latency": "cargo build --release -p ferry-engine --example large_shelf && node ferry/save-latency.mjs",
     "performance": "node ferry/performance.mjs",
     "site": "node site/first/test.mjs && node site/build.mjs",
     "crossing": "node site/crossing.mjs",

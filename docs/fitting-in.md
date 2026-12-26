@@ -180,6 +180,20 @@ In a browser on the computer that’s sharing, give the site the link `allow` pr
 
 No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. Ferries’ own [private lines](../spec/README.md#private-lines) don’t help here, because a browser wants a certificate from a company it knows.
 
+### Connect a private Kavita catalogue
+
+Under **Add to shelf**, choose **From a server**, then **Kavita**. In Kavita’s settings copy your private OPDS link. Keep it out of screenshots and shell history. Paste it into the private field and choose **Review address**. This checks the address locally. Check the server name and port before choosing **Connect**. Ferry reads the catalogue and saves the connection on this device. Choose **Browse** to look around.
+
+This experimental [Atom profile](../spec/integrations/README.md) accepts a direct HTTPS link ending in `/api/opds/KEY`. A redirect stops the request. Check the original link in Kavita if it fails. Only synthetic loopback tests use HTTP. Streamed pages request `saveProgress=false`. Keep makes a private copy. Sending progress and sharing are separate decisions. Forgetting the server stops transfers and leaves saved books on the shelf.
+
+### Review a Mihon backup
+
+Choose **Add to shelf**, **From another app**, then **Mihon**. Pick a backup made in Mihon’s data settings. Review the titles and positions. For each uncertain match, choose the existing entry, keep it separate when available, or skip it. Two conflicting source identities require skipping. Confirm the count once you’ve checked your choices. This imports reading history offline. It doesn’t fetch comics.
+
+**Last Mihon import** checks the saved receipt, including after reopening. Continue an unfinished import, stop it or undo changes. If history changed, review the file again. Undo checks each imported field and leaves later edits in place. Completed and stopped imports allow undo for 30 days. Expired data is cleaned up on the next approved import.
+
+The same local operation is available to a person on the command line. Start with `ferry mihon --file BACKUP ~/Comics --json`. Use `--skip` with the returned `next` until zero. For ambiguous rows supply `--resolve '{"ROW_ID":"ENTRY_ID"}'` or choose `new` or `skip` in place of the entry ID. Repeat the reviewed selection with `--confirm TOKEN`. Keep the operation ID for `--status ID`, `--resume ID`, `--cancel ID` or `--undo ID`. These take the same shelf folder and need no backup. Repeat an interrupted undo with the same ID. A batch normally processes up to 500 entries.
+
 ### Read one page from a server
 
 In **From a server**, press **Read** beside a book to open the first page. Use the arrows to turn pages. Moving the slider shows a page number. Let go to fetch that page. **Try again** asks for the same page after a failure. Leaving the book takes you back to its listing. Choose **Keep** to read offline or remember your place.
@@ -257,7 +271,7 @@ The available fields are `title`, `kind`, `state`, `upto`, `began`, `ended`, `st
 
 ## Give someone a reading list
 
-Open a pile, choose **About this pile**, then **Save a reading list**. Send the JSON file however you like. On the other device, choose **+**, then **Open a reading list**. Ferry shows how many titles are on that shelf before offering to make a new pile. Missing titles stay on the list. A match on the shelf doesn't mean the pages are saved on that device.
+Open a pile, choose **About this pile**, then **Save a reading list**. Send the JSON file however you like. On the other device, choose **+**, then **Open a list**. Ferry shows how many titles are on that shelf before offering to make a new pile. Missing titles stay on the list. A match on the shelf doesn't mean the pages are saved on that device.
 
 **Save as a web page** makes a single HTML file you can read offline or put on your own site. Both files include the name, note, titles and order. Ratings are optional. Check the note before sharing it. No comics, invitations or reading history go with the list. The JSON also carries fingerprints to help match editions. Ratings on someone else's list never change yours.
 

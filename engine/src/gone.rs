@@ -7,9 +7,9 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need},
     answers::{hex, many, now, unhex},
-    coming, room,
+    coming,
     scan::{self, Look},
-    shelf::{Shelf, Stamp, Work, numbered},
+    shelf::{Shelf, Stamp, Work},
     sign, size,
 };
 use ferry_core::Print;
@@ -18,9 +18,8 @@ use std::{
     collections::BTreeSet,
     fmt::Write,
     fs,
-    io::ErrorKind,
     os::unix::ffi::{OsStrExt, OsStringExt},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
 /// Hidden, and on the same disk, so moving something there takes no room and no time.
@@ -46,6 +45,13 @@ impl Kept {
         let path = |v: &Value| Some(PathBuf::from(std::ffi::OsString::from_vec(unhex(v.as_str()?)?)));
         let was = v["was"].as_array()?.iter().map(path).collect::<Option<_>>()?;
         Some(Kept { days: v["days"].as_u64()?, day: v["day"].as_u64()?, was })
+    }
+    /// When moving files, only a missing manifest can mean there is nothing to do.
+    fn load(dir: &Path) -> R<Option<Kept>> {
+        match Self::read(dir) {
+            None if fs::exists(dir.join("about.json"))? => Err("cannot read the list of removed files".into()),
+            kept => Ok(kept),
+        }
     }
     fn write(&self, dir: &Path) -> R<()> {
         let was: Vec<String> = self.was.iter().map(|p| hex(p.as_os_str().as_bytes())).collect();
@@ -76,10 +82,8 @@ fn everything(root: &Path) -> Vec<(Print, PathBuf)> {
     let names = fs::read_dir(root.join(PLACE)).into_iter().flatten().flatten();
     names.filter_map(|e| Some((Print::read(e.file_name().to_str()?)?, e.path()))).collect()
 }
-fn moved(from: &Path, to: &Path) -> R<()> {
-    // Somebody else may have moved it a moment ago.
-    fs::rename(from, to).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e.into()) })
-}
+mod files;
+use files::{Discard, back, put};
 
 // Reorder once per group, leaving the index free between groups and during every file move.
 const BATCH: usize = 128;
@@ -87,80 +91,19 @@ const BATCH: usize = 128;
 /// A finished move, with the old index entries that can now be forgotten.
 pub(crate) struct Moved {
     pub(crate) same: Print,
-    pub(crate) removed: bool,
+    pub(crate) version: Option<(i64, String)>,
     pub(crate) files: Vec<(PathBuf, Option<Stamp>)>,
 }
 
-/// Off the shelf, and into the hidden folder.
-fn put(shelf: &Shelf, same: &Print) -> R<Vec<(PathBuf, Option<Stamp>)>> {
-    let (root, mut all, mut lists) = (&shelf.root, vec![], vec![]);
-    for work in shelf.like(same)? {
-        if work.here() {
-            for at in shelf.files_of(work.id)? {
-                if at.exists() && room::changing(shelf, &at)? {
-                    return Err(format!("{}: its file is being changed", work.title).into());
-                }
-                lists.push((at.clone(), shelf.stamp(&at)?));
-                all.push(at);
-            }
-        } else if let Some(note) = work.release.and_then(|p| coming::find(root, &p)) {
-            let list = note.at(root);
-            all.extend(list.parent().map(Path::to_path_buf));
-            lists.push((list.clone(), shelf.stamp(&list)?));
-        }
-    }
-    if all.is_empty() {
-        return Ok(lists);
-    }
-    let dir = place(root, same);
-    let mut kept = Kept::read(&dir).unwrap_or(Kept { days: 0, day: today(), was: vec![] });
-    let first = kept.was.len();
-    kept.was.extend(all.iter().map(|at| at.strip_prefix(root).unwrap_or(at).to_path_buf()));
-    kept.write(&dir)?; // first, so everything in there always says where it was
-    for (n, at) in all.iter().enumerate() {
-        moved(at, &dir.join((first + n).to_string()))?;
-        let _ = at.ancestors().skip(1).take_while(|up| up != root).try_for_each(fs::remove_dir); // only empty ones
-    }
-    Ok(lists)
+/// Lock the folder itself so separate processes (even with different homes) take turns.
+/// Always acquire this before opening a transaction. Facts can still arrive during file I/O.
+fn turn(root: &Path) -> R<fs::File> {
+    let folder = fs::File::open(root)?;
+    folder.lock()?;
+    Ok(folder)
 }
-/// Back where they were. Says how many files that is, also if some had moved before a plug was pulled.
-fn back(shelf: &Shelf, same: &Print) -> R<usize> {
-    let (root, dir) = (&shelf.root, place(&shelf.root, same));
-    let Some(kept) = Kept::read(&dir) else { return Ok(0) };
-    let files = kept.files(&dir)?;
-    for (at, was) in &files {
-        // This was lying on a disk, and it mustn't lead us anywhere else.
-        if !was.components().all(|part| matches!(part, Component::Normal(_))) {
-            return Err("something in the folder of removed files says it was somewhere odd".into());
-        }
-        let first = root.join(was);
-        let free = |n| if n == 1 { first.clone() } else { numbered(&first, n) };
-        // A list that's here already is the same list.
-        if at.is_dir() && fs::exists(&first)? {
-            continue;
-        }
-        // A name that can't be looked at right now may be somebody's, so this stops and it's tried again later.
-        let mut n = 1;
-        while fs::exists(free(n))? {
-            n += 1;
-        }
-        let to = free(n);
-        to.parent().map(fs::create_dir_all).transpose()?;
-        moved(at, &to)?;
-    }
-    fs::remove_dir_all(&dir)?;
-    let _ = fs::remove_dir(root.join(PLACE));
-    Ok(kept.was.len())
-}
-/// Deletes what's in one of them. There's no way back from this on this device.
-fn delete(root: &Path, dir: &Path) -> R<()> {
-    for (at, _) in Kept::read(dir).iter().flat_map(|kept| kept.files(dir)).flatten().filter(|(at, _)| at.is_dir()) {
-        coming::toss(root, &at)?;
-    }
-    fs::remove_dir_all(dir)?;
-    let _ = fs::remove_dir(root.join(PLACE));
-    Ok(())
-}
+
+const RESCAN: &str = "rescan restored";
 
 /// Does what was heard: moves files away, or back. Then lets go of whatever has been here for thirty days. Something that
 /// can't move now is tried again next time.
@@ -168,21 +111,23 @@ pub(crate) fn settle(shelf: &Shelf) -> R<()> {
     if scan::plugged(shelf).is_err() {
         return Ok(()); // its drive is away, so what has to move is still written down
     }
-    let (mut came, mut why) = (0, None);
+    let _turn = turn(&shelf.root)?;
+    settle_locked(shelf)
+}
+
+fn settle_locked(shelf: &Shelf) -> R<()> {
+    let mut why = None;
     for group in shelf.to_move()?.chunks(BATCH) {
         let mut done = vec![];
         for &same in group {
-            let removed = shelf.removed(&same)?;
-            let result = if removed {
+            let version = shelf.move_version(&same)?;
+            let result = if version.as_ref().is_some_and(|(_, name)| !name.is_empty()) {
                 put(shelf, &same)
             } else {
-                back(shelf, &same).map(|n| {
-                    came += n;
-                    vec![]
-                })
+                back(shelf, &same).map(|_| vec![])
             };
             match result {
-                Ok(files) => done.push(Moved { same, removed, files }),
+                Ok(files) => done.push(Moved { same, version, files }),
                 Err(e) => drop(why.get_or_insert(e)),
             }
         }
@@ -190,18 +135,36 @@ pub(crate) fn settle(shelf: &Shelf) -> R<()> {
     }
     for (same, dir) in everything(&shelf.root) {
         let Some(mut kept) = Kept::read(&dir) else { continue };
-        if !shelf.removed(&same)? {
-            came += back(shelf, &same)?;
+        let version = shelf.move_version(&same)?;
+        if version.as_ref().is_none_or(|(_, name)| name.is_empty()) {
+            if let Err(e) = back(shelf, &same) {
+                why.get_or_insert(e);
+            }
         } else if kept.day != today() {
             (kept.days, kept.day) = (kept.days + 1, today());
-            if kept.days < DAYS { kept.write(&dir)? } else { delete(&shelf.root, &dir)? }
+            if kept.days < DAYS {
+                kept.write(&dir)?;
+            } else {
+                let plan = Discard::read(&dir)?;
+                if shelf.move_version(&same)? == version {
+                    plan.delete(&shelf.root, &dir)?;
+                }
+            }
         }
     }
-    if came > 0 {
-        shelf.unfollow()?; // others may have listed something new in the meantime
-        scan::scan(shelf, Look::New, None)?;
-    }
+    rescan(shelf)?;
     why.map_or(Ok(()), Err)
+}
+
+fn rescan(shelf: &Shelf) -> R<()> {
+    if shelf.own(RESCAN)?.is_some() {
+        shelf.unfollow()?; // others may have listed something new in the meantime
+        let report = scan::scan(shelf, Look::New, None)?;
+        if report.missed == 0 && !report.incomplete {
+            shelf.unset(RESCAN)?;
+        }
+    }
+    Ok(())
 }
 
 /// How much is in there.
@@ -324,16 +287,29 @@ pub(crate) const EMPTY: Action = Action {
 fn empty(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     scan::plugged(&shelf)?;
-    settle(&shelf)?;
-    let all = everything(&shelf.root);
-    let bytes: u64 = all.iter().map(|(_, dir)| weight(dir)).sum();
-    all.iter().try_for_each(|(_, dir)| delete(&shelf.root, dir))?;
+    let _turn = turn(&shelf.root)?;
+    settle_locked(&shelf)?;
+    let mut all = vec![];
+    for (same, dir) in everything(&shelf.root) {
+        let version = shelf.move_version(&same)?;
+        if version.as_ref().is_some_and(|(_, name)| !name.is_empty()) || Kept::read(&dir).is_none() {
+            all.push((same, version, Discard::read(&dir)?, dir));
+        }
+    }
+    let bytes: u64 = all.iter().map(|(_, _, plan, _)| plan.bytes).sum();
+    let count = all.len();
+    for (same, version, plan, dir) in all {
+        if shelf.move_version(&same)? != version {
+            return Err("a chapter is being brought back".into());
+        }
+        plan.delete(&shelf.root, &dir)?;
+    }
     let text = format!(
         "{} deleted from this device, {}. That can't be undone here",
-        many(all.len() as u64, "chapter"),
+        many(count as u64, "chapter"),
         size(bytes)
     );
-    Ok(Answer::new(json!({ "deleted": all.len(), "bytes": bytes }), text))
+    Ok(Answer::new(json!({ "deleted": count, "bytes": bytes }), text))
 }
 
 #[cfg(test)]
@@ -341,7 +317,7 @@ mod tests {
     use super::*;
     use ferry_core::archive::Writer;
 
-    fn comic(n: u8) -> Vec<u8> {
+    pub(super) fn comic(n: u8) -> Vec<u8> {
         let (mut w, mut file) = (Writer::default(), vec![]);
         let page = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat();
         file.extend(w.add("1.png", &page).unwrap());
@@ -363,8 +339,14 @@ mod tests {
         sign::refresh(&shelf, &home).unwrap();
         let all: Vec<_> = shelf.works(&[], 2).unwrap().into_iter().map(|w| (w.same().unwrap(), w.title)).collect();
         shelf.say_gone(&all).unwrap();
-        let done: Vec<_> =
-            all.iter().map(|&(same, _)| Moved { same, removed: true, files: put(&shelf, &same).unwrap() }).collect();
+        let done: Vec<_> = all
+            .iter()
+            .map(|&(same, _)| Moved {
+                same,
+                version: shelf.move_version(&same).unwrap(),
+                files: put(&shelf, &same).unwrap(),
+            })
+            .collect();
         let other = shelf.again(&home).unwrap();
         fs::write(&paths[0], comic(3)).unwrap();
         scan::scan(&other, Look::New, None).unwrap();
@@ -536,3 +518,6 @@ mod tests {
         fs::remove_dir_all(&base).unwrap();
     }
 }
+
+#[cfg(test)]
+mod recovery;

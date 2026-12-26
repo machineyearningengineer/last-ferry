@@ -18,7 +18,6 @@ pub(crate) use inbox::REPLIES;
 use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fmt::Write,
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -37,12 +36,13 @@ pub(crate) const COMMENTS: Action = Action {
         GROUP,
         DIR,
         RELEASE,
+        may("series", Kind::Yes, "Read discussions for all releases in this local series"),
         may("review", Kind::Yes, "Include waiting and hidden comments as a moderator"),
         may("top", Kind::Yes, "Most votes first"),
         may("reveal", Kind::Yes, "Show spoilers too"),
     ],
     does: Does::Keys,
-    run: comments,
+    run: inbox::comments,
 };
 pub(crate) const COMMENT: Action = Action {
     name: "comment",
@@ -54,7 +54,8 @@ pub(crate) const COMMENT: Action = Action {
         required("name", "Choose a name up to 40 characters"),
         required("say", "One to 2,000 characters of plain text"),
         may("page", Kind::Number, "Keep covered until this page"),
-        may("reply", Kind::Text, "Answer a comment by its id, on the same page"),
+        may("place", Kind::Text, r#"A position instead of a page, such as {"file":1,"seconds":45}"#),
+        may("reply", Kind::Text, "Answer a comment by its id, at the same place"),
     ],
     does: Does::Keys,
     run: comment,
@@ -109,6 +110,9 @@ impl Folder {
         Ok(Self { group, dir, identity })
     }
     fn files(&self, only: Option<Print>) -> R<BTreeMap<Print, Vec<PathBuf>>> {
+        self.selected(|release| only.is_none_or(|r| r == release))
+    }
+    fn selected(&self, keep: impl Fn(Print) -> bool) -> R<BTreeMap<Print, Vec<PathBuf>>> {
         let mut files = BTreeMap::<Print, Vec<PathBuf>>::new();
         for entry in fs::read_dir(&self.dir)? {
             let entry = entry?;
@@ -119,7 +123,7 @@ impl Folder {
                 continue;
             };
             let Some(release) = Print::read(prefix) else { continue };
-            if only.is_some_and(|r| r != release) || !entry.file_type()?.is_file() {
+            if !keep(release) || !entry.file_type()?.is_file() {
                 continue;
             }
             let batch = files.entry(release).or_default();
@@ -218,6 +222,21 @@ fn comment(a: &Asked) -> R<Answer> {
     let reply = a.text("reply").map(|s| Print::read(s).ok_or("Use an id from comments")).transpose()?;
     let parent = reply.as_ref().map(|id| t.post(id)).transpose()?;
     let page = a.number("page").or_else(|| parent.and_then(|p| p.page));
+    let place = a
+        .text("place")
+        .map(ferry_core::Place::read)
+        .map(|p| p.ok_or("Use a valid place"))
+        .transpose()?
+        .or_else(|| parent.and_then(|p| p.place.clone()));
+    if let Some(at) = &place {
+        if page.is_some() {
+            return Err("Give either a page or a place".into());
+        }
+        if let Some(raw) = a.shelf()?.release(&t.release)? {
+            let signed = list::open_claimed::<ferry_core::format::Release>(&raw)?;
+            at.target(&signed.files).ok_or("There’s no such place in this release")?;
+        }
+    }
     if let Some(n) = page
         && let Some(w) = a.shelf()?.work_of(&t.release)?
         && n > w.pages
@@ -238,13 +257,13 @@ fn comment(a: &Asked) -> R<Answer> {
             about: t.release,
             reply,
             page,
-            place: parent.and_then(|p| p.place.clone()),
+            place,
             pass: None,
             name: a.text("name").unwrap_or_default().into(),
             say: a.text("say").unwrap_or_default().into(),
         };
         if parent.is_some_and(|p| !post.answers(p)) {
-            return Err("A reply stays on the same page".into());
+            return Err("A reply stays at the same place".into());
         }
         Ok(post)
     })
@@ -267,71 +286,4 @@ fn respond(a: &Asked) -> R<Answer> {
         }
         Ok(response)
     })
-}
-fn comments(a: &Asked) -> R<Answer> {
-    let (t, h) = Thread::open(a)?;
-    let review = a.yes("review");
-    if review && !govern::existing(&t.identity).is_ok_and(|k| h.policy.can_review(k.public())) {
-        return Err("Only a moderator can review comments".into());
-    }
-    let through = a
-        .shelf()?
-        .work_of(&t.release)?
-        .map_or(0, |w| if w.at.done { w.pages } else { u64::from(w.at.page.unwrap_or(0)) });
-    let mut covered = 0;
-    let mut rows = vec![];
-    let mut totals = BTreeMap::new();
-    for (id, voter) in &t.votes {
-        if h.policy.banned(*voter) {
-            continue;
-        }
-        *totals.entry(*id).or_insert(0usize) += 1;
-    }
-    for (id, p) in &t.posts {
-        if t.removed.contains(id) {
-            continue;
-        }
-        if p.reply.is_some_and(|parent| !t.posts.get(&parent).is_some_and(|original| p.answers(original))) {
-            continue;
-        }
-        let state = match h.policy.visibility(*id, p) {
-            Visibility::Shown => "shown",
-            Visibility::Waiting if review => "waiting",
-            Visibility::Hidden if review => "hidden",
-            _ => continue,
-        };
-        if !a.yes("reveal") && !p.visible(through) {
-            covered += 1;
-            continue;
-        }
-        rows.push((totals.get(id).copied().unwrap_or(0), id, p, state));
-    }
-    if a.yes("top") {
-        rows.sort_by_key(|row| std::cmp::Reverse(row.0));
-    }
-    let mut text = String::new();
-    let mut out = vec![];
-    for (votes, id, p, state) in rows {
-        if review {
-            writeln!(text, "{state}")?;
-        }
-        if let Some(page) = p.page {
-            writeln!(text, "Page {page}")?;
-        }
-        if let Some(reply) = p.reply {
-            writeln!(text, "Reply to {reply}")?;
-        }
-        writeln!(text, "{} · {} · {votes} votes\n{}\n{id}", p.name, p.by, p.say)?;
-        out.push(json!({"id":id,"by":p.by,"name":p.name,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state}));
-    }
-    if out.is_empty() {
-        text.push_str("No visible comments yet\n");
-    }
-    if covered > 0 {
-        writeln!(text, "{covered} covered until you read further")?;
-    }
-    if t.ignored > 0 {
-        writeln!(text, "{} messages could not be verified here", t.ignored)?;
-    }
-    Ok(Answer::new(json!({"comments":out,"covered":covered,"ignored":t.ignored}), text.trim_end().into()))
 }

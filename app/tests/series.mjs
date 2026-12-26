@@ -23,7 +23,7 @@ export function ask({ name, told }) {
   return delay ? delay.then(() => answer) : answer
 }
 function unexpected() { throw Error("Unexpected bridge call") }
-export { unexpected as bare, unexpected as carried, unexpected as draft, unexpected as folder,
+export { unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
   unexpected as open, unexpected as save, unexpected as streamPage, unexpected as uncarry }
 
 async function check() {
