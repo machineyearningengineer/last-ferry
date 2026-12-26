@@ -22,6 +22,13 @@ impl Change<'_> {
     }
 }
 impl Shelf {
+    pub(crate) fn complete(&self) -> R<()> {
+        if self.own("scanning")?.is_some() {
+            return Err("The last look didn't finish. Connect the drive and run `ferry look` again".into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn begin(&self) -> R<Change<'_>> {
         self.db.run("begin immediate", [])?;
         Ok(Change(self))
