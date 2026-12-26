@@ -28,15 +28,17 @@ jobs:
       - run: cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup
       - run: cargo kani -p ferry-core
   models:
-    # The two slowest take most of the time, so each gets its own machine.
+    # Three models take most of the time, so each gets its own machine.
     strategy:
-      matrix: { part: [0/2, 1/2] }
+      matrix: { part: [0/4, 1/4, 2/4, 3/4] }
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env: { LEAN_VERSION: 4.37.1, LEAN_SUM: dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch Lean, and check it's the one we expect
+        # Its proofs are all in the first part.
+        if: startsWith(matrix.part, '0/')
         run: |
           curl -sSfLo "$RUNNER_TEMP/lean.tar.zst" "https://github.com/leanprover/lean4/releases/download/v$LEAN_VERSION/lean-$LEAN_VERSION-linux.tar.zst"
           echo "$LEAN_SUM  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
