@@ -1,6 +1,6 @@
 // A quick look from a cover. The full chapter list stays a separate destination.
-use About, Heap, kept, many from "./shapes.contract"
-use begin from "./series.contract"
+use About, Heap, kept from "./shapes.contract"
+use ReadingProgress, begin from "./series.contract"
 use Rating from "./tags.contract"
 use Correct from "./correct.contract"
 use Cover, Go, Head, Plain from "../look/parts.contract"
@@ -88,7 +88,7 @@ component Details:
               Correct(target=subject, chapter=false, title=it.title, number="", editing=editing, wrong=error, busy=busy, edit=edit, amend=amend)
               if it.usual != "":
                 text(it.usual, class=Small, color=look.sub, line-clamp=2, testId="details-maker")
-              text(it.read > 0 ? `${it.read} of ${it.chapters} read` : many(it.chapters, "chapter"), class=Small, color=look.sub)
+          ReadingProgress(it=it)
           if can_read:
             Go(says=begin(it), press=read, off=false, id="details-read")
           Plain(says="All chapters", press=more, id="details-all")

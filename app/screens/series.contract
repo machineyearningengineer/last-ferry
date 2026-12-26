@@ -4,7 +4,7 @@ use Correct from "./correct.contract"
 use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./shapes.contract"
 use Rating, Tags from "./tags.contract"
 use Names, Pick from "../look/choice.contract"
-use Cover, Drawn, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
+use Cover, Dashes, Drawn, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
 use Body, Look, Name, Small, Strong, Title, Touch from "../look/style.contract"
 
 type Said = { says: string, all: string[40] }
@@ -15,6 +15,37 @@ fn beside(c: Chapter, mixed: bool) -> string = [c.credit, c.date, c.done ? "" : 
 
 // What its publisher put right. If you finished it, opening it goes straight there.
 fn news(c: Chapter) -> string = mended(c.fixed) != "" ? (c.done ? `${mended(c.fixed)}. Open it there` : mended(c.fixed)) : c.newer != none ? "A fixed one is listed, and isn’t saved here yet" : ""
+
+// Chapter counts don't tell us which individual chapters were read. Only draw
+// individual stops for short routes whose chapters all have the same state.
+component ReadingProgress:
+  props:
+    it: About
+  inject:
+    look: Look
+  derive finished = it.read >= it.chapters
+  derive started = it.read > 0 || it.now != none
+  derive stops = it.chapters <= 6 ? it.chapters : 2
+  view:
+    if it.chapters > 0:
+      row(width="100%", gap=12, align-items="center", testId="reading-progress"):
+        if it.chapters == 1:
+          Stop(is=(finished ? "done" : started ? "here" : "ahead"), size=14)
+        text(it.read > 0 ? `${it.read} of ${it.chapters} read` : many(it.chapters, "chapter"), class=Small, color=look.sub, testId="read")
+        if it.chapters > 1:
+          if started && !finished:
+            column(flex=1, min-width=0, testId="route-current"):
+              Route(part=it.read, whole=it.chapters, size=14)
+          else:
+            row(flex=1, min-width=0, align-items="center", gap=4, aria-hidden=true, testId="route-stops"):
+              Stop(is=(finished ? "done" : "ahead"), size=14)
+              for n in [1, 2, 3, 4, 5].slice(0, stops - 1) key=n:
+                if finished:
+                  column(flex=1, height=2, background-color=look.ink)
+                else:
+                  column(flex=1, min-width=0):
+                    Dashes(color=look.ink, down=false, up=false)
+                Stop(is=(finished ? "done" : "ahead"), size=14)
 
 // What it is, how far you are, and one big button.
 component Hero:
@@ -52,42 +83,63 @@ component Hero:
   state whole = false
   action more:
     whole = !whole
+  derive status = it.read > 0 ? `${it.read} of ${it.chapters} read` : wide && it.chapters > 0 ? many(it.chapters, "chapter") : ""
+  derive choosing = picker.target == it.id && it.id != ""
+  derive finding = search.target == it.id && it.id != ""
+  derive keep_label = it.missing > 0 ? `Save ${it.chapters - it.here} more` : "Save all"
+  derive kept_label = it.chapters == 1 ? "Saved" : it.missing > 0 ? `${it.chapters} saved` : `All ${it.chapters} saved`
   derive lists = [Said(says="Also called", all=it.also), Said(says="By", all=it.people)].filter(l => !l.all.isEmpty())
   view:
-    column(gap=20, padding="8px 16px 24px", testId="about"):
-      row(gap=20, align-items="flex-end"):
-        column(width=(wide ? 180 : 132), flex-shrink=0):
+    column(gap=12, padding="8px 16px 24px", testId="about"):
+      row(gap=(wide ? 24 : 16), align-items="flex-start"):
+        column(width=(wide ? 180 : 120), flex-shrink=0):
           if it.here > 0 && it.cover != none:
-            button(press=show_covers(it.id, "", 0), appearance="none", display="flex", width="100%", aria-label="Choose a cover", testId="choose-cover"):
+            button(press=show_covers(it.id, "", 0), appearance="none", display="flex", position="relative", width="100%", aria-label="Choose a cover", testId="choose-cover"):
               Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
+              row(position="absolute", bottom=8, right=8, width=28, height=28, border-radius=look.pill_corner, background-color=look.bg, justify-content="center", align-items="center", pointer-events="none", aria-hidden=true):
+                image("symbol:sf/pencil", width=14, height=14, color=look.ink, aria-hidden=true)
           else:
             Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
-        column(flex=1, min-width=0, gap=8):
-          Correct(target=it.id, chapter=false, title=title, number="", editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
-          if !it.people.isEmpty():
-            text(it.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=2)
-          if it.usual != "":
-            text(it.usual, class=Small, color=look.sub, line-clamp=2, testId="usual")
-      if picker.target == it.id && it.id != "":
+        column(flex=1, min-width=0, min-height=(wide && !finding && !choosing ? 264 : 0), gap=(wide ? 16 : 8), justify-content="space-between"):
+          column(gap=4):
+            Correct(target=it.id, chapter=false, title=title, number="", editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
+            if !it.people.isEmpty():
+              text(it.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=2)
+            if status != "" || it.usual != "":
+              row(flex-wrap="wrap", align-items="center", column-gap=4):
+                if it.usual != "":
+                  text(status == "" ? it.usual : `${it.usual},`, class=Small, color=look.sub, line-clamp=2, testId="usual")
+                if status != "":
+                  text(status, class=Small, color=look.sub, testId="read")
+          if !choosing && !finding:
+            if wide:
+              Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+              row(width="100%", gap=8, align-items="flex-start", flex-wrap="wrap"):
+                Rating(is=(it.rating ?? ""), rate=rate)
+                column(flex=1, min-width=80):
+                  Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+            else:
+              Rating(is=(it.rating ?? ""), rate=rate)
+          elif finding && !choosing && wide && !search.sent:
+            Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
+      if choosing:
         PickCover(at=at, picker=picker, show=show_covers, pick=pick_cover)
-      elif search.target == it.id && it.id != "":
-        Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details, show_covers=show_covers)
+      elif finding:
+        if !wide || search.sent:
+          Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
       else:
-        if it.read > 0:
-          column(gap=8):
-            Route(part=it.read, whole=it.chapters, size=16)
-            text(`${it.read} of ${it.chapters} read`, class=Small, color=look.sub, testId="read")
-        Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+        if !wide:
+          Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
         // The rest is somewhere else, and each chapter comes when you open it.
         if it.here < it.chapters:
-          button(press=keep(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, testId="keep", aria-label=`${it.here} of ${it.chapters} saved. Save them all`):
+          button(press=keep(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, testId="keep", aria-label=`${it.here} of ${it.chapters} saved. ${it.missing > 0 ? keep_label : "Save them all"}`):
             text(saved(it.here, it.chapters), class=Small, color=look.sub, text-align="left")
-            text("Save all", class=Strong, color=look.ink, text-decoration="underline", flex-shrink=0)
+            text(keep_label, class=Strong, color=look.ink, text-decoration="underline", flex-shrink=0)
           for k in it.with key=`${k.name} ${k.when}`:
             text(kept(k), class=Small, color=look.sub, testId="kept")
         elif roomy:
-          button(press=take_off(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, disabled=busy, testId="make-room", aria-label=`All ${it.chapters} saved. Remove them from this device`):
-            text(it.chapters == 1 ? "Saved" : `All ${it.chapters} saved`, class=Small, color=look.sub, text-align="left")
+          button(press=take_off(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, disabled=busy, testId="make-room", aria-label=`${kept_label}. Remove them from this device`):
+            text(kept_label, class=Small, color=look.sub, text-align="left")
             text(busy ? "Asking your other devices…" : "Remove", class=Strong, color=look.ink, text-decoration=(busy ? "none" : "underline"), flex-shrink=0)
         if it.private:
           text("Private", class=Small, color=look.sub, testId="private")
@@ -102,8 +154,8 @@ component Hero:
                 for l in lists key=l.says:
                   text(`${l.says}: ${l.all.join(", ")}`, class=Small, color=look.sub, text-align="left")
               text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
-        Rating(is=(it.rating ?? ""), rate=rate)
-        Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+        if !wide:
+          Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
 
 // Where each chapter's piece of the route is drawn, reading down the screen.
 fn stop(c: Chapter, now: string) -> string = c.done ? "done" : c.release == some(now) ? "here" : "ahead"

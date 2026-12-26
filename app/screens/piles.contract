@@ -5,9 +5,9 @@ use Cover, Dashes, Drawn, Field, Go, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
 
 fn held(h: Heap) -> string = h.here < h.count ? `${h.here} of ${h.count} here` : h.count == 0 ? "Empty" : many(h.count, "comic")
-// The piles come first on the shelf, and comics fill what's left of their last row. An open one has its comics straight under
-// the row it's in.
-fn heaped(all: Heap[200], fill: Series[], open: string, it: Inside, n: number) -> Shelfful[] = range(200).map(i => all.slice(i * n, i * n + n)).filter(h => !h.isEmpty()).map(h => [Shelfful(id=`heaps-${first(h.map(x => x.id)) ?? ""}`, series=(h.length < n ? fill : []), heaps=h, within=[])].concat(h.some(x => x.id == open) && it.id == open ? tray(it, n) : [])).flat()
+// The expanded pile takes the stack's place. Nothing after it can stay in
+// the gap above the open covers. Pack that part of the shelf afresh below.
+fn heaped(all: Heap[200], fill: Series[], n: number) -> Shelfful[] = range(200).map(i => all.slice(i * n, i * n + n)).filter(h => !h.isEmpty()).map(h => Shelfful(id=`heaps-${first(h.map(x => x.id)) ?? ""}`, series=(h.length < n ? fill : []), heaps=h, within=[]))
 // How many comics fit after the last pile in its row.
 fn after_heaps(all: number, n: number) -> number = all % n == 0 ? 0 : n - all % n
 fn tray(it: Inside, n: number) -> Shelfful[] = [Shelfful(id="tray", series=[], heaps=[], within=[])].concat(range(500).map(i => it.all.slice(i * n, i * n + n)).filter(m => !m.isEmpty()).map((m, i) => Shelfful(id=`tray-${i}`, series=[], heaps=[], within=m))).concat([Shelfful(id="tray-end", series=[], heaps=[], within=[])])

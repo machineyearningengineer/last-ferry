@@ -1,5 +1,5 @@
 //! Part of the shelf, as it was asked for.
-use super::{hex, many, more, most, one_series, sending, spot};
+use super::{chapter_count, hex, more, most, one_series, sending, spot};
 use crate::{
     R,
     actions::{Answer, Asked},
@@ -42,7 +42,7 @@ pub(crate) fn series(a: &Asked) -> R<Answer> {
             data["count"] = shelf.how_many(&sift.asks)?.into();
         }
     }
-    let line = |s: &Series| format!("{} ({})\n", s.display(), many(s.chapters, "chapter"));
+    let line = |s: &Series| format!("{} ({})\n", s.display(), chapter_count(s));
     let none = all.is_empty() && (sift.stage.is_some() || sift.saved || !sift.asks.is_empty());
     let last = if none { "None of them".into() } else { more(&data["next"], all.is_empty()) };
     let odd = sift.asks.odd.iter().map(|odd| format!("Left out: {odd}\n")).collect::<String>();

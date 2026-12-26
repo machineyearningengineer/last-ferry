@@ -226,6 +226,8 @@ component App:
   action peekIn:
     peek = false
   action pickView(id: string):
+    folding = ""
+    spreading = ""
     show = id.startsWith("where ") ? "" : id
     unfolded = id.startsWith("pile ") ? id.slice(5) : ""
     query = id.startsWith("where ") ? id.slice(6) : ""
@@ -264,6 +266,19 @@ component App:
   // Piles. One is open at a time, where it is on the shelf.
   resource stacks = piles(at) as shape Heap[200] else empty() when opened
   state unfolded = ""
+  state spreading = ""
+  state folding = ""
+  derive shifting = !screen.prefersReducedMotion && unfolded != "" && (spreading == unfolded || folding == unfolded)
+  task spread_pile when spreading != "" && inner.id == spreading key=spreading:
+    after(32, spreadPile)
+  action spreadPile:
+    spreading = ""
+  task fold_pile when folding != "" key=folding:
+    after(250, foldPile)
+  action foldPile:
+    if unfolded == folding:
+      unfolded = ""
+    folding = ""
   resource inner = inPile(unfolded, at) as shape Inside else empty() when unfolded != ""
   derive heaps = sifted ? [] : asked == "" ? stacks : stacks.filter(h => h.title.toLowerCase().includes(asked.toLowerCase()))
   // What you're about to drop on, and whether that's on its far half.
@@ -289,14 +304,21 @@ component App:
     refresh inner
     refresh holding
   action unfold(id: string):
-    show = alone == id ? "" : show
-    unfolded = unfolded == id ? "" : id
+    spreading = ""
+    folding = ""
+    if id == unfolded && alone == "" && !screen.prefersReducedMotion:
+      folding = id
+    else:
+      show = alone == id ? "" : show
+      let next_pile = unfolded == id ? "" : id
+      unfolded = next_pile
+      spreading = screen.prefersReducedMotion ? "" : next_pile
   // Just far enough to see what's in it.
   task show_pile key=(unfolded != "" && inner.id == unfolded && top(nav).name == "home" ? unfolded : ""):
     after(80, showPile)
   action showPile:
-    if unfolded != "" && inner.id == unfolded:
-      scrollIntoView("shelf", inner.all.isEmpty() ? "tray-end" : "tray-0", block="nearest", behavior="smooth")
+    if unfolded != "" && inner.id == unfolded && folding == "":
+      scrollIntoView("shelf", host_row != "" ? host_row : inner.all.isEmpty() ? "tray-end" : "tray-0", block="nearest", behavior="smooth")
   action stackedUp:
     let it_did = restacked ?? Stacked(id="", says="", undo="")
     unfolded = it_did.says.startsWith("Made ") && top(nav).name == "home" ? it_did.id : it_did.id == "" ? "" : unfolded
@@ -329,6 +351,8 @@ component App:
     after(700, springOpen)
   action springOpen:
     if aim.startsWith("pile "):
+      folding = ""
+      spreading = ""
       unfolded = aim.slice(5)
   // Where a comic was dragged from decides what happens. From the shelf it's added, and from a pile it's moved.
   action landOn(id: string, e: DragEvent):
@@ -895,15 +919,29 @@ component App:
   derive front = asked == "" && part == "" && !composing ? continuing : []
   derive lead = beside && !front.isEmpty() ? each - 2 : 0
   // Piles go before the comics, in the same rows. Spines have rows of their own.
-  derive beside_it = asked == "" ? heaps.slice(0, lead) : []
-  derive heaps_on = asked == "" ? heaps.slice(lead) : heaps
-  derive found = asked != "" ? hits.series.slice(0, 60) : alone != "" ? [] : stock.slice(max(0, lead - heaps.length))
+  // Wait for the contents before making room, so opening never flashes an empty shelf.
+  derive split = unfolded != "" && inner.id == unfolded ? heaps.map(h => h.id).indexOf(unfolded) : -1
+  derive before_pile = split < 0 ? heaps : heaps.slice(0, split)
+  derive beside_it = asked == "" ? before_pile.slice(0, lead) : []
+  derive heaps_on = split >= 0 ? heaps.slice(split + 1) : heaps.slice(lead)
+  derive first_books = split >= 0 ? 0 : max(0, lead - heaps.length)
+  // An open pile already shows these comics. Keep their ordinary shelf order for when it closes.
+  derive shown_inside = split < 0 || shape == "flow" ? [] : inner.all.map(m => m.s.id).filter(id => id != "")
+  derive shelf_matches = asked != "" ? hits.series.slice(0, 60) : alone != "" ? [] : stock.slice(first_books)
+  derive found = shown_inside.isEmpty() ? shelf_matches : shelf_matches.filter(s => !shown_inside.includes(s.id))
   derive fill = shape == "spines" ? 0 : after_heaps(heaps_on.length, abreast)
   derive blocks = range(17).map(i => found.slice(fill + i * 60).slice(0, 60))
   // Flow draws its own, and spines are packed by how thick they are.
-  derive spines = stands(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, screen.height, covers)
-  derive going_row = front.isEmpty() ? [] : [Shelfful(id="going", series=stock.slice(0, max(0, lead - heaps.length)), heaps=beside_it, within=[])].concat(beside_it.some(h => h.id == unfolded) && inner.id == unfolded ? tray(inner, abreast) : [])
-  derive heap_rows = sifted ? (alone != "" && inner.id == alone ? tray(inner, abreast) : []) : heaped(heaps_on, found.slice(0, fill), unfolded, inner, abreast)
+  derive spines = stands(alone != "" ? stock.slice(0, 1020) : found.slice(0, 1020), room, screen.height, covers)
+  derive going_row = front.isEmpty() ? [] : [Shelfful(id="going", series=stock.slice(0, first_books), heaps=beside_it, within=[])]
+  // Start at the stack's own column when there is room for the name and the two controls.
+  derive prior_rows = split < 0 ? [] : heaped(before_pile.slice(lead), [], abreast)
+  derive spare_slots = split < lead ? lead - split : after_heaps(split - lead, abreast)
+  derive spread_slots = split >= 0 && beside && shape == "grid" && spare_slots >= 2 && !inner.all.isEmpty() ? spare_slots : 0
+  derive host_row = spread_slots == 0 ? "" : split < lead ? "going" : first(prior_rows.slice(max(0, prior_rows.length - 1)).map(r => r.id)) ?? ""
+  derive remainder = split < 0 ? [] : spread_slots == 0 ? tray(inner, abreast) : inner.all.length <= spread_slots ? [] : tray(Inside(id=inner.id, name=inner.name, note=inner.note, tags=inner.tags, all=inner.all.slice(spread_slots)), abreast).slice(1)
+  derive prefix_rows = split < 0 ? [] : prior_rows.concat(remainder)
+  derive heap_rows = sifted ? (alone != "" && inner.id == alone ? tray(inner, abreast) : []) : prefix_rows.concat(heaped(heaps_on, found.slice(0, fill), abreast))
   // A Mac's bar has no room for a title, so with the list closed, the shelf says which part of it this is. A pile says so itself.
   derive where_on = !piled && mac && sifted && !docked && (alone == "" || shape == "flow") ? [Shelfful(id="where", series=[], heaps=[], within=[])] : []
   derive rows = shape == "flow" ? [] : shape == "spines" ? racks(found.slice(0, 1020), room, spines) : blocks.map(b => rowsOf(b, each)).flat()
@@ -1259,7 +1297,7 @@ component App:
                     // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
                     list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", dropAccept="x-exact/comic", drop=landOn(""), testId="shelf"):
                       for r in where_on.concat(going_row).concat(heap_rows).concat(rows) key=r.id:
-                        column(width="100%"):
+                        column(width="100%", -exact-layout-transition=(screen.prefersReducedMotion ? "none" : "250ms ease-out"), translate=(shifting && r.id.startsWith("tray") ? "-32px 0" : "0 0"), opacity=(shifting && r.id.startsWith("tray") ? 0 : 1), transition="translate 250ms ease-out, opacity 250ms ease-out"):
                           if r.id == "where":
                             Here(says=place_name, side=side, all=pickView)
                           elif r.id == "going" && !beside:
@@ -1294,9 +1332,19 @@ component App:
                                 Pile(h=h, at=at, open=(unfolded == h.id), row=listed, aim=aim, press=unfold, enter=enter, leave=leaveIt, land=landIn)
                               for s in r.series key=s.id:
                                 Book(s=s, at=at, beneath=beneath, peek=(mac && opens && !screen.prefersReducedMotion), row=(listed ? thumb(covers) : 0), open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
-                              // A short row keeps its covers the same size.
-                              for gap in range(min(12, (r.id == "going" ? lead : abreast) - r.heaps.length - r.series.length)) key=gap:
-                                column(flex=1, min-width=0)
+                              if r.id == host_row:
+                                column(width=(spread_slots * (slot + 24) - 24), flex-shrink=0):
+                                  column(width=(spread_slots * (slot + 24)), position="relative", left=-12, flex-shrink=0, min-width=0, translate=(shifting ? "-32px 0" : "0 0"), opacity=(shifting ? 0 : 1), transition="translate 250ms ease-out, opacity 250ms ease-out", background-color=look.panel, border-radius=look.card_corner):
+                                    Tray(it=inner, rename=namePile, more=toRest, close=unfold, land=landIn)
+                                    row(width="100%", box-sizing="border-box", gap=24, padding="8px 12px 12px", align-items="flex-start", dropAccept="x-exact/comic", drop=landIn(unfolded)):
+                                      for m in inner.all.slice(0, spread_slots) key=m.number:
+                                        Within(m=m, pile=unfolded, at=at, row=false, aim=aim, past=past, open=open, menu=openMenu, lift=liftIt, settle=settle, enter=enter, over=overIt, leave=leaveIt, land=landBy)
+                                      for gap in range(max(0, spread_slots - inner.all.length)) key=gap:
+                                        column(flex=1, min-width=0)
+                              else:
+                                // A short row keeps its covers the same size.
+                                for gap in range(min(12, (r.id == "going" ? lead : abreast) - r.heaps.length - r.series.length)) key=gap:
+                                  column(flex=1, min-width=0)
               if reserved > 0:
                 column(width=reserved, flex-shrink=0)
             if inspector:
@@ -1365,7 +1413,7 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(!beside ? "auto" : undoable != "" ? "top left" : "left"), position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
               button("Back", id="back", press=back)
-              text(opened ? many(story.chapters, "chapter") : "", role="heading", aria-level=2)
+              text(opened ? (story.missing > 0 ? `${many(story.chapters, "chapter")}, ${story.missing} missing` : many(story.chapters, "chapter")) : "", role="heading", aria-level=2, testId="chapter-count")
               button(press=flip, aria-label=(newest ? "Oldest first" : "Newest first"), testId="flip"):
                 image("symbol:sort")
               button(popovertarget="whole", aria-label="More about this series", testId="whole"):

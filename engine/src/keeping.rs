@@ -170,6 +170,7 @@ pub(crate) fn rows(home: &Path, shelf: &Shelf) -> R<Vec<Value>> {
             "id": row["id"], "place": series.is_some().then_some(place), "from": row["from"],
             "series": row["title"], "title": row["title"], "label": row["now"], "after": 0, "cover": cover,
             "release": series.as_ref().and_then(|s| s.first).map(|p| p.to_string()),
+            "missing": series.as_ref().map_or(0, |s| s.missing),
             "here": series.as_ref().map_or(0, |s| s.saved), "chapters": series.as_ref().map_or(0, |s| s.chapters),
             "read": series.as_ref().map_or(0, |s| s.done), "stuck": row["why"], "have": row["have"], "comics": row["all"],
             "paused": row["paused"] == true || row["shut"] == true, "over": row["over"] == true, "refused": row["odd"].as_array().unwrap_or(&vec![])

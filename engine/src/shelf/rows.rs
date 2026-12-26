@@ -188,6 +188,8 @@ pub(crate) struct Series {
     pub(crate) title: String,
     pub(crate) works: u64,
     pub(crate) chapters: u64,
+    /// Whole chapters skipped between known numbers. An unsaved chapter still has a number.
+    pub(crate) missing: u64,
     /// How many of its chapters are really here.
     pub(crate) saved: u64,
     pub(crate) cover: Option<Print>,
@@ -208,7 +210,7 @@ pub(super) const SERIES: &str = "select id, place, title, works,
     coalesce(nullif(synopsis, ''), (select blurb from work where part = series.id order by spot limit 1), ''), chapters, saved, rating, nullif(nickname, ''),
     case when jacket <> '' then (select page.print from page join file on file.id = page.file join work on work.id = page.work
         where page.print = unhex(series.jacket) and work.part = series.id and work.away = 0 and file.hurt = 0 and page.packed > 0
-        and page.kind in ('image/avif','image/webp','image/png','image/jpeg') limit 1) end from series";
+        and page.kind in ('image/avif','image/webp','image/png','image/jpeg') limit 1) end, missing from series";
 impl Series {
     pub(crate) fn display(&self) -> &str {
         self.nickname.as_deref().unwrap_or(&self.title)
@@ -226,6 +228,7 @@ impl Series {
             done: r.get::<_, i64>(6)? as u64,
             blurb: r.get(7)?,
             chapters: r.get::<_, i64>(8)? as u64,
+            missing: r.get::<_, i64>(13)? as u64,
             saved: r.get::<_, i64>(9)? as u64,
             nickname: r.get(11)?,
             rating: Rating::read(&r.get::<_, String>(10)?),

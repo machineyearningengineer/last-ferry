@@ -289,7 +289,7 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
     data["way"] = shelf.way(&series)?.map(Way::name).into();
     data["private"] = shelf.is_private(&series)?.into();
     data["now"] = now.as_ref().map(link).into();
-    let mut text = format!("{}, {}, {} read", series.display(), many(series.chapters, "chapter"), series.done);
+    let mut text = format!("{}, {}, {} read", series.display(), answers::chapter_count(&series), series.done);
     write!(text, "\n{} of {} saved on this device", series.saved, series.chapters)?;
     if let Some(rating) = series.rating {
         write!(text, "\nRated: {}", rated(rating))?;

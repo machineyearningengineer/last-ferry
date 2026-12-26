@@ -28,7 +28,7 @@ component Book:
     pointed = on ? s.id : ""
   derive lifted = peek && pointed == s.id && s.cover != none && s.coming == none && aim == ""
   // Whatever the layout hides, it never hides that something isn't saved, isn't ready or is still arriving, or why it was found.
-  derive told = s.here < s.chapters || s.coming != none || s.matched != none || waits(s)
+  derive told = s.missing > 0 || s.here < s.chapters || s.coming != none || s.matched != none || waits(s)
   view:
     column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id)):
       link(href=path("series", s.id, s.title), press=open(s), hover=hoverBook, draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), contextPopover="cover-menu", text-decoration="none", width="100%", testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}${s.sending ? ", being sent to somebody" : ""}`):

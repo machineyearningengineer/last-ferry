@@ -38,6 +38,7 @@ type Series = {
   title: string,
   here: number,
   chapters: number,
+  missing: number,
   read: number,
   cover: string?,
   first: string?,
@@ -84,6 +85,7 @@ type About = {
   title: string,
   here: number,
   chapters: number,
+  missing: number,
   read: number,
   cover: string?,
   first: string?,
@@ -226,13 +228,14 @@ fn coming(c: Coming) -> string = c.over ? (c.pages == 0 ? "Stopped" : `${c.have}
 fn arriving(c: Coming) -> string = c.from != none ? coming(c) : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
 // It’s here, and it can be opened once Ferry has looked through the rest.
 fn waits(s: Series) -> bool = s.here > 0 && s.first == none && s.coming == none
-fn under(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => waits(s) ? "Almost ready" : why(s) }
+fn under(s: Series) -> string = s.missing > 0 ? `${s.missing} missing, ${detail(s)}` : detail(s)
+fn detail(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => waits(s) ? "Almost ready" : why(s) }
 fn spellingOf(words: string, m: Matched?) -> string = match m { case some(name) => `Closest match for “${words}” is “${name.name}”.`, case none => "" }
 fn closest(words: string, hits: Found) -> string = words == "" || !hits.guess ? "" : match first(hits.series) { case some(s) => spellingOf(words, s.matched), case none => "" }
 fn why(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }
 
 // The route shows how far you are, so somebody who can’t see it is told.
-fn aloud(s: Series) -> string = s.here < s.chapters && partly(s) ? `${under(s)}, ${s.read} of ${s.chapters} read` : under(s)
+fn aloud(s: Series) -> string = [detail(s), s.here < s.chapters && partly(s) ? `${s.read} of ${s.chapters} read` : "", s.missing > 0 ? `${many(s.missing, "chapter")} missing` : ""].filter(t => t != "").join(", ")
 
 // Which pages were put right since you read them. Up to three are named, and more are counted.
 fn mended(pages: number[500]?) -> string = match pages { case some(all) => all.isEmpty() ? "" : all.length == 1 ? `Page ${all.join("")} was fixed` : all.length <= 3 ? `Pages ${all.slice(0, all.length - 1).join(", ")} and ${all.slice(all.length - 1).join("")} were fixed` : `${all.length} pages were fixed`, case none => "" }

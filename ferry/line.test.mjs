@@ -24,9 +24,9 @@ const share = (name, data = name) => new Promise(ok => {
   invited(FERRY, p, folder, `${tmp}/${data}-data`).then(link => ok({ link, port: +new URL(link).port, key: keyOf(link) }))
 })
 let homes = 0
-const copy = (link, knows = [], to = `${tmp}/copy${homes++}`) => new Promise(ok => {
+const copy = (link, knows = [], to = `${tmp}/copy${homes++}`, ...options) => new Promise(ok => {
   if (knows.length) { mkdirSync(to + "-data"); writeFileSync(to + "-data/sources.json", JSON.stringify(knows.map(link => ({ link })))) }
-  const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data"]); let said = ""
+  const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data", ...options]); let said = ""
   for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("exit", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
 })
 const ann = await share("ann"), at = (port, key = ann.key, plain = "") => plain ? `http://127.0.0.1:${port}/${plain}#${key}` : ann.link.replace(/:\d+/, `:${port}`)
@@ -71,6 +71,31 @@ const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += 
   const next = await dial({ ecdhCurve: "X25519MLKEM768" }), again = JSON.parse(JSON.parse((await ask(next, `/line/${proof(ann.link, only(next))}`)).split("\r\n\r\n")[1]).body); T("and the next line is different", again.line !== it.line) }
 { const weak = await Promise.all([{ ecdhCurve: "X25519" }, { ecdhCurve: "P-256" }, { ecdhCurve: "MLKEM768" }, { maxVersion: "TLSv1.2" }].map(dial)); T("anything a quantum computer could open is refused, and so is ML-KEM on its own", weak.every(s => s.refused), weak.map(s => s.refused ?? "open").join(", ")) }
 { const plain = connect(ann.port, "127.0.0.1"), said = await ask(plain, "/line"); T("there's nothing to prove on a line anybody can hear", said.startsWith("HTTP/1.1 404")) }
+
+// Count turns on the private line without looking inside it. A serial copy needs at least one per chapter.
+{ const folder = tmp + "/many/Blue Hour"; mkdirSync(folder, { recursive: true })
+  for (let n = 0; n < 70; n++) writeFileSync(`${folder}/Chapter ${n}.cbz`, zip([["1.png", picture().subarray(0, 256)]]))
+  const many = await share("many")
+  let turns = 0, cut = false, dropped = false
+  const port = await listen(createServer(a => {
+    const b = connect(many.port, "127.0.0.1"); let answered = true
+    a.on("data", () => { if (answered) turns++; answered = false }); b.on("data", () => answered = true)
+    for (const s of [a, b]) s.on("error", () => {})
+    let bytes = 0
+    b.on("data", d => {
+      bytes += d.length
+      if (cut && !dropped && bytes > 200_000) { dropped = true; a.destroy(); b.destroy() }
+    })
+    a.pipe(b).pipe(a)
+  }))
+  const link = many.link.replace(/:\d+/, `:${port}`), r = await copy(link, [], tmp + "/queued", "--later")
+  T("a copy asks for chapter lists together, even across batches", r.code === 0 && r.said.includes("70 works to copy") && turns > 0 && turns < 20, `${turns} turns`)
+  turns = 0
+  const opened = await copy(link, [], tmp + "/opened", "--opened")
+  T("listing one series asks for its chapter lists together too", opened.code === 0 && opened.said.includes("70 works more listed") && turns > 0 && turns < 20, `${turns} turns`)
+  cut = true
+  const retry = await copy(link, [], tmp + "/interrupted", "--later")
+  T("when the line breaks among the lists, every chapter still joins the queue", dropped && retry.code === 0 && retry.said.includes("70 works to copy")) }
 
 // Somebody in the middle, with a private line to each side.
 const der = (tag, ...parts) => { const b = Buffer.concat(parts); return Buffer.concat([Buffer.from(b.length < 128 ? [tag, b.length] : [tag, 0x81, b.length]), b]) }

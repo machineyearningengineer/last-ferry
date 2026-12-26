@@ -113,6 +113,10 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 
 ## Room
 
+Draw the route once per view. When the chapter list is visible, put the count beside the language and leave the stops to the list. In About, the summary stands alone. Chapter lists and standalone summaries use the same 14-point stops and 2-point line. Leave 4 points between each stop and the next dash. A single chapter needs one stop. For two to six chapters, show each stop when all are unread or all are finished. For longer series, show the ends. While reading, use the progress route. The chapter list alone knows which chapters were skipped.
+
+Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate and Tag share a 40-point outline and a 48-point tap area. Use the same wide chevron for filters and rating choices. Dashes belong to progress, never to a button outline.
+
 Every gap is one of these.
 
 <!-- made: room -->
@@ -158,7 +162,7 @@ Three things stay the same in every theme: what the marks mean, words you can re
 
 The shelf has four layouts: covers, a list, Flow and Spines. In Flow and Spines a series that isn’t all here fills from the bottom, like its cover does. A spine takes its colour from the cover, so it’s the one place a colour isn’t the theme’s, and its words are dark or light, whichever is easier to read. It’s thicker the more chapters there are, up to a point. When there are only a few and the window has room, they all stand taller, so a small shelf doesn’t look empty.
 
-Piles come before the comics, in the same rows. One looks like what it is, a few covers in a heap, and opens under its own row, so you never leave the shelf. Whatever you’re about to drop on has a ring round it, and in an open pile a line shows where it goes. Everything you can drag, you can also do from a menu, and every drop has an Undo.
+Piles come before the comics, in the same rows. Opening a pile replaces its stack with the name, controls and covers. Start in its own column when the controls fit. Otherwise use the next full row. The books after it move aside, and closing restores their order. Respect Reduce Motion. Whatever you’re about to drop on has a ring round it, and in an open pile a line shows where it goes. Everything you can drag, you can also do from a menu, and every drop has an Undo.
 
 The parts of your shelf are in one list: what you’re reading, what you haven’t started, what you’ve finished, what’s saved here, and your piles. On a Mac it sits beside the shelf, closed until you open it, and comes out by itself when you drag a comic to the edge. On a phone it’s a sheet. Each part is the same shelf with less on it, so nothing new has to be learned, and the order you pick holds everywhere.
 

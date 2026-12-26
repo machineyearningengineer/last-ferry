@@ -193,6 +193,7 @@ fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
             "id": n.group(), "series": n.series, "title": n.title, "label": label.as_ref().unwrap_or(&n.title),
             "release": n.release.to_string(), "after": after,
             "cover": cover.map(|p| p.to_string()), "here": series.as_ref().map_or(0, |s| s.saved),
+            "missing": series.as_ref().map_or(0, |s| s.missing),
             "chapters": series.as_ref().map_or(1, |s| s.chapters), "read": series.map_or(0, |s| s.done),
             "stuck": n.why(&shelf.root),
             "have": have.count(), "pages": list.files.len(), "paused": n.held(&shelf.root)
