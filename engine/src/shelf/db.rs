@@ -140,6 +140,7 @@ impl Db {
         )?;
         db.execute("create index if not exists yours.theirs_same on theirs(shelf, same, who)", [])?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
+        db.execute("create index if not exists yours.fact_now on fact(at) where what = 'now'", [])?;
         for (name, on) in [("private_by", "private"), ("fact_is", "is"), ("fact_joined", "joined")] {
             db.execute(&format!("create index if not exists yours.{name} on fact(spot) where what = '{on}'"), [])?;
         }

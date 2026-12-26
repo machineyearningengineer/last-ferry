@@ -64,7 +64,7 @@ impl Shelf {
     }
     /// Something left the shelf, so look at everybody's whole list next time. Another of your devices may still have it.
     pub(crate) fn unfollow(&self) -> R<()> {
-        self.db.run("delete from own where name like 'follow %'", []).map(drop)
+        self.db.run("delete from own where name > 'follow ' and name < 'follow!'", []).map(drop)
     }
     /// The first work in a series, which is the one its cover comes from.
     pub(crate) fn first_in(&self, series: i64) -> R<Option<Work>> {

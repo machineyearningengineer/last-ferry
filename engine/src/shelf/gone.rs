@@ -39,7 +39,7 @@ impl Shelf {
         let change = self.begin()?;
         for m in done {
             // An undo or another removal may have arrived while the files were moving. Leave its request alone.
-            if self.removed(&m.same)? != m.removed {
+            if self.move_version(&m.same)? != m.version {
                 continue;
             }
             for (at, was) in &m.files {
@@ -51,6 +51,12 @@ impl Shelf {
             self.unset(&format!("{MOVES}{}", m.same))?;
         }
         change.commit()
+    }
+
+    /// Sync breaks ties at the same time by value. Include explicit undos too.
+    pub(crate) fn move_version(&self, same: &Print) -> R<Option<(i64, String)>> {
+        let sql = "select at, value from yours.fact where about = ? and what = 'gone' and spot = 0";
+        self.db.one(sql, [same.as_bytes()], |r| Ok((r.get(0)?, r.get(1)?)))
     }
 
     pub(crate) fn removed(&self, same: &Print) -> R<bool> {
@@ -148,6 +154,9 @@ fn removing_a_series_orders_the_rest_once_per_group() {
         gone.push((same, w.title));
     }
     shelf.say_gone(&gone).unwrap();
+    // Saving a page while the batch is pending must only visit device positions.
+    shelf.set("me", "here").unwrap();
+    shelf.now_at(gone[0].0.as_bytes(), 1, shelf.tick().unwrap()).unwrap();
     shelf.db.run("create temp table orders(n integer)", []).unwrap();
     shelf.db.run("create temp trigger ordered after update of stale on series when new.stale = 0 begin insert into orders values (new.works); end", []).unwrap();
     crate::gone::settle(&shelf).unwrap();
