@@ -52,11 +52,12 @@ component Yours:
           match folder:
             some(f):
               column(gap=2, width="100%", padding="12px 0 0"):
-                text(`Notes in “${f.name}”`, class=Strong, color=look.ink, line-clamp=1, testId="carried")
-                text(f.why != none ? "Can’t open the folder now" : "Your devices catch up there, even if they’re never on together. Nobody else can read it.", class=Small, color=look.sub)
+                text(`Catching up through “${f.name}”`, class=Strong, color=look.ink, line-clamp=1, testId="carried")
+                if f.why != none:
+                  text("Can’t open the folder now", class=Small, color=look.sub)
               Plain(says="Stop using this folder", press=stop, id="folder-stop")
             none:
-              text("Are they never on at the same time? Choose the same folder on each one, in iCloud Drive or anywhere they share. They leave notes there that nobody else can read.", class=Small, color=look.sub, padding="12px 0 0")
+              text("Never on at the same time? They can catch up through a folder they share, like one in iCloud Drive. Choose the same one on each.", class=Small, color=look.sub, padding="12px 0 0")
               Plain(says="Choose a folder", press=carry, id="folder-choose")
               if refused != "":
                 text(refused, color=look.alarm, role="alert", testId="folder-wrong")

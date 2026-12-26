@@ -41,7 +41,7 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 
 ## Get it
 
-For Mac and Linux. It’s one file of about 4 MB. It never asks for a password, and nothing runs until you start it.
+For Mac and Linux. It’s one file of about 5 MB. Installing it never asks for a password, and nothing runs until you start it.
 
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh

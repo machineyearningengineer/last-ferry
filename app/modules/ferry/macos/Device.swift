@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 ///
 /// The key and the index are this app's own. The `ferry` command keeps its own too, so on one Mac they're two devices.
 @MainActor final class Device {
+  let imports = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+  var progress: @Sendable (String) -> Void { { [out = imports.continuation] text in out.yield(text) } }
   nonisolated static let home = URL.applicationSupportDirectory.appending(path: "page.lastferry.app/ferry")
   nonisolated static let lost = #"{"error":"I can’t find the folder your comics are in. If it’s on another disk, plug it in and open Ferry again."}"#
   static let woke = NSApplication.didBecomeActiveNotification
@@ -16,12 +18,17 @@ import UniformTypeIdentifiers
     for window in NSApp.windows where window.styleMask.contains(.titled) && window.sheetParent == nil {
       (window.titleVisibility, window.titlebarSeparatorStyle) = (.hidden, .none)
       Self.part(window.toolbar)
+      ComicDrop.install(in: window) { [weak self] files in self?.drop(files) ?? false }
     }
     guard bars == nil else { return }
-    outside = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-      // A click beside a sheet closes it. Apple's own panels stay, because closing one throws away what you were choosing.
-      guard let sheet = event.window?.attachedSheet, sheet.attachedSheet == nil, sheet.className.contains("MacRouteSheet") else { return event }
-      sheet.cancelOperation(nil)
+    // Route sheets own Escape and Close. A stray click behind one must not discard a draft.
+    shortcuts = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self, !self.reading, !self.open, let window = event.window, window === self.front,
+            window.isKeyWindow, window.attachedSheet == nil, !event.isARepeat,
+            SearchKey.accepts(event.characters, event.modifierFlags, editing: window.firstResponder is NSText),
+            let item = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first,
+            item.isEnabled, item.searchField.isEnabled else { return event }
+      item.beginSearchInteraction()
       return nil
     }
     bars = NotificationCenter.default.addObserver(forName: NSToolbar.willAddItemNotification, object: nil, queue: .main) { _ in
@@ -33,7 +40,7 @@ import UniformTypeIdentifiers
       Task { @MainActor in NSApp.windows.forEach { $0.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
     }
   }
-  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, outside: Any?
+  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, shortcuts: Any?
 
   func hung() -> Bool {
     if panels == nil {
@@ -91,33 +98,94 @@ import UniformTypeIdentifiers
   /// Only a phone has to ask for a folder again.
   nonisolated static func reach(_ folder: URL) -> Bool { true }
 
+  private var copying = false
+  private func drop(_ files: [URL]) -> Bool {
+    guard !open, !copying, let folder = Self.comics else { return false }
+    copying = true
+    Task {
+      defer {
+        copying = false
+        NotificationCenter.default.post(name: .ferryImported, object: nil)
+      }
+      do {
+        _ = try await addComics(files, into: folder, copies: false, progress: progress, other: bring)
+      } catch {
+        if let front {
+          let alert = NSAlert(error: error)
+          alert.beginSheetModal(for: front, completionHandler: nil)
+        }
+      }
+    }
+    return true
+  }
+
   /// The first folder you choose is your shelf, if there's nothing on it yet. Anything after that is copied in beside the rest.
-  func add(_ kinds: [UTType]) async -> Int64 {
-    guard let comics = Self.comics else { return 0 }
+  func add(_ kinds: [UTType]) async throws -> Int64 {
+    guard !copying, let comics = Self.comics else { return 0 }
+    copying = true
+    defer { copying = false }
     let bare = ((try? FileManager.default.contentsOfDirectory(at: comics, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []).isEmpty
     let says = bare ? "Choose the folder your comics are in, or choose comics to copy into “\(comics.lastPathComponent)”." : "What you choose is copied into “\(comics.lastPathComponent)”."
-    let chosen = await panel(kinds + [.folder], many: true, says: says)
+    let chosen = await panel(kinds + [.folder], many: true, says: says) ?? []
     if bare, chosen.count == 1, let folder = chosen.first, folder.hasDirectoryPath { return Self.keep(folder) ? 1 : 0 }
     // A big folder takes a while on another disk.
-    return await Task.detached { Int64(chosen.filter { bring($0, into: comics) }.count) }.value
+    return try await addComics(chosen, into: comics, copies: false, progress: progress, other: bring)
   }
-  func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: ([URL]) -> T) async -> T {
-    use(await panel(kinds, many: many, says: ""))
+  func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: ([URL]) -> T) async throws -> T {
+    guard let chosen = await panel(kinds, many: many, says: "") else { throw Unasked() }
+    return use(chosen)
   }
-  /// Changing your mind is the same as choosing nothing.
-  private func panel(_ kinds: [UTType], many: Bool, says: String) async -> [URL] {
-    guard !open else { return [] }
+  /// Puts a copy where somebody chooses, and says whether they did. The panel asks before it replaces anything. A full disk
+  /// mustn't look like changing your mind.
+  func save(_ file: URL) async throws -> Bool {
+    guard !open, let front else { throw Unasked() }
+    open = true
+    defer { open = false }
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = file.lastPathComponent
+    guard await panel.beginSheetModal(for: Self.top(front)) == .OK, let to = panel.url else { return false }
+    try Data(contentsOf: file).write(to: to, options: .atomic)
+    return true
+  }
+  /// A menu where the pointer is, like any other picture on a Mac has.
+  func give(_ file: URL) async throws -> Bool {
+    let menu = NSMenu(), picker = NSSharingServicePicker(items: [file])
+    let copy = menu.addItem(withTitle: "Copy", action: #selector(Picked.pick), keyEquivalent: "")
+    let save = menu.addItem(withTitle: "Save…", action: #selector(Picked.pick), keyEquivalent: "")
+    menu.addItem(picker.standardShareMenuItem)
+    let picked = Picked()
+    (copy.target, save.target, sharing) = (picked, picked, picker)
+    menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    if picked.item === save { return try await self.save(file) }
+    guard picked.item === copy, let image = NSImage(contentsOf: file) else { return false }
+    NSPasteboard.general.clearContents()
+    return NSPasteboard.general.writeObjects([image])
+  }
+  /// Kept while somebody chooses where it goes.
+  private var sharing: NSSharingServicePicker?
+  /// A window can only show one sheet, and a settings screen may already be one.
+  private static func top(_ window: NSWindow) -> NSWindow {
+    var front = window
+    while let sheet = front.attachedSheet { front = sheet }
+    return front
+  }
+  /// Changing your mind is the same as choosing nothing. Not being able to ask is nothing at all.
+  private func panel(_ kinds: [UTType], many: Bool, says: String) async -> [URL]? {
+    guard !open else { return nil }
     open = true
     defer { open = false }
     let panel = NSOpenPanel()
     (panel.canChooseDirectories, panel.canChooseFiles) = (kinds.contains(.folder), kinds != [.folder])
     (panel.allowedContentTypes, panel.allowsMultipleSelection, panel.message) = (kinds, many, says)
-    guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return [] }
-    // A window can only show one sheet, and a settings screen may already be one.
-    var front = window
-    while let sheet = front.attachedSheet { front = sheet }
-    return await panel.beginSheetModal(for: front) == .OK ? panel.urls : []
+    guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return nil }
+    return await panel.beginSheetModal(for: Self.top(window)) == .OK ? panel.urls : []
   }
+}
+
+/// Remembers which line of a menu was chosen.
+private final class Picked: NSObject {
+  var item: NSMenuItem?
+  @objc func pick(_ item: NSMenuItem) { self.item = item }
 }
 
 /// A name that's taken gets a number, so nothing is ever replaced.

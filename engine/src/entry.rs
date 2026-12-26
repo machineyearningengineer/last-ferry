@@ -5,10 +5,13 @@ use crate::{
     answers::{hex, more, most, unhex},
     find::{fit, fold},
     reading::called,
-    shelf::{Entry, Id, Says, Series, Shelf, by_link, short, shown, spot},
+    shelf::{Entry, Id, LISTS, Says, Series, Shelf, by_link, short, shown, spot},
 };
 use serde_json::{Value, json};
 use std::{cmp::Reverse, collections::BTreeMap, fmt::Write};
+
+mod words;
+pub(crate) use words::{date, kind, link, state, title, upto};
 
 pub(crate) const REMEMBER: Action = Action {
     name: "remember",
@@ -19,6 +22,7 @@ pub(crate) const REMEMBER: Action = Action {
         may("kind", Kind::Text, "What it is, in one word: comic, book, audio, film. comic unless you say otherwise"),
         may("link", Kind::Text, "Where else it's known, like anilist:30013, mal/manga:13 or isbn:9781421536255"),
         may("upto", Kind::Text, "The last chapter you finished, like 43 or 10.5"),
+        may("state", Kind::Text, "How far along you are: want, reading, paused, dropped or finished"),
         may("began", Kind::Text, "When you began it: 2019, 2019-05 or 2019-05-03"),
         may("ended", Kind::Text, "When you finished it, written the same way"),
         may("series", Kind::Text, "It's this series here, by its `id` from the list of series"),
@@ -36,7 +40,9 @@ pub(crate) const REMEMBERED: Action = Action {
     needs: &[
         may("words", Kind::Text, "Only the ones called something like this"),
         may("kind", Kind::Text, "Only this kind, such as film"),
+        may("state", Kind::Text, "Only the ones you want, are reading, paused, dropped or finished"),
         may("series", Kind::Text, "Only the one this series is, by its `id` from the list of series"),
+        may("maybe", Kind::Yes, "Only the ones that could be a series here, so you can say if they are"),
         may("off", Kind::Yes, "The ones you removed instead"),
         may("after", Kind::Text, "Carry on from the `next` in the last answer"),
         may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
@@ -45,67 +51,6 @@ pub(crate) const REMEMBERED: Action = Action {
     run: remembered,
 };
 
-/// A kind of thing: one plain word.
-fn kind(text: &str) -> R<String> {
-    let text = text.trim().to_lowercase();
-    let fine = (1..=20).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_lowercase());
-    if fine { Ok(text) } else { Err("`kind` is one word in plain letters, like comic or film".into()) }
-}
-/// Where something is known, and what it goes by there. The second is empty to take it back.
-fn link(text: &str) -> R<String> {
-    let text = text.trim();
-    let place = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'/' || b == b'-';
-    let fine = text.split_once(':').is_some_and(|(at, id)| {
-        (1..=40).contains(&at.len())
-            && at.bytes().all(place)
-            && id.len() <= 200
-            && !id.starts_with("//")
-            && !id.chars().any(|c| c.is_whitespace() || c.is_control())
-    });
-    if fine {
-        Ok(text.into())
-    } else {
-        Err("`link` is a place and an id, like anilist:30013. It isn't an address".into())
-    }
-}
-/// "043.50" is "43.5".
-fn upto(text: &str) -> R<String> {
-    let text = text.trim();
-    let (whole, part) = text.split_once('.').unwrap_or((text, "0"));
-    let digits = |text: &str, most: usize| (1..=most).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
-    if text.is_empty() {
-        return Ok(String::new());
-    }
-    if !digits(whole, 6) || !digits(part, 3) {
-        return Err("`upto` is a chapter's number, like 43 or 10.5".into());
-    }
-    let (whole, part) = (whole.trim_start_matches('0'), part.trim_end_matches('0'));
-    let whole = if whole.is_empty() { "0" } else { whole };
-    Ok(if part.is_empty() { whole.into() } else { format!("{whole}.{part}") })
-}
-/// A year, a month or a day.
-fn date(text: &str) -> R<String> {
-    let text = text.trim();
-    let parts: Vec<&str> = text.split('-').collect();
-    let long = parts.iter().map(|part| part.len()).eq([4, 2, 2].into_iter().take(parts.len()));
-    let n = |at: usize| parts.get(at).map_or(Some(1), |part| part.parse::<u32>().ok()).unwrap_or(0);
-    let (year, month, day) = (n(0), n(1), n(2));
-    let days = match month {
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1..=12 => 31,
-        _ => 0,
-    };
-    let fine = long && text.bytes().all(|b| b.is_ascii_digit() || b == b'-') && year > 0 && (1..=days).contains(&day);
-    if text.is_empty() || fine { Ok(text.into()) } else { Err("A date is 2019, 2019-05 or 2019-05-03".into()) }
-}
-/// As much of a title as another device takes.
-fn title(text: &str) -> String {
-    let text = text.trim();
-    let end = (0..=500).rev().find(|n| text.is_char_boundary(*n)).filter(|_| text.len() > 500);
-    text[..end.unwrap_or(text.len())].trim_end().into()
-}
 fn id(text: &str) -> R<Id> {
     let id = unhex(text).and_then(|id| Id::try_from(id).ok());
     id.ok_or_else(|| "`id` isn't from `remembered`".into())
@@ -165,10 +110,14 @@ fn remember(a: &Asked) -> R<Answer> {
     let said = a.text("kind").map(kind).transpose()?;
     let kind = said.clone().unwrap_or_else(|| "comic".into());
     let mut says: Vec<Says> = vec![];
-    for (what, read) in [("upto", upto as fn(&str) -> R<String>), ("began", date), ("ended", date)] {
+    for (what, read) in [("upto", upto as fn(&str) -> R<String>), ("state", state), ("began", date), ("ended", date)] {
         if let Some(text) = a.text(what) {
             says.push((what, 0, read(text)?));
         }
+    }
+    // A day you finished it says that you did.
+    if a.text("state").is_none() && says.iter().any(|(what, _, day)| *what == "ended" && !day.is_empty()) {
+        says.push(("state", 0, "finished".into()));
     }
     let [is, isnt] = ["series", "not"].map(|name| a.text(name).map(|_| called(a, &shelf, name)).transpose());
     let (is, isnt) = (is?, isnt?);
@@ -264,9 +213,11 @@ fn row(shelf: &Shelf, all: &[Entry], n: usize, which: &BTreeMap<i64, usize>) -> 
     let [series, maybe] = shelf.series_for(one, n, which)?;
     let some = |what: &str| Some(one.told(what)).filter(|text| !text.is_empty());
     let mut text = format!("{} ({})", one.told("title"), one.told("entry"));
-    for (what, says) in [("upto", "up to"), ("began", "began"), ("ended", "ended")] {
+    for (what, says) in
+        [("state", ""), ("upto", "up to "), ("began", "began "), ("ended", "ended "), ("score", "score ")]
+    {
         if let Some(value) = some(what) {
-            write!(text, ", {says} {value}")?;
+            write!(text, ", {says}{value}")?;
         }
     }
     let names = |all: &[Series]| all.iter().map(|one| one.title.clone()).collect::<Vec<_>>().join(", ");
@@ -280,7 +231,7 @@ fn row(shelf: &Shelf, all: &[Entry], n: usize, which: &BTreeMap<i64, usize>) -> 
     let ids: Vec<_> = one.every.iter().map(|id| hex(id)).collect();
     let data = json!({
         "id": hex(&one.id), "ids": ids, "title": one.told("title"), "kind": one.told("entry"), "links": one.links,
-        "upto": some("upto"), "began": some("began"), "ended": some("ended"), "removed": one.off,
+        "score": some("score"), "upto": some("upto"), "state": some("state"), "began": some("began"), "ended": some("ended"), "removed": one.off,
         "series": list(&series), "maybe": list(&maybe)
     });
     Ok((data, text))
@@ -288,34 +239,48 @@ fn row(shelf: &Shelf, all: &[Entry], n: usize, which: &BTreeMap<i64, usize>) -> 
 fn remembered(a: &Asked) -> R<Answer> {
     let (shelf, most, off) = (a.shelf()?, most(a), a.yes("off"));
     let (words, only) = (a.text("words").map(fold), a.text("kind").map(kind).transpose()?);
+    let along = a.text("state").map(state).transpose()?;
     let series = a.text("series").map(|_| called(a, &shelf, "series")).transpose()?;
     let all = shelf.entries()?;
     let which = shelf.about_which(&all)?;
-    let mut fits: Vec<(Reverse<(i64, Id)>, usize)> = vec![];
+    // What came at once goes by its name, or a long list from elsewhere would be in no order at all.
+    let mut fits: Vec<(Reverse<i64>, String, usize)> = vec![];
+    let when = |one: &Entry| if one.at < LISTS { 0 } else { one.at };
     for (n, one) in all.iter().enumerate().filter(|(_, one)| one.off == off) {
         let called = words.as_ref().is_none_or(|words| fit(words, &fold(one.told("title"))).is_some());
         let here = series.as_ref().is_none_or(|series| which.get(&series.id) == Some(&n));
-        if called && here && only.as_ref().is_none_or(|kind| one.told("entry") == kind) {
-            fits.push((Reverse((one.at, one.id)), n));
+        let along = along.as_ref().is_none_or(|along| one.told("state") == along);
+        let fit = called && here && along && only.as_ref().is_none_or(|kind| one.told("entry") == kind);
+        if fit
+            && (!a.yes("maybe")
+                || matches!(&shelf.series_for(one, n, &which)?, [is, maybe] if is.is_empty() && !maybe.is_empty()))
+        {
+            fits.push((Reverse(when(one)), fold(one.told("title")), n));
         }
     }
     fits.sort();
     let (count, mut from) = (fits.len(), 0);
     if let Some((at, last)) = a.text("after").filter(|after| !after.is_empty()).map(after).transpose()? {
-        from = fits.partition_point(|(spot, _)| *spot <= Reverse((at, last)));
+        // One that changed since is somewhere else now, so what came with it is said again. None is missed.
+        let still = fits.iter().position(|(was, _, n)| was.0 == at && all.get(*n).is_some_and(|one| one.id == last));
+        from = still.map_or_else(|| fits.partition_point(|(was, ..)| was.0 > at), |n| n + 1);
     }
     let (mut rows, mut text) = (vec![], String::new());
-    for (_, n) in fits.iter().skip(from).take(most) {
+    for (.., n) in fits.iter().skip(from).take(most) {
         let (data, says) = row(&shelf, &all, *n, &which)?;
         writeln!(text, "{says}\n  {}", hex(&all[*n].id))?;
         rows.push(data);
     }
     let last = from.saturating_add(rows.len());
     let next = last.checked_sub(1).filter(|_| last < count && !rows.is_empty()).and_then(|n| fits.get(n));
-    let next = next.map(|(Reverse((at, id)), _)| format!("{at}-{}", hex(id)));
+    let next = next.and_then(|(at, _, n)| Some(format!("{}-{}", at.0, hex(&all.get(*n)?.id))));
     if rows.is_empty() {
-        text =
-            if off { "You haven't removed any" } else { "Nothing yet. `ferry remember --title` adds something" }.into();
+        text = match all.iter().any(|one| !one.off) {
+            _ if off => "You haven't removed any",
+            true => "None of what you remember",
+            false => "Nothing yet. `ferry remember --title` adds something",
+        }
+        .into();
     }
     let data = json!({ "remembered": rows, "all": count, "next": next });
     text += &more(&data["next"], false);
@@ -327,4 +292,4 @@ fn after(text: &str) -> R<(i64, Id)> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

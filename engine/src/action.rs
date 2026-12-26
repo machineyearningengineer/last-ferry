@@ -12,6 +12,8 @@ pub enum Kind {
     Number,
     /// Said, or not said.
     Yes,
+    /// Words nobody else should see, such as a password. A person is asked for them, so they're never part of a command.
+    Secret,
 }
 /// What an action can do to your things. Each one has to choose, so a new action can't be offered to an agent by accident.
 #[derive(Clone, Copy, PartialEq)]
@@ -28,7 +30,7 @@ pub enum Does {
     Changes,
     /// Starts something that runs until somebody stops it, so it's never part of a script.
     Stays,
-    /// Makes, moves or hands over what proves it's you. Only a person does these, because whoever wrote a comic's name or a
+    /// Changes access or uses your account to exchange private progress. Only a person does these, because a comic’s name or a
     /// comment could talk an agent into it.
     Keys,
 }
@@ -69,7 +71,7 @@ impl Action {
         for (name, value) in told {
             let need = self.needs.iter().find(|n| n.name == name);
             let fits = match need.ok_or_else(|| format!("{} doesn't take {name}", self.name))?.kind {
-                Kind::Text => value.is_string(),
+                Kind::Text | Kind::Secret => value.is_string(),
                 Kind::Number => value.is_u64(),
                 Kind::Yes => value.is_boolean(),
             };
@@ -117,7 +119,12 @@ impl Asked<'_> {
         self.told.get(name).and_then(Value::as_bool).unwrap_or(false)
     }
     pub(crate) fn shelf(&self) -> R<Shelf> {
-        let lost = |_| format!("I can't find {}", self.folder.display());
+        let lost = |_| {
+            let folder = self.folder.display();
+            format!(
+                "I can't find {folder}. If it's on a drive or a network share, connect that first. If you deleted it yourself, make an empty folder there and run `ferry look --again`"
+            )
+        };
         let root = self.folder.canonicalize().map_err(lost)?;
         if !root.is_dir() {
             return Err(format!("{} isn't a folder", root.display()).into());

@@ -2,14 +2,15 @@
 //!
 //! It asks the folder instead of waiting to be told, because a network drive never tells.
 use crate::{
+    R,
     scan::{self, Changes, Look},
-    shelf::Shelf,
+    shelf::{Shelf, Stamp},
     sign,
 };
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     panic::{AssertUnwindSafe, catch_unwind},
-    path::Path,
+    path::{Path, PathBuf},
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -17,24 +18,55 @@ use std::{
 const OFTEN: Duration = Duration::from_secs(5);
 /// Looking may take a hundredth of the time, however big the folder is or slow the disk.
 const SHARE: u32 = 100;
+/// The longest wait for a file that can't be read.
+const LATER: Duration = Duration::from_secs(3600);
+/// What was read and still doesn't match the shelf: how it was, when to try again, and how long to wait after that.
+type Tried = HashMap<PathBuf, (Option<Stamp>, Instant, Duration)>;
+
+/// Leave two thirds of the time for complete looks. Each clock pays for its own work, so even if both are
+/// always busy, together they spend at most a hundredth of the time looking. Small shelves always fit a full look.
+struct Next {
+    full: Instant,
+    folders: Instant,
+}
+impl Next {
+    fn after(&mut self, full: bool, start: Instant, end: Instant) -> Duration {
+        let took = end.duration_since(start);
+        if full {
+            self.full = end + took * (SHARE * 3 / 2);
+        } else {
+            self.folders = end + took * (SHARE * 3);
+        }
+        self.full.min(self.folders).saturating_duration_since(end).max(OFTEN)
+    }
+}
 
 /// Looks for as long as it's `open`.
 pub(crate) fn keep(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) {
-    let (mut wait, mut last, mut said) = (OFTEN, Changes::new(), String::new());
+    let (mut wait, mut last, mut said, mut tried) = (OFTEN, Changes::new(), String::new(), Tried::new());
+    let mut dirs = scan::Folders::default();
+    let now = Instant::now();
+    let mut next = Next { full: now, folders: now };
     loop {
         sleep(wait);
         if !open() {
             return;
         }
         let start = Instant::now();
-        let seen = catch_unwind(AssertUnwindSafe(|| scan::changes(shelf)));
-        wait = (start.elapsed() * SHARE).max(OFTEN);
+        let full = start >= next.full;
+        let seen = catch_unwind(AssertUnwindSafe(|| dirs.changes(shelf, &last, full)));
+        wait = next.after(full, start, Instant::now());
+        if !matches!(seen, Ok(Ok(_))) {
+            next.folders = next.folders.max(next.full);
+            wait = next.full.saturating_duration_since(Instant::now()).max(OFTEN);
+            dirs = scan::Folders::default();
+            last.clear();
+        }
         let done = seen.unwrap_or_else(|_| Err("couldn't look at the folder".into())).and_then(|now| {
             let ready = settled(&last, &now);
+            tried.retain(|path, (was, ..)| now.get(path) == Some(was));
             last = now;
-            if !ready.is_empty() {
-                scan::scan_only(shelf, Look::New, None, Some(&ready))?;
-            }
+            due(&mut tried, ready, Instant::now, |some| scan::scan_only(shelf, Look::New, None, Some(some)).map(drop))?;
             sign::refresh(shelf, home) // somebody may have copied something into it too
         });
         // A drive that's unplugged is worth saying once, not every five seconds.
@@ -46,6 +78,28 @@ pub(crate) fn keep(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) {
     }
 }
 
+/// Reads what wasn't tried a moment ago, and doubles the wait each time, from when the last try was over. A file with a
+/// bad spot never matches the shelf, and reading it all over again every few seconds is hard on a disk that's failing.
+/// A look that went wrong as a whole doesn't count, because that says nothing about the files.
+fn due(
+    tried: &mut Tried,
+    mut ready: Changes,
+    clock: impl Fn() -> Instant,
+    read: impl FnOnce(&Changes) -> R<()>,
+) -> R<()> {
+    let start = clock();
+    ready.retain(|path, _| tried.get(path).is_none_or(|(_, next, _)| *next <= start));
+    if ready.is_empty() {
+        return Ok(());
+    }
+    read(&ready)?;
+    let over = clock();
+    for (path, is) in ready {
+        let (_, next, wait) = tried.entry(path).or_insert((is, over, OFTEN * 2));
+        (*next, *wait) = (over + *wait, (*wait * 2).min(LATER));
+    }
+    Ok(())
+}
 /// What's finished changing. A folder that's still being filled waits until two looks in a row see the same, so half a
 /// chapter is never signed as a whole one.
 fn settled(last: &Changes, now: &Changes) -> Changes {
@@ -63,13 +117,67 @@ fn settled(last: &Changes, now: &Changes) -> Changes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shelf::Stamp;
     use proptest::{collection::hash_map, option, prelude::*};
-    use std::path::PathBuf;
+    use std::{cell::Cell, sync::LazyLock};
+
+    #[test]
+    fn complete_and_between_looks_pay_for_their_own_time() {
+        let start = Instant::now();
+        let mut next = Next { full: start, folders: start };
+        let after = |ms| start + Duration::from_millis(ms);
+        assert_eq!(next.after(true, start, after(1000)), OFTEN);
+        assert_eq!(next.full, after(151000));
+        assert_eq!(next.after(false, after(6000), after(6040)), Duration::from_secs(12));
+        assert_eq!(next.after(false, after(18040), after(19040)), Duration::from_millis(131960));
+        assert_eq!(next.after(true, after(151000), after(151010)), OFTEN);
+        assert_eq!(next.folders, after(319040));
+    }
 
     fn some() -> impl Strategy<Value = Changes> {
         let stamp = option::of((0..3i64).prop_map(|size| Stamp { size, changed: 1, touched: 1, inode: 1 }));
         hash_map((0..3u8, 0..3u8).prop_map(|(dir, name)| PathBuf::from(format!("/{dir}/{name}"))), stamp, 0..9)
+    }
+    fn bad(size: i64) -> Changes {
+        Changes::from([("/bad".into(), Some(Stamp { size, changed: 1, touched: 1, inode: 1 }))])
+    }
+    /// How often it's read between two times, looking every five seconds, if reading it takes `long`.
+    fn times(tried: &mut Tried, is: &Changes, (from, to): (u64, u64), long: u64, goes: bool) -> usize {
+        static BEGAN: LazyLock<Instant> = LazyLock::new(Instant::now);
+        let (at, count) = (Cell::new(from), Cell::new(0));
+        while at.get() < to {
+            tried.retain(|path, (was, ..)| is.get(path) == Some(was));
+            let read = |_: &Changes| {
+                count.set(count.get() + 1);
+                at.set(at.get() + long);
+                if goes { Ok(()) } else { Err("the disk is full".into()) }
+            };
+            let done = due(tried, is.clone(), || *BEGAN + Duration::from_secs(at.get()), read);
+            assert!(goes || done.is_err());
+            at.set(at.get() + 5);
+        }
+        count.get()
+    }
+    #[test]
+    fn a_file_that_cant_be_read_is_tried_less_and_less_often() {
+        let (mut tried, day) = (Tried::new(), 86_400);
+        let mut times = |is: &Changes, from, to| times(&mut tried, is, (from, to), 0, true);
+        assert_eq!(times(&bad(1), 0, 60), 3);
+        assert_eq!(times(&bad(1), 60, 3600), 6);
+        assert_eq!(times(&bad(1), day, 2 * day), 24, "never given up on");
+        assert_eq!(times(&bad(2), 2 * day, 2 * day + 5), 1, "somebody changed it, so it's tried at once");
+        assert_eq!(times(&Changes::new(), 3 * day, 3 * day + 5), 0);
+        assert_eq!(times(&bad(2), 3 * day + 5, 3 * day + 10), 1, "it was fine in between");
+    }
+    /// Each try takes 100 seconds, so they start at 0, 110, 230, 370 and 550.
+    #[test]
+    fn a_slow_disk_rests_between_two_tries() {
+        assert_eq!(times(&mut Tried::new(), &bad(1), (0, 600), 100, true), 5);
+    }
+    #[test]
+    fn a_look_that_goes_wrong_makes_no_file_wait() {
+        let mut tried = Tried::new();
+        assert_eq!(times(&mut tried, &bad(1), (0, 60), 0, false), 12);
+        assert!(tried.is_empty());
     }
     proptest! {
         /// Whatever happens between two looks, a folder is taken whole and only if nothing in it moved.

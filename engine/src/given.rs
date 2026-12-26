@@ -2,9 +2,9 @@
 use crate::{
     R, answers, coming,
     disk::Bytes,
-    dress, reading, room,
+    dress, reading, room, scan,
     share::{JSON, Site},
-    shelf::{Shelf, Stamp, named},
+    shelf::{Found, Shelf, Stamp, named},
     wire::Wire,
 };
 use ferry_core::{Picture, Print, archive::Entry, http::Thing};
@@ -82,13 +82,20 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Opt
             None => Ok(None),
         },
         // Half a chapter is worth sharing too. Whoever asks can see which pages are here, and checks each one.
-        // One that's leaving this device doesn't count as here.
+        // One that's leaving this device doesn't count as here, and neither does one that can't be read now. Your other
+        // devices let go of theirs when this one has it.
         Thing::Have(print) => Ok(site
             .with(|s| {
-                listed(s, &print)?
-                    .filter(|_| matches!(room::leaving(s, &print), Ok(false)))
-                    .map(|(_, prints)| coming::have(s, prints.into_iter()))
-                    .transpose()
+                let here =
+                    |_: &_| matches!(room::leaving(s, &site.home, &print), Ok(false)) && scan::plugged(s).is_ok();
+                let listed = listed(s, &print)?.filter(here);
+                let Some((_, pages)) = listed else { return Ok(None) };
+                let have = coming::sure(s, &pages)?;
+                // Only a finished chapter counts as all of it. The pages of one that's asleep or still arriving can be
+                // thrown away, and your other devices let go of theirs when this one has it. This is asked last, because
+                // the chapter may have left in the meantime.
+                let all_of_it = have.count() == pages.len();
+                Ok((!all_of_it || room::counts(s, &site.home, &print, all)?).then_some(have))
             })?
             .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
         Thing::File(print) => {
@@ -122,7 +129,27 @@ pub(crate) fn answer(site: &Site, thing: Thing, after: &str, all: bool) -> R<Opt
     }
 }
 /// A signed list and the pages on it, whether the chapter is finished or still arriving.
-fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Print>)>> {
+fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Found>)>> {
     let (Some(raw), Some(work)) = (shelf.release(print)?, shelf.work_of(print)?) else { return Ok(None) };
-    Ok(Some((raw, shelf.pages_of(work.id)?.iter().map(|f| f.print).collect())))
+    Ok(Some((raw, shelf.pages_of(work.id)?)))
+}
+
+/// A scoped line has no path to the full shelf, its parts or the owner's routes.
+pub(crate) fn limited(site: &Site, thing: Thing, scope: Print) -> R<Option<(Body, &'static str)>> {
+    let offered =
+        |what: &str| site.with(|s| s.offered(scope, what)).map(|v| v.map(|raw| (Body::Bytes(raw.into_bytes()), JSON)));
+    match thing {
+        Thing::Newest(key) if key == site.key.public() => offered("newest"),
+        Thing::File(print) | Thing::Have(print) => {
+            if site.with(|s| s.selected(scope, print))? {
+                answer(site, thing, "", false)
+            } else if matches!(thing, Thing::File(_)) {
+                offered(&print.to_string())
+            } else {
+                Ok(None)
+            }
+        }
+        Thing::Who => answer(site, thing, "", false),
+        _ => Ok(None),
+    }
 }

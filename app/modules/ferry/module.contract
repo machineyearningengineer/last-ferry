@@ -11,10 +11,18 @@ module:
   async ask(name: string, told: string) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
+  stream copying: string latest-value
   // Lets somebody choose files, and says how many were added. Not `present`: Exact refuses those from a menu in the bar.
   async add() -> int
   // Lets somebody choose one small text file, and says what's in it. Nothing, if they changed their mind.
   async pick() -> string
+  // Lets somebody choose any file, and says where it is. Nothing, if they changed their mind.
+  async which() -> string
+  // Somewhere to write a file called this before `save`, which lets somebody choose where it goes and says whether they did.
+  async draft(name: string) -> string
+  async save(file: string) -> bool
+  // Hands one page to another app, to a person or to a file, however this device does that. `called` is what the file is named.
+  async give(from: string, called: string) -> bool
   // Lets somebody choose a folder that carries notes between their devices, and says what it's called, or "/" if it can't be
   // kept. `carried` says where it is now, and `uncarry` stops using it.
   async folder() -> string
@@ -38,6 +46,8 @@ module:
   // A strip is on the screen. It isn't a book, so one that's been taken off the shelf only fades into it.
   view strip-place:
     prop way: string
+  view long-page:
+    prop source: string
   // The sea behind the first start. `step` is hello, bring or arrive, and `covers` are the prints of what sails in. `words`
   // is how much of the screen the words have: the height of a tall one, or the width of a wide one.
   view first-sea:
@@ -62,10 +72,14 @@ module:
     prop end: string
     prop before: bool
     prop after: bool
+    // Leaves out the blank edges of a page that's on its own.
+    prop trim: bool
     event turned(spot: Spot)
     // Past the end is 1, and before the start is -1.
     event beyond(way: number)
     event middle(nothing: string)
+    // Held down, or pressed with the other button.
+    event held(page: number)
   // Covers side by side, with the middle one facing you. `jump` goes up to bring `go` to the middle.
   view cover-flow:
     prop all: Shown[]

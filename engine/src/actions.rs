@@ -8,16 +8,13 @@ use crate::{
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
     dress::{restyle, theme},
-    entry, gone, hide, invite,
-    limit::limit,
-    pack,
+    entry, gone, hide, history, invite, keep, liking, limit, pack, people, pile,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
-    room,
-    sites::{allow, sites},
-    spare::{restore, spare},
+    room, servers, sites, spare, view,
 };
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
+const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
 const RELEASE: Need =
     Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
 pub(crate) const SERIES: Need =
@@ -27,12 +24,17 @@ const COMING: Need =
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
 const NOTE: Need =
     may("note", Kind::Text, "What you fixed, for whoever read it before, like \"Fixed a typo on page 9\"");
+const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, translator:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
     Action {
         name: "look",
         says: "What's in the folder, without unpacking anything",
-        needs: &[may("again", Kind::Yes, "Read every file, even ones that haven't changed"), NOTE, HANDS],
+        needs: &[
+            may("again", Kind::Yes, "Read every file, changed or not, and believe a folder that's empty now"),
+            NOTE,
+            HANDS,
+        ],
         does: Does::LooksFurther,
         run: look,
     },
@@ -54,7 +56,16 @@ pub const ALL: &[Action] = &[
         name: "series",
         says: "List the series on the shelf, a screen at a time. A work on its own is a series of one",
         needs: &[
-            may("after", Kind::Text, "Carry on from the `next` in the last answer"),
+            may("where", Kind::Text, WHERE),
+            may(
+                "filters",
+                Kind::Yes,
+                "Offer tags, languages and translators on this shelf, with the words to include or exclude them",
+            ),
+            may("only", Kind::Text, "new, reading or read. All of them unless you say"),
+            may("saved", Kind::Yes, "Only the ones that are all here"),
+            may("sort", Kind::Text, "name, opened or added. The last two put the latest first. By name unless you say"),
+            may("after", Kind::Text, "Carry on from the `next` in the last answer, with the same choices"),
             may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
         ],
         does: Does::Looks,
@@ -109,7 +120,9 @@ pub const ALL: &[Action] = &[
         needs: &[
             RELEASE,
             may("page", Kind::Number, "The page you're on. The first is 1"),
+            PLACE,
             may("skipped", Kind::Yes, "You jumped there, so getting to the end doesn't finish it"),
+            may("upto", Kind::Yes, "All of this one, and every chapter before it"),
             may("off", Kind::Yes, "Forget it, as if you'd never opened it"),
         ],
         does: Does::Records,
@@ -118,7 +131,12 @@ pub const ALL: &[Action] = &[
     Action {
         name: "mark",
         says: "Bookmark a page. Without one, that's the page you're on",
-        needs: &[RELEASE, may("page", Kind::Number, "The first is 1"), may("off", Kind::Yes, "Take the mark off")],
+        needs: &[
+            RELEASE,
+            may("page", Kind::Number, "The first is 1"),
+            PLACE,
+            may("off", Kind::Yes, "Take the mark off"),
+        ],
         does: Does::Records,
         run: mark,
     },
@@ -175,6 +193,24 @@ pub const ALL: &[Action] = &[
     hide::SHOWN,
     entry::REMEMBER,
     entry::REMEMBERED,
+    pile::PILES,
+    pile::PILE,
+    pile::PUT,
+    crate::shelf::piles::portable::LIST,
+    crate::shelf::piles::portable::OPEN,
+    crate::correct::CORRECT,
+    crate::shelf::liked::batch::BATCH,
+    crate::shelf::covers::COVERS,
+    crate::history::lookup::LOOKUP,
+    liking::RATE,
+    liking::TAG,
+    liking::TAGS,
+    people::PEOPLE,
+    view::VIEWS,
+    view::VIEW,
+    history::IMPORT,
+    history::EXPORT,
+    crate::shelf::rss::RSS,
     Action {
         name: "pause",
         says: "Stop sending to other people at once. You can still read everything yourself",
@@ -182,33 +218,9 @@ pub const ALL: &[Action] = &[
         does: Does::Changes,
         run: pause,
     },
-    Action {
-        name: "limit",
-        says: "How much this ferry may send other people in a day, and how much it has. No limit, unless you set one",
-        needs: &[
-            may("gigabytes", Kind::Number, "The most to send in a day. One person can never have more than half"),
-            may("off", Kind::Yes, "Stop limiting it"),
-        ],
-        does: Does::Changes,
-        run: limit,
-    },
-    Action {
-        name: "sites",
-        says: "Which websites may read what this ferry shares. None, unless you let one",
-        needs: &[],
-        does: Does::LooksFurther,
-        run: sites,
-    },
-    Action {
-        name: "allow",
-        says: "Let one website read what this ferry shares, from its visitors' browsers. It never sees what you've read",
-        needs: &[
-            Need { name: "site", kind: Kind::Text, must: true, says: "Its address, like https://reader.example" },
-            may("off", Kind::Yes, "Stop letting it"),
-        ],
-        does: Does::Changes,
-        run: allow,
-    },
+    limit::LIMIT,
+    sites::SITES,
+    sites::ALLOW,
     Action {
         name: "pair",
         says: "Make a link that adds another device of yours. What you've read goes between them, and nobody else can read it",
@@ -236,28 +248,8 @@ pub const ALL: &[Action] = &[
         does: Does::Changes,
         run: sync,
     },
-    Action {
-        name: "spare",
-        says: "Move your spare code into a file. It gets your name back if this computer is lost or stolen",
-        needs: &[Need {
-            name: "to",
-            kind: Kind::Text,
-            must: true,
-            says: "A new file. Best on something you keep elsewhere",
-        }],
-        does: Does::Keys,
-        run: spare,
-    },
-    Action {
-        name: "restore",
-        says: "Be yourself again on this computer, from your spare code",
-        needs: &[
-            Need { name: "from", kind: Kind::Text, must: true, says: "The file with your spare code" },
-            may("stolen", Kind::Yes, "Replace the old key, so whoever has it can't change your shelf"),
-        ],
-        does: Does::Keys,
-        run: restore,
-    },
+    spare::SPARE,
+    spare::RESTORE,
     Action {
         name: "repair",
         says: "Mend files that went bad, with good pages from this disk or from people whose shelf listed them",
@@ -315,6 +307,11 @@ pub const ALL: &[Action] = &[
     gone::REMOVED,
     gone::UNDO,
     gone::EMPTY,
+    servers::CONNECT,
+    servers::DISCONNECT,
+    servers::BROWSE,
+    servers::PROGRESS,
+    keep::KEEP,
     pack::PACK,
     pack::UNPACK,
     Action {

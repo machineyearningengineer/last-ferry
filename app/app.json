@@ -19,7 +19,7 @@
         "iphone",
         "ipad"
       ],
-      "localNetworking": "Ferry talks to your other devices and to people you copy from, straight over your own network."
+      "localNetworking": "Ferry talks to your other devices, to servers you connect and to people you copy from, straight over your own network."
     },
     "macos": {
       "minimumOS": "14.0",

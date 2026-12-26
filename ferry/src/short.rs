@@ -35,7 +35,8 @@ fn call(a: &Action) -> String {
         let name = if n.name.contains('-') { format!("[\"{}\"]", n.name) } else { n.name.into() };
         if n.must { name } else { format!("{name}?") }
     });
-    format!("{}{{{}}}", a.name, needs.collect::<Vec<_>>().join(", "))
+    let name = if a.name.contains('-') { format!("ferry[\"{}\"]", a.name) } else { a.name.to_string() };
+    format!("{name}{{{}}}", needs.collect::<Vec<_>>().join(", "))
 }
 fn script_says() -> String {
     let all = |does| offered().filter(|a| a.does == does).map(call).collect::<Vec<_>>().join(" ");

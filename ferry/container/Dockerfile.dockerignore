@@ -1,0 +1,24 @@
+# Keep the build context limited to the workspace manifests and the reader's sources.
+**
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!LICENSE
+!*/Cargo.toml
+!app/door/Cargo.toml
+!app/door/src/**
+!prototype/mldsa/Cargo.toml
+!prototype/mldsa/src/**
+!brand/src/**
+!brand/look.json
+!brand/themes/*.json
+!core/src/**
+!core/laws/**
+!engine/src/**
+!ferry/src/**
+!gate/src/**
+!site/online/install.sh
+!site/words.woff2
+!prototype/ferry.js
+!prototype/keys.js
+!prototype/mldsa.js

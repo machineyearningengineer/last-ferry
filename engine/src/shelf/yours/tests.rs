@@ -18,7 +18,7 @@ fn a_made_up_time_of_reading_does_not_count() {
             value: value.into(),
             at,
         };
-        shelf.take_in(&[fact("place", "2"), fact("when", when)]).unwrap();
+        shelf.heard(&[fact("place", "2"), fact("when", when)]).unwrap();
         shelf
             .db
             .one("select seen from work where same = ?", [same.as_bytes()], |r| r.get::<_, i64>(0))

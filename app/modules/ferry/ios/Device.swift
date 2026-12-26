@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 /// Comics live in the app's own Documents folder. The key and the index are kept where nobody tidies them away.
 @MainActor final class Device {
+  let imports = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+  var progress: @Sendable (String) -> Void { { [out = imports.continuation] text in out.yield(text) } }
   nonisolated static let comics: URL? = URL.documentsDirectory
   nonisolated static let home = URL.applicationSupportDirectory.appending(path: "ferry")
   /// What's said when there's no folder. A phone always has one.
@@ -17,8 +19,9 @@ import UniformTypeIdentifiers
 
   /// Every start needs a stop.
   nonisolated static func reach(_ folder: URL) -> Bool { folder.startAccessingSecurityScopedResource() }
-  func add(_ kinds: [UTType]) async -> Int64 {
-    await choose(kinds, many: true) { files in Int64(files.filter { keep($0, in: .documentsDirectory) }.count) }
+  func add(_ kinds: [UTType]) async throws -> Int64 {
+    let files = try await choose(kinds, many: true) { $0 }
+    return try await addComics(files, into: .documentsDirectory, copies: true, progress: progress, other: keep)
   }
   /// The device's own file chooser. Changing your mind is the same as choosing nothing.
   ///
@@ -27,15 +30,43 @@ import UniformTypeIdentifiers
   ///
   /// The device can refuse without saying so, and it can also take seconds to open the first one. They look the same, so
   /// nothing here gives up by itself. One that never opened ends when somebody asks again.
-  func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: @escaping ([URL]) -> T) async -> T {
+  func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: @escaping ([URL]) -> T) async throws -> T {
+    let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: copy)
+    chooser.allowsMultipleSelection = many
+    guard let chosen = await show(chooser) else { throw Unasked() }
+    return use(chosen)
+  }
+  /// Puts a copy where somebody chooses, and says whether they did.
+  func save(_ file: URL) async throws -> Bool {
+    guard let to = await show(UIDocumentPickerViewController(forExporting: [file], asCopy: true)) else { throw Unasked() }
+    return !to.isEmpty
+  }
+  /// The device's own way to share: it saves, copies, prints and sends.
+  func give(_ file: URL) async throws -> Bool {
+    guard let front = await inFront() else { throw Unasked() }
+    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    // On an open screen it hangs from a point, so it hangs from the middle.
+    let hang = sheet.popoverPresentationController
+    hang?.sourceView = front.view
+    hang?.permittedArrowDirections = []
+    hang?.sourceRect = CGRect(x: front.view.bounds.midX, y: front.view.bounds.midY, width: 0, height: 0)
+    return await withCheckedContinuation { answer in
+      sheet.completionWithItemsHandler = { [weak sheet] _, went, _, _ in
+        // It may say so again when it closes.
+        sheet?.completionWithItemsHandler = nil
+        answer.resume(returning: went)
+      }
+      front.present(sheet, animated: true)
+    }
+  }
+  /// Nothing, if there's nowhere to show it.
+  private func show(_ chooser: UIDocumentPickerViewController) async -> [URL]? {
     if let last = picker {
-      guard last.lost else { return use([]) }
+      guard last.lost else { return nil }
       last.say([])
       picker = nil
     }
-    guard let front = await inFront(), picker == nil else { return use([]) }
-    let chooser = UIDocumentPickerViewController(forOpeningContentTypes: kinds, asCopy: copy)
-    chooser.allowsMultipleSelection = many
+    guard let front = await inFront(), picker == nil else { return nil }
     var mine: Picker?
     let chosen = await withCheckedContinuation { answer in
       let picker = Picker(chooser) { answer.resume(returning: $0) }
@@ -44,7 +75,7 @@ import UniformTypeIdentifiers
       front.present(chooser, animated: true)
     }
     if picker === mine { picker = nil }
-    return use(chosen)
+    return chosen
   }
   /// The screen, or the sheet on top of it. A menu that was just pressed is still closing and takes whatever's opened
   /// above it along, so this waits for it to go.
@@ -76,7 +107,7 @@ private final class Picker: NSObject, UIDocumentPickerDelegate {
   }
 }
 /// Moves what was chosen in with the rest. A name that's taken gets a number, so nothing is ever replaced.
-private func keep(_ file: URL, in folder: URL) -> Bool {
+private nonisolated func keep(_ file: URL, in folder: URL) -> Bool {
   let (name, kind) = (file.deletingPathExtension().lastPathComponent, file.pathExtension)
   let names = ["\(name).\(kind)"] + (2...99).map { "\(name) \($0).\(kind)" }
   return names.contains { (try? FileManager.default.moveItem(at: file, to: folder.appending(path: $0))) != nil }

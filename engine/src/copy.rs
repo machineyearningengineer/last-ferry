@@ -4,7 +4,7 @@ use crate::{
     R, about, answers,
     coming::{self, Note},
     crowd::Dark,
-    disk,
+    devices, disk,
     invite::SCHEME,
     known,
     line::{Line, Place},
@@ -135,12 +135,14 @@ impl Copier<'_> {
         let mut line = Line::new(place.clone());
         line.wait_for_a_place(self.say)?;
         let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
+        devices::hear_first(self.shelf, self.home, from)?;
         done.name = name::clean(&name);
         self.shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         let coming = coming::all(self.shelf)?;
         let known: HashSet<Print> = coming.iter().map(|n| n.release).collect();
         let (mut new, mut woken, mut turn) = (vec![], vec![], coming.last().map_or(0, |n| n.turn));
         let (mut need, mut biggest, mut listed) = (0u64, 0, HashSet::new());
+        let theirs: Vec<Print> = items.iter().map(|item| item.release).collect();
         for item in items {
             // One chapter can be in two series there. It's kept once here.
             let fate = if listed.insert(item.release) { self.fate(&mut line, &item, &known)? } else { Fate::Had };
@@ -171,6 +173,7 @@ impl Copier<'_> {
         done.queued = new.len() + woken.len();
         woken.iter().try_for_each(|note| note.wake(self.shelf))?;
         self.save(&new)?;
+        self.shelf.lists(&key.to_string(), &theirs)?;
         done.any()
     }
 
@@ -214,6 +217,7 @@ impl Copier<'_> {
         let (mut why, mut dark): (_, HashMap<PublicKey, String>) = (None, HashMap::new());
         loop {
             let before = done.copied;
+            let mut lines = vec![];
             for note in coming::all(self.shelf)? {
                 if note.held(root) {
                     continue;
@@ -224,7 +228,7 @@ impl Copier<'_> {
                     continue;
                 }
                 note.stuck(root, None);
-                if let Err(e) = self.chapter(&note, done) {
+                if let Err(e) = self.chapter(&note, done, &mut lines) {
                     if e.is::<Lie>() {
                         coming::drop(self.shelf, &note)?;
                     } else {
@@ -244,14 +248,14 @@ impl Copier<'_> {
     }
 
     /// One chapter, from wherever it had got to. If it's paused halfway, what's here stays.
-    fn chapter(&self, note: &Note, done: &mut Done) -> R<()> {
+    fn chapter(&self, note: &Note, done: &mut Done, lines: &mut Vec<Line>) -> R<()> {
         let (shelf, root) = (self.shelf, &self.shelf.root);
         let (raw, list) = note.list(root)?;
         if !shelf.here(&note.release)? {
             let dir = note.series.as_ref().map_or_else(|| root.clone(), |s| root.join(s));
             let to = loop {
                 room(root, weight(&raw, &list).saturating_mul(2), self.keep)?; // something else may be filling the disk too
-                if !self.gather(note, &list, done)? {
+                if !self.gather(note, &list, done, lines)? {
                     return Ok(());
                 }
                 fs::create_dir_all(&dir)?;
@@ -287,18 +291,14 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
         let Some(b) = coming::take(root, &p.print)? else { return Ok(false) };
         add(&format!("{:04}.{}", i + 1, p.kind.ending()), &b)?;
     }
-    let mut about = list.about.as_ref().map(about::signed).unwrap_or_default();
-    if about.title.is_empty() {
-        about.title.clone_from(&note.title);
-    }
-    add("ComicInfo.xml", about.write(list.files.len()).as_bytes())?;
+    add(about::INSIDE, about::inside(list, &note.title).as_bytes())?;
     add(archive::SEAL, raw)?;
     out.write_all(&writer.finish()?)?;
     out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
     Ok(true)
 }
 /// Gives a finished file its name in one step, without ever replacing something that's already there.
-fn settle(part: &Path, dir: &Path, title: &str) -> R<PathBuf> {
+pub(crate) fn settle(part: &Path, dir: &Path, title: &str) -> R<PathBuf> {
     for n in 1..10_000 {
         let first = dir.join(format!("{title}.cbz"));
         let to = if n == 1 { first } else { numbered(&first, n) };

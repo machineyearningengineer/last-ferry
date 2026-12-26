@@ -16,4 +16,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo install --locked cargo-mutants --version 27.1.0
       # 3 means a planted bug made the tests hang. That's noticed, so it counts as caught.
-      - run: cargo mutants -p ferry-core --timeout 60 --shard "${{ matrix.part }}/4" || [ $? -eq 3 ]
+      # It says 3 even if other bugs were missed, so the list of missed ones has to be there and empty.
+      - run: cargo mutants -p ferry-core --timeout 60 --shard "${{ matrix.part }}/4" || { [ $? -eq 3 ] && [ -f mutants.out/missed.txt ] && [ ! -s mutants.out/missed.txt ]; }

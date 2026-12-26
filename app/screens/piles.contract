@@ -1,0 +1,269 @@
+// Piles: comics somebody put together. One is a stack on the shelf, and it opens where it is.
+use Tags from "./tags.contract"
+use Heap, Inside, Labelled, Member, Series, Shelfful, aloud, many, partly, under from "./shapes.contract"
+use Cover, Dashes, Drawn, Field, Go, Plain, Route from "../look/parts.contract"
+use Look, Name, Small, Strong, Touch from "../look/style.contract"
+
+fn held(h: Heap) -> string = h.here < h.count ? `${h.here} of ${h.count} here` : h.count == 0 ? "Empty" : many(h.count, "comic")
+// The piles come first on the shelf, and comics fill what's left of their last row. An open one has its comics straight under
+// the row it's in.
+fn heaped(all: Heap[200], fill: Series[], open: string, it: Inside, n: number) -> Shelfful[] = range(200).map(i => all.slice(i * n, i * n + n)).filter(h => !h.isEmpty()).map(h => [Shelfful(id=`heaps-${first(h.map(x => x.id)) ?? ""}`, series=(h.length < n ? fill : []), heaps=h, within=[])].concat(h.some(x => x.id == open) && it.id == open ? tray(it, n) : [])).flat()
+// How many comics fit after the last pile in its row.
+fn after_heaps(all: number, n: number) -> number = all % n == 0 ? 0 : n - all % n
+fn tray(it: Inside, n: number) -> Shelfful[] = [Shelfful(id="tray", series=[], heaps=[], within=[])].concat(range(500).map(i => it.all.slice(i * n, i * n + n)).filter(m => !m.isEmpty()).map((m, i) => Shelfful(id=`tray-${i}`, series=[], heaps=[], within=m))).concat([Shelfful(id="tray-end", series=[], heaps=[], within=[])])
+
+// Up to three covers in a heap, the picked one on top.
+component Stack:
+  props:
+    covers: string[3]
+    at: string
+    small: bool
+  inject:
+    look: Look
+  derive corner = small && look.cover_corner != "0px" ? "4px" : look.cover_corner
+  view:
+    column(width="100%", aspect-ratio="600 / 880", position="relative", aria-hidden=true):
+      if covers.isEmpty():
+        column(position="absolute", inset=0, justify-content="space-between"):
+          Dashes(color=look.sub, down=false, up=false)
+          Dashes(color=look.sub, down=false, up=false)
+      for c in covers.slice(2, 3) key=c:
+        image(`${at}/f/${c}`, position="absolute", left="6%", top="6%", width="88%", aspect-ratio="600 / 880", rotate="-4deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
+      for c in covers.slice(1, 2) key=c:
+        image(`${at}/f/${c}`, position="absolute", left="6%", top="6%", width="88%", aspect-ratio="600 / 880", rotate="5deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
+      for c in covers.slice(0, 1) key=c:
+        image(`${at}/f/${c}`, position="absolute", left="6%", top="6%", width="88%", aspect-ratio="600 / 880", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
+
+// Round whatever you're about to drop on.
+component Ring:
+  inject:
+    look: Look
+  view:
+    column(position="absolute", inset=-8, border-width=2, border-style="solid", border-color=look.ink, border-radius=look.card_corner, pointer-events="none", aria-hidden=true, testId="ring")
+
+// One pile on the shelf. Pressing it opens or closes it, and holding a comic over it does too.
+component Pile:
+  props:
+    h: Heap
+    at: string
+    open: bool
+    row: bool
+    aim: string
+    press: action
+    enter: action
+    leave: action
+    land: action
+  inject:
+    look: Look
+  view:
+    column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(h.id), dragenter=enter(`pile ${h.id}`), dragleave=leave(`pile ${h.id}`)):
+      button(press=press(h.id), appearance="none", width="100%", testId=`pile-${h.id}`, aria-label=`${h.title}, pile, ${held(h)}`, aria-expanded=open):
+        if row:
+          row(gap=12, width="100%", align-items="center"):
+            column(width=56, flex-shrink=0):
+              Stack(covers=h.covers, at=at, small=true)
+            column(flex=1, min-width=0, align-items="flex-start"):
+              text(h.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+              text(held(h), class=Small, color=look.sub, line-clamp=1, text-align="left")
+        else:
+          column(width="100%", align-items="flex-start"):
+            Stack(covers=h.covers, at=at, small=false)
+            // As much room as a cover's route takes, so names stay level along the row.
+            column(height=20)
+            text(h.title, class=Strong, color=look.ink, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+            text(held(h), class=Small, color=look.sub, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+      if aim == `pile ${h.id}`:
+        Ring()
+
+// The top of an open pile: its name, which you can change here, and the rest of what you can do with it.
+component Tray:
+  props:
+    it: Inside
+    rename: action
+    more: action
+    close: action
+    land: action
+  inject:
+    look: Look
+  view:
+    column(width="100%", box-sizing="border-box", padding="8px 4px 4px 12px", background-color=look.panel, border-top-left-radius=look.card_corner, border-top-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=land(it.id), testId="tray"):
+      row(width="100%", align-items="center"):
+        input(value=it.name, change=rename, placeholder="Name this pile", aria-label="Name of this pile", enterkeyhint="done", appearance="none", flex=1, min-width=0, height=48, class=Name, color=look.ink, testId="pile-name")
+        button(press=more, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="More about this pile", testId="pile-more"):
+          image("symbol:more", width=20, height=20, color=look.sub, aria-hidden=true)
+        button(press=close(it.id), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Close this pile", testId="pile-close"):
+          image("symbol:close", width=18, height=18, color=look.sub, aria-hidden=true)
+      if it.note != "":
+        text(it.note, class=Small, color=look.sub, padding="0 12px 8px 0", line-clamp=4, white-space="pre-line", testId="pile-says")
+
+// A comic in an open pile. Something dropped on its near half goes before it, and on the far half after it.
+component Within:
+  props:
+    m: Member
+    pile: string
+    at: string
+    row: bool
+    aim: string
+    past: bool
+    open: action
+    menu: action
+    lift: action
+    settle: action
+    enter: action
+    over: action
+    leave: action
+    land: action
+  inject:
+    look: Look
+  derive me = `${m.number}`
+  view:
+    column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(m.number), dragenter=enter(me), dragover=over, dragleave=leave(me)):
+      if m.s.id == "":
+        // Nothing to open or drag. It keeps its place for a device that has it.
+        link(href=path("home"), press=settle, contextmenu=menu(pile, m.number, "", ""), contextPopover="cover-menu", text-decoration="none", width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, not on this device`):
+          if row:
+            column(width="100%", align-items="flex-start", padding="8px 0"):
+              text(m.s.title, class=Strong, color=look.sub, line-clamp=1, text-align="left")
+              text("Not on this device", class=Small, color=look.sub, text-align="left")
+          else:
+            column(width="100%", align-items="flex-start"):
+              Cover(src="", sending=false, part=0, small=false)
+              column(height=20)
+              text(m.s.title, class=Strong, color=look.sub, line-clamp=1, text-align="left")
+              text("Not on this device", class=Small, color=look.sub, line-clamp=1, text-align="left")
+      else:
+        link(href=path("series", m.s.id, m.s.title), press=open(m.s), draggable=true, dataTransfer=DataTransfer(text=m.s.title, type="x-exact/comic", data=`${pile} ${m.number} ${m.s.id}`), dragstart=lift(me), dragend=settle, contextmenu=menu(pile, m.number, m.s.id, m.s.title), contextPopover="cover-menu", text-decoration="none", width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, ${aloud(m.s)}`):
+          if row:
+            row(gap=12, width="100%", align-items="center"):
+              column(width=56, flex-shrink=0):
+                Cover(src=`${at}/f/${m.s.cover ?? ""}`, sending=false, part=1, small=true)
+              column(flex=1, min-width=0, align-items="flex-start"):
+                text(m.s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+                text(under(m.s), class=Small, color=look.sub, line-clamp=1, text-align="left")
+          else:
+            column(width="100%", align-items="flex-start"):
+              Cover(src=`${at}/f/${m.s.cover ?? ""}`, sending=m.s.sending, part=1, small=false)
+              column(width="100%", height=20, justify-content="center"):
+                if partly(m.s):
+                  Route(part=m.s.read, whole=m.s.chapters, size=12)
+              text(m.s.title, class=Strong, color=look.ink, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+              text(under(m.s), class=Small, color=look.sub, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+      // Where it would go.
+      if aim == me:
+        if row:
+          column(position="absolute", left=0, right=0, top=(past ? "auto" : "-10px"), bottom=(past ? "-10px" : "auto"), height=4, border-radius=look.pill_corner, background-color=look.ink, pointer-events="none", aria-hidden=true)
+        elif past:
+          column(position="absolute", top=0, bottom=0, right=-12, width=4, border-radius=look.pill_corner, background-color=look.ink, pointer-events="none", aria-hidden=true)
+        else:
+          column(position="absolute", top=0, bottom=0, left=-12, width=4, border-radius=look.pill_corner, background-color=look.ink, pointer-events="none", aria-hidden=true)
+
+// Which piles a comic is in. Nobody has to drag.
+component Piles:
+  props:
+    tall: number
+    edge: number
+    all: Heap[200]
+    has: string[200]
+    asking: bool
+    name: string
+    at: string
+    flip: action
+    typed: action
+    make: action
+  inject:
+    look: Look
+  view:
+    scroll(id="piles-list", width="100%", max-height=tall, testId="piles"):
+      column(gap=16, padding=`4px ${edge}px 40px 20px`):
+        column(width="100%"):
+          for h in all key=h.id:
+            button(press=flip(h.id, has.includes(h.id)), appearance="none", width="100%", min-height=64, display="flex", align-items="center", gap=16, disabled=asking, role="checkbox", aria-checked=has.includes(h.id), testId=`into-${h.id}`):
+              column(width=40, flex-shrink=0):
+                Stack(covers=h.covers, at=at, small=true)
+              column(flex=1, min-width=0, align-items="flex-start"):
+                text(h.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+                text(held(h), class=Small, color=look.sub, text-align="left")
+              if has.includes(h.id):
+                Drawn(name="icon.check", size=22, color=look.ink)
+        Field(value=name, typed=typed, send=make, hint="Name a new pile", says="Name of a new pile", id="new-pile")
+        Go(says="Make a pile", press=make, off=(name.trim() == ""), id="make-pile")
+
+// The rest of what a pile has, on a sheet of its own.
+component Rest:
+  props:
+    edge: number
+    it: Inside
+    edit: action
+    rename: action
+    write: action
+    every: Labelled[500]
+    asking: bool
+    above: bool
+    set_tag: action
+    look_for: action
+    drop: action
+    list_out: action
+    busy: bool
+    wrong: string
+  inject:
+    look: Look
+  state ratings = false
+  action flipRatings:
+    ratings = !ratings
+  view:
+    column(gap=12, padding=`4px ${edge}px 40px 20px`):
+      input(value=it.name, change=rename, placeholder="Name", aria-label="Name", enterkeyhint="done", appearance="none", width="100%", min-height=54, box-sizing="border-box", padding="0 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="rest-name")
+      textarea(value=it.note, change=write, placeholder="Why they’re together", aria-label="Note", appearance="none", width="100%", height=120, box-sizing="border-box", padding="12px 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="rest-note")
+      if !it.all.isEmpty():
+        column(gap=4, width="100%"):
+          text("Tags on everything in it", class=Strong, color=look.ink)
+          Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+        if it.all.some(m => m.s.id != ""):
+          Plain(says="Edit several", press=edit("pile"), id="batch-pile")
+        button(press=flipRatings, appearance="none", aria-pressed=ratings, class=Touch, testId="pile-ratings"):
+          text(ratings ? "✓ Include my ratings" : "Include my ratings", class=Small, color=look.ink)
+        Plain(says=(busy ? "Saving…" : "Save a reading list"), press=list_out(ratings, false), id="pile-save")
+        Plain(says="Save as a web page", press=list_out(ratings, true), id="pile-page")
+        text("Both include titles in order, your note and any ratings you choose. The list file also includes fingerprints to match copies.", class=Small, color=look.sub)
+        if wrong != "":
+          text(wrong, class=Small, color=look.ink)
+      Plain(says="Remove the pile", press=drop, id="drop-pile")
+
+type SentComic = { id: string, title: string, here: bool, source: string, rating: string }
+type SentPile = { name: string, note: string, print: string, here: number, comics: SentComic[500] }
+
+component SentList:
+  props:
+    it: SentPile?
+    edge: number
+    tall: number
+    busy: bool
+    wrong: string
+    choose: action
+    accept: action
+  inject:
+    look: Look
+  view:
+    scroll(id="sent-list", width="100%", max-height=tall):
+      column(gap=12, padding=`4px ${edge}px 40px 20px`):
+        if wrong != "":
+          text(wrong, class=Small, color=look.ink)
+        match it:
+          some(list):
+            if list.name != "":
+              text(list.name, class=Name, color=look.ink)
+            if list.note != "":
+              text(list.note, class=Small, color=look.sub)
+            text(`${list.here} of ${list.comics.length} on your shelf`, class=Strong, color=look.ink, testId="pile-count")
+            Go(says="Keep as a new pile", off=busy, press=accept(list.print), id="pile-keep")
+            for c in list.comics key=c.id:
+              row(gap=8, width="100%", align-items="center"):
+                column(gap=2, flex=1):
+                  text(c.title, class=Strong, color=look.ink)
+                  if c.source != "":
+                    text(`Last listed by ${c.source}`, class=Small, color=look.sub, testId=`listed-${c.id}`)
+                if c.rating != "":
+                  text(c.rating == "loved" ? "Loved it" : c.rating == "liked" ? "Liked it" : "Not for me", class=Small, color=look.sub)
+                text(c.here ? "Here" : "Missing", class=Small, color=look.sub)
+          none:
+            Go(says=(busy ? "Opening…" : "Choose a reading list"), off=busy, press=choose, id="pile-choose")

@@ -5,10 +5,26 @@ use rusqlite::params;
 use std::path::{Path, PathBuf};
 
 impl Shelf {
+    /// The files a page is in, without any that are known to be damaged or couldn't be read last time.
+    pub(crate) fn holding(&self, print: &Print) -> R<Vec<PathBuf>> {
+        let sql = "select path from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0
+            and not exists(select 1 from own where name = 'doubt ' || file.id)";
+        self.db.all(sql, [print.as_bytes()], |r| Ok(self.root.join(path(r, 0)?)))
+    }
     /// Something is wrong with this file. It's forgotten when the file is next saved, or gone.
     pub(crate) fn hurt(&self, at: &Path, why: &str) -> R<()> {
         self.db.run("update file set trouble = ?, hurt = 1 where path = ?", params![why, bytes(self.short(at))])?;
         Ok(())
+    }
+    /// Whether the disk couldn't give all of this file last time. What was known stays, but nobody else may count on it.
+    /// Kept apart from `hurt`, because the file may be fine.
+    pub(crate) fn doubt(&self, at: &Path, yes: bool) -> R<()> {
+        let sql = if yes {
+            "insert or replace into own select 'doubt ' || id, 1 from file where path = ?"
+        } else {
+            "delete from own where name = (select 'doubt ' || id from file where path = ?)"
+        };
+        self.db.run(sql, [bytes(self.short(at))]).map(drop)
     }
     /// Files that went bad and can be mended.
     pub(crate) fn hurts(&self) -> R<Vec<PathBuf>> {

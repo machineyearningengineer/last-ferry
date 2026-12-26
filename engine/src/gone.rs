@@ -9,13 +9,13 @@ use crate::{
     answers::{hex, many, now, unhex},
     coming, room,
     scan::{self, Look},
-    shelf::{Removal, Shelf, Work, numbered, shown},
+    shelf::{Removal, Shelf, Work, numbered},
     sign, size,
 };
 use ferry_core::Print;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     fmt::Write,
     fs,
     io::ErrorKind,
@@ -55,10 +55,16 @@ impl Kept {
         fs::write(&part, about)?;
         Ok(fs::rename(part, dir.join("about.json"))?)
     }
-    /// The files that are really in it, and where they go.
-    fn files(&self, dir: &Path) -> Vec<(PathBuf, &PathBuf)> {
-        let all = self.was.iter().enumerate().map(|(n, was)| (dir.join(n.to_string()), was));
-        all.filter(|(at, _)| at.exists()).collect()
+    /// The files that are really in it, and where they go. One that can't be looked at right now isn't gone.
+    fn files(&self, dir: &Path) -> R<Vec<(PathBuf, &PathBuf)>> {
+        let mut all = vec![];
+        for (n, was) in self.was.iter().enumerate() {
+            let at = dir.join(n.to_string());
+            if fs::exists(&at)? {
+                all.push((at, was));
+            }
+        }
+        Ok(all)
     }
 }
 fn place(root: &Path, same: &Print) -> PathBuf {
@@ -86,28 +92,8 @@ pub(crate) fn waiting(shelf: &Shelf) -> R<Vec<Removal>> {
     }
     Ok(known)
 }
-/// What `undo` would bring back.
-pub(crate) fn undoes(shelf: &Shelf, id: &str) -> R<Vec<Removal>> {
-    id.parse().map_or(Ok(vec![]), |at| shelf.removal(at))
-}
-/// How many chapters, and from which series.
-pub(crate) fn told(all: &[Removal]) -> String {
-    let mut names = BTreeMap::<&str, usize>::new();
-    for one in all {
-        *names.entry(if one.series.is_empty() { &one.title } else { &one.series }).or_default() += 1;
-    }
-    let names: Vec<String> = names.iter().map(|(name, n)| format!("{n} of {}", shown(name))).collect();
-    let count = many(all.len() as u64, "chapter");
-    if names.is_empty() { count } else { format!("{count}: {}", names.join(" and ")) }
-}
-/// What's in the hidden folder, or about to be, in words that change when it does.
-pub(crate) fn stands(shelf: &Shelf) -> R<BTreeSet<String>> {
-    let count = |at: &Path| fs::read_dir(at).into_iter().flatten().count();
-    let mut all: BTreeSet<String> =
-        everything(&shelf.root).iter().map(|(same, at)| format!("{same} {}", count(at))).collect();
-    all.extend(shelf.to_move()?.iter().map(|same| format!("moves {same}")));
-    Ok(all)
-}
+mod preview;
+pub(crate) use preview::{stands, told, undoes};
 fn everything(root: &Path) -> Vec<(Print, PathBuf)> {
     let names = fs::read_dir(root.join(PLACE)).into_iter().flatten().flatten();
     names.filter_map(|e| Some((Print::read(e.file_name().to_str()?)?, e.path()))).collect()
@@ -155,7 +141,7 @@ fn put(shelf: &Shelf, same: &Print) -> R<()> {
 fn back(shelf: &Shelf, same: &Print) -> R<usize> {
     let (root, dir) = (&shelf.root, place(&shelf.root, same));
     let Some(kept) = Kept::read(&dir) else { return Ok(0) };
-    let files = kept.files(&dir);
+    let files = kept.files(&dir)?;
     for (at, was) in &files {
         // This was lying on a disk, and it mustn't lead us anywhere else.
         if !was.components().all(|part| matches!(part, Component::Normal(_))) {
@@ -164,10 +150,15 @@ fn back(shelf: &Shelf, same: &Print) -> R<usize> {
         let first = root.join(was);
         let free = |n| if n == 1 { first.clone() } else { numbered(&first, n) };
         // A list that's here already is the same list.
-        let Some(to) = (1..10_000).map(free).find(|to| !to.exists()).filter(|_| !(at.is_dir() && first.exists()))
-        else {
+        if at.is_dir() && fs::exists(&first)? {
             continue;
-        };
+        }
+        // A name that can't be looked at right now may be somebody's, so this stops and it's tried again later.
+        let mut n = 1;
+        while fs::exists(free(n))? {
+            n += 1;
+        }
+        let to = free(n);
         to.parent().map(fs::create_dir_all).transpose()?;
         moved(at, &to)?;
     }
@@ -177,7 +168,7 @@ fn back(shelf: &Shelf, same: &Print) -> R<usize> {
 }
 /// Deletes what's in one of them. There's no way back from this on this device.
 fn delete(root: &Path, dir: &Path) -> R<()> {
-    for (at, _) in Kept::read(dir).iter().flat_map(|kept| kept.files(dir)).filter(|(at, _)| at.is_dir()) {
+    for (at, _) in Kept::read(dir).iter().flat_map(|kept| kept.files(dir)).flatten().filter(|(at, _)| at.is_dir()) {
         coming::toss(root, &at)?;
     }
     fs::remove_dir_all(dir)?;
@@ -188,6 +179,9 @@ fn delete(root: &Path, dir: &Path) -> R<()> {
 /// Does what was heard: moves files away, or back. Then lets go of whatever has been here for thirty days. Something that
 /// can't move now is tried again next time.
 pub(crate) fn settle(shelf: &Shelf) -> R<()> {
+    if scan::plugged(shelf).is_err() {
+        return Ok(()); // its drive is away, so what has to move is still written down
+    }
     let (mut came, mut why) = (0, None);
     for same in shelf.to_move()? {
         match if shelf.removed(&same)? { put(shelf, &same).map(|()| 0) } else { back(shelf, &same) } {
@@ -306,6 +300,7 @@ pub(crate) const UNDO: Action = Action {
 };
 fn undo(a: &Asked) -> R<Answer> {
     let (shelf, id) = (a.shelf()?, a.text("id").ok_or("Undo what? It needs an `id` from `removed`")?);
+    scan::plugged(&shelf)?;
     let all = undoes(&shelf, id)?;
     if all.is_empty() {
         return Err("Nothing was removed with that `id`. `ferry removed` lists them".into());
@@ -332,6 +327,7 @@ pub(crate) const EMPTY: Action = Action {
 };
 fn empty(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
+    scan::plugged(&shelf)?;
     settle(&shelf)?;
     let all = everything(&shelf.root);
     let bytes: u64 = all.iter().map(|(_, dir)| weight(dir)).sum();
@@ -349,6 +345,44 @@ mod tests {
     use super::*;
     use ferry_core::archive::Writer;
 
+    fn comic(n: u8) -> Vec<u8> {
+        let (mut w, mut file) = (Writer::default(), vec![]);
+        let page = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat();
+        file.extend(w.add("1.png", &page).unwrap());
+        file.extend(&page);
+        file.extend(w.finish().unwrap());
+        file
+    }
+    /// Another device says so while this one's drive is away. The files move when it's back.
+    #[test]
+    fn what_was_heard_while_the_drive_was_away_happens_later() {
+        let base = std::env::temp_dir().join(format!("ferry-gone-later-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (home, root, away) = (base.join("home"), base.join("shelf"), base.join("away"));
+        fs::create_dir_all(&root).unwrap();
+        for (n, name) in ["One.cbz", "Two.cbz"].iter().enumerate() {
+            fs::write(root.join(name), comic(n as u8)).unwrap();
+        }
+        let shelf = Shelf::open(&home, &root).unwrap();
+        scan::scan(&shelf, Look::New, None).unwrap();
+        sign::refresh(&shelf, &home).unwrap();
+        let same = shelf.works(&[], 1).unwrap()[0].same().unwrap();
+        for (name, here) in [("One", 1), ("", 2)] {
+            fs::rename(&root, &away).unwrap();
+            fs::create_dir(&root).unwrap();
+            shelf.say_gone(&[(same, name.into())]).unwrap();
+            settle(&shelf).unwrap();
+            assert!(fs::read_dir(&root).unwrap().next().is_none(), "nothing is written where the drive should be");
+            fs::remove_dir(&root).unwrap();
+            fs::rename(&away, &root).unwrap();
+            scan::scan(&shelf, Look::New, None).unwrap(); // somebody looks first
+            settle(&shelf).unwrap();
+            assert_eq!(scan::scan(&shelf, Look::New, None).unwrap().files, here);
+            assert_eq!(shelf.removed(&same).unwrap(), !name.is_empty());
+            assert!(shelf.to_move().unwrap().is_empty());
+        }
+        fs::remove_dir_all(&base).unwrap();
+    }
     /// Every place the plug can be pulled between hearing of it and being done.
     #[test]
     fn a_pulled_plug_only_makes_it_later() {
@@ -387,7 +421,7 @@ mod tests {
             assert!(!shelf.to_move().unwrap().is_empty() && waiting(&shelf).unwrap().is_empty()); // `empty` leaves it alone
             if stop % 2 == 1 {
                 fs::create_dir_all(at.parent().unwrap()).unwrap();
-                fs::rename(Kept::read(&dir).unwrap().files(&dir)[0].0.clone(), &at).unwrap();
+                fs::rename(Kept::read(&dir).unwrap().files(&dir).unwrap()[0].0.clone(), &at).unwrap();
             }
             settle(&shelf).unwrap();
             assert_eq!(fs::read(&at).unwrap(), file, "stopped at {stop}");
@@ -413,6 +447,32 @@ mod tests {
             let shelf = Shelf::open(&home, &root).unwrap();
             assert!(back(&shelf, &same).is_err() && dir.join("0").exists(), "{odd}");
         }
+        fs::remove_dir_all(&base).unwrap();
+    }
+    /// The disk drops out for a moment, just as something is brought back. A link in a circle can't be looked at either.
+    #[test]
+    fn a_file_that_cant_be_looked_at_isnt_deleted() {
+        let base = std::env::temp_dir().join(format!("ferry-gone-away-{}", std::process::id()));
+        let (home, root) = (base.join("home"), base.join("shelf"));
+        let (same, dir) = (Print::of(b"x"), place(&root, &Print::of(b"x")));
+        Kept { days: 0, day: 0, was: vec!["One.cbz".into()] }.write(&dir).unwrap();
+        std::os::unix::fs::symlink("0", dir.join("0")).unwrap();
+        let shelf = Shelf::open(&home, &root).unwrap();
+        assert!(back(&shelf, &same).is_err() && fs::symlink_metadata(dir.join("0")).is_ok());
+        fs::remove_file(dir.join("0")).unwrap();
+        fs::write(dir.join("0"), b"y").unwrap();
+        assert_eq!((back(&shelf, &same).unwrap(), fs::read(root.join("One.cbz")).unwrap()), (1, b"y".to_vec()));
+
+        // The same, when it's the old name that can't be looked at. Another comic has it by now.
+        Kept { days: 0, day: 0, was: vec!["Two.cbz".into()] }.write(&dir).unwrap();
+        fs::write(dir.join("0"), b"y").unwrap();
+        std::os::unix::fs::symlink("Two.cbz", root.join("Two.cbz")).unwrap();
+        assert!(back(&shelf, &same).is_err() && fs::symlink_metadata(root.join("Two.cbz")).unwrap().is_symlink());
+        assert_eq!(fs::read(dir.join("0")).unwrap(), b"y", "and it's still in there");
+        fs::remove_file(root.join("Two.cbz")).unwrap();
+        fs::write(root.join("Two.cbz"), b"z").unwrap();
+        back(&shelf, &same).unwrap();
+        assert_eq!(["Two.cbz", "Two (2).cbz"].map(|name| fs::read(root.join(name)).unwrap()), [b"z", b"y"]);
         fs::remove_dir_all(&base).unwrap();
     }
 }

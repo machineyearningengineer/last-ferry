@@ -34,6 +34,7 @@ const has = who => { try { return readdirSync(`${tmp}/${who}`, { recursive: true
 const guest = async (at, link) => {
   const [host, port] = at.split(":"), s = await new Promise((ok, no) => { const s = secure({ port, host, rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => ok(s)); s.on("error", no) })
   const ask = path => new Promise(ok => {
+    if (s.destroyed) throw new Error("The test connection closed before the next request")
     let got = Buffer.alloc(0)
     const over = () => { s.off("data", more); s.off("close", over); ok(got.toString("latin1")) }
     const more = d => { got = Buffer.concat([got, d]); const end = got.indexOf("\r\n\r\n"); if (end > 0 && got.length >= end + 4 + +/content-length: (\d+)/.exec(got.toString("latin1"))[1]) over() }
@@ -56,25 +57,38 @@ mkdirSync(`${tmp}/desk`)
 let ann = await share("ann"); const at = `${lan}:${ann.port}`, link = await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, at, "Ben"), key = keyOf(link), bare = `http://${at}/#${key}`
 const pair = async who => run(who, "join", /ferry:\/\/[^'\s]+pair=[^'\s]+/.exec((await run("ann", "pair")).said)[0].replace(/\/\/[^/]+/, `//${at}`))
 const near = (path, headers) => fetch(ann.page + path, { headers })
+await run("ben", "copy", link, "--later")
 const g = await guest(at, link), before = await shelf(g, key), release = before.items.find(i => i.series === "Shy").release, id = (await json("ann", "series", "--most", "99")).series.find(s => s.title === "Shy").id
 T("to start with a guest sees everything", before.items.length === 303 && code(await g.ask(`/f/${shy}`)) === 200)
-await run("ben", "copy", link, "--later")
+
+// The reading-list link copies just the two selected chapters, even on a shelf with parts.
+const pile = (await json("ann", "pile", "--name", "Short list", "--series", id)).pile
+const limited = await json("ann", "invite", "Sam", "--at", at, "--pile", pile.id)
+const sam = await guest(at, limited.link), selection = await shelf(sam, key)
+T("the signed pile has only the selected series", limited.chapters === 2 && selection.items.length === 2 && selection.items.every(i => i.series === "Shy"))
+const pileCopy = await run("sam", "copy", limited.link)
+T("a pile invitation copies only the selected chapters", pileCopy.code === 0 && readdirSync(tmp + "/sam", { recursive: true }).filter(f => f.endsWith(".cbz")).length === 2)
+T("other series and the main catalogue stay outside the pile", code(await sam.ask(`/f/${open}`)) === 404 && code(await sam.ask(`/f/${before.list}`)) === 404)
 
 // Hidden, while they're on the line and know every print.
 const hid = await run("ann", "private", id), after = await shelf(g, key), nothing = await g.ask(`/f/${"0".repeat(64)}`), had = [`/f/${shy}`, `/f/${release}`, `/have/${release}`, `/f/${before.list}`, ...before.parts.filter(p => !after.parts.includes(p)).map(p => `/f/${p}`)]
 T("keeping a series private says what that can't do", hid.code === 0 && /already keeps their copy/.test(hid.said), hid.said.trim())
+T("making the series private closes its pile catalogue and pages", code(await sam.ask(`/f/${shy}`)) === 404 && code(await sam.ask(`/f/${selection.list}`)) === 404)
+T("a private series cannot be offered in a pile", (await run("ann", "invite", "Jo", "--pile", pile.id, "--at", at)).code !== 0)
+await run("ann","uninvite","Sam")
+sam.end()
 const told = async (g, paths = had) => (await paths.reduce(async (all, p) => [...await all, [p, await g.ask(p)]], [])).filter(([, said]) => said !== nothing).map(([p]) => p)
 T("a guest who has all its prints hears what they'd hear about nothing", (await told(g)).length === 0 && code(nothing) === 404, `${had.length} asked, ${await told(g)}`)
 T("it's off the shelf they're told about, with a later number", after.items.length === 301 && !after.items.some(i => i.series === "Shy") && after.number > before.number)
 T("everything else is still there", code(await g.ask(`/f/${open}`)) === 200 && code(await g.ask(`/f/${after.parts[0]}`)) === 200)
 const shown = await json("ann", "shown", "--most", "3"), rest = await json("ann", "shown", "--after", shown.next); T("and you can see what they see", shown.all === 7 && shown.chapters === 301 && shown.series.length === 3 && shown.series.every(s => s.id) && rest.series.length === 4 && rest.next === null && shown.private.map(s => s.title).join() === "Shy")
-{ const c = await run("cat", "copy", await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, at, "Cat"), "--opened"), all = await json("cat", "series", "--most", "99"); T("somebody new never hears of it", c.code === 0 && all.series.length === 7 && !all.series.some(s => s.title === "Shy")) }
 
 // More of it arrives, and nobody can tell.
 const more = put("ann", "Shy", 3), number = after.number; for (let n = 0; n < 60 && (await near(`/f/${more}`)).status !== 200; n++) await new Promise(ok => setTimeout(ok, 500))
 T("a new chapter is private too, and yours at once", (await near(`/f/${more}`)).status === 200 && await g.ask(`/f/${more}`) === nothing)
 await new Promise(ok => setTimeout(ok, 1500)); T("a guest can't even tell that something came", (await shelf(g, key)).number === number)
 
+{ const c = await run("cat", "copy", await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, at, "Cat"), "--opened"), all = await json("cat", "series", "--most", "99"); T("somebody new never hears of it", c.code === 0 && all.series.length === 7 && !all.series.some(s => s.title === "Shy")) }
 // Your own page, and a website you let in.
 T("your own page still opens it", (await near(`/f/${release}`)).status === 200); const site = "https://reader.example", lent = (await json("ann", "allow", site)).links[0].slice(0, -1), as = path => fetch(lent + path, { headers: { origin: site } })
 { const news = async at => { const now = JSON.parse(JSON.parse(at).body); return JSON.parse(JSON.parse(await (await near(`/f/${now.list}`)).text()).body) }, all = await news(await (await near(`/by/${key}.json`)).text()), items = [...all.items ?? [], ...(await Promise.all((all.parts ?? []).map(async p => (await near(`/f/${p}`)).json()))).flat()]

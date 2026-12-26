@@ -1,0 +1,109 @@
+// One real CLI, a disposable shelf and two loopback catalogues. Never use a configured server.
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { createServer } from "node:http"
+import { tmpdir } from "node:os"
+import { zip } from "../prototype/onefile.mjs"
+
+const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const root = mkdtempSync(tmpdir() + "/ferry-progress-")
+const key = randomBytes(16).toString("hex"), pass = randomBytes(12).toString("hex")
+const basic = "Basic " + Buffer.from("reader:" + pass).toString("base64")
+async function ask(folder, name, args = [], input = "", ok = true) {
+  const p = spawn(ferry, [name, ...args, root + "/" + folder, "--data", root + "/" + folder + "-data", "--json"], { env: { ...process.env, HOME: root } })
+  let out = "", err = ""
+  p.stdin.on("error", () => {})
+  p.stdin.end(input)
+  p.stdout.on("data", d => out += d)
+  p.stderr.on("data", d => err += d)
+  const code = await new Promise(resolve => p.on("close", resolve))
+  assert.ok(![pass, key, basic].some(s => (out + err).includes(s)), "A secret appeared in a reply")
+  assert.equal(code === 0, ok, name + " failed")
+  return ok ? JSON.parse(out) : null
+}
+
+async function check(kavita) {
+  const name = kavita ? "Kavita" : "Komga"
+  const api = "/books/api", top = kavita ? api + "/opds/" + key : "/books/opds/v1.2/catalog"
+  const path = kavita ? top + "/series/4/volume/5/chapter/6/download/a.cbz" : "/books/opds/v1.2/books/AB6/file/a.cbz"
+  const stream = kavita ? `<link rel="http://vaemendis.net/opds-pse/stream" href="${top}/image?seriesId=4&amp;volumeId=5&amp;chapterId=6&amp;libraryId=3&amp;pageNumber={pageNumber}" xmlns:p="http://vaemendis.net/opds-pse/ns" p:count="4"/>` : ""
+  const feed = `<feed xmlns="http://www.w3.org/2005/Atom"><title>${name}</title><entry><title>Harbour</title><link rel="http://opds-spec.org/acquisition" type="application/zip" href="${path}"/>${stream}</entry></feed>`
+  const comic = zip([1, 2, 3, 4].map(n => [n + ".png", Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d4948445200000320000004b0", "hex"), randomBytes(800)])]))
+  const read = kavita ? api + "/Reader/get-progress?chapterId=6" : api + "/v1/books/AB6"
+  const write = kavita ? api + "/Reader/progress" : read + "/read-progress"
+  const ids = { libraryId: 3, seriesId: 4, volumeId: 5, chapterId: 6 }
+  let page = 2, finished = false, redirect = false, wrong = false, requests = 0
+  const writes = []
+  const server = createServer(async (req, res) => {
+    const pathOnly = req.url
+    if (!kavita && req.headers.authorization !== basic) { res.writeHead(401); return res.end() }
+    if (pathOnly === top) return res.end(feed)
+    if (pathOnly === path) return res.end(comic)
+    if (kavita && req.headers["x-api-key"] !== key) { res.writeHead(401); return res.end() }
+    requests++
+    if (redirect) { res.writeHead(307, { location: "/elsewhere" }); return res.end() }
+    if (pathOnly === read && req.method === "GET") {
+      const answer = kavita ? { ...ids, chapterId: wrong ? 7 : 6, pageNum: finished ? 4 : page - 1 }
+        : { id: "AB6", media: { pagesCount: wrong ? 6 : 4 }, readProgress: { page, completed: finished } }
+      return res.end(JSON.stringify(answer))
+    }
+    if (pathOnly === write && req.method === (kavita ? "POST" : "PATCH")) {
+      let body = ""
+      for await (const chunk of req) body += chunk
+      writes.push(JSON.parse(body))
+      if (!kavita) res.writeHead(204)
+      return res.end(kavita ? "true" : "")
+    }
+    res.writeHead(404); res.end()
+  })
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+  try {
+    const address = "http://127.0.0.1:" + server.address().port + top
+    const call = (...args) => ask(name, ...args)
+    mkdirSync(root + "/" + name)
+    await call("connect", ["--name", name, ...(kavita ? [] : ["--user", "reader", "--password"])], address + "\n" + (kavita ? "" : pass + "\n"))
+    const list = await call("browse", ["--at", name])
+    const args = [list.at, list.books[0].book]
+    await call("server-progress", args, "", false)
+    await call("keep", [list.at, "--book", list.books[0].book])
+    assert.equal((await call("browse", ["--at", name])).books[0].progress, true)
+    assert.equal(requests, 0)
+    const progress = (flag, ok) => call("server-progress", flag ? [...args, flag] : args, "", ok)
+    assert.equal((await progress()).take, true)
+    assert.equal((await progress("--send")).here, "Not started")
+    assert.equal(writes.length, 0)
+    assert.equal((await progress("--take")).here, "Page 2")
+    const book = (await call("shelf")).works[0]
+    assert.equal(book.page, 2)
+    await call("read", [book.release, "--page", "3"])
+    assert.equal((await progress("--take")).here, "Page 3")
+    assert.equal(writes.length, 0)
+    await progress("--send")
+    assert.deepEqual(writes, [kavita ? { ...ids, pageNum: 2 } : { page: 3 }])
+    wrong = true
+    await progress("--send", false)
+    wrong = false
+    redirect = true
+    const before = requests
+    await progress("--send", false)
+    assert.equal(requests, before + 1)
+    redirect = false
+    assert.equal(writes.length, 1)
+    finished = true
+    assert.equal((await progress("--take")).here, "Finished")
+    finished = false
+    await progress("--send")
+    assert.deepEqual(writes[1], kavita ? { ...ids, pageNum: 4 } : { completed: true })
+    console.log("ok  " + name + " compares, imports and exports only on request, with no rewind or redirect")
+  } finally {
+    server.close()
+  }
+}
+try {
+  await check(false)
+  await check(true)
+} finally {
+  rmSync(root, { recursive: true, force: true })
+}

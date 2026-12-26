@@ -1,5 +1,5 @@
 //! What to type. The start is short, and everything else is one step away.
-use ferry_engine::actions::{ALL, Action};
+use ferry_engine::actions::{ALL, Action, Kind, Need};
 use std::{env, io::IsTerminal};
 
 const SAIL: &str = "\u{1b}[38;5;221m";
@@ -33,8 +33,13 @@ pub(crate) fn hello() -> String {
 
 /// One action, and what it can be told.
 pub(crate) fn one(a: &Action) -> String {
-    let musts: String = a.needs.iter().filter(|n| n.must).map(|n| format!("{} ", n.name.to_uppercase())).collect();
-    let mut out = format!("  {:<18}{}\n", format!("{} {musts}", a.name).trim_end(), a.says);
+    let asks = |n: &&Need| n.must && n.kind == Kind::Secret;
+    let musts: String =
+        a.needs.iter().filter(|n| n.must && !asks(n)).map(|n| format!("{} ", n.name.to_uppercase())).collect();
+    let mut out = format!("  {:<17} {}\n", format!("{} {musts}", a.name).trim_end(), a.says);
+    for n in a.needs.iter().filter(asks) {
+        out += &format!("    It asks for the {}, so that stays out of the command. {}\n", n.name, n.says);
+    }
     for n in a.needs.iter().filter(|n| !n.must) {
         out += &format!("    --{:<14}{}\n", n.name, n.says);
     }
@@ -45,7 +50,7 @@ pub(crate) fn one(a: &Action) -> String {
 pub(crate) fn all() -> String {
     let each: Vec<String> = ALL.iter().map(one).collect();
     format!(
-        "ferry ACTION FOLDER\n\n{}\n  mcp               Let an AI agent work in one folder, over MCP. It can't pair devices, let anybody in or touch your spare code\n    --short         Five tools in place of one for each action. One of them runs a script, and you approve what it changes\n  \
+        "ferry ACTION FOLDER\n\n{}\n  mcp               Let an AI agent work in one folder, over MCP. It can't pair devices, let anybody in, connect a server, exchange reading progress, approve a script or touch your spare code\n    --short         Five tools in place of one for each action. One of them runs a script, and you approve what it changes\n  \
          help ACTION       One action on its own\n  version           Which build this is\n  update            Get the newest one. Whatever you're sharing carries on with it by itself\n    --edge          Last night's work, even if there's a steadier one\n    --only TAG      One particular build, such as v0.1.0. It can be an older one\n\n  \
          --json            Answer with JSON\n  --data FOLDER     Where Ferry keeps its key and index\n",
         each.join("\n")

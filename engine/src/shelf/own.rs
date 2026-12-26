@@ -14,9 +14,10 @@ use std::{
 const CHOICES: [&str; 10] =
     ["called", "limit", "name", "notes", "number", "paused", "public", "script", "sites", "undo"];
 /// Which version a chapter of yours is counts too. If that were forgotten, a fix would look like something new. So does a
-/// publisher's seal that a file lost, or what you changed would look like yours alone, and what people are called.
+/// publisher's seal that a file lost, or what you changed would look like yours alone, what people are called, and which
+/// comics on a server you kept.
 fn chosen(name: &str) -> bool {
-    CHOICES.contains(&name) || ["fix ", "heard ", "seal "].iter().any(|kind| name.starts_with(kind))
+    CHOICES.contains(&name) || ["fix ", "heard ", "kept ", "seal "].iter().any(|kind| name.starts_with(kind))
 }
 /// Long enough that nobody is still going back and forth between two versions.
 const OLD: Duration = Duration::from_secs(30 * 86_400);
@@ -49,6 +50,10 @@ impl Shelf {
     pub(crate) fn unset(&self, name: &str) -> R<()> {
         self.db.run("delete from own where name = ?", [name]).map(drop)
     }
+    /// Everything whose name starts like this. The same as above: not for choices.
+    pub(crate) fn unset_all(&self, start: &str) -> R<()> {
+        self.db.run("delete from own where substr(name, 1, length(?1)) = ?1", [start]).map(drop)
+    }
     /// The pages in a list that somebody else signed, if you had them already when it was read.
     pub(crate) fn twin(&self, release: &Print) -> R<Option<Print>> {
         Ok(self.own(&format!("same {release}"))?.and_then(|same| Print::read(&same)))
@@ -63,18 +68,6 @@ impl Shelf {
         let same = same.to_string();
         let ours = all.into_iter().filter(|(_, pages)| *pages == same);
         Ok(ours.filter_map(|(name, _)| Print::read(name.strip_prefix("same ")?)).collect())
-    }
-    /// The first test versions kept your choices in the index.
-    pub(super) fn bring_choices(&self) -> R<()> {
-        for name in CHOICES {
-            let sql = "select value from own where name = ?";
-            if let Some(value) = self.db.one(sql, [name], |r| r.get::<_, String>(0))? {
-                let sql = "insert or ignore into yours.choice values(?, ?, ?)";
-                self.db.run(sql, params![self.called, name, value])?;
-                self.unset(name)?;
-            }
-        }
-        Ok(())
     }
 }
 
@@ -112,8 +105,7 @@ mod tests {
         let (one, two) = (home.join("one"), home.join("two"));
         let at = home.join(format!("{}-{}.db", called(&home, &one), db::shape()));
         let shelf = Shelf::open(&home, &one).unwrap();
-        // One index from before they had a place of their own, and one from after.
-        shelf.db.run("insert into own values('limit', '5')", []).unwrap();
+        shelf.set("limit", "5").unwrap();
         shelf.set("paused", "1").unwrap();
         shelf.set("known", "1").unwrap();
         drop(shelf);

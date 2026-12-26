@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://www.w3.org/2005/Atom">
+  <updated>2026-12-25T21:26:50</updated>
+  <id>series-3</id>
+  <title>A Small Book &amp; More - Storyline</title>
+  <icon>/api/opds/KEY/favicon</icon>
+  <author>
+    <name>Kavita</name>
+    <uri>https://www.kavitareader.com</uri>
+  </author>
+  <link rel="self" type="application/atom+xml;profile=opds-catalog;kind=acquisition" href="/api/opds/KEY/series/3" />
+  <link rel="start" type="application/atom+xml;profile=opds-catalog;kind=navigation" href="/api/opds/KEY" />
+  <link rel="search" type="application/opensearchdescription+xml" href="/api/opds/KEY/search" />
+  <link rel="http://opds-spec.org/image" type="image/jpeg" href="/api/image/series-cover?seriesId=3&amp;apiKey=KEY" />
+  <entry>
+    <updated>2026-12-25T21:26:50</updated>
+    <id>7</id>
+    <title>⭘ A Small Book &amp; More - A Small Book &amp; More</title>
+    <summary>File Type: epub+zip - 1.49 KB</summary>
+    <extent xmlns="http://purl.org/dc/terms/">1.49 KB</extent>
+    <format xmlns="http://purl.org/dc/terms/format">Epub</format>
+    <content type="text">application/epub+zip</content>
+    <link rel="http://opds-spec.org/image" type="image/jpeg" href="/api/image/volume-cover?volumeId=3&amp;apiKey=KEY" />
+    <link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="/api/image/volume-cover?volumeId=3&amp;apiKey=KEY" />
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/epub+zip" href="/api/opds/KEY/series/3/volume/3/chapter/7/download/A%20Small%20Book.epub" title="A%20Small%20Book.epub" p5:count="1" xmlns:p5="http://vaemendis.net/opds-pse/ns" />
+  </entry>
+</feed>

@@ -1,10 +1,18 @@
 import ExactAppModules
 import FerryDoor
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 import os
 
 import struct ExactModules.CallContext
+
+extension Notification.Name {
+  static let ferryImported = Notification.Name("page.lastferry.imported")
+}
+
+/// It couldn't be shown, which isn't the same as changing your mind.
+struct Unasked: LocalizedError { var errorDescription: String? { "This device couldn’t show your files. Try again" } }
 
 /// What the screens can ask the device for. `Device` is the part that's different on a phone and a Mac.
 final class FerryModule: ExactModule {
@@ -13,6 +21,7 @@ final class FerryModule: ExactModule {
       Book.tag: Book.factory { _, events in Book(events: events) }, Sea.tag: Sea.factory { _, events in Sea(events: events) },
       CoverPlace.tag: CoverPlace.factory { _, events in CoverPlace(events: events) },
       Flow.tag: Flow.factory { _, events in Flow(events: events) }, Spine.tag: Spine.factory { _, events in Spine(events: events) },
+      LongPage.tag: LongPage.factory { _, events in LongPage(events: events) },
       StripPlace.tag: StripPlace.factory { _, events in StripPlace(events: events) },
     ]
   }
@@ -38,10 +47,19 @@ final class FerryModule: ExactModule {
     }.value
   }
 
+  func copying(context: CallContext) -> AsyncStream<String> { device.imports.stream }
+
   func woke(context: CallContext) -> AsyncStream<Int64> {
     AsyncStream { out in
       let task = Task { @MainActor in
         var times: Int64 = 0
+        let dropped = Task { @MainActor in
+          for await _ in NotificationCenter.default.notifications(named: .ferryImported) {
+            times += 1
+            out.yield(times)
+          }
+        }
+        defer { dropped.cancel() }
         for await _ in NotificationCenter.default.notifications(named: Device.woke) {
           times += 1
           out.yield(times)
@@ -59,21 +77,48 @@ final class FerryModule: ExactModule {
   func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
   func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool { await Taken.put(args.cover) }
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
-    await device.add(["cbz", "zip"].compactMap { UTType(filenameExtension: $0) })
+    try await device.add(["cbz", "zip", "pdf", "cb7", "cbr"].compactMap { UTType(filenameExtension: $0) })
   }
   /// The engine decides whether it's a theme. This only makes sure it's small enough to be one.
   func pick(context: CallContext, args: LocalFerry_PickArgs) async throws -> String {
-    await device.choose([.json, .plainText], many: false) { files in
+    try await device.choose([.json, .plainText], many: false) { files in
       guard let file = files.first, let bytes = try? FileHandle(forReadingFrom: file).read(upToCount: 9000) else { return "" }
       // Anything that isn't written like one is still sent, so the engine can say why not.
       let words = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
       return words.hasPrefix("{") ? words : "{\(words)"
     }
   }
+  /// The engine decides what kind of file it is, because a backup's name means nothing to the device.
+  func which(context: CallContext, args: LocalFerry_WhichArgs) async throws -> String {
+    try await device.choose([.data], many: false) { $0.first?.path(percentEncoded: false) ?? "" }
+  }
+  func draft(context: CallContext, args: LocalFerry_DraftArgs) async throws -> String {
+    let file = FileManager.default.temporaryDirectory.appending(path: args.name)
+    try? FileManager.default.removeItem(at: file)
+    return file.path(percentEncoded: false)
+  }
+  func save(context: CallContext, args: LocalFerry_SaveArgs) async throws -> Bool {
+    let file = URL(filePath: args.file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    return try await device.save(file)
+  }
+  /// The page as it was published. It stays where it's put until the next one, because whoever gets it may take a while.
+  func give(context: CallContext, args: LocalFerry_GiveArgs) async throws -> Bool {
+    guard let url = URL(string: args.from), let data = try? await URLSession.shared.data(from: url).0,
+      let kind = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap({ UTType($0 as String)?.preferredFilenameExtension })
+    else { return false }
+    let folder = FileManager.default.temporaryDirectory.appending(path: "given")
+    try? FileManager.default.removeItem(at: folder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let name = String(args.called.map { "/:\\".contains($0) ? "-" : $0 }.prefix(120))
+    let file = folder.appending(path: "\(name).\(kind)")
+    try data.write(to: file)
+    return try await device.give(file)
+  }
   /// A folder that iCloud or anything else carries between your devices. A phone lets an app keep one you chose, so this needs
   /// no account with anybody.
   func folder(context: CallContext, args: LocalFerry_FolderArgs) async throws -> String {
-    await device.choose([.folder], many: false, copy: false) { folders in
+    try await device.choose([.folder], many: false, copy: false) { folders in
       guard let folder = folders.first else { return "" }
       guard Device.reach(folder) else { return "/" }
       defer { folder.stopAccessingSecurityScopedResource() }

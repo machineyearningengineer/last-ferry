@@ -3,9 +3,9 @@
 use crate::{
     R,
     actions::{self, Asked},
-    coming,
+    coming::{self, Note},
     copy::{Copier, Done, KEEP},
-    disk,
+    disk, keeping,
     owner::{self, Pass},
     scan::{self, Look},
     share,
@@ -14,6 +14,7 @@ use crate::{
 };
 use serde_json::{Map, Value, json};
 use std::{
+    cell::Cell,
     net::{SocketAddr, TcpListener, TcpStream},
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
@@ -91,12 +92,13 @@ impl Room {
     /// Does one action, the same as the command line would. Copying goes on by itself, so nobody waits for it.
     pub fn ask(&self, name: &str, told: &Map<String, Value>) -> R<Value> {
         let action = actions::find(name).ok_or_else(|| format!("I don't know “{name}”"))?;
-        let (copies, mut told) = (matches!(name, "copy" | "resume"), told.clone());
+        let (copies, mut told) = (matches!(name, "copy" | "resume" | "keep"), told.clone());
         if copies {
             told.insert("later".into(), json!(true));
         }
         let said = action.run(&Asked { folder: &self.folder, home: &self.home, told: &told, say: &|_| {} })?;
-        if copies {
+        // What waited for a server can go on once it's connected again.
+        if copies || name == "connect" {
             self.carry_on();
         }
         Ok(said.data)
@@ -132,13 +134,51 @@ impl Room {
     }
     /// Goes round everybody once. Says whether anything came, and whether there's more to come.
     fn once(&self) -> (bool, bool) {
-        let mut done = Done::default();
         let Ok(shelf) = self.folder.canonicalize().map_err(Into::into).and_then(|f| Shelf::open(&self.home, &f)) else {
             return (false, true);
         };
+        let copier = Copier { shelf: &shelf, home: &self.home, keep: KEEP, say: &|_| {} };
         // Why it stopped is written beside the chapter, where `coming` finds it.
-        let _ = Copier { shelf: &shelf, home: &self.home, keep: KEEP, say: &|_| {} }.carry_on(&mut done);
-        let more = coming::all(&shelf).is_ok_and(|all| all.iter().any(|n| !n.held(&shelf.root)));
-        (done.fetched > 0, more)
+        let fetched = Cell::new(0);
+        let copy = || {
+            let mut done = Done::default();
+            let _ = copier.carry_on(&mut done);
+            fetched.set(fetched.get() + done.fetched);
+        };
+        let waiting = |any: &dyn Fn(&Note) -> bool| {
+            coming::all(&shelf).is_ok_and(|all| all.iter().any(|n| !n.held(&shelf.root) && any(n)))
+        };
+        copy();
+        let new = || {
+            if waiting(&|n| n.why(&shelf.root).is_none()) {
+                copy();
+            }
+        };
+        let kept = keeping::carry_on(&copier, &new).unwrap_or(0);
+        let more = waiting(&|_| true) || keeping::more(&self.home, &shelf);
+        (fetched.get() > 0 || kept > 0, more)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// An app has no command line to say so with.
+    #[test]
+    fn an_app_opens_after_its_last_comic_was_deleted() {
+        let base = std::env::temp_dir().join(format!("ferry-private-{}", std::process::id()));
+        let (folder, home) = (base.join("shelf"), base.join("home"));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("One.png"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0").unwrap();
+        let mut app = Private::new(folder.clone(), home.clone());
+        let works = || Shelf::open(&home, &folder.canonicalize().unwrap()).unwrap().total().unwrap().works;
+        app.open("A phone").unwrap();
+        assert_eq!(works(), 1);
+        fs::remove_file(folder.join("One.png")).unwrap();
+        app.open("A phone").unwrap();
+        assert_eq!(works(), 0);
+        let _ = fs::remove_dir_all(&base);
     }
 }

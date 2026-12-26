@@ -158,3 +158,17 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_file_says_which_series_it_is_from() {
+    for (title, series) in [
+        ("Paper Boat 40 - Chapter 2", "Paper Boat 40"),
+        ("Harbour Lights v02 #7 [Moth]", "Harbour Lights"),
+        ("Harbour_Lights_012 (2024) (Digital)", "Harbour Lights"),
+        ("港の灯 第3話", "港の灯"),
+        ("A Small Book", "A Small Book"),
+        ("12", "12"),
+    ] {
+        assert_eq!(of_which(title), series);
+    }
+}

@@ -9,8 +9,8 @@ use crate::{
     coming,
     copy::room,
     disk, dress, scan,
-    shelf::{Shelf, Stamp},
-    size,
+    shelf::{Shelf, Stamp, liked, piles},
+    size, view,
 };
 use aws_lc_rs::digest;
 use ferry_core::Print;
@@ -66,7 +66,11 @@ const SMALL: &str = "small/";
 const LEPTON: &str = "lepton";
 const AS_IT_WAS: &str = "";
 /// What you did with a comic. Everything else we know is about your devices, or is something you removed.
-const YOURS: [&str; 7] = ["place", "when", "done", "mark", "way", "maker", "private"];
+const YOURS: [&str; 5] = ["place", "when", "done", "mark", "private"];
+/// Your piles go too, and what you said about a whole series.
+fn goes(what: &str) -> bool {
+    YOURS.contains(&what) || what == view::WHAT || liked::WHAT.contains(&what) || piles::WHAT.contains(&what)
+}
 /// What you chose for the shelf that means the same anywhere.
 const CHOSE: [&str; 3] = ["name", "limit", "paused"];
 
@@ -203,7 +207,7 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R
         }
     }
     let mut facts = shelf.facts()?;
-    facts.retain(|f| YOURS.contains(&f.what.as_str()));
+    facts.retain(|f| goes(&f.what));
     let marks = facts.iter().filter(|f| f.what == "place" && !f.value.is_empty()).count() as u64;
     let about = json!({
         "ferry": LAYOUT,

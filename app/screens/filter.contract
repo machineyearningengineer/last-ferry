@@ -1,0 +1,114 @@
+// What you're looking for, as pills. Each one is a few words you could have typed in the search box, and it's written there too.
+use Face, Look, Small from "../look/style.contract"
+
+type Term = { key: string, text: string, says: string, not: bool }
+type Option = { text: string, says: string, on: bool, off: bool, include: string, exclude: string }
+type Sought = { all: Term[100], words: string, odd: string[], count: number, tags: Option[40], languages: Option[40], translators: Option[40] }
+type Kept = { id: string, name: string, where: string, count: number }
+type Offer = { text: string, says: string }
+
+fn filters(typed: string) -> bool = typed.split(" ").some(w => ["is:", "rated:", "tag:", "by:", "lang:", "translator:", "pile:", "from:", "added:", "opened:"].some(k => (w.toLowerCase().startsWith(k) && w.length > k.length) || (w.toLowerCase().startsWith(`-${k}`) && w.length > k.length + 1)))
+fn tagged(tag: string) -> string = tag.includes(" ") || tag.includes(",") ? `tag:"${tag}"` : `tag:${tag}`
+
+// What each menu offers. Progress, rating and when it came are one at a time. Tags can be several.
+fn stages() -> Offer[3] = [Offer(text="is:new", says="Not started"), Offer(text="is:reading", says="Reading now"), Offer(text="is:read", says="Finished")]
+fn ratings() -> Offer[4] = [Offer(text="rated:loved", says="Loved it"), Offer(text="rated:liked", says="Liked it"), Offer(text="rated:no", says="Not for me"), Offer(text="rated:none", says="Not rated")]
+fn times() -> Offer[3] = [Offer(text="added:week", says="This week"), Offer(text="added:month", says="This month"), Offer(text="added:year", says="This year")]
+fn holds(it: Sought, text: string) -> bool = it.all.some(t => t.text.toLowerCase() == text.toLowerCase())
+fn joined(all: string[], words: string) -> string = all.concat(words == "" ? [] : [words]).join(" ")
+fn without(it: Sought, text: string) -> string = joined(it.all.filter(t => t.text != text).map(t => t.text), it.words)
+// The same filters with this one chosen, or without it if it was.
+fn chosen(it: Sought, key: string, text: string) -> string = joined(it.all.filter(t => t.text.toLowerCase() != text.toLowerCase() && t.text.toLowerCase() != `-${text.toLowerCase()}` && (t.not || t.key != key)).map(t => t.text).concat(holds(it, text) ? [] : [text]), it.words)
+fn wearing(it: Sought, key: string) -> string[] = it.all.filter(t => t.key == key && !t.not).map(t => t.says)
+fn picked(it: Sought, key: string) -> string = `${first(wearing(it, key)) ?? ""}${wearing(it, key).length > 1 ? ` +${wearing(it, key).length - 1}` : ""}`
+fn called(it: Sought) -> string = joined([it.all.map(t => t.says).join(", ")], it.words).trim()
+
+component Filters:
+  props:
+    it: Sought
+    // The view these make, if you kept one.
+    view: string
+    side: number
+    // How far down it starts, under a bar that floats.
+    top: number
+    mac: bool
+    asking: bool
+    set: action
+    keep: action
+    drop: action
+    done: action
+  inject:
+    look: Look
+  action flip:
+    if view == "":
+      keep(called(it))
+    else:
+      drop(view)
+  view:
+    row(width="100%", box-sizing="border-box", padding=`${top}px ${side}px 4px`, gap=8, align-items="center", role="group", aria-label="Filters", testId="filters"):
+      scroll(overflow-x="auto", overflow-y="hidden", flex=1, min-width=0):
+        row(gap=8, align-items="center", height=(mac ? 40 : 48)):
+          // Exclusions and the other filters you typed.
+          for t in it.all.filter(t => t.not || !["is", "rated", "tag", "lang", "translator", "added"].includes(t.key)) key=t.text:
+            button(press=set(without(it, t.text)), appearance="none", min-height=(mac ? 40 : 48), flex-shrink=0, display="flex", align-items="center", aria-label=`Take off ${t.says}`, testId=`off-${t.text}`):
+              row(height=(mac ? 32 : 40), max-width=240, box-sizing="border-box", gap=8, align-items="center", padding="0 12px", border-radius=look.pill_corner, background-color=look.ink):
+                text(t.says, class=Small, font-weight=600, color=look.bg, line-clamp=1)
+                image("symbol:close", width=10, height=10, color=look.bg, aria-hidden=true)
+          // The pill is drawn round the button, because an iPhone hangs a menu only on a button of its own.
+          row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "is") == "" ? look.rule : look.ink), background-color=(picked(it, "is") == "" ? look.bg : look.ink)):
+            button(popovertarget="progress", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "is") == "" ? look.ink : look.bg), aria-label=(picked(it, "is") == "" ? "Progress" : `Progress: ${picked(it, "is")}`), testId="by-progress"):
+              text(picked(it, "is") == "" ? "Progress" : picked(it, "is"), class=Face, font-weight=(picked(it, "is") == "" ? 400 : 600), color=(picked(it, "is") == "" ? look.ink : look.bg))
+            image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "is") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
+            column(id="progress", popover="auto", role="menu", aria-label="Progress"):
+              for o in stages() key=o.text:
+                button(press=set(chosen(it, "is", o.text)), popovertarget="progress", popovertargetaction="hide", role="menuitemradio", aria-checked=holds(it, o.text), testId=`offer-${o.text}`):
+                  text(o.says)
+          row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "rated") == "" ? look.rule : look.ink), background-color=(picked(it, "rated") == "" ? look.bg : look.ink)):
+            button(popovertarget="rating", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "rated") == "" ? look.ink : look.bg), aria-label=(picked(it, "rated") == "" ? "Rating" : `Rating: ${picked(it, "rated")}`), testId="by-rating"):
+              text(picked(it, "rated") == "" ? "Rating" : picked(it, "rated"), class=Face, font-weight=(picked(it, "rated") == "" ? 400 : 600), color=(picked(it, "rated") == "" ? look.ink : look.bg))
+            image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "rated") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
+            column(id="rating", popover="auto", role="menu", aria-label="Rating"):
+              for o in ratings() key=o.text:
+                button(press=set(chosen(it, "rated", o.text)), popovertarget="rating", popovertargetaction="hide", role="menuitemradio", aria-checked=holds(it, o.text), testId=`offer-${o.text}`):
+                  text(o.says)
+          Facet(kind="tag", name="Tags", current=picked(it, "tag"), menu=it.tags, mac=mac, set=set)
+          Facet(kind="lang", name="Language", current=picked(it, "lang"), menu=it.languages, mac=mac, set=set)
+          Facet(kind="translator", name="Translator", current=picked(it, "translator"), menu=it.translators, mac=mac, set=set)
+          row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "added") == "" ? look.rule : look.ink), background-color=(picked(it, "added") == "" ? look.bg : look.ink)):
+            button(popovertarget="added", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "added") == "" ? look.ink : look.bg), aria-label=(picked(it, "added") == "" ? "Added" : `Added: ${picked(it, "added")}`), testId="by-added"):
+              text(picked(it, "added") == "" ? "Added" : picked(it, "added"), class=Face, font-weight=(picked(it, "added") == "" ? 400 : 600), color=(picked(it, "added") == "" ? look.ink : look.bg))
+            image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "added") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
+            column(id="added", popover="auto", role="menu", aria-label="Added"):
+              for o in times() key=o.text:
+                button(press=set(chosen(it, "added", o.text)), popovertarget="added", popovertargetaction="hide", role="menuitemradio", aria-checked=holds(it, o.text), testId=`offer-${o.text}`):
+                  text(o.says)
+          if !it.odd.isEmpty():
+            text(first(it.odd) ?? "", class=Small, color=look.sub, line-clamp=1, flex-shrink=0, testId="filter-odd")
+      if !it.all.isEmpty():
+        button(press=flip, disabled=asking, appearance="none", width=40, min-height=(mac ? 40 : 48), flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label=(view == "" ? "Keep this view" : "Remove this view"), testId="view-keep"):
+          image(view == "" ? "symbol:bookmark" : "symbol:bookmark-fill", width=18, height=18, color=look.ink, aria-hidden=true)
+      button(press=done, appearance="none", width=40, min-height=(mac ? 40 : 48), flex-shrink=0, display="flex", align-items="center", justify-content="flex-end", aria-label="Close filters", testId="show-all"):
+        image("symbol:close", width=16, height=16, color=look.sub, aria-hidden=true)
+
+component Facet:
+  props:
+    kind: string
+    name: string
+    current: string
+    menu: Option[40]
+    mac: bool
+    set: action
+  inject:
+    look: Look
+  view:
+    if !menu.isEmpty():
+      row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(current == "" ? look.rule : look.ink), background-color=(current == "" ? look.bg : look.ink)):
+        button(popovertarget=kind, aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(current == "" ? look.ink : look.bg), aria-label=(current == "" ? name : `${name}: ${current}`), testId=`by-${kind}`):
+          text(current == "" ? name : current, class=Face, font-weight=(current == "" ? 400 : 600), color=(current == "" ? look.ink : look.bg), line-clamp=1)
+        image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(current == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
+        column(id=kind, popover="auto", role="menu", aria-label=name):
+          for o in menu key=o.text:
+            button(press=set(o.include), popovertarget=kind, popovertargetaction="hide", role="menuitemcheckbox", aria-checked=o.on, testId=`offer-${o.text}`):
+              text(o.says)
+            button(press=set(o.exclude), popovertarget=kind, popovertargetaction="hide", role="menuitemcheckbox", aria-checked=o.off, testId=`omit-${o.text}`):
+              text(`Exclude ${o.says}`)

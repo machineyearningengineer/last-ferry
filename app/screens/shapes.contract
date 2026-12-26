@@ -1,7 +1,7 @@
 // What the engine's answers look like, and how to say them.
 use Dress from "../look/choice.contract"
 
-type Screen = { width: number, height: number, safeAreaTop: number, safeAreaRight: number, safeAreaBottom: number }
+type Screen = { prefersReducedMotion: bool, width: number, height: number, safeAreaTop: number, safeAreaRight: number, safeAreaBottom: number }
 type Place = { platform: string }
 // One telling of a chapter: who made it, in which language, and which try.
 type Edition = {
@@ -35,6 +35,7 @@ type Series = {
   title: string,
   here: number,
   chapters: number,
+  missing: number,
   read: number,
   cover: string?,
   first: string?,
@@ -42,19 +43,46 @@ type Series = {
   matched: Matched?,
   now: Edition?,
   coming: Coming?,
+  // What it’s known by while it comes from a server. Empty for anything else.
+  job: string,
 }
+type Reading = { s: Series, preview: string? }
 // The chapter that's arriving, how much of it is here, and how many come after it.
-type Coming = { release: string, label: string, have: number, pages: number, after: number, paused: bool, stuck: bool }
+// From a server it’s comics that are counted, not pages. `why` is what’s wrong, `over` is when nothing more will come, and
+// `odd` is what couldn’t be kept.
+type Coming = { release: string, label: string, have: number, pages: number, after: number, paused: bool, stuck: bool, from: string?, why: string, over: bool, odd: string[500] }
 // `with` is the device of yours that has them.
 type Gaps = { release: string?, pages: number[5000], stuck: bool, with: string? }
+// A server you’ve connected, and one page of what’s on it. A thing with an `at` leads somewhere, and one without is a comic.
+// `on` is the page it’s on, which is where to keep it from.
+type Host = { at: string, title: string }
+type Listing = { leaf: string, on: string, why: string, series: bool, keep: string, things: Thing[5000], next: string? }
+type Onward = { of: string, at: string }
+type Thing = { progress: bool, id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string }
+// Something you remember, whether or not it’s here. `maybe` is a series that only has the same name.
+type Kept = { id: string, title: string, kind: string, along: string, upto: string, score: string, here: bool, maybe: Named? }
+type Named = { id: string, title: string }
+type Memory = { all: Kept[100], count: number }
+// What a list from somewhere else would bring.
+type Trial = { source: string, whole: bool, fresh: number, more: number, filled: number, same: number, removed: number, lost: number, parts: number, hides: number, scores: number, notes: number, odd: string[50], rows: Kept[50] }
 type Found = { series: Series[60], guess: bool }
 type Shelf = { series: Series[60], next: string? }
-type Shelfful = { id: string, series: Series[] }
+// A row of the shelf. It has series, or piles, or what's in an open pile.
+type Shelfful = { id: string, series: Series[], heaps: Heap[], within: Member[] }
+// A pile, as the shelf shows it. `here` is how many of its comics this device has.
+type Heap = { id: string, name: string, title: string, note: string, count: number, here: number, covers: string[3] }
+// One that isn't on this device has a title and nothing else.
+type Member = { number: number, face: bool, s: Series }
+// Its tags are the ones that everything in it has.
+type Inside = { id: string, name: string, note: string, tags: string[], all: Member[500] }
+// What was done to a pile, and how to take it back. Both are empty if nothing changed.
+type Stacked = { id: string, says: string, undo: string }
 type About = {
   id: string,
   title: string,
   here: number,
   chapters: number,
+  missing: number,
   read: number,
   cover: string?,
   first: string?,
@@ -69,11 +97,14 @@ type About = {
   makers: string[50],
   maker: string?,
   way: string?,
+  // What you made of it: loved, liked or no.
+  rating: string?,
   // Only you and your own devices can see it.
   private: bool,
   // Who has the chapters that aren’t here, and when they last told us so.
   with: Keeper[50],
 }
+type Labelled = { tag: string, count: number }
 type Keeper = { name: string, yours: bool, works: number, when: string }
 type Chapter = {
   title: string,
@@ -164,6 +195,12 @@ fn said(why: string) -> string = ended(quoted((why.includes("Error: ") ? why.spl
 fn quoted(why: string) -> string = why.split("`").map((s, i) => i == 0 ? s : i % 2 == 1 ? "“" + s : "”" + s).join("")
 fn ended(why: string) -> string = why == "" || why.endsWith(".") || why.endsWith("!") || why.endsWith("?") ? why : why + "."
 
+// The first letter of a reason big, for when it stands by itself.
+fn ready(why: string) -> string = why.slice(0, 1).toUpperCase() + why.slice(1).replaceAll("'", "’")
+
+// How far along you are with something you remember. You watch some of them.
+fn along(k: Kept) -> string = [k.along == "want" ? (k.kind == "show" || k.kind == "film" ? "Want to watch" : "Want to read") : k.along == "reading" ? (k.kind == "show" || k.kind == "film" ? "Watching" : "Reading") : k.along.slice(0, 1).toUpperCase() + k.along.slice(1), k.upto == "" ? "" : k.along == "" ? `Up to ${k.upto}` : `up to ${k.upto}`, k.score].filter(s => s != "").join(", ")
+
 fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
 
 // A wide screen may fold down the middle, so it always holds the same number on each side. Nothing sits on the crease.
@@ -172,7 +209,10 @@ fn halves(width: number) -> bool = width >= 600
 // Bigger covers is one step fewer, and smaller is one step more. A list has one column for each side.
 fn across(width: number, room: number, covers: string, list: bool) -> number = list ? (halves(width) ? 2 : 1) : room >= 1560 ? (covers == "large" ? 6 : covers == "small" ? 12 : 10) : room >= 930 ? (covers == "large" ? 4 : covers == "small" ? 10 : 6) : room >= 600 || halves(width) ? (covers == "large" ? 2 : covers == "small" ? 6 : 4) : (covers == "large" ? 1 : covers == "small" ? 3 : 2)
 fn thumb(covers: string) -> number = covers == "large" ? 88 : covers == "small" ? 40 : 56
-fn rowsOf(all: Series[60], n: number) -> Shelfful[60] = range(60).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s))
+fn rowsOf(all: Series[60], n: number) -> Shelfful[60] = range(60).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s, heaps=[], within=[]))
+
+// Every page of one place that has answered, in order.
+fn pagesOf(spot: string, all: Listing[64], onwards: Onward[200]) -> Listing[64] = [spot].concat(onwards.filter(o => o.of == spot).map(o => o.at)).slice(0, 64).map(at => all.filter(p => p.leaf == at)).flat().slice(0, 64)
 
 // How much of a cover is here. One that has a whole chapter behind it is whole.
 fn filled(s: Series) -> number = match s.coming { case some(c) => s.here > 0 ? 1 : c.have / max(1, c.pages), case none => 1 }
@@ -181,12 +221,16 @@ fn partly(s: Series) -> bool = s.read > 0 && s.read < s.chapters
 fn saved(here: number, chapters: number) -> string = here == 0 ? "Not saved here" : `${here} of ${chapters} saved`
 // Under a cover: what’s missing here, how far you are, how many there are, or why it was found.
 fn count(s: Series) -> string = s.here < s.chapters ? saved(s.here, s.chapters) : partly(s) ? `${s.read} of ${s.chapters} read` : s.read > 0 && s.read == s.chapters ? "Read" : many(s.chapters, "chapter")
-fn arriving(c: Coming) -> string = c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
-fn under(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => why(s) }
+fn coming(c: Coming) -> string = c.over ? (c.pages == 0 ? "Stopped" : `${c.have} of ${c.pages} kept`) : c.pages == 0 ? (c.paused ? "Paused" : "Not started yet") : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${many(c.pages, "comic")}`
+fn arriving(c: Coming) -> string = c.from != none ? coming(c) : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
+fn under(s: Series) -> string = s.missing > 0 ? `${s.missing} missing, ${detail(s)}` : detail(s)
+fn detail(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => why(s) }
+fn spellingOf(words: string, m: Matched?) -> string = match m { case some(name) => `Closest match for “${words}” is “${name.name}”.`, case none => "" }
+fn closest(words: string, hits: Found) -> string = words == "" || !hits.guess ? "" : match first(hits.series) { case some(s) => spellingOf(words, s.matched), case none => "" }
 fn why(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }
 
 // The route shows how far you are, so somebody who can’t see it is told.
-fn aloud(s: Series) -> string = s.here < s.chapters && partly(s) ? `${under(s)}, ${s.read} of ${s.chapters} read` : under(s)
+fn aloud(s: Series) -> string = [detail(s), s.here < s.chapters && partly(s) ? `${s.read} of ${s.chapters} read` : "", s.missing > 0 ? `${many(s.missing, "chapter")} missing` : ""].filter(t => t != "").join(", ")
 
 // Which pages were put right since you read them. Up to three are named, and more are counted.
 fn mended(pages: number[500]?) -> string = match pages { case some(all) => all.isEmpty() ? "" : all.length == 1 ? `Page ${all.join("")} was fixed` : all.length <= 3 ? `Pages ${all.slice(0, all.length - 1).join(", ")} and ${all.slice(all.length - 1).join("")} were fixed` : `${all.length} pages were fixed`, case none => "" }

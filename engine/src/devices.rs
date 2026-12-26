@@ -2,6 +2,7 @@
 use crate::{
     R,
     action::{Answer, Asked},
+    alone,
     answers::{many, now},
     copy::{Copier, Done, KEEP, link},
     disk, gone,
@@ -21,7 +22,9 @@ use ferry_core::{
 use serde_json::json;
 use std::{fmt::Write, net::TcpStream, path::Path, thread, time::Duration};
 
-const DAY: u64 = 24 * 60 * 60;
+pub(crate) const DAY: u64 = 24 * 60 * 60;
+/// What a device says if it knows when it shares its folder with another one, with the day it last said so.
+pub(crate) const LOOKS: &str = "alone";
 /// How long a pairing link works for.
 const MINUTES: u64 = 10;
 
@@ -85,8 +88,14 @@ fn here(shelf: &Shelf, home: &Path) -> R<String> {
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| rustix::system::uname().nodename().to_string_lossy().trim_end_matches(".local").to_string());
     shelf.say(me.as_bytes(), "name", if name.is_empty() { "A device" } else { &name })?;
+    // The others only count on what's here if this device looks for anybody else in its folder. An older Ferry doesn't, and
+    // it leaves the day a newer one said so as it was. That's why this is said before the day it was last on.
+    // The folder may be on a drive that isn't there now, and then it's tried again before it matters.
+    let today = (now() / DAY).to_string();
+    let _ = alone::stay(shelf, &me, false);
+    shelf.say(me.as_bytes(), LOOKS, &today)?;
     // Once a day, so the others can say when this one was last on.
-    shelf.say(me.as_bytes(), "on", &(now() / DAY).to_string())?;
+    shelf.say(me.as_bytes(), "on", &today)?;
     if let Some(door) = shelf.own("door")?.filter(|door| !door.is_empty()) {
         shelf.say(me.as_bytes(), "ferry", &door)?;
     }
@@ -144,8 +153,8 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
     Ok(all)
 }
 
-/// Before copying from one of your own devices, hears what you keep private there. Otherwise it would be shared from here
-/// until the next swap.
+/// Before putting anything from one of your own devices on this shelf, hears what you keep private there. Otherwise it would
+/// be shared from here until the next swap. Ask once you have its list, or that could hold something newer than what you heard.
 pub(crate) fn hear_first(shelf: &Shelf, home: &Path, link: &str) -> R<()> {
     let Some(ours) = ours::ours(home)? else { return Ok(()) };
     if !known::place(home, link)?.way.is_some_and(|way| way.caller == Caller::Mine) {

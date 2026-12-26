@@ -127,7 +127,7 @@ pub(crate) fn tool(a: &Action) -> Value {
     let mut properties = Map::new();
     for need in a.needs {
         let kind = match need.kind {
-            Kind::Text => json!({ "type": "string", "description": need.says }),
+            Kind::Text | Kind::Secret => json!({ "type": "string", "description": need.says }),
             Kind::Number => json!({ "type": "integer", "minimum": 0, "description": need.says }),
             Kind::Yes => json!({ "type": "boolean", "description": need.says }),
         };
@@ -138,7 +138,7 @@ pub(crate) fn tool(a: &Action) -> Value {
         "name": a.name,
         "description": a.says,
         "inputSchema": { "type": "object", "properties": properties, "required": must, "additionalProperties": false },
-        "annotations": { "readOnlyHint": matches!(a.does, Does::Looks | Does::LooksFurther), "destructiveHint": matches!(a.name, "repair" | "remove" | "empty"), "openWorldHint": matches!(a.name, "copy" | "repair") }
+        "annotations": { "readOnlyHint": matches!(a.does, Does::Looks | Does::LooksFurther), "destructiveHint": matches!(a.name, "repair" | "remove" | "empty"), "openWorldHint": matches!(a.name, "copy" | "repair" | "browse" | "keep" | "lookup" | "import") }
     })
 }
 /// News of one kind since a cursor. The cursor is the number of the last news seen, so nothing is remembered here.

@@ -37,15 +37,15 @@ impl Shelf {
         raw: Option<&[u8]>,
     ) -> R<()> {
         self.recall(work, &same(pages.iter().map(|f| f.print)))?;
-        let print = raw.map(|raw| *Print::of(raw).as_bytes());
-        let sql = "update work set \"by\" = ?, release = ?, raw = ?, was = ? where id = ?";
+        let print = self.keep_release(raw)?;
+        let sql = "update work set \"by\" = ?, release = ?, was = ? where id = ?";
         self.db
-            .run(sql, params![by.to_string(), print, raw, was.map_or(String::new(), |was| was.to_string()), work])
+            .run(sql, params![by.to_string(), print, was.map_or(String::new(), |was| was.to_string()), work])
             .map(drop)
     }
     /// Everything that's here, for the signed shelf. The people you invited only hear about what isn't private.
     pub(crate) fn items(&self) -> R<Vec<Listed>> {
-        let sql = "select \"by\", release, work.title, work.series, part, private, chapter from work cross join series on series.id = part
+        let sql = "select \"by\", release, work.title, work.series, part, private or not checked, chapter from work cross join series on series.id = part
             where release is not null and away = 0 order by work.spot";
         let read =
             |r: &Row| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?));
@@ -90,8 +90,5 @@ impl Shelf {
     pub(crate) fn unlist(&self) -> R<()> {
         ["newest", "library", "list"].iter().try_for_each(|name| self.unset(name))?;
         self.keep_parts(false, &[])
-    }
-    pub(crate) fn release(&self, print: &Print) -> R<Option<Vec<u8>>> {
-        self.db.one("select raw from work where release = ? limit 1", [print.as_bytes()], |r| r.get(0))
     }
 }

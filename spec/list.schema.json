@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A list of what somebody read",
+  "description": "Anything that can write this can bring its list into Ferry with `ferry import`. What it leaves out can also be empty. What this doesn't name is ignored. A part that isn't written right is left out, and a line without a title and a kind is too.",
+  "type": "object",
+  "required": ["ferry", "version", "things"],
+  "properties": {
+    "ferry": { "const": "list" },
+    "version": { "const": 1 },
+    "from": { "type": "string", "description": "Your app's name. People see it before anything is brought in" },
+    "things": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "kind"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "pattern": "^[a-z]{1,20}$", "description": "One word: comic, book, audio, film or show. Another word is kept as it is" },
+          "links": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z0-9/-]{1,40}:(?!//)\\S{1,200}$" },
+            "description": "Where else it's known, the best one first, as PLACE:ID. The ID is up to 200 bytes, with no spaces, and it isn't a web address. Two lists that share one mean the same thing. If yours is the only place, use your own name: myapp:123"
+          },
+          "state": { "type": "string", "enum": ["", "want", "reading", "paused", "dropped", "finished"] },
+          "upto": { "type": ["string", "number"], "pattern": "^(\\d{1,6}(\\.\\d{1,3})?)?$", "minimum": 0, "maximum": 999999, "description": "The last chapter or episode they finished, like 43 or \"10.5\"" },
+          "began": { "type": "string", "pattern": "^(\\d{4}(-\\d{2}(-\\d{2})?)?)?$" },
+          "ended": { "type": "string", "pattern": "^(\\d{4}(-\\d{2}(-\\d{2})?)?)?$" },
+          "score": { "type": "number", "minimum": 0, "maximum": 100, "description": "Out of 100. Zero means unrated" },
+          "note": { "type": "string", "description": "The same" }
+        }
+      }
+    },
+    "facts": { "type": "array", "description": "Only Ferry writes this, and then it counts instead of `things`. Leave it out" }
+  },
+  "examples": [
+    { "ferry": "list", "version": 1, "things": [{ "title": "Harbour Dog", "kind": "comic" }] },
+    {
+      "ferry": "list",
+      "version": 1,
+      "from": "My reader",
+      "things": [
+        { "title": "Mars Mail", "kind": "comic", "links": ["anilist:30013", "mal/manga:13"], "state": "reading", "upto": 43, "began": "2019-05" },
+        { "title": "Night Train", "kind": "film", "links": ["myreader:8812"], "state": "finished", "ended": "2020-11-02", "score": 90 }
+      ]
+    }
+  ]
+}

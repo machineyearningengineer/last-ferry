@@ -46,6 +46,21 @@ const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tm
   T("and they learn no names, no fingerprints and nothing that was asked", shut.size > 600_000 && !shut.found.length, `${(shut.size / 1e6).toFixed(1)} MB heard${shut.found.map(f => `, with ${f}`).join("")}`)
   T("where a copy in the open tells them all of it", open.r.here === 1 && open.found.length === open.of, open.found.join(", ")) }
 
+// Count private lines, including the one that brings the lists. Every chapter has four different pages and a repeat.
+{ const dir = `${tmp}/short`; mkdirSync(dir)
+  for (let n = 1; n <= 6; n++) {
+    const cover = picture()
+    writeFileSync(`${dir}/Chapter ${n}.cbz`, zip([cover, picture(), picture(), picture(), cover].map((b, i) => [`${i}.png`, b])))
+  }
+  const short = await share("short"); let lines = 0
+  const port = await listen(createServer(a => {
+    lines++; const b = connect(short.port, "127.0.0.1")
+    for (const s of [a, b]) s.on("error", () => {})
+    a.pipe(b); b.pipe(a)
+  }))
+  const r = await copy(short.link.replace(/:\d+/, `:${port}`))
+  T("the next chapter uses the same private lines", r.code === 0 && r.here === 6 && lines <= 5, `${lines} lines, ${r.here} chapters`) }
+
 // Another program, written by other people, on the other end.
 const dial = more => new Promise(ok => { const s = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false, ...more }, () => ok(s)); s.on("error", e => ok({ refused: e.code ?? e.message })) })
 const only = s => createHash("sha256").update(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))).digest("hex")
@@ -72,7 +87,7 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
 
 // A plain file server can't open a private line. The link has to say so, and nothing falls back to it by itself.
 { let asked = 0; const port = await listen(web((q, a) => { asked++; fetch(near(ann.link) + q.url).then(async r => a.writeHead(r.status, { "content-length": r.headers.get("content-length") }).end(Buffer.from(await r.arrayBuffer()))) }))
-  const no = await copy(at(port)), quiet = asked, yes = await copy(at(port, ann.key, "?plain")); T("a plain server isn't used by accident", no.code === 2 && quiet === 0 && /may be busy, or it isn't a ferry/.test(no.said) && !no.said.includes("?plain"), no.said.trim().split("\n").at(-1)); T("and it's used when the link says it's plain", yes.code === 0 && yes.here === 1 && asked > 0) }
+  const no = await copy(at(port)), quiet = asked, yes = await copy(at(port, ann.key, "?plain")); T("a plain server isn't used by accident", no.code === 2 && quiet === 0 && /isn't a ferry/.test(no.said) && !no.said.includes("?plain"), no.said.trim().split("\n").at(-1)); T("and it's used when the link says it's plain", yes.code === 0 && yes.here === 1 && asked > 0) }
 
 // A plain server you've copied from before. It would help, but asking it would tell everybody on the way what you're copying.
 { let asked = 0; const port = await listen(web((q, a) => { asked++; a.writeHead(404, { "content-length": 0 }).end() })), known = at(port, ann.key.replace(/^./, c => c === "A" ? "B" : "A"), "?plain")
@@ -85,8 +100,24 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
   T("they get 15 seconds to ask, the same as anybody", took !== null && took < 20_000, `${(took / 1000).toFixed(0)} s`) }
 { const held = Array.from({ length: 40 }, () => { const s = connect(ann.port, "127.0.0.1"); s.on("error", () => {}); s.write("GET /"); return s }); await new Promise(ok => setTimeout(ok, 300)); setTimeout(() => { for (const s of held) s.destroy() }, 3000); const r = await copy(ann.link)
   T("a ferry that's full is waited for, and nobody asks in the open", r.code === 0 && r.said.includes("Waiting for a place") && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
-{ let calls = 0, until = 0; const port = await listen(createServer(a => { a.on("error", () => {}); if (calls++ === 1) until = Date.now() + 3000; if (calls > 1 && Date.now() < until) return a.end("HTTP/1.1 503 Busy\r\ncontent-length: 0\r\nretry-after: 1\r\nconnection: close\r\n\r\n"); const b = connect(ann.port, "127.0.0.1"); b.on("error", () => {}); a.pipe(b); b.pipe(a) }))
-  const from = Date.now(), r = await copy(at(port)); T("one that's full for a moment is waited for", r.code === 0 && r.here === 1 && calls > 4, `${calls} calls, ${((Date.now() - from) / 1000).toFixed(1)} s`) }
+// Every version of Ferry has said these words when it's full, since the first. If the line breaks they can be lost.
+for (const [name, no] of [["one that's full for a moment is waited for, even an old one", a => a.end("HTTP/1.1 503 Busy\r\ncontent-length: 0\r\nretry-after: 1\r\nconnection: close\r\n\r\n")], ["and so is one we never heard say it, because the line broke", a => a.once("data", () => a.resetAndDestroy())]]) {
+  let calls = 0, until = 0; const port = await listen(createServer(a => { a.on("error", () => {}); if (calls++ === 1) until = Date.now() + 3000; if (calls > 1 && Date.now() < until) return no(a); const b = connect(ann.port, "127.0.0.1"); b.on("error", () => {}); a.pipe(b); b.pipe(a) }))
+  const from = Date.now(), r = await copy(at(port)); T(name, r.code === 0 && r.here === 1 && calls > 4, `${calls} calls, ${((Date.now() - from) / 1000).toFixed(1)} s`) }
+// A ferry that takes its time isn't full, and isn't a stranger.
+{ const port = await listen(createServer(a => { a.on("error", () => {}); a.pause(); setTimeout(() => { const b = connect(ann.port, "127.0.0.1"); b.on("error", () => {}); a.pipe(b); b.pipe(a) }, 3000) }))
+  const from = Date.now(), r = await copy(at(port)), took = Date.now() - from; T("a ferry that's slow to answer is waited for", r.code === 0 && r.here === 1 && took >= 3000 && !r.said.includes("Waiting for a place"), `${(took / 1000).toFixed(1)} s`) }
+// Whoever isn't a ferry gives themselves away with their first answer, so nobody waits a minute and a half for a place there.
+{ const hears = act => listen(createServer(a => { a.on("error", () => {}); a.once("data", () => act(a)) })), html = "<h1>Welcome</h1>"
+  const left = () => new Promise(ok => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)) }) })
+  const all = [["a website", await hears(a => a.end(`HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: ${html.length}\r\n\r\n${html}`))],
+    ["a website without that page", await hears(a => a.end("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n"))],
+    ["a website that answers without listening", await listen(createServer({ pauseOnConnect: true }, a => { a.on("error", () => {}); setTimeout(() => a.end("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n", () => a.destroy()), 200) }))],
+    ["something that isn't a website either", await hears(a => a.end("SSH-2.0-OpenSSH_10.0\r\n"))],
+    // The first test versions listened for 15 seconds, and hung up. This one is quicker.
+    ["a ferry from before private lines", await hears(a => setTimeout(() => a.end(), 1000))], ["a port with nobody behind it", await left()]]
+  await Promise.all(all.map(async ([name, port]) => { const from = Date.now(), r = await copy(at(port)), took = Date.now() - from
+    T(`${name} is noticed straight away`, r.code === 2 && r.here === 0 && took < 10_000 && (name.startsWith("a port") ? /can't reach/ : name.startsWith("a ferry") ? /hung up before .* may be starting/ : /whoever answered isn't a ferry/).test(r.said) && !/Waiting for a place|\?plain/.test(r.said), `${(took / 1000).toFixed(1)} s, ${r.said.trim().split("\n").at(-1)}`) })) }
 { const from = Date.now(), all = await Promise.all(Array.from({ length: 40 }, () => copy(ann.link))), bad = all.filter(r => r.code !== 0 || r.here !== 1)
   T("forty people want the only copy at once, and all of them get it", bad.length === 0, bad[0]?.said.trim().split("\n").at(-1) ?? `${((Date.now() - from) / 1000).toFixed(1)} s`) }
 { const rebound = connect(ann.port, "127.0.0.1"), said = await new Promise(ok => { let b = ""; rebound.on("data", d => b += d); rebound.on("end", () => ok(b)); rebound.write("GET /works HTTP/1.1\r\nhost: evil.local\r\nconnection: close\r\n\r\n") }); T("a website can't point its own name here and be taken for the owner", said.startsWith("HTTP/1.1 404")) }

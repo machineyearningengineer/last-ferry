@@ -4,7 +4,7 @@ use crate::{
     R, answers,
     coming::{self, Note},
     copy::{Copier, Done, link, room},
-    known,
+    devices, known,
     line::Line,
     page,
     part::Part,
@@ -29,6 +29,7 @@ impl Copier<'_> {
         let mut line = Line::new(place.clone());
         line.wait_for_a_place(self.say)?;
         let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
+        devices::hear_first(self.shelf, self.home, from)?;
         done.name = name::clean(&name);
         shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         let (mark, list) = (format!("follow {key}"), now.1.list.to_string());
@@ -48,6 +49,22 @@ impl Copier<'_> {
 
         let (mut turn, mut listed) = (0, HashSet::new());
         for some in items.chunks(SOME) {
+            // Only speculate about new releases. A known twin may need to be looked up again
+            // after a removal. Leave that decision and all changes to the shelf in list order.
+            if !place.plain {
+                let mut files = vec![];
+                for item in some {
+                    let p = item.release;
+                    if !listed.contains(&p)
+                        && !files.contains(&p)
+                        && shelf.twin(&p)?.is_none()
+                        && shelf.release(&p)?.is_none()
+                    {
+                        files.push(p);
+                    }
+                }
+                line.ahead(&files);
+            }
             let mut new = vec![];
             for item in some {
                 turn += 1;
@@ -62,6 +79,7 @@ impl Copier<'_> {
             done.queued += new.len();
             self.covers(&mut line, &new)?;
         }
+        shelf.lists(&key.to_string(), &items.iter().map(|item| item.release).collect::<Vec<_>>())?;
         self.leave(&leaving)?;
         done.any()?;
         // One that couldn't be read may be fine next time, so look again even if their shelf hasn't changed.
@@ -123,7 +141,7 @@ impl Copier<'_> {
     /// Puts them on the shelf, with none of their pages yet.
     pub(crate) fn save(&self, new: &[(Note, Vec<u8>)]) -> R<()> {
         let root = &self.shelf.root;
-        new.iter().try_for_each(|(note, raw)| note.save(root, raw))?;
+        new.iter().try_for_each(|(note, raw)| note.save(self.shelf, raw))?;
         let change = self.shelf.begin()?;
         for (note, _) in new {
             let at = note.at(root);

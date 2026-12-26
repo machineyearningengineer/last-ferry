@@ -2,17 +2,35 @@
 //! can never have is decided in `core/src/http.rs`.
 use crate::{
     R,
-    action::{Answer, Asked},
+    action::{Action, Answer, Asked, Does, Kind, Need, may},
     owner,
     shelf::Shelf,
 };
 use serde_json::json;
 
+pub(crate) const SITES: Action = Action {
+    name: "sites",
+    says: "Which websites may read what this ferry shares. None, unless you let one",
+    needs: &[],
+    does: Does::LooksFurther,
+    run: sites,
+};
+pub(crate) const ALLOW: Action = Action {
+    name: "allow",
+    says: "Let one website read what this ferry shares, from its visitors' browsers. It never sees what you've read",
+    needs: &[
+        Need { name: "site", kind: Kind::Text, must: true, says: "Its address, like https://reader.example" },
+        may("off", Kind::Yes, "Stop letting it"),
+    ],
+    does: Does::Changes,
+    run: allow,
+};
+
 /// Enough for anybody, and few enough to look through.
 const MOST: usize = 50;
 
 /// A website's address, written the one way a browser writes it: `https://reader.example`, with nothing after the name.
-fn address(text: &str) -> Option<String> {
+pub(crate) fn address(text: &str) -> Option<String> {
     let text = text.trim().to_ascii_lowercase();
     let text = text.strip_suffix('/').unwrap_or(&text);
     let (kind, name) = text.split_once("://")?;
@@ -35,11 +53,11 @@ fn says(a: &Asked, shelf: &Shelf, all: &[String]) -> R<Answer> {
     let text = if all.is_empty() { "No website can read this ferry".into() } else { lines.join("\n") };
     Ok(Answer::new(json!({ "sites": all, "links": links }), text))
 }
-pub(crate) fn sites(a: &Asked) -> R<Answer> {
+fn sites(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     says(a, &shelf, &all(&shelf)?)
 }
-pub(crate) fn allow(a: &Asked) -> R<Answer> {
+fn allow(a: &Asked) -> R<Answer> {
     let site = address(a.text("site").unwrap_or(""))
         .ok_or("That isn't a website's address. Write it like https://reader.example, with nothing after the name")?;
     let shelf = a.shelf()?;

@@ -57,56 +57,6 @@ enum Paint {
   }
 }
 
-/// Covers that are ready to draw. It keeps the ones you were just looking at, up to a limit, and forgets the rest.
-@MainActor final class Prints {
-  static let shared = Prints()
-  final class Print {
-    let image: CGImage
-    /// The colour there's most of, not counting greys unless that's all there is.
-    let dye: CGColor
-    init(_ image: CGImage, _ dye: CGColor) { (self.image, self.dye) = (image, dye) }
-  }
-  private let kept = NSCache<NSString, Print>()
-  init() { kept.totalCostLimit = 96 << 20 }
-
-  private func name(_ from: String, _ most: Int) -> NSString { "\(most) \(from)" as NSString }
-  func now(_ from: String, most: Int) -> Print? { kept.object(forKey: name(from, most)) }
-  func get(_ from: String, most: Int) async -> Print? {
-    if let it = now(from, most: most) { return it }
-    guard let url = URL(string: from), let data = try? await URLSession.shared.data(from: url).0, !Task.isCancelled,
-      let image = await unpack(data, most: most)
-    else { return nil }
-    let it = Print(image, await Task.detached { Self.dye(image) }.value)
-    kept.setObject(it, forKey: name(from, most), cost: image.bytesPerRow * image.height)
-    return it
-  }
-  nonisolated static func dye(_ image: CGImage) -> CGColor {
-    let (w, h) = (24, 36)
-    var dots = [UInt8](repeating: 0, count: w * h * 4)
-    let drawn = dots.withUnsafeMutableBytes { raw -> Bool in
-      guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-        let paper = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-      else { return false }
-      paper.interpolationQuality = .medium
-      paper.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-      return true
-    }
-    guard drawn else { return CGColor(gray: 0.5, alpha: 1) }
-    // Twelve families of colour, and one for greys. Greys count for less, so a white page with a red coat is red.
-    var sums = [SIMD4<Double>](repeating: .zero, count: 13)
-    for i in 0..<(w * h) {
-      let (r, g, b) = (Double(dots[i * 4]) / 255, Double(dots[i * 4 + 1]) / 255, Double(dots[i * 4 + 2]) / 255)
-      let top = max(r, g, b), low = min(r, g, b), far = top - low
-      var hue = 0.0
-      if far > 0 { hue = top == r ? (g - b) / far : top == g ? 2 + (b - r) / far : 4 + (r - g) / far }
-      let grey = far < 0.12, weight = grey ? 0.25 : 0.3 + far
-      sums[grey ? 12 : Int((hue * 2 + 12).rounded()) % 12] += SIMD4(r, g, b, 1) * weight
-    }
-    guard let most = sums.max(by: { $0.w < $1.w }), most.w > 0 else { return CGColor(gray: 0.5, alpha: 1) }
-    return Paint.mix(most.x / most.w, most.y / most.w, most.z / most.w)
-  }
-}
-
 /// One series, as Flow draws it. `part` is how much of its cover is here.
 struct FlowCover: Equatable {
   var id = "", says = "", cover = "", part = 1.0, sending = false
@@ -456,7 +406,8 @@ struct SpineLook: Equatable {
     // Its name is in one colour on what's here, and in the page's own on what isn't.
     let from = 10 + CGFloat(look.top), room = size.height - foot - from - 6
     guard room > 12 else { return }
-    let big = min(15 * words, whole.width * 0.62)
+    // A taller book has a bigger name on it.
+    let big = min(15 * words * max(1, size.height / 232), whole.width * 0.62)
     for (colour, y, tall) in [(page, 0, dry), (ink, dry, size.height - dry)] where tall > 0 {
       c.saveGState()
       c.clip(to: CGRect(x: 0, y: y, width: size.width, height: tall))

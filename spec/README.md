@@ -61,7 +61,20 @@ A release can hold any kind of file, so all four columns work today. What’s mi
 
 **A long file comes in pieces.** One entry holds up to 64 MB. A longer file is cut every 16 MB into entries that follow each other, all with the same `type`, and only the last is shorter. The first also says `whole`: the print and the length of what they make together. So everybody who cuts the same film gets the same pieces, and a list whose pieces don’t add up is refused. That only proves the lengths. Whoever joins the pieces checks `whole.print` before using what they make. A picture is never cut. This version reads releases of up to 4 GB.
 
-**One thing is missing: a place.** A bookmark, a comment, a link and “where I was” all point inside a release, and only comments can today, by page number. A place should be the file’s number, then how far into it: nothing for a picture, a position in text, or seconds. We’ll settle it once and use it for all four.
+### A place inside a release
+
+Bookmarks, links, comments and reading progress use the same place. The release is named separately. Count files in reading order from 1, counting a whole run of pieces once. A picture takes no further position. A viewer checks that the position exists before using it.
+
+| Where | Place |
+|---|---|
+| Third picture | `{"file":3}` |
+| Page 12 of a PDF | `{"file":1,"page":12}` |
+| Half a minute into the second recording | `{"file":2,"seconds":30}` |
+| In a book | `{"file":1,"part":"Text/one.xhtml","characters":3,"words":"the sea"}` |
+
+Use only one row’s fields. Counts are whole numbers. Pages start at 1, seconds and characters at 0. The part is a relative name inside the book, with no backslash, colon, control character, empty segment, `.` or `..`. Look it up by name inside the book. Never open it as an address or a path on disk. Count Unicode scalar values in that part’s plain text. Save a few words starting there. If they moved, use the closest exact match, taking the earlier one in a tie. If none remain, the place is unresolved.
+
+A place fits in 500 bytes of compact UTF-8 JSON. For a bookmark or progress value, keep writing a file alone as its decimal number. A link can carry the same value, percent-encoded in its fragment. A comment carries the object in `place`, or the older `page` number for a picture, never both. Neither means the whole release. A quotation in a shared link or comment is visible to whoever receives it.
 
 ## Signed lists
 
@@ -210,10 +223,10 @@ What you’ve read isn’t published, so no other program has to understand this
 | | Is |
 |---|---|
 | `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter. For a device, a number it picks for itself: 32 random hex digits, as text |
-| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. The rest are about [what you remember](#what-you-remember). Keep one you don’t know, and pass it on |
+| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. The rest are about [what you remember](#what-you-remember) and [your piles](#piles). Keep one you don’t know, and pass it on |
 | `spot` | The page, for a mark. The number of a choice, for `private`. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
-| `at` | Milliseconds since 1970, but always later than every fact this device has seen |
+| `at` | Milliseconds since 1970, but always later than every fact this device has seen. What [a list](#a-list-from-anywhere) says is much earlier |
 
 For each `about`, `what` and `spot`, the largest `(at, value)` wins. That’s the only rule. So it doesn’t matter which device tells which, in what order, or how often.
 
@@ -235,8 +248,9 @@ A comic, a book, a film or anything else you want to remember is an entry, and n
 
 | `what` | `spot` | `value` |
 |---|---|---|
-| `entry` | 0 | What kind of thing it is, in one word: `comic`, `book`, `audio`, `film` |
+| `entry` | 0 | What kind of thing it is, in one word: `comic`, `book`, `audio`, `film`, `show` |
 | `title` | 0 | What it’s called |
+| `state` | 0 | Where you are with it, in one word: `want`, `reading`, `paused`, `dropped`, `finished` |
 | `upto` | 0 | The last chapter you finished, like `43` or `10.5` |
 | `began`, `ended` | 0 | A date, as `2019`, `2019-05` or `2019-05-03` |
 | `off` | 0 | `1` once you removed it |
@@ -245,13 +259,44 @@ A comic, a book, a film or anything else you want to remember is an entry, and n
 
 **The number of some text** is the first 6 bytes of its SHA-256 after a byte that’s `01`, read as one big-endian number. A place’s number is that of `PLACE`.
 
-**Entries that say the same link are one thing.** Nothing joins them. It’s worked out each time, and the latest of each fact counts. Entries that were removed only go with others that have the same `at` for `off`, so what was removed at once comes back at once.
+**Entries that say the same link are one thing.** Nothing joins them. It’s worked out each time, and the latest of each fact counts. Entries that were removed only go with others that have the same `at` for `off`, so what was removed at once comes back at once. One that only a list ever told a device about goes with any that was removed.
 
 **A series is found by its chapters,** because its folder can be called something else on every device. Take the number of `entry name `, the entry’s 16 bytes and the series’ plain title, and clear its last 4 bits. That’s N, and it leaves room for 16 series with one name: take the first that no other series here goes by. Then each chapter of the series gets a fact `is`, with `spot` N and `value` `1`. A plain title is Unicode NFC, without space at either end, in lower case, and then NFC again.
 
 A series here is what the entry is about if one of its chapters points at a number of its own name, and the last thing said about any of those was `1`. Its new chapters then get the same facts. If no series here has the name, it’s one that has more than half of the chapters that point there, or is more than half made of them. That one doesn’t pass anything on, or a book of the best chapters would hand it to everything else in it. So saying “it isn’t this” counts on every device where the series has the same name, and where it has another, you say it there.
 
 For `anilist:30013` the entry is `6de5adfb9f75b7d77ad0284dc8a4b146`. The number of `anilist` is `446345481778200`, and N for a series called `One Piece` is `471881286517392`.
+
+### Piles
+
+A pile is comics somebody put together, in their own order. Its `about` is 16 random bytes. Only your own devices are told.
+
+| `what` | `spot` | `value` |
+|---|---|---|
+| `pile` | 0 | `1`, and empty once you removed it |
+| `called`, `note` | 0 | Its name, and why they’re together. Either can be empty |
+| `face` | 0 | The number of the comic whose cover it shows. If it’s empty, that’s the first one’s |
+| `in` | A comic’s number | What the pages of its first chapter are known by, in hex, a space, and what the series is called. Empty if you took it off |
+| `order` | A comic’s number | Its place |
+
+**A comic’s number** is that of `pile ` and the 32 bytes its first chapter is known by. Another device finds the series by that chapter, or else as the only one with that plain title. If it has neither, the comic is still in the pile, and says its name.
+
+**A place is text, and the pile is in the order of its places.** It’s at least 9 of `0123456789abcdefghijklmnopqrstuv` and never ends in `0`, so another always fits before it and after it. A new one is any text between its neighbours’, then 10 digits of the comic’s number, then `1`. So moving a comic changes nothing about the others, and two devices that use one gap at once still write two places. [Checked for every order that two devices could do it in](../research/proofs/Pile.tla).
+
+**A pile with no name and no note is only its comics,** so with fewer than two it isn’t shown. Nothing writes that down. A device that added one in the meantime still has it.
+
+### A list from anywhere
+
+What somebody read in another app comes in as one JSON file, and [its schema](list.schema.json) says what can be in it. Every reader we have, for a backup or a site, makes these same lines first. After that nothing knows where they’re from.
+
+- **A line needs a title and a kind.** Any other part that isn’t written right is left out.
+- **It’s something you remember already** if they share a link. If it has no link, it’s the one with the number of `name:KIND/PLAIN TITLE`, made like a link’s. If neither, it’s the only one here with its kind and plain title, or any you removed, unless the two have different links at one place.
+- **The furthest one counts.** A later chapter does, and so does the `state` that comes with it. If it’s just as far, it’s the `state` that’s later in the table above, unless you said yours yourself. A date or a link only fills an empty place.
+- **What you removed or took back stays that way.** Something that only a list ever told a device about is removed with whatever you removed that has the same link.
+- **It’s old news, so its facts say so.** For a chapter `n`, thrown into whole thousandths, `at` is 1 + `n` for `upto`, and 1 + 8 × `n` + the state’s place in the table, from 1, for `state`. For the rest it’s 1. If there’s a fact already, it’s one more than that has, if that’s later. So what you did on any device wins, and of two lists the furthest does. Before 2⁴⁰, only a list ever said it.
+- **What Ferry writes has `facts` too,** and if there are any, they count and `things` don’t. If you remember nothing yet, all of it goes in as it is. If you do, what it remembers is a list like any other, and which series that is gets asked again. Your place, your bookmarks and your choices count if they’re later, aren’t in the future and take nothing away.
+
+### How your devices swap them
 
 **A note** is every fact a device knows, as `[1, [fact, fact, …]]`, sorted by `about`, `what` and `spot`, closed with the AES key, a nonce of zeros and nothing extra signed. This cipher is safe to use like that: the most it gives away is that two notes are the same. And we want them to be the same, because then devices that agree have the same print.
 
@@ -270,7 +315,11 @@ A shelf is a signed list of signed lists, so having somebody’s library doesn�
 - **It shares only what it has.** A chapter with no pages here isn’t in this device’s own `library`.
 - **The same pages are the same chapter, whoever signed them.** If you already have them under another name, nothing is listed twice.
 - **If something leaves their shelf, it leaves yours too, unless you have its pages.** Nothing on your disk is removed because of somebody else.
-- **To make room, say you don’t have it, then ask.** A device stops answering `GET /have/RELEASE` for that chapter. Only then does it ask your other devices, and it deletes its pages if one of them has them all. Asking first isn’t safe: two devices would each let go because the other one had it.
+- **To make room, say you don’t have it, then ask.** A device stops answering `GET /have/RELEASE` for that chapter. Only then does it ask your other devices, and it deletes its pages if one of them has them all. Asking first isn’t safe: two devices would each let go because the other one had it. Whoever is asked looks at its disk first, and a file that’s gone or was changed doesn’t count. Neither does a chapter that isn’t finished there: if it has every page but the chapter is asleep or still arriving, it answers 404. Then the one asking fetches a page and checks it. The pages that weren’t fetched may still be damaged.
+- **Two devices with one folder have one copy.** So each leaves its number in `.ferry-devices/` there, when it starts and again every day, always before it answers. If a device finds another number in the folder that’s newer than 30 days, it deletes nothing and answers 404. It does the same when it can’t look, can’t write there, or when the file is on another disk than the folder. **A device whose number is in the folder never counts as having a copy, however old the number is.** It may have been off all that time. Only delete `.ferry-devices/` if no other device uses the folder and no program copies it anywhere else. A program that keeps two folders the same deletes the numbers in both, and then each device could count on the other.
+- **Every device that shares a folder needs a Ferry that does this.** One that does says so in a fact, `alone`, with the day, just before it says in `on` that it was on that day. One that doesn’t say it, or not for the day it was last on, isn’t counted. Nobody answers yes to your own devices while such a device was last heard to be on in the last 30 days, because whoever asks may be that one. If it never said a day, or one that hasn’t come yet, the 30 days start when that was first noticed. Three gaps are left. A device with an older Ferry that was off for more than 30 days can make room before anybody hears that it’s back, and so can one that just went back to an older Ferry. One whose clock is more than 30 days behind looks as if it’s been off that long. If any of them shares a folder, that can delete the only copy. So update every device first.
+- **A program that copies the folder anywhere else has to copy the numbers too.** Until it has, two devices can’t see that they share it, and the only copy could be deleted. If it skips hidden files, that’s always so. Don’t make room on such a folder.
+- **Only what can come back leaves.** A chapter stays if its file isn’t exactly what Ferry would make from its list: somebody may have added a page or a note.
 - **Removing something everywhere is a fact, `gone`.** A device that hears it moves its files to `.ferry-removed/` beside your comics, and doesn’t list that chapter from anybody again. Taking the fact back moves them back. After 30 days they’re deleted. Each device counts only days it was on, so a wrong clock can’t hurry it.
 - **The fact itself is never deleted.** Otherwise a device that was off for a year would bring everything back.
 
@@ -282,7 +331,7 @@ This works for anybody’s shelf. Your own devices do it for each other.
 |---|---|
 | Newest | `GET /by/KEY.json` |
 | Want | `GET /f/PRINT`. It’s a list or a page, and either way the print is checked |
-| Compare | `GET /have/RELEASE`, one bit per page, lowest bit first. A half-finished copy answers too, and sends the pages it has |
+| Compare | `GET /have/RELEASE`, one bit per page, lowest bit first. A half-finished copy answers too, and sends the pages it has. One with every page answers 404 until it’s finished |
 | Claim | `POST /claim/RELEASE`, signed by the ferry. `POST /leave/RELEASE` ends it. The beacon calls `GET /who` and `GET /have/RELEASE` before it believes a new one. Only a public ferry answers those |
 | Prove | `GET /f/PAGE`, a random one |
 | Withdraw | **Not built yet.** A signed request. Your own copy always stays. For a few releases, your ferry stops passing them on and says so. If many go at once, or a shelf suddenly empties, it asks you first. Repair doesn’t bring back what was withdrawn |

@@ -25,6 +25,29 @@ A tablet is laid out like an open Duo, with six covers across. Held upright it s
 
 Folding or unfolding keeps your page, and what you were searching for.
 
+## Adding a CBR or CB7
+
+Choose **Add comics** and select the file itself on a Mac or iPhone. Ferry makes a folder of numbered pictures in natural filename order, so page 2 comes before page 10. JPEG, PNG, WebP and AVIF pictures keep their original bytes. The original archive stays where it is. Other files inside it stay behind. A CBR or CB7 inside a folder you add stays untouched.
+
+Choose an unlocked, single-volume comic the system archive reader can open. Each archive can be up to 128 MiB, with at most 32 MiB per entry. One selection shares a limit of 256 MiB of archives, 384 MiB unpacked, 2,000 entries, 500 pictures and 1.2 billion pixels. A failed import leaves no partial book.
+
+## Adding a PDF
+
+Choose **Add comics** and select the PDF itself. On a Mac or iPhone, Ferry saves the pages as a folder of numbered JPEGs alongside your comics. The original stays where it is. A PDF already inside a folder you bring aboard stays untouched.
+
+Each PDF can be up to 128 MiB and must allow copying. One selection can contain up to 500 PDF pages, 256 MiB of PDFs, 1.2 billion rendered pixels and 384 MiB of JPEGs. The longest side of a saved page is at most 2560 pixels. If a book fails, its partial pages are discarded.
+
+## Organising the shelf
+
+On a Mac, drop a folder, CBZ, ZIP, PDF, CBR or CB7 onto the window. When only some files work, the message shows how many arrived and names up to three that failed. Retry just the ones that failed to avoid duplicates.
+
+Press `/` on a Mac to search when you aren’t typing in another field. Close a sheet with Escape or its close button. Clicking behind the sheet keeps your draft open.
+
+- **Find a translation.** Choose **Language** or **Translator** in the filters. Pick more than one to match any of those choices. Tags work together, so selecting two requires both. Use **Exclude** to leave out several choices. You can also type `lang:ja translator:"Blue Moon" -tag:horror -tag:crime`.
+- **Tag or rate several series.** Open **⋯** and choose **Edit several**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
+- **Choose a cover.** Open the series menu, then **Find details** and **Choose a saved cover**. This uses pages on your device. Only **Ask AniList** sends the search title to AniList.
+- **Share a list.** In a pile’s details, save a reading list for another Ferry reader or a web page that opens offline. Both include the note. Ratings are optional. Neither includes comic files.
+
 ## Reading
 
 | You want to | You do |
@@ -45,6 +68,9 @@ Folding or unfolding keeps your page, and what you were searching for.
 | Change how it looks | **⋯**, then **Theme and layout**. Pick a theme, or open a file somebody sent you. **Shelf** is covers, a list, **Flow** (one cover in front of you) or **Spines** (books standing side by side) |
 | Make room | **⋯** beside a chapter, then **Remove from this device**. It stays on your shelf and comes back when you open it. You only see this if another device of yours could have it, and Ferry asks that device first |
 | Read on several devices | **⋯**, then **Your devices**. On a computer with Ferry, run `ferry pair` and point the phone’s camera at the code, or paste the link. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
+| Bring comics from a server of yours | **+**, then **From a server**. Works with Komga, Kavita and Suwayomi. Look around, then **Keep them all**, or **Keep** beside one. They arrive by themselves while the app is open, a pause or a lost connection loses nothing, and only your own devices see them until you share them |
+| Compare reading progress | In **From a server**, open a comic you kept from Komga or Kavita and press **Compare places**. To advance the side that’s behind, press **Send my place** or **Use the server’s place**. [What goes to the server](../docs/fitting-in.md#compare-reading-progress) |
+| Bring in what you read elsewhere | **⋯**, then **Read elsewhere**. Say where: Mihon, MyAnimeList, AniList, [Goodreads, Letterboxd, a CSV file](../docs/fitting-in.md#a-spreadsheet-goodreads-or-letterboxd), another app or Ferry. Then choose the file, or type your name there. You see what it would bring before anything changes. **Save it all to a file** there writes down everything you did here |
 | Read with no internet | Open a series and press **Save all**. It says how many are saved |
 | Pick whose version you read | “+2” beside a chapter means two more people made it. You can always open one maker’s |
 
@@ -69,4 +95,4 @@ cd app && exact test      # every screen, without a phone, in under a second
 
 **Ready for a store, and not in one.** The icons, version, privacy form and network wording are in place, and `node app/build.mjs device` builds it for a real iPhone. Still to do: sign it, use it on a real phone for a while, answer Apple’s question about encryption, and Android. The icons come from [`brand/app-icon.mjs`](../brand/app-icon.mjs).
 
-Tried on a Mac, and on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone or Android. The Mac app isn’t signed by Apple, so there’s no download yet. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. Copying stops while the app is closed, and carries on when you open it. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet, so it calls your other devices and they can’t call it. What you add on the phone stays on the phone for now.
+Tried on a Mac, and on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone or Android. The Mac app isn’t signed by Apple, so there’s no download yet. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. Copying stops while the app is closed, and carries on when you open it. It can’t open EPUB files yet. It can’t share its own shelf yet, so it calls your other devices and they can’t call it. What you add on the phone stays on the phone for now.

@@ -12,6 +12,7 @@ publish.workspace = true
 ferry-engine = { path = "../engine" }
 mlua = { version = "0.11", features = ["luau"] }       # scripts from an agent, in a box of their own
 qrcodegen = "1.8"                                      # a link a phone can read off the screen
+rustix = { version = "1.1", features = ["termios"] }   # asks for a password without showing it
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [lints]

@@ -11,14 +11,16 @@ component Choice:
     is: string
     pick: action
     id: string
+    // Shorter, for a panel that hangs over what it changes.
+    low: bool
   inject:
     look: Look
   view:
-    column(gap=12, width="100%", role="radiogroup", aria-label=says, testId=id):
+    column(gap=(low ? 8 : 12), width="100%", role="radiogroup", aria-label=says, testId=id):
       text(says, class=Strong, color=look.ink)
-      row(gap=8, width="100%"):
+      row(gap=(low ? 4 : 8), width="100%"):
         for p in all key=p.id:
-          button(press=pick(p.id), appearance="none", border-radius=look.card_corner, flex=1, min-width=0, min-height=84, box-sizing="border-box", padding="12px 4px", display="flex", flex-direction="column", align-items="center", justify-content="center", gap=8, border-width=2, border-style="solid", border-color=(p.id == is ? look.ink : look.rule), background-color=(p.id == is ? look.ink : look.bg), role="radio", aria-checked=(p.id == is), aria-label=p.says, testId=`${id}-${p.id}`):
+          button(press=pick(p.id), appearance="none", border-radius=look.card_corner, flex=1, min-width=0, min-height=(low ? 60 : 84), box-sizing="border-box", padding=(low ? "4px 2px" : "12px 4px"), display="flex", flex-direction="column", align-items="center", justify-content="center", gap=(low ? 4 : 8), border-width=2, border-style="solid", border-color=(p.id == is ? look.ink : look.rule), background-color=(p.id == is ? look.ink : look.bg), role="radio", aria-checked=(p.id == is), aria-label=p.says, testId=`${id}-${p.id}`):
             Drawn(name=p.icon, size=24, color=(p.id == is ? look.bg : look.ink))
             text(p.says, class=Small, font-weight=(p.id == is ? 600 : 400), color=(p.id == is ? look.bg : look.ink), text-align="center", line-clamp=1)
 
@@ -39,6 +41,58 @@ component Names:
         for p in all key=p.id:
           button(press=pick(p.id), appearance="none", border-radius=look.pill_corner, min-height=48, box-sizing="border-box", padding="0 20px", display="flex", align-items="center", border-width=2, border-style="solid", border-color=(p.id == is ? look.ink : look.rule), background-color=(p.id == is ? look.ink : look.bg), role="radio", aria-checked=(p.id == is), testId=`${id}-${p.id}`):
             text(p.says, class=Small, font-weight=(p.id == is ? 600 : 400), color=(p.id == is ? look.bg : look.ink), line-clamp=1)
+
+// The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with
+// a screen reader, a keyboard or a thumb.
+component Dial:
+  props:
+    n: number
+    total: number
+    rtl: bool
+    dragged: action
+    dropped: action
+  inject:
+    look: Look
+  derive been = max(0, min(n, total) - 1)
+  derive left = max(0, total - max(1, n))
+  view:
+    column(flex=1, min-width=0, height=48, position="relative", justify-content="center"):
+      row(width="100%", padding="0 4px", box-sizing="border-box", align-items="center", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true):
+        if been > 0:
+          column(flex=been, min-width=0, height=2, background-color=look.pale)
+        column(width=22, height=22, flex-shrink=0, box-sizing="border-box", border-radius=99, background-color=look.lamp, border-width=3, border-style="solid", border-color=look.pale)
+        if left > 0:
+          column(flex=left, min-width=0):
+            Dashes(color=look.pale, down=false, up=false)
+      // iOS always counts a slider from the left, so right to left it's turned around.
+      // The box is what's clear, because a Mac draws its slider solid whatever it's told.
+      column(position="absolute", inset=0, justify-content="center", opacity=0.02):
+        if rtl:
+          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), rotate="180deg", width="100%", aria-label="Page", testId="slider")
+        else:
+          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), width="100%", aria-label="Page", testId="slider")
+
+// Some of it, from none to `most`. What you see is ours, and what you touch is the device's own slider.
+component Slide:
+  props:
+    says: string
+    n: number
+    most: number
+    moved: action
+    id: string
+  inject:
+    look: Look
+  view:
+    row(gap=20, width="100%", min-height=48, align-items="center", testId=id):
+      text(says, class=Strong, color=look.ink)
+      column(flex=1, min-width=0, height=48, position="relative", justify-content="center"):
+        row(width="100%", align-items="center", aria-hidden=true):
+          column(flex=n, min-width=0, height=2, background-color=look.ink)
+          column(width=20, height=20, flex-shrink=0, box-sizing="border-box", border-radius=99, background-color=look.lamp, border-width=2, border-style="solid", border-color=look.ink)
+          column(flex=(most - n), min-width=0, height=2, background-color=look.rule)
+        // The box is what's clear, because a Mac draws its slider solid whatever it's told.
+        column(position="absolute", inset=0, justify-content="center", opacity=0.02):
+          input(type="range", min=0, max=most, step=5, value=n, input=moved, change=moved, width="100%", aria-label=says, testId=`${id}-slider`)
 
 // On or off. The stop sails across.
 component Switch:

@@ -1,7 +1,7 @@
 //! Chapters that aren't here yet. Their signed lists are, so they have a place on the shelf like any other: you can find
 //! them, open them and mark a page. Only the pages have to come.
 use super::{
-    Shelf,
+    Shelf, db, own,
     rows::{Away, Sealed, Series, WORK, Work, bytes, path},
 };
 use crate::R;
@@ -13,6 +13,20 @@ fn prints(rows: Vec<[u8; 32]>) -> Vec<Print> {
     rows.into_iter().map(Print::from_bytes).collect()
 }
 impl Shelf {
+    /// The shelf of a folder that isn't there now, if everything in it was known once. Its drive may be away.
+    pub(crate) fn last(home: &Path, folder: &Path) -> R<Option<Shelf>> {
+        let folder = std::path::absolute(folder)?;
+        let here = |up: &Path| Some((up.canonicalize().ok()?, folder.strip_prefix(up).ok()?.to_path_buf()));
+        let (Some((up, rest)), Ok(home)) = (folder.ancestors().find_map(here), home.canonicalize()) else {
+            return Ok(None);
+        };
+        let root = up.join(rest);
+        if !home.join(format!("{}-{}.db", own::called(&home, &root), db::shape())).exists() {
+            return Ok(None);
+        }
+        let shelf = Shelf::open(&home, &root)?;
+        Ok(shelf.own("known")?.map(|_| shelf))
+    }
     /// Whether every page of this is on the disk.
     pub(crate) fn here(&self, release: &Print) -> R<bool> {
         let sql = "select 1 from work where release = ? and away = 0 limit 1";
@@ -30,11 +44,11 @@ impl Shelf {
     }
     /// What's on its way, in the order it was listed.
     pub(crate) fn coming(&self) -> R<Vec<Print>> {
-        self.db.all("select release from work where away = 1 order by id", [], |r| r.get(0)).map(prints)
+        self.db.all("select release from work where away > 0 and away = 1 order by id", [], |r| r.get(0)).map(prints)
     }
     /// What comes when you open it.
     pub(crate) fn asleep(&self) -> R<Vec<Print>> {
-        self.db.all("select release from work where away = 2 order by id", [], |r| r.get(0)).map(prints)
+        self.db.all("select release from work where away > 0 and away = 2 order by id", [], |r| r.get(0)).map(prints)
     }
     /// The ones asleep in a series.
     pub(crate) fn asleep_in(&self, series: &Series) -> R<Vec<Print>> {

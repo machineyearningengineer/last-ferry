@@ -1,7 +1,7 @@
 answer call "editions" with [{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}]
 answer call "home" with "http://127.0.0.1:5000/pass"
-answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}},{"id":"2","title":"Low Tide","here":1,"chapters":1,"read":0,"cover":"bb","first":"s1","sending":true,"matched":null,"coming":null,"now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"now":null},{"id":"4","title":"Tin Whale","here":2,"chapters":2,"read":2,"cover":"dd","first":"u1","sending":false,"matched":null,"coming":null,"now":null}],"next":null}
-answer call "reading" with [{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}]
+answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}},{"id":"2","title":"Low Tide","here":1,"chapters":1,"missing":0,"read":0,"cover":"bb","first":"s1","sending":true,"matched":null,"coming":null,"job":"","now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"missing":0,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"job":"","now":null},{"id":"4","title":"Tin Whale","here":2,"chapters":2,"missing":0,"read":2,"cover":"dd","first":"u1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}}]
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
 answer call "restyle" with true
 answer call "coming" with []
@@ -11,7 +11,7 @@ answer call "hold" with true
 answer call "bare" with true
 answer call "resume" with true
 answer call "forget" with true
-answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"private":false,"with":[]}
+answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
 answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[],"heading":"Volume 1","ends":"top ","credit":"","came":false},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"heading":"","ends":" ","credit":"","came":true},{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":2,"others":[],"heading":"Volume 2","ends":" bottom","credit":"","came":false}]
 answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
 answer call "readTo" with true
@@ -19,12 +19,45 @@ answer call "take" with true
 answer call "put" with true
 answer call "hung" with false
 answer call "finish" with true
+answer call "finishTo" with {"id":"r2","says":"Marked 3 chapters as read","undo":"[]"}
 answer call "turn" with true
 answer call "stay" with true
 answer call "keepPrivate" with ""
 answer call "seen" with {"open":false,"all":2,"kept":1,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":0,"shared":false}]}
 answer call "mark" with [5]
 answer call "marks" with [{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}]
+
+answer call "servers" with []
+answer call "tally" with {"fresh":2,"reading":1,"read":1,"lacking":0}
+answer call "piles" with [{"id":"p1","name":"Rainy days","title":"Rainy days","note":"","count":2,"here":2,"covers":["aa","bb"]}]
+answer call "inPile" with {"id":"p1","name":"Rainy days","note":"","tags":["Harbour"],"all":[{"number":7,"face":false,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":null,"job":""}},{"number":8,"face":false,"s":{"id":"","title":"Far Shore","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":null,"job":""}}]}
+answer call "pilesWith" with ["p1"]
+answer call "putIn" with {"id":"p1","says":"Added to Rainy days","undo":"[]"}
+answer call "takeOut" with {"id":"p1","says":"Taken off the pile","undo":"[]"}
+answer call "newPile" with {"id":"p2","says":"Made Later","undo":"[]"}
+answer call "together" with {"id":"p2","says":"Made a pile of A and B","undo":"[]"}
+answer call "changePile" with {"id":"p1","says":"","undo":""}
+answer call "removePile" with {"id":"","says":"Removed Rainy days","undo":"[]"}
+answer call "stepBack" with true
+answer call "editSeveral" with {"id":"","says":"Updated 2 comics","undo":"[]"}
+answer call "rate" with true
+answer call "correct" with true
+answer call "coverChoices" with {"current":"aa","picked":true,"next":0,"pictures":[{"print":"ba","title":"Blue Hour 2","label":"Chapter 2","wide":420,"tall":750,"small":true,"page":1,"pages":23,"release":"r2"}]}
+answer call "setCover" with true
+answer call "lookup" with {"matches":[{"id":"a","title":"Moonlit","year":"1998","creator":"Sora","summary":"A boat.","genres":"Travel"},{"id":"b","title":"Night lights","year":"2000","creator":"Moth","summary":"Another boat.","genres":"Fantasy"}]}
+answer call "saveDetails" with true
+answer call "tags" with [{"tag":"Harbour","count":3},{"tag":"Horror","count":2}]
+answer call "tagIt" with {"id":"","says":"","undo":""}
+answer call "kept" with [{"id":"v1","name":"Rain, not begun","where":"tag:Rainy is:new","count":3}]
+answer call "sought" with {"all":[{"key":"tag","text":"tag:Rainy","says":"Rainy","not":false},{"key":"is","text":"is:new","says":"Not started","not":false}],"words":"","odd":[],"count":3,"tags":[{"text":"tag:Rainy","says":"Rainy","include":"is:new","exclude":"is:new -tag:Rainy","on":true,"off":false},{"text":"tag:Horror","says":"Horror","include":"tag:Rainy is:new tag:Horror","exclude":"tag:Rainy is:new -tag:Horror","on":false,"off":false}],"languages":[],"translators":[]}
+answer call "others" with [{"name":"Ann’s attic","where":"from:\"Ann’s attic\"","count":2}]
+answer call "keepView" with {"id":"v2","says":"Kept Wet","undo":"[]"}
+answer call "dropView" with {"id":"","says":"Removed Rain, not begun","undo":"[]"}
+answer call "remembered" with {"all":[],"count":0}
+answer call "connect" with {"at":"s1","title":"Attic"}
+answer call "disconnect" with true
+answer call "keepFrom" with true
+answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":false,"keep":"keep-top","things":[{"id":"s1.a","title":"All series","on":"s1","at":"s1.a","progress":false,"here":false,"why":"","keep":""}],"next":null}
 
 test "the shelf shows every series, and what you're in the middle of":
   size 466x678
@@ -38,6 +71,7 @@ test "the shelf shows every series, and what you're in the middle of":
   expect layout "series-2" width == layout "series-3" width
 
 test "on an open screen, nothing sits on the crease or under the buttons":
+  answer call "piles" with []
   size 951x669
   prefer safe-area "0 85 0 0"
   clock data
@@ -58,7 +92,8 @@ test "a series says what it is, how far you are and where to go on":
   clock data
   expect text "begin" == "Continue Chapter 2"
   expect text "read" == "1 of 10 read"
-  expect tree has "missing"
+  expect text "chapter-count" == "10 chapters, 2 missing"
+  expect text "missing" == "2 chapters missing"
   expect name "others-r2" == "2 editions of Chapter 2"
   tap "begin"
   clock settle
@@ -191,6 +226,15 @@ test "a chapter can be marked as read without opening it":
   expect text "flip-done" == "Mark as read"
   tap "flip-done"
   clock data
+  tap "up-to-here"
+  clock settle
+  clock data
+  expect tree missing "editions"
+  expect state undo_says == "Marked 3 chapters as read"
+  tap "undo-now"
+  clock data
+  clock settle
+  expect state undoable == ""
 
 test "how you like to read is remembered":
   size 466x678
@@ -261,6 +305,17 @@ test "how it reads sits under the page, and touching the page puts it away":
   expect tree has "count"
   expect state release == "r2"
 
+test "a tall page draws in tiles without splitting the reading position":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":20000,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 951x669
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state release == "s1"
+  expect layout "tiles-1" height == layout "page-1" height
+  expect layout "tiles-1" height >= 5000
+
 test "a long strip is one column, and stays where you were when the screen folds":
   answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 951x669
@@ -299,14 +354,14 @@ test "in a long strip, half a page is half of what's drawn, however wide the scr
   expect state half == 500
 
 test "searching shows what was found, and why":
-  answer call "find" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":0,"cover":"aa","first":"r1","sending":false,"matched":{"kind":"work","name":"Lamplighter","release":"r9"},"coming":null,"now":null}],"guess":true}
+  answer call "find" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"matched":{"kind":"work","name":"Lamplighter","release":"r9"},"coming":null,"job":"","now":null}],"guess":true}
   size 466x678
   clock data
   type "search" "lampligter"
   clock data
   expect tree has "series-1"
   expect tree missing "series-2"
-  expect tree has "guess"
+  expect text "guess" == "Closest match for “lampligter” is “Lamplighter”."
   tap "series-1"
   clock settle
   clock data
@@ -332,7 +387,7 @@ test "the first start welcomes you, asks for nothing until you press, and lands 
   expect tree has "first-add"
   expect tree has "first-look"
   // A cover arrives, so they sail in.
-  answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"now":null}],"next":null}
+  answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"missing":0,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
   answer call "add__module" with 1
   tap "first-add"
   clock settle
@@ -387,19 +442,19 @@ test "it says what went wrong":
   expect tree has "broken"
 
 test "what's arriving fills up on the shelf, and pausing is a button of its own":
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 466x678
   clock data
   expect name "series-9" == "Night Garden, 12 of 40 pages"
   expect name "hush-9" == "Pause Night Garden"
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":26,"pages":40,"after":2,"paused":true,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":26,"pages":40,"after":2,"paused":true,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   tap "hush-9"
   clock data
   expect name "series-9" == "Night Garden, Paused, 26 of 40"
   expect name "hush-9" == "Resume Night Garden"
 
 test "a chapter that's half here opens from its cover":
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 466x678
   clock data
   tap "series-9"
@@ -407,14 +462,14 @@ test "a chapter that's half here opens from its cover":
   expect state release == "n1"
 
 test "the lamp lists everything arriving, with one pause for all of it":
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 466x678
   clock data
   tap "arriving"
   clock settle
   expect tree has "arriving-9"
   expect tree missing "drop-9"
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":true,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":true,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   tap "hush-all"
   clock data
   expect text "hush-all" == "Resume everything"
@@ -428,7 +483,7 @@ test "the lamp lists everything arriving, with one pause for all of it":
   expect tree has "all-here"
 
 test "a finished series joins the shelf by itself":
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":39,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":39,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 466x678
   clock data
   expect state changes == 0
@@ -545,6 +600,7 @@ test "a theme changes every colour at once, and the layout is a separate choice"
   expect tree missing "says-2"
 
 test "a list has one row for each, and two columns that miss the crease":
+  answer call "piles" with []
   size 951x669
   prefer safe-area "0 85 0 0"
   answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"list","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
@@ -564,17 +620,18 @@ test "Flow says what's in the middle, and why a search found it":
   // What you're in the middle of has its own place, so the first one here is the next.
   expect text "flow-name" == "Low Tide"
   expect tree has "flow-slider"
-  answer call "find" with {"series":[{"id":"4","title":"Tin Whale","here":2,"chapters":2,"read":0,"cover":"dd","first":"w1","sending":false,"matched":{"kind":"person","name":"Ann","release":null},"coming":null,"now":null}],"guess":false}
+  answer call "find" with {"series":[{"id":"4","title":"Tin Whale","here":2,"chapters":2,"missing":0,"read":0,"cover":"dd","first":"w1","sending":false,"matched":{"kind":"person","name":"Ann","release":null},"coming":null,"job":"","now":null}],"guess":false}
   type "search" "ann"
   clock data
   expect text "flow-name" == "Tin Whale"
   expect text "flow-says" == "by Ann"
+  expect tree missing "guess"
   expect tree missing "going"
   expect tree missing "flow-slider"
 
 test "Flow never hides what's arriving, and it can be paused there":
   answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"flow","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 951x669
   prefer safe-area "0 85 0 0"
   clock data
@@ -587,7 +644,7 @@ test "Flow never hides what's arriving, and it can be paused there":
 // Hostless tests run as a Mac, where a click opens a spine. A finger slides it out first.
 test "spines stand in order, say what's arriving, and open with a click":
   answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"spines","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
-  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 951x669
   prefer safe-area "0 85 0 0"
   clock data
@@ -599,6 +656,7 @@ test "spines stand in order, say what's arriving, and open with a click":
   expect layout "series-9" height >= 48
   expect layout "series-2" left >= layout "series-9" right
   expect layout "series-4" right <= 866
+  expect layout "series-9" height == 208
   expect tree missing "spine-name"
   tap "series-2"
   clock settle
@@ -618,7 +676,7 @@ test "a theme that breaks a rule is refused, and says so":
   expect text "dress-wrong" == "restyle: the verification world returned Unavailable."
 
 test "a series that's mostly on another device says what's saved, and one button saves the rest":
-  answer call "about" with {"id":"1","title":"Blue Hour","here":3,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"private":false,"with":[{"name":"Desk","yours":true,"works":5,"when":"5 minutes ago"},{"name":"Moth","yours":false,"works":2,"when":"3 days ago"}]}
+  answer call "about" with {"id":"1","title":"Blue Hour","here":3,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[{"name":"Desk","yours":true,"works":5,"when":"5 minutes ago"},{"name":"Moth","yours":false,"works":2,"when":"3 days ago"}]}
   answer call "resume" with true
   size 466x678
   clock data
@@ -627,8 +685,8 @@ test "a series that's mostly on another device says what's saved, and one button
   clock data
   expect name "keep" == "3 of 10 saved. Save them all"
   expect tree has "kept"
-  answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"private":false,"with":[]}
-  answer call "coming" with [{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":1,"pages":40,"after":2,"paused":false,"stuck":false}}]
+  answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  answer call "coming" with [{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":1,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   tap "keep"
   clock data
   clock +10
@@ -781,8 +839,18 @@ test "a folder that can't be used says so":
   clock data
   expect tree missing "folder-wrong"
 
+test "a chapter gap is distinct from chapters saved elsewhere":
+  answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":3,"chapters":4,"missing":1,"read":2,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  answer call "reading" with []
+  answer call "piles" with []
+  size 466x678
+  clock data
+  clock settle
+  expect name "series-1" == "Blue Hour, 3 of 4 saved, 2 of 4 read, 1 chapter missing"
+  expect text "says-1" == "1 missing, 3 of 4 saved"
+
 test "a cover that isn't saved here says so, whatever the layout hides":
-  answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":0,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"now":null},{"id":"2","title":"Low Tide","here":3,"chapters":4,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"now":null}],"next":null}
+  answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":0,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":null},{"id":"2","title":"Low Tide","here":3,"chapters":4,"missing":0,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"job":"","now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"missing":0,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
   answer call "reading" with []
   size 466x678
   clock data
@@ -873,7 +941,7 @@ test "one screen shows what others can see, and shares a private one again":
   clock data
   expect text "seen-who" == "If you share this shelf, only people you invite can see it. They’d see 2 series."
   expect name "share-3" == "Moth Season"
-  expect text "share-3-more" == "Only you can see it"
+  expect text "share-3-more" == "Private"
   answer call "seen" with {"open":false,"all":3,"kept":0,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":4,"shared":true}]}
   tap "share-3"
   clock settle
@@ -948,3 +1016,952 @@ test "a page this version can't open says so, and nothing comes until you say":
   clock data
   expect tree missing "asks"
   expect tree has "cant-1"
+
+test "a server is connected, looked round, and a series kept":
+  size 466x678
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  expect tree has "servers-say"
+  expect disabled "server-go"
+  type "server-address" "http://192.168.1.4:25600"
+  type "server-user" "mira"
+  type "server-password" "a long secret"
+  tap "server-go"
+  clock data
+  clock settle
+  clock data
+  // What let you in isn't kept on the screen.
+  expect state password == ""
+  expect state address == ""
+  expect tree has "there-s1.a"
+  expect tree missing "keep-all"
+  answer call "browse" with {"leaf":"s1.a","on":"s1.a","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1.a","at":null,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.a","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"},{"id":"b3","title":"Night Garden 3","on":"s1.a","at":null,"progress":false,"here":false,"why":"a CBR, which Ferry can't open yet","keep":"keep-b3"}],"next":null}
+  tap "there-s1.a"
+  clock data
+  clock settle
+  clock data
+  expect tree has "kept-b1"
+  expect name "keep-b2" == "Keep Night Garden 2"
+  expect tree missing "keep-b3"
+  expect layout "keep-b2" height >= 48
+  answer call "coming" with [{"id":"keep-1","title":"Night Garden","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":{"release":"","label":"Night Garden 2","have":1,"pages":2,"after":0,"paused":false,"stuck":false,"from":"Attic","why":"","over":false,"odd":[]},"job":"keep-1"}]
+  tap "keep-all"
+  clock data
+  expect text "there-coming" == "1 of 2 comics"
+  expect tree missing "keep-b2"
+  answer call "coming" with []
+  clock +1000
+  clock data
+  // It says so without asking the server again.
+  expect text "kept-all" == "You’ve kept all of these"
+  expect tree has "kept-b2"
+  back
+  clock settle
+  expect tree has "there-s1.a"
+
+test "one comic can be kept from a server, and the rest stay there":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"progress":false,"here":false,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  size 466x678
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  expect tree missing "server-address"
+  tap "server-s1"
+  clock settle
+  clock data
+  tap "keep-b1"
+  clock data
+  expect tree has "way-b1"
+  expect tree has "keep-b2"
+  clock +700
+  expect tree has "kept-b1"
+  expect tree has "keep-b2"
+  expect tree has "keep-all"
+
+test "a series that ended with some left out says so, and each can still be kept":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.p2","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  answer call "coming" with [{"id":"keep-1","title":"Night Garden","here":1,"chapters":1,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":{"release":"","label":"","have":1,"pages":2,"after":0,"paused":false,"stuck":true,"from":"Attic","why":"Left out 1 comic, because you removed them","over":true,"odd":[]},"job":"keep-1"}]
+  size 466x678
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  expect text "there-coming" == "1 of 2 kept"
+  expect text "there-over" == "Left out 1 comic, because you removed them."
+  expect tree has "kept-b1"
+  expect tree missing "kept-all"
+  expect tree missing "keep-all"
+  tap "keep-b2"
+  clock data
+  expect tree has "way-b2"
+
+test "a server that can't be asked says why, and what's wrong with the address":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"Nothing answers at that address. Is it on?","series":false,"keep":"","things":[],"next":null}
+  size 466x678
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  expect text "there-why" == "Nothing answers at that address. Is it on?"
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":false,"keep":"","things":[],"next":null}
+  tap "there-again"
+  clock data
+  expect tree has "there-empty"
+
+test "forgetting a server takes two taps":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  size 466x678
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  expect name "forget-s1" == "Forget Attic"
+  tap "forget-s1"
+  expect name "forget-s1" == "Yes, forget Attic"
+  expect tree has "forget-says"
+  answer call "servers" with []
+  tap "forget-s1"
+  clock data
+  expect tree missing "server-s1"
+  expect tree has "server-address"
+
+test "what couldn't be kept is named until you've seen it, and a lamp isn't lit for it":
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":2,"chapters":2,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"","have":2,"pages":3,"after":0,"paused":false,"stuck":false,"from":"Attic","why":"","over":true,"odd":["Night Garden 3: a CBR, which Ferry can’t open yet"]},"job":"keep-1"}]
+  size 466x678
+  clock data
+  expect state busy == false
+  expect name "series-9" == "Night Garden, 2 of 3 kept"
+  expect tree missing "hush-9"
+  tap "arriving"
+  clock settle
+  expect tree has "why-9"
+  expect tree missing "hush-all"
+  expect name "drop-9" == "Clear Night Garden from this list"
+  answer call "coming" with []
+  tap "drop-9"
+  clock data
+  expect tree has "all-here"
+
+test "three comics of one series on their way from a server are one cover on the shelf":
+  answer call "coming" with [{"id":"keep-a","title":"Night Garden","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":{"release":"","label":"","have":0,"pages":0,"after":0,"paused":false,"stuck":false,"from":"Attic","why":"","over":false,"odd":[]},"job":"keep-a"},{"id":"keep-b","title":"Night Garden","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":{"release":"","label":"","have":0,"pages":0,"after":0,"paused":false,"stuck":false,"from":"Attic","why":"","over":false,"odd":[]},"job":"keep-b"},{"id":"keep-c","title":"Low Tide","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":{"release":"","label":"","have":0,"pages":0,"after":0,"paused":false,"stuck":false,"from":"Attic","why":"","over":false,"odd":[]},"job":"keep-c"}]
+  size 466x678
+  clock data
+  expect name "series-keep-a" == "Night Garden, Not started yet"
+  expect tree missing "series-keep-b"
+  // Low Tide is on the shelf already.
+  expect tree missing "series-keep-c"
+  // There's nothing in it to open, so it shows what's coming.
+  tap "series-keep-a"
+  clock settle
+  expect tree has "arriving-list"
+  expect tree has "arriving-keep-c"
+
+test "a list from somewhere else is shown first, and only then brought in":
+  answer call "which__module" with "/tmp/mine.tachibk"
+  answer call "importList" with {"source":"Mihon","whole":false,"fresh":2,"more":1,"filled":0,"same":4,"removed":1,"lost":60,"parts":0,"hides":0,"scores":3,"notes":0,"odd":["Lost. It has no title"],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"10.5","here":false,"maybe":null},{"id":"1","title":"Night Train","kind":"film","along":"want","score":"","upto":"","here":false,"maybe":null},{"id":"2","title":"Mars Mail","kind":"comic","along":"","score":"","upto":"4","here":false,"maybe":null}]}
+  size 466x678
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  expect tree has "elsewhere-says"
+  expect tree missing "elsewhere-count"
+  tap "from-mihon"
+  expect text "origin-name" == "Mihon"
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect text "trial-says" == "2 new from Mihon, and 1 further along there"
+  expect text "trial-also-0" == "4 already here"
+  expect text "trial-also-1" == "1 left out, because you removed them"
+  expect text "trial-also-2" == "60 couldn’t be read"
+  expect text "trial-0" == "Reading, up to 10.5"
+  expect text "trial-1" == "Want to watch"
+  expect text "trial-2" == "Up to 4"
+  answer call "remembered" with {"all":[{"id":"a1","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"10.5","here":false,"maybe":{"id":"77","title":"Harbour Dog"}}],"count":130}
+  tap "trial-go"
+  clock data
+  clock data
+  expect tree missing "trial-says"
+  expect text "elsewhere-count" == "You remember 130 things"
+  expect tree has "elsewhere-find"
+  expect text "elsewhere-came" == "3 brought in from Mihon"
+  expect tree has "is-a1"
+  answer call "matchUp" with true
+  answer call "remembered" with {"all":[{"id":"a1","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"10.5","here":true,"maybe":null}],"count":130}
+  tap "is-a1"
+  clock data
+  clock data
+  expect tree missing "is-a1"
+  expect text "along-a1" == "Reading, up to 10.5, on your shelf"
+
+test "a file that isn't a list says so, and changing your mind says nothing":
+  answer call "which__module" with ""
+  size 466x678
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  tap "from-app"
+  tap "elsewhere-file"
+  clock data
+  expect tree missing "elsewhere-wrong"
+  answer call "which__module" with "/tmp/x"
+  fail call "importList" as unavailable times 1
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect tree has "elsewhere-wrong"
+  expect tree missing "trial-says"
+  // A step back is where it’s from, and nothing’s wrong there.
+  tap "elsewhere-back"
+  expect tree missing "elsewhere-wrong"
+  expect tree has "from-anilist"
+
+test "a place that can be asked wants your name, and brings what it showed you":
+  answer call "importList" with {"source":"AniList","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"3","here":false,"maybe":null}]}
+  size 466x678
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  tap "from-anilist"
+  expect tree missing "elsewhere-file"
+  expect disabled "elsewhere-ask"
+  type "elsewhere-name" "mira"
+  tap "elsewhere-ask"
+  clock data
+  clock data
+  expect text "trial-says" == "1 new from AniList"
+  expect state list_asked == "mira"
+  tap "trial-leave"
+  expect tree has "elsewhere-ask"
+  tap "elsewhere-back"
+  expect tree has "from-mihon"
+
+test "a list that only fills in a date still asks first":
+  answer call "which__module" with "/tmp/list.xml"
+  answer call "importList" with {"source":"MyAnimeList","whole":false,"fresh":0,"more":0,"filled":1,"same":3,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[]}
+  size 466x678
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  tap "from-mal"
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect text "trial-says" == "Nothing new from MyAnimeList"
+  expect text "trial-also-0" == "1 here already, and gets a link, date or score"
+  expect tree has "trial-go"
+
+test "the screen stays on while you read, and sleeps once you've stopped":
+  size 466x678
+  clock data
+  tap "carry-1"
+  clock settle
+  clock data
+  expect state dozed == ""
+  clock +601000
+  expect state dozed == "r2 5 true"
+
+test "a few spines stand taller when there's room to":
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"spines","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
+  size 1120x760
+  clock data
+  clock settle
+  expect layout "series-9" height == 340
+
+test "the page can be darker than the screen goes, and stays that way":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect tree missing "dimmed"
+  type "app" "/how"
+  clock settle
+  type "dim-slider" "40"
+  expect state dim == 40
+  expect tree has "dimmed"
+  type "dim-slider" "0"
+  expect tree missing "dimmed"
+
+test "blank edges are only offered for a page on its own":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  type "app" "/how"
+  clock settle
+  expect tree has "trim"
+  tap "trim"
+  expect state trim == true
+  expect tree missing "breadth"
+  expect tree missing "spaced"
+  resize 951x669
+  clock settle
+  expect tree missing "trim"
+  tap "pair"
+  expect tree has "trim"
+
+test "pages you chose to scroll have a gap between them, and a strip never does":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "give" with true
+  size 1000x700
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect layout "page-1" height >= 979
+  expect layout "page-1" height <= 981
+  expect state loose == true
+  tap "page-1" contextmenu
+  clock settle
+  expect state given == true
+  type "app" "/how"
+  clock settle
+  tap "breadth-wide"
+  expect state share == 100
+  expect state half == 700
+  tap "breadth-narrow"
+  expect state share == 50
+  expect state half == 350
+  tap "spaced"
+  expect state spaced == false
+  back
+  clock settle
+  expect layout "page-1" height >= 699
+
+test "a comic drawn as a strip isn't cut in two":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state loose == false
+  type "app" "/how"
+  clock settle
+  expect tree missing "spaced"
+  expect tree missing "breadth"
+
+test "a pile opens where it is on the shelf, and closes again":
+  size 951x669
+  clock data
+  expect tree has "pile-p1"
+  expect tree missing "tray"
+  expect name "pile-p1" == "Rainy days, pile, 2 comics"
+  expect layout "pile-p1" width == layout "series-2" width
+  tap "pile-p1"
+  clock settle
+  clock data
+  expect tree has "tray"
+  // It comes before the comics you haven't started, and what's in it stands under it, no bigger.
+  expect layout "pile-p1" right <= layout "series-2" left
+  expect layout "in-7" width == layout "pile-p1" width
+  expect layout "in-7" top >= layout "pile-p1" bottom
+  expect name "in-8" == "Far Shore, not on this device"
+  tap "pile-close"
+  clock settle
+  expect tree missing "tray"
+
+test "nobody has to drag, and what you did can be undone":
+  size 466x678
+  clock data
+  tap "series-2" contextmenu
+  tap "menu-piles"
+  tap "add-to-pile"
+  clock settle
+  clock data
+  expect state filing == "2"
+  expect tree has "into-p1"
+  answer call "takeOut" with {"id":"p1","says":"Taken off the pile","undo":"[]"}
+  tap "into-p1"
+  clock data
+  expect state undoable == "pile"
+  back
+  clock settle
+  expect tree has "undo-now"
+  tap "undo-now"
+  clock data
+  expect tree missing "undo-now"
+
+test "a pile's name can change, and the pile can go":
+  size 951x669
+  clock data
+  tap "pile-p1"
+  clock settle
+  clock data
+  tap "pile-more"
+  clock settle
+  expect tree has "rest-note"
+  answer call "piles" with []
+  tap "drop-pile"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "tray"
+  expect tree missing "pile-p1"
+  expect state undo_says == "Removed Rainy days"
+
+test "you can look at one part of the shelf, or one pile":
+  size 466x678
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  expect name "view-all" == "Everything, 4"
+  expect name "view-new" == "Not started, 2"
+  // All of it is here, so there's nothing to choose.
+  expect tree missing "view-saved"
+  answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"missing":0,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  tap "view-new"
+  clock settle
+  clock data
+  expect state show == "new"
+  expect tree missing "rail"
+  expect tree missing "going"
+  expect tree missing "pile-p1"
+  expect tree has "series-2"
+  answer call "shelf" with {"series":[],"next":null}
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "view-read"
+  clock settle
+  clock data
+  expect tree has "nothing"
+  expect tree missing "first"
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "sort-opened"
+  expect state sort == "opened"
+  tap "view-p1"
+  clock settle
+  clock data
+  expect tree has "tray"
+  expect tree has "in-7"
+  expect tree missing "pile-p1"
+  tap "pile-close"
+  clock settle
+  clock data
+  expect state show == ""
+
+test "filters are pills, and the ones you use a lot are kept":
+  size 466x678
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  expect name "view-v1" == "Rain, not begun, 3"
+  expect name "view-from:\"Ann’s attic\"" == "Ann’s attic, 2"
+  tap "view-v1"
+  clock settle
+  clock data
+  expect state query == "tag:Rainy is:new"
+  expect name "by-progress" == "Progress: Not started"
+  expect name "by-tag" == "Tags: Rainy"
+  expect name "by-rating" == "Rating"
+  expect tree missing "going"
+  // It's one you kept already, so all you can do is stop keeping it.
+  expect name "view-keep" == "Remove this view"
+  // Another tag goes beside it, and another stage takes the first one's place.
+  tap "by-tag"
+  tap "offer-tag:Horror"
+  clock data
+  expect state query == "tag:Rainy is:new tag:Horror"
+  expect name "view-keep" == "Keep this view"
+  tap "by-progress"
+  tap "offer-is:read"
+  clock data
+  expect state query == "tag:Rainy is:read"
+  tap "view-keep"
+  clock data
+  expect state undo_says == "Kept Wet"
+  tap "show-all"
+  clock settle
+  clock data
+  expect state query == ""
+  expect tree missing "filters"
+  expect tree has "going"
+
+test "filters start from an empty row, and pressing it again puts them away":
+  size 466x678
+  answer call "sought" with {"all":[],"words":"","odd":[],"count":0,"tags":[],"languages":[],"translators":[]}
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "compose"
+  clock settle
+  clock data
+  expect tree has "filters"
+  expect tree missing "view-keep"
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "compose"
+  clock settle
+  clock data
+  expect tree missing "filters"
+
+test "you say what you made of it, and tag it where it stands":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect tree has "tag-Harbour"
+  expect tree missing "new-tag"
+  answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["Harbour","Rainy"],"makers":[],"maker":null,"way":null,"rating":"loved","private":false,"with":[]}
+  tap "rate-loved"
+  clock data
+  expect tree has "tag-Rainy"
+  // The plus turns into a tag you type in, with the ones you have under it.
+  tap "tags-add"
+  expect tree has "put-Horror"
+  expect tree missing "put-Harbour"
+  type "new-tag" "zz"
+  expect tree missing "offered"
+  type "new-tag" "hor"
+  tap "put-Horror"
+  clock data
+  expect tree has "new-tag"
+  tap "tags-done"
+  expect tree missing "new-tag"
+  // One opens up where it is.
+  tap "tag-Harbour"
+  expect tree has "off-Harbour"
+  answer call "find" with {"series":[],"guess":false}
+  tap "see-Harbour"
+  clock settle
+  clock data
+  expect state query == "tag:Harbour"
+  expect tree missing "chapters"
+
+test "past a few, the rest of the tags wait":
+  size 466x678
+  answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["a","b","c","d","e","f","g","h","i","j"],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect tree has "tag-h"
+  expect tree missing "tag-i"
+  expect name "tags-more" == "2 more tags"
+  tap "tags-more"
+  expect tree has "tag-j"
+
+test "everything in a pile is tagged at once, and that can be undone":
+  size 951x669
+  clock data
+  tap "pile-p1"
+  clock settle
+  clock data
+  tap "pile-more"
+  clock settle
+  clock data
+  expect tree has "tag-Harbour"
+  tap "tags-add"
+  answer call "tagIt" with {"id":"","says":"Put Horror on 2 comics","undo":"[]"}
+  tap "put-Horror"
+  clock data
+  back
+  clock settle
+  expect state undo_says == "Put Horror on 2 comics"
+  expect tree has "undo-now"
+
+test "Carry on shows your saved page beside its cover without changing how it opens":
+  answer call "reading" with [{"preview":"p5","s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}}]
+  size 466x678
+  clock data
+  expect tree has "preview-1"
+  tap "carry-1"
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state on == 5
+
+test "the reader groups chapters under the same volumes as the series":
+  size 466x678
+  clock data
+  expect tree missing "preview-1"
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "volume-r1" == "Volume 1"
+  tap "begin"
+  clock settle
+  clock data
+  tap "contents"
+  clock settle
+  clock data
+  expect text "volume-r1" == "Volume 1"
+  expect tree missing "volume-r2"
+  expect text "volume-r5" == "Volume 2"
+
+test "a reading list shows what is here before making a pile":
+  answer call "which__module" with "/tmp/list.json"
+  answer call "previewPile" with {"name":"For you","print":"p","here":1,"note":"Read in order","comics":[{"id":"0","title":"Ash","here":true,"source":"","rating":""},{"id":"1","title":"Birch","here":false,"source":"North Pier","rating":"liked"}]}
+  answer call "acceptPile" with {"id":"received","says":"Made a pile","undo":"back"}
+  size 466x678
+  clock data
+  tap "new"
+  tap "pile-open"
+  clock settle
+  expect tree missing "pile-keep"
+  tap "pile-choose"
+  clock data
+  clock data
+  expect text "pile-count" == "1 of 2 on your shelf"
+  expect text "listed-1" == "Last listed by North Pier"
+  expect tree missing "undo-now"
+  tap "pile-keep"
+  clock data
+  clock settle
+  expect state undo_says == "Made a pile"
+  expect tree has "undo-now"
+
+test "sharing ratings is a choice for each list":
+  answer call "writePile" with true
+  size 951x669
+  clock data
+  tap "pile-p1"
+  clock settle
+  clock data
+  tap "pile-more"
+  clock settle
+  expect name "pile-ratings" == "Include my ratings"
+  tap "pile-ratings"
+  expect name "pile-ratings" == "✓ Include my ratings"
+  tap "pile-save"
+  clock data
+  expect tree has "rest-note"
+
+test "your title and numbering are edited in place":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "edit-title"
+  type "your-title" "Night tides"
+  tap "save-correction"
+  clock data
+  expect state changes == 1
+  expect tree missing "corrections"
+  tap "others-r2"
+  clock settle
+  clock data
+  tap "edit-chapter"
+  type "your-number" "3.5"
+  tap "save-correction"
+  clock data
+  expect state changes == 2
+  expect tree missing "corrections"
+  tap "edit-chapter"
+  tap "reset-correction"
+  clock data
+  expect state changes == 3
+  expect tree missing "corrections"
+
+test "About it shows the comic without opening its chapter list":
+  size 390x844
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect state subject == "1"
+  expect tree missing "chapters"
+  expect text "details-maker" == "Moth, in English"
+  expect text "details-membership" == "Rainy days"
+  expect tree has "details-share"
+  expect tree has "rate-liked"
+  tap "edit-title"
+  expect tree has "your-title"
+  tap "cancel-correction"
+  tap "details-piles"
+  clock settle
+  clock data
+  expect state filing == "1"
+  expect tree has "into-p1"
+  back
+  clock settle
+  tap "details-all"
+  clock settle
+  clock data
+  expect tree has "chapters"
+  back
+  clock settle
+  expect state subject == ""
+
+test "reading from About it goes straight back to the shelf":
+  size 390x844
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  tap "details-read"
+  clock settle
+  clock data
+  expect state release == "r2"
+  back
+  clock settle
+  expect state subject == ""
+
+test "AniList only sees a title after you ask and you choose what to keep":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect tree missing "lookup"
+  tap "whole"
+  tap "find-details"
+  expect tree has "lookup-disclosure"
+  expect tree missing "begin"
+  expect tree missing "match-title"
+  type "lookup-query" "Night"
+  tap "ask-anilist"
+  clock data
+  expect text "lookup-count" == "Match 1 of 2"
+  expect text "match-title" == "Moonlit, 1998"
+  tap "next-match"
+  expect text "match-title" == "Night lights, 2000"
+  tap "take-title"
+  expect state changes == 0
+  tap "save-details"
+  clock data
+  expect tree missing "lookup"
+  expect state changes == 1
+
+test "a failed comic reports the problem and leaves the shelf usable":
+  size 390x844
+  clock data
+  fail call "add__module" as unavailable times 1
+  tap "new"
+  tap "add"
+  clock settle
+  clock data
+  expect tree has "import-error"
+  expect tree has "series-1"
+  tap "clear-import"
+  expect tree missing "import-error"
+
+test "a cover comes from a saved page, with its size and a way back":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  tap "find-details"
+  tap "lookup-cover"
+  clock data
+  expect text "size-r2-1" == "420 × 750, small"
+  tap "cover-pages-r2"
+  clock data
+  expect tree has "cover-chapters"
+  tap "pick-r2-1"
+  clock data
+  expect tree missing "cover-picker"
+  expect state changes == 1
+  tap "cancel-lookup"
+  expect tree has "begin"
+  tap "choose-cover"
+  clock data
+  tap "cover-reset"
+  clock data
+  expect tree missing "cover-picker"
+  expect state changes == 2
+
+test "a missing comic can be remembered without any files":
+  answer call "find" with {"series":[],"guess":false}
+  answer call "rememberTitle" with "North Pier"
+  clock data
+  type "search" "North Pier"
+  clock data
+  expect tree has "remember-search"
+  tap "remember-search"
+  clock data
+  clock settle
+  expect state memory_words == "North Pier"
+
+test "bulk selection explains a close match on an alternate name":
+  answer call "find" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"matched":{"kind":"also","name":"Blue Dusk","release":null},"coming":null,"job":"","now":null}],"guess":true}
+  size 390x844
+  clock data
+  tap "other"
+  tap "batch-open"
+  clock settle
+  clock data
+  type "batch-search" "blu dsk"
+  clock data
+  expect text "batch-guess" == "Closest match for “blu dsk” is “Blue Dusk”."
+  type "batch-search" ""
+  clock data
+  expect tree missing "batch-guess"
+
+test "select comics and give them tags and a rating in one change":
+  size 390x844
+  clock data
+  tap "other"
+  tap "batch-open"
+  clock settle
+  clock data
+  tap "check-1"
+  tap "check-2"
+  tap "batch-review"
+  type "batch-tags" "Blue, Sea"
+  tap "rate-liked"
+  expect tree has "batch-replace"
+  tap "batch-apply"
+  clock data
+  clock settle
+  expect state undo_says == "Updated 2 comics"
+  tap "undo-now"
+  clock data
+  expect tree missing "undo-now"
+
+test "a pile starts with its available comics checked":
+  size 466x678
+  clock data
+  tap "pile-p1"
+  clock settle
+  clock data
+  tap "pile-more"
+  clock settle
+  clock data
+  tap "batch-pile"
+  clock settle
+  clock data
+  expect name "batch-review" == "Edit selected (1)"
+  expect tree has "check-1"
+  tap "check-1"
+  expect name "batch-review" == "Edit selected (0)"
+
+test "a CSV can match an unfamiliar column before anything is added":
+  answer call "which__module" with "/tmp/what-I-read.csv"
+  answer call "csvHeadings" with {"names":["Work","Last","Stars"],"fields":[{"key":"title","name":"Title","heading":""},{"key":"upto","name":"Last chapter","heading":"Last"},{"key":"stars","name":"Stars out of 5","heading":"Stars"},{"key":"score","name":"Score out of 100","heading":""}]}
+  answer call "importList" with {"source":"CSV","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":1,"notes":0,"odd":[],"rows":[]}
+  size 390x844
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  expect tree has "from-goodreads"
+  expect tree has "from-letterboxd"
+  tap "from-csv"
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect tree has "match-columns"
+  expect tree missing "trial-go"
+  tap "column-title"
+  tap "match-title-0"
+  expect name "column-title" == "Title, Work"
+  tap "column-score"
+  tap "match-score-2"
+  expect name "column-stars" == "Stars out of 5, Choose column"
+  tap "csv-preview"
+  clock data
+  expect text "trial-says" == "1 new from CSV"
+  expect tree has "trial-go"
+  tap "trial-go"
+  clock data
+  expect text "elsewhere-came" == "1 brought in from CSV"
+
+test "language and translator menus stack exclusions and let you remove just one":
+  size 466x678
+  answer call "sought" with {"all":[],"words":"","odd":[],"count":2,"tags":[{"text":"tag:Horror","says":"Horror","on":false,"off":false,"include":"tag:Horror","exclude":"-tag:Horror"}],"languages":[{"text":"lang:ja","says":"Japanese","on":false,"off":false,"include":"lang:ja","exclude":"-lang:ja"}],"translators":[{"text":"translator:Moth","says":"Moth","on":false,"off":false,"include":"translator:Moth","exclude":"-translator:Moth"}]}
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "compose"
+  clock settle
+  clock data
+  expect name "by-lang" == "Language"
+  expect name "by-translator" == "Translator"
+  tap "by-lang"
+  answer call "sought" with {"all":[{"key":"lang","text":"-lang:ja","says":"Not ja","not":true}],"words":"","odd":[],"count":2,"tags":[{"text":"tag:Horror","says":"Horror","on":false,"off":false,"include":"-lang:ja tag:Horror","exclude":"-lang:ja -tag:Horror"}],"languages":[{"text":"lang:ja","says":"Japanese","on":false,"off":false,"include":"-lang:ja lang:ja","exclude":"-lang:ja -lang:ja"}],"translators":[{"text":"translator:Moth","says":"Moth","on":false,"off":false,"include":"-lang:ja translator:Moth","exclude":"-lang:ja -translator:Moth"}]}
+  tap "omit-lang:ja"
+  clock data
+  expect state query == "-lang:ja"
+  tap "by-translator"
+  answer call "sought" with {"all":[{"key":"lang","text":"-lang:ja","says":"Not ja","not":true},{"key":"translator","text":"-translator:Moth","says":"Not Moth","not":true}],"words":"","odd":[],"count":2,"tags":[{"text":"tag:Horror","says":"Horror","on":false,"off":false,"include":"-lang:ja -translator:Moth tag:Horror","exclude":"-lang:ja -translator:Moth -tag:Horror"}],"languages":[{"text":"lang:ja","says":"Japanese","on":false,"off":false,"include":"-lang:ja -translator:Moth lang:ja","exclude":"-lang:ja -translator:Moth -lang:ja"}],"translators":[{"text":"translator:Moth","says":"Moth","on":false,"off":false,"include":"-lang:ja -translator:Moth translator:Moth","exclude":"-lang:ja -translator:Moth -translator:Moth"}]}
+  tap "omit-translator:Moth"
+  clock data
+  expect state query == "-lang:ja -translator:Moth"
+  tap "by-tag"
+  answer call "sought" with {"all":[{"key":"lang","text":"-lang:ja","says":"Not ja","not":true},{"key":"translator","text":"-translator:Moth","says":"Not Moth","not":true},{"key":"tag","text":"-tag:Horror","says":"Not Horror","not":true}],"words":"","odd":[],"count":2,"tags":[{"text":"tag:Horror","says":"Horror","on":false,"off":false,"include":"-lang:ja -translator:Moth -tag:Horror tag:Horror","exclude":"-lang:ja -translator:Moth -tag:Horror -tag:Horror"}],"languages":[{"text":"lang:ja","says":"Japanese","on":false,"off":false,"include":"-lang:ja -translator:Moth -tag:Horror lang:ja","exclude":"-lang:ja -translator:Moth -tag:Horror -lang:ja"}],"translators":[{"text":"translator:Moth","says":"Moth","on":false,"off":false,"include":"-lang:ja -translator:Moth -tag:Horror translator:Moth","exclude":"-lang:ja -translator:Moth -tag:Horror -translator:Moth"}]}
+  tap "omit-tag:Horror"
+  clock data
+  expect state query == "-lang:ja -translator:Moth -tag:Horror"
+  tap "off--lang:ja"
+  clock data
+  expect state query == "-translator:Moth -tag:Horror"
+
+test "server progress is a one-off choice for the comic you kept":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"progress":true,"here":true,"why":"","keep":"keep-b1"}],"next":null}
+  answer call "serverProgress" with {"server":"Attic","here":"Page 4","there":"Page 2","ahead":true,"behind":false}
+  size 390x844
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  expect tree missing "send-place"
+  tap "compare-b1"
+  clock data
+  expect text "both-places" == "Here: Page 4. On Attic: Page 2."
+  expect tree missing "take-place"
+  answer call "serverProgress" with {"server":"Attic","here":"Page 4","there":"Page 4","ahead":false,"behind":false}
+  tap "send-place"
+  clock data
+  expect tree missing "send-place"
+  tap "close-comparison"
+  expect tree missing "place-comparison"
+  answer call "serverProgress" with {"server":"Attic","here":"Page 4","there":"Page 5","ahead":false,"behind":true}
+  tap "compare-b1"
+  clock data
+  expect tree has "take-place"
+  expect tree missing "send-place"
+  fail call "serverProgress" as unavailable times 1
+  tap "take-place"
+  clock data
+  expect tree has "compare-error"

@@ -215,7 +215,7 @@ The cipher always turns the same facts into the same bytes, which is safe with t
 
 A shelf is a signed list of signed lists, so a small device can hold a big library without its pages. It fetches the lists and puts every chapter in its place. The pages come when you open one. #sure("listed")
 
-Making room is the dangerous part. A phone wants to delete a chapter because the computer still has it. If the computer is deciding the same thing at the same moment, both hear yes and the chapter is gone. git-annex checks other copies before it drops one too, and has them lock theirs #cite(<annex>). We don’t need a lock. *A device first says it doesn’t have the chapter, and only then asks who does.* Suppose every device in a circle let go because the next one still had it. Each must have asked before the next one spoke up, and spoken up before it asked. Follow that round the circle and somebody asked before they asked. So it can’t happen, for any number of devices. #sure("one-left") Two that ask at the same moment may both be told no, and then both keep it.
+Making room is the dangerous part. A phone wants to delete a chapter because the computer still has it. If the computer is deciding the same thing at the same moment, both hear yes and the chapter is gone. git-annex checks other copies before it drops one too, and has them lock theirs #cite(<annex>). We don’t need a lock. *A device first says it doesn’t have the chapter, and only then asks who does.* Suppose every device in a circle let go because the next one still had it. Each must have asked before the next one spoke up, and spoken up before it asked. Follow that round the circle and somebody asked before they asked. So it can’t happen, for any number of devices. #sure("one-left") Two that ask at the same moment may both be told no, and then both keep it. All of this is about devices that each have their own folder. Two that use one folder have one copy between them, so each leaves its number there, and one that finds another’s keeps the chapter.
 
 Removing something everywhere is the opposite wish, and it’s one more fact. Every device that hears it hides its files, and deletes them once it has been on for thirty days. *The files go in the end. The fact never does.* A device that was off for a year still has the chapter and still offers it to the others, and only that fact stops them from taking it back. #sure("gone") Until the days are over, taking the fact back brings the files back.
 
@@ -258,13 +258,13 @@ One kind of proof isn’t enough, because each has something it can’t see. We 
   caption: [Five kinds of proof. All of them run on every change.],
 )
 
-The decisions live in a core of under 1,600 lines that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
+The decisions live in a Rust core that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
 
 Four models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
 
-We also check that the program does what the model says, a method Microsoft used for a ledger #cite(<traces>). The real program copies chapters from three ferries we play ourselves. We drop its lines, lie to it, kill it and spoil its files, and write down only what those ferries saw. Then the checker has to find a way for the model to do the same. #sure("allowed") It turns down recordings we’ve changed into something forbidden. The first run found that the program forgets who lied when it has to start a second round. That does no harm, and now the model says so too.
+We record what the other end sees during 24 copies and 12 repairs, including bad replies, crashes and files edited during repair. Each model must explain every real recording and reject the altered ones. #sure("allowed") Microsoft used this approach for a ledger #cite(<traces>). The first run showed that a second round forgets who lied. The copy model now allows that.
 
-The pretend network earned its place on its first run. A plain web host can’t say which pages it has, and we were giving up on one after four misses, even though it held a page nobody else had.
+Lean also covers lists of any length. Checking neighbouring file ranges rules out a shared byte anywhere in the archive. #sure("ranges") In the forwarding model, a repair in flight cannot undo a known withdrawal. Before withdrawal each lost original requires a failed ferry. #sure("retire") For a fixed roster where honest witnesses sign once, two versions cannot both reach a threshold greater than half the sum of the roster size and the number of dishonest witnesses. #sure("witnesses")
 
 == What we take on trust
 

@@ -2,11 +2,13 @@
 use super::{
     Shelf,
     rows::{Series, Work},
+    yours::Way,
 };
 use crate::order;
 use crate::{
     R,
-    chapter::{Told, arrange, gap},
+    about::Kind,
+    chapter::{Told, gap},
 };
 use rusqlite::{Row, params};
 use std::{
@@ -57,6 +59,23 @@ impl Taste {
 }
 
 impl Shelf {
+    /// Which way a whole series goes, as far as anything in it says. One chapter often says nothing, and a story that turned
+    /// the other way half way through would be wrong. Something in Japanese goes right to left, and so does its translation.
+    ///
+    /// The shape of its pages comes from its first few chapters, so a long series is as quick as a short one.
+    pub(crate) fn leans(&self, series: &Series) -> R<Option<Way>> {
+        let yes =
+            |sql: &str| -> R<bool> { Ok(self.db.one(sql, [series.id], |r| r.get(0))?.flatten().unwrap_or(false)) };
+        let tag = Kind::Tag as i64;
+        if yes(&format!(
+            "select exists(select 1 from name where part = ? and kind = {tag} and yours >= 0 and folded in ('long strip', 'webtoon', 'webtoons'))"
+        ))? || yes(
+            "select sum(tall >= wide * 2) * 2 > count(*) from page where file in (select id from file where work in (select id from work where part = ? order by spot limit 8))",
+        )? {
+            return Ok(Some(Way::Down));
+        }
+        Ok(yes("select exists(select 1 from work where part = ? and (leftward or lang = 'ja'))")?.then_some(Way::Rtl))
+    }
     /// Writes down what a work's name says.
     pub(super) fn told(&self, work: i64, told: &Told) -> R<()> {
         let sql = "update work set front = ?, solely = ?, volume = ?, number = ?, revision = ?, maker = ?, lang = ?, label = ?, name = ? where id = ?";
@@ -68,13 +87,14 @@ impl Shelf {
         for (id, spot) in
             self.db.all("select id, spot from series where stale = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?
         {
-            self.order(id, spot)?;
+            let missing = self.order(id, spot)?;
             self.bring(id)?;
-            self.db.run("update series set stale = 0, checked = 0 where id = ?", [id])?;
+            self.chosen(id)?;
+            self.db.run("update series set stale = 0, checked = 0, missing = ? where id = ?", params![missing, id])?;
         }
         self.veil()
     }
-    fn order(&self, series: i64, start: Vec<u8>) -> R<()> {
+    fn order(&self, series: i64, start: Vec<u8>) -> R<i64> {
         let sql =
             "select front, solely, volume, number, id, place, spot, chapter from work where part = ? order by spot";
         type Was = (i64, Vec<u8>, Vec<u8>, Option<i64>);
@@ -83,12 +103,14 @@ impl Shelf {
                 Told { front: r.get(0)?, only: r.get(1)?, volume: r.get(2)?, number: r.get(3)?, ..Told::default() };
             Ok((told, (r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))
         };
-        let (told, works): (Vec<_>, Vec<Was>) = self.db.all(sql, [series], read)?.into_iter().unzip();
+        let (mut told, works): (Vec<_>, Vec<Was>) = self.db.all(sql, [series], read)?.into_iter().unzip();
         let sql = "select spot, id, missing from chapter where part = ? order by spot";
         let mut old: BTreeMap<Vec<u8>, (i64, u32)> =
             self.db.all(sql, [series], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?.into_iter().collect();
         let mut kept = BTreeSet::new();
-        for (slot, (work, place, was, chapter)) in arrange(&told).into_iter().zip(works) {
+        let mut skipped = 0;
+        let ids = works.iter().map(|w| w.0).collect::<Vec<_>>();
+        for (slot, (work, place, was, chapter)) in self.corrected(series, &mut told, &ids)?.into_iter().zip(works) {
             let spot = [&start[..], &slot.key].concat();
             let id = match old.get(&spot).copied() {
                 Some((id, missing)) => {
@@ -106,7 +128,9 @@ impl Shelf {
                     id
                 }
             };
-            kept.insert(id);
+            if kept.insert(id) {
+                skipped += i64::from(slot.missing);
+            }
             let spot = [spot, order::key(&String::from_utf8_lossy(&place))].concat();
             if chapter != Some(id) || was != spot {
                 self.db.run("update work set chapter = ?, spot = ? where id = ?", params![id, spot, work])?;
@@ -115,7 +139,7 @@ impl Shelf {
         for (id, _) in old.values().filter(|(id, _)| !kept.contains(id)) {
             self.db.run("delete from chapter where id = ?", [id])?;
         }
-        Ok(())
+        Ok(skipped)
     }
 
     /// Nobody has to choose a language. It's the one you read last in this series, or else anywhere on the shelf.
@@ -145,7 +169,12 @@ impl Shelf {
             .filter(|w| mine(w) || first(w, &mut seen))
             .map(|w| w.id)
             .collect();
+        // It stands where the first of them would, so giving a file another name never changes which edition opens.
+        let first: Vec<_> = all.iter().map(|w| w.same.clone().ok_or(w.id)).collect();
+        let stands: BTreeMap<i64, _> =
+            all.iter().zip(&first).map(|(w, same)| (w.id, first.iter().position(|s| s == same))).collect();
         all.retain(|w| kept.contains(&w.id));
+        all.sort_by_key(|w| stands.get(&w.id).copied());
         Ok(all)
     }
     pub(super) fn chapters(&self, series: &[u8], ids: Vec<i64>) -> R<Vec<Chapter>> {
@@ -216,10 +245,10 @@ impl Shelf {
     }
     /// Who you chose to stay with, if you did.
     pub(crate) fn maker(&self, series: &Series) -> R<Option<String>> {
-        self.choice(series.id, "maker")
+        self.choice(series, "maker")
     }
     pub(crate) fn stay(&self, series: &Series, maker: Option<&str>) -> R<()> {
-        self.choose(series, "maker", maker.unwrap_or(""))
+        self.choose(series, "maker", 0, maker.unwrap_or(""))
     }
 }
 

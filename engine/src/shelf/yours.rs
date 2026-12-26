@@ -1,6 +1,6 @@
 //! Where you are in everything, and what you marked.
 use super::{
-    Shelf,
+    Shelf, liked,
     rows::{SERIES, Series, WORK, Work},
 };
 use crate::R;
@@ -76,17 +76,37 @@ pub(crate) struct Fact {
 
 impl Fact {
     /// Small enough to be one of ours. What it's about may be something this version has never heard of.
-    pub(super) fn fits(&self) -> bool {
-        self.about.len() <= 64 && self.what.len() <= 16 && self.value.len() <= 500 && (0..1 << 53).contains(&self.at)
+    pub(crate) fn fits(&self) -> bool {
+        // A page that can't be one would stop every screen that shows it.
+        let page = match self.what.as_str() {
+            "place" => self.value.is_empty() || self.value.parse::<u32>().is_ok_and(|page| page > 0),
+            "mark" => u32::try_from(self.spot).is_ok_and(|page| page > 0),
+            "retitle" | "nickname" | "byline" => self.value.is_empty() || crate::correct::title(&self.value),
+            "jacket" => self.value.is_empty() || Print::read(&self.value).is_some(),
+            "renumber" => self.value.is_empty() || crate::chapter::written_number(&self.value).is_some(),
+            "order" => super::piles::order::sound(&self.value),
+            _ => true,
+        };
+        page && self.about.len() <= 64
+            && self.what.len() <= 16
+            && self.value.len() <= 500
+            && (0..1 << 53).contains(&self.at)
     }
 }
 
 impl Shelf {
     /// The index keeps a copy of where you are, so a screen of covers can be drawn without counting.
     pub(super) fn recall(&self, work: i64, same: &Print) -> R<()> {
-        self.db.run("update work set same = ? where id = ?", params![same.as_bytes(), work])?;
+        let sql = "update work set same = ?1, retitle = (select nullif(value, '') from yours.fact
+            where about = ?1 and what = 'retitle' and spot = 0) where id = ?2";
+        self.db.run(sql, params![same.as_bytes(), work])?;
         self.remember(same.as_bytes())?;
-        self.db.run("update series set checked = 0 where id = (select part from work where id = ?)", [work])?;
+        // Signing can identify the pages after the scan has already ordered the chapters.
+        // A number restored before its file arrived must take part in the next ordering.
+        let sql = "update series set checked = 0, stale = stale or exists(
+            select 1 from yours.fact where about = ? and what = 'renumber' and spot = 0
+        ) where id = (select part from work where id = ?)";
+        self.db.run(sql, params![same.as_bytes(), work])?;
         self.put_back(work, same)
     }
     pub(super) fn remember(&self, same: &[u8]) -> R<()> {
@@ -108,6 +128,14 @@ impl Shelf {
         let sql = "insert into yours.fact(about, what, spot, value, at) values(?, ?, ?, ?, ?)
             on conflict do update set value = excluded.value, at = excluded.at where (excluded.at, excluded.value) > (at, value)";
         let new = self.db.run(sql, params![f.about, f.what, f.spot, f.value, f.at])? > 0;
+        // A publisher’s fix can inherit a title after the chapter list has already been ordered.
+        if new && f.what == "retitle" {
+            self.db.run("update work set retitle = nullif(?, '') where same = ?", params![f.value, f.about])?;
+        }
+        if new && f.what == "renumber" {
+            self.db
+                .run("update series set stale = 1 where id in (select part from work where same = ?)", [&f.about])?;
+        }
         if new && f.what == "private" {
             self.private_told()?;
         }
@@ -123,25 +151,24 @@ impl Shelf {
     /// Takes in what another device of yours knows, and says how much of it was news.
     pub(crate) fn hear(&self, all: &[Fact]) -> R<usize> {
         let change = self.begin()?;
-        let news = self.take_in(all)?;
+        let news = self.heard(all)?;
         change.finish()?;
         Ok(news)
     }
     /// The same, as part of a bigger change.
-    pub(super) fn take_in(&self, all: &[Fact]) -> R<usize> {
-        let (mut news, mut read, mut placed) = (0, BTreeSet::new(), BTreeSet::new());
+    pub(crate) fn heard(&self, all: &[Fact]) -> R<usize> {
+        let (mut news, mut read, mut told, mut names) = (0, BTreeSet::new(), BTreeSet::new(), None);
         for f in all.iter().filter(|f| f.fits()) {
             if self.keep(f)? {
                 news += 1;
-                if ["place", "done", "mark"].contains(&f.what.as_str()) {
+                if ["place", "done", "mark", WHEN].contains(&f.what.as_str()) {
                     let sql = "select chapter from work where same = ? and chapter is not null";
                     read.extend(self.db.all(sql, [&f.about], |r| r.get::<_, i64>(0))?);
                 }
                 match f.what.as_str() {
-                    "place" | "done" | WHEN => {
-                        self.remember(&f.about)?;
-                        placed.insert(&f.about);
-                    }
+                    "place" | "done" | WHEN => self.remember(&f.about)?,
+                    "retitle" | "renumber" => {}
+                    what if liked::WHAT.contains(&what) => told.extend(self.meant(&f.about, &mut names)?),
                     "gone" => self.moves(&f.about)?,
                     "is" | "joined" => self.unfollowed(f)?,
                     _ => {}
@@ -149,11 +176,9 @@ impl Shelf {
             }
         }
         read.into_iter().try_for_each(|chapter| self.bring_in(chapter))?;
-        // Taking something back can make a series less recent, not only more.
-        for about in placed {
-            let sql = "update series set seen = (select max(seen) from work where part = series.id)
-                where id in (select part from work where same = ?)";
-            self.db.run(sql, [about])?;
+        told.into_iter().try_for_each(|series| self.chosen(series))?;
+        if all.iter().any(|f| f.what == "renumber") {
+            self.settle()?;
         }
         self.veil()?;
         Ok(news)
@@ -192,7 +217,7 @@ impl Shelf {
         let pages = u32::try_from(work.pages).unwrap_or(u32::MAX);
         let page = page.clamp(1, pages.max(1));
         let done = page >= pages && !skipped;
-        let all = [("place", page.to_string()), ("done", "1".into())];
+        let all = [("place", super::places::progress(page.into())), ("done", "1".into())];
         self.did(work, all.into_iter().take(if done { 2 } else { 1 }))
     }
     /// Where you are in everything on this shelf you've opened: which chapter, which page of how
@@ -212,8 +237,14 @@ impl Shelf {
     }
     /// Your own file is written first. The copy in the index follows, for every work with the same pages.
     fn did(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
-        let same = self.same_as(work.id)?;
         let change = self.begin()?;
+        let at = self.does(work, all)?;
+        change.finish()?;
+        Ok(at)
+    }
+    /// The same, as part of a bigger change.
+    pub(super) fn does(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
+        let same = self.same_as(work.id)?;
         let at = self.tick()?;
         for (what, value) in all {
             if let Some(page) = (what == "place").then_some(&value).and_then(|page| page.parse().ok()) {
@@ -223,7 +254,6 @@ impl Shelf {
         }
         self.remember(&same)?;
         work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
-        change.finish()?;
         let read = |r: &Row| Ok(At { page: r.get(0)?, done: r.get(1)? });
         Ok(self.db.one("select page, done from work where id = ?", [work.id], read)?.unwrap_or_default())
     }
@@ -244,6 +274,12 @@ impl Shelf {
         let sql = "select spot from yours.fact where about = (select same from work where id = ?) and what = 'mark'
             and value <> '' order by spot";
         self.db.all(sql, [work.id], |r| r.get(0))
+    }
+    /// Every chapter you opened, in the order of the shelf.
+    pub(crate) fn begun(&self) -> R<Vec<Work>> {
+        let mut all = self.db.all(&format!("{WORK} where seen > 0"), [], Work::read)?;
+        all.sort_by_key(|work| work.spot.clone());
+        Ok(all)
     }
     /// Everything you marked, the latest first. One that isn't on this shelf any more is kept, but not shown.
     pub(crate) fn marks(&self, before: i64, most: usize) -> R<Vec<Mark>> {
@@ -274,7 +310,6 @@ impl Shelf {
             }
         }
     }
-
     /// What to carry on with, the latest first: the work you're in the middle of, or the next one if you finished it.
     pub(crate) fn reading(&self, most: usize) -> R<Vec<(Series, Work)>> {
         let sql = format!("{SERIES} where seen > 0 order by seen desc limit ?");
@@ -302,26 +337,12 @@ impl Shelf {
         let series = self.db.one(&format!("{SERIES} where place = ?"), [place], Series::read)?;
         series.map(|series| self.front(series)).transpose()
     }
-    /// What you chose for a whole series is written on its first work, because a folder can have another name on another
-    /// device. Any of its works will do to find it again.
-    pub(super) fn choose(&self, series: &Series, what: &str, value: &str) -> R<()> {
-        let sql = "select same from work where part = ? and same is not null order by spot limit 1";
-        let about: Vec<u8> = self.db.one(sql, [series.id], |r| r.get(0))?.ok_or("run `ferry look` first")?;
-        self.keep(&Fact { about, what: what.into(), spot: 0, value: value.into(), at: self.tick()? }).map(drop)
-    }
-    /// The latest choice on any of its chapters. It's never copied into the index, because one chapter can be in several
-    /// series, and come and go.
-    pub(super) fn choice(&self, series: i64, what: &str) -> R<Option<String>> {
-        let sql = "select value, max(at) from work join yours.fact on about = same and what = ? and yours.fact.spot = 0 where part = ?";
-        let value = self.db.one(sql, params![what, series], |r| r.get::<_, Option<String>>(0))?.flatten();
-        Ok(value.filter(|value| !value.is_empty()))
-    }
     pub(crate) fn turn(&self, series: &Series, way: Option<Way>) -> R<()> {
-        self.choose(series, "way", way.map_or("", Way::name))
+        self.choose(series, "way", 0, way.map_or("", Way::name))
     }
     /// The way you chose for a series, if you did.
     pub(crate) fn way(&self, series: &Series) -> R<Option<Way>> {
-        Ok(self.choice(series.id, "way")?.and_then(|w| Way::read(&w)))
+        Ok(self.choice(series, "way")?.and_then(|w| Way::read(&w)))
     }
 }
 

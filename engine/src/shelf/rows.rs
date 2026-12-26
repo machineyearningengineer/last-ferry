@@ -1,5 +1,5 @@
 //! One row of each kind, and how it's read.
-use super::{fixes::Fix, yours::At};
+use super::{fixes::Fix, liked::Rating, yours::At};
 use crate::about::About;
 use ferry_core::{Kind, Print, format, picture::Size};
 use rusqlite::{Row, types::Type};
@@ -100,6 +100,8 @@ pub(crate) struct Opened {
     /// What it says about itself, which nobody checked. Loose pictures say nothing.
     pub(crate) about: Option<About>,
     pub(crate) trouble: Vec<String>,
+    /// The disk couldn't give all of it, so there may be more in there.
+    pub(crate) unread: bool,
     /// It's only a list, for a chapter that isn't here yet.
     pub(crate) away: Option<Away>,
 }
@@ -183,10 +185,11 @@ pub struct News {
 pub(crate) struct Series {
     pub(crate) id: i64,
     pub(crate) place: Vec<u8>,
-    pub(crate) spot: Vec<u8>,
     pub(crate) title: String,
     pub(crate) works: u64,
     pub(crate) chapters: u64,
+    /// Whole chapters skipped between known numbers. An unsaved chapter still has a number.
+    pub(crate) missing: u64,
     /// How many of its chapters are really here.
     pub(crate) saved: u64,
     pub(crate) cover: Option<Print>,
@@ -196,30 +199,43 @@ pub(crate) struct Series {
     pub(crate) done: u64,
     /// What it's about, from the first work that says.
     pub(crate) blurb: String,
+    pub(crate) rating: Option<Rating>,
+    pub(crate) nickname: Option<String>,
+    pub(super) picked: bool,
 }
-pub(super) const SERIES: &str = "select id, place, spot, title, works,
+pub(super) const SERIES: &str = "select id, place, title, works,
     (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
      and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
     (select release from work where part = series.id order by spot limit 1), done,
-    coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters, saved from series";
+    coalesce(nullif(synopsis, ''), (select blurb from work where part = series.id order by spot limit 1), ''), chapters, saved, rating, nullif(nickname, ''),
+    case when jacket <> '' then (select page.print from page join file on file.id = page.file join work on work.id = page.work
+        where page.print = unhex(series.jacket) and work.part = series.id and work.away = 0 and file.hurt = 0 and page.packed > 0
+        and page.kind in ('image/avif','image/webp','image/png','image/jpeg') limit 1) end, missing from series";
 impl Series {
+    pub(crate) fn display(&self) -> &str {
+        self.nickname.as_deref().unwrap_or(&self.title)
+    }
     pub(super) fn read(r: &Row) -> rusqlite::Result<Series> {
+        let picked = r.get::<_, Option<_>>(12)?.map(Print::from_bytes);
         Ok(Series {
             id: r.get(0)?,
             place: r.get(1)?,
-            spot: r.get(2)?,
-            title: r.get(3)?,
-            works: r.get::<_, i64>(4)? as u64,
-            cover: r.get::<_, Option<_>>(5)?.map(Print::from_bytes),
-            first: r.get::<_, Option<_>>(6)?.map(Print::from_bytes),
-            done: r.get::<_, i64>(7)? as u64,
-            blurb: r.get(8)?,
-            chapters: r.get::<_, i64>(9)? as u64,
-            saved: r.get::<_, i64>(10)? as u64,
+            title: r.get(2)?,
+            works: r.get::<_, i64>(3)? as u64,
+            picked: picked.is_some(),
+            cover: picked.or(r.get::<_, Option<_>>(4)?.map(Print::from_bytes)),
+            first: r.get::<_, Option<_>>(5)?.map(Print::from_bytes),
+            done: r.get::<_, i64>(6)? as u64,
+            blurb: r.get(7)?,
+            chapters: r.get::<_, i64>(8)? as u64,
+            missing: r.get::<_, i64>(13)? as u64,
+            saved: r.get::<_, i64>(9)? as u64,
+            nickname: r.get(11)?,
+            rating: Rating::read(&r.get::<_, String>(10)?),
         })
     }
 }
-pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by file.spot, file.id, page.spot limit 1), leftward, page, done, name, date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away, \"by\", was from work";
+pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by file.spot, file.id, page.spot limit 1), leftward, page, done, coalesce(retitle,name), date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away, \"by\", was, renumber from work";
 impl Work {
     pub(crate) fn here(&self) -> bool {
         self.away == 0
@@ -233,6 +249,7 @@ impl Work {
         ["", "coming", "asleep"].get(self.away as usize).copied().unwrap_or("")
     }
     pub(super) fn read(r: &Row) -> rusqlite::Result<Work> {
+        let number: Option<u32> = r.get(26)?;
         Ok(Work {
             id: r.get(0)?,
             title: r.get(1)?,
@@ -246,10 +263,13 @@ impl Work {
             at: At { page: r.get(9)?, done: r.get(10)? },
             name: r.get(11)?,
             date: r.get(12)?,
-            label: r.get(13)?,
-            front: r.get(14)?,
+            label: match number {
+                Some(n) => format!("Chapter {}", crate::chapter::shown(n)),
+                None => r.get(13)?,
+            },
+            front: if number.is_some() { String::new() } else { r.get(14)? },
             volume: r.get(15)?,
-            number: r.get(16)?,
+            number: number.or(r.get(16)?),
             revision: r.get(17)?,
             maker: r.get(18)?,
             lang: r.get(19)?,

@@ -2,12 +2,35 @@
 //! computer is lost, and replaces the key if it's stolen.
 use crate::{
     R,
-    action::{Answer, Asked},
+    action::{Action, Answer, Asked, Does, Kind, Need, may},
     disk, invite, ours,
 };
 use ferry_core::{Print, SecretKey, key::Spare};
 use serde_json::json;
 use std::{fs, path::Path};
+
+pub(crate) const SPARE: Action = Action {
+    name: "spare",
+    says: "Move your spare code into a file. It gets your name back if this computer is lost or stolen",
+    needs: &[Need {
+        name: "to",
+        kind: Kind::Text,
+        must: true,
+        says: "A new file. Best on something you keep elsewhere",
+    }],
+    does: Does::Keys,
+    run: spare,
+};
+pub(crate) const RESTORE: Action = Action {
+    name: "restore",
+    says: "Be yourself again on this computer, from your spare code",
+    needs: &[
+        Need { name: "from", kind: Kind::Text, must: true, says: "The file with your spare code" },
+        may("stolen", Kind::Yes, "Replace the old key, so whoever has it can't change your shelf"),
+    ],
+    does: Does::Keys,
+    run: restore,
+};
 
 const SAYS: &str = "This is the spare code for your Ferry name. Keep it somewhere safe, away from this computer.\n\
     Whoever has it can be you. Without it, a lost or stolen key can't be replaced.\n\n";
@@ -48,7 +71,7 @@ fn read(text: &str) -> Option<(Spare, u8)> {
 }
 
 /// Moves the code off this computer.
-pub(crate) fn spare(a: &Asked) -> R<Answer> {
+fn spare(a: &Asked) -> R<Answer> {
     let (here, to) = (a.home.join("spare"), Path::new(a.text("to").unwrap_or("")));
     let key = disk::key(a.home)?;
     let kept =
@@ -80,7 +103,7 @@ fn still(home: &Path, what: &str, why: &dyn std::fmt::Display) -> String {
 }
 /// Gets your name back from the code. If the old key was stolen, it moves on to the next one, and the old one stops
 /// counting for everybody who hears about it.
-pub(crate) fn restore(a: &Asked) -> R<Answer> {
+fn restore(a: &Asked) -> R<Answer> {
     let from = Path::new(a.text("from").unwrap_or(""));
     let text = fs::read_to_string(from).map_err(|e| format!("Couldn't read {}: {e}", from.display()))?;
     let found = text.lines().find_map(read);

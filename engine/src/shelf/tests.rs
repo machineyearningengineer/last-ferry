@@ -73,7 +73,9 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     let want = [("Loose", 1), ("Series 0", 50), ("Series 1", 50)].map(|(t, n)| (t.to_string(), n));
     assert_eq!(some.iter().map(says).collect::<Vec<_>>(), want);
     assert_eq!(some[1].cover, Some(Print::of(&0u32.to_le_bytes())));
-    assert_eq!(shelf.series(&some[2].spot, 1).unwrap()[0].title, "Series 2");
+    let end = shelf.sifted(&Sift::default(), &[], 3).unwrap().1.unwrap();
+    assert_eq!(shelf.series(&end, 1).unwrap()[0].title, "Series 2");
+    sift::tests::every_way(&shelf);
     let inside = shelf.chapters_in(&some[2].place, &[], 5).unwrap();
     assert_eq!(
         inside.iter().map(|c| c.work.title.as_str()).collect::<Vec<_>>(),
@@ -167,6 +169,7 @@ fn your_place_survives_everything_but_a_new_book() {
     let at = |page, done| crate::shelf::yours::At { page: Some(page), done };
     assert_eq!(shelf.read_to(&work(&shelf, "1"), 2, false).unwrap(), at(2, false));
     assert_eq!(now(&shelf), [(0, "1".into(), Some(2))]);
+    assert_eq!(shelf.preview(&work(&shelf, "1")).unwrap(), Some(Print::of(&11_u32.to_le_bytes())));
     assert_eq!(
         shelf.read_to(&work(&shelf, "1"), 3, true).unwrap(),
         at(3, false),
@@ -174,6 +177,7 @@ fn your_place_survives_everything_but_a_new_book() {
     );
     assert_eq!(shelf.read_to(&work(&shelf, "1"), 99, false).unwrap(), at(3, true));
     assert_eq!(now(&shelf), [(1, "2".into(), None)], "finished, so the next one");
+    assert_eq!(shelf.preview(&work(&shelf, "2")).unwrap(), None);
     assert_eq!(shelf.read_to(&work(&shelf, "1"), 1, false).unwrap(), at(1, true), "reading it again doesn't undo that");
     assert_eq!(now(&shelf), [(1, "1".into(), Some(1))]);
     shelf.mark(&work(&shelf, "1"), 2, false).unwrap();

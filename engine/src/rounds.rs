@@ -44,14 +44,21 @@ fn keep(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) {
         if !open() {
             return;
         }
-        let round = || read(shelf, home, open).and_then(|()| mend(shelf, home));
-        if let Ok(Err(e)) = catch_unwind(AssertUnwindSafe(round)) {
+        if let Ok(Err(e)) = catch_unwind(AssertUnwindSafe(|| round(shelf, home, open))) {
             eprintln!("ferry: {e}");
         }
         wait = OFTEN;
     }
 }
 
+fn round(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
+    // With its drive away, today's part would go by without being read. `watch` says that it's away.
+    if scan::plugged(shelf).is_err() {
+        return Ok(());
+    }
+    read(shelf, home, open)?;
+    mend(shelf, home)
+}
 /// Reads today's part, from where the last one stopped.
 fn read(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
     let today = now() / DAY;
@@ -107,5 +114,40 @@ fn mend(shelf: &Shelf, home: &Path) -> R<()> {
     }
     sweep(&shelf.root);
     shelf.set("mended", &today)?;
-    repair::repair(shelf, home, None, KEEP, repair::Care::LoseNothing, &|_| {}).map(drop)
+    let done = repair::repair(shelf, home, None, KEEP, repair::Care::LoseNothing, &|_| {})?;
+    // The rest is as it was. For these, somebody may have to find the comic.
+    for (file, why) in done.left.iter().filter(|(file, _)| done.unsure.contains(file)) {
+        eprintln!("ferry: {} may have been replaced. {why}", file.display());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn todays_part_waits_for_a_drive_thats_away() {
+        let base = std::env::temp_dir().join(format!("ferry-rounds-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (home, root, away) = (base.join("home"), base.join("shelf"), base.join("away"));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("One.png"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0").unwrap();
+        let shelf = Shelf::open(&home, &root).unwrap();
+        scan::scan(&shelf, scan::Look::New, None).unwrap();
+        let read = || {
+            round(&shelf, &home, &|| true).unwrap();
+            shelf.own("round").unwrap().is_some()
+        };
+        fs::rename(&root, &away).unwrap();
+        assert!(!read(), "it's gone");
+        fs::create_dir(&root).unwrap();
+        assert!(!read(), "only an empty folder is left");
+        fs::remove_dir(&root).unwrap();
+        fs::rename(&away, &root).unwrap();
+        assert!(read(), "it's back");
+        fs::remove_dir_all(&base).unwrap();
+    }
 }

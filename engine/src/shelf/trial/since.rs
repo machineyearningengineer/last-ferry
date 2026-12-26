@@ -6,6 +6,16 @@ use rusqlite::{Row, params};
 /// The oldest version, what kind of record, and which one.
 pub(super) type Beside = (Vec<u8>, String, i64);
 
+impl Put {
+    /// Only facts that a script can list, check and put back. The rest belong to their own actions.
+    pub(super) fn supported(what: &str) -> Option<&str> {
+        matches!(what, "place" | "done" | "mark" | "fixed" | "way" | "maker").then_some(what)
+    }
+    pub(super) fn fact(&self, value: &str, at: i64) -> Fact {
+        Fact { about: self.about.clone(), what: self.what.clone(), spot: self.spot, value: value.into(), at }
+    }
+}
+
 impl Shelf {
     /// What this record belongs with: the same thing in every version of what it's about. `mark` tells bookmarks apart.
     /// A choice belongs with the others for the same series.

@@ -27,7 +27,7 @@ pub(super) fn read(all: &Value) -> Option<Vec<Choice>> {
 
 impl Shelf {
     /// Every series with one of these chapters in it: its number here, and where it is.
-    fn holding<'a>(&self, abouts: impl Iterator<Item = &'a Vec<u8>>) -> R<BTreeSet<(i64, Vec<u8>)>> {
+    fn holding_choices<'a>(&self, abouts: impl Iterator<Item = &'a Vec<u8>>) -> R<BTreeSet<(i64, Vec<u8>)>> {
         let mut all = BTreeSet::new();
         for about in abouts {
             let sql =
@@ -37,12 +37,22 @@ impl Shelf {
         Ok(all)
     }
     /// Every choice written on a chapter of this series, in the order they were made. The last one counts.
-    fn written(&self, series: i64, what: &str) -> R<Vec<Choice>> {
+    fn written(&self, series: i64, what: &str, back: &[Choice]) -> R<Vec<Choice>> {
         let sql = "select distinct about, value, at from work join yours.fact on about = same and what = ?
             and yours.fact.spot = 0 where part = ?";
         let mut all: Vec<Choice> =
             self.db.all(sql, params![what, series], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-        all.sort_by(|a, b| (a.2, &a.0).cmp(&(b.2, &b.0)));
+        // A choice can survive its first chapter under the series name. Replay it only if it actually won.
+        // Keep checking any such choice in the undo list, even after the script has superseded it.
+        let sql = "select about, value, at from yours.fact where about = ? and what = ? and spot = 0";
+        let read = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
+        if let Some(title) = self.unique_title(series)?
+            && let Some(name) = self.db.one(sql, params![title, what], read)?
+            && (back.iter().any(|c| c.0 == title) || all.iter().all(|c| (c.2, &c.1) < (name.2, &name.1)))
+        {
+            all.push(name);
+        }
+        all.sort_by(|a, b| (a.2, &a.1, &a.0).cmp(&(b.2, &b.1, &b.0)));
         Ok(all)
     }
     /// Every series this is a choice for, and what each one has now.
@@ -50,8 +60,8 @@ impl Shelf {
         if !put.series() {
             return Ok(vec![]);
         }
-        let of = |(id, place)| Ok((place, self.choice(id, &put.what)?.unwrap_or_default()));
-        self.holding([&put.about].into_iter())?.into_iter().map(of).collect()
+        let of = |(id, place)| Ok((place, self.choice_at(id, &put.what)?.unwrap_or_default()));
+        self.holding_choices([&put.about].into_iter())?.into_iter().map(of).collect()
     }
     /// What has to be said again, in the order it was said, for every series to be as it is now. Saying one again can count
     /// for more series than the script changed, so theirs are said again after it.
@@ -60,8 +70,8 @@ impl Shelf {
         let mut all = BTreeMap::from([(put.about.clone(), first)]);
         loop {
             let known = all.len();
-            for (id, _) in self.holding(all.clone().keys())? {
-                all.extend(self.written(id, &put.what)?.pop().map(|(about, value, at)| (about, (value, at))));
+            for (id, _) in self.holding_choices(all.clone().keys())? {
+                all.extend(self.written(id, &put.what, &[])?.pop().map(|(about, value, at)| (about, (value, at))));
             }
             if all.len() == known {
                 return Ok(all.into_iter().map(|(about, (value, at))| (about, value, at)).collect());
@@ -70,13 +80,13 @@ impl Shelf {
     }
     /// Every series that would change if this was put back.
     pub(super) fn reaches(&self, put: &Put) -> R<BTreeSet<(i64, Vec<u8>)>> {
-        self.holding(put.back.iter().map(|(about, ..)| about).chain([&put.about]))
+        self.holding_choices(put.back.iter().map(|(about, ..)| about).chain([&put.about]))
     }
     /// Every choice written in each of those series. If it's the same later, nobody chose again, and no chapter with a
     /// choice on it came or went. Then it's safe to say the old ones again.
     pub(super) fn all_written(&self, put: &Put) -> R<Vec<Vec<Choice>>> {
         let mut all: Vec<_> =
-            self.reaches(put)?.into_iter().map(|(id, _)| self.written(id, &put.what)).collect::<R<_>>()?;
+            self.reaches(put)?.into_iter().map(|(id, _)| self.written(id, &put.what, &put.back)).collect::<R<_>>()?;
         all.sort();
         Ok(all)
     }
@@ -92,13 +102,13 @@ impl Shelf {
     pub(crate) fn lose_a_choice(&self, gone: &[Work], puts: &[Put]) -> R<Vec<Series>> {
         let gone: BTreeSet<Vec<u8>> = gone.iter().filter_map(Work::same).map(|same| same.as_bytes().to_vec()).collect();
         let mut all = vec![];
-        for (id, place) in self.holding(gone.iter())? {
+        for (id, place) in self.holding_choices(gone.iter())? {
             let sql = "select same from work where part = ? and same is not null";
             let mut left = self.db.all(sql, [id], |r| r.get::<_, Vec<u8>>(0))?;
             left.retain(|same| !gone.contains(same));
             let mut lost = puts.iter().any(|p| p.series() && gone.contains(&p.about));
             for what in ["way", "maker"] {
-                lost |= self.written(id, what)?.pop().is_some_and(|(about, ..)| gone.contains(&about));
+                lost |= self.written(id, what, &[])?.pop().is_some_and(|(about, ..)| gone.contains(&about));
             }
             if lost && !left.is_empty() {
                 all.extend(self.series_at(&place)?);

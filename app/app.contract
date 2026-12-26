@@ -1,10 +1,12 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
-use { add, hung, pick, put, take, woke } from "local/ferry"
-use About, Chapter, Closet, Copied, Devices, Edition, Found, Joined, Line, Gone, Mark, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, across, halves, many, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
+use Reading, About, Chapter, Closet, Copied, Devices, Edition, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
-use Flow, Rack, racks from "./screens/ways.contract"
-use Arriving, Book, Carry, Listed from "./screens/shelf.contract"
+use Flow, Rack, racks, stands from "./screens/ways.contract"
+use Arriving, Book, Carry from "./screens/shelf.contract"
+use Batch from "./screens/batch.contract"
+use Details from "./screens/details.contract"
 use ChapterRow, Editions, Hero from "./screens/series.contract"
 use Bars, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
@@ -13,6 +15,12 @@ use Yours from "./screens/devices.contract"
 use First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
+use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
+use Filters, Kept, Sought, filters, tagged from "./screens/filter.contract"
+use Here, Person, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
+use Comparison, Servers, There from "./screens/servers.contract"
+use Headings, MatchedField from "./screens/columns.contract"
+use Elsewhere from "./screens/elsewhere.contract"
 
 font "Ferry Words"
   400 = "assets/words-400.ttf"
@@ -23,6 +31,9 @@ routes nav:
   home "/"
   series "/series/:id/:title"
   read "/read/:release"
+  // Somewhere on a server of yours.
+  there "/there/:at/:title"
+  details "/details/:subject" modal detents="medium,large"
   contents "/contents" modal detents="medium,large"
   // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
   editions "/editions/:edition" modal detents="fit-content,large"
@@ -33,11 +44,18 @@ routes nav:
   marks "/marks" modal detents="fit-content,large"
   copy "/copy" modal detents="fit-content,large"
   devices "/devices" modal detents="fit-content,large"
+  servers "/servers" modal detents="fit-content,large"
   removed "/removed" modal detents="fit-content,large"
+  elsewhere "/elsewhere" modal detents="fit-content,large"
   seen "/seen" modal detents="fit-content,large"
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
   join "/join" modal detents="fit-content,large"
   arriving "/arriving" modal detents="fit-content,large"
+  piles "/piles/:of" modal detents="fit-content,large"
+  sent "/sent" modal detents="fit-content,large"
+  batch "/batch" modal detents="fit-content,large"
+  pile "/pile" modal detents="fit-content,large"
+  rail "/rail" modal detents="fit-content,large"
 
 component App:
   resource screen = exactViewport() as shape Screen
@@ -50,18 +68,28 @@ component App:
   derive facing = beside && screen.width > screen.height
   // A list keeps clear of the bar at the top by itself. Whatever sits above a list doesn’t, so then the whole screen starts lower.
   derive bar_top = mac ? screen.safeAreaTop : 0
-  derive edges = !beside ? "auto" : undoable != "" || (asked != "" && hits.guess) ? "top left right" : "left right"
+  derive edges = !beside ? "auto" : undoable != "" || spelling != "" ? "top left right" : "left right"
   // The Duo keeps its buttons down one side. The same room on the other side keeps the crease in the middle.
   derive side = beside ? max(16, screen.safeAreaRight) : 16
   // Closed, the camera and clock take a strip down the right.
   derive gutter = beside ? 0 : screen.safeAreaRight
-  derive room = screen.width - 2 * side - gutter
-  derive each = across(screen.width, room, covers, shape != "grid")
+  // What's left of the window beside the rail.
+  derive wide = screen.width - (docked ? 236 : 0) - reserved
+  derive room = wide - 2 * side - gutter
+  derive each = across(wide, room, covers, shape != "grid")
+  // Piles are covers, even above a shelf of spines.
+  derive abreast = across(wide, room, covers, listed)
   // The most a sheet can scroll, under its own title.
   derive tall = screen.height * 0.9 - 68
   // A sheet on a Mac is as wide as it reads well. A phone gives it the whole width.
   derive leaf = mac ? `${min(520, screen.width)}px` : "100%"
   members "./screens/reader.contract"
+  members "./screens/servers.contract"
+  members "./screens/columns.contract"
+  members "./screens/details.contract"
+  members "./screens/lookup.contract"
+  members "./screens/covers.contract"
+  members "./screens/batch.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
   state worn: string[16] = [] persist
@@ -101,6 +129,7 @@ component App:
 
   // Goes up whenever the folder may have changed, or you've read something, and everything that depends on it is asked again.
   state changes = 0
+  resource file_progress = copying() as shape string else empty()
   resource wakes = woke() as shape number else empty()
   derive visit = changes + wakes
   state filling = 0
@@ -114,7 +143,87 @@ component App:
   derive card = beside ? slot * 2 + 24 : going.length > 1 ? room - 24 : room
   derive carried = beside && shape == "grid" ? (slot * 880 / 600 - 28) * 600 / 880 : 104
 
-  resource shelves = shelf(after ?? "")
+  // The part of the shelf you're looking at: all of it, "reading", "new", "read", "saved", or one pile.
+  state show = ""
+  state sort = "name" persist
+  // Filters are typed where names are, so what's in the search box can be either.
+  derive filtering = filters(query)
+  derive part = filtering ? `where ${query.trim()}` : show
+  derive alone = part.startsWith("pile ") ? part.slice(5) : ""
+  derive sifted = part != "" && asked == ""
+  // The pills are out before there's a filter, if you asked for them.
+  state composing = false
+  derive piled = (filtering || composing) && asked == ""
+  resource looked_for = sought(filtering ? query.trim() : "", visit) as shape Sought else empty() when piled
+  resource views_kept = kept(visit) as shape Kept[200] else empty() when opened && (piled || railing || top(nav).name == "rail")
+  resource people = others(visit) as shape Person[200] else empty() when opened && (railing || top(nav).name == "rail")
+  mutation view_kept as shape Stacked then viewsChanged
+  action setFilters(typed: string):
+    query = typed
+    show = ""
+    composing = true
+  action clearFilters:
+    query = ""
+    composing = false
+  // Pressing it again puts them away.
+  action compose:
+    composing = !piled
+    show = ""
+    query = ""
+    peek = false
+    if top(nav).name == "rail":
+      nav = back(nav)
+  action keepThis(name: string):
+    haptic("selection")
+    send view_kept = keepView(query.trim(), name)
+  action dropThis(id: string):
+    let v = first(views_kept.filter(v => v.id == id)) ?? Kept(id="", name="", where="", count=0)
+    haptic("selection")
+    send view_kept = dropView(id, v.name, v.where)
+  action viewsChanged:
+    let did = view_kept ?? Stacked(id="", says="", undo="")
+    refresh views_kept
+    step_back = did.undo
+    undo_says = did.says
+    undoable = "pile"
+  // It stays beside the shelf where there's room for both. On a small window it's laid over it, and goes once you've picked.
+  // While you drag, it also comes out when you reach the edge.
+  state rail = false persist
+  state peek = false
+  derive roomy_enough = mac && screen.width >= 900
+  derive docked = roomy_enough && rail
+  derive railing = docked || (mac && peek)
+  resource counts = tally(at) as shape Tally else empty() when opened && (railing || top(nav).name == "rail")
+  action openRail:
+    if !mac:
+      nav = push(nav, path("rail"))
+    elif roomy_enough:
+      rail = !rail
+      peek = false
+    else:
+      peek = !peek
+  action peekOut:
+    peek = true
+  action peekIn:
+    peek = false
+  action pickView(id: string):
+    show = id.startsWith("where ") ? "" : id
+    unfolded = id.startsWith("pile ") ? id.slice(5) : ""
+    query = id.startsWith("where ") ? id.slice(6) : ""
+    composing = false
+    peek = false
+    if top(nav).name == "rail":
+      nav = back(nav)
+  action sortBy(how: string):
+    sort = how
+  // Back to all of it once the pile you were looking at has gone.
+  task pile_gone when alone != "" && opened && !pending(stacks) && !stacks.some(h => h.id == alone):
+    after(1, allOfIt)
+  action allOfIt:
+    show = ""
+    unfolded = ""
+
+  resource shelves = shelf(after ?? "", part, sort)
     pages after: string
     next (page, prev) => page.next
     limit 16
@@ -126,13 +235,254 @@ component App:
     after(1, askShelf)
   action askShelf:
     turn_seen = turn
+    refresh counts
     refresh shelves
-  resource going = reading(visit) as shape Series[12] else empty() when opened
+    refresh stacks
+    refresh inner
+  resource continuing = reading(visit) as shape Reading[12] else empty() when opened
+  derive going = continuing.map(c => c.s)
+
+  // Piles. One is open at a time, where it is on the shelf.
+  resource stacks = piles(at) as shape Heap[200] else empty() when opened
+  state unfolded = ""
+  resource inner = inPile(unfolded, at) as shape Inside else empty() when unfolded != ""
+  derive heaps = sifted ? [] : asked == "" ? stacks : stacks.filter(h => h.title.toLowerCase().includes(asked.toLowerCase()))
+  // What you're about to drop on, and whether that's on its far half.
+  state aim = ""
+  state past = false
+  // The comic whose menu is open, and the pile it was in.
+  state held_id = ""
+  state held_in = ""
+  state held_no = 0
+  state held_title = ""
+  state step_back = ""
+  mutation restacked as shape Stacked then stackedUp
+  mutation stepped as shape bool then steppedBack
+    on failed(e):
+      batch_undo_wrong = said(e.message)
+  action steppedBack:
+    batch_undo_wrong = ""
+    refresh labels
+    changes = changes + 1
+    askPiles()
+  action askPiles:
+    refresh stacks
+    refresh inner
+    refresh holding
+  action unfold(id: string):
+    show = alone == id ? "" : show
+    unfolded = unfolded == id ? "" : id
+  // Just far enough to see what's in it.
+  task show_pile key=(unfolded != "" && inner.id == unfolded && top(nav).name == "home" ? unfolded : ""):
+    after(80, showPile)
+  action showPile:
+    if unfolded != "" && inner.id == unfolded:
+      scrollIntoView("shelf", inner.all.isEmpty() ? "tray-end" : "tray-0", block="nearest", behavior="smooth")
+  action stackedUp:
+    let it_did = restacked ?? Stacked(id="", says="", undo="")
+    unfolded = it_did.says.startsWith("Made ") && top(nav).name == "home" ? it_did.id : it_did.id == "" ? "" : unfolded
+    step_back = it_did.undo
+    undo_says = it_did.says
+    undoable = it_did.undo == "" ? "" : "pile"
+    refresh stacks
+    refresh inner
+    refresh holding
+  // Long enough to read and reach. What you removed from the shelf stays up, because that's a bigger thing to lose.
+  task forget_step when undoable == "pile" || undoable == "read" key=step_back:
+    after(10000, hideUndo)
+  // The one in your hand. It isn't somewhere to drop.
+  state grabbed = ""
+  action liftIt(key: string):
+    grabbed = key
+  action settle:
+    aim = ""
+    grabbed = ""
+    peek = false
+  action enter(key: string):
+    aim = key == grabbed ? "" : key
+    past = false
+  action leaveIt(key: string):
+    aim = aim == key ? "" : aim
+  action overIt(e: DragEvent):
+    past = listed ? e.offsetY > 40 : e.offsetX > (room - 24 * (abreast - 1)) / abreast / 2
+  // Holding a comic over a closed pile opens it.
+  task spring when aim.startsWith("pile ") && aim != `pile ${unfolded}` key=aim:
+    after(700, springOpen)
+  action springOpen:
+    if aim.startsWith("pile "):
+      unfolded = aim.slice(5)
+  // Where a comic was dragged from decides what happens. From the shelf it's added, and from a pile it's moved.
+  action landOn(id: string, e: DragEvent):
+    aim = ""
+    let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
+    let from = first(bits) ?? ""
+    let which_one = first(bits.slice(2)) ?? ""
+    if from != "" && from == alone:
+      send restacked = putIn(alone, which_one, from, 0)
+    elif from != "":
+      send restacked = takeOut(from, 0, which_one)
+    elif which_one != "" && which_one != id && id != "":
+      haptic("selection")
+      send restacked = together(id, which_one)
+  // On a part of the shelf that isn't a pile. There's nothing to add it to, but it can come off the one it was in.
+  action landOff(part: string, e: DragEvent):
+    aim = ""
+    let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
+    let from = first(bits) ?? ""
+    if from != "" && part == "":
+      send restacked = takeOut(from, 0, first(bits.slice(2)) ?? "")
+  action landIn(pile: string, e: DragEvent):
+    aim = ""
+    let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
+    let which_one = first(bits.slice(2)) ?? ""
+    if which_one != "":
+      haptic("selection")
+      send restacked = putIn(pile, which_one, first(bits) ?? "", (first(bits) ?? "") == pile ? 0 : -1)
+  action landBy(n: number, e: DragEvent):
+    aim = ""
+    let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
+    let which_one = first(bits.slice(2)) ?? ""
+    let all = inner.all.map(m => m.number)
+    let goes_before = past ? first(all.slice(all.indexOf(n) + 1)) ?? 0 : n
+    if which_one != "" && !inner.all.some(m => m.number == n && m.s.id == which_one):
+      haptic("selection")
+      send restacked = putIn(unfolded, which_one, first(bits) ?? "", goes_before)
+  action openMenu(pile: string, n: number, id: string, title: string):
+    held_title = title
+    held_in = pile
+    held_no = n
+    held_id = id
+  action toPiles(id: string):
+    if id != "":
+      pile_name = ""
+      nav = push(nav, path("piles", id))
+  action takeHeld:
+    send restacked = takeOut(held_in, held_no, held_id)
+  action wearHeld:
+    if held_id != "":
+      send restacked = changePile(held_in, "cover", held_id)
+  action namePile(value: string):
+    if value.trim() != inner.name:
+      send restacked = changePile(unfolded, "name", value.trim())
+  action notePile(value: string):
+    if value.trim() != inner.note:
+      send restacked = changePile(unfolded, "note", value.trim())
+  state sent_wrong = ""
+  state sent_ready = false
+  mutation sent_file as shape string then seeList
+    on failed(e):
+      sent_wrong = said(e.message)
+  mutation sent_preview as shape SentPile then showList
+    on failed(e):
+      sent_wrong = said(e.message)
+  mutation sent_kept as shape Stacked then tookList
+    on failed(e):
+      sent_wrong = said(e.message)
+      sent_ready = false
+  mutation sent_saved as shape bool
+    on failed(e):
+      sent_wrong = said(e.message)
+  action savePile(ratings: bool, page: bool):
+    if !pending(sent_saved):
+      sent_wrong = ""
+      send sent_saved = writePile(unfolded, ratings, page)
+  action toList:
+    sent_wrong = ""
+    sent_ready = false
+    nav = push(nav, path("sent"))
+  action pickList:
+    sent_wrong = ""
+    send sent_file = which()
+  action seeList:
+    let file = sent_file ?? ""
+    if file != "" && top(nav).name == "sent":
+      send sent_preview = previewPile(file)
+  action showList:
+    sent_ready = top(nav).name == "sent"
+  action keepList(print: string):
+    if sent_ready && !pending(sent_kept):
+      send sent_kept = acceptPile(sent_file ?? "", print)
+  action tookList:
+    if top(nav).name == "sent":
+      nav = back(nav)
+    let kept_list = sent_kept ?? Stacked(id="", says="", undo="")
+    step_back = kept_list.undo
+    undo_says = kept_list.says
+    undoable = "pile"
+    changes = changes + 1
+    askPiles()
+  action toRest:
+    sent_wrong = ""
+    nav = push(nav, path("pile"))
+  action dropPile:
+    send restacked = removePile(unfolded)
+    nav = back(nav)
+  // The piles one comic is in.
+  derive filing = first(params(nav, "of")) ?? subject
+  resource holding = pilesWith(filing, visit) as shape string[200] else empty() when filing != ""
+  state pile_name = ""
+  action typePile(value: string):
+    pile_name = value
+  action filePile(pile: string, off: bool):
+    haptic("selection")
+    if off:
+      send restacked = takeOut(pile, 0, filing)
+    else:
+      send restacked = putIn(pile, filing, "", -1)
+  action makePile:
+    if pile_name.trim() != "" && !pending(restacked):
+      send restacked = newPile(pile_name.trim(), filing)
+      pile_name = ""
+
+  // What you made of it, and your tags.
+  resource labels = tags(visit) as shape Labelled[500] else empty() when inside != "" || top(nav).name == "pile"
+  state correcting = ""
+  state correction_error = ""
+  mutation amended as shape bool then acceptedCorrection
+    on failed(e):
+      correction_error = said(e.message)
+  action editDetails(target: string):
+    correcting = target
+    correction_error = ""
+  action amendDetails(target: string, chapter: bool, name: string, digits: string, reset: bool):
+    correction_error = ""
+    send amended = correct(target, chapter, name, digits, reset)
+  action acceptedCorrection:
+    correcting = ""
+    changes = changes + 1
+  mutation rated as shape bool then judged
+  mutation labelled as shape Stacked then judgedAll
+  action rateIt(how: string):
+    haptic("selection")
+    send rated = rate(inside, how)
+  action judged:
+    refresh story
+    refresh detail
+  action tagStory(tag: string, off: bool):
+    haptic("selection")
+    send labelled = tagIt(inside, "", tag, off)
+  action tagPile(tag: string, off: bool):
+    haptic("selection")
+    send labelled = tagIt("", unfolded, tag, off)
+  // On a pile, only the ones that changed go back.
+  action judgedAll:
+    let did = labelled ?? Stacked(id="", says="", undo="")
+    refresh story
+    refresh labels
+    refresh inner
+    if did.undo != "":
+      step_back = did.undo
+      undo_says = did.says
+      undoable = "pile"
+  action lookFor(tag: string):
+    query = tagged(tag)
+    show = ""
+    nav = go(nav, "/")
 
   // What's on its way. It's only watched while something is moving, and the shelf is asked again once a series begins
   // or ends. A chapter finishing only changes the list it's in.
   resource moving = coming(visit) as shape Series[60] else empty() when opened
-  derive busy = moving.some(s => match s.coming { case some(c) => !c.paused, case none => false })
+  derive busy = moving.some(s => match s.coming { case some(c) => !c.paused && !c.over, case none => false })
   derive tide = moving.map(s => `${s.id} ${s.here} ${s.first ?? ""}`).join(",")
   derive afloat = moving.map(s => `${s.id} ${s.here > 0}`).join(",")
   state tide_seen = ""
@@ -155,6 +505,13 @@ component App:
   mutation dropped_it as shape bool then lookOut
   mutation kept as shape bool then began
   // Opening a chapter that's only listed sets it moving, and so does saving a whole series.
+  // The screen stays on while you read, and for ten minutes after you last did anything. Then it may sleep, because so may you.
+  state dozed = ""
+  derive stirred = `${release} ${on} ${bars}`
+  task doze when release != "" key=stirred:
+    after(600000, drift)
+  action drift:
+    dozed = stirred
   task set_off when ready key=release:
     after(200, lookOut)
   action began:
@@ -220,7 +577,13 @@ component App:
   mutation undone as shape bool then broughtBack
   action undoIt(id: string):
     haptic("selection")
-    send undone = undo(id)
+    if id == "pile" || id == "read":
+      send stepped = stepBack(step_back)
+      undoable = ""
+    else:
+      send undone = undo(id)
+  action clearUndoProblem:
+    batch_undo_wrong = ""
   action hideUndo:
     undoable = ""
   action broughtBack:
@@ -259,6 +622,7 @@ component App:
     nav = push(nav, path("seen"))
 
   action drop(id: string):
+    begun = begun.filter(b => b != id)
     send dropped_it = forget(id)
 
   // Your other devices are asked now and then while the app is open, and straight after you close a chapter.
@@ -307,28 +671,238 @@ component App:
       adding = false
       changes = changes + 1
 
+  // What you read somewhere else. A list is only read at first, and nothing changes until you say so.
+  state memory_words = ""
+  resource memory = remembered(memory_words.trim(), visit) as shape Memory else empty() when top(nav).name == "elsewhere"
+  state list_file = ""
+  state list_name = ""
+  state list_from = ""
+  // The name that was asked for, because you can go on typing while it’s on its way.
+  state list_asked = ""
+  // Where that was. If you’ve gone back since, nobody’s waiting for the answer.
+  state list_place = ""
+  state offered = false
+  state list_done = false
+  mutation list_at as shape string then readList
+    on failed(e):
+      list_wrong = said(e.message)
+  mutation tried as shape Trial then offer
+    on failed(e):
+      list_wrong = list_from == list_place ? said(e.message) : list_wrong
+  mutation brought_in as shape Trial then list_in
+    on failed(e):
+      list_wrong = said(e.message)
+  mutation settled_it as shape bool then looked
+    on failed(e):
+      list_wrong = said(e.message)
+  mutation wrote as shape bool
+    on failed(e):
+      list_wrong = said(e.message)
+  state list_wrong = ""
+  state manual_wrong = ""
+  mutation manual_title as shape string then titleAdded
+    on failed(e):
+      manual_wrong = said(e.message)
+  action rememberSearch:
+    if missed && !pending(manual_title):
+      manual_wrong = ""
+      send manual_title = rememberTitle(asked)
+  action titleAdded:
+    changes = changes + 1
+    if top(nav).name == "home" && (manual_title ?? "") == asked:
+      toElsewhere()
+      memory_words = manual_title ?? ""
+  action toElsewhere:
+    offered = false
+    list_wrong = ""
+    list_file = ""
+    list_from = ""
+    memory_words = ""
+    list_done = false
+    nav = push(nav, path("elsewhere"))
+  action startList(from: string):
+    matched_fields = []
+    heading_names = []
+    list_from = from
+    list_done = false
+    list_wrong = ""
+  action chooseList:
+    send list_at = which()
+  action readList:
+    let file = list_at ?? ""
+    if file != "" && list_from != "":
+      list_file = file
+      list_place = list_from
+      list_wrong = ""
+      if list_from == "csv":
+        matched_fields = []
+        heading_names = []
+        send named_fields = csvHeadings(file)
+      else:
+        send tried = importList(file, "", "", true, matched_fields)
+  action setListName(value: string):
+    list_name = value
+  action askList:
+    let name = list_name.trim()
+    if name != "" && !pending(tried):
+      list_file = ""
+      list_asked = name
+      list_place = list_from
+      list_wrong = ""
+      send tried = importList("", list_from, name, true, matched_fields)
+  action offer:
+    offered = list_from == list_place
+  // One step back: from what it would bring to how to get it, and from there to where it’s from.
+  action leaveList:
+    list_from = offered ? list_from : ""
+    offered = false
+    list_wrong = ""
+  action bringList:
+    if !pending(brought_in):
+      list_wrong = ""
+      send brought_in = importList(list_file, list_place, list_asked, false, matched_fields)
+  action list_in:
+    offered = false
+    list_from = ""
+    list_done = true
+    changes = changes + 1
+  action setMemoryWords(value: string):
+    memory_words = value
+  action isIt(what: string, where: string, yes: bool):
+    haptic("selection")
+    send settled_it = matchUp(what, where, yes)
+  action saveAll:
+    if !pending(wrote):
+      list_wrong = ""
+      send wrote = exportAll()
+
+  // The servers you've connected, and what you keep from them.
+  resource hosts = servers(visit) as shape Host[100] else empty() when top(nav).name == "servers"
+  state address = ""
+  state user = ""
+  state password = ""
+  state connecting = false
+  state dropping = ""
+  mutation connected as shape Host then arrive_there
+  mutation let_go as shape bool then looked
+  mutation keeping as shape bool then lookOut
+    on failed(e):
+      fresh_keep = ""
+  // What you asked for just now, until it's had time to show up as arriving, and everything before it. So a page says what
+  // you've kept without asking the server again.
+  state fresh_keep = ""
+  state begun: string[30] = []
+  task note_keep when fresh_keep != "" key=fresh_keep:
+    after(700, noteKeep)
+  action noteKeep:
+    begun = begun.concat([fresh_keep]).slice(-30)
+    fresh_keep = ""
+  action toServers:
+    connecting = false
+    dropping = ""
+    password = ""
+    nav = push(nav, path("servers"))
+  action addServer:
+    connecting = true
+  action setAddress(value: string):
+    address = value
+  action setUser(value: string):
+    user = value
+  action setPassword(value: string):
+    password = value
+  action connectNow:
+    if address.trim() != "" && !pending(connected):
+      send connected = connect(address.trim(), user.trim(), password)
+  action arrive_there:
+    address = ""
+    user = ""
+    password = ""
+    changes = changes + 1
+    let it_is = connected ?? Host(at="", title="")
+    if top(nav).name == "servers" && it_is.at != "":
+      nav = push(back(nav), path("there", it_is.at, it_is.title))
+  action letGo(which: string):
+    if dropping == which:
+      dropping = ""
+      send let_go = disconnect(which)
+    else:
+      dropping = which
+  // From the sheet, so it closes first.
+  action openServer(which: string, title: string):
+    comparing = ""
+    seeking = ""
+    nav = push(back(nav), path("there", which, title))
+  action goInto(which: string, title: string):
+    seeking = ""
+    nav = push(nav, path("there", which, title))
+  // Every place in the stack has its own answers, and so does each further page of one.
+  derive spots = params(nav, "at").slice(0, 32)
+  state onwards: Onward[200] = []
+  derive leaf_ids = spots.filter((s, i) => spots.indexOf(s) == i).concat(onwards.filter(o => spots.includes(o.of)).map(o => o.at)).slice(0, 64)
+  resource leaves = browse(id) for id in leaf_ids as shape Listing
+  action askThere:
+    refresh leaves
+  action onwardThere(spot: string):
+    let after_it = first(pagesOf(spot, leaves.slice(0, 64), onwards).slice(-1).map(p => p.next ?? "")) ?? ""
+    if after_it != "" && !onwards.some(o => o.at == after_it):
+      onwards = onwards.slice(-199).concat([Onward(of=spot, at=after_it)])
+  state seeking = ""
+  action typeSeeking(value: string):
+    seeking = value
+  // Only when you press Search, because each one is a question to somebody's server.
+  action seekThere:
+    if seeking.trim() != "":
+      nav = push(nav, path("there", `${first(params(nav, "at")) ?? ""} ${seeking.trim()}`, `“${seeking.trim()}”`))
+  action keepThere(which: string, book: string, name: string):
+    haptic("selection")
+    if fresh_keep != "":
+      noteKeep()
+    fresh_keep = name
+    send keeping = keepFrom(which, book)
+
   state query = ""
-  derive asked = query.trim()
+  derive asked = filters(query) ? "" : query.trim()
   resource hits = find(asked, visit) as shape Found else empty() when asked != ""
 // Everything's on the screen once. What you're in the middle of comes first.
   derive known = going.map(g => g.id)
-  derive fresh_in = moving.filter(s => !known.includes(s.id))
+  // A series from a server has no place on the shelf until its first comic is here. Until then it's shown once, however many
+  // of its comics you asked for, and not at all if it's there already.
+  derive titles = going.map(g => g.title).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60).map(x => x.title)).flat())
+  derive fresh_in = moving.filter((s, i) => !known.includes(s.id) && (s.job != s.id || (!titles.includes(s.title) && moving.slice(0, i).every(x => x.title != s.title))))
   derive afloat_ids = moving.map(s => s.id)
-  derive stock = (beside ? going.slice(1) : []).concat(fresh_in).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat().filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
-  derive lead = beside && !going.isEmpty() ? each - 2 : 0
-  derive blocks = range(17).map(i => stock.slice(lead + i * 60).slice(0, 60))
+  derive on_it = shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat()
+  derive stock = alone != "" ? inner.all.map(m => m.s).filter(s => s.id != "") : part != "" ? on_it.map(s => moving.find(x => x.id == s.id) ?? s) : (beside ? going.slice(1) : []).concat(fresh_in).concat(on_it.filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
+  // Only the whole shelf starts with it.
+  derive front = asked == "" && part == "" && !composing ? continuing : []
+  derive lead = beside && !front.isEmpty() ? each - 2 : 0
+  // Piles go before the comics, in the same rows. Spines have rows of their own.
+  derive beside_it = asked == "" ? heaps.slice(0, lead) : []
+  derive heaps_on = asked == "" ? heaps.slice(lead) : heaps
+  derive found = asked != "" ? hits.series.slice(0, 60) : alone != "" ? [] : stock.slice(max(0, lead - heaps.length))
+  derive fill = shape == "spines" ? 0 : after_heaps(heaps_on.length, abreast)
+  derive blocks = range(17).map(i => found.slice(fill + i * 60).slice(0, 60))
   // Flow draws its own, and spines are packed by how thick they are.
-  derive rows = shape == "flow" ? [] : shape == "spines" ? racks(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, covers) : asked != "" ? rowsOf(hits.series.slice(0, 60), each) : blocks.map(b => rowsOf(b, each)).flat()
+  derive spines = stands(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, screen.height, covers)
+  derive going_row = front.isEmpty() ? [] : [Shelfful(id="going", series=stock.slice(0, max(0, lead - heaps.length)), heaps=beside_it, within=[])].concat(beside_it.some(h => h.id == unfolded) && inner.id == unfolded ? tray(inner, abreast) : [])
+  derive heap_rows = sifted ? (alone != "" && inner.id == alone ? tray(inner, abreast) : []) : heaped(heaps_on, found.slice(0, fill), unfolded, inner, abreast)
+  // A Mac's bar has no room for a title, so with the list closed, the shelf says which part of it this is. A pile says so itself.
+  derive where_on = !piled && mac && sifted && !docked && (alone == "" || shape == "flow") ? [Shelfful(id="where", series=[], heaps=[], within=[])] : []
+  derive rows = shape == "flow" ? [] : shape == "spines" ? racks(found.slice(0, 1020), room, spines) : blocks.map(b => rowsOf(b, each)).flat()
   // The spine that has slid out to show its cover.
   state out = ""
   action slide(id: string):
     out = id
-  derive missed = asked != "" && !pending(hits) && hits.series.isEmpty()
+  derive spelling = pending(hits) ? "" : closest(asked, hits)
+  derive missed = asked != "" && !pending(hits) && hits.series.isEmpty() && heaps.isEmpty()
   action search(value: string):
+    manual_wrong = ""
     query = value
+  derive place_name = titled(show, shape == "flow" ? first(stacks.filter(h => h.id == alone).map(h => h.title)) ?? "Piles" : "Piles")
   derive broken = failed(at) || failed(shelves)
   derive why = match failure(at) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
-  derive empty = opened && moving.isEmpty() && asked == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  derive empty = opened && moving.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  // A part of the shelf with nothing in it. An empty pile says so itself, except in Flow.
+  derive nothing = sifted && stock.isEmpty() && (alone != "" ? shape == "flow" && !pending(inner) : !pending(shelves) && !failed(shelves))
   action onward:
     more shelves
 
@@ -375,6 +949,25 @@ component App:
   mutation finished as shape bool then looked
   action flipDone:
     send finished = finish(aimed, aimed_done)
+  // From its row, without opening anything. The swipe has already been felt.
+  action flipOne(release: string, off: bool):
+    send finished = finish(release, off)
+  // Whether anything before it is still unread. If you've searched, the ones before it may not be in the list.
+  derive aimed_at = parts.map(c => c.release == some(aimed) || c.others.some(o => o.release == some(aimed))).indexOf(true)
+  derive behind = words.trim() != "" || (newest ? parts.slice(aimed_at + 1) : parts.slice(0, max(0, aimed_at))).some(c => !c.done)
+  mutation caught_up as shape Stacked then caughtUp
+  action finishUpTo:
+    haptic("selection")
+    send caught_up = finishTo(aimed)
+  action caughtUp:
+    let it_did = caught_up ?? Stacked(id="", says="", undo="")
+    changes = changes + 1
+    if it_did.undo != "":
+      step_back = it_did.undo
+      undo_says = it_did.says
+      undoable = "read"
+    if top(nav).name == "editions":
+      nav = back(nav)
   action flip:
     newest = !newest
 
@@ -388,9 +981,18 @@ component App:
   action stayWith(maker: string):
     send stayed = stay(inside, maker)
 
+  state import_wrong = ""
   mutation added as shape number then looked
+    on failed(e):
+      import_wrong = said(e.message)
+      // Other books in the same selection may have succeeded.
+      looked()
+  action clearImport:
+    import_wrong = ""
   action choose:
-    send added = add()
+    if !pending(added):
+      clearImport()
+      send added = add()
   action looked:
     changes = changes + 1
   state link = ""
@@ -414,14 +1016,26 @@ component App:
     taps = value
   action setPaper(value: string):
     paper = value
+  action setTrim(value: bool):
+    trim = value
+  action setDim(value: number):
+    dim = value
+  action setSpaced(value: bool):
+    spaced = value
+  action setBreadth(value: string):
+    breadth = value
   action setPair(value: bool):
     pair = value
   action setOpens(value: bool):
     opens = value
 
   action open(s: Series):
+    inspected = ""
+    correcting = ""
     let work = match s.matched { case some(m) => m.release ?? "", case none => "" }
-    if work != "" || s.chapters <= 1:
+    if s.chapters == 0:
+      toArriving()
+    elif work != "" || s.chapters <= 1:
       openBook(work != "" ? work : s.first ?? "", s.cover ?? "")
     else:
       words = ""
@@ -472,7 +1086,10 @@ component App:
     nav = back(nav)
   // From the sheet, so it closes first.
   action openArriving(s: Series):
-    if s.chapters <= 1:
+    // Nothing of it is here yet, so there's nothing to open.
+    if s.chapters == 0:
+      haptic("selection")
+    elif s.chapters <= 1:
       swap(s.first ?? "")
     else:
       words = ""
@@ -520,6 +1137,9 @@ component App:
     else:
       leave()
   action leave:
+    cover_target = ""
+    looking_for = ""
+    correcting = ""
     if top(nav).name == "read":
       in_hand = ""
       changes = changes + 1
@@ -537,11 +1157,13 @@ component App:
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
-            First(step=stage, shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
+            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
-              text("Shelf", role="heading", aria-level=2, flex=1)
+              button(press=openRail, aria-label=(railing ? "Close the list" : "Parts of your shelf"), testId="rail-open"):
+                image(mac ? "symbol:sf/sidebar.left" : "symbol:sf/line.3.horizontal")
+              text(place_name, role="heading", aria-level=2, flex=1)
               button(press=toArriving, aria-label="What’s arriving", testId="arriving"):
                 // A Mac's bar only takes Apple's own pictures.
                 image((mac ? (busy ? "symbol:sf/lightbulb.fill" : "symbol:sf/lightbulb") : busy ? "symbol:icon.lit" : "symbol:icon.lamp"))
@@ -551,79 +1173,163 @@ component App:
                 image("symbol:more")
               if !empty:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
-            if undoable != "":
-              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo)
-            if broken:
-              column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
-                text("Ferry couldn’t open your comics", class=Name, color=look.ink, text-align="center")
-                text(why, color=look.sub, text-align="center", testId="why")
-                column(width="100%", max-width="22rem"):
-                  Go(says="Try again", press=looked, off=false, id="again")
-            elif empty:
-              column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
-                text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
-                text("Bring any comics you own, as CBZ or ZIP files. There’s no hurry.", class=Small, color=look.sub, text-align="center", max-width="22rem")
-                column(width="100%", max-width="22rem", gap=12, margin-top=16):
-                  Go(says="Add comics", press=choose, off=false, id="first-add")
-                  Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
-                  Plain(says="I read on another device", press=toDevices, id="first-devices")
-            elif missed:
-              column(flex=1, align-items="center", justify-content="center", padding=32, testId="missed"):
-                text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
-            else:
-              if asked != "" && hits.guess:
-                text(`Nothing is called “${asked}”. These are close.`, padding=`calc(8px + var(--exact-safe-area-inset-top)) ${side}px 8px`, class=Small, color=look.sub, testId="guess")
-              if shape == "flow":
-                // It starts below the bar, so it all fits without scrolling unless the words are very big or the window very
-                // short. Anything said above it has already left room for the bar.
-                column(width="100%", flex=1, min-height=0, box-sizing="border-box", padding=`${undoable == "" && !(asked != "" && hits.guess) ? bar_top : 0}px 0 0`):
-                  scroll(id="shelf", flex=1, min-height=0, testId="shelf"):
-                    column(width="100%", min-height="100%"):
-                      if asked == "" && !going.isEmpty():
-                        scroll(overflow-x="auto", overflow-y="hidden", width="100%", flex-shrink=0, testId="going"):
-                          row(gap=24, padding=`8px ${side}px 20px`):
-                            for s in (beside ? going.slice(0, 1) : going) key=s.id:
-                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read)
-                      Flow(all=(asked != "" ? hits.series.slice(0, 60) : stock), at=at, side=side, open=open, hush=hush, onward=onward)
-              else:
-                // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
-                list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", testId="shelf"):
-                  for r in (asked == "" && !going.isEmpty() ? [Shelfful(id="going", series=stock.slice(0, lead))].concat(rows) : rows) key=r.id:
-                    column(width="100%"):
-                      if r.id == "going" && !beside:
-                        scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
-                          row(gap=24, padding=`8px ${side}px 20px`):
-                            for s in going key=s.id:
-                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read)
-                      elif shape == "spines" && r.id != "going":
-                        column(width="100%", box-sizing="border-box", padding=`0 ${side}px`):
-                          Rack(all=r.series, at=at, room=room, covers=covers, out=out, mac=mac, slide=slide, open=open, hush=hush)
-                      else:
-                        row(gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
-                          if r.id == "going":
-                            for s in going.slice(0, 1) key=s.id:
-                              Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read)
-                          for s in r.series key=s.id:
-                            if listed:
-                              Listed(s=s, at=at, size=thumb(covers), says=under(s), more="", line=true, id="series", open=open, hush=hush)
-                            else:
-                              Book(s=s, at=at, beneath=beneath, open=open, hush=hush)
-                          // A short row keeps its covers the same size.
-                          for gap in range(min(12, (r.id == "going" ? lead : each) - r.series.length)) key=gap:
-                            column(flex=1, min-width=0)
+            if file_progress != "":
+              text(file_progress, padding="8px 16px", class=Small, color=look.sub, testId="file-progress")
+            if import_wrong != "":
+              row(gap=12, align-items="center", padding="8px 16px"):
+                text(import_wrong, role="alert", class=Small, color=look.ink, flex=1, testId="import-error")
+                button(press=clearImport, appearance="none", width=48, height=48, aria-label="Dismiss", testId="clear-import"):
+                  image("symbol:close", width=18, height=18, color=look.sub)
+            if undoable != "" && undoable != "pile":
+              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
+            row(flex=1, min-height=0):
+              if docked:
+                column(width=236, flex-shrink=0, min-height=0, box-sizing="border-box", padding=`${undoable != "" && undoable != "pile" ? 0 : bar_top}px 0 0`, background-color=look.panel, testId="docked"):
+                  Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+              column(flex=1, min-width=0, min-height=0):
+                if piled && !broken && !empty:
+                  Filters(it=looked_for, view=(first(views_kept.filter(v => v.where == query.trim()).map(v => v.id)) ?? ""), side=side, top=(undoable == "" || undoable == "pile" ? bar_top : 0), mac=mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, done=clearFilters)
+                if broken:
+                  column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
+                    text("Ferry couldn’t open your comics", class=Name, color=look.ink, text-align="center")
+                    text(why, color=look.sub, text-align="center", testId="why")
+                    column(width="100%", max-width="22rem"):
+                      Go(says="Try again", press=looked, off=false, id="again")
+                elif empty:
+                  column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
+                    text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
+                    text("Any comics you own, as CBZ, ZIP or PDF files.", class=Small, color=look.sub, text-align="center", max-width="22rem")
+                    column(width="100%", max-width="22rem", gap=12, margin-top=16):
+                      Go(says="Add comics", press=choose, off=false, id="first-add")
+                      Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
+                      Plain(says="I read on another device", press=toDevices, id="first-devices")
+                elif nothing:
+                  column(flex=1, align-items="center", justify-content="center", padding=32, testId="nothing"):
+                    text(alone != "" ? "This pile is empty" : filtering ? "Nothing fits all of that" : bare_view(show), class=Strong, color=look.sub, text-align="center")
+                elif missed:
+                  column(flex=1, align-items="center", justify-content="center", padding=32, testId="missed"):
+                    text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
+                    text("Try fewer words, or save the title without a file.", class=Small, color=look.sub, text-align="center")
+                    Plain(says=(pending(manual_title) ? "Saving…" : "Save this title"), press=rememberSearch, id="remember-search")
+                    if manual_wrong != "":
+                      text(manual_wrong, class=Small, color=look.ink)
+                else:
+                  if spelling != "":
+                    text(spelling, line-clamp=3, padding=`calc(8px + var(--exact-safe-area-inset-top)) ${side}px 8px`, class=Small, color=look.sub, testId="guess")
+                  if shape == "flow":
+                    // It starts below the bar, so it all fits without scrolling unless the words are very big or the window very
+                    // short. Anything said above it has already left room for the bar.
+                    column(width="100%", flex=1, min-height=0, box-sizing="border-box", padding=`${undoable == "" && spelling == "" ? bar_top : 0}px 0 0`):
+                      scroll(id="shelf", flex=1, min-height=0, testId="shelf"):
+                        column(width="100%", min-height="100%"):
+                          if !where_on.isEmpty():
+                            Here(says=place_name, side=side, all=pickView)
+                          if !front.isEmpty():
+                            scroll(overflow-x="auto", overflow-y="hidden", width="100%", flex-shrink=0, testId="going"):
+                              row(gap=24, padding=`8px ${side}px 20px`):
+                                for item in (beside ? front.slice(0, 1) : front) key=item.s.id:
+                                  Carry(s=item.s, preview=(item.preview ?? ""), at=at, width=card, cover=carried, main=(latest == item.s.id), open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
+                          Flow(all=(asked != "" ? hits.series.slice(0, 60) : stock), at=at, side=side, open=open, hush=hush, onward=onward)
+                  else:
+                    // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
+                    list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", dropAccept="x-exact/comic", drop=landOn(""), testId="shelf"):
+                      for r in where_on.concat(going_row).concat(heap_rows).concat(rows) key=r.id:
+                        column(width="100%"):
+                          if r.id == "where":
+                            Here(says=place_name, side=side, all=pickView)
+                          elif r.id == "going" && !beside:
+                            scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
+                              row(gap=24, padding=`8px ${side}px 20px`):
+                                for item in front key=item.s.id:
+                                  Carry(s=item.s, preview=(item.preview ?? ""), at=at, width=card, cover=carried, main=(latest == item.s.id), open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
+                          elif r.id == "tray":
+                            column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
+                              Tray(it=inner, rename=namePile, more=toRest, close=unfold, land=landIn)
+                          elif r.id == "tray-end":
+                            column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px 16px`):
+                              column(width="100%", min-height=(inner.all.isEmpty() ? 64 : 24), box-sizing="border-box", padding="0 12px", background-color=look.panel, border-bottom-left-radius=look.card_corner, border-bottom-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=landIn(unfolded)):
+                                if inner.all.isEmpty():
+                                  text(mac ? "Drag comics here." : "Hold a comic, then drag it here.", class=Small, color=look.sub, testId="pile-empty")
+                          elif !r.within.isEmpty():
+                            column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
+                              row(gap=(beside ? 24 : 16), padding="8px 12px", align-items="flex-start", background-color=look.panel, dropAccept="x-exact/comic", drop=landIn(unfolded)):
+                                for m in r.within key=m.number:
+                                  Within(m=m, pile=unfolded, at=at, row=listed, aim=aim, past=past, open=open, menu=openMenu, lift=liftIt, settle=settle, enter=enter, over=overIt, leave=leaveIt, land=landBy)
+                                for gap in range(min(12, abreast - r.within.length)) key=gap:
+                                  column(flex=1, min-width=0)
+                          elif shape == "spines" && r.id != "going" && r.heaps.isEmpty():
+                            column(width="100%", box-sizing="border-box", padding=`0 ${side}px`):
+                              Rack(all=r.series, at=at, room=room, covers=spines, out=out, mac=mac, slide=slide, open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
+                          else:
+                            row(gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
+                              if r.id == "going":
+                                for item in front.slice(0, 1) key=item.s.id:
+                                  Carry(s=item.s, preview=(item.preview ?? ""), at=at, width=card, cover=carried, main=true, open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
+                              for h in r.heaps key=h.id:
+                                Pile(h=h, at=at, open=(unfolded == h.id), row=listed, aim=aim, press=unfold, enter=enter, leave=leaveIt, land=landIn)
+                              for s in r.series key=s.id:
+                                Book(s=s, at=at, beneath=beneath, peek=(mac && opens && !screen.prefersReducedMotion), row=(listed ? thumb(covers) : 0), open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
+                              // A short row keeps its covers the same size.
+                              for gap in range(min(12, (r.id == "going" ? lead : abreast) - r.heaps.length - r.series.length)) key=gap:
+                                column(flex=1, min-width=0)
+              if reserved > 0:
+                column(width=reserved, flex-shrink=0)
+            if inspector:
+              column(position="absolute", top=0, right=0, bottom=0, width=min(364, screen.width), box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.bg, border-left-width=2, border-left-style="solid", border-left-color=look.rule, testId="details-rail"):
+                Details(it=detail, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=shareOne)
+            if mac && peek && !docked:
+              // Pressing anywhere else puts it away.
+              button(press=peekIn, appearance="none", position="absolute", inset=0, aria-label="Close the list", testId="peek-away")
+              column(position="absolute", left=0, top=0, bottom=0, width=252, box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.panel, border-right-width=2, border-right-style="solid", border-right-color=look.rule, testId="peeking"):
+                Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+            // Take a comic to the edge, and the piles come out to meet it.
+            if mac && grabbed != "" && !railing:
+              column(position="absolute", left=0, top=0, bottom=0, width=28, dropAccept="x-exact/comic", drop=landOff("edge"), dragenter=peekOut, testId="edge")
+            if undoable == "pile":
+              column(position="absolute", left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
+                column(width="100%", max-width=420, pointer-events="auto"):
+                  Undo(says=undo_says, press=undoIt("pile"), hide=hideUndo, over=true)
+            elif batch_undo_wrong != "":
+              button(press=clearUndoProblem, appearance="none", position="absolute", left=20, right=20, bottom=32, min-height=48, padding=12, border-radius=look.card_corner, background-color=look.ink, testId="undo-error"):
+                text(batch_undo_wrong, role="alert", class=Small, color=look.bg)
+            // An iPhone only hangs this on a cover while it has a second menu inside.
+            column(id="cover-menu", popover="auto", role="menu"):
+              button(press=aboutHeld, popovertarget="cover-menu", popovertargetaction="hide", testId="about-it"):
+                text("About it")
+              if held_id != "":
+                button(press=selectSeveral("held"), popovertarget="cover-menu", popovertargetaction="hide", testId="select-held"):
+                  text("Select several")
+              button(popovertarget="cover-piles", testId="menu-piles"):
+                text("Piles")
+              column(id="cover-piles", popover="auto", role="menu"):
+                button(press=toPiles(held_id), popovertarget="cover-piles", popovertargetaction="hide", testId="add-to-pile"):
+                  text("Add to a pile")
+                if held_in != "":
+                  button(press=wearHeld, popovertarget="cover-piles", popovertargetaction="hide", testId="wear"):
+                    text("Use its cover")
+                  button(press=takeHeld, popovertarget="cover-piles", popovertargetaction="hide", testId="take-out"):
+                    text("Take off this pile")
             // iOS hangs a menu on a button in the bar only when both belong to this screen.
             column(id="new", popover="auto", role="menu"):
               button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):
                 text("Add comics")
               button(press=toCopy, popovertarget="new", popovertargetaction="hide", testId="copy"):
                 text("Copy a shelf")
+              button(press=toServers, popovertarget="new", popovertargetaction="hide", testId="servers-open"):
+                text("From a server")
+              button(press=toList, popovertarget="new", popovertargetaction="hide", testId="pile-open"):
+                text("Open a reading list")
             column(id="other", popover="auto", role="menu"):
+              button(press=selectSeveral("all"), popovertarget="other", popovertargetaction="hide", testId="batch-open"):
+                text("Edit several")
               button(press=toMarks, popovertarget="other", popovertargetaction="hide", testId="marks"):
                 text("Bookmarks")
               button(press=toDevices, popovertarget="other", popovertargetaction="hide", testId="devices-open"):
                 text("Your devices")
               button(press=toSeen, popovertarget="other", popovertargetaction="hide", testId="seen-open"):
                 text("What others can see")
+              button(press=toElsewhere, popovertarget="other", popovertargetaction="hide", testId="elsewhere-open"):
+                text("Read elsewhere")
               button(press=toRemoved, popovertarget="other", popovertargetaction="hide", testId="removed-open"):
                 text("Removed")
               button(press=toDress, popovertarget="other", popovertargetaction="hide", testId="dress-open"):
@@ -634,34 +1340,49 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(!beside ? "auto" : undoable != "" ? "top left" : "left"), position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
               button("Back", id="back", press=back)
-              text(opened ? many(story.chapters, "chapter") : "", role="heading", aria-level=2)
+              text(opened ? (story.missing > 0 ? `${many(story.chapters, "chapter")}, ${story.missing} missing` : many(story.chapters, "chapter")) : "", role="heading", aria-level=2, testId="chapter-count")
               button(press=flip, aria-label=(newest ? "Oldest first" : "Newest first"), testId="flip"):
                 image("symbol:sort")
               button(popovertarget="whole", aria-label="More about this series", testId="whole"):
                 image("symbol:more")
               input(type="search", value=words, input=seek, placeholder="Chapter number or name", aria-label="Find a chapter", testId="seek")
             if undoable != "":
-              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo)
+              Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
             row(flex=1, min-height=0):
               if beside:
                 scroll(flex=1, min-width=0, min-height=0, padding=`${8 + (undoable == "" ? bar_top : 0)}px 0 0 ${max(0, side - 16)}px`):
-                  Hero(it=story, title=called, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff)
+                  Hero(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askAniList, apply_details=takeDetails, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), above=!mac, set_tag=tagStory)
               list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=48, testId="chapters"):
                 for l in (!beside && words.trim() == "" ? [Line(id="about", chapter=none, mark=0)].concat(lines) : lines) key=l.id:
                   column(width="100%"):
                     match l.chapter:
                       some(c):
-                        ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=read, choose=toEditions)
+                        ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=read, choose=toEditions, flip=flipOne)
                       none:
                         if l.id == "about":
-                          Hero(it=story, title=called, at=at, wide=false, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff)
+                          Hero(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askAniList, apply_details=takeDetails, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=false, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), above=!mac, set_tag=tagStory)
                         else:
                           text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
             column(id="whole", popover="auto", role="menu"):
+              button(press=looking(inside, story.title), popovertarget="whole", popovertargetaction="hide", testId="find-details"):
+                text("Find details")
+              button(press=toPiles(inside), popovertarget="whole", popovertargetaction="hide", testId="series-pile"):
+                text("Add to a pile")
               button(press=flipPrivate, popovertarget="whole", popovertargetaction="hide", testId="keep-private"):
                 text(story.private ? "Stop keeping it private" : "Keep private")
               button(press=removeSeries, popovertarget="whole", popovertargetaction="hide", testId="remove-all"):
                 text(roomy ? "Remove from all your devices" : "Remove")
+        elif e.name == "there":
+          column(navigationKey=`${e.id}`, navigationScroll=`there-${e.params.at}`, -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
+            header(padding="8px 16px"):
+              button("Back", id="back", press=back)
+              text(e.params.title, role="heading", aria-level=2)
+              if !e.params.at.includes(" "):
+                input(type="search", value=seeking, input=typeSeeking, submit=seekThere, placeholder="Search this server", aria-label="Search this server", autocapitalize="none", testId="seek-there")
+            There(comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=fresh_keep, begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
+        elif e.name == "details":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg, testId="details-sheet"):
+            Details(it=detail, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=shareOne)
         elif e.name == "contents":
           column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg):
             header(padding="8px 16px"):
@@ -676,7 +1397,7 @@ component App:
                 column(width="100%"):
                   match l.chapter:
                     some(c):
-                      ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=swap, choose=toEditions)
+                      ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=swap, choose=toEditions, flip=flipOne)
                     none:
                       if l.mark > 0:
                         button(press=toPage(l.mark), appearance="none", width="100%", testId=l.id):
@@ -688,11 +1409,11 @@ component App:
         elif e.name == "editions":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf):
             Head(says=(first(told.map(x => x.label)) ?? "Editions"), edge=(20 + gutter), close=back)
-            Editions(tall=tall, all=told, now=aimed, done=aimed_done, flip=flipDone, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
+            Editions(tall=tall, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
         elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)
-            Settings(tall=tall, edge=(20 + gutter), mac=mac, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
+            Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)
         elif e.name == "dress":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Theme and layout"):
             Head(says="Theme and layout", edge=(20 + gutter), close=back)
@@ -715,10 +1436,38 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Arriving", edge=(20 + gutter), close=back)
             Arriving(tall=tall, all=moving, at=at, edge=(20 + gutter), open=openArriving, hush=hush, drop=drop)
+        elif e.name == "piles":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Add to a pile", edge=(20 + gutter), close=back)
+            Piles(tall=tall, edge=(20 + gutter), all=stacks, has=holding, asking=pending(restacked), name=pile_name, at=at, flip=filePile, typed=typePile, make=makePile)
+        elif e.name == "rail":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Your shelf", edge=(20 + gutter), close=back)
+            Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+        elif e.name == "sent":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Reading list", edge=(20 + gutter), close=back)
+            SentList(it=(sent_ready ? sent_preview : none), edge=(20 + gutter), tall=tall, busy=(pending(sent_file) || pending(sent_preview) || pending(sent_kept)), wrong=sent_wrong, choose=pickList, accept=keepList)
+        elif e.name == "batch":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Edit several", edge=(20 + gutter), close=back)
+            Batch(all=batch_rows.slice(0, 960), ids=chosen_ids, at=at, edge=(20 + gutter), tall=tall, words=batch_words, spelling=batch_spelling, filter=narrowBatch, choose=chooseOne, save=saveSeveral, busy=pending(many_edits), wrong=batch_wrong)
+        elif e.name == "pile":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="About this pile", edge=(20 + gutter), close=back)
+            Rest(edge=(20 + gutter), it=inner, edit=selectSeveral, rename=namePile, write=notePile, every=labels, asking=pending(labelled), above=!mac, set_tag=tagPile, look_for=lookFor, drop=dropPile, list_out=savePile, busy=pending(sent_saved), wrong=sent_wrong)
         elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your devices", edge=(20 + gutter), close=back)
             Yours(it=mine, mac=mac, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), tall=tall, adding=adding, leaving=leaving, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
+        elif e.name == "servers":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Your servers", edge=(20 + gutter), close=back)
+            Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, edge=(20 + gutter), tall=tall, open=openServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
+        elif e.name == "elsewhere":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Read elsewhere", edge=(20 + gutter), close=back)
+            Elsewhere(fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
         elif e.name == "removed":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Removed", edge=(20 + gutter), close=back)
@@ -731,7 +1480,7 @@ component App:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Copy a shelf", edge=(20 + gutter), close=back)
             column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
-              text("Paste the link they gave you. Every page is checked before it’s kept.", color=look.sub)
+              text("Paste the link they gave you.", color=look.sub)
               Field(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
               if failed(copied):
                 text("That didn’t work. Check the link, and that they’re still sharing.", color=look.alarm, role="alert", testId="copy-failed")
@@ -741,7 +1490,7 @@ component App:
                 text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
               Go(says=(pending(copied) ? "Looking…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")
         else:
-          column(navigationKey=`${e.id}`, navigationBar=(mac ? "auto" : "none"), -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), testId="reader"):
+          column(navigationKey=`${e.id}`, navigationBar=(mac ? "auto" : "none"), -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), wakelock=(dozed == stirred ? "none" : "screen"), testId="reader"):
             // On a Mac these are the window's own buttons. It keeps every click up there for itself, so painted ones do nothing.
             if mac:
               header(padding="8px 16px"):
@@ -752,7 +1501,9 @@ component App:
                 button(press=openHow, aria-label="How it reads", testId="options"):
                   image("symbol:sf/textformat.size")
             if ready:
-              Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+              Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+              if dim > 0:
+                column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
               if bars && !tuning:
                 Bars(docked=mac, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt)
               else:
@@ -762,5 +1513,5 @@ component App:
       // On a Mac the settings hang from their button, so the page changes behind them. A panel can't belong to one page, and
       // the window's own button isn't in the page at all, so they hang from a mark kept behind it.
       column(id="how-at", position="absolute", top=6, right=12, width=36, height=36, pointer-events="none", aria-hidden=true)
-      column(id="how", popover="auto", role="group", aria-label="Reading settings", width=380, padding-top=16, background-color=look.bg, testId="how"):
-        Settings(tall=min(720, tall + 100), edge=20, mac=mac, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, opens=opens, set_opens=setOpens)
+      column(id="how", popover="auto", role="group", aria-label="Reading settings", width=360, padding-top=16, background-color=look.bg, testId="how"):
+        Settings(tall=min(720, tall + 100), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)

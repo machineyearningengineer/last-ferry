@@ -8,11 +8,13 @@ use crate::{
     answers::{hex, unhex},
     copy::link,
     part::Part,
-    shelf::{Away, Found, Opened, Sealed, Shelf, Stamp, told},
+    room, scan,
+    shelf::{Away, Found, Opened, Sealed, Shelf, Stamp, same, told},
 };
 use ferry_core::{Fault, Have, Picture, Print, PublicKey, format::Release, list};
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     fs::{self, File},
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -101,11 +103,16 @@ impl Note {
         gone(fs::remove_file(self.dir(&shelf.root).join(ASLEEP)))?;
         shelf.wake(&self.release)
     }
-    /// Writes it down. It appears whole or not at all.
-    pub(crate) fn save(&self, root: &Path, raw: &[u8]) -> R<()> {
+    /// Writes it down. It appears whole or not at all. What another device of yours kept from a server never goes in a
+    /// folder you share here, not even while it's on its way.
+    pub(crate) fn save(&self, shelf: &Shelf, raw: &[u8]) -> R<()> {
+        let list: Release = list::open_claimed(raw)?;
+        let (root, pages) = (&shelf.root, same(list.files.iter().map(|page| page.print)));
+        let apart = shelf.apart(&pages, self.series.as_ref().unwrap_or(&self.title))?;
+        let series = apart.as_ref().or(self.series.as_ref());
         let part = place(root).join(format!("{}-{}", self.release, std::process::id()));
         fs::create_dir_all(&part)?;
-        let about = json!({ "by": self.by.to_string(), "from": self.from, "title": self.title, "series": self.series, "turn": self.turn });
+        let about = json!({ "by": self.by.to_string(), "from": self.from, "title": self.title, "series": series, "turn": self.turn });
         fs::write(part.join(LIST), raw)?;
         if self.asleep {
             fs::write(part.join(ASLEEP), "")?;
@@ -194,6 +201,22 @@ pub(crate) fn have(shelf: &Shelf, prints: impl ExactSizeIterator<Item = Print>) 
     let mut have = Have::none(prints.len());
     for (n, print) in prints.enumerate() {
         if waiting(&shelf.root, &print) || shelf.holds(&print)? {
+            have.add(n);
+        }
+    }
+    Ok(have)
+}
+/// The same for somebody else, looked at on the disk first. Another of your devices may delete its own copy because of
+/// this, so a file that's gone, was changed or can't be read doesn't count.
+pub(crate) fn sure(shelf: &Shelf, pages: &[Found]) -> R<Have> {
+    let (mut have, mut seen) = (Have::none(pages.len()), HashMap::new());
+    let there = |at: &PathBuf| matches!(room::changing(shelf, at), Ok(false)) && scan::reads(at);
+    let mut there = |at: PathBuf| *seen.entry(at).or_insert_with_key(there);
+    for (n, page) in pages.iter().enumerate() {
+        let waits = fs::metadata(waits(&shelf.root, &page.print));
+        if waits.is_ok_and(|m| m.is_file() && m.len() == page.bytes)
+            || shelf.holding(&page.print)?.into_iter().any(&mut there)
+        {
             have.add(n);
         }
     }
@@ -311,4 +334,54 @@ pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<usize> {
         }
     }
     Ok(notes.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scan::Look;
+    use ferry_core::archive::Writer;
+
+    #[test]
+    fn only_what_is_on_the_disk_now_counts_for_somebody_else() {
+        let base = std::env::temp_dir().join(format!("ferry-sure-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (home, root, at) = (base.join("home"), base.join("shelf"), base.join("shelf/One.cbz"));
+        fs::create_dir_all(&root).unwrap();
+        let picture = |n: u8| [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat();
+        let (mut w, mut file) = (Writer::default(), vec![]);
+        for n in 1..=2 {
+            file.extend(w.add(&format!("{n}.png"), &picture(n)).unwrap());
+            file.extend(picture(n));
+        }
+        file.extend(w.finish().unwrap());
+        let shelf = Shelf::open(&home, &root).unwrap();
+        let look = || {
+            fs::write(&at, &file).unwrap();
+            scan::scan(&shelf, Look::Again, None).unwrap();
+            shelf.pages(&at).unwrap()
+        };
+        let pages = look();
+        let count = || sure(&shelf, &pages).unwrap().count();
+        assert_eq!(count(), 2);
+
+        fs::write(&at, &file[1..]).unwrap();
+        assert_eq!(count(), 0, "somebody changed it");
+        look();
+        shelf.hurt(&at, "damaged").unwrap();
+        assert_eq!(count(), 0, "it's damaged");
+        look();
+        assert_eq!(count(), 2);
+        fs::remove_file(&at).unwrap();
+        assert_eq!(count(), 0, "it's gone");
+
+        // A page that waits for the others counts, but not half of one.
+        keep(&root, &pages[0].print, &picture(1)).unwrap();
+        assert_eq!(count(), 1);
+        keep(&root, &pages[0].print, &picture(1)[1..]).unwrap();
+        assert_eq!(count(), 0);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(count(), 0, "the whole folder is gone");
+        fs::remove_dir_all(&base).unwrap();
+    }
 }

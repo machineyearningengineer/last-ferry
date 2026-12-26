@@ -67,6 +67,7 @@ impl Put {
         matches!(self.what.as_str(), "way" | "maker")
     }
     pub(crate) fn read(v: &Value) -> Option<Put> {
+        let what = Self::supported(v["what"].as_str()?)?;
         let was = match &v["was"] {
             Value::Null => None,
             was => Some((was[0].as_str()?.into(), was[1].as_i64()?)),
@@ -74,7 +75,7 @@ impl Put {
         let over = |v: &Value| Some((unhex(v[0].as_str()?)?, v[1].as_str()?.into()));
         Some(Put {
             about: unhex(v["about"].as_str()?)?,
-            what: v["what"].as_str()?.into(),
+            what: what.into(),
             spot: v["spot"].as_i64()?,
             was,
             old: v["old"].as_str()?.into(),
@@ -84,12 +85,6 @@ impl Put {
             back: choice::read(&v["back"])?,
             then: v["then"].as_array()?.iter().map(choice::read).collect::<Option<_>>()?,
         })
-    }
-}
-
-impl Put {
-    fn fact(&self, value: &str, at: i64) -> Fact {
-        Fact { about: self.about.clone(), what: self.what.clone(), spot: self.spot, value: value.into(), at }
     }
 }
 
@@ -124,6 +119,9 @@ impl Shelf {
             let was = before.get(&key(&f)).cloned();
             if was.as_ref().is_some_and(|(_, at)| *at == f.at) {
                 continue;
+            }
+            if Put::supported(&f.what).is_none() {
+                return Err("That change can’t be put back by a script".into());
             }
             if !f.fits() {
                 return Err("One of those changes is too long to keep".into());
@@ -160,7 +158,7 @@ impl Shelf {
         Ok(self.like(&Print::from_bytes(same))?.into_iter().next())
     }
     fn write(&self, all: &[Fact]) -> R<()> {
-        if self.take_in(all)? != all.len() {
+        if self.heard(all)? != all.len() {
             return Err("Some of those changes couldn't be written, so none were".into());
         }
         Ok(())

@@ -3,18 +3,28 @@ mod again;
 mod away;
 mod change;
 mod chapters;
+mod corrections;
+pub(crate) mod covers;
 mod db;
 mod entries;
+pub(crate) mod filter;
 mod fixes;
 mod gone;
 mod health;
 mod hidden;
+pub(crate) mod liked;
+mod lists;
 mod names;
 mod origin;
 pub(crate) mod own;
+mod people;
+pub(crate) mod piles;
 mod places;
 mod rows;
+pub(crate) mod rss;
+mod selection;
 mod shown;
+mod sift;
 mod signed;
 mod trial;
 mod yours;
@@ -23,23 +33,25 @@ use crate::{R, chapter, order, scan};
 pub(crate) use away::numbered;
 pub(crate) use chapters::Chapter;
 use db::Db;
-pub(crate) use entries::{Entry, Id, Says, by_link, spot};
+pub(crate) use db::GAP;
+pub(crate) use entries::{Entry, Id, LISTS, Says, by_link, entries_in, spot};
 use ferry_core::Print;
 pub(crate) use gone::Removal;
+use liked::Rating;
 pub(crate) use places::Elsewhere;
 pub use rows::News;
 pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, Work, told};
-use rows::{FOUND, SERIES, WORK, bytes, path};
+use rows::{FOUND, WORK, bytes, path};
 use rusqlite::{Row, params};
 use serde_json::Value;
 pub(crate) use shown::{quoted, short, shown};
+pub(crate) use sift::{Sift, Sort, Stage};
 pub(crate) use signed::{Listed, named};
 use std::path::{Path, PathBuf};
 pub(crate) use trial::{Away as TrialHome, Put};
 pub(crate) use yours::{At, Fact, Mark, Reached, Way, same};
 
-/// The way from one folder to another, like `../Comics`. A phone moves an app's folders each time it's updated, but they
-/// move together, so this stays the same and nothing has to be read again.
+/// An app’s folders on a phone move together, so store the path between them.
 fn way(from: &Path, to: &Path) -> PathBuf {
     let shared = from.components().zip(to.components()).take_while(|(a, b)| a == b).count();
     let up = from.components().skip(shared).map(|_| "..");
@@ -61,12 +73,8 @@ impl Shelf {
         crate::disk::make(home)?;
         let home = &home.canonicalize()?;
         let called = own::called(home, root);
-        let (db, new) = Db::open(&home.join(format!("{called}-{}.db", db::shape())), &db::IDLE)?;
-        let shelf = Shelf { db, called, root: root.to_path_buf() };
-        if new {
-            shelf.bring_choices()?;
-        }
-        Ok(shelf)
+        let (db, _) = Db::open(&home.join(format!("{called}-{}.db", db::shape())), &db::IDLE)?;
+        Ok(Shelf { db, called, root: root.to_path_buf() })
     }
     /// For a program that answers many questions. Say no before it ends, so everything's tidied.
     pub fn keep_open(yes: bool) {
@@ -87,6 +95,7 @@ impl Shelf {
     /// Writes down what a file holds, in place of whatever was known about it.
     pub(crate) fn save(&self, at: &Path, s: Stamp, o: &Opened) -> R<()> {
         let short = self.short(at);
+        self.doubt(at, false)?;
         let was =
             self.db.one("select id, work from file where path = ?", [bytes(short)], |r| Ok((r.get(0)?, r.get(1)?)))?;
         let (id, mut old): (Option<i64>, Option<i64>) = was.map_or((None, None), |(id, work)| (Some(id), work));
@@ -184,8 +193,7 @@ impl Shelf {
         };
         let title = sealed.map_or(title, |s| s.list.title.clone());
         let by = sealed.map(|s| s.list.by.to_string());
-        let print = sealed.map(|s| *Print::of(&s.raw).as_bytes());
-        let raw = sealed.map(|s| &s.raw);
+        let print = self.keep_release(sealed.map(|s| s.raw.as_slice()))?;
         let was_by = sealed.and_then(|s| s.list.was.as_ref()).map_or(String::new(), |was| was.from.to_string());
         let folder = if scan::archive(file) { up } else { up.and_then(Path::parent) };
         let folder = folder.map(bytes).filter(|f| !f.is_empty()).map(|f| [f, b"/"].concat());
@@ -203,8 +211,8 @@ impl Shelf {
             self.db.one("select id, away from work where place = ?", [&place], |r| Ok((r.get(0)?, r.get(1)?)))?;
         if let Some((id, was)) = was {
             self.changes(id)?;
-            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ?, away = ?, source = ?, was = ? where id = ?";
-            self.db.run(sql, params![title, raw.is_some(), by, print, raw, away, source, was_by, id])?;
+            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, away = ?, source = ?, was = ? where id = ?";
+            self.db.run(sql, params![title, sealed.is_some(), by, print, away, source, was_by, id])?;
             if away == 0 {
                 if was == 0 { self.set("changed", "1")? } else { tell()? }
             }
@@ -215,10 +223,10 @@ impl Shelf {
         let sql = "insert into series(place, spot, title) values(?, ?, ?) on conflict do nothing";
         self.db.run(sql, params![whole, spot(whole), called])?;
         let part: Option<i64> = self.db.one("select id from series where place = ?", [whole], |r| r.get(0))?;
-        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, raw, away, source, was) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, away, source, was) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         self.db.run(
             sql,
-            params![place, spot(&place), part, title, series, raw.is_some(), by, print, raw, away, source, was_by],
+            params![place, spot(&place), part, title, series, sealed.is_some(), by, print, away, source, was_by],
         )?;
         let id = self.db.last_id();
         if away == 0 {
@@ -230,7 +238,7 @@ impl Shelf {
     fn tidy(&self, work: Option<i64>) -> R<()> {
         let Some(id) = work else { return Ok(()) };
         self.changes(id)?;
-        self.db.run("update work set sealed = 0, \"by\" = null, release = null, raw = null where id = ?", [id])?;
+        self.db.run("update work set sealed = 0, \"by\" = null, release = null where id = ?", [id])?;
         let sql = "delete from work where id = ?1 and not exists(select 1 from file where work = ?1) returning title, series, away";
         let read = |r: &Row| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)? > 0));
         match self.db.one(sql, [id], read)? {
@@ -247,6 +255,7 @@ impl Shelf {
         let Some(work) = self.db.one("select work from file where path = ?", [key], |r| r.get(0))? else {
             return Ok(());
         };
+        self.doubt(at, false)?;
         self.db.run("delete from file where path = ?", [key])?;
         if let Some(beside) = self.described_by(self.short(at))? {
             self.describe(beside, None)?;
@@ -283,11 +292,6 @@ impl Shelf {
             "select 1 from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0 limit 1";
         Ok(self.db.one(sql, [print.as_bytes()], |_| Ok(()))?.is_some())
     }
-    /// The publisher's own seal, if this file came with one.
-    pub(crate) fn seal_in(&self, at: &Path) -> R<Option<Vec<u8>>> {
-        let sql = "select raw from work join file on file.work = work.id where path = ? and sealed = 1";
-        self.db.one(sql, [bytes(self.short(at))], |r| r.get(0))
-    }
     pub(crate) fn total(&self) -> R<Total> {
         let n = |r: &Row, at| r.get::<_, i64>(at).map(|n| n as u64);
         let read = |r: &Row| Ok(Total { works: n(r, 0)?, pages: n(r, 1)?, bytes: n(r, 2)?, twice: n(r, 3)? });
@@ -296,9 +300,9 @@ impl Shelf {
             .ok_or_else(|| "the index is damaged".into())
     }
     /// One screen of series, in reading order, after the one at `spot`.
+    #[cfg(test)]
     pub(crate) fn series(&self, spot: &[u8], most: usize) -> R<Vec<Series>> {
-        let sql = format!("{SERIES} where spot > ? order by spot limit ?");
-        self.db.all(&sql, params![spot, most as i64], Series::read)?.into_iter().map(|s| self.front(s)).collect()
+        Ok(self.sifted(&Sift::default(), spot, most)?.0)
     }
     /// The series these works are in.
     pub(crate) fn series_with(&self, works: &[i64]) -> R<Vec<i64>> {

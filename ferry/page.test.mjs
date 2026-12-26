@@ -51,6 +51,14 @@ const cli = (...a) => JSON.parse(spawnSync(FERRY, [...a, dir, "--data", data, "-
   const ask = `document.dispatchEvent(new Event("visibilitychange")), new Promise(ok => setTimeout(ok, 300))`; await again.run(ask); T("a ferry that's full leaves it there too", await again.until(`asked === 1 && document.querySelector("#now small")?.textContent.endsWith("page 2 of 4")`))
   await again.run(ask); await again.run(ask); T("one that says your place isn't its to keep isn't asked again", await again.until(`asked === 2`)); again.close() }
 T("a chapter has its own address", (await visit(`${at}/#/${two.release}`, drawn(4, "#pages"))).first)
+{
+  const link = cli("read", two.release, "--place", "3").fragment
+  cli("read", two.release, "--page", "1")
+  const chapter = await visit(`${at}/${link}`, `${drawn(4, "#pages")} && document.querySelector("output").textContent === "3 of 4"`)
+  T("a comic place opens the exact picture instead of the current one", chapter.first)
+  await chapter.run(`document.querySelector("#back").click()`); T("back from a place returns to the series", await chapter.until(`document.querySelectorAll("li").length === 2`)); chapter.close()
+  T("an absent picture never starts another page", (await visit(`${at}/#/${two.release}/5`, `document.querySelector("#pages").textContent.includes("doesn’t point to a picture") && !document.querySelector("#pages img")`)).first)
+}
 T("an address that leads nowhere is the shelf", (await visit(`${at}/#nowhere`, `document.title === "Quay"`)).first)
 // The tag that puts a comic on any website. Page 1 is 10 wide, page 2 is 20 and page 3 is 30, so the picture itself says which one it is.
 { const part = (name, b) => { const n = Buffer.alloc(4), sum = Buffer.alloc(4), it = Buffer.concat([Buffer.from(name), b]); n.writeUInt32BE(b.length); sum.writeUInt32BE(crc32(it)); return Buffer.concat([n, it, sum]) }
@@ -77,5 +85,5 @@ T("an address that leads nowhere is the shelf", (await visit(`${at}/#nowhere`, `
   { const c = await comic("both", { broken: [2, 3] }); await c.is(on(1, "1")); for (let i = 0; i < 4; i++) await c.press(); T("two in a row are asked for twice each", await c.is(stuck)); await c.press(); T("and you still get past both", await c.is(on(1, "1,1"))); c.close() }
   { const c = await comic("first", { lost: [1] }); await c.is(`0 |  | ${lost} | `); await c.next(); T("the first page can be asked for again too", await c.is(on(1, "1"))); c.close() }
   dock.close(); dock.closeAllConnections() }
-const demo = new URL("../site/dist/play.html", import.meta.url); if (existsSync(demo)) { const tab = await visit(demo.href, `!!document.querySelector("#sample").onclick`); await tab.run(`document.querySelector("#sample").click()`); await tab.until(`!document.querySelector("#keep").disabled`); T("the demo on the website shows its first page", await tab.until(`/^1 of \\d+$/.test(document.querySelector("#count").textContent) && document.querySelector("#pic").naturalWidth > 0 && !document.querySelector("#pic").hidden`)) }
+const demo = new URL("../site/dist/play.html", import.meta.url); if (existsSync(demo)) { const tab = await visit(demo.href, `!!document.querySelector("#sample").onclick`); await tab.run(`document.querySelector("#sample").click()`); T("the demo on the website shows its first page", await tab.until(`/^1 of \\d+$/.test(document.querySelector("#count").textContent) && document.querySelector("#pic").naturalWidth > 0 && !document.querySelector("#pic").hidden`)) }
 console.log(bad ? `${bad} FAILED` : "all good"); process.exit(bad ? 1 : 0)

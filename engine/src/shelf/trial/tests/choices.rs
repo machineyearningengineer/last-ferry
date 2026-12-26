@@ -46,6 +46,34 @@ fn yes(live: &Shelf, puts: &[Put]) -> R<()> {
 }
 
 #[test]
+fn a_script_cannot_put_personal_metadata_on_its_undo_list() {
+    let it = Shelves::new(&[("Alpha", &[1])]);
+    let live = it.live();
+    let mut row = wants(live, &[("Alpha", "rtl")])[0].json();
+    for what in ["rating", "tag", "nickname", "renumber", "order", "jacket", "private"] {
+        row["what"] = what.into();
+        assert!(Put::read(&row).is_none());
+    }
+    let home = a_home();
+    let copy = live.copy_to(&home.home).unwrap();
+    let before = copy.facts().unwrap();
+    copy.rename(&series(&copy, "Alpha"), "New").unwrap();
+    assert!(copy.puts(before, live).is_err());
+    assert_eq!(series(live, "Alpha").display(), "Alpha");
+}
+#[test]
+fn undo_restores_a_choice_even_if_its_first_chapter_is_gone() {
+    let it = Shelves::new(&[("Alpha", &[0, 1])]);
+    let live = it.live();
+    turns(live, "Alpha", "ltr");
+    it.takes("Alpha", 0);
+    assert_eq!(reads(live, "Alpha"), "ltr");
+    yes(live, &wants(live, &[("Alpha", "rtl")])).unwrap();
+    assert_eq!(reads(live, "Alpha"), "rtl");
+    live.put_back_all().unwrap();
+    assert_eq!(reads(live, "Alpha"), "ltr");
+}
+#[test]
 fn every_series_it_counts_for_is_on_the_list_and_gets_its_own_back() {
     let it = Shelves::new(&[("Alpha", &[1]), ("Zed", &[1, 2])]);
     let live = it.live();

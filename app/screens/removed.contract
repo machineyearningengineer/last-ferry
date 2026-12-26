@@ -10,16 +10,19 @@ component Undo:
     says: string
     press: action
     hide: action
+    // On top of what's there, so it can't be the same colour.
+    over: bool
   inject:
     look: Look
+  derive paint = over ? look.bg : look.ink
   view:
     row(width="100%", box-sizing="border-box", padding="var(--exact-safe-area-inset-top) max(16px, var(--exact-safe-area-inset-right)) 8px 16px", role="status", testId="undo-bar"):
-      row(flex=1, min-width=0, gap=8, padding="0 4px 0 16px", align-items="center", border-radius=look.card_corner, background-color=look.panel):
-        text(says, class=Small, color=look.ink, flex=1, min-width=0, line-clamp=2)
+      row(flex=1, min-width=0, gap=8, padding="0 4px 0 16px", align-items="center", border-radius=look.card_corner, background-color=(over ? look.ink : look.panel)):
+        text(says, class=Small, color=paint, flex=1, min-width=0, line-clamp=2)
         button(press=press, appearance="none", class=Touch, padding="0 12px", display="flex", align-items="center", testId="undo-now"):
-          text("Undo", class=Strong, color=look.ink, text-decoration="underline")
+          text("Undo", class=Strong, color=paint, text-decoration="underline")
         button(press=hide, appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", testId="undo-hide", aria-label="Hide this"):
-          image("symbol:close", width=18, height=18, color=look.sub, aria-hidden=true)
+          image("symbol:close", width=18, height=18, color=(over ? look.bg : look.sub), aria-hidden=true)
 
 // Everything you removed from all your devices and can still have back.
 component Bin:

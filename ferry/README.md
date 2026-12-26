@@ -4,6 +4,8 @@ The program. It opens, checks, mends, shares and copies a folder of comics on Ma
 
 While you’re sharing, whatever you add to the folder, change or take out reaches people within about ten seconds.
 
+**If your comics are on a drive or a network share that isn’t there, your shelf stays as it was.** `ferry look` and `ferry check` say so and change nothing. `ferry share` goes on showing the shelf, and the pages open again when the drive is back. Meanwhile your other devices don’t count on this one, so they keep their copies. There’s nothing to repair. If you really emptied the folder, tell Ferry with `ferry look --again`. If you deleted it, make an empty one there first. If you moved it, use the new place, such as `ferry look ~/New/Comics`. Connect the drive before you copy anything into its folder, or keep a comic from a server.
+
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
 ferry
@@ -24,6 +26,7 @@ ferry guests ~/Comics                 # who you’ve invited
 ferry uninvite Ben ~/Comics           # that link stops working at once
 ferry shown ~/Comics                  # what they can see
 ferry private SERIES ~/Comics         # keep one series to yourself and your own devices
+ferry rss https://comics.example releases.xml ~/Comics  # save the public shelf’s newest releases locally
 ```
 
 **Nobody sees your shelf until you invite them.** Anybody else who calls gets the same refusal, whatever they ask. `ferry public` lets everybody in, and then your address and every title are visible to whoever can reach your computer. Ending an invitation doesn’t take back what somebody has copied, and neither does keeping a series private.
@@ -69,7 +72,7 @@ Add `--json` to any action for an answer a program can read.
 ferry mcp ~/Comics
 ```
 
-It offers the same actions as the command line, because both come from one list. Eight are left out, because they hand over what proves it’s you, decide who gets in, or say yes to a script: `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private` and `approve`. Only you can run those. **You choose the folder. An agent can’t reach any other.** It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
+An agent gets 60 of the 71 actions on the command line. Eleven need you to prove who you are, manage access, exchange reading progress or approve a script. These are `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private`, `connect`, `disconnect`, `server-progress` and `approve`. **You choose the library folder.** An action that imports or exports a file can also use paths outside it. It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
 
 `ferry mcp ~/Comics --short` gives the agent five tools in place of one for each action: `library` and `page` to look, `actions` and `do` for one thing, and `script` for many. [We gave the same ten jobs to both](agents.txt).
 
@@ -104,7 +107,7 @@ If anything on this computer that the list depends on changed since, or while th
 | Your place, bookmarks, which way it reads, whose edition you stay with | Tried on a copy, up to 2,000 | `ferry approve --undo`, except what changed again since |
 | Copying, removing, packing, pausing, limits, websites, themes, `remember` and the rest | Only written down, up to 20 of one kind | **No.** The list says so first |
 | `look`, `check`, `share`, and others that take long | Refused. Run them on their own | |
-| `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private`, `approve` | Refused. Only you can | |
+| `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private`, `connect`, `disconnect`, `server-progress`, `approve` | Refused. Only you can | |
 
 Looking is cheap and changes nothing, so a script can do it 2,000 times. Your own records can be put back, so they get as many. Everything else is 20, because that’s about as many as anybody really reads before saying yes. A script gets 20 seconds, 64 MB, and 32 KB for its answer. It can’t reach files, the network, or other code, and it runs in a process of its own, so it can always be stopped.
 
@@ -114,8 +117,8 @@ Looking is cheap and changes nothing, so a script can do it 2,000 times. Your ow
 
 [`main.rs`](src/main.rs) turns words into an action, and [`mcp.rs`](src/mcp.rs) does the same for agents. Everything they can do is in [`engine/`](../engine), which the apps carry too.
 
-`npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
+`npm run ferry` runs the whole program: two homes, and one goes away. Then it breaks copies in every way we know, and each has to come back. Four suites run at a time, and `node ferry/suites.mjs` runs only those, on a program you’ve already built. `node ferry/bench.mjs` measures speed. The last result is in [bench.txt](bench.txt).
 
-Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/guests.test.mjs` asks a ferry for everything it has without an invitation, and has to get nothing. `node ferry/private.test.mjs` does the same for what you keep private, as a guest who knows its prints. `node ferry/kinds.test.mjs` passes a book and a film through three ferries that can’t open them. `node ferry/listed.test.mjs` checks that a chapter is only asked for where it was listed. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read. `node ferry/shelves.test.mjs` puts one library on two of them, and opens parts of it. `node ferry/script.test.mjs` tries to get past the list a script leaves.
+Ferries talk to each other over [private lines](../spec/README.md#private-lines) that a quantum computer can’t open later. `node ferry/line.test.mjs` checks that from outside, with OpenSSL. `node ferry/guests.test.mjs` asks a ferry for everything it has without an invitation, and has to get nothing. `node ferry/private.test.mjs` does the same for what you keep private, as a guest who knows its prints. `node ferry/kinds.test.mjs` passes a book and a film through three ferries that can’t open them. `node ferry/listed.test.mjs` checks that a chapter is only asked for where it was listed. `node ferry/devices.test.mjs` pairs real ferries and swaps what was read. `node ferry/shelves.test.mjs` puts one library on two of them, and opens parts of it. `node ferry/away.test.mjs` takes the drive away. `node ferry/script.test.mjs` tries to get past the list a script leaves.
 
 **Not yet:** HTTPS for browsers, Windows, RAR, 7z, PDF, files over 4 GB, and the lock around the opener. A browser on another computer reads a public shelf over plain HTTP, so anybody on that network can see what it reads. Reading your own shelf there needs the app, or a paired computer.

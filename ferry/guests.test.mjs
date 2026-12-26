@@ -39,6 +39,7 @@ const shut = (host = lan) => new Promise((ok, no) => { const s = secure({ port: 
 const all = (s, what) => new Promise(ok => { const got = []; s.on("data", d => got.push(d)); s.on("error", () => {}); s.on("close", () => ok(Buffer.concat(got).toString("latin1"))); s.write(what) })
 /** One answer, and the line stays open. */
 const once = (s, path) => new Promise(ok => {
+  if (s.destroyed) throw new Error("The test connection closed before the next request")
   let got = Buffer.alloc(0)
   const over = () => { s.off("data", more); s.off("close", over); ok(got.toString("latin1")) }
   const more = d => { got = Buffer.concat([got, d]); const end = got.indexOf("\r\n\r\n"); if (end > 0 && got.length >= end + 4 + +/content-length: (\d+)/.exec(got.toString("latin1"))[1]) over() }

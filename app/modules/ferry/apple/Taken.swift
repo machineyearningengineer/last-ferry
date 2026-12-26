@@ -38,6 +38,17 @@ final class StripPlace: LocalFerry_StripPlace {
 struct Spread {
   var slots: [Leaf.Slot], leaves: [Leaf]
   var rtl: Bool, light: Bool, base: String
+  /// How much closer pressing twice goes. One page with room beside it fills the width, so its words are as big as they can be
+  /// and you only move down.
+  func closer(in room: CGRect) -> (by: CGFloat, middle: CGFloat?) {
+    guard slots.count == 1, let page = slots.first?.frame(in: room), page.width > 0, room.width / page.width > 1.2 else { return (2, nil) }
+    return (min(4, room.width / page.width), page.midX)
+  }
+  /// The page at a point.
+  func page(at x: CGFloat, of wide: CGFloat) -> Page? {
+    let i = Int(x / max(1, wide) * CGFloat(slots.count))
+    return slots.indices.contains(i) ? slots[i].page : nil
+  }
 }
 
 /// A book taken off the shelf, or on its way back. It lies over everything while what's underneath gets ready, opens at your
@@ -105,12 +116,14 @@ struct Spread {
   /// The reader has found your place.
   static func open(on stage: Stage) {
     reader = stage
-    guard let now, !now.back, now.opened == nil, let spread = stage.spread else { return }
+    guard let now, !now.back, now.opened == nil, stage.spread != nil else { return }
     now.coming?.cancel()
     now.coming = Task { [weak stage] in
       // It has no size until it's been laid out.
       while let stage, stage.window == nil || stage.bounds.width < 1, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(8)) }
-      guard let stage, !Task.isCancelled else { return }
+      // Its edges have to be known before the book can open onto it.
+      await stage?.known()
+      guard let stage, let spread = stage.spread, !Task.isCancelled else { return }
       let laid = await now.lay(spread, stage.convert(stage.bounds, to: now.table))
       if laid { now.ready = true } else if !Task.isCancelled { now.finish() }
     }
@@ -131,14 +144,14 @@ struct Spread {
     guard let some = frames.compactMap({ $0 }).first else { return false }
 
     var wanted: [(print: String, most: Int)] = []
-    func face(_ page: Page?, half: Side? = nil, part: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), most: Int) -> Riffle.Face {
+    func face(_ page: Page?, shape: CGFloat? = nil, part: CGRect = Trim.whole, most: Int) -> Riffle.Face {
       guard let page, page.opens, page.tall > 0, wanted.count + 1 < Press.pictures else { return Riffle.Face() }
       wanted.append((page.print, most))
-      return Riffle.Face(picture: wanted.count, part: part, shape: CGFloat(page.wide / page.tall) * (half == nil ? 1 : 0.5))
+      return Riffle.Face(picture: wanted.count, part: part, shape: shape ?? CGFloat(page.wide / page.tall))
     }
     // A side with nothing on it is as big as the side beside it.
     let sides = zip(slots, frames).map { slot, frame in
-      Riffle.Landing(frame: frame ?? CGRect(x: 2 * room.midX - some.maxX, y: some.minY, width: some.width, height: some.height), face: face(slot.page, half: slot.half, part: slot.part, most: 2200))
+      Riffle.Landing(frame: frame ?? CGRect(x: 2 * room.midX - some.maxX, y: some.minY, width: some.width, height: some.height), face: face(slot.page, shape: slot.shape, part: slot.part, most: 2200))
     }
     let first = slots.compactMap { $0.page?.at }.min() ?? 1
     let cover = table.cover

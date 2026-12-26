@@ -1,8 +1,6 @@
 //! Reads a folder. Several hands read and fingerprint at once, and one hand writes down what they found.
 use crate::{
-    R, about, coming,
-    disk::{self, Bytes},
-    order,
+    R, about, coming, disk, order,
     shelf::{Found, Opened, Sealed, Shelf, Stamp, told},
 };
 use ferry_core::{
@@ -13,7 +11,7 @@ use ferry_core::{
 };
 use std::{
     collections::{BTreeSet, HashMap},
-    fs::{self, File},
+    fs::File,
     panic,
     path::{Path, PathBuf},
     sync::{
@@ -24,7 +22,14 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+mod away;
 mod batch;
+mod folders;
+mod walk;
+use away::Tried;
+pub(crate) use away::{plugged, reads, unpack};
+pub(crate) use folders::Folders;
+pub(crate) use walk::walk;
 
 const PICTURES: [&str; 5] = ["jpg", "jpeg", "png", "webp", "avif"];
 const LATER: [&str; 6] = ["cbr", "cb7", "cbt", "rar", "pdf", "epub"];
@@ -45,36 +50,6 @@ pub(crate) fn holds_pages(p: &Path) -> bool {
     archive(p) || is(p, &PICTURES)
 }
 
-type Files = Vec<(PathBuf, Stamp)>;
-/// Every file worth opening, the ones a later version might, and how many nobody here can read. Links aren't followed, so a folder can't lead us somewhere else on the disk.
-pub(crate) fn walk(root: &Path) -> R<(Files, Files, Vec<PathBuf>)> {
-    let (mut out, mut later, mut other, mut todo) = (vec![], vec![], vec![], vec![root.to_path_buf()]);
-    while let Some(dir) = todo.pop() {
-        let inside = match fs::read_dir(&dir) {
-            Ok(d) => d,
-            Err(e) if dir == root => return Err(e.into()),
-            Err(_) => continue,
-        };
-        for e in inside.flatten() {
-            let (path, name) = (e.path(), e.file_name());
-            if name.as_encoded_bytes().starts_with(b".") || name == "__MACOSX" {
-                continue;
-            }
-            let Ok(m) = e.metadata() else { continue };
-            if m.is_dir() {
-                todo.push(path);
-            } else if m.is_file() && (holds_pages(&path) || about::beside(&path)) {
-                out.push((path, Stamp::of(&m)));
-            } else if m.is_file() && is(&path, &LATER) {
-                later.push((path, Stamp::of(&m)));
-            } else {
-                other.push(path);
-            }
-        }
-    }
-    Ok((out, later, other))
-}
-
 /// What one picture is, or why it can't be shown.
 fn page(b: &[u8], name: &str, start: u64, packed: u64, squeezed: bool) -> Result<Found, Fault> {
     let (picture, size) = picture::look(b)?;
@@ -86,9 +61,12 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
     if coming::is_list(path) {
         return coming::open(path);
     }
-    let (mut o, from) = (Opened::default(), Bytes(f, len));
+    away::tried(f, len, |from| inside(path, from, len))
+}
+fn inside(path: &Path, from: &Tried, len: u64) -> R<Opened> {
+    let mut o = Opened::default();
     if about::beside(path) {
-        let raw = archive::Source::read(&from, 0, len.min(about::MOST as u64 + 1)).ok_or(Fault::Damaged)?;
+        let raw = archive::Source::read(from, 0, len.min(about::MOST as u64 + 1)).ok_or(Fault::Damaged)?;
         o.about = Some(about::read(&raw));
         return Ok(o);
     }
@@ -96,16 +74,21 @@ pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
         if len > archive::PAGE {
             return Err("too big for a page".into());
         }
-        let b = archive::Source::read(&from, 0, len).ok_or(Fault::Damaged)?;
+        let b = archive::Source::read(from, 0, len).ok_or(Fault::Damaged)?;
         o.pages.push(page(&b, "", 0, len, false)?);
         return Ok(o);
     }
-    let mut inside = archive::list(&from)?;
+    comic(from)
+}
+/// What's in an archive, whatever it's called.
+fn comic(from: &Tried) -> R<Opened> {
+    let mut o = Opened::default();
+    let mut inside = archive::list(from)?;
     // The seal comes first, because it says what the files are that we can't open ourselves.
     inside.sort_by_cached_key(|e| (e.name != archive::SEAL, order::key(&e.name)));
     let (mut seal, mut strange) = (None, HashMap::new());
     for e in &inside {
-        let b = match e.bytes(&from) {
+        let b = match e.bytes(from) {
             Ok(b) => b,
             Err(x) => {
                 o.trouble.push(format!("{}: {x}", e.name));
@@ -169,6 +152,9 @@ pub(crate) fn add(shelf: &Shelf, path: &Path) -> R<bool> {
     let f = File::open(path)?;
     let mut s = Stamp::of(&f.metadata()?);
     let o = open(path, &f, s.size as u64)?;
+    if o.unread {
+        return Err("it can't be read".into());
+    }
     s.changed = -1;
     let change = shelf.begin()?;
     shelf.save(path, s, &o)?;
@@ -194,6 +180,8 @@ pub(crate) struct Report {
 pub(crate) enum Look {
     /// Only files that changed.
     New,
+    /// Like New, but look in several folders at once before opening the door.
+    Share,
     /// Every file.
     Again,
     /// Every file, from the disk itself, and compare.
@@ -205,24 +193,10 @@ struct Job {
     before: Option<Stamp>,
 }
 /// What was in it, and what the file was like after that.
-type Got = Result<(Opened, Stamp), String>;
+type Got = R<(Opened, Stamp)>;
 
 /// Every file that isn't as the index has it, and what it's like now. `None` is a file that's gone.
 pub(crate) type Changes = HashMap<PathBuf, Option<Stamp>>;
-/// What changed since the last scan, without reading any of it. Lists of what's coming look after themselves.
-pub(crate) fn changes(shelf: &Shelf) -> R<Changes> {
-    let mut known = shelf.stamps()?;
-    known.retain(|path, _| !coming::is_list(path));
-    let (files, ..) = walk(&shelf.root)?;
-    // A drive that isn't plugged in can look like an empty folder. Nobody takes out everything at once by accident.
-    if files.is_empty() && !known.is_empty() {
-        return Err("The folder is empty now, so what you share stays as it was".into());
-    }
-    let mut out: Changes =
-        files.into_iter().filter(|(at, now)| known.remove(at) != Some(*now)).map(|(at, now)| (at, Some(now))).collect();
-    out.extend(known.into_keys().map(|at| (at, None)));
-    Ok(out)
-}
 
 pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report> {
     scan_only(shelf, look, hands, None)
@@ -239,8 +213,14 @@ fn scan_with(
     open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
 ) -> R<Report> {
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
-    let (files, later, _) = walk(&shelf.root)?;
+    let (look, (files, later, _)) = match look {
+        Look::Share => (Look::New, walk::together(&shelf.root)?),
+        _ => (look, walk(&shelf.root)?),
+    };
     let mut known = shelf.stamps()?;
+    if only.is_some() && files.is_empty() && known.keys().any(|p| !coming::is_list(p)) {
+        return Err("The folder is empty now, so what you share stays as it was".into());
+    }
     let slow = disk::spins(&shelf.root);
     let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);
     let hands = hands.unwrap_or_else(|| if slow { 1 } else { cores() }).max(1);
@@ -273,7 +253,7 @@ fn scan_with(
                         Ok((open(&job.path, &f, job.now.size as u64)?, Stamp::of(&f.metadata()?)))
                     };
                     let got = panic::catch_unwind(read).unwrap_or_else(|_| Err("this file confused the opener".into()));
-                    if tell.send((job, got.map_err(|e| e.to_string()))).is_err() {
+                    if tell.send((job, got)).is_err() {
                         break;
                     }
                 }
@@ -290,6 +270,7 @@ fn scan_with(
             }
             change.commit()
         })?;
+        away::left(shelf, r.files > 0)?;
         let gone = known.iter().filter(|(at, _)| only.is_none_or(|only| only.get(*at) == Some(&None)));
         // Somebody may have put one back since we looked.
         let (back, gone): (Vec<_>, Vec<_>) = gone.partition(|(at, _)| batch::here(&shelf.root, at));
@@ -308,8 +289,14 @@ pub(crate) fn again(shelf: &Shelf, path: &Path, before: Stamp) -> R<()> {
         let Ok(f) = File::open(path) else { return Ok(()) };
         disk::past_the_cache(&f);
         now = open(path, &f, before.size as u64).unwrap_or_default();
-        if Stamp::of(&f.metadata()?) != before || prints(&now.pages) == was {
+        if now.unread && !reads(path) {
             return Ok(());
+        }
+        if Stamp::of(&f.metadata()?) != before {
+            return Ok(());
+        }
+        if prints(&now.pages) == was {
+            return if now.unread { Ok(()) } else { shelf.doubt(path, false) };
         }
     }
     let job = Job { path: path.to_path_buf(), now: before, before: Some(before) };

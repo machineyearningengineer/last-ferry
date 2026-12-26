@@ -1,0 +1,44 @@
+# Build locally on both Linux architectures. No registry credentials or uploads.
+name: Container
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/container.yml'
+      - 'ferry/container/**'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/container.yml'
+      - 'ferry/**'
+      - 'engine/**'
+      - 'core/**'
+      - 'brand/**'
+      - 'prototype/**'
+      - 'site/online/install.sh'
+      - 'site/words.woff2'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+permissions:
+  contents: read
+concurrency: { group: "container-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  install:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build --provenance=false -f ferry/container/Dockerfile -t ferry:check .
+      - run: ferry/container/check.sh ferry:check
+      - name: Compare a clean rebuild of the same checkout
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          docker build --provenance=false --no-cache -f ferry/container/Dockerfile -t ferry:again .
+          docker image inspect --format '{{.Id}}' ferry:check ferry:again
+          test "$(docker image inspect --format '{{.Id}}' ferry:check)" = "$(docker image inspect --format '{{.Id}}' ferry:again)"

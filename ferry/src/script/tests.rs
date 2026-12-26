@@ -119,7 +119,7 @@ fn a_mistake_can_be_caught_and_a_limit_cannot() {
 fn a_script_never_gets_what_a_person_has_to_do() {
     for action in ALL {
         let needs = action.needs.iter().filter(|n| n.must).map(|n| match n.kind {
-            Kind::Text => format!("{} = '00'", n.name),
+            Kind::Text | Kind::Secret => format!("{} = '00'", n.name),
             Kind::Number => format!("{} = 1", n.name),
             Kind::Yes => format!("{} = true", n.name),
         });

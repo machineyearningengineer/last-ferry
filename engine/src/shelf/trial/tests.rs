@@ -56,8 +56,10 @@ fn there_and_back(first: &[Did], with: usize, script: &[Did]) {
     first.iter().filter(|d| d.0 == 0).for_each(|d| does(live, &all[0], *d));
     here[1..].iter().for_each(|made| reader.gets(made));
     first.iter().filter(|d| d.0 > 0).for_each(|d| does(live, &here[d.0 % with], *d));
-    // Taking back your place by hand leaves this too late, and that shows nowhere. Undo gets it right.
-    live.db.run("update series set seen = (select max(seen) from work where part = series.id)", []).unwrap();
+    // The index follows the latest place, even after taking one back.
+    let sql =
+        "select count(*) from series where seen <> coalesce((select max(seen) from work where part = series.id), 0)";
+    assert_eq!(live.db.one(sql, [], |r| r.get::<_, i64>(0)).unwrap(), Some(0));
     again(live);
     let was = sees(live, here);
 

@@ -1,4 +1,8 @@
-use About, Chapter, Edition, kept, many, mended, saved, who from "./shapes.contract"
+use Picker, PickCover from "./covers.contract"
+use Lookup, Search from "./lookup.contract"
+use Correct from "./correct.contract"
+use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./shapes.contract"
+use Rating, Tags from "./tags.contract"
 use Names, Pick from "../look/choice.contract"
 use Cover, Drawn, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
 use Body, Look, Name, Small, Strong, Title, Touch from "../look/style.contract"
@@ -16,6 +20,13 @@ fn news(c: Chapter) -> string = mended(c.fixed) != "" ? (c.done ? `${mended(c.fi
 component Hero:
   props:
     it: About
+    picker: Picker
+    show_covers: action
+    pick_cover: action
+    search: Search
+    find_details: action
+    lookup_now: action
+    apply_details: action
     title: string
     at: string
     wide: bool
@@ -25,52 +36,76 @@ component Hero:
     busy: bool
     stays: string
     take_off: action
+    editing: string
+    wrong: string
+    correcting: bool
+    edit: action
+    amend: action
+    rate: action
+    look_for: action
+    every: Labelled[500]
+    asking: bool
+    above: bool
+    set_tag: action
   inject:
     look: Look
   state whole = false
   action more:
     whole = !whole
-  derive lists = [Said(says="Also called", all=it.also), Said(says="By", all=it.people), Said(says="Tags", all=it.tags)].filter(l => !l.all.isEmpty())
+  derive keep_label = it.missing > 0 ? `Save ${it.chapters - it.here} more` : "Save all"
+  derive kept_label = it.chapters == 1 ? "Saved" : it.missing > 0 ? `${it.chapters} saved` : `All ${it.chapters} saved`
+  derive lists = [Said(says="Also called", all=it.also), Said(says="By", all=it.people)].filter(l => !l.all.isEmpty())
   view:
     column(gap=20, padding="8px 16px 24px", testId="about"):
       row(gap=20, align-items="flex-end"):
         column(width=(wide ? 180 : 132), flex-shrink=0):
-          Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
+          if it.here > 0 && it.cover != none:
+            button(press=show_covers(it.id, "", 0), appearance="none", display="flex", width="100%", aria-label="Choose a cover", testId="choose-cover"):
+              Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
+          else:
+            Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
         column(flex=1, min-width=0, gap=8):
-          text(title, class=Title, role="heading", aria-level=2, color=look.ink, letter-spacing="-0.02em", line-clamp=4)
+          Correct(target=it.id, chapter=false, title=title, number="", editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
           if !it.people.isEmpty():
             text(it.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=2)
           if it.usual != "":
             text(it.usual, class=Small, color=look.sub, line-clamp=2, testId="usual")
-      if it.read > 0:
-        column(gap=8):
-          Route(part=it.read, whole=it.chapters, size=16)
-          text(`${it.read} of ${it.chapters} read`, class=Small, color=look.sub, testId="read")
-      Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
-      // The rest is somewhere else, and each chapter comes when you open it.
-      if it.here < it.chapters:
-        button(press=keep(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, testId="keep", aria-label=`${it.here} of ${it.chapters} saved. Save them all`):
-          text(saved(it.here, it.chapters), class=Small, color=look.sub, text-align="left")
-          text("Save all", class=Strong, color=look.ink, text-decoration="underline", flex-shrink=0)
-        for k in it.with key=`${k.name} ${k.when}`:
-          text(kept(k), class=Small, color=look.sub, testId="kept")
-      elif roomy:
-        button(press=take_off(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, disabled=busy, testId="make-room", aria-label=`All ${it.chapters} saved. Remove them from this device`):
-          text(it.chapters == 1 ? "Saved" : `All ${it.chapters} saved`, class=Small, color=look.sub, text-align="left")
-          text(busy ? "Asking your other devices…" : "Remove", class=Strong, color=look.ink, text-decoration=(busy ? "none" : "underline"), flex-shrink=0)
-      if it.private:
-        text("Private. Only you and your own devices can see it.", class=Small, color=look.sub, testId="private")
-      if stays != "":
-        text(stays, class=Small, color=look.sub, role="alert", testId="stays")
-      if it.blurb != "" || !lists.isEmpty():
-        button(press=more, appearance="none", width="100%", testId="more", aria-expanded=whole):
-          column(gap=12, width="100%", align-items="flex-start"):
-            if it.blurb != "":
-              text(it.blurb, class=Body, color=look.ink, text-align="left", line-clamp=(whole ? 200 : 3), white-space="pre-line")
-            if whole:
-              for l in lists key=l.says:
-                text(`${l.says}: ${l.all.join(", ")}`, class=Small, color=look.sub, text-align="left")
-            text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
+      if picker.target == it.id && it.id != "":
+        PickCover(at=at, picker=picker, show=show_covers, pick=pick_cover)
+      elif search.target == it.id && it.id != "":
+        Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details, show_covers=show_covers)
+      else:
+        if it.read > 0:
+          column(gap=8):
+            Route(part=it.read, whole=it.chapters, size=16)
+            text(`${it.read} of ${it.chapters} read`, class=Small, color=look.sub, testId="read")
+        Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+        // The rest is somewhere else, and each chapter comes when you open it.
+        if it.here < it.chapters:
+          button(press=keep(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, testId="keep", aria-label=`${it.here} of ${it.chapters} saved. ${it.missing > 0 ? keep_label : "Save them all"}`):
+            text(saved(it.here, it.chapters), class=Small, color=look.sub, text-align="left")
+            text(keep_label, class=Strong, color=look.ink, text-decoration="underline", flex-shrink=0)
+          for k in it.with key=`${k.name} ${k.when}`:
+            text(kept(k), class=Small, color=look.sub, testId="kept")
+        elif roomy:
+          button(press=take_off(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, disabled=busy, testId="make-room", aria-label=`${kept_label}. Remove them from this device`):
+            text(kept_label, class=Small, color=look.sub, text-align="left")
+            text(busy ? "Asking your other devices…" : "Remove", class=Strong, color=look.ink, text-decoration=(busy ? "none" : "underline"), flex-shrink=0)
+        if it.private:
+          text("Private", class=Small, color=look.sub, testId="private")
+        if stays != "":
+          text(stays, class=Small, color=look.sub, role="alert", testId="stays")
+        if it.blurb != "" || !lists.isEmpty():
+          button(press=more, appearance="none", width="100%", testId="more", aria-expanded=whole):
+            column(gap=12, width="100%", align-items="flex-start"):
+              if it.blurb != "":
+                text(it.blurb, class=Body, color=look.ink, text-align="left", line-clamp=(whole ? 200 : 3), white-space="pre-line")
+              if whole:
+                for l in lists key=l.says:
+                  text(`${l.says}: ${l.all.join(", ")}`, class=Small, color=look.sub, text-align="left")
+              text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
+        Rating(is=(it.rating ?? ""), rate=rate)
+        Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
 
 // Where each chapter's piece of the route is drawn, reading down the screen.
 fn stop(c: Chapter, now: string) -> string = c.done ? "done" : c.release == some(now) ? "here" : "ahead"
@@ -88,6 +123,7 @@ component ChapterRow:
     mixed: bool
     open: action
     choose: action
+    flip: action
   inject:
     look: Look
   view:
@@ -97,8 +133,11 @@ component ChapterRow:
       if c.heading != "":
         row(gap=16, align-items="stretch"):
           Rail(is="", above=above(c, newest), below="")
-          text(c.heading, class=Name, role="heading", aria-level=3, color=look.ink, padding="20px 0 8px")
-      row(gap=16, align-items="stretch"):
+          text(c.heading, testId=`volume-${c.release ?? ""}`, class=Name, role="heading", aria-level=3, color=look.ink, padding="20px 0 8px")
+      // Pull it aside and let go to mark it. What that does waits just past the end of the row.
+      row(gap=16, align-items="stretch", position="relative", gesture="swipe(left, knee=64, commit=0, resistance=0.2)", swipeleft=flip(c.release ?? "", c.done), testId=`swipe-${c.release ?? ""}`):
+        column(position="absolute", right=-72, top=0, bottom=0, width=64, justify-content="center", aria-hidden=true):
+          text(c.done ? "Unread" : "Read", class=Strong, color=look.ink)
         Rail(is=stop(c, now), above=above(c, newest), below=below(c, newest))
         button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : "", c.changed ?? "", news(c)].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
           column(width="100%", min-width=0, gap=2, align-items="flex-start", padding="12px 0"):
@@ -125,6 +164,14 @@ component Editions:
     now: string
     done: bool
     flip: action
+    // Something before it is still unread.
+    behind: bool
+    editing: string
+    wrong: string
+    correcting: bool
+    edit: action
+    amend: action
+    upto: action
     roomy: bool
     busy: bool
     stays: string
@@ -162,7 +209,11 @@ component Editions:
             Names(says="Always open", all=[Pick(id="", says="Whoever I read last", icon="")].concat(makers.map(m => Pick(id=m, says=m, icon=""))), is=maker, pick=stay, id="stay")
             text("Where they skipped a chapter, Ferry opens somebody else’s in the same language.", class=Small, color=look.sub)
         column(gap=12):
+          for e in all.filter(e => e.release == some(now)) key=(e.release ?? e.title):
+            Correct(target=now, chapter=true, title=e.name, number=(e.number ?? ""), editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
           Plain(says=(done ? "Mark as unread" : "Mark as read"), press=flip, id="flip-done")
+          if behind:
+            Plain(says="Mark everything up to here as read", press=upto, id="up-to-here")
           if away == "asleep":
             Plain(says="Save to this device", press=keep(now), id="save-one")
           elif away == "" && roomy:

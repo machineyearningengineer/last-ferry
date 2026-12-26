@@ -29,7 +29,7 @@ const SHOWN: usize = 100;
 pub const TOLD: usize = 4000;
 
 /// What an action calls a file or a folder it's told about.
-pub(crate) const FILES: [&str; 3] = ["folder", "from", "to"];
+pub(crate) const FILES: [&str; 4] = ["folder", "from", "to", "file"];
 
 /// One script being tried.
 pub struct Trial {

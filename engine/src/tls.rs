@@ -7,7 +7,12 @@ use crate::{
     line::{Place, Stop},
     wire::{Timed, Wire},
 };
-use ferry_core::{Fault, Print, SecretKey, format::Line, list};
+use ferry_core::{
+    Fault, Print, SecretKey,
+    format::Line,
+    http::{self, Heard},
+    list,
+};
 use rustls::{
     ClientConfig, ClientConnection, ConnectionCommon, DigitallySignedStruct, DistinguishedName, Error, ServerConfig,
     ServerConnection, SignatureScheme, StreamOwned,
@@ -24,7 +29,7 @@ use rustls::{
     version::TLS13,
 };
 use std::{
-    io,
+    io::{self, Read},
     ops::DerefMut,
     sync::{Arc, OnceLock},
 };
@@ -160,26 +165,55 @@ pub(crate) fn answer(mut s: Timed, config: &Arc<ServerConfig>) -> R<(impl Wire +
     let secret = secret(&line)?;
     Ok((StreamOwned::new(line, s), secret))
 }
+/// The line broke. That isn't the same as hanging up: what they said last may have been lost.
+fn broke(e: &io::Error) -> bool {
+    matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe)
+}
+/// Whether somebody who answered in the open says they have no room. Every version of Ferry says it with the same
+/// number. A website that's only busy says it too, and is worth the same wait.
+fn no_room(s: &mut Timed) -> bool {
+    let (mut head, mut b): (Vec<u8>, _) = (vec![], [0; 1024]);
+    while http::end(&head, 0).is_none() && head.len() <= http::HEAD {
+        match s.read(&mut b) {
+            Ok(0) => return false,
+            Ok(n) => head.extend(b.iter().take(n)),
+            Err(e) => return broke(&e),
+        }
+    }
+    matches!(http::answer(&head, 0, 0), Ok(Heard::Full))
+}
+/// Never a word about plain links here. Anybody in the way could make this happen, to get us to ask in the open.
+const STRANGER: &str = "whoever answered isn't a ferry, or it's too old to open a private line";
+/// A ferry that's starting again behind a proxy, or that stops halfway, looks like this too. So don't say it isn't one.
+const HUNG_UP: &str = "it hung up before opening a private line. It may be starting, or too old, or it isn't a ferry";
+
 /// Opens a private line. Whoever answers still has to prove who they are, with [`proved`].
 pub(crate) fn call(mut s: Timed) -> R<(impl Wire + Send + use<>, Print)> {
     let mut line = ClientConnection::new(client()?, ServerName::try_from("ferry")?)?;
-    // A ferry with no room says so in the open, or only hangs up. So does anything that isn't a ferry. If they hung up
-    // before we'd finished, what they said is still there to read.
-    let gone = |e: &io::Error| matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe);
-    while line.wants_write() {
+    // If they hung up before we'd finished, what they said is still there to read.
+    let mut cut = false;
+    while !cut && line.wants_write() {
         match line.write_tls(&mut s) {
-            Err(e) if gone(&e) => return Err(Stop::Full.into()),
-            sent => sent?,
-        };
+            Err(e) if broke(&e) => cut = true,
+            sent => {
+                sent?;
+            }
+        }
     }
-    if s.first().or_else(|e| if gone(&e) { Ok(None) } else { Err(e) })?.is_none_or(|b| b == b'H') {
-        return Err(Stop::Full.into());
+    // A ferry with no room says so in the open. If the line broke before we heard anything, it may have.
+    match s.first() {
+        Err(e) if broke(&e) => return Err(Stop::Full.into()),
+        Ok(None) if cut => return Err(Stop::Full.into()),
+        Ok(Some(b'H')) if no_room(&mut s) => return Err(Stop::Full.into()),
+        Ok(Some(b'H')) => return Err(STRANGER.into()),
+        Ok(None) => return Err(HUNG_UP.into()),
+        first => {
+            first?;
+        }
     }
     hello(&mut line, &mut s).map_err(|e| match e.kind() {
-        // Never a word about plain links here. Anybody in the way could make this happen, to get us to ask in the open.
-        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
-            "it didn't open a private line. It may be busy, or it isn't a ferry".into()
-        }
+        io::ErrorKind::InvalidData => STRANGER.into(),
+        io::ErrorKind::UnexpectedEof => HUNG_UP.into(),
         _ => Box::<dyn std::error::Error + Send + Sync>::from(e),
     })?;
     let secret = secret(&line)?;

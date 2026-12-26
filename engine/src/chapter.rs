@@ -186,6 +186,14 @@ pub(crate) fn read(title: &str, series: Option<&str>, about: Option<&About>) -> 
     }
     told
 }
+/// What the series is called, going by the name of one of its files. That's whatever comes before the number.
+pub(crate) fn of_which(title: &str) -> String {
+    let text = unwrapped(title, &mut Told::default());
+    let all = numbers(&text);
+    let first = all.iter().find(|n| n.sort != Sort::Bare).or(all.last()).map_or(text.len(), |n| n.from);
+    let name = trimmed(&said(cut(&text, 0, first)).replace('_', " "));
+    if name.is_empty() { title.to_string() } else { name }
+}
 fn number(text: &[char], told: &mut Told) {
     let all = numbers(text);
     let first = |fits: fn(&Sort) -> bool| all.iter().find(|n| fits(&n.sort)).copied();
@@ -268,6 +276,14 @@ fn corrected(told: &mut Told, about: &About, series: &str) {
 pub(crate) fn volume(folder: &str) -> bool {
     let told = read(folder, Some(""), None);
     told.volume.is_some() && told.number.is_none() && told.front.is_empty() && told.only.is_empty()
+}
+/// A whole chapter number or a decimal with up to three places.
+pub(crate) fn written_number(s: &str) -> Option<u32> {
+    if !s.bytes().all(|c| c.is_ascii_digit() || c == b'.') {
+        return None;
+    }
+    let (n, end) = value(&s.chars().collect::<Vec<_>>(), 0)?;
+    (end == s.len()).then_some(n)
 }
 /// 10,500 is "10.5".
 pub(crate) fn shown(n: u32) -> String {

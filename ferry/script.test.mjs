@@ -20,27 +20,27 @@ ferry("look"); const series = Object.fromEntries(json("series").series.map(s => 
 
 // The list.
 { const [short] = mcp([["tools/list", {}]], "--short"), [long] = mcp([["tools/list", {}]]), names = short.result.tools.map(t => t.name)
-  T("the short list has five tools, and the long one is still what you get", names.join() === "library,page,actions,do,script" && long.result.tools.length === 40, `${JSON.stringify(short.result.tools).length} letters against ${JSON.stringify(long.result.tools).length}`)
+  T("the short list has five tools, and the long one is still what you get", names.join() === "library,page,actions,do,script" && long.result.tools.length === 60, `${JSON.stringify(short.result.tools).length} letters against ${JSON.stringify(long.result.tools).length}`)
   const [all, found, low, first, picture, lost] = tools(["library"], ["library", { words: "tide" }], ["library", { series: tide }], ["library", { release: one }], ["page", { release: one, page: 2 }], ["page", { release: one, page: 9 }])
   T("an agent can look, find and read about something", said(all).series.length === 3 && said(found).series[0].id === tide && said(low).title === "Low Tide" && said(low).works.length === 12 && said(first).pages.length === 3)
   T("and see a page", picture.result.content[1].type === "image" && picture.result.content[1].mimeType === "image/png" && Buffer.from(picture.result.content[1].data, "base64").subarray(1, 4).toString() === "PNG" && picture.result.content[0].text === "Low Tide, Chapter 1, page 2 of 3" && lost.result.isError) }
 
 // What only a person can do, tried every way there is. The list comes from the program, so a new one is tried too.
-const offered = said(tools(["actions"])[0]), everyone = [...ferry("help").said.matchAll(/^  ([a-z]+)\b.*\S/gm)].map(m => m[1]).filter(n => !["mcp", "help", "version", "update"].includes(n)), keys = everyone.filter(n => !offered[n])
+const offered = said(tools(["actions"])[0]), everyone = [...ferry("help").said.matchAll(/^  ([a-z][a-z-]*)\b.*\S/gm)].map(m => m[1]).filter(n => !["mcp", "help", "version", "update"].includes(n)), keys = everyone.filter(n => !offered[n])
 { const before = everything(), args = { link: "ferry://127.0.0.1:1/?pair=x#y", to: `${tmp}/code`, from: `${tmp}/code`, name: "Ben", series: tide, code: "x", undo: true }, luau = JSON.stringify
-  T("eight things are only for a person", [...keys].sort().join() === "approve,invite,join,pair,private,public,restore,spare", keys.join(" "))
-  for (const k of keys) { const all = [...tools([k, args], [k], ["do", { action: k, with: args }], ["do", { action: k }], ["actions", { name: k }], ["script", { code: `return ferry[${luau(k)}]{series = ${luau(tide)}, name = "Ben", to = "x"}` }], ["script", { code: `return ferry.${k}()` }]), ...mcp([["tools/call", { name: k, arguments: args }], ["tools/call", { name: k }]])].map(said)
-    const caught = script(`local fine, why = pcall(ferry.${k}) return {fine, why}`); T(`\`${k}\` can't be done from any tool or a script`, all.every(e => /Only a person can do that/.test(e)) && caught.result[0] === false && /Only a person/.test(caught.result[1]) && !caught.changes) }
+  T("eleven things are only for a person", [...keys].sort().join() === "approve,connect,disconnect,invite,join,pair,private,public,restore,server-progress,spare", keys.join(" "))
+  for (const k of keys) { const all = [...tools([k, args], [k], ["do", { action: k, with: args }], ["do", { action: k }], ["actions", { name: k }], ["script", { code: `return ferry[${luau(k)}]{series = ${luau(tide)}, name = "Ben", to = "x"}` }], ["script", { code: `return ferry[${luau(k)}]()` }]), ...mcp([["tools/call", { name: k, arguments: args }], ["tools/call", { name: k }]])].map(said)
+    const caught = script(`local fine, why = pcall(ferry[${luau(k)}]) return {fine, why}`); T(`\`${k}\` can't be done from any tool or a script`, all.every(e => /Only a person can do that/.test(e)) && caught.result[0] === false && /Only a person/.test(caught.result[1]) && !caught.changes) }
   T("and trying did nothing", everything() === before && !existsSync(`${tmp}/code`)) }
 
 // A trial changes nothing. Every action there is, told whatever it says it needs. Ferry reads a file that's only just been written once more, so that's done first.
 await sleep(2500); ferry("look")
-{ const before = everything(), told = { release: one, series: tide, id: tide, way: "rtl", words: "tide", site: "https://reader.example", link: "http://127.0.0.1:1/x#y", to: `${tmp}/pack`, from: `${tmp}/pack`, name: "Ben", page: 1 }, tried = []
+{ const before = everything(), told = { as: "liked", tag: "read", title: "Low Tide", file: `${tmp}/list.json`, at: "Local", book: "one", release: one, series: tide, id: tide, way: "rtl", words: "tide", site: "https://reader.example", link: "http://127.0.0.1:1/x#y", to: `${tmp}/pack`, from: `${tmp}/pack`, name: "Ben", page: 1 }, tried = []
   for (const name of Object.keys(offered)) { const about = said(tools(["actions", { name }])[0]), needs = [...about.with.required, ...(name === "mark" ? ["page"] : [])], missing = needs.filter(n => !(n in told)); if (missing.length) { T(`I know what ${name} needs`, false, missing.join()); continue }
     const with_ = Object.fromEntries(needs.map(n => [n, told[n]])), r = script(`return ferry[${JSON.stringify(name)}]{${Object.entries(with_).map(([k, v]) => `[${JSON.stringify(k)}] = ${JSON.stringify(v)}`).join(", ")}}`), after = everything()
     const right = about.in_a_script ? typeof r === "object" && (about.does.includes("script's undo") ? r.result.waiting === true && r.changes.cannot_be_undone.length === 1 : true) : typeof r === "string"
     tried.push(name); if (!right || after !== before) T(`trying ${name} changes nothing`, false, JSON.stringify(r).slice(0, 200)) }
-  T("trying any action in a script changes no file and no record", tried.length === 40 && everything() === before, `${tried.length} actions`); T("and leaves no copy behind", !readdirSync(home).some(f => f.startsWith("trial"))) }
+  T("trying any action in a script changes no file and no record", tried.length === 60 && everything() === before, `${tried.length} actions`); T("and leaves no copy behind", !readdirSync(home).some(f => f.startsWith("trial"))) }
 
 // What a script calls a record has to be one, or undo would miss something.
 { const was = rows(); tools(["do", { action: "read", with: { release: one, page: 2 } }], ["do", { action: "mark", with: { release: one } }], ["do", { action: "turn", with: { series: tide, way: "rtl" } }], ["do", { action: "stay", with: { series: fox, maker: "Moth" } }]); const now = changed(was, rows())

@@ -3,10 +3,10 @@
 -- back from another device. research/proofs/Sync.tla is the model of it.
 create table yours.fact(
   about blob not null,                 -- a work, by its pages, so moving or renaming a file changes nothing. Or a device
-  what text not null,                  -- place, done, mark, gone, way or maker. The last two are for the whole series it's in.
+  what text not null,                  -- place, done, mark or gone. For a whole series, liked.rs says what
                                        -- when is the time you read a place that was put back later.
                                        -- For what you keep private, hidden.rs says what is written on what.
-                                       -- For what you remember, entries.rs does
+                                       -- For what you remember, entries.rs does. For a pile, piles.rs
                                        -- For a device: ferry, which is its link, and name
   spot integer not null default 0,     -- which page, for a mark. For private, which choice
   value text not null,                 -- empty if it was taken back

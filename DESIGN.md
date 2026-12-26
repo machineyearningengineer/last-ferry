@@ -98,12 +98,15 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Pale` | The same, on the night, whatever theme the rest wears. |
 | `Head` | The top of every sheet: what it is, and a way out. It stays put while the rest scrolls. |
 | `Field` | Somewhere to paste or type one thing. Return does the same as the button under it. |
+| `Secret` | Somewhere to type a password. Nobody can read it over your shoulder, and your device can fill it in. |
 | `Round` | A button with a picture, for floating over somebody's pages. |
 | `Tag` | A short word that opens something, such as "+2". |
 | `Rail` | One stop's piece of a longer route, running down the side of a list. |
 | `Said` | What the first screen says, over the water. It's bigger on a big window, and it can wait and fade in. |
 | `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
 | `Names` | The same choice with no pictures, for names. It wraps, so there can be any number of them. |
+| `Dial` | The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with a screen reader, a keyboard or a thumb. |
+| `Slide` | Some of it, from none to `most`. What you see is ours, and what you touch is the device's own slider. |
 | `Switch` | On or off. The stop sails across. |
 | `Swatch` | A theme to choose, wearing itself: its page, its words and a route in its own colours. |
 <!-- end -->
@@ -129,7 +132,7 @@ Every gap is one of these.
 
 - 16 from the edge of a phone, 20 in a sheet and 24 between covers on a wide screen.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
-- Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose.
+- Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you.
 - Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.
 - Covers line up. Names start level whether or not there’s a line above them.
 - A wide row is always full. The card for what you’re reading is two covers wide and as tall as one, and the shelf starts beside it.
@@ -153,7 +156,17 @@ Somebody can change the colours, the corners and the lettering with one small fi
 
 Three things stay the same in every theme: what the marks mean, words you can read, and buttons you can press. A layout may leave out a name, but never that something’s arriving, paused or wrong.
 
-The shelf has four layouts: covers, a list, Flow and Spines. In Flow and Spines a series that isn’t all here fills from the bottom, like its cover does. A spine takes its colour from the cover, so it’s the one place a colour isn’t the theme’s, and its words are dark or light, whichever is easier to read. It’s thicker the more chapters there are, up to a point.
+The shelf has four layouts: covers, a list, Flow and Spines. In Flow and Spines a series that isn’t all here fills from the bottom, like its cover does. A spine takes its colour from the cover, so it’s the one place a colour isn’t the theme’s, and its words are dark or light, whichever is easier to read. It’s thicker the more chapters there are, up to a point. When there are only a few and the window has room, they all stand taller, so a small shelf doesn’t look empty.
+
+Piles come before the comics, in the same rows. One looks like what it is, a few covers in a heap, and opens under its own row, so you never leave the shelf. Whatever you’re about to drop on has a ring round it, and in an open pile a line shows where it goes. Everything you can drag, you can also do from a menu, and every drop has an Undo.
+
+The parts of your shelf are in one list: what you’re reading, what you haven’t started, what you’ve finished, what’s saved here, and your piles. On a Mac it sits beside the shelf, closed until you open it, and comes out by itself when you drag a comic to the edge. On a phone it’s a sheet. Each part is the same shelf with less on it, so nothing new has to be learned, and the order you pick holds everywhere.
+
+There are three ratings, because nobody can tell a 7 from an 8. Pressing the one you chose takes it back. Tags you add look like the ones a comic came with, and you can take off either. They’re worked on where they stand. The plus turns into a tag you type in, and pressing one opens it up, with how many others have it and a way to take it off. Past nine, the rest wait behind a count.
+
+Filters are one short row over the shelf, and only there when you ask for them. Each pill opens a menu and then says what you chose. What’s in the search box is all there is: choosing writes it there, and typing `tag:rainy -is:read` fills in the pills. The bookmark keeps them as a view, which sits in the rail above your piles.
+
+Pull a chapter to the left and let go to mark it read, or unread again. The word for what will happen comes in from the edge as you pull. Its sheet says the same, and can mark everything before it too, with an Undo.
 
 ## Who we learn from
 

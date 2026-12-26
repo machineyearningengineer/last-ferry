@@ -1,13 +1,13 @@
 //! Writes down what was read a little at a time. Somebody who's reading a comic has to be able to save their place in
 //! between.
-use super::{Got, Job, Look, Report, same};
+use super::{Got, Job, Look, Report, reads, same};
 use crate::{
     R, coming,
-    shelf::{Found, Opened, Shelf, Stamp},
+    shelf::{Found, GAP, Opened, Shelf, Stamp},
 };
 use ferry_core::Print;
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
     sync::mpsc::Receiver,
     thread,
@@ -17,10 +17,8 @@ use std::{
 const OFTEN: Duration = Duration::from_secs(1);
 /// The most that's held in memory before it's written down, in bytes. It's also what keeps each write short.
 const MOST: usize = 4 << 20;
-/// Every file counts for this much more, so there are never too many at once.
-const FILE: usize = 4096;
-/// Whoever waits for the shelf looks again at least every 100 ms, so it's free for longer than that.
-const GAP: Duration = Duration::from_millis(150);
+/// Even a tiny archive takes a turn in the index. Limit their number independently of their size.
+const FILES: usize = 128;
 
 /// Nothing's locked while it waits for more to come in, only during `write`. After each one, others get a turn.
 pub(super) fn each<T>(
@@ -30,12 +28,13 @@ pub(super) fn each<T>(
 ) -> R<()> {
     let mut free = Instant::now();
     while let Ok(first) = hear.recv() {
-        let (began, mut held, mut some) = (Instant::now(), FILE + weighs(&first), vec![first]);
-        while held < MOST
+        let (began, mut held, mut some) = (Instant::now(), weighs(&first), vec![first]);
+        while some.len() < FILES
+            && held < MOST
             && let Some(left) = OFTEN.checked_sub(began.elapsed())
             && let Ok(next) = hear.recv_timeout(left)
         {
-            held += FILE + weighs(&next);
+            held += weighs(&next);
             some.push(next);
         }
         thread::sleep(free.saturating_duration_since(Instant::now()));
@@ -66,14 +65,24 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
     if disk != job.now && shelf.stamp(&job.path)? != job.before {
         return Ok(());
     }
-    if got.is_err() && disk != job.now && job.before.is_some() && !coming::is_list(&job.path) {
-        r.missed += 1; // it was away when it was opened, and it's back
-        return Ok(());
+    let list = coming::is_list(&job.path);
+    // The disk wouldn't give it, which says nothing about the comic. In a check, a bad spot on a disk that still works
+    // is damage.
+    let unread = match &got {
+        Ok((o, _)) => o.unread && (look != Look::Check || !reads(&job.path)),
+        Err(e) => e.is::<io::Error>(),
+    };
+    // Or it was away when it was opened, and it's back.
+    if !list && job.before.is_some() && (unread || (got.is_err() && disk != job.now)) {
+        r.missed += 1;
+        // Its pages stay on the shelf, but nobody may delete a copy because of them.
+        return if got.is_ok_and(|(o, _)| o.unread) { shelf.doubt(&job.path, true) } else { Ok(()) };
     }
-    if got.is_err() && coming::is_list(&job.path) {
+    if got.is_err() && list {
         shelf.unfollow()?; // it went bad, so it's fetched again next time
     }
-    let (mut o, mut stamp) = got.unwrap_or_else(|e| (Opened { trouble: vec![e], ..Opened::default() }, job.now));
+    let (mut o, mut stamp) =
+        got.unwrap_or_else(|e| (Opened { trouble: vec![e.to_string()], ..Opened::default() }, job.now));
     if let Some(note) = o.sealed.as_ref().filter(|_| o.away.is_some()).map(|s| Print::of(&s.raw)) {
         // The plug was pulled after the file was finished, and before its list was put away.
         if shelf.here(&note)? {
@@ -91,8 +100,8 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
         stamp = disk;
     }
     // Written while we were reading, or so recently that a second change could hide behind the same time.
-    // Look again next time.
-    if stamp != job.now || new.is_some_and(|new| stamp.changed > new) {
+    // Look again next time, and also if the disk wouldn't give it.
+    if unread || o.unread || stamp != job.now || new.is_some_and(|new| stamp.changed > new) {
         stamp.changed = -1;
     }
     o.trouble.dedup();
@@ -130,10 +139,15 @@ pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report)
 
 #[cfg(test)]
 mod tests {
-    use super::super::{add, open, scan, scan_with};
+    use super::super::{add, again, open, scan, scan_with};
     use super::*;
-    use crate::answers::checked;
-    use ferry_core::archive::Writer;
+    use crate::answers::looks::checked;
+    use ferry_core::{
+        Kind, SecretKey,
+        archive::{self, Writer},
+        format::{self, Release},
+        list,
+    };
     use std::{
         fs::File,
         sync::{
@@ -195,6 +209,85 @@ mod tests {
         all
     }
 
+    #[test]
+    fn only_changed_folders_are_listed_again_but_every_change_is_checked_again() {
+        use crate::scan::{Changes, Folders};
+        let names = ["still/a.cbz", "move/inside/b.cbz", "old.cbz", "gone.cbz"];
+        let (_t, _, shelf) = Temp::with(&names);
+        for name in names {
+            known(&shelf, name);
+        }
+        let mut dirs = Folders::default();
+        let empty = Changes::new();
+        assert!(dirs.changes(&shelf, &empty, true).unwrap().is_empty());
+        assert!(dirs.changes(&shelf, &empty, false).unwrap().is_empty());
+        assert_eq!(dirs.listed, 0);
+        let at = |name: &str| shelf.root.join(name);
+        fs::rename(at("move"), at("moved")).unwrap();
+        fs::rename(at("old.cbz"), at("new.cbz")).unwrap();
+        fs::remove_file(at("gone.cbz")).unwrap();
+        cbz(&at("added.cbz"), 5, 100);
+        // Even on a disk with coarse timestamps, force a different stamp for the root.
+        dirs.changed(&shelf.root);
+        let first = dirs.changes(&shelf, &empty, false).unwrap();
+        assert_eq!(first.len(), 6);
+        assert_eq!(first, Folders::default().changes(&shelf, &empty, true).unwrap());
+        assert_eq!(dirs.listed, 3, "the root and the two moved folders");
+        cbz(&at("added.cbz"), 6, 200);
+        let second = dirs.changes(&shelf, &first, false).unwrap();
+        assert_ne!(first[&at("added.cbz")], second[&at("added.cbz")]);
+        assert_eq!(second, Folders::default().changes(&shelf, &empty, true).unwrap());
+        assert_eq!(dirs.changes(&shelf, &second, false).unwrap(), second);
+        super::super::scan_only(&shelf, Look::New, None, Some(&second)).unwrap();
+        assert!(dirs.changes(&shelf, &second, false).unwrap().is_empty());
+        cbz(&at("still/a.cbz"), 7, 300);
+        let edited = dirs.changes(&shelf, &empty, true).unwrap();
+        assert_eq!(edited.len(), 1);
+        assert_eq!(dirs.changes(&shelf, &edited, false).unwrap(), edited);
+    }
+
+    #[test]
+    fn failing_to_list_a_folder_isnt_a_second_sighting_of_a_deletion() {
+        use crate::scan::{Changes, Folders};
+        use std::os::unix::fs::PermissionsExt;
+        let (_t, _, shelf) = Temp::with(&["dir/a.cbz", "b.cbz"]);
+        let (file, _) = known(&shelf, "dir/a.cbz");
+        known(&shelf, "b.cbz");
+        let mut dirs = Folders::default();
+        fs::remove_file(&file).unwrap();
+        let first = dirs.changes(&shelf, &Changes::new(), true).unwrap();
+        assert_eq!(first.get(&file), Some(&None));
+        let dir = shelf.root.join("dir");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let blocked = fs::read_dir(&dir).is_err();
+        let second = dirs.changes(&shelf, &first, false);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        if blocked {
+            assert!(second.unwrap().is_empty());
+        }
+        assert_eq!(dirs.changes(&shelf, &Changes::new(), true).unwrap(), first);
+    }
+
+    #[test]
+    fn a_missing_drive_or_a_link_in_place_of_a_folder_is_never_a_source_of_pages() {
+        use crate::scan::{Changes, Folders};
+        let (t, _, shelf) = Temp::with(&["dir/a.cbz"]);
+        known(&shelf, "dir/a.cbz");
+        let mut dirs = Folders::default();
+        let empty = Changes::new();
+        dirs.changes(&shelf, &empty, true).unwrap();
+        let away = t.0.join("away");
+        fs::rename(&shelf.root, &away).unwrap();
+        assert!(dirs.changes(&shelf, &empty, false).is_err());
+        fs::create_dir(&shelf.root).unwrap();
+        assert!(dirs.changes(&shelf, &empty, false).is_err());
+        std::os::unix::fs::symlink(away.join("dir"), shelf.root.join("dir")).unwrap();
+        assert!(dirs.changes(&shelf, &empty, true).is_err());
+        fs::remove_file(shelf.root.join("dir")).unwrap();
+        fs::remove_dir(&shelf.root).unwrap();
+        fs::rename(away, &shelf.root).unwrap();
+        assert!(dirs.changes(&shelf, &empty, true).unwrap().is_empty());
+    }
     #[test]
     fn your_place_is_saved_while_a_slow_disk_is_read() {
         let names: Vec<String> = (0..16).map(|n| format!("{n}.cbz")).collect();
@@ -274,6 +367,158 @@ mod tests {
             assert_eq!((r.missed, r.read, r.damaged.len(), r.edited.len()), (1, 0, 0, 0));
         }
     }
+    /// A drive that comes and goes can be there for the list of files, and not for the files.
+    #[test]
+    fn comics_that_cant_be_opened_stay_as_they_were() {
+        for look in [Look::Again, Look::Check] {
+            let (_t, home, shelf) = Temp::with(&["1.cbz", "2.cbz", "3.cbz"]);
+            let was = shelf.own("library").unwrap();
+            let lose = |path: &Path, f: &File, len| match path.ends_with("1.cbz") {
+                true => open(path, f, len),
+                false => Err(io::Error::other("the drive isn't answering").into()),
+            };
+            let r = scan_with(&shelf, look, Some(1), None, lose).unwrap();
+            assert_eq!((r.read, r.missed, r.gone, r.damaged.len()), (1, 2, 0, 0));
+            for _ in 0..2 {
+                crate::sign::refresh(&shelf, &home).unwrap();
+                assert!(shelf.own("library").unwrap() == was && shelf.troubles().unwrap().is_empty());
+                scan(&shelf, Look::New, Some(1)).unwrap();
+            }
+        }
+    }
+    /// The file opens, and then the disk won't give all of it.
+    #[test]
+    fn a_comic_that_was_only_half_read_stays_unless_a_check_finds_a_bad_spot() {
+        let (_t, _, shelf) = Temp::with(&["1.cbz"]);
+        let (path, now) = known(&shelf, "1.cbz");
+        let pages = shelf.pages(&path).unwrap();
+        let half = || Opened { unread: true, trouble: vec!["1.png: damaged file".into()], ..Opened::default() };
+        for (look, hurt) in [(Look::New, 0), (Look::Again, 0), (Look::Check, 1)] {
+            let (job, mut r) = (Job { path: path.clone(), now, before: Some(now) }, Report::default());
+            save(&shelf, look, &job, Ok((half(), now)), None, &mut r).unwrap();
+            assert_eq!((r.damaged.len(), r.missed), (hurt, 1 - hurt));
+            assert!(shelf.pages(&path).unwrap() == pages);
+        }
+        // Nothing was known about this one, so the next look has to try again.
+        shelf.forget(&path).unwrap();
+        let (job, mut r) = (Job { path: path.clone(), now, before: None }, Report::default());
+        save(&shelf, Look::New, &job, Ok((half(), now)), None, &mut r).unwrap();
+        assert_eq!(shelf.stamp(&path).unwrap().unwrap().changed, -1);
+        assert!(scan(&shelf, Look::New, Some(1)).unwrap().read == 1 && shelf.pages(&path).unwrap() == pages);
+    }
+    /// Another of your devices may delete its own copy because this one says it has every page.
+    #[test]
+    fn nobody_counts_on_a_comic_until_all_of_it_can_be_read_again() {
+        let (_t, _, shelf) = Temp::with(&["1.cbz", "2.cbz"]);
+        let ((path, _), (other, _)) = (known(&shelf, "1.cbz"), known(&shelf, "2.cbz"));
+        let (pages, others) = (shelf.pages(&path).unwrap(), shelf.pages(&other).unwrap());
+        let sure = || [&pages, &others].map(|pages| coming::sure(&shelf, pages).unwrap().count());
+        let bad = |at: &Path, f: &File, len| Ok(Opened { unread: at == path, ..open(at, f, len)? });
+        let look = |look, touch: bool| {
+            if touch {
+                File::open(&path).unwrap().set_modified(std::time::SystemTime::now()).unwrap();
+            }
+            assert_eq!(scan_with(&shelf, look, Some(1), None, bad).unwrap().missed, 1);
+            assert!(shelf.pages(&path).unwrap() == pages && shelf.troubles().unwrap().is_empty());
+            assert_eq!(sure(), [0, 1]);
+        };
+        assert_eq!(sure(), [1, 1]);
+        look(Look::Again, false);
+        scan(&shelf, Look::New, Some(1)).unwrap();
+        assert_eq!(sure(), [0, 1], "nothing has read it since");
+        scan(&shelf, Look::Again, Some(1)).unwrap();
+        assert_eq!(sure(), [1, 1]);
+        look(Look::New, true);
+        scan(&shelf, Look::New, Some(1)).unwrap();
+        assert_eq!(sure(), [1, 1]);
+        let (_, now) = known(&shelf, "1.cbz");
+        look(Look::Again, false);
+        again(&shelf, &path, now).unwrap();
+        assert_eq!(sure(), [1, 1], "its turn came to be read again");
+    }
+    /// A film nobody here can open is only known by its list. If the disk won't give one piece, or the list, the file looks
+    /// like a comic with one page.
+    #[test]
+    fn a_film_stays_whole_when_a_piece_or_its_list_cant_be_read() {
+        let (t, _, shelf) = Temp::with(&["1.cbz"]);
+        let (path, broken) = (shelf.root.join("1.cbz"), t.0.join("broken.cbz"));
+        let picture = shelf.pages(&path).unwrap()[0].page();
+        let pieces = [vec![1; 5000], vec![2; 3000]];
+        let film = pieces.iter().map(|b| format::File {
+            print: Print::of(b),
+            kind: Kind::read("video/x-next-year").unwrap(),
+            bytes: b.len() as u64,
+            wide: None,
+            tall: None,
+            alt: None,
+            whole: None,
+        });
+        let key = SecretKey::from_bytes([[7; 32]; 2]);
+        let list = Release {
+            by: key.public(),
+            title: "Low Tide".into(),
+            number: 1,
+            replaces: None,
+            note: None,
+            was: None,
+            docks: vec![],
+            files: [picture].into_iter().chain(film).collect(),
+            about: None,
+        };
+        let raw = list::seal(&list, &key).unwrap();
+        let old = fs::read(&path).unwrap();
+        let page = archive::list(&old[..]).unwrap()[0].bytes(&old[..]).unwrap();
+        // Written the same way each time, but `lost` has other bytes.
+        let write = |at: &Path, lost: &str| {
+            let (mut w, mut file) = (Writer::default(), vec![]);
+            for (name, b) in [("1.png", &page), ("2.bin", &pieces[0]), ("3.bin", &pieces[1]), (archive::SEAL, &raw)] {
+                let b = if name == lost { vec![0; b.len()] } else { b.clone() };
+                file.extend(w.add(name, &b).unwrap());
+                file.extend(b);
+            }
+            file.extend(w.finish().unwrap());
+            fs::write(at, file).unwrap();
+        };
+        write(&path, "");
+        known(&shelf, "1.cbz");
+        let pages = shelf.pages(&path).unwrap();
+        let sure = || coming::sure(&shelf, &pages).unwrap().count();
+        assert_eq!((pages.len(), sure()), (3, 3));
+        for lost in ["3.bin", archive::SEAL] {
+            write(&broken, lost);
+            let bad = |at: &Path, _: &File, len| {
+                let o = open(at, &File::open(&broken)?, len)?;
+                assert!(o.pages.len() == 1 && o.sealed.is_none());
+                Ok(Opened { unread: true, ..o })
+            };
+            assert_eq!(scan_with(&shelf, Look::Again, Some(1), None, bad).unwrap().missed, 1);
+            assert!(shelf.pages(&path).unwrap() == pages && shelf.seal_in(&path).unwrap().as_ref() == Some(&raw));
+            assert_eq!(sure(), 0, "nobody may delete a film because of this one");
+            scan(&shelf, Look::Again, Some(1)).unwrap();
+            assert_eq!(sure(), 3);
+        }
+    }
+    #[test]
+    fn a_drive_that_leaves_during_a_look_takes_nothing_with_it() {
+        for empty in [true, false] {
+            let (t, _, shelf) = Temp::with(&["1.cbz", "2.cbz"]);
+            fs::remove_file(shelf.root.join("2.cbz")).unwrap();
+            let (root, away) = (shelf.root.clone(), t.0.join("away"));
+            let leave = |path: &Path, f: &File, len| {
+                fs::rename(&root, &away)?;
+                if empty {
+                    fs::create_dir(&root)?;
+                }
+                open(path, f, len)
+            };
+            assert!(scan_with(&shelf, Look::Again, Some(1), None, leave).is_err());
+            assert_eq!(names(&shelf), ["1.cbz", "2.cbz"]);
+            let _ = fs::remove_dir(&root);
+            fs::rename(&away, &root).unwrap();
+            scan(&shelf, Look::New, Some(1)).unwrap();
+            assert_eq!(names(&shelf), ["1.cbz"], "it's back, and one really was taken out");
+        }
+    }
     #[test]
     fn a_comic_thats_put_back_just_before_its_forgotten_stays() {
         let (t, _, shelf) = Temp::with(&["1.cbz", "2.cbz"]);
@@ -331,6 +576,25 @@ mod tests {
         scan(&shelf, Look::New, Some(1)).unwrap();
         let r = scan(&shelf, Look::Check, Some(1)).unwrap();
         assert!(r.missed == 0 && names(&shelf) == ["1.cbz"] && checked(&shelf, &r).unwrap().well);
+    }
+    #[test]
+    fn even_tiny_files_leave_room_to_save_a_page() {
+        let (tell, hear) = sync_channel(129);
+        for n in 0..129 {
+            tell.send(n).unwrap();
+        }
+        drop(tell);
+        let mut batches = vec![];
+        each(
+            hear,
+            |_| 0,
+            |some| {
+                batches.push(some.len());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(batches, [128, 1]);
     }
     #[test]
     fn whoever_waits_gets_a_turn_after_the_last_one_too() {

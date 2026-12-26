@@ -84,8 +84,9 @@ mod tests {
     }
     /// Lists a chapter with the same page as `cbz(n)`, signed by somebody else. Its page can't be deleted, because there's a
     /// folder in its place.
-    fn listed(root: &Path, n: u8) -> (Note, Vec<u8>, PathBuf) {
-        let (key, at) = (SecretKey::from_bytes([[7; 32]; 2]), root.with_extension("cbz"));
+    fn listed(shelf: &Shelf, n: u8) -> (Note, Vec<u8>, PathBuf) {
+        let (key, root) = (SecretKey::from_bytes([[7; 32]; 2]), &shelf.root);
+        let at = root.with_extension("cbz");
         cbz(&at, n, None);
         let f = File::open(&at).unwrap();
         let files = scan::open(&at, &f, f.metadata().unwrap().len()).unwrap().pages.iter().map(|p| p.page()).collect();
@@ -104,7 +105,7 @@ mod tests {
         let raw = list::seal(&list, &key).unwrap();
         let (release, from) = (Print::of(&raw), format!("http://a.example/#{by}"));
         let note = Note { release, by, from, title, series: None, turn: 0, asleep: true };
-        note.save(root, &raw).unwrap();
+        note.save(shelf, &raw).unwrap();
         let stuck = coming::waits(root, &list.files[0].print);
         fs::create_dir_all(&stuck).unwrap();
         (note, raw, stuck)
@@ -114,7 +115,7 @@ mod tests {
     fn a_file_that_cant_be_deleted_while_signing_doesnt_lock_the_shelf() {
         let t = Temp::new();
         let (home, shelf) = one(&t);
-        let (note, _, stuck) = listed(&shelf.root, 2);
+        let (note, _, stuck) = listed(&shelf, 2);
         look(&shelf).unwrap();
         cbz(&shelf.root.join("Mine.cbz"), 2, None);
         look(&shelf).unwrap();
@@ -129,7 +130,7 @@ mod tests {
     fn a_file_that_cant_be_deleted_while_looking_doesnt_lock_the_shelf() {
         let t = Temp::new();
         let (home, shelf) = one(&t);
-        let (note, raw, stuck) = listed(&shelf.root, 2);
+        let (note, raw, stuck) = listed(&shelf, 2);
         fs::rename(shelf.root.join(".ferry-coming"), t.0.join("later")).unwrap();
         cbz(&shelf.root.join("Mine.cbz"), 2, Some(&raw));
         look(&shelf).unwrap();
@@ -144,7 +145,7 @@ mod tests {
     fn a_list_that_went_before_the_change_was_taken_back_is_forgotten() {
         let t = Temp::new();
         let (home, shelf) = one(&t);
-        let ((note, _, first), (_, _, stuck)) = (listed(&shelf.root, 2), listed(&shelf.root, 3));
+        let ((note, _, first), (_, _, stuck)) = (listed(&shelf, 2), listed(&shelf, 3));
         fs::remove_dir(&first).unwrap();
         look(&shelf).unwrap();
         for n in [2, 3] {

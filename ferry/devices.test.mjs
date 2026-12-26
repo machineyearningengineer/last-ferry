@@ -57,7 +57,14 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
   const there = await all("tablet"); T("what you remember is on both, and so is which series it is, whatever the folder's called", there.length === 2 && there.some(e => e.id === garden.id && e.upto === "1" && e.series[0]?.id === tablet), JSON.stringify(there.map(e => [e.title, e.series.map(s => s.title)])))
   const again = (await ferry("tablet", "remember", "--link", "anilist:13", "--title", "Garden at night", "--upto", "2")).is; await both(); T("saying it on the other device changes the same one", again.id === garden.id && (await all("desk", "--series", desk))[0]?.upto === "2")
   await ferry("tablet", "remember", "--id", garden.id, "--off"); await both(); T("removed on one, it's gone from both, and the files aren't", (await all("desk")).length === 1 && (await all("desk", "--off", "--kind", "comic")).length === 1 && (await works("desk")).length === 2)
-  await ferry("desk", "remember", "--id", garden.id, "--back"); await both(); T("and back on one, it's back on both", (await all("tablet", "--series", tablet))[0]?.title === "Garden at night") }
+  await ferry("desk", "remember", "--id", garden.id, "--back"); await both(); T("and back on one, it's back on both", (await all("tablet", "--series", tablet))[0]?.title === "Garden at night")
+  const list = `${tmp}/list.xml`, kept = `${tmp}/kept.json`, manga = (id, title, upto) => `<manga><manga_mangadb_id>${id}</manga_mangadb_id><manga_title><![CDATA[${title}]]></manga_title><my_read_chapters>${upto}</my_read_chapters><my_status>Reading</my_status></manga>`
+  writeFileSync(list, `<?xml version="1.0"?><myanimelist>${manga(9001, "Harbour Dog", 12)}${manga(9002, "Garden at Night", 40)}</myanimelist>`)
+  const only = (await ferry("desk", "import", "--file", list, "--try")).is, before = (await all("desk")).length, did = (await ferry("desk", "import", "--file", list)).is, twice = (await ferry("desk", "import", "--file", list)).is
+  T("a list from elsewhere says what it would do, does it once, and finds what's here already", only.new === 1 && only.more === 1 && before === 2 && did.new === 1 && did.more === 1 && twice.new + twice.more === 0 && (await all("desk", "--series", desk))[0]?.upto === "40", JSON.stringify([only, did, twice].map(d => [d.new, d.more, d.same])))
+  const wrote = await ferry("desk", "export", kept), over = await ferry("desk", "export", kept), back = await ferry("tablet", "import", "--file", kept); await both()
+  T("everything you did goes to another device in one file, and no file is ever written over", wrote.code === 0 && over.code !== 0 && back.is.new > 0 && (await all("tablet")).some(e => e.title === "Harbour Dog" && e.upto === "12") && (await ferry("tablet", "import", "--file", kept)).is.new === 0, over.said.trim().slice(0, 80))
+}
 
 // Each of them was somewhere else. The latest wins, and the other place is offered once.
 { const at = async who => (await ferry(who, "pages", await release(who, 5))).is.elsewhere; await ferry("tablet", "read", await release("tablet", 5), "--page", "2"); await ferry("desk", "read", await release("desk", 5), "--page", "4"); await both()

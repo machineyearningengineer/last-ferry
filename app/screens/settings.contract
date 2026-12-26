@@ -1,5 +1,8 @@
-use Choice, Pick, Switch from "../look/choice.contract"
+use Choice, Names, Pick, Slide, Switch from "../look/choice.contract"
 use Look, Small from "../look/style.contract"
+
+// What your hands can do on a page that nothing shows. A strip has no page to turn, and is as wide as you made it.
+fn hands(mac: bool, taps: bool, strip: bool) -> string = [taps ? "Middle for controls" : strip ? `${mac ? "Click" : "Tap"} for controls` : mac ? "Swipe or use the arrow keys, click for controls" : "Swipe to turn, tap for controls", strip ? "" : "twice to zoom", mac ? "right-click to share" : "hold to share"].filter(s => s != "").join(", ")
 
 // How it reads. `way` is only for the series you're in. The rest is for everything.
 // A strip has no page to turn, so what's about turning isn't offered while you're in one.
@@ -8,8 +11,12 @@ component Settings:
     tall: number
     edge: number
     mac: bool
+    // It hangs over the page, so it takes as little of it as it can.
+    low: bool
     inside: bool
     way: string
+    // Where that takes you: ltr, rtl or down. Auto shows it, so you can see what it chose.
+    goes: string
     strip: bool
     style: string
     taps: bool
@@ -21,22 +28,42 @@ component Settings:
     set_taps: action
     set_paper: action
     set_pair: action
+    trim: bool
+    set_trim: action
+    dim: number
+    set_dim: action
+    // Only where it changes anything: pages with a gap to have, and a screen wide enough to leave some of it.
+    loose: bool
+    spaced: bool
+    set_spaced: action
+    broad: bool
+    breadth: string
+    set_breadth: action
     opens: bool
     set_opens: action
   inject:
     look: Look
   view:
     scroll(id="settings-list", width="100%", max-height=tall, testId="settings"):
-      column(gap=32, padding=`8px ${edge}px 40px 20px`):
+      column(gap=(low ? 16 : 32), padding=(low ? "0 20px 16px" : `8px ${edge}px 40px 20px`)):
         if inside:
-          column(gap=8):
-            Choice(says="Direction", all=[Pick(id="auto", says="Auto", icon="icon.auto"), Pick(id="ltr", says="Right", icon="icon.ltr"), Pick(id="rtl", says="Left", icon="icon.rtl"), Pick(id="down", says="Down", icon="icon.down")], is=way, pick=set_way, id="way")
-            text("Only for this series. Auto does what the comic says.", class=Small, color=look.sub)
+          Choice(says="Direction for this series", all=[Pick(id="auto", says="Auto", icon=(way == "auto" ? `icon.${goes}` : "icon.auto")), Pick(id="ltr", says="Right", icon="icon.ltr"), Pick(id="rtl", says="Left", icon="icon.rtl"), Pick(id="down", says="Down", icon="icon.down")], is=way, pick=set_way, id="way", low=low)
+        if strip && broad:
+          Names(says="Width", all=[Pick(id="narrow", says="Narrow", icon=""), Pick(id="medium", says="Medium", icon=""), Pick(id="wide", says="Wide", icon="")], is=breadth, pick=set_breadth, id="breadth")
         if !strip:
-          Choice(says="Page turn", all=[Pick(id="curl", says="Curl", icon="icon.curl"), Pick(id="slide", says="Slide", icon="icon.slide"), Pick(id="fade", says="Fade", icon="icon.fade"), Pick(id="none", says="None", icon="icon.still")].filter(p => !mac || p.id != "curl"), is=style, pick=set_style, id="style")
-          Choice(says="Around the page", all=[Pick(id="black", says="Dark", icon="icon.dark"), Pick(id="white", says="Light", icon="icon.light")], is=paper, pick=set_paper, id="paper")
-        column(gap=12):
-          Switch(says=(mac ? "Click the sides to turn" : "Tap the sides to turn"), more=(taps ? "Middle for controls, twice to zoom" : mac ? "Swipe or use the arrow keys, click for controls, twice to zoom" : "Swipe to turn, tap for controls, twice to zoom"), on=taps, flip=set_taps, id="taps")
-          Switch(says="Open like a book", more="The cover lifts off the shelf and opens at your page", on=opens, flip=set_opens, id="opens")
+          Choice(says="Page turn", all=[Pick(id="curl", says="Curl", icon="icon.curl"), Pick(id="slide", says="Slide", icon="icon.slide"), Pick(id="fade", says="Fade", icon="icon.fade"), Pick(id="none", says="None", icon="icon.still")].filter(p => !mac || p.id != "curl"), is=style, pick=set_style, id="style", low=low)
+        if !strip || broad || loose:
+          Choice(says="Around the page", all=[Pick(id="black", says="Dark", icon="icon.dark"), Pick(id="white", says="Light", icon="icon.light")], is=paper, pick=set_paper, id="paper", low=low)
+        Slide(says="Dim", n=dim, most=80, moved=set_dim, id="dim")
+        column(gap=(low ? 4 : 12)):
+          Switch(says=`${mac ? "Click" : "Tap"} the sides to ${strip ? "scroll" : "turn"}`, more=hands(mac, taps, strip), on=taps, flip=set_taps, id="taps")
           if wide && !strip:
-            Switch(says="Two pages side by side", more="When the screen is wider than it’s tall", on=pair, flip=set_pair, id="pair")
+            Switch(says="Two pages side by side", more="", on=pair, flip=set_pair, id="pair")
+          if loose:
+            Switch(says="Space between pages", more="", on=spaced, flip=set_spaced, id="spaced")
+          // Two pages side by side keep their edges, or one would be bigger than the other.
+          if !strip && !(broad && pair):
+            Switch(says="Trim blank edges", more="", on=trim, flip=set_trim, id="trim")
+          // The book in front of you is open already.
+          if !inside:
+            Switch(says="Covers open like a book", more="", on=opens, flip=set_opens, id="opens")

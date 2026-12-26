@@ -7,6 +7,8 @@ use crate::shelf::yours::Fact;
 use ferry_core::{Print, SecretKey};
 use std::path::{Path, PathBuf};
 
+mod servers;
+
 pub(in crate::shelf) struct Here {
     _t: Temp,
     home: PathBuf,
@@ -54,6 +56,17 @@ impl Here {
         let raw = self.shelf.own(&named(all, "newest")).unwrap().unwrap();
         let at = raw.find("number\\\":").unwrap() + 9;
         raw[at..].chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap()
+    }
+    /// The same home, with the index thrown away.
+    pub(in crate::shelf) fn again(self) -> Here {
+        let Here { _t, home, shelf } = self;
+        drop(shelf);
+        for file in std::fs::read_dir(&home).unwrap().map(|f| f.unwrap().path()) {
+            if !file.file_name().unwrap().to_string_lossy().starts_with("yours.db") {
+                let _ = std::fs::remove_file(&file).or_else(|_| std::fs::remove_dir_all(&file));
+            }
+        }
+        Here { shelf: Shelf::open(&home, Path::new("/comics")).unwrap(), home, _t }
     }
     fn page(&self, n: u32) -> bool {
         self.shelf.shows(&Print::of(&n.to_le_bytes())).unwrap()
@@ -131,14 +144,7 @@ fn it_stays_private_when_the_index_is_thrown_away() {
     here.hide("Shy/", true);
     let series = here.shelf.series_at(b"Open/").unwrap().unwrap();
     here.shelf.turn(&series, Some(crate::shelf::Way::Down)).unwrap();
-    let Here { _t, home, shelf } = here;
-    drop(shelf);
-    for file in std::fs::read_dir(&home).unwrap().map(|f| f.unwrap().path()) {
-        if !file.file_name().unwrap().to_string_lossy().starts_with("yours.db") {
-            let _ = std::fs::remove_file(&file).or_else(|_| std::fs::remove_dir_all(&file));
-        }
-    }
-    let here = Here { shelf: Shelf::open(&home, Path::new("/comics")).unwrap(), home, _t };
+    let here = here.again();
     for (path, pages) in TWO {
         here.put(path, pages);
         assert!(!here.page(pages[0]), "shown before we know whether it's private");
@@ -299,4 +305,39 @@ fn another_device_says_so() {
     here.hide("Shy/", false);
     tell(&here, &there);
     assert_eq!((here.seen().1, there.seen()), (vec![], both(&["Elsewhere"], &[])));
+}
+
+#[test]
+fn a_save_between_signing_batches_survives_an_interruption_and_private_pages_stay_hidden() {
+    let here = Here::new(TWO);
+    here.hide("Shy/", true);
+    let shelf = &here.shelf;
+    let old = shelf.own("newest").unwrap();
+    let change = shelf.begin().unwrap();
+    here.put("Open/Copy.cbz", &[11, 12]);
+    for n in 1..128 {
+        here.put(&format!("More/{n}.cbz"), &[100 + n]);
+    }
+    here.put("More/Stop.cbz", &[999]);
+    change.commit().unwrap();
+    let stop = "create temp trigger stop before update of release on work when new.title = 'Stop'
+        begin select raise(abort, 'interrupted'); end";
+    shelf.db.run(stop, []).unwrap();
+    let key = SecretKey::from_bytes([[1; 32]; 2]);
+    let err = crate::sign::publish(shelf, &key, "Mine").unwrap_err();
+    assert!(err.to_string().contains("interrupted"));
+    let copy = shelf.works(&[], 200).unwrap().into_iter().find(|w| w.title == "Copy").unwrap().release.unwrap();
+    assert!(!here.page(11) && !shelf.shows(&copy).unwrap());
+    assert_eq!(shelf.own("newest").unwrap(), old);
+    let other = shelf.again(&here.home).unwrap();
+    let book = other.works(&[], 200).unwrap().into_iter().find(|w| w.release == Some(copy)).unwrap();
+    other.read_to(&book, 2, false).unwrap();
+    other.mark(&book, 1, false).unwrap();
+    drop(other);
+    let again = shelf.again(&here.home).unwrap();
+    crate::sign::publish(&again, &key, "Mine").unwrap();
+    assert!(again.unsigned(1).unwrap().is_empty());
+    assert!(!again.shows(&copy).unwrap() && !here.page(11));
+    assert_eq!(again.marks_in(&book).unwrap(), [1]);
+    assert!(again.opened().unwrap().iter().any(|r| r.0 == copy && r.1 == 2));
 }
