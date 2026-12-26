@@ -79,11 +79,11 @@ await Promise.all([
   })(),
   ...["empty", "gone"].map(async way => {
     const who = `eve-${way}`, me = `${tmp}/${who}-ferry`, [leave, back] = ways[way], swap = make => { make(`${me}-new`); chmodSync(`${me}-new`, 0o755); renameSync(`${me}-new`, me) }
-    await home(who, "Low Tide"); swap(at => copyFileSync(FERRY, at)); const it = await share(who, me), times = () => it.said.split("Now ferry").length - 1; await nap(1500); leave(who) // it has to be watching its own file first
+    await home(who, "Low Tide"); swap(at => copyFileSync(FERRY, at)); const it = await share(who, me), times = () => it.said.split("Now ferry").length - 1, said = () => it.moaned.split("there's a new version").length - 1; await nap(1500); leave(who) // it has to be watching its own file first
     // It opens anything, as a version with another index would: to that one, the empty folder is new.
-    swap(at => writeFileSync(at, "#!/bin/sh\necho '{}'\n")); await nap(6000); T(`${way}: no new version takes over while the drive is away`, it.p.exitCode === null && !!await asked(it, "works"))
-    swap(at => copyFileSync(FERRY, at)); await nap(6000); const early = times(), said = it.moaned.split("there's a new version").length - 1; back(who)
-    T(`${way}: an update that came meanwhile is tried again when it's back, and each is mentioned once`, await until(() => times() === 1, 40000) && early === 0 && said === 2 && (await asked(it, "works"))?.works.length === 1, it.moaned.trim().split("\n").slice(-2).join(" / "))
+    swap(at => writeFileSync(at, "#!/bin/sh\necho '{}'\n")); await until(() => said() === 1); await nap(6000); T(`${way}: no new version takes over while the drive is away`, it.p.exitCode === null && !!await asked(it, "works"))
+    swap(at => copyFileSync(FERRY, at)); await until(() => said() === 2); const early = times(); back(who) // it looks less and less often, so this can take a while
+    T(`${way}: an update that came meanwhile is tried again when it's back, and each is mentioned once`, await until(() => times() === 1, 40000) && early === 0 && said() === 2 && (await asked(it, "works"))?.works.length === 1, it.moaned.trim().split("\n").slice(-2).join(" / "))
   }),
 ])
 console.log(bad ? `${bad} failed` : "Every shelf outlasted its drive"); process.exit(bad ? 1 : 0)
