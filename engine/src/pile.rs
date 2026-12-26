@@ -1,9 +1,11 @@
 //! Piles of comics you put together yourself.
 use crate::{
     R,
+    about::Kind as About,
     action::{Action, Answer, Asked, Does, Kind, may},
     answers::{hex, many, one_series, sending, unhex},
     entry::title,
+    find::fold,
     reading::called,
     shelf::{
         Shelf,
@@ -11,7 +13,7 @@ use crate::{
     },
 };
 use serde_json::{Value, json};
-use std::fmt::Write;
+use std::{collections::BTreeMap, fmt::Write};
 
 pub(crate) const PILES: Action = Action {
     name: "piles",
@@ -55,7 +57,7 @@ pub(crate) const PUT: Action = Action {
     run: put,
 };
 
-fn one(a: &Asked, shelf: &Shelf, name: &str) -> R<Pile> {
+pub(crate) fn one(a: &Asked, shelf: &Shelf, name: &str) -> R<Pile> {
     let id = a.text(name).and_then(unhex).and_then(|id| Id::try_from(id).ok());
     let pile = shelf.pile(&id.ok_or_else(|| format!("`{name}` isn't from `piles`"))?)?;
     pile.ok_or_else(|| "There's no such pile".into())
@@ -78,9 +80,17 @@ fn short(shelf: &Shelf, pile: &Pile) -> R<Value> {
     }))
 }
 fn told(shelf: &Shelf, pile: &Pile) -> R<Value> {
-    let (sending, mut all) = (sending(shelf)?, vec![]);
+    let (sending, mut all, mut tags) = (sending(shelf)?, vec![], None::<Vec<String>>);
     for one in &pile.all {
         let series = one.part.map(|part| shelf.series_by(part)).transpose()?.flatten();
+        if let Some(series) = &series {
+            let its = shelf.called(series)?.into_iter().filter(|(kind, _)| *kind == About::Tag).map(|(_, tag)| tag);
+            let its: BTreeMap<String, String> = its.map(|tag| (fold(&tag), tag)).collect();
+            match &mut tags {
+                Some(tags) => tags.retain(|tag| its.contains_key(&fold(tag))),
+                None => tags = Some(its.into_values().collect()),
+            }
+        }
         let mut row = series.map_or_else(|| json!({ "id": null, "title": one.title }), |s| one_series(&s, &sending));
         row["number"] = one.number.into();
         row["face"] = (Some(one.number) == pile.face).into();
@@ -88,6 +98,8 @@ fn told(shelf: &Shelf, pile: &Pile) -> R<Value> {
     }
     let mut data = short(shelf, pile)?;
     data["comics"] = all.into();
+    // The ones on everything in it.
+    data["tags"] = tags.unwrap_or_default().into();
     Ok(data)
 }
 fn line(pile: &Pile) -> String {

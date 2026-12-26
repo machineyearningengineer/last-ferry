@@ -68,7 +68,7 @@ impl Shelf {
             |sql: &str| -> R<bool> { Ok(self.db.one(sql, [series.id], |r| r.get(0))?.flatten().unwrap_or(false)) };
         let tag = Kind::Tag as i64;
         if yes(&format!(
-            "select exists(select 1 from name where part = ? and kind = {tag} and folded in ('long strip', 'webtoon', 'webtoons'))"
+            "select exists(select 1 from name where part = ? and kind = {tag} and yours >= 0 and folded in ('long strip', 'webtoon', 'webtoons'))"
         ))? || yes(
             "select sum(tall >= wide * 2) * 2 > count(*) from page where file in (select id from file where work in (select id from work where part = ? order by spot limit 8))",
         )? {
@@ -244,7 +244,7 @@ impl Shelf {
         self.choice(series, "maker")
     }
     pub(crate) fn stay(&self, series: &Series, maker: Option<&str>) -> R<()> {
-        self.choose(series, "maker", maker.unwrap_or(""))
+        self.choose(series, "maker", 0, maker.unwrap_or(""))
     }
 }
 

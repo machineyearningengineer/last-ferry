@@ -58,7 +58,7 @@ impl Here {
         raw[at..].chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap()
     }
     /// The same home, with the index thrown away.
-    fn again(self) -> Here {
+    pub(in crate::shelf) fn again(self) -> Here {
         let Here { _t, home, shelf } = self;
         drop(shelf);
         for file in std::fs::read_dir(&home).unwrap().map(|f| f.unwrap().path()) {

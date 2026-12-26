@@ -7,6 +7,7 @@ use super::{
 };
 use crate::R;
 use rusqlite::params;
+use std::collections::BTreeMap;
 
 /// Somebody who has what isn't here.
 pub(crate) struct Keeper {
@@ -73,27 +74,34 @@ impl Shelf {
     }
     /// Who has the chapters of a series that aren't here.
     pub(crate) fn keepers(&self, series: &Series) -> R<Vec<Keeper>> {
-        let sql = "select w.source, count(*), coalesce(c.value, ''), (select n.value from yours.fact f
-                join yours.fact n on n.about = f.about and n.what = 'name' and n.value <> ''
-                where f.what = 'ferry' and f.value like '%#' || w.source limit 1)
-            from work w left join yours.choice c on c.shelf = ?2 and c.name = 'heard ' || w.source
-            where w.part = ?1 and w.away > 0 and w.source <> '' group by w.source order by count(*) desc";
-        self.db.all(sql, params![series.id, self.called], |r| {
-            let (said, device): (String, Option<String>) = (r.get(2)?, r.get(3)?);
+        let sql = "select source from work where part = ? and away > 0 and source <> ''";
+        let mut by: BTreeMap<String, u64> = BTreeMap::new();
+        self.db.all(sql, [series.id], |r| r.get(0))?.into_iter().for_each(|key| *by.entry(key).or_default() += 1);
+        let one = |(key, works): (String, u64)| {
+            let said = self.own(&format!("heard {key}"))?.unwrap_or_default();
             let (at, name) = said.split_once(' ').unwrap_or_default();
+            let device = self.device(|link| link.rsplit_once('#').is_some_and(|(_, its)| its == key))?;
             Ok(Keeper {
                 yours: device.is_some(),
                 name: device.unwrap_or_else(|| name.into()),
-                works: r.get::<_, i64>(1)? as u64,
+                works,
                 heard: at.parse().ok(),
             })
-        })
+        };
+        let mut all = by.into_iter().map(one).collect::<R<Vec<_>>>()?;
+        all.sort_by_key(|one| std::cmp::Reverse(one.works));
+        Ok(all)
     }
     /// What the device at this link is called, if it's one of yours.
     pub(crate) fn device_at(&self, link: &str) -> R<Option<String>> {
-        let sql = "select n.value from yours.fact f join yours.fact n on n.about = f.about and n.what = 'name'
-            where f.what = 'ferry' and f.value = ? and n.value <> '' limit 1";
-        self.db.one(sql, [link], |r| r.get(0))
+        self.device(|its| its == link)
+    }
+    /// From the names, because there are only as many of those as devices.
+    fn device(&self, is: impl Fn(&str) -> bool) -> R<Option<String>> {
+        let sql = "select f.value, n.value from yours.fact n cross join yours.fact f on f.about = n.about and f.what = 'ferry'
+            where n.what = 'name' and n.value <> ''";
+        let all = self.db.all(sql, [], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))?;
+        Ok(all.into_iter().find(|(link, _)| is(link)).map(|(_, name)| name))
     }
     fn hex(&self, same: &[u8]) -> R<String> {
         Ok(self.db.one("select lower(hex(?))", [same], |r| r.get(0))?.unwrap_or_default())

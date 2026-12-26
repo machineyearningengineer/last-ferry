@@ -162,6 +162,8 @@ Piles come before the comics, in the same rows. One looks like what it is, a few
 
 The parts of your shelf are in one list: what you’re reading, what you haven’t started, what you’ve finished, what’s saved here, and your piles. On a Mac it sits beside the shelf, closed until you open it, and comes out by itself when you drag a comic to the edge. On a phone it’s a sheet. Each part is the same shelf with less on it, so nothing new has to be learned, and the order you pick holds everywhere.
 
+There are three ratings, because nobody can tell a 7 from an 8. Pressing the one you chose takes it back. Tags you add look like the ones a comic came with, and you can take off either. They’re worked on where they stand. The plus turns into a tag you type in, and pressing one opens it up, with how many others have it and a way to take it off. Past nine, the rest wait behind a count.
+
 Pull a chapter to the left and let go to mark it read, or unread again. The word for what will happen comes in from the edge as you pull. Its sheet says the same, and can mark everything before it too, with an Undo.
 
 ## Who we learn from

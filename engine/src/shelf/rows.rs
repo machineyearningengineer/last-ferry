@@ -1,5 +1,5 @@
 //! One row of each kind, and how it's read.
-use super::{fixes::Fix, yours::At};
+use super::{fixes::Fix, liked::Rating, yours::At};
 use crate::about::About;
 use ferry_core::{Kind, Print, format, picture::Size};
 use rusqlite::{Row, types::Type};
@@ -195,12 +195,13 @@ pub(crate) struct Series {
     pub(crate) done: u64,
     /// What it's about, from the first work that says.
     pub(crate) blurb: String,
+    pub(crate) rating: Option<Rating>,
 }
 pub(super) const SERIES: &str = "select id, place, title, works,
     (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
      and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
     (select release from work where part = series.id order by spot limit 1), done,
-    coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters, saved from series";
+    coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters, saved, rating from series";
 impl Series {
     pub(super) fn read(r: &Row) -> rusqlite::Result<Series> {
         Ok(Series {
@@ -214,6 +215,7 @@ impl Series {
             blurb: r.get(7)?,
             chapters: r.get::<_, i64>(8)? as u64,
             saved: r.get::<_, i64>(9)? as u64,
+            rating: Rating::read(&r.get::<_, String>(10)?),
         })
     }
 }

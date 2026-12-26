@@ -1,4 +1,5 @@
-use About, Chapter, Edition, kept, many, mended, saved, who from "./shapes.contract"
+use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./shapes.contract"
+use Rating, Tags from "./tags.contract"
 use Names, Pick from "../look/choice.contract"
 use Cover, Drawn, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
 use Body, Look, Name, Small, Strong, Title, Touch from "../look/style.contract"
@@ -25,12 +26,18 @@ component Hero:
     busy: bool
     stays: string
     take_off: action
+    rate: action
+    look_for: action
+    every: Labelled[500]
+    asking: bool
+    above: bool
+    set_tag: action
   inject:
     look: Look
   state whole = false
   action more:
     whole = !whole
-  derive lists = [Said(says="Also called", all=it.also), Said(says="By", all=it.people), Said(says="Tags", all=it.tags)].filter(l => !l.all.isEmpty())
+  derive lists = [Said(says="Also called", all=it.also), Said(says="By", all=it.people)].filter(l => !l.all.isEmpty())
   view:
     column(gap=20, padding="8px 16px 24px", testId="about"):
       row(gap=20, align-items="flex-end"):
@@ -71,6 +78,8 @@ component Hero:
               for l in lists key=l.says:
                 text(`${l.says}: ${l.all.join(", ")}`, class=Small, color=look.sub, text-align="left")
             text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
+      Rating(is=(it.rating ?? ""), rate=rate)
+      Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
 
 // Where each chapter's piece of the route is drawn, reading down the screen.
 fn stop(c: Chapter, now: string) -> string = c.done ? "done" : c.release == some(now) ? "here" : "ahead"

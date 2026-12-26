@@ -15,7 +15,7 @@ type Coming = {
   from: string | null; why: string; over: boolean; odd: string[];
 };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
-type About = Omit<Series, "matched" | "coming" | "job"> & { usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
+type About = Omit<Series, "matched" | "coming" | "job"> & { rating: string | null; usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number; opens: boolean };
 
 function read(text: string) {
@@ -72,7 +72,7 @@ export async function about(series: string, _visit: number): Promise<About> {
   const { matched: _, coming: __, job: ___, ...plain } = row(it);
   const { maker, lang } = await usually(series);
   // Whoever made a chapter is named beside it, or in `usual`. Naming them here too would say it twice.
-  return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, private: it.private, with: it.with };
+  return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, rating: it.rating ?? null, private: it.private, with: it.with };
 }
 // Who made most of a series, and in which language. It's said once at the top, so a row only says what's different about it.
 // Nothing, if a chapter doesn't say, because then the top would be claiming it too.
@@ -387,7 +387,7 @@ export async function inPile(id: string, _at: string) {
   const { pile, removed } = await act("piles", { id });
   const none = { here: 0, chapters: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
   const all = pile.comics.slice(0, 500).map((c: Comic) => ({ number: c.number, face: c.face, s: c.id ? row(c) : { ...none, id: "", title: c.title } }));
-  return { id: removed ? "" : pile.id, name: pile.name, note: pile.note, all };
+  return { id: removed ? "" : pile.id, name: pile.name, note: pile.note, tags: pile.tags ?? [], all };
 }
 // One cover on another.
 export async function together(one: string, other: string): Promise<Stacked> {
@@ -433,4 +433,20 @@ export async function removePile(id: string): Promise<Stacked> {
 export async function stepBack(undo: string): Promise<boolean> {
   for (const [name, told] of JSON.parse(undo) as [string, object][]) await act(name, told);
   return true;
+}
+
+// What you made of a comic, and your tags.
+export async function rate(series: string, how: string): Promise<boolean> {
+  await act("rate", { series, as: how });
+  return true;
+}
+export async function tags(_visit: number): Promise<{ tag: string; count: number }[]> {
+  return (await act("tags", { most: 500 })).tags;
+}
+// On one comic you see it change where you pressed. On a pile it's said, and only the ones that changed go back.
+export async function tagIt(series: string, pile: string, tag: string, off: boolean): Promise<Stacked> {
+  const { tags, changed } = await act("tag", { ...(pile ? { pile } : { series }), tag, off });
+  if (!pile) return stacked("", "");
+  if (!changed.length) return stacked("", "");
+  return stacked("", `${off ? "Took" : "Put"} ${tags.join(", ")} ${off ? "off" : "on"} ${changed.length} comic${changed.length === 1 ? "" : "s"}`, ["tag", { series: changed.join(","), tag, off: !off }]);
 }

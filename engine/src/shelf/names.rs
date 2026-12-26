@@ -114,12 +114,11 @@ impl Shelf {
             let id: i64 = match known {
                 Some(id) => id,
                 None => {
-                    let sql = "insert into name(part, kind, shown, folded) values(?, ?, ?, ?)";
-                    self.db.run(sql, params![part, kind as i64, shown, folded])?;
-                    let id = self.db.last_id();
-                    let all = pieces(&folded).iter().map(|p| filed(p)).collect::<Vec<_>>().join(" ");
-                    self.db.run("insert into piece(rowid, text) values(?, ?)", params![id, all])?;
-                    id
+                    // It may be a tag you took off.
+                    if kind == Kind::Tag {
+                        self.db.run("update series set stale = 1 where id = ?", [part])?;
+                    }
+                    self.name_it(part, kind, &shown, &folded)?
                 }
             };
             old.remove(&id);
@@ -131,11 +130,21 @@ impl Shelf {
         Ok(())
     }
 
-    /// What else a series is called, who made it and what it's tagged with.
+    pub(super) fn name_it(&self, part: i64, kind: Kind, shown: &str, folded: &str) -> R<i64> {
+        let sql = "insert into name(part, kind, shown, folded) values(?, ?, ?, ?)";
+        self.db.run(sql, params![part, kind as i64, shown, folded])?;
+        let id = self.db.last_id();
+        let all = pieces(folded).iter().map(|p| filed(p)).collect::<Vec<_>>().join(" ");
+        self.db.run("insert into piece(rowid, text) values(?, ?)", params![id, all])?;
+        Ok(id)
+    }
+
+    /// What else a series is called, who made it and what it's tagged with. The tags you added come first.
     pub(crate) fn called(&self, series: &Series) -> R<Vec<(Kind, String)>> {
-        let sql = format!("{NAME} where part = ? and kind = ? limit 40");
-        let one = |kind: Kind| self.db.all(&sql, params![series.id, kind as i64], Name::read);
-        let all = [Kind::Also, Kind::Person, Kind::Tag].map(one).into_iter().collect::<R<Vec<_>>>()?;
+        let sql = format!("{NAME} where part = ? and kind = ? and yours = ? limit 40");
+        let one = |(kind, yours): (Kind, i64)| self.db.all(&sql, params![series.id, kind as i64, yours], Name::read);
+        let all = [(Kind::Also, 0), (Kind::Person, 0), (Kind::Tag, 1), (Kind::Tag, 0)];
+        let all = all.map(one).into_iter().collect::<R<Vec<_>>>()?;
         Ok(all.into_iter().flatten().filter(|n| n.shown != series.title).map(|n| (n.kind, n.shown)).collect())
     }
     /// The chapters of one series that fit these words, best first. "12" finds chapter 12 before chapter 120.
@@ -163,12 +172,12 @@ impl Shelf {
         self.db.all(sql, params![pieces, FAR as i64], |r| r.get(0))
     }
     fn names(&self, ids: impl IntoIterator<Item = i64>) -> R<Vec<Name>> {
-        let one = |id| self.db.one(&format!("{NAME} where id = ?"), [id], Name::read);
+        let one = |id| self.db.one(&format!("{NAME} where id = ? and yours >= 0"), [id], Name::read);
         Ok(ids.into_iter().map(one).collect::<R<Vec<_>>>()?.into_iter().flatten().collect())
     }
     /// Names that fit what was typed. A name that begins with it is always among them, however many others there are.
     fn fitting(&self, asked: &str) -> R<Vec<(Fit, Name)>> {
-        let sql = format!("{NAME} where folded >= ? and folded < ? order by folded limit ?");
+        let sql = format!("{NAME} where folded >= ? and folded < ? and yours >= 0 order by folded limit ?");
         let end = format!("{asked}\u{10ffff}");
         let begins = self.db.all(&sql, params![asked, end, FAR as i64], Name::read)?;
         let had: BTreeSet<i64> = begins.iter().map(|n| n.id).collect();

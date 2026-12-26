@@ -13,7 +13,7 @@ create table series(
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
   seen integer not null default 0,     -- when you last opened one
   came integer not null default 0,     -- when the newest of its files was written
-  way text not null default '', maker text not null default '', -- what you chose for it. Copied from yours.db
+  way text not null default '', maker text not null default '', rating text not null default '', -- what you chose for it. Copied from yours.db
   private integer not null default 1,  -- only your own devices see it. A new one is, until hidden.rs has looked
   checked integer not null default 0,  -- whether it has
   stage integer as (case when done > 0 and done >= chapters then 2 when seen > 0 or done > 0 then 1 else 0 end), -- from sift.rs
@@ -84,16 +84,18 @@ create index work_unsigned on work(id) where "by" is null;
 create index work_shared on work(spot) where release is not null and away = 0;
 create index work_away on work(away) where away > 0;
 
--- Everything a series or a work is called, and who made it. A name stays for as long as some work says it.
+-- Everything a series or a work is called, and who made it. A name stays for as long as some work says it, or you do.
 create table name(
   id integer primary key,
   part integer not null references series,
   kind integer not null,
   shown text not null,
   folded text not null,                -- made by find.rs
+  yours integer not null default 0,    -- a tag: 1 if you added it, -1 if you took it off. From liked.rs
   unique(part, kind, folded)
 );
 create index name_folded on name(folded);
+create index name_kind on name(kind, folded);
 create table said(
   work integer not null references work on delete cascade,
   name integer not null references name,
@@ -103,8 +105,12 @@ create index said_name on said(name);
 -- Names cut into ones, twos and threes, so any part of one can be found in any language.
 create virtual table piece using fts5(text, content = '', contentless_delete = 1, detail = none, tokenize = 'ascii');
 create trigger said_out after delete on said begin
-  delete from name where id = old.name and not exists(select 1 from said where name = old.name);
+  delete from name where id = old.name and yours < 1 and not exists(select 1 from said where name = old.name);
 end;
+create trigger name_dropped after update of yours on name when new.yours < 1 begin
+  delete from name where id = new.id and not exists(select 1 from said where name = new.id);
+end;
+create trigger series_out before delete on series begin delete from name where part = old.id; end;
 create trigger name_out after delete on name begin delete from piece where rowid = old.id; end;
 
 create table file(

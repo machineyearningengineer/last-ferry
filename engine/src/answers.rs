@@ -8,7 +8,7 @@ use crate::{
     reading::{chapters, one_work},
     scan::{self, Look, Report},
     share,
-    shelf::{Series, Shelf, Sift, Sort, Stage, Total, Work},
+    shelf::{Series, Shelf, Sift, Sort, Stage, Total, Work, liked::Rating},
     sign, size, tls,
 };
 use serde_json::{Value, json};
@@ -163,7 +163,7 @@ pub(crate) fn sending(shelf: &Shelf) -> R<Vec<i64>> {
 pub(crate) fn one_series(s: &Series, sending: &[i64]) -> Value {
     json!({
         "id": hex(&s.place), "title": s.title, "works": s.works, "here": s.saved, "chapters": s.chapters, "cover": s.cover.map(|p| p.to_string()),
-        "first": s.first.map(|p| p.to_string()), "read": s.done, "sending": sending.contains(&s.id)
+        "first": s.first.map(|p| p.to_string()), "read": s.done, "rating": s.rating.map(Rating::name), "sending": sending.contains(&s.id)
     })
 }
 /// Which part of the shelf was asked for, and in what order.

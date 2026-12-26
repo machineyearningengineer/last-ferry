@@ -9,7 +9,7 @@ use crate::{
     R,
     answers::{hex, unhex},
     entry::{date, kind, link, state, title, upto},
-    shelf::{Fact, Shelf, entries_in, piles, spot},
+    shelf::{Fact, Shelf, entries_in, liked, piles, spot},
 };
 use serde::{
     Deserialize, Deserializer,
@@ -23,13 +23,13 @@ use std::{
 
 /// What can go in and out this way. A file can come from anybody, so it can't remove a comic or open one that's private, and
 /// it says nothing about your devices.
-const PARTS: [&str; 16] = [
-    "place", "done", "mark", "fixed", "way", "maker", "entry", "title", "state", "upto", "began", "ended", "off",
-    "link", "joined", "is",
+const PARTS: [&str; 14] = [
+    "place", "done", "mark", "fixed", "entry", "title", "state", "upto", "began", "ended", "off", "link", "joined",
+    "is",
 ];
 fn goes(fact: &Fact) -> bool {
     let private = fact.what == "private" && fact.spot != 0 && ["1", "name", "chapter"].contains(&fact.value.as_str());
-    private || PARTS.contains(&fact.what.as_str()) || piles::WHAT.contains(&fact.what.as_str())
+    private || [&PARTS[..], &liked::WHAT, &piles::WHAT].iter().any(|all| all.contains(&fact.what.as_str()))
 }
 
 /// The file, how many chapters you opened and how many things you remember.

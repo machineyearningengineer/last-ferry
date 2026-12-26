@@ -5,6 +5,7 @@ use crate::{
     actions::{Answer, Asked},
     answers::{self, hex, many, more, most, one_series, sending, unhex},
     chapter, coming,
+    liking::rated,
     shelf::{At, Chapter, Elsewhere, Found, Reached, Series, Shelf, Way, Work},
     spread,
 };
@@ -273,6 +274,9 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
     data["now"] = now.as_ref().map(link).into();
     let mut text = format!("{}, {}, {} read", series.title, many(series.chapters, "chapter"), series.done);
     write!(text, "\n{} of {} saved on this device", series.saved, series.chapters)?;
+    if let Some(rating) = series.rating {
+        write!(text, "\nRated: {}", rated(rating))?;
+    }
     let mut with = vec![];
     for k in shelf.keepers(&series)? {
         let ago = k.heard.map(|at| answers::now().saturating_sub(at));

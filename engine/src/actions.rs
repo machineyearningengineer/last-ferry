@@ -7,7 +7,7 @@ use crate::{
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
     dress::{restyle, theme},
-    entry, gone, hide, history, invite, keep, limit, pack, pile,
+    entry, gone, hide, history, invite, keep, liking, limit, pack, pile,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
     room, servers, sites, spare,
 };
@@ -179,6 +179,9 @@ pub const ALL: &[Action] = &[
     pile::PILES,
     pile::PILE,
     pile::PUT,
+    liking::RATE,
+    liking::TAG,
+    liking::TAGS,
     history::IMPORT,
     history::EXPORT,
     Action {

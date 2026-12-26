@@ -1,6 +1,6 @@
 //! Where you are in everything, and what you marked.
 use super::{
-    Shelf,
+    Shelf, liked,
     rows::{SERIES, Series, WORK, Work},
 };
 use crate::R;
@@ -134,7 +134,7 @@ impl Shelf {
     }
     /// The same, as part of a bigger change.
     pub(crate) fn heard(&self, all: &[Fact]) -> R<usize> {
-        let (mut news, mut read) = (0, BTreeSet::new());
+        let (mut news, mut read, mut told, mut names) = (0, BTreeSet::new(), BTreeSet::new(), None);
         for f in all.iter().filter(|f| f.fits()) {
             if self.keep(f)? {
                 news += 1;
@@ -144,12 +144,7 @@ impl Shelf {
                 }
                 match f.what.as_str() {
                     "place" | "done" => self.remember(&f.about)?,
-                    "way" | "maker" => {
-                        let sql = "select part from work where same = ?";
-                        for part in self.db.all(sql, [&f.about], |r| r.get(0))? {
-                            self.chosen(part)?;
-                        }
-                    }
+                    what if liked::WHAT.contains(&what) => told.extend(self.meant(&f.about, &mut names)?),
                     "gone" => self.moves(&f.about)?,
                     "is" | "joined" => self.unfollowed(f)?,
                     _ => {}
@@ -157,6 +152,7 @@ impl Shelf {
             }
         }
         read.into_iter().try_for_each(|chapter| self.bring_in(chapter))?;
+        told.into_iter().try_for_each(|series| self.chosen(series))?;
         self.veil()?;
         Ok(news)
     }
@@ -309,30 +305,8 @@ impl Shelf {
         let series = self.db.one(&format!("{SERIES} where place = ?"), [place], Series::read)?;
         series.map(|series| self.front(series)).transpose()
     }
-    /// What you chose for a whole series is written on its first work, because a folder can have another name on another
-    /// device. Any of its works will do to find it again.
-    pub(super) fn choose(&self, series: &Series, what: &str, value: &str) -> R<()> {
-        let sql = "select same from work where part = ? and same is not null order by spot limit 1";
-        let about = self.db.one(sql, [series.id], |r| r.get(0))?.ok_or("run `ferry look` first")?;
-        self.keep(&Fact { about, what: what.into(), spot: 0, value: value.into(), at: self.tick()? })?;
-        self.chosen(series.id)
-    }
-    /// Copies the latest choices for a series into the index.
-    pub(super) fn chosen(&self, series: i64) -> R<()> {
-        for what in ["way", "maker"] {
-            let sql = "select value, max(at) from work join yours.fact on about = same and what = ? and yours.fact.spot = 0 where part = ?";
-            let value = self.db.one(sql, params![what, series], |r| r.get::<_, Option<String>>(0))?.flatten();
-            let sql = format!("update series set {what} = ?1 where id = ?2 and {what} <> ?1");
-            self.db.run(&sql, params![value.unwrap_or_default(), series])?;
-        }
-        Ok(())
-    }
-    pub(super) fn choice(&self, series: &Series, what: &str) -> R<Option<String>> {
-        let sql = format!("select {what} from series where id = ? and {what} <> ''");
-        self.db.one(&sql, [series.id], |r| r.get(0))
-    }
     pub(crate) fn turn(&self, series: &Series, way: Option<Way>) -> R<()> {
-        self.choose(series, "way", way.map_or("", Way::name))
+        self.choose(series, "way", 0, way.map_or("", Way::name))
     }
     /// The way you chose for a series, if you did.
     pub(crate) fn way(&self, series: &Series) -> R<Option<Way>> {

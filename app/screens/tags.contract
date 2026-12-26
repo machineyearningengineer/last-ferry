@@ -1,0 +1,100 @@
+// What you say about a comic: whether you liked it, and your tags. Only you see it.
+use Labelled from "./shapes.contract"
+use Look, Small, Touch from "../look/style.contract"
+
+type Verdict = { id: string, says: string }
+fn verdicts() -> Verdict[3] = [Verdict(id="loved", says="Loved it"), Verdict(id="liked", says="Liked it"), Verdict(id="no", says="Not for me")]
+fn wears(has: string[], tag: string) -> bool = has.some(t => t.toLowerCase() == tag.toLowerCase())
+
+// Pressing the one you chose takes it back.
+component Rating:
+  props:
+    is: string
+    rate: action
+  inject:
+    look: Look
+  view:
+    row(gap=8, width="100%", flex-wrap="wrap", role="group", aria-label="Your rating", testId="rating"):
+      for v in verdicts() key=v.id:
+        button(press=rate(v.id == is ? "none" : v.id), appearance="none", border-radius=look.pill_corner, min-height=48, box-sizing="border-box", padding="0 16px", display="flex", align-items="center", border-width=2, border-style="solid", border-color=(v.id == is ? look.ink : look.rule), background-color=(v.id == is ? look.ink : look.bg), aria-pressed=(v.id == is), testId=`rate-${v.id}`):
+          text(v.says, class=Small, font-weight=(v.id == is ? 600 : 400), color=(v.id == is ? look.bg : look.ink), line-clamp=1)
+
+fn counted(all: Labelled[500], tag: string) -> number = first(all.filter(t => t.tag.toLowerCase() == tag.toLowerCase()).map(t => t.count)) ?? 1
+// Ones you have already, that go with what you've typed.
+fn offered(all: Labelled[500], has: string[], typed: string) -> string[] = all.map(t => t.tag).filter(t => !wears(has, t) && t.toLowerCase().includes(typed.trim().toLowerCase())).slice(0, 8)
+
+// Tags where they are, with nothing to open. The plus turns into one you type in, and pressing one opens it up.
+component Tags:
+  props:
+    all: string[]
+    every: Labelled[500]
+    asking: bool
+    // A keyboard would cover what's under it.
+    above: bool
+    set_tag: action
+    look_for: action
+  inject:
+    look: Look
+  state whole = false
+  state adding = false
+  state typed = ""
+  state held = ""
+  derive few = whole || all.length <= 9 ? all : all.slice(0, 8)
+  action hold(tag: string):
+    held = held == tag ? "" : tag
+  action more:
+    whole = !whole
+  action begin:
+    adding = !adding
+    typed = ""
+    held = ""
+  action type(value: string):
+    typed = value
+  // Return adds it and waits for another. With nothing typed, it's done.
+  action enter:
+    if typed.trim() == "":
+      adding = false
+    else:
+      set_tag(typed.trim(), false)
+      typed = ""
+  action choose(tag: string):
+    set_tag(tag, false)
+    typed = ""
+  action drop(tag: string):
+    set_tag(tag, true)
+    held = ""
+  view:
+    column(width="100%", flex-direction=(above ? "column-reverse" : "column"), testId="tags"):
+      row(width="100%", column-gap=8, flex-wrap="wrap", align-items="center"):
+        for t in few key=t:
+          if t == held:
+            row(height=40, margin="4px 0", max-width="100%", box-sizing="border-box", align-items="center", border-radius=look.pill_corner, background-color=look.ink, testId=`held-${t}`):
+              button(press=hold(t), appearance="none", class=Touch, min-width=0, display="flex", align-items="center", padding="0 8px 0 16px", aria-expanded=true, testId=`tag-${t}`):
+                text(t, class=Small, font-weight=600, color=look.bg, line-clamp=1)
+              if counted(every, t) > 1:
+                button(press=look_for(t), appearance="none", class=Touch, display="flex", align-items="center", padding="0 8px", aria-label=`See all ${counted(every, t)} tagged ${t}`, testId=`see-${t}`):
+                  text(`See all ${counted(every, t)}`, class=Small, color=look.bg, text-decoration="underline")
+              button(press=drop(t), disabled=asking, appearance="none", class=Touch, width=40, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label=`Take off ${t}`, testId=`off-${t}`):
+                image("symbol:close", width=14, height=14, color=look.bg, aria-hidden=true)
+          else:
+            button(press=hold(t), appearance="none", min-height=48, max-width="100%", display="flex", align-items="center", aria-expanded=false, testId=`tag-${t}`):
+              text(t, class=Small, font-weight=600, color=look.ink, line-clamp=1, border-radius=look.pill_corner, padding="8px 16px", border-width=2, border-style="solid", border-color=look.rule)
+        if all.length > 9:
+          button(press=more, appearance="none", min-height=48, display="flex", align-items="center", aria-expanded=whole, aria-label=(whole ? "Fewer tags" : `${all.length - 8} more tags`), testId="tags-more"):
+            text(whole ? "Fewer" : `+${all.length - 8}`, class=Small, font-weight=600, color=look.sub, padding="8px")
+        if adding:
+          row(height=40, margin="4px 0", width=200, max-width="100%", box-sizing="border-box", align-items="center", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.ink, background-color=look.panel):
+            input(value=typed, input=type, submit=enter, autofocus=true, enterkeyhint="done", placeholder="New tag", aria-label="New tag", autocapitalize="none", autocorrect="off", appearance="none", flex=1, min-width=0, height=36, padding="0 0 0 12px", color=look.ink, class=Small, testId="new-tag")
+            button(press=begin, appearance="none", class=Touch, width=40, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Stop adding tags", testId="tags-done"):
+              image("symbol:close", width=14, height=14, color=look.sub, aria-hidden=true)
+        else:
+          button(press=begin, appearance="none", min-height=48, display="flex", align-items="center", aria-label="Add a tag", testId="tags-add"):
+            row(height=40, min-width=40, box-sizing="border-box", gap=8, align-items="center", justify-content="center", padding-left=(all.isEmpty() ? 12 : 0), padding-right=(all.isEmpty() ? 16 : 0), border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.rule):
+              image("symbol:plus", width=14, height=14, color=look.ink, aria-hidden=true)
+              if all.isEmpty():
+                text("Tag", class=Small, font-weight=600, color=look.ink)
+      if adding && !offered(every, all, typed).isEmpty():
+        row(width="100%", column-gap=16, flex-wrap="wrap", align-items="center", role="group", aria-label="Tags you have", testId="offered"):
+          for t in offered(every, all, typed) key=t:
+            button(press=choose(t), disabled=asking, appearance="none", min-height=48, max-width="100%", display="flex", align-items="center", testId=`put-${t}`):
+              text(t, class=Small, color=look.sub, text-decoration="underline", line-clamp=1)

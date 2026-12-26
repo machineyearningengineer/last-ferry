@@ -29,6 +29,7 @@ mod invite;
 mod keep;
 mod keeping;
 mod known;
+mod liking;
 mod limit;
 mod line;
 mod order;

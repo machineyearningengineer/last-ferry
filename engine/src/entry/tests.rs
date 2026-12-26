@@ -27,14 +27,18 @@ impl Home {
     }
     /// The same, with what its own file says the series is.
     fn put_as(&self, name: &str, n: u8, series: Option<&str>) {
+        self.put_with(name, n, series.map(|series| format!("<Series>{series}</Series>")).as_deref());
+    }
+    /// The same, with anything its own file says.
+    pub(crate) fn put_with(&self, name: &str, n: u8, said: Option<&str>) {
         let at = self.0.join("comics").join(name);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
         let page = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat();
         let mut zip = Writer::default();
         let mut file = zip.add("1.png", &page).unwrap();
         file.extend(&page);
-        if let Some(series) = series {
-            let info = format!("<ComicInfo><Series>{series}</Series></ComicInfo>");
+        if let Some(said) = said {
+            let info = format!("<ComicInfo>{said}</ComicInfo>");
             file.extend(zip.add("ComicInfo.xml", info.as_bytes()).unwrap());
             file.extend(info.as_bytes());
         }

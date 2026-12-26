@@ -71,7 +71,8 @@ type Shelfful = { id: string, series: Series[], heaps: Heap[], within: Member[] 
 type Heap = { id: string, name: string, title: string, note: string, count: number, here: number, covers: string[3] }
 // One that isn't on this device has a title and nothing else.
 type Member = { number: number, face: bool, s: Series }
-type Inside = { id: string, name: string, note: string, all: Member[500] }
+// Its tags are the ones that everything in it has.
+type Inside = { id: string, name: string, note: string, tags: string[], all: Member[500] }
 // What was done to a pile, and how to take it back. Both are empty if nothing changed.
 type Stacked = { id: string, says: string, undo: string }
 type About = {
@@ -93,11 +94,14 @@ type About = {
   makers: string[50],
   maker: string?,
   way: string?,
+  // What you made of it: loved, liked or no.
+  rating: string?,
   // Only you and your own devices can see it.
   private: bool,
   // Who has the chapters that aren’t here, and when they last told us so.
   with: Keeper[50],
 }
+type Labelled = { tag: string, count: number }
 type Keeper = { name: string, yours: bool, works: number, when: string }
 type Chapter = {
   title: string,
