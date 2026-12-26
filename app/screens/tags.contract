@@ -49,6 +49,8 @@ fn offered(all: Labelled[500], has: string[], typed: string) -> string[] = all.m
 // Tags where they are, with nothing to open. The plus turns into one you type in, and pressing one opens it up.
 component Tags:
   props:
+    adding: bool
+    toggle_add: action
     all: string[]
     every: Labelled[500]
     asking: bool
@@ -59,7 +61,6 @@ component Tags:
   inject:
     look: Look
   state whole = false
-  state adding = false
   state typed = ""
   state held = ""
   derive few = whole || all.length <= 9 ? all : all.slice(0, 8)
@@ -68,7 +69,7 @@ component Tags:
   action more:
     whole = !whole
   action begin:
-    adding = !adding
+    toggle_add()
     typed = ""
     held = ""
   action type(value: string):
@@ -76,7 +77,7 @@ component Tags:
   // Return adds it and waits for another. With nothing typed, it's done.
   action enter:
     if typed.trim() == "":
-      adding = false
+      toggle_add()
     else:
       set_tag(typed.trim(), false)
       typed = ""

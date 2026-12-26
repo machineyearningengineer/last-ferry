@@ -81,8 +81,12 @@ component Hero:
   inject:
     look: Look
   state whole = false
+  state adding = false
+  action toggleAdd:
+    adding = !adding
   action more:
     whole = !whole
+  derive inline_tags = wide || (it.tags.isEmpty() && !adding)
   derive status = it.read > 0 ? `${it.read} of ${it.chapters} read` : wide && it.chapters > 0 ? many(it.chapters, "chapter") : ""
   derive choosing = picker.target == it.id && it.id != ""
   derive finding = search.target == it.id && it.id != ""
@@ -114,10 +118,11 @@ component Hero:
           if !choosing && !finding:
             if wide:
               Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+            if inline_tags:
               row(width="100%", gap=8, align-items="flex-start", flex-wrap="wrap"):
                 Rating(is=(it.rating ?? ""), rate=rate)
                 column(flex=1, min-width=80):
-                  Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+                  Tags(adding=adding, toggle_add=toggleAdd, all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
             else:
               Rating(is=(it.rating ?? ""), rate=rate)
           elif finding && !choosing && wide && !search.sent:
@@ -154,8 +159,8 @@ component Hero:
                 for l in lists key=l.says:
                   text(`${l.says}: ${l.all.join(", ")}`, class=Small, color=look.sub, text-align="left")
               text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
-        if !wide:
-          Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+        if !inline_tags:
+          Tags(adding=adding, toggle_add=toggleAdd, all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
 
 // Where each chapter's piece of the route is drawn, reading down the screen.
 fn stop(c: Chapter, now: string) -> string = c.done ? "done" : c.release == some(now) ? "here" : "ahead"
