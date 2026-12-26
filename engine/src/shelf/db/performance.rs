@@ -117,6 +117,52 @@ fn adding_one_chapter_reads_one_and_leaves_old_pages_in_place() -> R<()> {
 }
 
 #[test]
+fn remembered_skips_chapters_that_cannot_change_the_match() -> R<()> {
+    use crate::entry::tests::Home;
+    use serde_json::json;
+
+    let home = Home::new("remembered-cost");
+    home.put("Garden/1.cbz", 1);
+    let garden = &home.series()["Garden"];
+    home.ask("remember", json!({"title": "Garden", "series": garden}))?;
+    let shelf = Shelf::open(&home.0.join("home"), &home.0.join("comics").canonicalize()?)?;
+    let read = |matched| -> R<u64> {
+        // The action opens its own connection. Count instructions across both.
+        WORK.set((0, 0));
+        let out = home.ask("remembered", json!({}))?;
+        let series = &out["remembered"][0]["series"];
+        if matched {
+            assert_eq!(series[0]["id"], *garden);
+        } else {
+            assert_eq!(*series, json!([]));
+        }
+        let (calls, steps) = WORK.get();
+        eprintln!("remembered: {calls} statements, {steps} SQLite steps");
+        assert!(steps > 0);
+        Ok(steps)
+    };
+    let before = read(true)?;
+    // More files in the same series, with no new facts pointing at the entry.
+    shelf.db.run(
+        "with recursive t(i) as (values(1) union all select i+1 from t where i < 1280)
+         insert into work(place, spot, part, title, same)
+         select cast(i as blob), x'ff', series.id, 'New', randomblob(32) from t cross join series",
+        [],
+    )?;
+    let named = read(true)?;
+    // A different name and one chapter elsewhere. Two distinct chapters here rule out a majority.
+    shelf.db.run("update series set title = 'Other'", [])?;
+    shelf.db.run(
+        "insert into yours.fact select zeroblob(32), 'is', spot, '1', 1 from yours.fact where what = 'is' limit 1",
+        [],
+    )?;
+    for after in [named, read(false)?] {
+        assert!(after <= before * 2, "SQLite steps grew from {before} to {after}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_skipped_tree_costs_no_queries_and_recovers_in_two_looks() -> R<()> {
     for count in [10, 1000] {
         let t = Temp::new();
@@ -172,52 +218,6 @@ fn a_skipped_tree_costs_no_queries_and_recovers_in_two_looks() -> R<()> {
         fs::remove_file(&other)?;
         dirs.blocked = None;
         assert_eq!(dirs.changes(&shelf, &empty, false)?, scan::Changes::from([(other, None)]));
-    }
-    Ok(())
-}
-
-#[test]
-fn remembered_skips_chapters_that_cannot_change_the_match() -> R<()> {
-    use crate::entry::tests::Home;
-    use serde_json::json;
-
-    let home = Home::new("remembered-cost");
-    home.put("Garden/1.cbz", 1);
-    let garden = &home.series()["Garden"];
-    home.ask("remember", json!({"title": "Garden", "series": garden}))?;
-    let shelf = Shelf::open(&home.0.join("home"), &home.0.join("comics").canonicalize()?)?;
-    let read = |matched| -> R<u64> {
-        // The action opens its own connection. Count instructions across both.
-        WORK.set((0, 0));
-        let out = home.ask("remembered", json!({}))?;
-        let series = &out["remembered"][0]["series"];
-        if matched {
-            assert_eq!(series[0]["id"], *garden);
-        } else {
-            assert_eq!(*series, json!([]));
-        }
-        let (calls, steps) = WORK.get();
-        eprintln!("remembered: {calls} statements, {steps} SQLite steps");
-        assert!(steps > 0);
-        Ok(steps)
-    };
-    let before = read(true)?;
-    // More files in the same series, with no new facts pointing at the entry.
-    shelf.db.run(
-        "with recursive t(i) as (values(1) union all select i+1 from t where i < 1280)
-         insert into work(place, spot, part, title, same)
-         select cast(i as blob), x'ff', series.id, 'New', randomblob(32) from t cross join series",
-        [],
-    )?;
-    let named = read(true)?;
-    // A different name and one chapter elsewhere. Two distinct chapters here rule out a majority.
-    shelf.db.run("update series set title = 'Other'", [])?;
-    shelf.db.run(
-        "insert into yours.fact select zeroblob(32), 'is', spot, '1', 1 from yours.fact where what = 'is' limit 1",
-        [],
-    )?;
-    for after in [named, read(false)?] {
-        assert!(after <= before * 2, "SQLite steps grew from {before} to {after}");
     }
     Ok(())
 }

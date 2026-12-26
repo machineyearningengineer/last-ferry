@@ -111,6 +111,21 @@ pub(crate) fn not_a_guest(home: &Path, by: PublicKey) -> R<()> {
     write(home, &rows)
 }
 
+/// Try the named publisher first. Other addresses qualify only through their own signed listings.
+pub(crate) fn routes(home: &Path, by: PublicKey, release: Option<Print>) -> impl Iterator<Item = String> + '_ {
+    let sources = rows(home);
+    let direct = sources.iter().find(|s| key(s) == Some(by)).and_then(|s| s["link"].as_str()).map(str::to_owned);
+    let private = direct.as_deref().and_then(|s| link(s).ok()).is_some_and(|p| !p.plain);
+    // A working publisher should cost no reads of other shelves, however large they are.
+    direct.into_iter().chain(sources.into_iter().filter_map(move |source| {
+        let id = release?;
+        let text = source["link"].as_str()?;
+        let place = link(text).ok()?;
+        (place.by != by && !(private && place.plain) && crate::catalogue::offers(home, place.by, by, id))
+            .then(|| text.to_owned())
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

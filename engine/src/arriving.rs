@@ -5,8 +5,9 @@ use crate::{
     answers::{keep_free, many, most},
     chapter,
     coming::{self, Note},
-    copy::{Copier, Done},
-    keeping,
+    copy::{Copier, Done, Exact},
+    keeping, known,
+    portable::Portable,
     shelf::Shelf,
     size,
 };
@@ -47,7 +48,54 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
     let (shelf, mut done) = (a.shelf()?, Done::default());
     let copier = Copier { shelf: &shelf, home: a.home, keep: keep_free(a), say: a.say };
     let link = a.text("link").ok_or("Copy what? It needs a link")?;
+    let via = a.text("via");
     let fallback = a.text("fallback");
+    let portable = if link.starts_with("ferry://") || link.starts_with("http://") {
+        if via.is_some() {
+            return Err("Use --via only with a portable Ferry link".into());
+        }
+        None
+    } else {
+        Some(Portable::read(link).ok_or("Use a shelf link, invitation or portable Ferry link")?)
+    };
+    let exact = portable.and_then(Exact::from);
+    let result = |done: &Done, mut text: String| -> R<Answer> {
+        let mut data = copied(done, coming::all(&shelf)?.len());
+        if let Some(target) = exact {
+            data["release"] = json!(target.release);
+            data["page"] = json!(done.page);
+            write!(text, "\nRelease {}", target.release)?;
+            if let Some(page) = done.page {
+                write!(text, " · page {page}")?;
+            }
+        }
+        Ok(Answer::new(data, text))
+    };
+    if let Some(target) = exact {
+        if a.yes("opened") {
+            return Err("Use --opened only with a whole shelf".into());
+        }
+        if via.is_none() && fallback.is_none() && copier.local_exact(target, &mut done)? {
+            return result(&done, format!("Already here: {}", done.name));
+        }
+    }
+    let mut routes =
+        portable.filter(|_| via.is_none()).into_iter().flat_map(|p| known::routes(a.home, p.key, p.release));
+    let saved;
+    let link = if let Some(p) = portable {
+        let route = if let Some(v) = via {
+            v
+        } else {
+            saved = routes.next().ok_or("No saved source for this link. Use --via with a shelf link or invitation")?;
+            &saved
+        };
+        if exact.is_none() && crate::copy::link(route)?.by != p.key {
+            return Err("That link names another shelf".into());
+        }
+        route
+    } else {
+        link
+    };
     if let Some(at) = fallback
         && (!link.starts_with(crate::invite::SCHEME)
             || !crate::invite::has_port(at)
@@ -64,16 +112,20 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
             done.name
         );
         unreadable(&mut text, &done)?;
-        return Ok(Answer::new(copied(&done, coming::all(&shelf)?.len()), text));
+        return result(&done, text);
     }
-    copier.queue(link, fallback, &mut done)?;
+    if let Some(target) = exact {
+        copier.exact(link, routes, fallback, target, &mut done)?;
+    } else {
+        copier.queue(link, fallback, &mut done)?;
+    }
     if a.yes("later") {
         let mut text =
             format!("{} to copy from {}. `ferry resume` starts", many(done.queued as u64, "work"), done.name);
         unreadable(&mut text, &done)?;
-        return Ok(Answer::new(copied(&done, coming::all(&shelf)?.len()), text));
+        return result(&done, text);
     }
-    copier.carry_on(&mut done)?;
+    copier.carry_selected(&mut done, exact.map(|t| t.release))?;
     let mut text = format!(
         "Copied {} from {}. {} fetched, {} already here",
         many(done.copied as u64, "work"),
@@ -90,7 +142,7 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
     unreadable(&mut text, &done)?;
     let left = coming::all(&shelf)?.len();
     paused(&mut text, left)?;
-    Ok(Answer::new(copied(&done, left), text))
+    result(&done, text)
 }
 pub(crate) fn resume(a: &Asked) -> R<Answer> {
     let (shelf, mut done) = (a.shelf()?, Done::default());

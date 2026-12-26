@@ -151,13 +151,14 @@ pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report)
             r.missed += comic; // somebody put it back and wrote it down since we looked
         }
     }
+    shelf.unset("scanning")?;
     shelf.set("known", "1")?;
     change.commit()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{add, again, open, scan, scan_with};
+    use super::super::{Changes, add, again, open, scan, scan_by};
     use super::*;
     use crate::answers::looks::checked;
     use ferry_core::{
@@ -168,11 +169,22 @@ mod tests {
     };
     use std::{
         fs::File,
+        panic,
         sync::{
             atomic::{AtomicUsize, Ordering::Relaxed},
             mpsc::sync_channel,
         },
     };
+
+    fn scan_with(
+        shelf: &Shelf,
+        look: Look,
+        hands: Option<usize>,
+        only: Option<&Changes>,
+        open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
+    ) -> R<Report> {
+        scan_by(shelf, look, hands, only, open, &|_| Ok(()))
+    }
 
     #[test]
     fn only_the_big_files_jump_the_queue_on_fast_disks() {
@@ -332,6 +344,35 @@ mod tests {
         fs::rename(away, &shelf.root).unwrap();
         assert!(dirs.changes(&shelf, &empty, true).unwrap().is_empty());
     }
+    #[test]
+    fn only_a_whole_look_can_finish_an_interrupted_one() {
+        let (_t, home, shelf) = Temp::with(&["Old.cbz"]);
+        let other = shelf.again(&home).unwrap();
+        let was = shelf.own("library").unwrap();
+        for n in 0..=FILES {
+            cbz(&shelf.root.join(format!("{n}.cbz")), n as u8, 100);
+        }
+        let batches = std::cell::Cell::new(0);
+        let fail = |_: &[&Path]| {
+            batches.set(batches.get() + 1);
+            if batches.get() == 1 {
+                return Ok(());
+            }
+            // The first batch is visible on another connection before this one rolls back.
+            assert!(other.complete().is_err());
+            Err("stopped during the second batch".into())
+        };
+        assert!(super::super::scan_along(&shelf, &fail).is_err());
+        assert_eq!(batches.get(), 2);
+        assert!(super::super::scan_only(&other, Look::New, None, Some(&Changes::new())).is_err());
+        assert!(crate::sign::refresh(&other, &home).is_err());
+        assert_eq!(other.own("library").unwrap(), was);
+        scan(&other, Look::New, Some(1)).unwrap();
+        crate::sign::refresh(&shelf, &home).unwrap();
+        assert_eq!(shelf.stamps().unwrap().len(), FILES + 2);
+        assert_ne!(shelf.own("library").unwrap(), was);
+    }
+
     #[test]
     fn your_place_is_saved_while_a_slow_disk_is_read() {
         let names: Vec<String> = (0..16).map(|n| format!("{n}.cbz")).collect();
