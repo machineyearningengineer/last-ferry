@@ -247,13 +247,13 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     );
     let (home, private) = (a.home.to_path_buf(), tls::server()?);
     let pass = owner::Pass { secret: owner::page(a.home)?, app: false };
-    let (mine, name, at) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf());
+    let (mine, name, at, lock) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf(), key.lock());
     let here = move || open.then(|| format!("http://{}:{port}/#{name}", my_address()));
     mine.set("door", &here().unwrap_or_default())?;
     thread::spawn(move || devices::keep_up(&mine, &at, here));
     thread::spawn(move || share::run(shelf, home, key, private, door, pass));
     let data = json!({ "page": page, "link": link, "network": open, "works": data["works"], "pages": data["pages"] });
-    Ok(Answer { stay: true, ..Answer::new(data, text) })
+    Ok(crate::spare::warn(Answer { stay: true, ..Answer::new(data, text) }, lock))
 }
 /// Nothing is sent. This only asks which address the computer would use.
 fn my_address() -> String {
