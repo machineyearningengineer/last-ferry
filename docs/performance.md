@@ -1,5 +1,22 @@
 # How fast should Ferry feel?
 
+## Which test fits?
+
+Choose by what could go wrong. A proof that each request is correct still allows a thousand unnecessary requests.
+
+| If you need to know… | Use | Where |
+|---|---|---|
+| Can a rule ever fail under its stated assumptions? | Formal proof or model checking | [Kani](../core/src/verdict.rs) or [protocol models](../research/proofs) |
+| Does the rule hold across different inputs and orders of events? | Property tests | [Generated cases](../core/laws/crowd.rs) |
+| Does the same action do more work as the shelf grows? | Performance laws | [Count queries, writes](../engine/src/shelf/db/performance.rs) and [requests](../prototype/budget.test.mjs) |
+| Do the scanner, database and reader work together? | Integration tests | [Save a page during a scan](../engine/src/scan/batch.rs) |
+| Can a reader finish a copy after a dropped connection? | End-to-end tests | [Run the real program](../ferry/arrive.test.mjs) with `npm run ferry` |
+| How long does a page take to appear on an older phone? | Hardware benchmarks | [Measure the whole action](#targets-to-aim-for), including memory and battery use |
+
+For a regression, reproduce it first. Keep a test that fails on the old code. If the fix crosses a boundary, test both sides together.
+
+## While editing
+
 Run `npm run performance -- --watch` from the root while editing. Save a Rust, SQL, web client or format file and it reruns the focused checks. Stop with Ctrl-C. Omit `-- --watch` for one pass. The first Rust build takes longer. Nothing runs in a reader's copy.
 
 ## What fails a build
