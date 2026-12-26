@@ -19,7 +19,9 @@ impl Drop for Temp {
 }
 impl Temp {
     fn new(name: &str) -> Temp {
-        let at = std::env::temp_dir().join(format!("ferry-looks-{name}-{}", std::process::id()));
+        // A worker from an earlier open may still be finishing when the next case starts.
+        let at = std::env::temp_dir().join(format!("ferry-looks-{name}-{}", getrandom::u64().unwrap()));
+        fs::create_dir(&at).unwrap();
         fs::create_dir_all(at.join("shelf")).unwrap();
         Temp(at.canonicalize().unwrap())
     }

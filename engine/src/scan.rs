@@ -19,7 +19,7 @@ use std::{
         mpsc::sync_channel,
     },
     thread,
-    time::{Duration, Instant, SystemTime},
+    time::{Instant, SystemTime},
 };
 
 mod away;
@@ -28,6 +28,7 @@ mod folders;
 mod walk;
 use away::Tried;
 pub(crate) use away::{offline, plugged, reads, unpack};
+pub(crate) use batch::Report;
 pub(crate) use folders::Folders;
 pub(crate) use walk::walk;
 
@@ -162,20 +163,6 @@ pub(crate) fn add(shelf: &Shelf, path: &Path) -> R<bool> {
     Ok(o.sealed.is_some())
 }
 
-#[derive(Default)]
-pub(crate) struct Report {
-    pub(crate) files: usize,
-    pub(crate) read: usize,
-    pub(crate) bytes: u64,
-    pub(crate) later: usize,
-    pub(crate) gone: usize,
-    /// Known, but nobody read it, because it was away for some of the time. The next look decides.
-    pub(crate) missed: usize,
-    pub(crate) hands: usize,
-    pub(crate) took: Duration,
-    pub(crate) edited: Vec<PathBuf>,
-    pub(crate) damaged: Vec<(PathBuf, Vec<String>)>,
-}
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Look {
     /// Only files that changed.
