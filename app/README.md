@@ -93,6 +93,18 @@ The fixture check builds three comics in a temporary library, finishes one and r
 
 After an intentional change, run `node app/tests/fixtures.mjs --write` from the repository root. Review `git diff -- app/app.test.contract` and rerun both checks. The generator replaces only the marked answers, leaving the screen assertions alone.
 
+## Test a copy and repair on the iPhone simulator
+
+On an Apple Silicon Mac with Xcode, the iPhone 17 simulator profile and an iOS runtime, run these commands from the repository root.
+
+```sh
+cargo build --release -p ferry
+cargo build --release -p ferry-door --target aarch64-apple-ios-sim
+node app/tests/journey.mjs
+```
+
+The [test](tests/journey.mjs) creates a temporary simulator and a local publisher. It uses the app’s native bridge to copy three generated pictures, decode them and save page two. It then removes the invitation file and simulates silent damage in the temporary copy. A fresh process must fetch just one page, recover the exact bytes and remember the same book and page. The test deletes its simulator afterward. It exercises the bridge without tapping through the screens.
+
 ## Not done yet
 
 **The first time you open it,** a lamp warms up, you come aboard, and your own covers sail in. It asks for nothing until you press the button that needs it. There’s no account, no notifications and no tracking. The one thing iOS asks is whether Ferry may use your network, and only when you copy from somebody or pair a device. The sea is drawn by the graphics chip in [`Sea.swift`](modules/ferry/apple/Sea.swift) and [`Light.swift`](modules/ferry/apple/Light.swift), and holds still if your phone is set to reduce motion.
