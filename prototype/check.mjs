@@ -4,7 +4,7 @@ import { spawn } from "node:child_process"
 import { writeFileSync } from "node:fs"
 
 const here = new URL(".", import.meta.url).pathname
-const together = [["dock", "test.mjs"], ["library", "library.test.mjs"], ["extras", "extras.test.mjs"], ["open", "open.test.mjs"], ["format", "format.test.mjs"], ["community", "community.test.mjs"], ["line", "line.test.mjs"], ["tree", "tree.mjs"], ["budget", "budget.test.mjs"], ["scale", "scale.mjs"], ["pieces", "../research/shards.test.mjs"]]
+const together = [["dock", "test.mjs"], ["library", "library.test.mjs"], ["extras", "extras.test.mjs"], ["open", "open.test.mjs"], ["format", "format.test.mjs"], ["community", "community.test.mjs"], ["line", "line.test.mjs"], ["shelf", "shelf.test.mjs"], ["tree", "tree.mjs"], ["budget", "budget.test.mjs"], ["scale", "scale.mjs"], ["pieces", "../research/shards.test.mjs"]]
 const run = (file, ...args) => new Promise(done => {
   let said = ""; const kid = spawn(process.execPath, [here + file, ...args], { timeout: 300000 })
   kid.stdout.on("data", d => said += d); kid.stderr.on("data", d => said += d); kid.on("close", code => done({ said, ok: code === 0 }))

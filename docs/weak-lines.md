@@ -7,6 +7,7 @@ Ferry should feel the same on a train as it does at home. These are the rules, a
 | Give up when nothing arrives, never because it’s slow | **Tested** |
 | After a drop, a crash or a pause, carry on from the same byte, from any copy | **Tested**, in the web client and in the program |
 | Read what’s here while the rest arrives, and fetch the page you’re on first | **Tested** in the program, and in the app |
+| On a far line, ask for up to six parts of a long shelf at once. On a slow one, one at a time | **Tested** in the web client |
 | Use every source at once, and lean on the quickest | **Tested** with two at a time, among people whose shelves you’ve copied. Finding strangers who have it is step 1 |
 | Take the rest of a page to somebody quicker, halfway through | **Tested**. Every copy has the same bytes in the same places, so changing over costs nothing |
 | When nobody’s reading, fetch what the fewest sources have first | **Tested**, so one of them leaving takes nothing with it |
