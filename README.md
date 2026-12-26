@@ -72,9 +72,11 @@ Your files stay as they are. [Read the installer](site/online/install.sh) first 
 | [`brand/`](brand) | The logo, and how to use it |
 | [`docs/`](docs) | What was decided, and what’s next |
 
+[Which test fits?](docs/performance.md#which-test-fits) Pick a check for what could break, from a core rule to a slow page turn.
+
 ```sh
 cargo gate      # does the repository keep its own rules?
-npm run performance -- --watch  # check the cost of reading as you edit. See docs/performance.md
+npm run performance -- --watch  # check the cost of reading as you edit
 npm run ferry   # test the real program
 npm test        # test the small programs. Node 24.8 or newer, no packages
 npm run site    # build the website into site/dist
