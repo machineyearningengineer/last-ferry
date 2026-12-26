@@ -36,8 +36,8 @@ pub(crate) trait Fill {
     fn empty(&mut self) -> R<()>;
     /// The next few.
     fn add(&mut self, some: &[u8]) -> R<()>;
-    /// Nothing came for a moment. An error stops waiting.
-    fn wait(&mut self, _heard: Instant) -> R<()> {
+    /// Nothing came for a moment. Until the first byte of the reply, pass when the wait began.
+    fn wait(&mut self, _unanswered: Option<Instant>) -> R<()> {
         Ok(())
     }
 }
@@ -247,16 +247,16 @@ impl Line {
         let mut head = vec![];
         let mut heard = Instant::now();
         // Whether to go on after a moment with nothing in it. The proof that begins a private line is waited for once.
-        let wait = |e: io::Error, heard: Instant, to: &mut dyn Fill| -> R<()> {
+        let wait = |e: io::Error, heard: Instant, unanswered: bool, to: &mut dyn Fill| -> R<()> {
             let again = long && e.kind() == io::ErrorKind::WouldBlock && heard.elapsed() < PATIENCE;
-            if again { to.wait(heard) } else { Err(e.into()) }
+            if again { to.wait(unanswered.then_some(heard)) } else { Err(e.into()) }
         };
         while http::end(&head, head.len().saturating_sub(4)).is_none() {
             let left = (http::HEAD + 1).saturating_sub(head.len());
             match s.by_ref().take(left as u64).read_until(b'\n', &mut head) {
                 Ok(0) => return Err("it hung up".into()),
                 Ok(_) => heard = Instant::now(),
-                Err(e) => wait(e, heard, to)?,
+                Err(e) => wait(e, heard, head.is_empty(), to)?,
             }
         }
         let (start, size) = match http::answer(&head, from, most)? {
@@ -272,7 +272,7 @@ impl Line {
             more(s);
             let some = match s.fill_buf() {
                 Err(e) => {
-                    wait(e, heard, to)?;
+                    wait(e, heard, false, to)?;
                     continue;
                 }
                 Ok(some) => some,
