@@ -10,15 +10,24 @@ permissions:
 concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   rules:
+    name: ${{ matrix.check }}
+    strategy:
+      matrix: { check: [rules, lint] }
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cargo gate
-      - run: cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings
+      - if: matrix.check == 'rules'
+        run: cargo gate
+      - if: matrix.check == 'lint'
+        # Clippy checks Rust. Nothing runs the bundled C libraries in this job.
+        env: { CFLAGS: -O0 }
+        run: cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings
       - name: The core works with no operating system at all
+        if: matrix.check == 'rules'
         run: cargo build -p ferry-core --target wasm32v1-none
       - name: The ML-DSA that web pages carry was made from the source here
+        if: matrix.check == 'rules'
         run: prototype/mldsa/make.sh check
   proofs:
     runs-on: ubuntu-latest
