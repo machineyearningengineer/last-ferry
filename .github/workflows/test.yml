@@ -66,10 +66,28 @@ jobs:
       matrix: { os: [ubuntu-latest, macos-15-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: 0 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
+      # Other people's crates, already built. Ours are left out, so they're always built from what's here. Shipping never uses this.
+      # This file is part of the name, because a setting changed here can mean building them all again.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: &built |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/debug/build/*
+            target/release/build/*
+            target/x86_64-unknown-linux-musl/release/build/*
+            !target/debug/build/ferry*
+            !target/debug/build/gate
+            !target/release/build/ferry*
+            !target/x86_64-unknown-linux-musl/release/build/ferry*
+          key: ferry-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/test.yml') }}
+          restore-keys: ferry-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-
       - run: npm run ferry
       - name: What the program does is something the model allows
         if: matrix.os == 'ubuntu-latest'
@@ -80,6 +98,10 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y musl-tools && rustup target add "$TARGET"
           cargo build --release --locked -p ferry --target "$TARGET" && FERRY="$PWD/target/$TARGET/release/ferry" node ferry/line.test.mjs
+      # Never from a pull request, so nobody else's code can leave something behind for main.
+      - if: github.event_name != 'pull_request' && steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: *built, key: "${{ steps.built.outputs.cache-primary-key }}" }
   prototype:
     runs-on: ubuntu-latest
     timeout-minutes: 15
