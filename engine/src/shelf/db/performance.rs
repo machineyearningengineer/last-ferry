@@ -161,3 +161,63 @@ fn remembered_skips_chapters_that_cannot_change_the_match() -> R<()> {
     }
     Ok(())
 }
+
+#[test]
+fn a_skipped_tree_costs_no_queries_and_recovers_in_two_looks() -> R<()> {
+    for count in [10, 1000] {
+        let t = Temp::new();
+        let root = t.0.join("books");
+        let parent = root.join("series");
+        let dir = parent.join("volume");
+        fs::create_dir_all(&dir)?;
+        let shelf = Shelf::open(&t.0.join("data"), &root)?;
+        let change = shelf.begin()?;
+        for n in 0..count {
+            let at = dir.join(format!("{n}.cbz"));
+            fs::write(&at, [])?;
+            shelf.save(&at, Stamp::of(&fs::metadata(&at)?), &holds(&[n]))?;
+        }
+        change.commit()?;
+        let mut dirs = scan::Folders::default();
+        let empty = scan::Changes::new();
+        assert_eq!(dirs.changes(&shelf, &empty, true)?, empty);
+        let gone = dir.join("0.cbz");
+        fs::remove_file(&gone)?;
+        dirs.changed(&dir);
+        let first = dirs.changes(&shelf, &empty, false)?;
+        assert_eq!(first, scan::Changes::from([(gone.clone(), None)]));
+        dirs.changed(&parent);
+        dirs.blocked = Some(parent.clone());
+        WORK.set((0, 0));
+        let gap = dirs.changes(&shelf, &first, false)?;
+        let blocked = WORK.get().0;
+        assert_eq!(gap, empty);
+        WORK.set((0, 0));
+        assert_eq!(dirs.changes(&shelf, &gap, false)?, empty);
+        assert_eq!(WORK.get().0, 0);
+        dirs.blocked = None;
+        WORK.set((0, 0));
+        let back = dirs.changes(&shelf, &gap, false)?;
+        let recovery = WORK.get().0;
+        WORK.set((0, 0));
+        let again = dirs.changes(&shelf, &back, false)?;
+        let confirm = WORK.get().0;
+        eprintln!("{count} files: {blocked} blocked, {recovery} recovery, {confirm} confirmation");
+        assert_eq!(blocked, 0);
+        assert_eq!(recovery, 1);
+        assert_eq!(back, first);
+        assert_eq!(crate::watch::settled(&gap, &back), empty);
+        assert_eq!(crate::watch::settled(&back, &again), first);
+
+        // Another writer indexed the deletion during a second gap. Only a new deletion remains.
+        dirs.changed(&parent);
+        dirs.blocked = Some(parent);
+        assert_eq!(dirs.changes(&shelf, &again, false)?, empty);
+        shelf.forget(&gone)?;
+        let other = dir.join("1.cbz");
+        fs::remove_file(&other)?;
+        dirs.blocked = None;
+        assert_eq!(dirs.changes(&shelf, &empty, false)?, scan::Changes::from([(other, None)]));
+    }
+    Ok(())
+}
