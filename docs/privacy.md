@@ -141,6 +141,12 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 
 **None of this protects you today.** It’s a plan for letting strangers help each other without a list of who reads what. It waits for homes behind a router to be reachable, for more testing, and for somebody outside to review it.
 
+## What has been checked locally
+
+The [relay rules](../core/integrations/src/relay.rs) and [tests](../core/laws/relay.rs) cover a proposed choice. In Fast mode an unanswered question means wait for permission. A refusal stops further prompts. Friends only rules out passing traffic for strangers even after an earlier yes. Helping a friend requires a current invitation and a separate agreement on both sides. Either side can end it. A replacement invitation needs a new agreement.
+
+**Ferry has no live relay service.** These tests use invented invitation identities. They save no permissions, publish no addresses and carry no traffic. The rules leave [existing guest and public access](#who-can-ask-your-ferry) unchanged. Whole-shelf guests can still receive later shared additions.
+
 ## The idea
 
 Two things in every home, kept apart:

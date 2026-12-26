@@ -1218,11 +1218,20 @@ test "a server is connected, looked round, and a series kept":
   clock settle
   clock data
   expect tree has "servers-say"
-  expect disabled "server-go"
-  type "server-address" "http://192.168.1.4:25600"
-  type "server-user" "mira"
-  type "server-password" "a long secret"
+  tap "server-kind-Komga"
+  expect disabled "server-review-address"
+  type "server-address" "https://shelf.example"
+  answer call "destination" with {"origin":"https://shelf.example","plain":false}
+  tap "server-review-address"
+  clock data
+  expect tree missing "server-password"
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
   tap "server-go"
+  clock data
+  clock data
+  expect tree has "server-connected"
+  expect tree missing "there-s1.a"
+  tap "server-s1"
   clock data
   clock settle
   clock data
@@ -1342,7 +1351,7 @@ test "forgetting a server takes two taps":
   tap "forget-s1"
   clock data
   expect tree missing "server-s1"
-  expect tree has "server-address"
+  expect tree has "servers-say"
 
 test "what couldn't be kept is named until you've seen it, and a lamp isn't lit for it":
   answer call "coming" with [{"id":"9","title":"Night Garden","here":2,"chapters":2,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"","have":2,"pages":3,"after":0,"paused":false,"stuck":false,"from":"Attic","why":"","over":true,"odd":["Night Garden 3: a CBR, which Ferry can’t open yet"]},"job":"keep-1"}]
@@ -1376,8 +1385,8 @@ test "three comics of one series on their way from a server are one cover on the
   expect tree has "arriving-keep-c"
 
 test "a list from somewhere else is shown first, and only then brought in":
-  answer call "which__module" with "/tmp/mine.tachibk"
-  answer call "importList" with {"source":"Mihon","whole":false,"fresh":2,"more":1,"filled":0,"same":4,"removed":1,"lost":60,"parts":0,"hides":0,"scores":3,"notes":0,"odd":["Lost. It has no title"],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"10.5","here":false,"maybe":null},{"id":"1","title":"Night Train","kind":"film","along":"want","score":"","upto":"","here":false,"maybe":null},{"id":"2","title":"Mars Mail","kind":"comic","along":"","score":"","upto":"4","here":false,"maybe":null}]}
+  answer call "which__module" with "/tmp/mine.xml"
+  answer call "importList" with {"source":"MyAnimeList","whole":false,"fresh":2,"more":1,"filled":0,"same":4,"removed":1,"lost":60,"parts":0,"hides":0,"scores":3,"notes":0,"odd":["Lost. It has no title"],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"10.5","here":false,"maybe":null},{"id":"1","title":"Night Train","kind":"film","along":"want","score":"","upto":"","here":false,"maybe":null},{"id":"2","title":"Mars Mail","kind":"comic","along":"","score":"","upto":"4","here":false,"maybe":null}]}
   size 466x678
   clock data
   tap "other"
@@ -1386,12 +1395,12 @@ test "a list from somewhere else is shown first, and only then brought in":
   clock data
   expect tree has "elsewhere-says"
   expect tree missing "elsewhere-count"
-  tap "from-mihon"
-  expect text "origin-name" == "Mihon"
+  tap "from-mal"
+  expect text "origin-name" == "MyAnimeList"
   tap "elsewhere-file"
   clock data
   clock data
-  expect text "trial-says" == "2 new from Mihon, and 1 further along there"
+  expect text "trial-says" == "2 new from MyAnimeList, and 1 further along there"
   expect text "trial-also-0" == "4 already here"
   expect text "trial-also-1" == "1 left out, because you removed them"
   expect text "trial-also-2" == "60 couldn’t be read"
@@ -1405,7 +1414,7 @@ test "a list from somewhere else is shown first, and only then brought in":
   expect tree missing "trial-says"
   expect text "elsewhere-count" == "You remember 130 things"
   expect tree has "elsewhere-find"
-  expect text "elsewhere-came" == "3 brought in from Mihon"
+  expect text "elsewhere-came" == "3 brought in from MyAnimeList"
   expect tree has "is-a1"
   answer call "matchUp" with true
   answer call "remembered" with {"all":[{"id":"a1","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"10.5","here":true,"maybe":null}],"count":130}
@@ -3341,3 +3350,81 @@ test "the series discussion picker preserves the selected chapter":
   expect state talk_release == "r2"
   expect state talk_page == 0
   expect tree has "talk-choose"
+
+test "Kavita asks only for the private link before explicit origin review":
+  size 390x844
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-kind-Kavita"
+  expect tree missing "server-user"
+  expect tree missing "server-password"
+  expect tree missing "server-go"
+  tap "server-help"
+  expect tree has "server-hint"
+  type "server-private" "https://library.example/api/opds/example"
+  answer call "destination" with {"origin":"https://library.example","plain":false}
+  tap "server-review-address"
+  clock data
+  expect text "server-origin" == "https://library.example"
+  expect tree missing "server-private"
+  expect tree missing "server-password"
+  tap "server-edit"
+  expect tree missing "server-go"
+  tap "server-back"
+  expect state address == ""
+
+test "Mihon waits for a choice and approval, then recovers from a saved receipt":
+  size 390x844
+  answer call "which__module" with "/tmp/example.tachibk"
+  clock data
+  tap "new"
+  tap "add-another"
+  clock settle
+  clock data
+  tap "from-mihon"
+  answer call "mihonBackup" with {"operation":"op","state":"awaiting_approval","confirm":"","total":2,"committed":0,"undone":0,"skipped":0,"conflicts":0,"uncertain":1,"rows":[{"id":"a","title":"Tide","state":"reading","upto":"2","change":"choose","choices":[{"id":"old","title":"Tide","state":"reading","upto":"1"}]}],"next":0,"picks":"{}"}
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect tree missing "backup-apply"
+  answer call "mihonBackup" with {"operation":"op","state":"awaiting_approval","confirm":"go","total":2,"committed":0,"undone":0,"skipped":0,"conflicts":0,"uncertain":0,"rows":[],"next":0,"picks":"{}"}
+  tap "backup-match-a-old"
+  clock data
+  expect tree has "backup-apply"
+  expect state backup_id == ""
+  answer call "mihonBackup" with {"operation":"op","state":"partial","confirm":"","total":2,"committed":1,"undone":0,"skipped":0,"conflicts":0,"uncertain":0,"rows":[],"next":0,"picks":"{}"}
+  tap "backup-apply"
+  clock data
+  expect state backup_id == "op"
+  expect tree has "backup-resume"
+  tap "backup-close"
+  answer call "mihonBackup" with {"operation":"op","state":"partial","confirm":"","total":2,"committed":1,"undone":0,"skipped":0,"conflicts":0,"uncertain":0,"rows":[],"next":0,"picks":"{}"}
+  tap "backup-last"
+  clock data
+  answer call "mihonBackup" with {"operation":"op","state":"complete","confirm":"","total":2,"committed":2,"undone":0,"skipped":0,"conflicts":0,"uncertain":0,"rows":[],"next":0,"picks":"{}"}
+  tap "backup-resume"
+  clock data
+  expect tree missing "backup-resume"
+  answer call "mihonBackup" with {"operation":"op","state":"undone","confirm":"","total":2,"committed":2,"undone":2,"skipped":0,"conflicts":1,"uncertain":0,"rows":[],"next":0,"picks":"{}"}
+  tap "backup-undo"
+  clock data
+  expect tree has "backup-conflicts"
+  expect tree missing "backup-undo"
+
+test "deliberately pasted private Kavita links enter local setup without a connection":
+  size 390x844
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "https://library.example/api/opds/synthetic"
+  tap "copy-go"
+  clock settle
+  clock data
+  expect state link == ""
+  expect tree has "server-private"
+  expect tree missing "server-user"
+  expect tree missing "server-go"

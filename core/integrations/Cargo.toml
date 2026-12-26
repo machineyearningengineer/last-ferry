@@ -14,3 +14,7 @@ workspace = true
 [[test]]
 name = "integrations"
 path = "../laws/integrations.rs"
+
+[[test]]
+name = "relay"
+path = "../laws/relay.rs"

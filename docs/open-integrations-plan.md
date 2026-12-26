@@ -81,14 +81,22 @@ Model interruption, stale approval, cancellation, retry, partial apply and remov
 
 ## Restart checkpoint
 
-26 December 2026, 18:16 UTC. Main checkout, branch `main`, starting revision `f4aca1a`. The existing app and CLI use explicit sharing, reviewable history and local-first links. The design work passed 162 Exact tests and 352 engine tests. Apple builds were checked before the final aggregate discussion changes. The new journeys below remain experimental.
+26 December 2026, 18:25 UTC. Branch `main`, baseline `6cb00ff`. The main integrator owns shared app, schema registration, tests and delivery. The evidence below is from the local changes following that baseline. Recheck the current revision with `git log -1 -- docs/open-integrations-plan.md`.
 
-| Lane | Owner | Evidence at start | Next check |
+| Lane | Owner | Local evidence | Next check |
 |---|---|---|---|
-| A | Main integrator | Two tests passed with `cargo test -p ferry-integrations --test integrations` | Wire authority intersection, version handling and unknown effects in `core/laws/integrations.rs` |
-| B | Main integrator | `app/app.test.contract` and `app/tests/fixtures.mjs` | Stage server requests and offline backups, then verify keyboard, cancellation and recovery |
-| C | Server maintainer | `research/server-pages.md` | Exercise `opds:kavita-atom:0` with a local server and verify the recorded effects |
-| D | History maintainer | `engine/src/history/plan.rs` | Test `history:mihon:0` receipts, interrupted batches and later edits |
-| E | Conformance maintainer | Independent trial outstanding | Check pinned wire fixtures separately from the host contract. Run finite import recovery models |
+| A | Main integrator and server maintainer | [Built-in contract](../spec/host-adapters/README.md), `node spec/host-adapters/check.mjs`, `cargo test -p ferry-integrations`, `cargo kani -p ferry-integrations` | Expand runtime grants and revocation before adding external adapters. Kani covers batch boundaries only. |
+| B | Main integrator | [App checks](../app/app.test.contract) include a 390 by 844 layout. [Bridge fixtures](../app/tests/fixtures.mjs) exercise local review and receipts | Check native keyboard, accessible recovery, multiple receipts and reader comprehension. The app remembers the most recent operation ID. |
+| C | Server maintainer | `node ferry/kavita.test.mjs` verifies strict origin, browsing, reading and private keep. [Reader steps](fitting-in.md#connect-a-private-kavita-catalogue) | Confirm a real deployment and an independent server. Named profile only. General server support still uses the legacy connector. |
+| D | History maintainer | `node ferry/mihon.test.mjs`, eight process exits in [receipt tests](../engine/src/shelf/receipts.rs), [reader steps](fitting-in.md#review-a-mihon-backup) | Resume uses a whole-history precondition. Any intervening history change requires new review. Extend to other sources after reader trials. |
+| E | Conformance maintainer | [Wire profile](../spec/integrations/README.md) with 45 offline cases and [recovery model](../research/proofs/Import.md) with 18,036 states and five negative controls | Independent implementation, live server verification and first-time reader trial remain outstanding. |
 
-Keep tests local, use isolated fixtures and stay on Edge. An unfamiliar reader and an independent adapter author have not verified these journeys.
+Keep tests local and stay on Edge. No public plugin loading, automatic progress sends or stable release. Neither the synthetic server nor the offline reference checker counts as an independent author.
+
+## Independent trials still needed
+
+Use isolated test shelves, invented titles and disposable fixture values. Record the build revision, device, language, task, first point of confusion, assistance given and observed outcome. Leave names, private links, file paths, keys and reading history out of the report. A coached retry is useful evidence but does not count as an unassisted first attempt.
+
+1. Give a first-time reader a test catalogue link. Ask them to read one page, keep the book for a train journey and explain who can see it. Before they connect, ask which server will receive anything. Check the request trace for silence before confirmation, no progress write and no public sharing. Disconnect and reopen the kept chapter offline.
+2. On a separate shelf, give the reader a synthetic backup with two same-name matches, an existing later position and one removed title. Ask them to keep the right match, stop partway, reopen and finish. Change a position after import. Ask them to undo the import and show which edit survived. Repeat the interaction with the keyboard and screen reader.
+3. Give an independent implementer just the [wire profile](../spec/integrations/README.md) and its public fixtures. Ask for a fresh server with different IDs, pagination and a disabled optional effect. Run the checker against its generated fixture directory, then use the unchanged client against that server on loopback. Record unsupported or ambiguous behavior and any client changes needed. Keep this evidence separate from the host descriptor checks.
