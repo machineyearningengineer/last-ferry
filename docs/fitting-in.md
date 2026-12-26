@@ -109,18 +109,37 @@ Ferry tries the second address only when it cannot connect to the first. It stil
 
 Already have the same chapter? Send just the [bookmark fragment](#open-a-bookmarked-picture). To share titles without giving access, [send a reading list](#give-someone-a-reading-list).
 
-### Portable comic links in the prototype
+### Portable comic links
 
-The [link prototype](../prototype/link.mjs) can write and parse the examples below. The app and `ferry copy` don’t open these links. The examples describe what a future reader would open.
+A portable link identifies a shelf, a chapter or a page. It carries no invitation. Anyone who already has the chapter can open a page link offline in the CLI.
 
-| Link | Opens |
+| Link | What Ferry looks for |
 |---|---|
-| `ferry:KEY` | This publisher’s newest release |
-| `ferry:KEY/RELEASE` | Exactly this release, always |
-| `ferry:KEY/RELEASE?page=PRINT` | The same, at one page |
-| `https://any-reader.example/#ferry:KEY` | The same thing in a browser |
+| `ferry:KEY` | The latest signed list from this shelf owner |
+| `ferry:KEY/RELEASE` | One exact release signed by this publisher |
+| `ferry:KEY/RELEASE?page=PRINT` | The first occurrence of that page fingerprint in this release |
+| `https://any-reader.example/#ferry:KEY` | The link after the hash, without visiting the website |
 
-Add `?at=https://my-dock.example` to say where to look first. If that dock has gone, any other copy will do, but you need its address. Ferry can’t find one for you yet.
+**Send a page.** Find the release fingerprint in `ferry shelf Books --json`. Replace `RELEASE` with it and run the following command.
+
+```sh
+ferry pages RELEASE Books --portable --json
+```
+
+Send the top-level `portable` link for the chapter, or the `portable` field of one entry in `pages`. Keep any invitation separate and private. These links reveal the publisher’s public key and identify the release and selected page.
+
+**Receive a page.** Replace `PORTABLE` with the link. If the release is already on your shelf, only the last command is needed. Otherwise, use `--via` with an invitation or public shelf link you trust.
+
+```sh
+ferry copy 'PORTABLE' Books --via 'LINK' --json
+ferry pages 'PORTABLE' Books --json
+```
+
+The copy result gives the release fingerprint and the linked page, counting from one. The pages result separates `target_page` from your saved `page`. Neither step marks it read. An exact copy leaves other downloads in the queue. Use `--later` to queue the chapter or `--opened` with a whole shelf.
+
+A shelf run by someone else can supply the exact chapter. Ferry checks the shelf’s signed listing, the original publisher’s signature and the release and page fingerprints. Without `--via`, Ferry can use a saved source. If the publisher cannot be reached, it tries known shelves that previously listed the same release from that publisher. A connected source’s refusal or failed verification stops the request.
+
+The CLI ignores `at` address hints. It never uses a web wrapper to choose whom to contact. It cannot discover an unknown source from the key alone. Native link handling is still open. The [local mirror trial](../research/portable-copy.md) uses links written by the [JavaScript prototype](../prototype/link.mjs).
 
 ## I run a community or a translation group
 

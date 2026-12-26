@@ -13,6 +13,12 @@ The rule for anything new: say who learns what before it’s built.
 
 # What works today
 
+## Portable comic links
+
+A [portable link](fitting-in.md#portable-comic-links) identifies the signing key, and can identify one release and page. People who know those fingerprints can tell what you shared. A link cannot grant access. Send invitations separately and keep them out of public posts and shell history.
+
+`pages` resolves a link locally. With `copy`, a source sees your connection and what you request. An exact page link copies the entire chapter. The chosen page stays local. Without `--via`, a previously saved mirror may see the request when the publisher is unreachable. Ferry ignores addresses embedded in the portable link. Use `--via` to specify the shelf that supplies the signed listing. Existing page transfers can still use other known sources that hold the same pages.
+
 ## Chapter discussions
 
 Everyone with the [discussion folder](communities.md) can read the original words, hidden posts, votes, blocked phrases, bans and moderator decisions. Even a retracted post can be copied. Anyone with write access could disrupt the discussion by removing or adding files. Use a separate folder and share it only with people you trust.

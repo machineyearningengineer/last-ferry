@@ -291,3 +291,16 @@ fn local(key: PublicKey, path: &Path, expected: Option<Print>, saved: bool, poll
     let notice = watch(key, poll, || limited(&at, Latest::MOST))?;
     Catalogue::read(key, expected, notice, saved, |id, most| limited(&files.join(id.to_string()), most))
 }
+
+/// A shelf name or title containing a fingerprint is not an offer to serve that chapter.
+pub(crate) fn offers(home: &Path, key: PublicKey, author: PublicKey, id: Print) -> bool {
+    let cache = theirs::kept(home, key);
+    let check = || -> R<bool> {
+        let notice = limited(&cache.join("latest"), Latest::MOST)?;
+        let c = Catalogue::read(key, None, notice, false, |p, n| limited(&cache.join(p.to_string()), n))?;
+        check_pin(home, key, &c.latest)?;
+        follows(known::seen(home, key).as_ref(), &c.latest)?;
+        Ok(c.items.iter().any(|item| item.release == id && item.from == author))
+    };
+    check().unwrap_or(false)
+}

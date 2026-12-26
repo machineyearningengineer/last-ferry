@@ -96,7 +96,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "pages",
         says: "The pages of one work, how to lay them out, where you are in it, its other editions, and what's before and after",
-        needs: &[RELEASE],
+        needs: &[RELEASE, may("portable", Kind::Yes, "Include shareable release and page links")],
         does: Does::Looks,
         run: pages,
     },
@@ -262,9 +262,10 @@ pub const ALL: &[Action] = &[
     },
     Action {
         name: "copy",
-        says: "Copy a shelf somebody is sharing. It only adds files",
+        says: "Copy a shared shelf or one signed release from a portable Ferry link",
         needs: &[
             Need { name: "link", kind: Kind::Text, must: true, says: "The link they gave you" },
+            may("via", Kind::Text, "A shelf link or invitation for a portable link"),
             may("fallback", Kind::Text, "Another address:port for this invitation if the first cannot be reached"),
             may("later", Kind::Yes, "Only make the queue. `resume` starts it"),
             may("opened", Kind::Yes, "List all of it now, and fetch each chapter when you open it"),

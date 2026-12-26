@@ -48,6 +48,7 @@ mod part;
 mod parts;
 mod people;
 mod pile;
+mod portable;
 pub mod private;
 mod reading;
 mod repair;
