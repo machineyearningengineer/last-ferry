@@ -40,16 +40,18 @@ async function check() {
       lines => required.filter(name => !lines.includes(`test ${name} ... ok`)))
     const web = await run(process.execPath, ["prototype/budget.test.mjs"],
       lines => budgets.filter(name => !lines.some(line => line.startsWith(`ok   ${name}:`))))
-    process.exitCode = rust && web ? 0 : 1
-    console.log(rust && web ? "Performance checks passed" : "Performance checks failed")
+    const app = await run(process.execPath, ["app/tests/series.mjs"],
+      lines => ["ok   series screen reads"].filter(name => !lines.includes(name)))
+    process.exitCode = rust && web && app ? 0 : 1
+    console.log(rust && web && app ? "Performance checks passed" : "Performance checks failed")
   } while (again)
   running = false
 }
 
 if (process.argv.includes("--watch")) {
-  for (const path of ["core/src", "engine/src", "brand/src", "prototype", "spec"]) {
+  for (const path of ["core/src", "engine/src", "brand/src", "prototype", "spec", "app/app.ts", "app/tests/series.mjs"]) {
     watch(path, { recursive: true }, (_, file) => {
-      if (file && !/\.(rs|sql|js|mjs|json)$/.test(file)) return
+      if (file && !/\.(rs|sql|js|mjs|ts|json)$/.test(file)) return
       clearTimeout(timer)
       timer = setTimeout(check, 200)
     })

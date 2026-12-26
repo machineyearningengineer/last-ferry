@@ -75,17 +75,32 @@ export async function find(words: string, _visit: number): Promise<{ series: Ser
   const { series, guess } = await act("find", { words, most: 60 });
   return { series: series.map(row), guess };
 }
-export async function about(series: string, _visit: number): Promise<About> {
+export async function about(series: string, visit: number): Promise<About> {
+  const credits = refreshCredits(series, visit);
   const it = await act("about", { series });
   const { matched: _, coming: __, job: ___, ...plain } = row(it);
-  const { maker, lang } = await usually(series);
+  const { maker, lang } = await firstCredits(credits);
   // Whoever made a chapter is named beside it, or in `usual`. Naming them here too would say it twice.
   return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, rating: it.rating ?? null, private: it.private, with: it.with };
 }
+// Keep only the two strings for searches on this visit. A fresh header or list
+// replaces the entry, so a late answer can only update its own visit.
+type Credits = { series: string; visit: number; usual?: { maker: string; lang: string } };
+let currentCredits: Credits | undefined;
+function refreshCredits(series: string, visit: number): Credits {
+  currentCredits = { series, visit };
+  return currentCredits;
+}
+async function firstCredits(credits: Credits) {
+  if (!credits.usual) {
+    const { works } = await act("shelf", { series: credits.series, after: "", most: 500 });
+    credits.usual = usually(works);
+  }
+  return credits.usual;
+}
 // Who made most of a series, and in which language. It's said once at the top, so a row only says what's different about it.
 // Nothing, if a chapter doesn't say, because then the top would be claiming it too.
-async function usually(series: string) {
-  const { works } = await act("shelf", { series, after: "", most: 500 });
+function usually(works: Chapter[]) {
   const shared = (of: (c: Chapter) => string) => {
     const said: string[] = works.map(of);
     const most = said.toSorted().at(said.length >> 1) ?? "";
@@ -94,15 +109,18 @@ async function usually(series: string) {
   return { maker: shared((c) => c.maker), lang: shared((c) => tongue(c.lang)) };
 }
 // Every chapter, so any of them is one flick away. Each is a few hundred bytes, and only what's on the screen is drawn.
-export async function chapters(series: string, words: string, newest: boolean, _visit: number): Promise<Chapter[]> {
+export async function chapters(series: string, words: string, newest: boolean, visit: number): Promise<Chapter[]> {
+  const credits = words && currentCredits?.series === series && currentCredits.visit === visit
+    ? currentCredits : refreshCredits(series, visit);
   let all: Chapter[] = [];
   let after = "";
   do {
     const { works, next } = await act("shelf", words ? { series, words, most: 60 } : { series, after, most: 500 });
+    if (!words && !after) credits.usual = usually(works);
     all = all.concat(works);
     after = next ?? "";
   } while (after && all.length < 5000);
-  const { maker, lang } = await usually(series);
+  const { maker, lang } = await firstCredits(credits);
   if (newest && !words) all.reverse();
   const volumes = !words && all.some((c) => c.volume);
   return all.map((c, i) => {
