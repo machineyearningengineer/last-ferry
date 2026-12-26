@@ -44,6 +44,7 @@ fn sample(works: u32) -> R<[[u64; 3]; 4]> {
     let book = shelf.works(&[], 1)?.remove(0);
     let pages = shelf.pages_of(book.id)?;
     shelf.recall(book.id, &crate::shelf::same(pages.iter().map(|p| p.print)))?;
+    let book = shelf.works(&[], 1)?.remove(0);
     Ok([
         measure(&shelf, "first screen", || {
             assert_eq!(shelf.series(&[], 5)?.len(), 5);

@@ -14,6 +14,20 @@ use std::{
 const RETRY: Duration = Duration::from_millis(2);
 pub(crate) const GAP: Duration = RETRY.saturating_mul(3);
 
+fn retry() -> impl FnMut(i32) -> bool {
+    let mut since = Instant::now();
+    move |tries| {
+        if tries == 0 {
+            since = Instant::now();
+        }
+        if since.elapsed() >= Duration::from_secs(5) {
+            return false;
+        }
+        std::thread::sleep(RETRY);
+        true
+    }
+}
+
 const SCHEMA: &str = include_str!("schema.sql");
 const YOURS: &str = include_str!("yours.sql");
 /// The first test versions kept each kind of fact in a table of its own. Those are read once and left alone.
@@ -101,17 +115,7 @@ impl Db {
     fn fresh(at: &Path) -> R<Connection> {
         let _turn = disk::turn(at.parent().unwrap_or(at), "index")?;
         let mut db = Connection::open(at)?;
-        let mut since = Instant::now();
-        db.busy_handler(Some(move |tries| {
-            if tries == 0 {
-                since = Instant::now();
-            }
-            if since.elapsed() >= Duration::from_secs(5) {
-                return false;
-            }
-            std::thread::sleep(RETRY);
-            true
-        }))?;
+        db.busy_handler(Some(retry()))?;
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "normal")?;
         db.pragma_update(None, "foreign_keys", true)?;
@@ -277,3 +281,6 @@ mod tests {
 
 #[cfg(test)]
 mod performance;
+
+#[cfg(test)]
+mod signing;

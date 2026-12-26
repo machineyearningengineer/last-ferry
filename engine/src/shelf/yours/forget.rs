@@ -7,7 +7,7 @@ use std::{collections::BTreeSet, path::Path};
 impl Shelf {
     /// As if you'd never opened it, whichever edition you read.
     pub(crate) fn unread(&self, work: &Work) -> R<super::At> {
-        let change = self.begin()?;
+        let change = self.begin_for(work)?;
         for other in self.editions(work)?.iter().filter(|w| w.id != work.id) {
             self.clear_progress(other)?;
         }
