@@ -68,6 +68,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
       - run: npm run ferry
+      - name: Read a generated PDF as a comic
+        if: runner.os == 'macOS'
+        run: app/tests/pdf.sh
       - name: What the program does is something the model allows
         if: matrix.os == 'ubuntu-latest'
         run: research/proofs/trace/check.sh

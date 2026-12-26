@@ -146,7 +146,13 @@ impl Shelf {
         let one = |(kind, yours): (Kind, i64)| self.db.all(&sql, params![series.id, kind as i64, yours], Name::read);
         let all = [(Kind::Also, 0), (Kind::Person, 0), (Kind::Tag, 1), (Kind::Tag, 0)];
         let all = all.map(one).into_iter().collect::<R<Vec<_>>>()?;
-        Ok(all.into_iter().flatten().filter(|n| n.shown != series.title).map(|n| (n.kind, n.shown)).collect())
+        let by = self.choice(series, "byline")?;
+        let original_byline = by.is_none();
+        let original = all
+            .into_iter()
+            .flatten()
+            .filter(|n| n.shown != series.title && (original_byline || n.kind != Kind::Person));
+        Ok(original.map(|n| (n.kind, n.shown)).chain(by.map(|name| (Kind::Person, name))).collect())
     }
     /// The chapters of one series that fit these words, best first. "12" finds chapter 12 before chapter 120.
     pub(crate) fn works_called(&self, series: &[u8], words: &str, most: usize) -> R<Vec<Chapter>> {

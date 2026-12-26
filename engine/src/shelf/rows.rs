@@ -204,7 +204,7 @@ pub(super) const SERIES: &str = "select id, place, title, works,
     (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
      and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
     (select release from work where part = series.id order by spot limit 1), done,
-    coalesce((select blurb from work where part = series.id order by spot limit 1), ''), chapters, saved, rating, nullif(nickname, '') from series";
+    coalesce(nullif(synopsis, ''), (select blurb from work where part = series.id order by spot limit 1), ''), chapters, saved, rating, nullif(nickname, '') from series";
 impl Series {
     pub(crate) fn display(&self) -> &str {
         self.nickname.as_deref().unwrap_or(&self.title)

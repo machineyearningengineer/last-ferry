@@ -41,10 +41,12 @@ fn way(chosen: Option<Way>, leftward: bool, pages: &[Size], series: Option<Way>)
 /// Enough to open one edition, and to tell it from the others.
 fn link(work: &Work) -> Value {
     let number = |n: Option<u32>| n.map(chapter::shown);
+    let (place, fragment) = work.destination(work.at.page);
     json!({
         "title": work.title, "label": work.label, "name": work.name, "date": work.date, "maker": work.maker,
         "lang": work.lang, "revision": u64::from(work.revision).max(work.fix.number), "volume": number(work.volume), "number": number(work.number),
-        "release": work.release.map(|p| p.to_string()), "page": work.at.page, "pages": work.pages, "done": work.at.done,
+        "release": work.release.map(|p| p.to_string()), "page": work.at.page, "pages": work.pages,
+        "place": place, "fragment": fragment, "done": work.at.done,
         "away": work.away(), "opens": work.cover.is_some(), "newer": work.fix.newer.map(|p| p.to_string()), "note": work.fix.note, "changed": work.fix.changed,
         "fixed": (!work.fix.pages.is_empty()).then_some(&work.fix.pages)
     })
@@ -155,12 +157,18 @@ pub(crate) fn places(shelf: &Shelf) -> R<Value> {
     let row = |(release, page, of, done, seen): &Reached| (release.to_string(), json!([page, of, done, seen]));
     Ok(Value::Object(shelf.opened()?.iter().map(row).collect()))
 }
-/// Takes in where you are from that page: `{"release": "…", "page": 3}`.
+/// Takes in where you are from that page: `{"release": "…", "page": 3}` or a compact place.
 pub(crate) fn placed(shelf: &Shelf, given: &[u8]) -> R<()> {
     let at: Value = serde_json::from_slice(given)?;
     let release = at["release"].as_str().and_then(Print::read).ok_or("which chapter?")?;
-    let page = at["page"].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0).ok_or("which page?")?;
     let work = shelf.work_of(&release)?.ok_or("There's no such work on this shelf")?;
+    let page = at.get("page").map(|p| p.as_u64().ok_or("which page?")).transpose()?;
+    let place = at.get("place").map(|p| p.as_str().ok_or("which place?")).transpose()?;
+    let page = shelf
+        .position(&work, page, place)?
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n > 0)
+        .ok_or("which page?")?;
     reached(shelf, &work, page, false).map(drop)
 }
 fn reached(shelf: &Shelf, work: &Work, page: u32, skipped: bool) -> R<At> {
@@ -174,7 +182,7 @@ pub(crate) fn read(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let work = work(a, &shelf)?;
     if a.yes("upto") {
-        if a.number("page").is_some() || a.yes("skipped") || a.yes("off") {
+        if a.number("page").is_some() || a.text("place").is_some() || a.yes("skipped") || a.yes("off") {
             return Err("`upto` goes by itself".into());
         }
         let title = work.title.clone();
@@ -186,20 +194,26 @@ pub(crate) fn read(a: &Asked) -> R<Answer> {
         };
         return Ok(Answer::new(json!({ "was": was.iter().map(row).collect::<Vec<_>>() }), text));
     }
-    let page = a.number("page").map_or(u32::MAX, |n| u32::try_from(n).unwrap_or(u32::MAX));
+    let page = shelf
+        .position(&work, a.number("page"), a.text("place"))?
+        .map_or(u32::MAX, |n| u32::try_from(n).unwrap_or(u32::MAX));
     let at = if a.yes("off") { shelf.unread(&work)? } else { reached(&shelf, &work, page, a.yes("skipped"))? };
     let text = match (at.page, at.done) {
         (None, _) => format!("{} is unread again", work.title),
         (Some(_), true) => format!("You've read {}", work.title),
         (Some(page), false) => format!("You're on page {page} of {} in {}", work.pages, work.title),
     };
-    Ok(Answer::new(json!({ "page": at.page, "pages": work.pages, "done": at.done }), text))
+    let (place, fragment) = work.destination(at.page);
+    Ok(Answer::new(
+        json!({ "page": at.page, "place": place, "fragment": fragment, "pages": work.pages, "done": at.done }),
+        text,
+    ))
 }
 
 pub(crate) fn mark(a: &Asked) -> R<Answer> {
     let (shelf, off) = (a.shelf()?, a.yes("off"));
     let work = work(a, &shelf)?;
-    let page = match a.number("page") {
+    let page = match shelf.position(&work, a.number("page"), a.text("place"))? {
         Some(n) => {
             u32::try_from(n).ok().filter(|n| *n > 0 && u64::from(*n) <= work.pages).ok_or("There's no such page")?
         }
@@ -207,7 +221,8 @@ pub(crate) fn mark(a: &Asked) -> R<Answer> {
     };
     shelf.mark(&work, page, off)?;
     let text = format!("{} page {page} of {}", if off { "Took the mark off" } else { "Marked" }, work.title);
-    Ok(Answer::new(json!({ "marks": shelf.marks_in(&work)? }), text))
+    let (place, fragment) = work.destination(Some(page));
+    Ok(Answer::new(json!({ "marks": shelf.marks_in(&work)?, "place": place, "fragment": fragment }), text))
 }
 pub(crate) fn marks(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
@@ -215,7 +230,8 @@ pub(crate) fn marks(a: &Asked) -> R<Answer> {
     let all = shelf.marks(before, most)?;
     let row = |m: &crate::shelf::Mark| {
         let release = m.work.release.map(|p| p.to_string());
-        json!({ "title": m.work.title, "label": m.work.label, "series": m.work.series, "release": release, "page": m.page, "print": m.print.to_string() })
+        let (place, fragment) = m.work.destination(Some(m.page));
+        json!({ "title": m.work.title, "label": m.work.label, "series": m.work.series, "release": release, "page": m.page, "place": place, "fragment": fragment, "print": m.print.to_string() })
     };
     let line = |m: &crate::shelf::Mark| {
         let series = m.work.series.as_deref().map(|s| format!("{s}, ")).unwrap_or_default();

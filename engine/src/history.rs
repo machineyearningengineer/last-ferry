@@ -23,6 +23,7 @@ use std::{
 };
 
 mod lists;
+pub(crate) mod lookup;
 mod mihon;
 mod out;
 mod plan;

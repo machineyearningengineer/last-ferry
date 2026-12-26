@@ -36,3 +36,25 @@ fn corrections_change_reading_order_but_not_the_files_or_the_release() {
     assert_eq!(home.series()["Ash"], *id);
     assert_eq!(works(), before);
 }
+
+#[test]
+fn lookup_choices_only_change_the_fields_you_take() {
+    let home = Home::new("lookup-fields");
+    home.put("Ash/1.cbz", 1);
+    let id = &home.series()["Ash"];
+    assert!(home.ask("lookup", json!({"from":"unknown","title":"Ash"})).is_err());
+    let about = || home.ask("about", json!({"series":id})).unwrap();
+    let initial = about();
+    home.ask("correct", json!({"series":id,"creator":"Ember","genres":"Fantasy, Adventure","summary":"A return."}))
+        .unwrap();
+    let after = about();
+    assert_eq!(after["title"], initial["title"]);
+    assert_eq!(after["people"], json!(["Ember"]));
+    assert_eq!(after["blurb"], "A return.");
+    assert_eq!(after["tags"].as_array().unwrap().len(), 2);
+    assert!(home.ask("correct", json!({"series":id,"title":"Wrong","genres":"Adventure,,"})).is_err());
+    assert_eq!(about(), after);
+    home.ask("correct", json!({"series":id,"creator":"","summary":""})).unwrap();
+    assert_eq!(about()["people"], initial["people"]);
+    assert_eq!(about()["blurb"], initial["blurb"]);
+}

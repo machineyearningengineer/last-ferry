@@ -76,7 +76,7 @@ impl Fact {
         let page = match self.what.as_str() {
             "place" => self.value.is_empty() || self.value.parse::<u32>().is_ok_and(|page| page > 0),
             "mark" => u32::try_from(self.spot).is_ok_and(|page| page > 0),
-            "retitle" | "nickname" => self.value.is_empty() || crate::correct::title(&self.value),
+            "retitle" | "nickname" | "byline" => self.value.is_empty() || crate::correct::title(&self.value),
             "renumber" => self.value.is_empty() || crate::chapter::written_number(&self.value).is_some(),
             "order" => super::piles::order::sound(&self.value),
             _ => true,
@@ -200,7 +200,7 @@ impl Shelf {
         let pages = u32::try_from(work.pages).unwrap_or(u32::MAX);
         let page = page.clamp(1, pages.max(1));
         let done = page >= pages && !skipped;
-        let all = [("place", page.to_string()), ("done", "1".into())];
+        let all = [("place", super::places::progress(page.into())), ("done", "1".into())];
         self.did(work, all.into_iter().take(if done { 2 } else { 1 }))
     }
     /// Where you are in everything on this shelf you've opened: which chapter, which page of how

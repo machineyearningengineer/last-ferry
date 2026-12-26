@@ -437,6 +437,15 @@ export async function stepBack(undo: string): Promise<boolean> {
 }
 
 // What you made of a comic, and your tags.
+type Suggestion = { id: string; title: string; year: string; creator: string; summary: string; genres: string };
+export async function lookup(title: string): Promise<{ matches: Suggestion[] }> {
+  const { matches } = await act("lookup", { from: "anilist", title });
+  return { matches };
+}
+export async function saveDetails(series: string, title: string, creator: string, summary: string, genres: string): Promise<boolean> {
+  await act("correct", { series, ...(title ? { title } : {}), ...(creator ? { creator } : {}), ...(summary ? { summary } : {}), ...(genres ? { genres } : {}) });
+  return true;
+}
 export async function correct(target: string, chapter: boolean, title: string, number: string, reset: boolean): Promise<boolean> {
   await act("correct", { ...(chapter ? { release: target } : { series: target }), ...(title ? { title } : {}), ...(number ? { number } : {}), reset });
   return true;

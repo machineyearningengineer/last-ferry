@@ -10,13 +10,16 @@ use serde_json::json;
 
 pub(crate) const CORRECT: Action = Action {
     name: "correct",
-    says: "Change a title or chapter number on your own devices. The file stays as it was",
+    says: "Change details or a chapter number on your own devices. The file stays as it was",
     needs: &[
         may("series", Kind::Text, "The series id. Give this or a release"),
         may("release", Kind::Text, "The release of one chapter"),
         may("title", Kind::Text, "Your title for the series or chapter"),
         may("number", Kind::Text, "Your chapter number, like 10.5"),
-        may("reset", Kind::Yes, "Use the original details again"),
+        may("creator", Kind::Text, "The series creator or creators. Empty restores the original"),
+        may("summary", Kind::Text, "The series summary, up to 500 bytes. Empty restores the original"),
+        may("genres", Kind::Text, "Tags to add to this series, separated by commas"),
+        may("reset", Kind::Yes, "Restore the original title and, for a chapter, the original number"),
     ],
     does: Does::Changes,
     run: correct,
@@ -29,7 +32,16 @@ pub(crate) fn title(text: &str) -> bool {
 fn correct(a: &Asked) -> R<Answer> {
     let reset = a.yes("reset");
     let (name, number) = (a.text("title").map(str::trim), a.text("number").map(str::trim));
-    if reset == (name.is_some() || number.is_some()) {
+    let by = a.text("creator").map(str::trim);
+    let summary = a.text("summary").map(str::trim);
+    let genres = a.text("genres");
+    let details = by.is_some() || summary.is_some() || genres.is_some();
+    if by.is_some_and(|s| !s.is_empty() && !title(s))
+        || summary.is_some_and(|s| s.len() > 500 || s.chars().any(char::is_control))
+    {
+        return Err("Give the creator and summary on one line each, up to 500 bytes".into());
+    }
+    if reset == (name.is_some() || number.is_some() || details) {
         return Err("Give a title or a chapter number, or reset them".into());
     }
     if name.is_some_and(|n| !title(n)) {
@@ -41,9 +53,21 @@ fn correct(a: &Asked) -> R<Answer> {
     match (a.text("series"), a.text("release")) {
         (Some(_), None) if n.is_none() => {
             let series = reading::series(a, &shelf)?;
-            shelf.rename(&series, name.unwrap_or(""))?;
+            if reset || name.is_some() {
+                shelf.rename(&series, name.unwrap_or(""))?;
+            }
+            shelf.personal_details(&series, by, summary)?;
+            if let Some(genres) = genres {
+                for (i, genre) in genres.split(',').enumerate() {
+                    if i >= 12 {
+                        return Err("Give up to 12 genres".into());
+                    }
+                    let tag = crate::shelf::liked::tag(genre).ok_or("Give a short name for each genre")?;
+                    shelf.tag(&series, &tag, false)?;
+                }
+            }
         }
-        (None, Some(_)) => {
+        (None, Some(_)) if !details => {
             let work = reading::work(a, &shelf)?;
             let same = work.same().ok_or("Wait for the chapter to be checked")?;
             if reset || name.is_some() {

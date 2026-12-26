@@ -82,6 +82,7 @@ component App:
   derive leaf = mac ? `${min(520, screen.width)}px` : "100%"
   members "./screens/reader.contract"
   members "./screens/details.contract"
+  members "./screens/lookup.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
   state worn: string[16] = [] persist
@@ -943,9 +944,18 @@ component App:
   action stayWith(maker: string):
     send stayed = stay(inside, maker)
 
+  state import_wrong = ""
   mutation added as shape number then looked
+    on failed(e):
+      import_wrong = said(e.message)
+      // Other books in the same selection may have succeeded.
+      looked()
+  action clearImport:
+    import_wrong = ""
   action choose:
-    send added = add()
+    if !pending(added):
+      clearImport()
+      send added = add()
   action looked:
     changes = changes + 1
   state link = ""
@@ -1090,6 +1100,7 @@ component App:
     else:
       leave()
   action leave:
+    looking_for = ""
     correcting = ""
     if top(nav).name == "read":
       in_hand = ""
@@ -1108,7 +1119,7 @@ component App:
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
-            First(step=stage, shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
+            First(step=stage, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -1124,6 +1135,11 @@ component App:
                 image("symbol:more")
               if !empty:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
+            if import_wrong != "":
+              row(gap=12, align-items="center", padding="8px 16px"):
+                text(import_wrong, role="alert", class=Small, color=look.ink, flex=1, testId="import-error")
+                button(press=clearImport, appearance="none", width=48, height=48, aria-label="Dismiss", testId="clear-import"):
+                  image("symbol:close", width=18, height=18, color=look.sub)
             if undoable != "" && undoable != "pile":
               Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
             row(flex=1, min-height=0):
@@ -1142,7 +1158,7 @@ component App:
                 elif empty:
                   column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
                     text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
-                    text("Any comics you own, as CBZ or ZIP files.", class=Small, color=look.sub, text-align="center", max-width="22rem")
+                    text("Any comics you own, as CBZ, ZIP or PDF files.", class=Small, color=look.sub, text-align="center", max-width="22rem")
                     column(width="100%", max-width="22rem", gap=12, margin-top=16):
                       Go(says="Add comics", press=choose, off=false, id="first-add")
                       Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
@@ -1283,7 +1299,7 @@ component App:
             row(flex=1, min-height=0):
               if beside:
                 scroll(flex=1, min-width=0, min-height=0, padding=`${8 + (undoable == "" ? bar_top : 0)}px 0 0 ${max(0, side - 16)}px`):
-                  Hero(it=story, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), above=!mac, set_tag=tagStory)
+                  Hero(it=story, search=details_search, find_details=looking, lookup_now=askAniList, apply_details=takeDetails, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), above=!mac, set_tag=tagStory)
               list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=48, testId="chapters"):
                 for l in (!beside && words.trim() == "" ? [Line(id="about", chapter=none, mark=0)].concat(lines) : lines) key=l.id:
                   column(width="100%"):
@@ -1292,7 +1308,7 @@ component App:
                         ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=read, choose=toEditions, flip=flipOne)
                       none:
                         if l.id == "about":
-                          Hero(it=story, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=false, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), above=!mac, set_tag=tagStory)
+                          Hero(it=story, search=details_search, find_details=looking, lookup_now=askAniList, apply_details=takeDetails, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=false, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), above=!mac, set_tag=tagStory)
                         else:
                           text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
             column(id="whole", popover="auto", role="menu"):

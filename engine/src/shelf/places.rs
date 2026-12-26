@@ -6,8 +6,28 @@ use super::{
     yours::Fact,
 };
 use crate::R;
+use ferry_core::Place;
 use rusqlite::params;
 use std::collections::BTreeMap;
+
+/// A comic page is a whole file. The compact form is also what older devices read.
+fn picture(file: u64) -> Option<String> {
+    Place { file, page: None, seconds: None, part: None, characters: None, words: None }.write()
+}
+
+/// An unsigned local archive can exceed the release limit. Keep its old page number.
+pub(super) fn progress(file: u64) -> String {
+    picture(file).unwrap_or_else(|| file.to_string())
+}
+
+impl Work {
+    /// A fragment alone never includes the address that gives access to the owner's shelf.
+    pub(crate) fn destination(&self, page: Option<u32>) -> (Option<String>, Option<String>) {
+        let place = page.map(u64::from).filter(|&n| n <= self.pages && self.cover.is_some()).and_then(picture);
+        let fragment = self.release.zip(place.as_ref()).map(|(release, raw)| format!("#/{release}/{raw}"));
+        (place, fragment)
+    }
+}
 
 /// Somebody who has what isn't here.
 pub(crate) struct Keeper {
@@ -26,6 +46,20 @@ pub(crate) struct Elsewhere {
     pub(crate) here: bool,
 }
 impl Shelf {
+    /// A new link must resolve exactly. The comic reader indexes one picture per entry.
+    pub(crate) fn position(&self, work: &Work, page: Option<u64>, place: Option<&str>) -> R<Option<u64>> {
+        let Some(raw) = place else { return Ok(page) };
+        if page.is_some() {
+            return Err("Give either a page or a place".into());
+        }
+        let place = Place::read(raw).ok_or("That isn't a place in a release")?;
+        let list = self.signed(work.id)?.ok_or("There's no list of files for this chapter")?;
+        let file = place.target(&list.files).and_then(|run| run.first()).ok_or("There's no such place")?;
+        if file.kind.picture().is_none() || list.files.iter().any(|f| f.whole.is_some()) {
+            return Err("This reader can only open places in comics".into());
+        }
+        Ok(Some(place.file))
+    }
     /// Finishes this chapter and every one before it that you hadn't, and says which, as they were. The last one is this one, so
     /// what comes next is the chapter after it.
     pub(crate) fn read_up_to(&self, work: Work) -> R<Vec<Work>> {
@@ -41,7 +75,7 @@ impl Shelf {
         }
         let change = self.begin()?;
         for one in &all {
-            self.does(one, [("place", one.pages.max(1).to_string()), ("done", "1".into())].into_iter())?;
+            self.does(one, [("place", progress(one.pages.max(1))), ("done", "1".into())].into_iter())?;
         }
         change.finish()?;
         Ok(all)

@@ -1,3 +1,4 @@
+use Lookup, Search from "./lookup.contract"
 use Correct from "./correct.contract"
 use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./shapes.contract"
 use Rating, Tags from "./tags.contract"
@@ -18,6 +19,10 @@ fn news(c: Chapter) -> string = mended(c.fixed) != "" ? (c.done ? `${mended(c.fi
 component Hero:
   props:
     it: About
+    search: Search
+    find_details: action
+    lookup_now: action
+    apply_details: action
     title: string
     at: string
     wide: bool
@@ -86,6 +91,7 @@ component Hero:
             text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
       Rating(is=(it.rating ?? ""), rate=rate)
       Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+      Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
 
 // Where each chapter's piece of the route is drawn, reading down the screen.
 fn stop(c: Chapter, now: string) -> string = c.done ? "done" : c.release == some(now) ? "here" : "ahead"

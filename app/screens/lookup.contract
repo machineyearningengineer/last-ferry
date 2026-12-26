@@ -1,0 +1,132 @@
+// No request goes out when opening a series. Let the reader see and edit what will leave the device first.
+use About, said from "./shapes.contract"
+use Field, Go, Plain from "../look/parts.contract"
+use Switch from "../look/choice.contract"
+use Look, Small, Strong from "../look/style.contract"
+
+type Suggestion = { id: string, title: string, year: string, creator: string, summary: string, genres: string }
+type Results = { matches: Suggestion[5] }
+type Search = { target: string, query: string, sent: bool, busy: bool, problem: string, results: Results }
+
+members App:
+  state looking_for = ""
+  state lookup_words = ""
+  state lookup_ready = false
+  state lookup_wrong = ""
+  mutation suggested as shape Results then lookupDone
+    on failed(e):
+      lookup_wrong = said(e.message)
+  mutation selected_details as shape bool then detailsSaved
+    on failed(e):
+      lookup_wrong = said(e.message)
+  derive searching_details = pending(suggested) || pending(selected_details)
+  derive details_search = Search(target=looking_for, query=lookup_words, sent=lookup_ready, busy=searching_details, problem=lookup_wrong, results=(suggested ?? Results(matches=[])))
+  action looking(id: string, title: string):
+    if !searching_details:
+      looking_for = id
+      lookup_words = title
+      lookup_wrong = ""
+      lookup_ready = false
+  action askAniList:
+    if !searching_details && looking_for == inside && inside != "" && lookup_words.trim() != "":
+      lookup_wrong = ""
+      lookup_ready = false
+      send suggested = lookup(lookup_words.trim())
+  action lookupDone:
+    lookup_ready = looking_for == inside && inside != ""
+  action takeDetails(id: string, title: string, creator: string, summary: string, genres: string):
+    if !searching_details && id == inside && id == looking_for && id != "" && lookup_ready:
+      lookup_wrong = ""
+      send selected_details = saveDetails(id, title, creator, summary, genres)
+  action detailsSaved:
+    looking_for = ""
+    lookup_ready = false
+    changes = changes + 1
+
+component Lookup:
+  props:
+    it: About
+    search: Search
+    edit: action
+    ask: action
+    apply: action
+  inject:
+    look: Look
+  state which = 0
+  action start:
+    which = 0
+    edit(it.id, it.title)
+  action typeQuery(value: string):
+    which = 0
+    edit(it.id, value)
+  action sendQuery:
+    which = 0
+    ask()
+  action move(delta: number):
+    which = which + delta
+  derive all = search.results.matches
+  view:
+    if search.target != it.id || it.id == "":
+      Plain(says="Find details", id="find-details", press=start)
+    else:
+      column(width="100%", gap=12, testId="lookup"):
+        text("AniList will see the title you send.", class=Small, color=look.sub, testId="lookup-disclosure")
+        Field(value=search.query, typed=typeQuery, send=sendQuery, hint="Series title", says="Title to send to AniList", id="lookup-query")
+        if search.problem != "":
+          text(search.problem, class=Small, color=look.ink, role="alert", testId="lookup-error")
+        if !search.sent:
+          Go(says=(search.busy ? "Asking…" : "Ask AniList"), press=sendQuery, off=(search.busy || search.query.trim() == ""), id="ask-anilist")
+        elif all.isEmpty():
+          text("No matches on AniList. Try fewer words.", class=Small, color=look.sub, testId="lookup-empty")
+        else:
+          row(width="100%", align-items="center", justify-content="space-between"):
+            if which > 0:
+              Plain(says="Previous", press=move(-1), id="previous-match")
+            text(`Match ${which + 1} of ${all.length}`, class=Small, color=look.sub, testId="lookup-count")
+            if which + 1 < all.length:
+              Plain(says="Next", press=move(1), id="next-match")
+          for m in all.slice(which, which + 1) key=m.id:
+            Compare(it=it, found=m, busy=search.busy, apply=apply)
+        if !search.busy:
+          Plain(says="Cancel", press=edit("", ""), id="cancel-lookup")
+
+component Compare:
+  props:
+    it: About
+    found: Suggestion
+    busy: bool
+    apply: action
+  inject:
+    look: Look
+  state title = false
+  state creator = false
+  state summary = false
+  state genres = false
+  action changeTitle(value: bool):
+    title = value
+  action changeCreator(value: bool):
+    creator = value != it.people.isEmpty()
+  action changeSummary(value: bool):
+    summary = value != (it.blurb == "")
+  action changeGenres(value: bool):
+    genres = value != it.tags.isEmpty()
+  derive take_title = found.title != it.title && title
+  derive take_creator = found.creator != "" && found.creator != it.people.join(", ") && creator != it.people.isEmpty()
+  derive take_summary = found.summary != "" && found.summary != it.blurb && summary != (it.blurb == "")
+  derive take_genres = found.genres != "" && genres != it.tags.isEmpty()
+  derive some_fields = take_title || take_creator || take_summary || take_genres
+  action save:
+    if !busy && some_fields:
+      apply(it.id, (take_title ? found.title : ""), (take_creator ? found.creator : ""), (take_summary ? found.summary : ""), (take_genres ? found.genres : ""))
+  view:
+    column(width="100%", gap=8):
+      text([found.title, found.year].filter(s => s != "").join(", "), class=Strong, color=look.ink, testId="match-title")
+      if found.title != it.title:
+        Switch(says="Title", more=`On your shelf\n${it.title}\nAniList\n${found.title}`, on=take_title, flip=changeTitle, id="take-title")
+      if found.creator != "" && found.creator != it.people.join(", "):
+        Switch(says="By", more=(it.people.isEmpty() ? found.creator : `On your shelf\n${it.people.join(", ")}\nAniList\n${found.creator}`), on=take_creator, flip=changeCreator, id="take-creator")
+      if found.summary != "" && found.summary != it.blurb:
+        Switch(says="Summary", more=(it.blurb == "" ? found.summary : `On your shelf\n${it.blurb}\nAniList\n${found.summary}`), on=take_summary, flip=changeSummary, id="take-summary")
+      if found.genres != "":
+        Switch(says="Add tags", more=(it.tags.isEmpty() ? found.genres : `On your shelf\n${it.tags.join(", ")}\nAniList\n${found.genres}`), on=take_genres, flip=changeGenres, id="take-genres")
+      Go(says="Save selected details", press=save, off=(busy || !some_fields), id="save-details")

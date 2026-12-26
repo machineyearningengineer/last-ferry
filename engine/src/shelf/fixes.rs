@@ -210,7 +210,7 @@ impl Shelf {
     /// Everything you did in one version, done in another one at the very same time. So doing this twice changes nothing, all
     /// your devices end up with the same, and whatever you did later still counts. `tell` says which pages are new to you.
     pub(super) fn carry(&self, from: (&[u8], &[Print]), to: (&[u8], &[Print]), tell: bool) -> R<()> {
-        let sql = "select what, spot, value, at from yours.fact where about = ? and what in ('place', 'done', 'mark', 'way', 'maker', 'rating', 'tag', 'nickname', 'retitle', 'renumber')";
+        let sql = "select what, spot, value, at from yours.fact where about = ? and what in ('place', 'done', 'mark', 'way', 'maker', 'rating', 'tag', 'nickname', 'retitle', 'renumber', 'byline', 'synopsis')";
         let read = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?));
         let did: Vec<(String, i64, String, i64)> = self.db.all(sql, [from.0], read)?;
         // Another length, and not one page the same: that's another book with the same name.
@@ -252,7 +252,7 @@ impl Shelf {
             if let Some(page) = (what == "place").then(|| value.parse::<i64>().ok()).flatten() {
                 let end = done && page >= first;
                 let page = if end { last } else { to_page(&map, page).unwrap_or(page.clamp(1, last.max(1))) };
-                value = page.to_string();
+                value = super::places::progress(u64::try_from(page)?);
             }
             self.keep(&Fact { about: to.0.into(), what, spot, value, at })?;
         }

@@ -20,6 +20,7 @@ mod people;
 pub(crate) mod piles;
 mod places;
 mod rows;
+mod selection;
 mod sift;
 mod signed;
 mod yours;

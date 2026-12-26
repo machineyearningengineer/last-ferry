@@ -14,15 +14,24 @@ impl Shelf {
         self.choose(series, "nickname", 0, title)
     }
 
+    pub(crate) fn personal_details(&self, series: &Series, by: Option<&str>, synopsis: Option<&str>) -> R<()> {
+        if let Some(by) = by {
+            self.choose(series, "byline", 0, by)?;
+        }
+        if let Some(text) = synopsis {
+            self.choose(series, "synopsis", 0, text)?;
+        }
+        Ok(())
+    }
     /// Both the original and the reader's title find the same series.
-    pub(super) fn nickname(&self, series: i64, title: &str) -> R<()> {
-        let kind = Kind::Also as i64;
-        self.db.run("update name set yours = 0 where part = ? and kind = ? and yours = 1", params![series, kind])?;
+    pub(super) fn personal_name(&self, series: i64, title: &str, kind: Kind) -> R<()> {
+        let code = kind as i64;
+        self.db.run("update name set yours = 0 where part = ? and kind = ? and yours = 1", params![series, code])?;
         if !title.is_empty() {
             let folded = fold(title);
             let sql = "select id from name where part = ? and kind = ? and folded = ?";
-            if self.db.one(sql, params![series, kind, folded], |r| r.get::<_, i64>(0))?.is_none() {
-                let id = self.name_it(series, Kind::Also, title, &folded)?;
+            if self.db.one(sql, params![series, code, folded], |r| r.get::<_, i64>(0))?.is_none() {
+                let id = self.name_it(series, kind, title, &folded)?;
                 self.db.run("update name set yours = 1 where id = ?", [id])?;
             }
         }

@@ -13,6 +13,7 @@ use crate::{
 };
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
+const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
 const RELEASE: Need =
     Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
 pub(crate) const SERIES: Need =
@@ -111,6 +112,7 @@ pub const ALL: &[Action] = &[
         needs: &[
             RELEASE,
             may("page", Kind::Number, "The page you're on. The first is 1"),
+            PLACE,
             may("skipped", Kind::Yes, "You jumped there, so getting to the end doesn't finish it"),
             may("upto", Kind::Yes, "All of this one, and every chapter before it"),
             may("off", Kind::Yes, "Forget it, as if you'd never opened it"),
@@ -121,7 +123,12 @@ pub const ALL: &[Action] = &[
     Action {
         name: "mark",
         says: "Bookmark a page. Without one, that's the page you're on",
-        needs: &[RELEASE, may("page", Kind::Number, "The first is 1"), may("off", Kind::Yes, "Take the mark off")],
+        needs: &[
+            RELEASE,
+            may("page", Kind::Number, "The first is 1"),
+            PLACE,
+            may("off", Kind::Yes, "Take the mark off"),
+        ],
         does: Does::Changes,
         run: mark,
     },
@@ -184,6 +191,7 @@ pub const ALL: &[Action] = &[
     crate::shelf::piles::portable::LIST,
     crate::shelf::piles::portable::OPEN,
     crate::correct::CORRECT,
+    crate::history::lookup::LOOKUP,
     liking::RATE,
     liking::TAG,
     liking::TAGS,

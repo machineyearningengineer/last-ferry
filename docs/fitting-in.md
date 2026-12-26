@@ -77,6 +77,12 @@ In a browser on the computer that’s sharing, give the site the link `allow` pr
 
 No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. Ferries’ own [private lines](../spec/README.md#private-lines) don’t help here, because a browser wants a certificate from a company it knows.
 
+### Open a bookmarked picture
+
+For a comic, `ferry marks --json` gives a `release` and a [place](../spec/README.md#a-place-inside-a-release) such as `"3"`. Pass those back with `ferry read RELEASE --place 3` or `ferry mark RELEASE --place 3`. The older `--page 3` works too. Use one at a time. A place must point to an existing picture.
+
+Append the bookmark’s `fragment`, such as `#/RELEASE/3`, to your own web shelf address to open that picture. A chapter address without the last number still resumes where you left off. Share only the fragment with someone who already has that chapter. Your own shelf address contains a secret.
+
 ### My app knows what somebody reads
 
 Write one small file, and `ferry import` brings it in. **Tested**
@@ -117,3 +123,14 @@ ferry open-pile --file list.json --keep PRINT ~/Comics
 ```
 
 Use the print from the preview. If the file changes, open it again. Each accepted list creates a separate pile. A list can hold up to 500 comics.
+
+### Include the comics
+
+While sharing from the command line, send the reading list and a separate invitation. Check who can see each title with `ferry shown` first. Public shelves must turn off public sharing before using this option.
+
+```sh
+ferry invite Sam --pile ID ~/Comics
+ferry uninvite Sam ~/Comics
+```
+
+Give the link only to Sam. The invitation covers the chapters on this device at the time you made it. Adding titles later never expands it. Editing or removing the pile does not cancel the link. Use `uninvite` to end it. Making a series private hides its pages and closes the list while it is hidden. Rebuilding the index also closes the list. End the old invitation and make a fresh one to share again. Copies already received stay with the reader.

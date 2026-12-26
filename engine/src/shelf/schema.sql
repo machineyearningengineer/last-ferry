@@ -13,7 +13,7 @@ create table series(
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
   seen integer not null default 0,     -- when you last opened one
   came integer not null default 0,     -- when the newest of its files was written
-  way text not null default '', maker text not null default '', rating text not null default '', nickname text not null default '', -- what you chose for it. Copied from yours.db
+  way text not null default '', maker text not null default '', rating text not null default '', nickname text not null default '', byline text not null default '', synopsis text not null default '', -- what you chose for it. Copied from yours.db
   private integer not null default 1,  -- only your own devices see it. A new one is, until hidden.rs has looked
   checked integer not null default 0,  -- whether it has
   stage integer as (case when done > 0 and done >= chapters then 2 when seen > 0 or done > 0 then 1 else 0 end), -- from sift.rs
@@ -223,3 +223,6 @@ end;
 -- What changed, for people and agents who follow along.
 create table news(id integer primary key autoincrement, at integer not null, kind text not null, about text not null);
 create table own(name text primary key, value) without rowid;
+
+-- Rebuilding the index closes pile invitations.
+create table selected(scope blob not null, release blob not null, primary key(scope, release)) without rowid;

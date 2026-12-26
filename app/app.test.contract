@@ -41,6 +41,8 @@ answer call "removePile" with {"id":"","says":"Removed Rainy days","undo":"[]"}
 answer call "stepBack" with true
 answer call "rate" with true
 answer call "correct" with true
+answer call "lookup" with {"matches":[{"id":"a","title":"Moonlit","year":"1998","creator":"Sora","summary":"A boat.","genres":"Travel"},{"id":"b","title":"Night lights","year":"2000","creator":"Moth","summary":"Another boat.","genres":"Fantasy"}]}
+answer call "saveDetails" with true
 answer call "tags" with [{"tag":"Harbour","count":3},{"tag":"Horror","count":2}]
 answer call "tagIt" with {"id":"","says":"","undo":""}
 answer call "kept" with [{"id":"v1","name":"Rain, not begun","where":"tag:Rainy is:new","count":3}]
@@ -1708,3 +1710,40 @@ test "reading from About it goes straight back to the shelf":
   back
   clock settle
   expect state subject == ""
+
+test "AniList only sees a title after you ask and you choose what to keep":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect tree missing "lookup"
+  tap "find-details"
+  expect tree has "lookup-disclosure"
+  expect tree missing "match-title"
+  type "lookup-query" "Night"
+  tap "ask-anilist"
+  clock data
+  expect text "lookup-count" == "Match 1 of 2"
+  expect text "match-title" == "Moonlit, 1998"
+  tap "next-match"
+  expect text "match-title" == "Night lights, 2000"
+  tap "take-title"
+  expect state changes == 0
+  tap "save-details"
+  clock data
+  expect tree missing "lookup"
+  expect state changes == 1
+
+test "a failed comic reports the problem and leaves the shelf usable":
+  size 390x844
+  clock data
+  fail call "add__module" as unavailable times 1
+  tap "new"
+  tap "add"
+  clock settle
+  clock data
+  expect tree has "import-error"
+  expect tree has "series-1"
+  tap "clear-import"
+  expect tree missing "import-error"
