@@ -133,12 +133,12 @@ component App:
   resource wakes = woke() as shape number else empty()
   derive visit = changes + wakes
   state filling = 0
-  resource opening = home(visit) as shape Opening else empty()
-  derive at = opening.at
+  resource shelf_open = home(visit) as shape Opening else empty()
+  derive at = shelf_open.at
   derive opened = at != ""
   // Somebody looks through the folder while you're already reading, so the shelf fills while you watch. It's asked again in
   // place once they've found something. Opening it again would only send them round once more.
-  resource eyes = looking(opening.look) as shape Eyes else empty() when opened
+  resource eyes = looking(shelf_open.look) as shape Eyes else empty() when opened
   state found_seen = 0
   task look_on when eyes.on:
     every(1000, lookOn)
@@ -151,7 +151,7 @@ component App:
     found_seen = eyes.found
     filling = filling + 1
     grown = grown + 1
-    refresh going
+    refresh continuing
     refresh moving
     refresh mine
 
@@ -917,8 +917,8 @@ component App:
     manual_wrong = ""
     query = value
   derive place_name = titled(show, shape == "flow" ? first(stacks.filter(h => h.id == alone).map(h => h.title)) ?? "Piles" : "Piles")
-  derive broken = failed(opening) || failed(shelves) || eyes.why != ""
-  derive why = eyes.why != "" ? said(eyes.why) : match failure(opening) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
+  derive broken = failed(shelf_open) || failed(shelves) || eyes.why != ""
+  derive why = eyes.why != "" ? said(eyes.why) : match failure(shelf_open) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
   // Not while the first look is still going, because then nobody knows.
   derive empty = opened && !(eyes.on && eyes.done == 0) && moving.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
   // A part of the shelf with nothing in it. An empty pile says so itself, except in Flow.

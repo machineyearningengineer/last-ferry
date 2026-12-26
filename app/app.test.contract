@@ -443,6 +443,9 @@ test "the shelf fills while Ferry is still looking, and never says it's empty be
   answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
   clock +1000
   clock data
+  // The shelf refresh runs on the next tick after the poll.
+  clock +10
+  clock data
   expect tree has "series-2"
   // The last of it comes when the look ends, and the folder isn't opened again for it.
   answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"job":"","now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
