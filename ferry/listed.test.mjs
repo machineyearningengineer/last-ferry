@@ -32,10 +32,14 @@ const rot = (name, who = "ben") => {
   db.prepare("update file set size = ?, changed = ?, touched = ?, inode = ? where cast(path as text) = ?").run(s.size, s.mtimeNs, s.ctimeNs, s.ino, `${name}.cbz`); db.close()
 }
 
-for (const who of ["ann", "cat", "ben", "dan"]) mkdirSync(`${tmp}/${who}`)
+for (const who of ["ann", "cat", "ben", "dan", "eve"]) mkdirSync(`${tmp}/${who}`)
 for (const name of ["Low Tide", "Paper Fox"]) writeFileSync(file("ann", name), zip(pages()))
 writeFileSync(file("cat", "Night Garden"), zip(pages()))
 const [ann, cat] = await Promise.all([share("ann"), share("cat")])
+for (const link of [ann, cat]) {
+  const listed = await run("eve", "copy", link, "--opened")
+  T("following adds a shelf without copying its chapters", listed.code === 0 && !readdirSync(tmp + "/eve").some(f => f.endsWith(".cbz")))
+}
 await run("ben", "copy", cat, "--keep-free", "0"); await stop("cat")
 
 // From here on, something else answers at Cat's address. It counts who calls, and hangs up.
@@ -55,7 +59,14 @@ writeFileSync(file("dan", "Mine"), readFileSync(file("ann", "Paper Fox"))); awai
 rot("Mine", "dan"); await run("dan", "check"); const twin = await run("dan", "repair", "--keep-free", "0")
 T("the same pages under somebody else's name are found too", twin.code === 0 && (await run("dan", "check")).code === 0, twin.said.trim().split("\n").at(-1))
 
-await stop("ann"); rot("Low Tide"); await run("ben", "check")
+await stop("ann")
+for (const [query, title] of [["tide", "Low Tide"], ["garden", "Night Garden"]]) {
+  const found = await run("eve", "find", query, "--json")
+  const hits = JSON.parse(found.said)
+  T("offline search finds " + title + " on a followed shelf", found.code === 0 && !hits.guess &&
+    hits.series.length === 1 && hits.series[0].title === title && !readdirSync(tmp + "/eve").some(f => f.endsWith(".cbz")))
+}
+rot("Low Tide"); await run("ben", "check")
 const alone = await run("ben", "repair", "--keep-free", "0")
 T("with them away it stays damaged, and still nobody else is asked", alone.code === 1 && calls === 0, `${calls} calls`)
 
