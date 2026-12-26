@@ -140,6 +140,15 @@ impl Shelf {
         all.extend(names.as_ref().and_then(|names| names.get(about)).into_iter().flatten());
         Ok(all)
     }
+    /// Everything that's said `what`, and what it says. Not what was taken back.
+    pub(crate) fn told_with(&self, what: &'static str) -> R<Vec<(Vec<u8>, String)>> {
+        // Written out, so SQLite can see which index is meant.
+        let sql = format!("select about, value from yours.fact where what = '{what}' and value <> ''");
+        self.db.all(&sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
+    }
+    pub(crate) fn hear_one(&self, fact: &Fact) -> R<()> {
+        self.keep(fact).map(drop)
+    }
     pub(super) fn choice(&self, series: &Series, what: &str) -> R<Option<String>> {
         let sql = format!("select {what} from series where id = ? and {what} <> ''");
         self.db.one(&sql, [series.id], |r| r.get(0))

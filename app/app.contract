@@ -14,6 +14,7 @@ use First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
 use Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
+use Filters, Kept, Sought, filters, tagged from "./screens/filter.contract"
 use Here, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
 use Servers, There from "./screens/servers.contract"
 use Elsewhere from "./screens/elsewhere.contract"
@@ -132,8 +133,44 @@ component App:
   // The part of the shelf you're looking at: all of it, "reading", "new", "read", "saved", or one pile.
   state show = ""
   state sort = "name" persist
-  derive alone = show.startsWith("pile ") ? show.slice(5) : ""
-  derive sifted = show != "" && asked == ""
+  // Filters are typed where names are, so what's in the search box can be either.
+  derive filtering = filters(query)
+  derive part = filtering ? `where ${query.trim()}` : show
+  derive alone = part.startsWith("pile ") ? part.slice(5) : ""
+  derive sifted = part != "" && asked == ""
+  // The pills are out before there's a filter, if you asked for them.
+  state composing = false
+  derive piled = (filtering || composing) && asked == ""
+  resource looked_for = sought(filtering ? query.trim() : "", visit) as shape Sought else empty() when piled
+  resource views_kept = kept(visit) as shape Kept[200] else empty() when opened && (piled || railing || top(nav).name == "rail")
+  mutation view_kept as shape Stacked then viewsChanged
+  action setFilters(typed: string):
+    query = typed
+    show = ""
+    composing = true
+  action clearFilters:
+    query = ""
+    composing = false
+  action compose:
+    show = ""
+    query = ""
+    composing = true
+    peek = false
+    if top(nav).name == "rail":
+      nav = back(nav)
+  action keepThis(name: string):
+    haptic("selection")
+    send view_kept = keepView(query.trim(), name)
+  action dropThis(id: string):
+    let v = first(views_kept.filter(v => v.id == id)) ?? Kept(id="", name="", where="", count=0)
+    haptic("selection")
+    send view_kept = dropView(id, v.name, v.where)
+  action viewsChanged:
+    let did = view_kept ?? Stacked(id="", says="", undo="")
+    refresh views_kept
+    step_back = did.undo
+    undo_says = did.says
+    undoable = "pile"
   // It stays beside the shelf where there's room for both. On a small window it's laid over it, and goes once you've picked.
   // While you drag, it also comes out when you reach the edge.
   state rail = false persist
@@ -155,9 +192,10 @@ component App:
   action peekIn:
     peek = false
   action pickView(id: string):
-    show = id
+    show = id.startsWith("where ") ? "" : id
     unfolded = id.startsWith("pile ") ? id.slice(5) : ""
-    query = ""
+    query = id.startsWith("where ") ? id.slice(6) : ""
+    composing = false
     peek = false
     if top(nav).name == "rail":
       nav = back(nav)
@@ -170,7 +208,7 @@ component App:
     show = ""
     unfolded = ""
 
-  resource shelves = shelf(after ?? "", show, sort)
+  resource shelves = shelf(after ?? "", part, sort)
     pages after: string
     next (page, prev) => page.next
     limit 16
@@ -337,7 +375,7 @@ component App:
       pile_name = ""
 
   // What you made of it, and your tags.
-  resource labels = tags(visit) as shape Labelled[500] else empty() when inside != "" || top(nav).name == "pile"
+  resource labels = tags(visit) as shape Labelled[500] else empty() when inside != "" || piled || top(nav).name == "pile"
   mutation rated as shape bool then judged
   mutation labelled as shape Stacked then judgedAll
   action rateIt(how: string):
@@ -362,7 +400,8 @@ component App:
       undo_says = did.says
       undoable = "pile"
   action lookFor(tag: string):
-    query = tag
+    query = tagged(tag)
+    show = ""
     nav = go(nav, "/")
 
   // What's on its way. It's only watched while something is moving, and the shelf is asked again once a series begins
@@ -724,7 +763,7 @@ component App:
     send keeping = keepFrom(which, book)
 
   state query = ""
-  derive asked = query.trim()
+  derive asked = filters(query) ? "" : query.trim()
   resource hits = find(asked, visit) as shape Found else empty() when asked != ""
 // Everything's on the screen once. What you're in the middle of comes first.
   derive known = going.map(g => g.id)
@@ -734,9 +773,9 @@ component App:
   derive fresh_in = moving.filter((s, i) => !known.includes(s.id) && (s.job != s.id || (!titles.includes(s.title) && moving.slice(0, i).every(x => x.title != s.title))))
   derive afloat_ids = moving.map(s => s.id)
   derive on_it = shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat()
-  derive stock = alone != "" ? inner.all.map(m => m.s).filter(s => s.id != "") : show != "" ? on_it.map(s => moving.find(x => x.id == s.id) ?? s) : (beside ? going.slice(1) : []).concat(fresh_in).concat(on_it.filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
+  derive stock = alone != "" ? inner.all.map(m => m.s).filter(s => s.id != "") : part != "" ? on_it.map(s => moving.find(x => x.id == s.id) ?? s) : (beside ? going.slice(1) : []).concat(fresh_in).concat(on_it.filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
   // Only the whole shelf starts with it.
-  derive front = asked == "" && show == "" ? going : []
+  derive front = asked == "" && part == "" && !composing ? going : []
   derive lead = beside && !front.isEmpty() ? each - 2 : 0
   // Piles go before the comics, in the same rows. Spines have rows of their own.
   derive beside_it = asked == "" ? heaps.slice(0, lead) : []
@@ -749,7 +788,7 @@ component App:
   derive going_row = front.isEmpty() ? [] : [Shelfful(id="going", series=stock.slice(0, max(0, lead - heaps.length)), heaps=beside_it, within=[])].concat(beside_it.some(h => h.id == unfolded) && inner.id == unfolded ? tray(inner, abreast) : [])
   derive heap_rows = sifted ? (alone != "" && inner.id == alone ? tray(inner, abreast) : []) : heaped(heaps_on, found.slice(0, fill), unfolded, inner, abreast)
   // A Mac's bar has no room for a title, so with the list closed, the shelf says which part of it this is. A pile says so itself.
-  derive where_on = mac && sifted && !docked && (alone == "" || shape == "flow") ? [Shelfful(id="where", series=[], heaps=[], within=[])] : []
+  derive where_on = piled || mac && sifted && !docked && (alone == "" || shape == "flow") ? [Shelfful(id="where", series=[], heaps=[], within=[])] : []
   derive rows = shape == "flow" ? [] : shape == "spines" ? racks(found.slice(0, 1020), room, spines) : blocks.map(b => rowsOf(b, each)).flat()
   // The spine that has slid out to show its cover.
   state out = ""
@@ -761,7 +800,7 @@ component App:
   derive place_name = titled(show, shape == "flow" ? first(stacks.filter(h => h.id == alone).map(h => h.title)) ?? "Piles" : "Piles")
   derive broken = failed(at) || failed(shelves)
   derive why = match failure(at) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
-  derive empty = opened && moving.isEmpty() && asked == "" && show == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  derive empty = opened && moving.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
   // A part of the shelf with nothing in it. An empty pile says so itself, except in Flow.
   derive nothing = sifted && stock.isEmpty() && (alone != "" ? shape == "flow" && !pending(inner) : !pending(shelves) && !failed(shelves))
   action onward:
@@ -1025,7 +1064,7 @@ component App:
             row(flex=1, min-height=0):
               if docked:
                 column(width=236, flex-shrink=0, min-height=0, box-sizing="border-box", padding=`${undoable != "" && undoable != "pile" ? 0 : bar_top}px 0 0`, background-color=look.panel, testId="docked"):
-                  Rail(all=views(counts, show), show=show, piles=stacks, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+                  Rail(all=views(counts, show), show=part, piles=stacks, kept=views_kept, compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
               column(flex=1, min-width=0, min-height=0):
                 if broken:
                   column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
@@ -1043,7 +1082,7 @@ component App:
                       Plain(says="I read on another device", press=toDevices, id="first-devices")
                 elif nothing:
                   column(flex=1, align-items="center", justify-content="center", padding=32, testId="nothing"):
-                    text(alone != "" ? "This pile is empty" : bare_view(show), class=Strong, color=look.sub, text-align="center")
+                    text(alone != "" ? "This pile is empty" : filtering ? "Nothing fits all of that" : bare_view(show), class=Strong, color=look.sub, text-align="center")
                 elif missed:
                   column(flex=1, align-items="center", justify-content="center", padding=32, testId="missed"):
                     text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
@@ -1057,7 +1096,10 @@ component App:
                       scroll(id="shelf", flex=1, min-height=0, testId="shelf"):
                         column(width="100%", min-height="100%"):
                           if !where_on.isEmpty():
-                            Here(says=place_name, side=side, all=pickView)
+                            if piled:
+                              Filters(it=looked_for, typed=query, tags=labels, view=(first(views_kept.filter(v => v.where == query.trim()).map(v => v.id)) ?? ""), side=side, above=!mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, done=clearFilters)
+                            else:
+                              Here(says=place_name, side=side, all=pickView)
                           if !front.isEmpty():
                             scroll(overflow-x="auto", overflow-y="hidden", width="100%", flex-shrink=0, testId="going"):
                               row(gap=24, padding=`8px ${side}px 20px`):
@@ -1070,7 +1112,10 @@ component App:
                       for r in where_on.concat(going_row).concat(heap_rows).concat(rows) key=r.id:
                         column(width="100%"):
                           if r.id == "where":
-                            Here(says=place_name, side=side, all=pickView)
+                            if piled:
+                              Filters(it=looked_for, typed=query, tags=labels, view=(first(views_kept.filter(v => v.where == query.trim()).map(v => v.id)) ?? ""), side=side, above=!mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, done=clearFilters)
+                            else:
+                              Here(says=place_name, side=side, all=pickView)
                           elif r.id == "going" && !beside:
                             scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
                               row(gap=24, padding=`8px ${side}px 20px`):
@@ -1110,7 +1155,7 @@ component App:
               // Pressing anywhere else puts it away.
               button(press=peekIn, appearance="none", position="absolute", inset=0, aria-label="Close the list", testId="peek-away")
               column(position="absolute", left=0, top=0, bottom=0, width=252, box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.panel, border-right-width=2, border-right-style="solid", border-right-color=look.rule, testId="peeking"):
-                Rail(all=views(counts, show), show=show, piles=stacks, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+                Rail(all=views(counts, show), show=part, piles=stacks, kept=views_kept, compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
             // Take a comic to the edge, and the piles come out to meet it.
             if mac && grabbed != "" && !railing:
               column(position="absolute", left=0, top=0, bottom=0, width=28, dropAccept="x-exact/comic", drop=landOff("edge"), dragenter=peekOut, testId="edge")
@@ -1257,7 +1302,7 @@ component App:
         elif e.name == "rail":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your shelf", edge=(20 + gutter), close=back)
-            Rail(all=views(counts, show), show=show, piles=stacks, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+            Rail(all=views(counts, show), show=part, piles=stacks, kept=views_kept, compose=compose, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
         elif e.name == "pile":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="About this pile", edge=(20 + gutter), close=back)

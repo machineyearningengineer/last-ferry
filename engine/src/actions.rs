@@ -9,7 +9,7 @@ use crate::{
     dress::{restyle, theme},
     entry, gone, hide, history, invite, keep, liking, limit, pack, pile,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
-    room, servers, sites, spare,
+    room, servers, sites, spare, view,
 };
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
@@ -20,6 +20,7 @@ pub(crate) const SERIES: Need =
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
+const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang: and pile:; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
     Action {
@@ -51,6 +52,7 @@ pub const ALL: &[Action] = &[
         name: "series",
         says: "List the series on the shelf, a screen at a time. A work on its own is a series of one",
         needs: &[
+            may("where", Kind::Text, WHERE),
             may("only", Kind::Text, "new, reading or read. All of them unless you say"),
             may("saved", Kind::Yes, "Only the ones that are all here"),
             may("sort", Kind::Text, "name, opened or added. The last two put the latest first. By name unless you say"),
@@ -182,6 +184,8 @@ pub const ALL: &[Action] = &[
     liking::RATE,
     liking::TAG,
     liking::TAGS,
+    view::VIEWS,
+    view::VIEW,
     history::IMPORT,
     history::EXPORT,
     Action {

@@ -1,0 +1,76 @@
+use super::super::sift::tests::{read, titles};
+use super::*;
+use crate::entry::tests::Home;
+use serde_json::{Value, json};
+
+#[test]
+fn what_you_type_is_what_it_means() {
+    let asks = Asks::read(r#"night tag:"Rainy days",slow -is:READ Re:Zero added:2026-12"#);
+    assert_eq!(asks.words, "night Re:Zero");
+    let text: Vec<_> = asks.all.iter().map(Filter::text).collect();
+    assert_eq!(text, [r#"tag:"Rainy days",slow"#, "-is:read", "added:2026-12"]);
+    assert_eq!(Asks::read(&text.join(" ")).all, asks.all, "writing it down and reading it back changes nothing");
+    // A phone types these quotes by itself.
+    assert_eq!(Asks::read("tag:“Rainy days”").all[0].any, ["Rainy days"]);
+    // Half typed, or something it can't be.
+    let odd = Asks::read("tag: is:good opened:12-2026 is:new");
+    assert_eq!((odd.all.len(), odd.odd.len()), (1, 3));
+    assert_eq!(odd.odd[1], "`is:` can be new, reading, read, unread, saved, private");
+    assert_eq!(Asks::read("  "), Asks::default());
+}
+
+#[test]
+fn each_filter_does_what_it_says() {
+    let home = Home::new("filter");
+    let info = |tags: &str, by: &str, lang: &str| {
+        format!("<Tags>{tags}</Tags><Writer>{by}</Writer><LanguageISO>{lang}</LanguageISO>")
+    };
+    home.put_with("Ash/1.cbz", 1, Some(&info("Horror, Slow", "Kentaro Mori", "en")));
+    home.put_with("Birch/1.cbz", 2, Some(&info("Horror", "Ann Lee", "pt-BR")));
+    home.put_with("Cedar/1.cbz", 3, Some(&info("Slow", "Ann Lee", "ja")));
+    home.put("Elm/1.cbz", 4);
+    home.put("Elm/2.cbz", 5);
+    let ids = home.series();
+    read(&home, &ids["Ash"], false);
+    read(&home, &ids["Elm"], false);
+    home.ask("rate", json!({ "series": ids["Ash"], "as": "loved" })).unwrap();
+    home.ask("pile", json!({ "name": "Later on", "series": ids["Cedar"] })).unwrap();
+    let is = |says: &str| titles(&home, json!({ "where": says })).join(" ");
+    for (says, want) in [
+        ("tag:horror", "Ash Birch"),
+        ("tag:horror tag:slow", "Ash"),
+        ("tag:horror,slow", "Ash Birch Cedar"),
+        ("-tag:horror", "Cedar Elm"),
+        ("tag:hor", ""),
+        ("is:read", "Ash"),
+        ("is:unread", "Birch Cedar Elm"),
+        ("is:new,reading", "Birch Cedar Elm"),
+        ("is:saved -is:new", "Ash Elm"),
+        ("rated:loved", "Ash"),
+        ("rated:none", "Birch Cedar Elm"),
+        ("by:lee", "Birch Cedar"),
+        ("by:\"ann lee\" lang:pt", "Birch"),
+        ("lang:ja,en", "Ash Cedar"),
+        ("pile:\"later on\"", "Cedar"),
+        ("added:today", "Ash Birch Cedar Elm"),
+        ("added:1999", ""),
+        ("opened:week", "Ash Elm"),
+        ("-opened:year", "Birch Cedar"),
+        ("bir", "Birch"),
+        ("lee -tag:horror", "Cedar"),
+        ("is:private", ""),
+    ] {
+        assert_eq!(is(says), want, "{says}");
+    }
+    let sorted = titles(&home, json!({ "where": "is:saved", "sort": "opened" }));
+    assert_eq!(sorted[..2], ["Elm", "Ash"]);
+    let sorted = titles(&home, json!({ "where": "tag:slow,horror", "sort": "opened" }));
+    assert_eq!((sorted[0].as_str(), sorted.len()), ("Ash", 3), "a screen at a time, with nothing twice");
+    assert_eq!(titles(&home, json!({ "where": "tag:horror", "only": "new" })), ["Birch"]);
+    // What it can't be is left out and said, and the rest still counts.
+    let odd = home.ask("series", json!({ "where": "is:good tag:horror ash" })).unwrap();
+    assert_eq!(odd["series"].as_array().map(Vec::len), Some(1));
+    assert_eq!((&odd["words"], &odd["where"][0]["text"]), (&json!("ash"), &json!("tag:horror")));
+    assert!(odd["odd"][0].as_str().unwrap().starts_with("`is:` can be new"));
+    assert_eq!(home.ask("series", json!({})).unwrap().get("where"), None::<&Value>);
+}

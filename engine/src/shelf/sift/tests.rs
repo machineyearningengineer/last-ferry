@@ -3,7 +3,7 @@ use crate::entry::tests::Home;
 use serde_json::{Value as Json, json};
 use std::time::{Duration, SystemTime};
 
-fn titles(home: &Home, told: Json) -> Vec<String> {
+pub(in crate::shelf) fn titles(home: &Home, told: Json) -> Vec<String> {
     let (mut all, mut after) = (vec![], Json::Null);
     loop {
         let mut told = told.clone();
@@ -20,7 +20,7 @@ fn titles(home: &Home, told: Json) -> Vec<String> {
     }
 }
 /// Each has one page, so getting there finishes it, unless you only jumped there.
-fn read(home: &Home, id: &Json, skipped: bool) {
+pub(in crate::shelf) fn read(home: &Home, id: &Json, skipped: bool) {
     let works = home.ask("shelf", json!({ "series": id })).unwrap();
     home.ask("read", json!({ "release": works["works"][0]["release"], "page": 1, "skipped": skipped })).unwrap();
 }
@@ -30,13 +30,18 @@ pub(crate) fn every_way(shelf: &Shelf) {
     for sort in Sort::ALL {
         for stage in [None].into_iter().chain(Stage::ALL.map(Some)) {
             for saved in [false, true] {
-                let sift = Sift { stage, saved, sort };
-                let (first, end) = shelf.sifted(sift, &[], 5).unwrap();
+                let sift = Sift { stage, saved, sort, asks: Asks::default() };
+                let (first, end) = shelf.sifted(&sift, &[], 5).unwrap();
                 assert_eq!(first.len(), if stage.is_none_or(|stage| stage == Stage::New) { 5 } else { 0 }, "{sift:?}");
-                let second = end.map(|end| shelf.sifted(sift, &end, 5).unwrap().0).unwrap_or_default();
+                let second = end.map(|end| shelf.sifted(&sift, &end, 5).unwrap().0).unwrap_or_default();
                 assert!(second.iter().all(|s| first.iter().all(|f| f.id != s.id)), "{sift:?}");
             }
         }
+    }
+    for (says, n) in
+        [("is:new", 61), ("-tag:none", 61), ("-added:year is:new", 61), ("is:read", 0), ("lang:xx by:me", 0)]
+    {
+        assert_eq!(shelf.how_many(&Asks::read(says)).unwrap(), n, "{says}");
     }
     assert_eq!(shelf.staged().unwrap(), ([61, 0, 0], 0));
 }

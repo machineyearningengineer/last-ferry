@@ -84,7 +84,7 @@ pub(super) fn date(year: u64, month: u64, day: u64) -> String {
     }
 }
 /// The day that many milliseconds after 1970 began, in UTC.
-pub(super) fn day(ms: i64) -> String {
+pub(crate) fn day(ms: i64) -> String {
     let Some(days) = u64::try_from(ms).ok().filter(|ms| *ms > 0).map(|ms| ms / 86_400_000) else {
         return String::new();
     };

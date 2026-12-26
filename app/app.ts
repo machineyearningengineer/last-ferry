@@ -51,7 +51,7 @@ export async function home(_visit: number): Promise<string> {
 export async function shelf(after: string, show: string, sort: string): Promise<{ series: Series[]; next: string | null }> {
   // A pile is asked for by itself.
   if (show.startsWith("pile ")) return { series: [], next: null };
-  const part = show === "saved" ? { saved: true } : show ? { only: show } : {};
+  const part = show.startsWith("where ") ? { where: show.slice(6) } : show === "saved" ? { saved: true } : show ? { only: show } : {};
   const { series, next } = await act("series", { ...part, sort, after, most: 60 });
   return { series: series.map(row), next };
 }
@@ -449,4 +449,32 @@ export async function tagIt(series: string, pile: string, tag: string, off: bool
   if (!pile) return stacked("", "");
   if (!changed.length) return stacked("", "");
   return stacked("", `${off ? "Took" : "Put"} ${tags.join(", ")} ${off ? "off" : "on"} ${changed.length} comic${changed.length === 1 ? "" : "s"}`, ["tag", { series: changed.join(","), tag, off: !off }]);
+}
+
+// What was typed, as pills. The words are ours, and what they mean is the engine's.
+type Filter = { key: string; not: boolean; any: string[]; text: string };
+const SAYS = new Map([
+  ["is:new", "Not started"], ["is:reading", "Reading now"], ["is:read", "Finished"], ["is:unread", "Not finished"], ["is:saved", "Saved here"], ["is:private", "Private"],
+  ["rated:loved", "Loved it"], ["rated:liked", "Liked it"], ["rated:no", "Not for me"], ["rated:none", "Not rated"],
+  ["added:today", "Added today"], ["added:week", "Added this week"], ["added:month", "Added this month"], ["added:year", "Added this year"],
+  ["opened:today", "Opened today"], ["opened:week", "Opened this week"], ["opened:month", "Opened this month"], ["opened:year", "Opened this year"],
+]);
+const HOW = new Map([["by", "By "], ["pile", "In "], ["added", "Added "], ["opened", "Opened "]]);
+const says = (key: string, value: string) => SAYS.get(`${key}:${value}`) ?? (key === "lang" ? tongue(value.toLowerCase()) : `${HOW.get(key) ?? ""}${value}`);
+export async function sought(where: string, _visit: number) {
+  if (!where) return { all: [], words: "", odd: [], count: 0 };
+  const it = await act("series", { where, most: 1 });
+  const all = it.where.slice(0, 100).map((f: Filter) => ({ text: f.text, not: f.not, says: `${f.not ? "Not: " : ""}${f.any.map((v) => says(f.key, v)).join(" or ")}` }));
+  return { all, words: it.words, odd: it.odd, count: it.count };
+}
+export async function kept(_visit: number): Promise<{ id: string; name: string; where: string; count: number }[]> {
+  return (await act("views", {})).views.map((v: { id: string; name: string; where: string; count: number }) => ({ id: v.id, name: v.name, where: v.where, count: v.count }));
+}
+export async function keepView(where: string, name: string): Promise<Stacked> {
+  const { view } = await act("view", { where, name });
+  return stacked(view.id, `Kept ${view.name}`, ["view", { id: view.id, off: true }]);
+}
+export async function dropView(id: string, name: string, where: string): Promise<Stacked> {
+  await act("view", { id, off: true });
+  return stacked("", `Removed ${name}`, ["view", { id, where }]);
 }

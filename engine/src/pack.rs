@@ -10,7 +10,7 @@ use crate::{
     copy::room,
     disk, dress, scan,
     shelf::{Shelf, Stamp, liked, piles},
-    size,
+    size, view,
 };
 use aws_lc_rs::digest;
 use ferry_core::Print;
@@ -69,7 +69,7 @@ const AS_IT_WAS: &str = "";
 const YOURS: [&str; 4] = ["place", "done", "mark", "private"];
 /// Your piles go too, and what you said about a whole series.
 fn goes(what: &str) -> bool {
-    YOURS.contains(&what) || liked::WHAT.contains(&what) || piles::WHAT.contains(&what)
+    YOURS.contains(&what) || what == view::WHAT || liked::WHAT.contains(&what) || piles::WHAT.contains(&what)
 }
 /// What you chose for the shelf that means the same anywhere.
 const CHOSE: [&str; 3] = ["name", "limit", "paused"];

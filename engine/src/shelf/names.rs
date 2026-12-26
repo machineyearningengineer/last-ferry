@@ -185,6 +185,10 @@ impl Shelf {
         let rest = self.names(self.with(&all)?.into_iter().filter(|id| !had.contains(id)))?;
         Ok(begins.into_iter().chain(rest).filter_map(|n| Some((fit(asked, &n.folded)?, n))).collect())
     }
+    /// The series with a name of one of these kinds that fits.
+    pub(super) fn named(&self, asked: &str, kinds: &[Kind]) -> R<BTreeSet<i64>> {
+        Ok(self.fitting(asked)?.into_iter().filter(|(_, n)| kinds.contains(&n.kind)).map(|(_, n)| n.part).collect())
+    }
     /// The closest names, for when something was misspelt. The rarest pieces say the most, so those are followed.
     fn guess(&self, asked: &str) -> R<Vec<(Fit, Name)>> {
         let mut score: HashMap<i64, f64> = HashMap::new();

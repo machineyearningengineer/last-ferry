@@ -120,7 +120,7 @@ impl Db {
         for (name, on) in [("private_by", "private"), ("fact_is", "is"), ("fact_joined", "joined")] {
             db.execute(&format!("create index if not exists yours.{name} on fact(spot) where what = '{on}'"), [])?;
         }
-        for what in ["entry", "pile"] {
+        for what in ["entry", "pile", "view"] {
             db.execute(
                 &format!("create index if not exists yours.fact_{what} on fact(about) where what = '{what}'"),
                 [],

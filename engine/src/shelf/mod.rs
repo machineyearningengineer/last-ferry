@@ -5,6 +5,7 @@ mod change;
 mod chapters;
 mod db;
 mod entries;
+pub(crate) mod filter;
 mod fixes;
 mod gone;
 mod health;
@@ -26,6 +27,7 @@ pub(crate) use chapters::Chapter;
 use db::Db;
 pub(crate) use entries::{Entry, Id, LISTS, Says, by_link, entries_in, spot};
 use ferry_core::Print;
+use liked::Rating;
 pub(crate) use places::Elsewhere;
 pub use rows::News;
 pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, Work, told};
@@ -301,7 +303,7 @@ impl Shelf {
     /// One screen of series, in reading order, after the one at `spot`.
     #[cfg(test)]
     pub(crate) fn series(&self, spot: &[u8], most: usize) -> R<Vec<Series>> {
-        Ok(self.sifted(Sift::default(), spot, most)?.0)
+        Ok(self.sifted(&Sift::default(), spot, most)?.0)
     }
     /// The series these works are in.
     pub(crate) fn series_with(&self, works: &[i64]) -> R<Vec<i64>> {

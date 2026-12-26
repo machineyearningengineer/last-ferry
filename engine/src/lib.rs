@@ -57,6 +57,7 @@ mod spread;
 mod theirs;
 mod tls;
 mod turns;
+mod view;
 mod wanted;
 mod watch;
 mod way;

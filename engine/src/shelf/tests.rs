@@ -73,7 +73,7 @@ fn work_matches_what_it_returns_on_a_big_shelf() {
     let want = [("Loose", 1), ("Series 0", 50), ("Series 1", 50)].map(|(t, n)| (t.to_string(), n));
     assert_eq!(some.iter().map(says).collect::<Vec<_>>(), want);
     assert_eq!(some[1].cover, Some(Print::of(&0u32.to_le_bytes())));
-    let end = shelf.sifted(Sift::default(), &[], 3).unwrap().1.unwrap();
+    let end = shelf.sifted(&Sift::default(), &[], 3).unwrap().1.unwrap();
     assert_eq!(shelf.series(&end, 1).unwrap()[0].title, "Series 2");
     sift::tests::every_way(&shelf);
     let inside = shelf.chapters_in(&some[2].place, &[], 5).unwrap();

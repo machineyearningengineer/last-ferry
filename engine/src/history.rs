@@ -27,6 +27,7 @@ mod mihon;
 mod out;
 mod plan;
 mod row;
+pub(crate) use row::day;
 #[cfg(test)]
 mod tests;
 

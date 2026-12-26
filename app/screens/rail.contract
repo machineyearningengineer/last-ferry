@@ -1,4 +1,5 @@
 // Which part of the shelf you're looking at. On a Mac it stays beside the shelf, and on a phone it's a sheet.
+use Kept from "./filter.contract"
 use Heap from "./shapes.contract"
 use Stack from "./piles.contract"
 use Drawn from "../look/parts.contract"
@@ -17,6 +18,8 @@ component Rail:
     all: View[]
     show: string
     piles: Heap[200]
+    kept: Kept[200]
+    compose: action
     at: string
     sort: string
     // Rows are lower under a pointer than under a finger.
@@ -39,6 +42,11 @@ component Rail:
           for v in all key=v.id:
             column(width="100%", position="relative", dropAccept="x-exact/comic", drop=off(v.id), dragenter=enter(`view ${v.id}`), dragleave=leave(`view ${v.id}`)):
               Way(says=v.says, n=v.n, on=(v.id == show), mac=mac, covers=[], heap=false, at=at, press=pick(v.id), id=`view-${v.id == "" ? "all" : v.id}`)
+          for v in kept key=v.id:
+            Way(says=v.name, n=v.count, on=(show == `where ${v.where}`), mac=mac, covers=[], heap=false, at=at, press=pick(`where ${v.where}`), id=`view-${v.id}`)
+          button(press=compose, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", display="flex", align-items="center", gap=8, testId="compose"):
+            image("symbol:plus", width=14, height=14, color=look.sub, aria-hidden=true)
+            text("Filter", class=Small, color=look.sub, text-align="left")
           if !piles.isEmpty():
             text("Piles", role="heading", aria-level=3, class=Small, color=look.sub, padding=`${mac ? 16 : 20}px 12px 4px`)
           for h in piles key=h.id:
