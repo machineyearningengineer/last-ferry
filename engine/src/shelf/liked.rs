@@ -10,7 +10,7 @@ use crate::{
 };
 use ferry_core::Print;
 use rusqlite::{Row, params};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::LazyLock};
 
 pub(crate) mod batch;
 
@@ -20,6 +20,16 @@ const TAG: &str = "tag";
 /// Everything of this kind. Another part of Ferry that says what goes in a file or a pack asks here.
 pub(crate) const WHAT: [&str; 10] =
     ["way", "maker", "rating", TAG, "nickname", "retitle", "renumber", "byline", "synopsis", "jacket"];
+static FIELDS: LazyLock<String> = LazyLock::new(|| WHAT.map(|field| format!("'{field}'")).join(", "));
+/// Signing can identify the pages after the scan ordered the chapters. Apply choices made before they arrived.
+pub(super) static RECHECK: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "update series set checked = 0, stale = stale or exists(
+        select 1 from yours.fact where about = ? and what in ({})
+    ) where id = (select part from work where id = ?)",
+        *FIELDS
+    )
+});
 /// The longest tag, in letters.
 const LONG: usize = 60;
 
@@ -74,7 +84,7 @@ impl Shelf {
     }
     /// What was said about a series. Its name only counts while nothing else here is called that.
     fn told_of(&self, series: i64) -> R<Told> {
-        let what = WHAT.map(|what| format!("'{what}'")).join(", ");
+        let what = &*FIELDS;
         let read = |r: &Row| Ok(((r.get(0)?, r.get(1)?), (r.get(2)?, r.get(3)?)));
         let sql = format!(
             "select what, yours.fact.spot, at, value from work join yours.fact on about = same and what in ({what}) where part = ?"
