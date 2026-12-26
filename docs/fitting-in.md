@@ -4,7 +4,63 @@ For a working link, start with [invitations](#i-want-to-send-someone-a-link). Th
 
 ## I run a comic site
 
-Today you can export [RSS](#follow-new-releases-with-rss) or let a [website read your shelf](#i-make-an-app-or-a-server).
+You can [save a signed catalogue](#save-a-signed-catalogue), export [RSS](#follow-new-releases-with-rss) or let a [website read your shelf](#i-make-an-app-or-a-server).
+
+### Save a signed catalogue
+
+Use `ferry catalogue` to index a shelf without downloading comic pages. Ask the shelf owner for their public key through a channel you already trust. Check it separately from the link. Anyone can sign a list with a key of their own.
+
+Replace `KEY` with that key and `LINK` with a link to the same shelf. Use your comics folder for `Books` and your private Ferry data directory for `HOME`. Choose a **new directory** for `PATH`, outside any folder you publish or share.
+
+```sh
+ferry catalogue KEY PATH Books --from 'LINK' --json --data HOME
+```
+
+Ferry verifies the signed notice and saves it as `by/KEY.json` under `PATH`. The root list and its parts go in `f/HASH`, each named by its fingerprint. This is a snapshot. Ferry won’t subscribe to updates. To check again later, use `--from` with a new destination and keep the same local data.
+
+**Export a cached listing** with `--saved` in place of `--from`. This works even after the publisher goes offline if you ran `ferry copy` or `ferry copy --opened` with a build that caches signed listings. Use the same `Books` and `HOME` as the copy and choose a new destination. An older copy without that cache won’t work.
+
+```sh
+ferry catalogue KEY PATH Books --saved --json --data HOME
+```
+
+**Read an existing catalogue offline** by leaving out both `--from` and `--saved`. Opening these files doesn’t add the publisher as a download source. All three forms return the same JSON fields. The first command below reads the saved catalogue. For the second, replace `LISTPRINT` with the exact `list` fingerprint you expect.
+
+```sh
+ferry catalogue KEY PATH Books --json --data HOME
+ferry catalogue KEY PATH Books --expect LISTPRINT --words 'Sea Glass' --most 20 --skip 0 --json --data HOME
+```
+
+- `by`, `number`, `list` and `name` identify the shelf and the signed version you read. `--expect` rejects a different list, even a newer one.
+- `items` contains release IDs, publisher keys (`from`), titles and series information. A release can have a different publisher from the shelf owner.
+- `total` counts all matches after `--words` filtering. `--most` returns 50 at a time by default, up to 500. Use `next` as `--skip` for the next page and keep the same filter and list fingerprint.
+
+Rollback detection uses what Ferry has already seen locally. On a first visit, a valid signature alone can’t tell you whether a newer list exists. If you need one particular version, get its fingerprint through a trusted channel too.
+
+**Search several communities offline.** Choose the shelf keys yourself. Create a private file called `trusted.json` like the one below. Replace the example key and point the path at a second catalogue, relative to the JSON file. You can include up to 31 additional shelves. Add an optional `expect` field to each entry to require a specific list fingerprint.
+
+```json
+[{"by":"SECOND_KEY","path":"Second"}]
+```
+
+```sh
+ferry catalogue KEY First Books --also trusted.json --words 'Sea Glass' --json --data HOME
+```
+
+The first matching shelf supplies the title. Each result lists the matching shelf keys under `shelves`. Identical release fingerprints appear once. Different editions with the same title stay separate. The `catalogues` array identifies every list searched. Pin each fingerprint for consistent pagination, using `--expect` for the first shelf. If any list fails verification, the search stops. The command sends nothing to the communities and doesn’t add them to your library.
+
+**Check what changed.** Keep the previous folder and compare a newer copy from the same owner. A friend can pass along the newer folder even if the owner’s server has disappeared.
+
+```sh
+ferry catalogue KEY Current Books --since Previous --json --data HOME
+ferry catalogue KEY Next Books --from 'LINK' --since Current --wait 30 --json --data HOME
+```
+
+Ferry verifies both lists and shows each newly listed release once. The counts `added`, `removed` and `unchanged` compare release fingerprints before any search or pagination. Renaming a title keeps its fingerprint if the release itself hasn’t changed. A missing entry doesn’t delete your copy.
+
+With `--since`, use `--wait` to check the signed notice once a second for up to 300 seconds. This works with a folder that someone updates or a live link. Network requests can take extra time. If the list stays the same, the command succeeds with no additions. A live link still saves the full snapshot. The command exits after one check or wait. It doesn’t run in the background.
+
+**Keep private catalogues private.** Filtering limits the output. The saved files still contain the full list the link allowed you to see. [What the publisher and anyone with the files can learn](privacy.md#before-you-share).
 
 ### Combining several shelves in the prototype
 
@@ -47,20 +103,43 @@ If somebody re-saved a page, its fingerprint is new. When the pages either side 
 
 Send the `ferry://` invitation privately. Anyone with it can copy what it covers. Sam can paste it into **Copy a shelf** in the app or run `ferry copy 'LINK' ~/Comics`. Keep pairing links for your own devices.
 
+If the same shelf has a second reachable address, give Sam that address separately. For example, `ferry copy 'LINK' ~/Comics --fallback 192.0.2.8:7077` tries the address from the invitation first. Replace the example with the actual IP address and port. This also works with `--opened` or `--later`. The JSON field `fallback_used` describes the initial shelf connection.
+
+Ferry tries the second address only when it cannot connect to the first. It still checks the same publisher key and invitation. A refusal or a failed identity check stops the request. The working address and its alternative stay with the invitation for queued pages and repairs. To remove the alternative, successfully copy from the working invitation again without `--fallback`. Both addresses must already be reachable by the reader when in use. This does not set up a router or a relay.
+
 Already have the same chapter? Send just the [bookmark fragment](#open-a-bookmarked-picture). To share titles without giving access, [send a reading list](#give-someone-a-reading-list).
 
-### Portable comic links in the prototype
+### Portable comic links
 
-The [link prototype](../prototype/link.mjs) can write and parse the examples below. The app and `ferry copy` don’t open these links. The examples describe what a future reader would open.
+A portable link identifies a shelf, a chapter or a page. It carries no invitation. Anyone who already has the chapter can open a page link offline in the CLI.
 
-| Link | Opens |
+| Link | What Ferry looks for |
 |---|---|
-| `ferry:KEY` | This publisher’s newest release |
-| `ferry:KEY/RELEASE` | Exactly this release, always |
-| `ferry:KEY/RELEASE?page=PRINT` | The same, at one page |
-| `https://any-reader.example/#ferry:KEY` | The same thing in a browser |
+| `ferry:KEY` | The latest signed list from this shelf owner |
+| `ferry:KEY/RELEASE` | One exact release signed by this publisher |
+| `ferry:KEY/RELEASE?page=PRINT` | The first occurrence of that page fingerprint in this release |
+| `https://any-reader.example/#ferry:KEY` | The link after the hash, without visiting the website |
 
-Add `?at=https://my-dock.example` to say where to look first. If that dock has gone, any other copy will do, but you need its address. Ferry can’t find one for you yet.
+**Send a page.** Find the release fingerprint in `ferry shelf Books --json`. Replace `RELEASE` with it and run the following command.
+
+```sh
+ferry pages RELEASE Books --portable --json
+```
+
+Send the top-level `portable` link for the chapter, or the `portable` field of one entry in `pages`. Keep any invitation separate and private. These links reveal the publisher’s public key and identify the release and selected page.
+
+**Receive a page.** Replace `PORTABLE` with the link. If the release is already on your shelf, only the last command is needed. Otherwise, use `--via` with an invitation or public shelf link you trust.
+
+```sh
+ferry copy 'PORTABLE' Books --via 'LINK' --json
+ferry pages 'PORTABLE' Books --json
+```
+
+The copy result gives the release fingerprint and the linked page, counting from one. The pages result separates `target_page` from your saved `page`. Neither step marks it read. An exact copy leaves other downloads in the queue. Use `--later` to queue the chapter or `--opened` with a whole shelf.
+
+A shelf run by someone else can supply the exact chapter. Ferry checks the shelf’s signed listing, the original publisher’s signature and the release and page fingerprints. Without `--via`, Ferry can use a saved source. If the publisher cannot be reached, it tries known shelves that previously listed the same release from that publisher. A connected source’s refusal or failed verification stops the request.
+
+The CLI ignores `at` address hints. It never uses a web wrapper to choose whom to contact. It cannot discover an unknown source from the key alone. Native link handling is still open. The [local mirror trial](../research/portable-copy.md) uses links written by the [JavaScript prototype](../prototype/link.mjs).
 
 ## I run a community or a translation group
 
@@ -87,7 +166,7 @@ A wish never fetches anything from a site by itself. A person or a publisher has
 
 ## I make an app or a server
 
-You need three plain web requests to read Ferry: the publisher’s newest note, the release, and the pages. There’s no Ferry software on the other end, only files. See [the format](../spec/README.md).
+A static dock can serve the publisher’s newest note, signed lists and pages as ordinary files. See [the format](../spec/README.md). A [saved catalogue](#save-a-signed-catalogue) contains the shelf lists only. To display a chapter you still need its signed release and pages.
 
 **From a web page.** Any page can read a dock that allows it. A ferry is somebody’s own computer, so its owner decides which websites may read it. It starts with none. **Tested**
 

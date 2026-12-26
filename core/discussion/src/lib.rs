@@ -2,8 +2,10 @@
 #![no_std]
 extern crate alloc;
 mod format;
+mod policy;
 use ferry_core::{Fault, Print, Sure};
-pub use format::{Comment, Response};
+pub use format::{Comment, Decision, Response};
+pub use policy::{Policy, Visibility};
 
 fn plain(s: &str, limit: usize) -> bool {
     !s.trim().is_empty() && s.chars().count() <= limit && !s.chars().any(char::is_control)

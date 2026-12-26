@@ -12,7 +12,8 @@ const ANN = dir("ann"), credits = pic(40), chapter = n => [...Array.from({ lengt
 for (const n of [1, 2, 10]) writeFileSync(`${ANN}/Night Garden/Chapter ${n}.cbz`, zip(chapter(11)))
 for (const [n, b] of chapter(4)) writeFileSync(`${ANN}/Paper Fox/Chapter 1/${n}`, b)
 const pub = newKey(), pages = chapter(5).map(([, bytes]) => ({ bytes, type: "image/png", alt: "" })), print = pack(dir("pub"), pub, { title: "../../Low Tide", number: 1, pages, docks: [] }), sealed = readFileSync(`${dir("pub")}/f/${print}`); writeFileSync(`${ANN}/Low Tide.cbz`, toCbz(sealed.toString(), p => readFileSync(`${dir("pub")}/f/${p}`)))
-{ const one = pic(20), small = deflateRawSync(one), z = zip([["1.png", one]]), at = 30 + 5, tail = Buffer.from(z.subarray(at + one.length)); for (const [b, o] of [[z, 0], [tail, 2]]) { b.writeUInt16LE(8, o + 8); b.writeUInt32LE(small.length, o + 18) } tail.writeUInt32LE(at + small.length, tail.length - 6); writeFileSync(`${ANN}/Squeezed.cbz`, Buffer.concat([z.subarray(0, at), small, tail])) }
+const squeezed = pic(20)
+{ const one = squeezed, small = deflateRawSync(one), z = zip([["1.png", one]]), at = 30 + 5, tail = Buffer.from(z.subarray(at + one.length)); for (const [b, o] of [[z, 0], [tail, 2]]) { b.writeUInt16LE(8, o + 8); b.writeUInt32LE(small.length, o + 18) } tail.writeUInt32LE(at + small.length, tail.length - 6); writeFileSync(`${ANN}/Squeezed.cbz`, Buffer.concat([z.subarray(0, at), small, tail])) }
 writeFileSync(`${ANN}/broken.cbz`, randomBytes(5000)); writeFileSync(`${ANN}/old.cbr`, "Rar!"); writeFileSync(`${ANN}/page.jpg`, "<script>steal()</script>")
 for (const f of tree(ANN)) utimesSync(f, new Date(Date.now() - 1e7), new Date(Date.now() - 1e7))
 
@@ -20,6 +21,39 @@ const before = prints(ANN); let r = run("ann", "look", ANN); T("look finds every
 r = run("ann", "look", ANN); T("looking again reads nothing", /Read 0 of/.test(r.said))
 const ann = await share("ann", ANN, "--name", "Ann's shelf"), list = await visit(ann.url, ann.key); T("the first test programs can open its shelf", list.items.length === 6 && list.name === "Ann's shelf"); T("chapter 2 comes before chapter 10", list.items.filter(i => i.series === "Night Garden").map(i => i.title).join() === "Chapter 1,Chapter 2,Chapter 10")
 T("the publisher's own seal is passed on", list.items.some(i => i.from === pub.id && i.release === print)); const got = await copy(dir("node"), list.items); T("they can copy and prove every page", got.pages === 48 && (await Promise.all(list.items.map(i => audit(ann.url, i)))).every(a => a.good === a.asked), "48 pages")
+
+// HEAD must describe the unpacked page exactly, including how GET treats an unusable range.
+{
+  const folder = dir("head"), file = `${folder}/One.cbz`, archive = readFileSync(`${ANN}/Squeezed.cbz`)
+  mkdirSync(folder)
+  writeFileSync(file, archive)
+  utimesSync(file, 1, 1)
+  const server = await share("head", folder)
+  const url = new URL(server.url), path = `${url.pathname}/f/${sha(squeezed)}`
+  const ask = (method, range) => new Promise((ok, no) => {
+    const s = connect(+url.port, "127.0.0.1"), chunks = []
+    s.on("data", b => chunks.push(b)).on("error", no).on("end", () => ok(Buffer.concat(chunks)))
+    s.end(`${method} ${path} HTTP/1.1\r\nhost: ${url.host}\r\nconnection: close\r\n${range ? `range: bytes=${range}\r\n` : ""}\r\n`)
+  })
+  const lost = connect(+url.port, "127.0.0.1")
+  lost.on("error", () => {}).write(`HEAD ${path} HTTP/1.1\r\nhost: ${url.host}\r\n\r\n`, () => lost.destroy())
+  for (const [range, from] of [["", 0], ["37-", 37], [`${squeezed.length}-`, 0], ["bad-", 0]]) {
+    const head = await ask("HEAD", range), get = await ask("GET", range)
+    T(`HEAD matches GET without the squeezed page (${range || "whole"})`,
+      head.toString().startsWith(`HTTP/1.1 ${from ? 206 : 200}`) && head.length === head.indexOf("\r\n\r\n") + 4 &&
+      get.equals(Buffer.concat([head, squeezed.subarray(from)])))
+  }
+  for (const [why, change] of [
+    ["changed at the same length", () => writeFileSync(file, Buffer.alloc(archive.length))],
+    ["truncated", () => writeFileSync(file, archive.subarray(0, 40))],
+    ["gone", () => rmSync(file)],
+  ]) {
+    change()
+    const head = await ask("HEAD")
+    T(`HEAD and GET refuse a page that's ${why}`, head.toString().startsWith("HTTP/1.1 404") && head.equals(await ask("GET")))
+  }
+  await server.off()
+}
 
 // Agents. MCP and the command line come from one list, so every action has to be in both and give the same answer.
 const agent = (who, folder, asks) => { const r = spawnSync(FERRY, ["mcp", folder, "--data", dir(who + "-data")], { encoding: "utf8", input: asks.map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } })).join("\n") + "\n" }); return r.stdout.trim().split("\n").map(l => JSON.parse(l)) }

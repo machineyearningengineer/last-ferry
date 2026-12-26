@@ -62,6 +62,25 @@ export async function shelf(after: string, show: string, sort: string): Promise<
   const { series, next } = await act("series", { ...part, sort, after, most: 60 });
   return { series: series.map(row), next };
 }
+// Activity includes paired devices. Only guests count towards the daily allowance or obey the sharing pause.
+function amount(n: number) {
+  if (n < 1000) return n === 1 ? "1 byte" : `${n} bytes`;
+  const unit = n >= 1e9 ? 1e9 : n >= 1e6 ? 1e6 : 1000;
+  return `${Math.round(n * 10 / unit) / 10} ${unit === 1e9 ? "GB" : unit === 1e6 ? "MB" : "KB"}`;
+}
+export async function sharing(_visit: number) {
+  const { sending_to: recent, paused } = await act("state", {});
+  const { guests, public: open } = await act("guests", {});
+  const { sent_today: sent, limit } = await act("limit", {});
+  const today = limit === null ? amount(sent) : `${amount(sent)} of ${amount(limit)}`;
+  return { recent, paused, sent, today, enabled: paused || open || guests.length > 0 };
+}
+export async function pauseSharing(pause: boolean): Promise<boolean> {
+  const answer = await act("pause", pause ? {} : { off: true });
+  if (answer.paused !== pause) throw new Error("Sharing didn’t change");
+  return answer.paused;
+}
+
 // How many comics are in each part of the shelf.
 export async function tally(_at: string): Promise<{ fresh: number; reading: number; read: number; lacking: number }> {
   const { new: fresh, reading, read, lacking } = await act("state", {});

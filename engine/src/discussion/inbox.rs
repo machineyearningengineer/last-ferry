@@ -40,6 +40,7 @@ fn replies(a: &Asked) -> R<Answer> {
         let mut text = String::new();
         let mut found = false;
         if let Some(me) = me {
+            let history = super::History::read(&folder)?;
             let shelf = a.shelf()?;
             for (release, files) in folder.files(None)? {
                 let t = Thread::load(&folder, release, files)?;
@@ -54,6 +55,8 @@ fn replies(a: &Asked) -> R<Answer> {
                     if parent.by != me
                         || p.by == me
                         || t.removed.contains(id)
+                        || history.policy.visibility(*id, p) != super::Visibility::Shown
+                        || p.reply.is_none_or(|id| history.policy.visibility(id, parent) != super::Visibility::Shown)
                         || !p.answers(parent)
                         || (!a.yes("reveal") && !p.visible(through))
                     {

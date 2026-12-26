@@ -4,7 +4,7 @@ use Correct from "./correct.contract"
 use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./shapes.contract"
 use Rating, Tags from "./tags.contract"
 use Names, Pick from "../look/choice.contract"
-use Cover, Dashes, Drawn, Go, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
+use Cover, Dashes, Drawn, Go, Lamp, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
 use Body, Look, Name, Small, Strong, Title, Touch from "../look/style.contract"
 
 type Said = { says: string, all: string[40] }
@@ -194,7 +194,7 @@ component ChapterRow:
         column(position="absolute", right=-72, top=0, bottom=0, width=64, justify-content="center", aria-hidden=true):
           text(c.done ? "Unread" : "Read", class=Strong, color=look.ink)
         Rail(is=stop(c, now), above=above(c, newest), below=below(c, newest))
-        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : "", c.changed ?? "", news(c)].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
+        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : "", c.changed ?? "", news(c), c.sending ? "being sent to somebody" : ""].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
           column(width="100%", min-width=0, gap=2, align-items="flex-start", padding="12px 0"):
             text(c.name == "" ? c.label : `${c.label}: ${c.name}`, class=Strong, color=(c.done ? look.sub : look.ink), line-clamp=2, text-align="left")
             if beside(c, mixed) != "":
@@ -203,6 +203,9 @@ component ChapterRow:
               text(c.changed ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`changed-${c.release ?? ""}`)
             if news(c) != "":
               text(news(c), class=Small, color=look.ink, line-clamp=2, text-align="left", testId=`fixed-${c.release ?? ""}`)
+        if c.sending:
+          column(justify-content="center", testId=`sending-${c.release ?? ""}`):
+            Lamp(lit=true)
         button(press=choose(c.release ?? ""), appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", testId=`others-${c.release ?? ""}`, aria-label=(c.others.isEmpty() ? `More about ${c.label}` : `${many(c.others.length + 1, "edition")} of ${c.label}`)):
           if c.others.isEmpty():
             image("symbol:more", aria-hidden=true, width=20, height=20, color=look.sub)

@@ -85,6 +85,14 @@ impl Drop for Db {
     }
 }
 
+impl super::Shelf {
+    /// Scans and publishers take turns across processes, without holding the SQLite writer between batches.
+    pub(crate) fn scan_turn(&self) -> R<fs::File> {
+        let at = &self.db.at;
+        disk::turn(at.parent().unwrap_or(at), &format!("scan-{}", self.folder()))
+    }
+}
+
 impl Db {
     /// The index at this place, and whether it had to be opened.
     pub(super) fn open(at: &Path, idle: &'static Idle) -> R<(Db, bool)> {
@@ -154,10 +162,31 @@ impl Db {
         Ok(db)
     }
     pub(super) fn all<T>(&self, sql: &str, with: impl Params, read: impl Fn(&Row) -> rusqlite::Result<T>) -> R<Vec<T>> {
-        let mut ask = self.it()?.prepare_cached(sql)?;
-        let out = ask.query_map(with, read)?.collect::<Result<Vec<_>, _>>()?;
-        fair(&ask, sql, out.len());
+        let mut out = Vec::new();
+        self.each(sql, with, |row| {
+            out.push(read(row)?);
+            Ok(())
+        })?;
         Ok(out)
+    }
+    /// Visit rows as they arrive, without keeping a copy of every one.
+    pub(super) fn each(
+        &self,
+        sql: &str,
+        with: impl Params,
+        mut visit: impl FnMut(&Row) -> rusqlite::Result<()>,
+    ) -> R<()> {
+        let mut ask = self.it()?.prepare_cached(sql)?;
+        let mut count = 0;
+        {
+            let mut rows = ask.query(with)?;
+            while let Some(row) = rows.next()? {
+                visit(row)?;
+                count += 1;
+            }
+        }
+        fair(&ask, sql, count);
+        Ok(())
     }
     pub(super) fn one<T>(
         &self,

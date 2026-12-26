@@ -5,6 +5,7 @@ type Screen = { prefersReducedMotion: bool, width: number, height: number, safeA
 type Place = { platform: string }
 // Where the pictures are, and how looking through your folder is going.
 type Opening = { at: string, look: number }
+type Sharing = { recent: number, paused: bool, sent: number, today: string, enabled: bool }
 type Eyes = { on: bool, done: number, found: number, why: string }
 // One telling of a chapter: who made it, in which language, and which try.
 type Edition = {

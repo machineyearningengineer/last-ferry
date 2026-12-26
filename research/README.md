@@ -5,6 +5,7 @@
 | [`proofs/`](proofs) | Can copying, repair and syncing go wrong, in any order? | Models in TLA+ and Lean |
 | [`carry.mjs`](carry.mjs) | Who replaces a missing copy when nobody’s in charge? | A pretend network |
 | [`shards.mjs`](shards.mjs) | Do any 4 of 12 pieces rebuild a page, and how much safer is that than three copies? | Real arithmetic, made-up losses |
+| [Redundant storage](redundancy.md) | When can six providers restore a chapter after four failures? | TLA+ and a separate [decoder experiment](shards-providers.md) |
 | [`near-ferry-test.py`](near-ferry-test.py) | If ferries passed things on for strangers, how often could somebody watching work out what you read? | A pretend network. [See below](#passing-things-on-for-strangers) |
 | [`search.py`](search.py) | Does the real program find a name that was typed badly? | The real program, made-up titles |
 | [`metal/`](metal) | What can Linux do for storing, checking and sending pages? | Linux, in a virtual machine on one Mac |

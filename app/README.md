@@ -54,8 +54,8 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 |---|---|
 | Carry on | The amber button, at the top of the shelf and on every series |
 | See the chapters | Tap a cover, including the big one you’re in the middle of |
-| Turn the page | Swipe, or tap a side. The arrow keys and Space work too |
-| See the controls | Tap the middle. Turning a page hides them |
+| Turn the page | Swipe, or tap a side. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. A long chapter ending scrolls before Space takes you on |
+| See the controls | Tap the middle or press Return on a Mac. Turning a page hides them |
 | Go to a page | Drag the light along the route. It shows the page before you let go, and offers the way back |
 | Go to a chapter | The arrows beside the route, or **Chapters**, which opens at the one you’re on |
 | Look closer | Tap the middle twice, or pinch |
@@ -63,7 +63,8 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 | Change direction | Left to right, right to left or one long strip. It’s kept for that series |
 | Change how a page turns | Curl, slide, fade or none. If your phone is set to reduce motion, it fades |
 | Open a comic like a book | It’s already on. The cover lifts off the shelf and opens at your page. When you go back it closes, and lands on its cover. A tap skips it, **Open like a book** in the same settings turns it off, and it doesn’t run with reduced motion or VoiceOver. A long strip has no book to open, so its cover only lifts |
-| See what’s arriving | The lamp at the top. It’s lit while something is, and one button pauses all of it |
+| See what’s arriving | The lamp at the top lights for active downloads or recently sent pages. **Pause downloads** stops everything arriving |
+| Check guest sharing | Open the lamp. When the same shelf is shared from the command line, it shows how much went to guests today. **Pause guest sharing** stops new guest requests. Your own paired devices can still copy. Resuming downloads leaves guest sharing alone |
 | Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
 | Change how it looks | **⋯**, then **Theme and layout**. Pick a theme, or open a file somebody sent you. **Shelf** is covers, a list, **Flow** (one cover in front of you) or **Spines** (books standing side by side) |
 | Make room | **⋯** beside a chapter, then **Remove from this device**. It stays on your shelf and comes back when you open it. You only see this if another device of yours could have it, and Ferry asks that device first |
@@ -86,12 +87,25 @@ EXACT=~/dev/exact node app/build.mjs simulator
 EXACT=~/dev/exact node app/build.mjs mac      # makes app/.exact/build/macos/Ferry.app
 cargo build --release -p ferry
 node app/tests/fixtures.mjs
+node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
 (cd app && exact test)    # screen tests without a phone
 ```
 
-The fixture check builds three comics in a temporary library, finishes one and runs the app’s own TypeScript against the local Ferry binary. It compares the shelf, series details, chapter list and next chapter with the answers in `app.test.contract`. Only the release IDs change with each temporary signing identity. The check verifies their links before giving them stable names. It needs no server or personal library.
+The fixture check builds three comics in a temporary library, finishes one and runs the app’s own TypeScript against the local Ferry binary. It compares the shelf, series details, chapter list and next chapter with the answers in `app.test.contract`. Only the release IDs change with each temporary signing identity. The check verifies their links before giving them stable names. The default check needs no server or personal library. With `--sharing`, a temporary publisher listens only on loopback. A guest fetches a page, waits for the cover lamp to go out, and verifies requests stop and resume when the app changes sharing.
 
 After an intentional change, run `node app/tests/fixtures.mjs --write` from the repository root. Review `git diff -- app/app.test.contract` and rerun both checks. The generator replaces only the marked answers, leaving the screen assertions alone.
+
+## Test a copy and repair on the iPhone simulator
+
+On an Apple Silicon Mac with Xcode, the iPhone 17 simulator profile and an iOS runtime, run these commands from the repository root.
+
+```sh
+cargo build --release -p ferry
+cargo build --release -p ferry-door --target aarch64-apple-ios-sim
+node app/tests/journey.mjs
+```
+
+The [test](tests/journey.mjs) creates a temporary simulator and a local publisher. It uses the app’s native bridge to copy three generated pictures, decode them and save page two. It then removes the invitation file and simulates silent damage in the temporary copy. A fresh process must fetch just one page, recover the exact bytes and remember the same book and page. The test deletes its simulator afterward. It exercises the bridge without tapping through the screens.
 
 ## Not done yet
 

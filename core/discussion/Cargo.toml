@@ -19,3 +19,7 @@ workspace = true
 [[test]]
 name = "discussion"
 path = "../laws/discussion/rules.rs"
+
+[[test]]
+name = "policy"
+path = "../laws/discussion/policy.rs"

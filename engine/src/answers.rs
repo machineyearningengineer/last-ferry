@@ -44,7 +44,7 @@ pub(crate) fn how(shelf: &Shelf) -> R<(Value, String)> {
     for (file, why) in &troubles {
         write!(text, "\n  ! {}: {}", file.display(), why.replace('\n', "; "))?;
     }
-    let ((people, _), paused) = (guests::sending(shelf)?, shelf.own("paused")?.is_some_and(|p| p == "1"));
+    let ((people, _), paused) = (guests::sending(shelf)?, shelf.guest_pause()?);
     let row = |(file, why): &(PathBuf, String)| json!({ "file": file.display().to_string(), "why": why });
     let ([new, reading, read], lacking) = shelf.staged()?;
     let data = json!({
@@ -59,7 +59,7 @@ pub(crate) fn state(a: &Asked) -> R<Answer> {
         write!(text, "\n{} free", size(free))?;
     }
     if data["paused"] == true {
-        text += "\nSharing is paused. `ferry pause --off` starts it again";
+        text += "\nGuest sharing is paused. Paired devices can still copy. `ferry pause --off` resumes guest sharing";
     } else if let Some(n @ 1..) = data["sending_to"].as_u64() {
         write!(text, "\nSending to {n} {}", if n == 1 { "person" } else { "people" })?;
     }
@@ -185,8 +185,11 @@ pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
 pub(crate) fn pause(a: &Asked) -> R<Answer> {
     let off = a.yes("off");
     a.shelf()?.set("paused", if off { "0" } else { "1" })?;
-    let text =
-        if off { "Sharing again" } else { "Nothing is being sent to anybody. `ferry pause --off` starts it again" };
+    let text = if off {
+        "Guest sharing resumed"
+    } else {
+        "Guest sharing is paused. Paired devices can still copy. `ferry pause --off` resumes guest sharing"
+    };
     Ok(Answer::new(json!({ "paused": !off }), text.into()))
 }
 
@@ -202,11 +205,15 @@ pub(crate) fn news(a: &Asked) -> R<Answer> {
 }
 
 pub(crate) fn share(a: &Asked) -> R<Answer> {
-    let shelf = a.shelf().or_else(|e| Shelf::last(a.home, a.folder)?.ok_or(e))?;
-    let seen = scan::plugged(&shelf).and_then(|()| scan::scan(&shelf, Look::Share, None));
-    if shelf.own("known")?.is_none() {
-        seen.as_ref().map_err(|e| e.to_string())?; // there's no shelf from before to share
-    }
+    let shelf = match a.shelf() {
+        Err(e) if !a.folder.try_exists()? => Shelf::last(a.home, a.folder)?.ok_or(e)?,
+        other => other?,
+    };
+    let seen = match scan::offline(&shelf)? {
+        Some(why) if shelf.looked()? => Err(why),
+        Some(why) => return Err(why.into()),
+        None => Ok(scan::scan(&shelf, Look::Share, None)?),
+    };
     let key = disk::key(a.home)?;
     match a.text("name") {
         Some(name) => sign::publish(&shelf, &key, name)?,
