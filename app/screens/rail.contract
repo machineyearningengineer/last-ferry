@@ -6,6 +6,7 @@ use Drawn from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 
 type Tally = { fresh: number, reading: number, read: number, lacking: number }
+type Person = { name: string, where: string, count: number }
 type View = { id: string, says: string, n: number }
 
 fn views(t: Tally, show: string) -> View[] = [View(id="", says="Everything", n=(t.fresh + t.reading + t.read)), View(id="reading", says="Reading now", n=t.reading), View(id="new", says="Not started", n=t.fresh), View(id="read", says="Finished", n=t.read)].concat(t.lacking > 0 || show == "saved" ? [View(id="saved", says="Saved here", n=max(0, t.fresh + t.reading + t.read - t.lacking))] : [])
@@ -19,6 +20,8 @@ component Rail:
     show: string
     piles: Heap[200]
     kept: Kept[200]
+    people: Person[200]
+    composing: bool
     compose: action
     at: string
     sort: string
@@ -44,7 +47,7 @@ component Rail:
               Way(says=v.says, n=v.n, on=(v.id == show), mac=mac, covers=[], heap=false, at=at, press=pick(v.id), id=`view-${v.id == "" ? "all" : v.id}`)
           for v in kept key=v.id:
             Way(says=v.name, n=v.count, on=(show == `where ${v.where}`), mac=mac, covers=[], heap=false, at=at, press=pick(`where ${v.where}`), id=`view-${v.id}`)
-          button(press=compose, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", display="flex", align-items="center", gap=8, testId="compose"):
+          button(press=compose, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(composing ? look.rule : "transparent"), display="flex", align-items="center", gap=8, aria-pressed=composing, testId="compose"):
             image("symbol:plus", width=14, height=14, color=look.sub, aria-hidden=true)
             text("Filter", class=Small, color=look.sub, text-align="left")
           if !piles.isEmpty():
@@ -54,15 +57,21 @@ component Rail:
               Way(says=h.title, n=h.count, on=(show == `pile ${h.id}`), mac=mac, covers=h.covers, heap=true, at=at, press=pick(`pile ${h.id}`), id=`view-${h.id}`)
               if aim == `rail ${h.id}`:
                 column(position="absolute", inset=0, border-width=2, border-style="solid", border-color=look.ink, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true)
+          if !people.isEmpty():
+            text("People", role="heading", aria-level=3, class=Small, color=look.sub, padding=`${mac ? 16 : 20}px 12px 4px`)
+          for p in people key=p.where:
+            Way(says=p.name, n=p.count, on=(show == `where ${p.where}`), mac=mac, covers=[], heap=false, at=at, press=pick(`where ${p.where}`), id=`view-${p.where}`)
       if mac:
         column(flex=1)
       column(width="100%", box-sizing="border-box", flex-shrink=0, padding=`4px ${edge - 12}px ${mac ? 12 : 32}px 8px`, role="radiogroup", aria-label="Sort by", testId="sort"):
         text("Sort by", class=Small, color=look.sub, padding="8px 12px 4px", aria-hidden=true)
-        for o in ["name", "opened", "added"] key=o:
-          button(press=order(o), appearance="none", width="100%", min-height=(mac ? 32 : 48), box-sizing="border-box", padding="0 12px", display="flex", align-items="center", gap=8, role="radio", aria-checked=(o == sort), testId=`sort-${o}`):
-            text(o == "name" ? "Name" : o == "opened" ? "Last opened" : "Last added", class=(o == sort ? Strong : Small), color=look.ink, flex=1, min-width=0, text-align="left")
-            if o == sort:
-              Drawn(name="icon.check", size=18, color=look.ink)
+        // Three rows of these would push your piles out of sight on a phone.
+        row(width="100%", flex-wrap="wrap"):
+          for o in ["name", "opened", "added"] key=o:
+            button(press=order(o), appearance="none", width=(mac ? "100%" : "auto"), min-height=(mac ? 32 : 48), box-sizing="border-box", padding="0 12px", display="flex", align-items="center", gap=8, role="radio", aria-checked=(o == sort), testId=`sort-${o}`):
+              text(o == "name" ? "Name" : o == "opened" ? "Last opened" : "Last added", class=(o == sort ? Strong : Small), color=(mac || o == sort ? look.ink : look.sub), flex=(mac ? "1" : "none"), min-width=0, text-align="left")
+              if o == sort && mac:
+                Drawn(name="icon.check", size=18, color=look.ink)
 
 // Which part this is, and the way back to all of it.
 component Here:

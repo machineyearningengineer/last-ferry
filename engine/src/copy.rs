@@ -142,6 +142,7 @@ impl Copier<'_> {
         let known: HashSet<Print> = coming.iter().map(|n| n.release).collect();
         let (mut new, mut woken, mut turn) = (vec![], vec![], coming.last().map_or(0, |n| n.turn));
         let (mut need, mut biggest, mut listed) = (0u64, 0, HashSet::new());
+        let theirs: Vec<Print> = items.iter().map(|item| item.release).collect();
         for item in items {
             // One chapter can be in two series there. It's kept once here.
             let fate = if listed.insert(item.release) { self.fate(&mut line, &item, &known)? } else { Fate::Had };
@@ -172,6 +173,7 @@ impl Copier<'_> {
         done.queued = new.len() + woken.len();
         woken.iter().try_for_each(|note| note.wake(self.shelf))?;
         self.save(&new)?;
+        self.shelf.lists(&key.to_string(), &theirs)?;
         done.any()
     }
 

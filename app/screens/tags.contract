@@ -21,7 +21,7 @@ component Rating:
 
 fn counted(all: Labelled[500], tag: string) -> number = first(all.filter(t => t.tag.toLowerCase() == tag.toLowerCase()).map(t => t.count)) ?? 1
 // Ones you have already, that go with what you've typed.
-fn offered(all: Labelled[500], has: string[], typed: string) -> string[] = all.map(t => t.tag).filter(t => !wears(has, t) && t.toLowerCase().includes(typed.trim().toLowerCase())).slice(0, 8)
+fn offered(all: Labelled[500], has: string[], typed: string) -> string[] = all.map(t => t.tag).filter(t => !wears(has, t) && t.toLowerCase().includes(typed.trim().toLowerCase())).slice(0, 5)
 
 // Tags where they are, with nothing to open. The plus turns into one you type in, and pressing one opens it up.
 component Tags:
@@ -94,7 +94,8 @@ component Tags:
               if all.isEmpty():
                 text("Tag", class=Small, font-weight=600, color=look.ink)
       if adding && !offered(every, all, typed).isEmpty():
-        row(width="100%", column-gap=16, flex-wrap="wrap", align-items="center", role="group", aria-label="Tags you have", testId="offered"):
-          for t in offered(every, all, typed) key=t:
-            button(press=choose(t), disabled=asking, appearance="none", min-height=48, max-width="100%", display="flex", align-items="center", testId=`put-${t}`):
-              text(t, class=Small, color=look.sub, text-decoration="underline", line-clamp=1)
+        scroll(overflow-x="auto", overflow-y="hidden", width="100%", role="group", aria-label="Tags you have", testId="offered"):
+          row(gap=8, align-items="center"):
+            for t in offered(every, all, typed) key=t:
+              button(press=choose(t), disabled=asking, appearance="none", min-height=48, flex-shrink=0, display="flex", align-items="center", testId=`put-${t}`):
+                text(t, class=Small, color=look.sub, line-clamp=1, border-radius=look.pill_corner, padding="8px 12px", background-color=look.panel)

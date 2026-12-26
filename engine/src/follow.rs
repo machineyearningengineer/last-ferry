@@ -63,6 +63,7 @@ impl Copier<'_> {
             done.queued += new.len();
             self.covers(&mut line, &new)?;
         }
+        shelf.lists(&key.to_string(), &items.iter().map(|item| item.release).collect::<Vec<_>>())?;
         self.leave(&leaving)?;
         done.any()?;
         // One that couldn't be read may be fine next time, so look again even if their shelf hasn't changed.

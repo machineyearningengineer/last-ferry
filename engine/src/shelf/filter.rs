@@ -21,13 +21,15 @@ pub(crate) enum Key {
     By,
     Lang,
     Pile,
+    From,
     Added,
     Opened,
 }
 impl Key {
-    const ALL: [Key; 8] = [Key::Is, Key::Rated, Key::Tag, Key::By, Key::Lang, Key::Pile, Key::Added, Key::Opened];
+    const ALL: [Key; 9] =
+        [Key::Is, Key::Rated, Key::Tag, Key::By, Key::Lang, Key::Pile, Key::From, Key::Added, Key::Opened];
     pub(crate) fn name(self) -> &'static str {
-        ["is", "rated", "tag", "by", "lang", "pile", "added", "opened"][self as usize]
+        ["is", "rated", "tag", "by", "lang", "pile", "from", "added", "opened"][self as usize]
     }
     /// What it can say, if that's only a few things.
     fn can(self) -> &'static [&'static str] {
@@ -173,6 +175,9 @@ impl Shelf {
                             .into_iter()
                             .filter(|pile| pile.shows() && plain(&pile.title()) == plain(value));
                         these.extend(piles.flat_map(|pile| pile.all).filter_map(|one| one.part));
+                    }
+                    Key::From => {
+                        these.extend(self.people()?.into_iter().filter(|one| one.is(value)).flat_map(|one| one.series));
                     }
                     Key::Lang => {
                         // Brazilian Portuguese is Portuguese too.

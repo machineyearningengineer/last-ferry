@@ -76,6 +76,10 @@ pub(crate) fn styles(json: &str) -> Any<String> {
             w.weight
         )?;
     }
+    // An iPhone hangs a menu only on a button of its own, and one of those sets its own line height.
+    if let Some(small) = look.words.get("small") {
+        writeln!(out, "style Face\n  font-size=\"{}rem\"\n", f64::from(small.size) / 16.0)?;
+    }
     writeln!(out, "style Touch\n  min-height={0} min-width={0}\n", look.touch)?;
     // A theme arrives as one list of words, so it can be kept and be there before the first thing is drawn. Until
     // somebody picks one, each colour is the name of its own, from app.forma.

@@ -14,6 +14,7 @@ pub(crate) mod liked;
 mod names;
 mod origin;
 pub(crate) mod own;
+mod people;
 pub(crate) mod piles;
 mod places;
 mod rows;

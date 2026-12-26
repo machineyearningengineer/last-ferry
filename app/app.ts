@@ -459,12 +459,12 @@ const SAYS = new Map([
   ["added:today", "Added today"], ["added:week", "Added this week"], ["added:month", "Added this month"], ["added:year", "Added this year"],
   ["opened:today", "Opened today"], ["opened:week", "Opened this week"], ["opened:month", "Opened this month"], ["opened:year", "Opened this year"],
 ]);
-const HOW = new Map([["by", "By "], ["pile", "In "], ["added", "Added "], ["opened", "Opened "]]);
+const HOW = new Map([["by", "By "], ["pile", "In "], ["from", "From "], ["added", "Added "], ["opened", "Opened "]]);
 const says = (key: string, value: string) => SAYS.get(`${key}:${value}`) ?? (key === "lang" ? tongue(value.toLowerCase()) : `${HOW.get(key) ?? ""}${value}`);
 export async function sought(where: string, _visit: number) {
   if (!where) return { all: [], words: "", odd: [], count: 0 };
   const it = await act("series", { where, most: 1 });
-  const all = it.where.slice(0, 100).map((f: Filter) => ({ text: f.text, not: f.not, says: `${f.not ? "Not: " : ""}${f.any.map((v) => says(f.key, v)).join(" or ")}` }));
+  const all = it.where.slice(0, 100).map((f: Filter) => ({ key: f.key, text: f.text, not: f.not, says: `${f.not ? "Not " : ""}${f.any.map((v) => says(f.key, v)).join(" or ")}` }));
   return { all, words: it.words, odd: it.odd, count: it.count };
 }
 export async function kept(_visit: number): Promise<{ id: string; name: string; where: string; count: number }[]> {
@@ -477,4 +477,9 @@ export async function keepView(where: string, name: string): Promise<Stacked> {
 export async function dropView(id: string, name: string, where: string): Promise<Stacked> {
   await act("view", { id, off: true });
   return stacked("", `Removed ${name}`, ["view", { id, where }]);
+}
+// Your own devices have a page of their own.
+export async function others(_visit: number): Promise<{ name: string; where: string; count: number }[]> {
+  const { people } = await act("people", {});
+  return people.filter((p: { yours: boolean }) => !p.yours).map((p: { name: string; where: string; count: number }) => ({ name: p.name, where: p.where, count: p.count }));
 }

@@ -40,6 +40,7 @@ mod pack;
 mod page;
 mod part;
 mod parts;
+mod people;
 mod pile;
 pub mod private;
 mod reading;

@@ -97,7 +97,7 @@ impl Shelf {
         self.device(|its| its == link)
     }
     /// From the names, because there are only as many of those as devices.
-    fn device(&self, is: impl Fn(&str) -> bool) -> R<Option<String>> {
+    pub(super) fn device(&self, is: impl Fn(&str) -> bool) -> R<Option<String>> {
         let sql = "select f.value, n.value from yours.fact n cross join yours.fact f on f.about = n.about and f.what = 'ferry'
             where n.what = 'name' and n.value <> ''";
         let all = self.db.all(sql, [], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))?;

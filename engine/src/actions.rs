@@ -7,7 +7,7 @@ use crate::{
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
     dress::{restyle, theme},
-    entry, gone, hide, history, invite, keep, liking, limit, pack, pile,
+    entry, gone, hide, history, invite, keep, liking, limit, pack, people, pile,
     reading::{about, mark, marks, pages, read, reading, stay, turn},
     room, servers, sites, spare, view,
 };
@@ -20,7 +20,7 @@ pub(crate) const SERIES: Need =
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
-const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang: and pile:; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
+const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
     Action {
@@ -184,6 +184,7 @@ pub const ALL: &[Action] = &[
     liking::RATE,
     liking::TAG,
     liking::TAGS,
+    people::PEOPLE,
     view::VIEWS,
     view::VIEW,
     history::IMPORT,

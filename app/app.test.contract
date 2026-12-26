@@ -43,7 +43,8 @@ answer call "rate" with true
 answer call "tags" with [{"tag":"Harbour","count":3},{"tag":"Horror","count":2}]
 answer call "tagIt" with {"id":"","says":"","undo":""}
 answer call "kept" with [{"id":"v1","name":"Rain, not begun","where":"tag:Rainy is:new","count":3}]
-answer call "sought" with {"all":[{"text":"tag:Rainy","says":"Rainy","not":false},{"text":"is:new","says":"Not started","not":false}],"words":"","odd":[],"count":3}
+answer call "sought" with {"all":[{"key":"tag","text":"tag:Rainy","says":"Rainy","not":false},{"key":"is","text":"is:new","says":"Not started","not":false}],"words":"","odd":[],"count":3}
+answer call "others" with [{"name":"Ann’s attic","where":"from:\"Ann’s attic\"","count":2}]
 answer call "keepView" with {"id":"v2","says":"Kept Wet","undo":"[]"}
 answer call "dropView" with {"id":"","says":"Removed Rain, not begun","undo":"[]"}
 answer call "remembered" with {"all":[],"count":0}
@@ -1451,32 +1452,29 @@ test "filters are pills, and the ones you use a lot are kept":
   clock settle
   clock data
   expect name "view-v1" == "Rain, not begun, 3"
+  expect name "view-from:\"Ann’s attic\"" == "Ann’s attic, 2"
   tap "view-v1"
   clock settle
   clock data
   expect state query == "tag:Rainy is:new"
-  expect tree has "filter-tag:Rainy"
+  expect name "by-progress" == "Progress: Not started"
+  expect name "by-tag" == "Tags: Rainy"
+  expect name "by-rating" == "Rating"
   expect tree missing "going"
   // It's one you kept already, so all you can do is stop keeping it.
   expect name "view-keep" == "Remove this view"
-  tap "filter-is:new"
-  tap "turn-is:new"
-  clock data
-  expect state query == "tag:Rainy -is:new"
-  expect name "view-keep" == "Keep as a view"
-  tap "filters-add"
-  expect tree missing "offer-is:new"
-  type "new-filter" "horr"
-  expect tree missing "offer-is:read"
+  // Another tag goes beside it, and another stage takes the first one's place.
+  tap "by-tag"
   tap "offer-tag:Horror"
   clock data
-  expect state query == "tag:Rainy -is:new tag:Horror"
-  tap "filters-done"
-  tap "view-keep"
-  type "view-name" "Wet"
-  tap "view-save"
+  expect state query == "tag:Rainy is:new tag:Horror"
+  expect name "view-keep" == "Keep this view"
+  tap "by-progress"
+  tap "offer-is:read"
   clock data
-  expect tree missing "view-name"
+  expect state query == "tag:Rainy is:read"
+  tap "view-keep"
+  clock data
   expect state undo_says == "Kept Wet"
   tap "show-all"
   clock settle
@@ -1485,7 +1483,7 @@ test "filters are pills, and the ones you use a lot are kept":
   expect tree missing "filters"
   expect tree has "going"
 
-test "filters start from an empty row":
+test "filters start from an empty row, and pressing it again puts them away":
   size 466x678
   answer call "sought" with {"all":[],"words":"","odd":[],"count":0}
   clock data
@@ -1495,11 +1493,15 @@ test "filters start from an empty row":
   tap "compose"
   clock settle
   clock data
-  expect tree has "new-filter"
+  expect tree has "filters"
   expect tree missing "view-keep"
-  tap "offer-is:new"
+  tap "rail-open"
+  clock settle
   clock data
-  expect state query == "is:new"
+  tap "compose"
+  clock settle
+  clock data
+  expect tree missing "filters"
 
 test "you say what you made of it, and tag it where it stands":
   size 466x678

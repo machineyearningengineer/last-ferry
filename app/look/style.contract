@@ -14,6 +14,9 @@ style Strong
 style Title
   font-size="2.125rem" line-height=1.1 font-weight=700
 
+style Face
+  font-size="0.9375rem"
+
 style Touch
   min-height=48 min-width=48
 
