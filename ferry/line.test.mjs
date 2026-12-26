@@ -1,11 +1,12 @@
 // Private lines between ferries, checked from outside: Node's OpenSSL on one end, our program on the other. node ferry/line.test.mjs
 import { spawn } from "node:child_process"
-import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { createServer as web } from "node:http"
 import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { connect as secure, createServer as secureServer } from "node:tls"
+import { certificate } from "./certificate.mjs"
 import { signed } from "../prototype/ferry.js"
 import { zip } from "../prototype/onefile.mjs"
 import { keyOf, link as invited, near, proof } from "./invited.mjs"
@@ -98,11 +99,7 @@ const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += 
   T("when the line breaks among the lists, every chapter still joins the queue", dropped && retry.code === 0 && retry.said.includes("70 works to copy")) }
 
 // Somebody in the middle, with a private line to each side.
-const der = (tag, ...parts) => { const b = Buffer.concat(parts); return Buffer.concat([Buffer.from(b.length < 128 ? [tag, b.length] : [tag, 0x81, b.length]), b]) }
-const pair = generateKeyPairSync("ed25519"), H = x => Buffer.from(x, "hex"), alg = H("300506032b6570"), name = der(0x30, der(0x31, der(0x30, H("0603550403"), der(0x0c, Buffer.from("ferry")))))
-const about = der(0x30, H("a003020102020101"), alg, name, der(0x30, der(0x17, Buffer.from("250101000000Z")), der(0x18, Buffer.from("99991231235959Z"))), name, pair.publicKey.export({ type: "spki", format: "der" })), paper = der(0x30, about, alg, der(0x03, Buffer.from([0]), sign(null, about, pair.privateKey)))
-const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{64}/g, "$&\n")}\n-----END CERTIFICATE-----\n`
-{ let heard = ""; const s = secureServer({ key: pair.privateKey.export({ type: "pkcs8", format: "pem" }), cert: pem }, a => { const b = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false }); a.on("data", d => heard += d); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b).pipe(a) }); s.on("tlsClientError", () => {})
+{ let heard = ""; const s = secureServer(certificate, a => { const b = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false }); a.on("data", d => heard += d); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b).pipe(a) }); s.on("tlsClientError", () => {})
   const port = await listen(s), r = await copy(at(port)); T("somebody in the middle gets nobody in", r.code === 2 && r.here === 0 && /somebody else answered/.test(r.said), r.said.trim().split("\n").at(-1)); T("and all they heard was “who are you?”", /^GET \/line\/[0-9a-f]{64} /.test(heard) && !heard.includes(/invite=([^#]*)/.exec(ann.link)[1]) && heard.split("GET ").length === 2)
   // A public shelf answers everybody, so there it's the signature that gives them away.
   await anybody("ann"); heard = ""
