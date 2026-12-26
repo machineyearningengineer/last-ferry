@@ -57,7 +57,7 @@ type Gaps = { release: string?, pages: number[5000], stuck: bool, with: string? 
 type Host = { at: string, title: string }
 type Listing = { leaf: string, on: string, why: string, series: bool, keep: string, things: Thing[5000], next: string? }
 type Onward = { of: string, at: string }
-type Thing = { id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string }
+type Thing = { progress: bool, id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string }
 // Something you remember, whether or not it’s here. `maybe` is a series that only has the same name.
 type Kept = { id: string, title: string, kind: string, along: string, upto: string, score: string, here: bool, maybe: Named? }
 type Named = { id: string, title: string }

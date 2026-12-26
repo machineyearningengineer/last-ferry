@@ -309,7 +309,7 @@ export async function disconnect(server: string): Promise<boolean> {
   return true;
 }
 // `on` is the page it's on, which is where to keep it from.
-type Thing = { id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
+type Thing = { progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
 // `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
 // several are asked at once and each has its own trouble.
@@ -321,13 +321,18 @@ export async function browse(leaf: string): Promise<Listing> {
   } catch (e) {
     return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
   }
-  const folders = page.folders.map((f: Host) => ({ id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
-  const books = page.books.map((b: { title: string; book: string; here: boolean; why: string | null; keep: string }) => ({ id: b.book, title: b.title, on: page.at, at: null, here: b.here, why: b.why ?? "", keep: b.keep }));
+  const folders = page.folders.map((f: Host) => ({ progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
+  const books = page.books.map((b: { progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({ progress: !!b.progress, id: b.book, title: b.title, on: page.at, at: null, here: b.here, why: b.why ?? "", keep: b.keep }));
   // A server may list one thing twice, and a list on a screen can't.
   const things: Thing[] = [...folders, ...books];
   const seen = new Set<string>();
   const once = things.filter((t) => !seen.has(t.id) && seen.add(t.id));
   return { leaf, on: page.at, why: "", series: page.series, keep: page.keep, things: once.slice(0, 5000), next: page.next };
+}
+// A comparison never sends the local page. Only the button for that direction includes a flag.
+export async function serverProgress(at: string, book: string, direction: string): Promise<{ server: string; here: string; there: string; ahead: boolean; behind: boolean }> {
+  const result = await act("server-progress", { at, book, ...(direction === "send" ? { send: true } : direction === "take" ? { take: true } : {}) });
+  return { server: result.server, here: result.here, there: result.there, ahead: result.send, behind: result.take };
 }
 // One comic, or everything in a series if you don't say which. It comes by itself, like anything else that's arriving.
 export async function keepFrom(at: string, book: string): Promise<boolean> {
@@ -498,13 +503,15 @@ const SAYS = new Map([
   ["added:today", "Added today"], ["added:week", "Added this week"], ["added:month", "Added this month"], ["added:year", "Added this year"],
   ["opened:today", "Opened today"], ["opened:week", "Opened this week"], ["opened:month", "Opened this month"], ["opened:year", "Opened this year"],
 ]);
-const HOW = new Map([["by", "By "], ["pile", "In "], ["from", "From "], ["added", "Added "], ["opened", "Opened "]]);
+const HOW = new Map([["by", "By "], ["translator", "Translated by "], ["pile", "In "], ["from", "From "], ["added", "Added "], ["opened", "Opened "]]);
 const says = (key: string, value: string) => SAYS.get(`${key}:${value}`) ?? (key === "lang" ? tongue(value.toLowerCase()) : `${HOW.get(key) ?? ""}${value}`);
+type Offered = { value: string; text: string; on: boolean; off: boolean; include: string; exclude: string };
+const offers = (all: Offered[], language = false) => all.map(({ value, text, on, off, include, exclude }) =>
+  ({ text, on, off, include, exclude, says: language ? tongue(value.toLowerCase()) : value }));
 export async function sought(where: string, _visit: number) {
-  if (!where) return { all: [], words: "", odd: [], count: 0 };
-  const it = await act("series", { where, most: 1 });
+  const it = await act("series", { where, most: 1, filters: true });
   const all = it.where.slice(0, 100).map((f: Filter) => ({ key: f.key, text: f.text, not: f.not, says: `${f.not ? "Not " : ""}${f.any.map((v) => says(f.key, v)).join(" or ")}` }));
-  return { all, words: it.words, odd: it.odd, count: it.count };
+  return { all, words: it.words, odd: it.odd, count: it.count, tags: offers(it.filters.tags), languages: offers(it.filters.languages, true), translators: offers(it.filters.translators) };
 }
 export async function kept(_visit: number): Promise<{ id: string; name: string; where: string; count: number }[]> {
   return (await act("views", {})).views.map((v: { id: string; name: string; where: string; count: number }) => ({ id: v.id, name: v.name, where: v.where, count: v.count }));

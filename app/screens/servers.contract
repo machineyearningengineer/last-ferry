@@ -2,6 +2,27 @@ use Host, Listing, Series, Thing, coming, many, ready, said from "./shapes.contr
 use Field, Go, Plain, Secret from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
 
+type Comparison = { server: string, here: string, there: string, ahead: bool, behind: bool }
+
+members App:
+  state comparing = ""
+  state place_wrong = ""
+  state moving_place = ""
+  mutation compared as shape Comparison then placeCompared
+    on failed(e):
+      place_wrong = said(e.message)
+  action placeCompared:
+    if moving_place == "take":
+      changes = changes + 1
+  action comparePlace(t: Thing, direction: string):
+    if !pending(compared):
+      comparing = t.keep
+      moving_place = direction
+      place_wrong = ""
+      send compared = serverProgress(t.on, t.id, direction)
+  action closePlace:
+    comparing = ""
+
 // A server of comics you already run, such as Komga. What you keep from one is a file of yours, like any other.
 component Servers:
   props:
@@ -54,6 +75,12 @@ component Servers:
 // Somewhere on a server. Everywhere you've been to get here stays as it was, so going back finds your place.
 component There:
   props:
+    comparing: string
+    checked: Comparison?
+    checking: bool
+    problem: string
+    compare: action
+    close_place: action
     // A place, or a place and what you searched it for.
     at: string
     // Every page of it that has been asked for.
@@ -94,7 +121,7 @@ component There:
         text(at.includes(" ") ? "Nothing there is called that" : "There’s nothing here", class=Strong, color=look.sub, text-align="center")
     else:
       list(id=`there-${at}`, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=56, reachend=onward(at), reach-margin="100%", testId="there"):
-        for t in (series ? [Thing(id="top", title="", on="", at=none, here=false, why="", keep="")].concat(things) : things) key=t.id:
+        for t in (series ? [Thing(progress=false, id="top", title="", on="", at=none, here=false, why="", keep="")].concat(things) : things) key=t.id:
           // On a wide window what you press stays near what it's about.
           column(width="100%", max-width="44rem"):
             if t.id == "top":
@@ -128,7 +155,30 @@ component There:
                     if t.why == "" && on_way.includes(t.keep):
                       text("On its way", class=Small, color=look.sub, testId=`way-${t.id}`)
                     elif t.here || (t.why == "" && (got.includes(whole) || got.includes(t.keep))):
-                      text("Kept", class=Small, color=look.sub, testId=`kept-${t.id}`)
+                      if t.progress:
+                        button(press=compare(t, ""), disabled=checking, class=Touch, appearance="none", aria-label=`Compare reading progress for ${t.title}`, testId=`compare-${t.id}`):
+                          text("Compare places", class=Small, color=look.ink, text-decoration="underline")
+                      else:
+                        text("Kept", class=Small, color=look.sub, testId=`kept-${t.id}`)
                     elif t.why == "" && (mine == none || over.includes(whole)):
                       button(press=keep(t.on, t.id, t.keep), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`keep-${t.id}`, aria-label=`Keep ${t.title}`):
                         text("Keep", class=Strong, color=look.ink, text-decoration="underline")
+                  if comparing != "" && t.keep == comparing:
+                    column(width="100%", box-sizing="border-box", gap=8, padding=`4px ${side}px 16px`, testId="place-comparison"):
+                      if checking:
+                        text("Checking…", class=Small, color=look.sub, role="status")
+                      elif problem != "":
+                        text(problem, class=Small, color=look.alarm, role="alert", testId="compare-error")
+                      else:
+                        match checked:
+                          some(c):
+                            text(`Here: ${c.here}. On ${c.server}: ${c.there}.`, class=Strong, color=look.ink, role="status", testId="both-places")
+                            if c.ahead:
+                              text(`Send this comic’s page or finish and its IDs to ${c.server}. Only this once.`, class=Small, color=look.sub)
+                              Plain(says="Send my place", press=compare(t, "send"), id="send-place")
+                            elif c.behind:
+                              Plain(says="Use the server’s place", press=compare(t, "take"), id="take-place")
+                          none:
+                            column(width=0)
+                      button(press=close_place, appearance="none", class=Touch, testId="close-comparison"):
+                        text("Close", class=Small, color=look.sub)

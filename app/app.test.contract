@@ -49,7 +49,7 @@ answer call "saveDetails" with true
 answer call "tags" with [{"tag":"Harbour","count":3},{"tag":"Horror","count":2}]
 answer call "tagIt" with {"id":"","says":"","undo":""}
 answer call "kept" with [{"id":"v1","name":"Rain, not begun","where":"tag:Rainy is:new","count":3}]
-answer call "sought" with {"all":[{"key":"tag","text":"tag:Rainy","says":"Rainy","not":false},{"key":"is","text":"is:new","says":"Not started","not":false}],"words":"","odd":[],"count":3}
+answer call "sought" with {"all":[{"key":"tag","text":"tag:Rainy","says":"Rainy","not":false},{"key":"is","text":"is:new","says":"Not started","not":false}],"words":"","odd":[],"count":3,"tags":[{"text":"tag:Rainy","says":"Rainy","include":"is:new","exclude":"is:new -tag:Rainy","on":true,"off":false},{"text":"tag:Horror","says":"Horror","include":"tag:Rainy is:new tag:Horror","exclude":"tag:Rainy is:new -tag:Horror","on":false,"off":false}],"languages":[],"translators":[]}
 answer call "others" with [{"name":"Ann’s attic","where":"from:\"Ann’s attic\"","count":2}]
 answer call "keepView" with {"id":"v2","says":"Kept Wet","undo":"[]"}
 answer call "dropView" with {"id":"","says":"Removed Rain, not begun","undo":"[]"}
@@ -57,7 +57,7 @@ answer call "remembered" with {"all":[],"count":0}
 answer call "connect" with {"at":"s1","title":"Attic"}
 answer call "disconnect" with true
 answer call "keepFrom" with true
-answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":false,"keep":"keep-top","things":[{"id":"s1.a","title":"All series","on":"s1","at":"s1.a","here":false,"why":"","keep":""}],"next":null}
+answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":false,"keep":"keep-top","things":[{"id":"s1.a","title":"All series","on":"s1","at":"s1.a","progress":false,"here":false,"why":"","keep":""}],"next":null}
 
 test "the shelf shows every series, and what you're in the middle of":
   size 466x678
@@ -1015,7 +1015,7 @@ test "a server is connected, looked round, and a series kept":
   expect state address == ""
   expect tree has "there-s1.a"
   expect tree missing "keep-all"
-  answer call "browse" with {"leaf":"s1.a","on":"s1.a","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1.a","at":null,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.a","at":null,"here":false,"why":"","keep":"keep-b2"},{"id":"b3","title":"Night Garden 3","on":"s1.a","at":null,"here":false,"why":"a CBR, which Ferry can't open yet","keep":"keep-b3"}],"next":null}
+  answer call "browse" with {"leaf":"s1.a","on":"s1.a","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1.a","at":null,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.a","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"},{"id":"b3","title":"Night Garden 3","on":"s1.a","at":null,"progress":false,"here":false,"why":"a CBR, which Ferry can't open yet","keep":"keep-b3"}],"next":null}
   tap "there-s1.a"
   clock data
   clock settle
@@ -1041,7 +1041,7 @@ test "a server is connected, looked round, and a series kept":
 
 test "one comic can be kept from a server, and the rest stay there":
   answer call "servers" with [{"at":"s1","title":"Attic"}]
-  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"here":false,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1","at":null,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"progress":false,"here":false,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
   size 466x678
   clock data
   tap "new"
@@ -1063,7 +1063,7 @@ test "one comic can be kept from a server, and the rest stay there":
 
 test "a series that ended with some left out says so, and each can still be kept":
   answer call "servers" with [{"at":"s1","title":"Attic"}]
-  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.p2","at":null,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.p2","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
   answer call "coming" with [{"id":"keep-1","title":"Night Garden","here":1,"chapters":1,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":{"release":"","label":"","have":1,"pages":2,"after":0,"paused":false,"stuck":true,"from":"Attic","why":"Left out 1 comic, because you removed them","over":true,"odd":[]},"job":"keep-1"}]
   size 466x678
   clock data
@@ -1491,7 +1491,7 @@ test "filters are pills, and the ones you use a lot are kept":
 
 test "filters start from an empty row, and pressing it again puts them away":
   size 466x678
-  answer call "sought" with {"all":[],"words":"","odd":[],"count":0}
+  answer call "sought" with {"all":[],"words":"","odd":[],"count":0,"tags":[],"languages":[],"translators":[]}
   clock data
   tap "rail-open"
   clock settle
@@ -1862,3 +1862,68 @@ test "a CSV can match an unfamiliar column before anything is added":
   tap "trial-go"
   clock data
   expect text "elsewhere-came" == "1 brought in from CSV"
+
+test "language and translator menus stack exclusions and let you remove just one":
+  size 466x678
+  answer call "sought" with {"all":[],"words":"","odd":[],"count":2,"tags":[{"text":"tag:Horror","says":"Horror","on":false,"off":false,"include":"tag:Horror","exclude":"-tag:Horror"}],"languages":[{"text":"lang:ja","says":"Japanese","on":false,"off":false,"include":"lang:ja","exclude":"-lang:ja"}],"translators":[{"text":"translator:Moth","says":"Moth","on":false,"off":false,"include":"translator:Moth","exclude":"-translator:Moth"}]}
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "compose"
+  clock settle
+  clock data
+  expect name "by-lang" == "Language"
+  expect name "by-translator" == "Translator"
+  tap "by-lang"
+  answer call "sought" with {"all":[{"key":"lang","text":"-lang:ja","says":"Not ja","not":true}],"words":"","odd":[],"count":2,"tags":[{"text":"tag:Horror","says":"Horror","on":false,"off":false,"include":"-lang:ja tag:Horror","exclude":"-lang:ja -tag:Horror"}],"languages":[{"text":"lang:ja","says":"Japanese","on":false,"off":false,"include":"-lang:ja lang:ja","exclude":"-lang:ja -lang:ja"}],"translators":[{"text":"translator:Moth","says":"Moth","on":false,"off":false,"include":"-lang:ja translator:Moth","exclude":"-lang:ja -translator:Moth"}]}
+  tap "omit-lang:ja"
+  clock data
+  expect state query == "-lang:ja"
+  tap "by-translator"
+  answer call "sought" with {"all":[{"key":"lang","text":"-lang:ja","says":"Not ja","not":true},{"key":"translator","text":"-translator:Moth","says":"Not Moth","not":true}],"words":"","odd":[],"count":2,"tags":[{"text":"tag:Horror","says":"Horror","on":false,"off":false,"include":"-lang:ja -translator:Moth tag:Horror","exclude":"-lang:ja -translator:Moth -tag:Horror"}],"languages":[{"text":"lang:ja","says":"Japanese","on":false,"off":false,"include":"-lang:ja -translator:Moth lang:ja","exclude":"-lang:ja -translator:Moth -lang:ja"}],"translators":[{"text":"translator:Moth","says":"Moth","on":false,"off":false,"include":"-lang:ja -translator:Moth translator:Moth","exclude":"-lang:ja -translator:Moth -translator:Moth"}]}
+  tap "omit-translator:Moth"
+  clock data
+  expect state query == "-lang:ja -translator:Moth"
+  tap "by-tag"
+  answer call "sought" with {"all":[{"key":"lang","text":"-lang:ja","says":"Not ja","not":true},{"key":"translator","text":"-translator:Moth","says":"Not Moth","not":true},{"key":"tag","text":"-tag:Horror","says":"Not Horror","not":true}],"words":"","odd":[],"count":2,"tags":[{"text":"tag:Horror","says":"Horror","on":false,"off":false,"include":"-lang:ja -translator:Moth -tag:Horror tag:Horror","exclude":"-lang:ja -translator:Moth -tag:Horror -tag:Horror"}],"languages":[{"text":"lang:ja","says":"Japanese","on":false,"off":false,"include":"-lang:ja -translator:Moth -tag:Horror lang:ja","exclude":"-lang:ja -translator:Moth -tag:Horror -lang:ja"}],"translators":[{"text":"translator:Moth","says":"Moth","on":false,"off":false,"include":"-lang:ja -translator:Moth -tag:Horror translator:Moth","exclude":"-lang:ja -translator:Moth -tag:Horror -translator:Moth"}]}
+  tap "omit-tag:Horror"
+  clock data
+  expect state query == "-lang:ja -translator:Moth -tag:Horror"
+  tap "off--lang:ja"
+  clock data
+  expect state query == "-translator:Moth -tag:Horror"
+
+test "server progress is a one-off choice for the comic you kept":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"progress":true,"here":true,"why":"","keep":"keep-b1"}],"next":null}
+  answer call "serverProgress" with {"server":"Attic","here":"Page 4","there":"Page 2","ahead":true,"behind":false}
+  size 390x844
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  expect tree missing "send-place"
+  tap "compare-b1"
+  clock data
+  expect text "both-places" == "Here: Page 4. On Attic: Page 2."
+  expect tree missing "take-place"
+  answer call "serverProgress" with {"server":"Attic","here":"Page 4","there":"Page 4","ahead":false,"behind":false}
+  tap "send-place"
+  clock data
+  expect tree missing "send-place"
+  tap "close-comparison"
+  expect tree missing "place-comparison"
+  answer call "serverProgress" with {"server":"Attic","here":"Page 4","there":"Page 5","ahead":false,"behind":true}
+  tap "compare-b1"
+  clock data
+  expect tree has "take-place"
+  expect tree missing "send-place"
+  fail call "serverProgress" as unavailable times 1
+  tap "take-place"
+  clock data
+  expect tree has "compare-error"

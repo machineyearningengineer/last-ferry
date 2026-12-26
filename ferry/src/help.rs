@@ -36,7 +36,7 @@ pub(crate) fn one(a: &Action) -> String {
     let asks = |n: &&Need| n.must && n.kind == Kind::Secret;
     let musts: String =
         a.needs.iter().filter(|n| n.must && !asks(n)).map(|n| format!("{} ", n.name.to_uppercase())).collect();
-    let mut out = format!("  {:<18}{}\n", format!("{} {musts}", a.name).trim_end(), a.says);
+    let mut out = format!("  {:<17} {}\n", format!("{} {musts}", a.name).trim_end(), a.says);
     for n in a.needs.iter().filter(asks) {
         out += &format!("    It asks for the {}, so that stays out of the command. {}\n", n.name, n.says);
     }

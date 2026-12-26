@@ -17,6 +17,9 @@ use ferry_core::Print;
 use serde_json::{Value, json};
 use std::{fmt::Write, fs, path::Path};
 
+mod progress;
+pub(crate) use progress::PROGRESS;
+
 const FILE: &str = "servers.json";
 /// Where Komga and Suwayomi keep their catalogues, for whoever only knows the server's address.
 const USUAL: [&str; 2] = ["/opds/v1.2/catalog", "/api/opds/v1.2"];
@@ -273,12 +276,12 @@ fn browse(a: &Asked) -> R<Answer> {
         folders.push(json!({ "title": title, "at": to }));
     }
     for book in &page.feed.books {
-        let Some((id, _)) = server.book(&page, book) else { continue };
+        let Some((id, path)) = server.book(&page, book) else { continue };
         let (here, why) = (keep::has(&shelf, &server, &id)?.unwrap_or(false), cannot(book.holds));
         let note = if here { ", kept".into() } else { why.as_ref().map_or(String::new(), |why| format!(" ({why})")) };
         writeln!(text, "  {id}  {}{note}", book.title)?;
         books.push(
-            json!({ "title": book.title, "book": id, "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
+            json!({ "title": book.title, "book": id, "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
         );
     }
     let next = server.after(&page).map(|to| server.close(&to)).transpose()?;
@@ -290,6 +293,9 @@ fn browse(a: &Asked) -> R<Answer> {
             Some(_) => format!("\n`ferry keep {at} FOLDER` keeps the whole series, and --book keeps one of them\n"),
             None => format!("\n`ferry keep {at} --book ID FOLDER` keeps one of them\n"),
         };
+    }
+    if books.iter().any(|book| book["here"] == true && book["progress"] == true) {
+        writeln!(text, "\n`ferry server-progress {at} BOOK FOLDER` compares where you are")?;
     }
     if let Some(next) = &next {
         writeln!(text, "\nThere's more. `ferry browse --at {next} FOLDER` shows it")?;

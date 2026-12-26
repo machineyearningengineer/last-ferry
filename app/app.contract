@@ -18,7 +18,7 @@ use Guests from "./screens/seen.contract"
 use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
 use Filters, Kept, Sought, filters, tagged from "./screens/filter.contract"
 use Here, Person, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
-use Servers, There from "./screens/servers.contract"
+use Comparison, Servers, There from "./screens/servers.contract"
 use Headings, MatchedField from "./screens/columns.contract"
 use Elsewhere from "./screens/elsewhere.contract"
 
@@ -53,7 +53,7 @@ routes nav:
   arriving "/arriving" modal detents="fit-content,large"
   piles "/piles/:of" modal detents="fit-content,large"
   sent "/sent" modal detents="fit-content,large"
-  batch "/batch" modal detents="medium,large"
+  batch "/batch" modal detents="fit-content,large"
   pile "/pile" modal detents="fit-content,large"
   rail "/rail" modal detents="fit-content,large"
 
@@ -84,6 +84,7 @@ component App:
   // A sheet on a Mac is as wide as it reads well. A phone gives it the whole width.
   derive leaf = mac ? `${min(520, screen.width)}px` : "100%"
   members "./screens/reader.contract"
+  members "./screens/servers.contract"
   members "./screens/columns.contract"
   members "./screens/details.contract"
   members "./screens/lookup.contract"
@@ -434,7 +435,7 @@ component App:
       pile_name = ""
 
   // What you made of it, and your tags.
-  resource labels = tags(visit) as shape Labelled[500] else empty() when inside != "" || piled || top(nav).name == "pile"
+  resource labels = tags(visit) as shape Labelled[500] else empty() when inside != "" || top(nav).name == "pile"
   state correcting = ""
   state correction_error = ""
   mutation amended as shape bool then acceptedCorrection
@@ -828,6 +829,7 @@ component App:
       dropping = which
   // From the sheet, so it closes first.
   action openServer(which: string, title: string):
+    comparing = ""
     seeking = ""
     nav = push(back(nav), path("there", which, title))
   action goInto(which: string, title: string):
@@ -1185,7 +1187,7 @@ component App:
                   Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
               column(flex=1, min-width=0, min-height=0):
                 if piled && !broken && !empty:
-                  Filters(it=looked_for, tags=labels, view=(first(views_kept.filter(v => v.where == query.trim()).map(v => v.id)) ?? ""), side=side, top=(undoable == "" || undoable == "pile" ? bar_top : 0), mac=mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, done=clearFilters)
+                  Filters(it=looked_for, view=(first(views_kept.filter(v => v.where == query.trim()).map(v => v.id)) ?? ""), side=side, top=(undoable == "" || undoable == "pile" ? bar_top : 0), mac=mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, done=clearFilters)
                 if broken:
                   column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
                     text("Ferry couldn’t open your comics", class=Name, color=look.ink, text-align="center")
@@ -1376,7 +1378,7 @@ component App:
               text(e.params.title, role="heading", aria-level=2)
               if !e.params.at.includes(" "):
                 input(type="search", value=seeking, input=typeSeeking, submit=seekThere, placeholder="Search this server", aria-label="Search this server", autocapitalize="none", testId="seek-there")
-            There(at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=fresh_keep, begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
+            There(comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=fresh_keep, begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
         elif e.name == "details":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg, testId="details-sheet"):
             Details(it=detail, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=shareOne)

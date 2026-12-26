@@ -30,7 +30,10 @@ pub(crate) fn series(a: &Asked) -> R<Answer> {
     let sending = sending(&shelf)?;
     let row = |s: &Series| one_series(s, &sending);
     let mut data = json!({ "series": all.iter().map(row).collect::<Vec<_>>(), "next": end.as_deref().map(hex) });
-    if a.text("where").is_some() {
+    if a.yes("filters") {
+        data["filters"] = shelf.offers(&sift.asks)?;
+    }
+    if a.text("where").is_some() || a.yes("filters") {
         let one = |f: &Filter| json!({ "key": f.key.name(), "not": f.not, "any": f.any, "text": f.text() });
         data["where"] = sift.asks.all.iter().map(one).collect();
         data["words"] = sift.asks.words.as_str().into();

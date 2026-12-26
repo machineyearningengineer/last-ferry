@@ -60,7 +60,7 @@ pub(crate) fn place(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Vec<
     let Some(work) = work else { return Ok(None) };
     shelf.series_of(work.id)?.map_or(Ok(None), |series| shelf.place_of(series.id))
 }
-fn kept(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Print>> {
+pub(crate) fn kept(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Print>> {
     Ok(shelf.own(&format!("kept {}.{book}", server.id))?.and_then(|same| Print::read(&same)))
 }
 fn here(shelf: &Shelf, same: &Print) -> R<bool> {

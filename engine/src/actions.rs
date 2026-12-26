@@ -21,7 +21,7 @@ pub(crate) const SERIES: Need =
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
-const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
+const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, translator:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
     Action {
@@ -54,6 +54,11 @@ pub const ALL: &[Action] = &[
         says: "List the series on the shelf, a screen at a time. A work on its own is a series of one",
         needs: &[
             may("where", Kind::Text, WHERE),
+            may(
+                "filters",
+                Kind::Yes,
+                "Offer tags, languages and translators on this shelf, with the words to include or exclude them",
+            ),
             may("only", Kind::Text, "new, reading or read. All of them unless you say"),
             may("saved", Kind::Yes, "Only the ones that are all here"),
             may("sort", Kind::Text, "name, opened or added. The last two put the latest first. By name unless you say"),
@@ -300,6 +305,7 @@ pub const ALL: &[Action] = &[
     servers::CONNECT,
     servers::DISCONNECT,
     servers::BROWSE,
+    servers::PROGRESS,
     keep::KEEP,
     pack::PACK,
     pack::UNPACK,
