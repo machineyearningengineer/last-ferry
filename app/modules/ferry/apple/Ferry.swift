@@ -105,9 +105,11 @@ final class FerryModule: ExactModule {
   }
   /// The page as it was published. It stays where it's put until the next one, because whoever gets it may take a while.
   func give(context: CallContext, args: LocalFerry_GiveArgs) async throws -> Bool {
-    guard let url = URL(string: args.from), let data = try? await URLSession.shared.data(from: url).0,
-      let kind = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap({ UTType($0 as String)?.preferredFilenameExtension })
-    else { return false }
+    // Only cancelling the share sheet should be silent. A missing page should offer a retry.
+    guard let url = URL(string: args.from) else { throw URLError(.badURL) }
+    let data = try await URLSession.shared.data(from: url).0
+    guard let kind = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap({ UTType($0 as String)?.preferredFilenameExtension })
+    else { throw URLError(.cannotDecodeContentData) }
     let folder = FileManager.default.temporaryDirectory.appending(path: "given")
     try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -695,6 +695,7 @@ component App:
   action takeScanned:
     // An invitation is to somebody else's shelf. Only a device of yours belongs on the pairing screen.
     if scanned.includes("?invite="):
+      copy_current = false
       link = scanned
       nav = replace(nav, path("copy"))
     else:
@@ -826,6 +827,7 @@ component App:
   state password = ""
   state connecting = false
   state dropping = ""
+  state disconnecting = ""
   mutation connected as shape Host then arrive_there
   mutation let_go as shape bool then looked
   mutation keeping as shape bool then lookOut
@@ -841,6 +843,7 @@ component App:
     begun = begun.concat([fresh_keep]).slice(-30)
     fresh_keep = ""
   action toServers:
+    disconnecting = ""
     connecting = false
     dropping = ""
     password = ""
@@ -867,6 +870,7 @@ component App:
   action letGo(which: string):
     if dropping == which:
       dropping = ""
+      disconnecting = which
       send let_go = disconnect(which)
     else:
       dropping = which
@@ -1055,17 +1059,22 @@ component App:
   action looked:
     changes = changes + 1
   state link = ""
+  state copy_current = false
   mutation copied as shape Copied then landed
   action typed(value: string):
+    if link != value:
+      copy_current = false
     link = value
   action fetchAll:
-    if link.trim() != "":
+    if link.trim() != "" && !pending(copied):
+      copy_current = true
       send copied = copyFrom(link.trim())
   derive had_all = match copied { case some(c) => c.queued == 0 && c.unreadable == 0, case none => false }
   derive torn = match copied { case some(c) => c.unreadable, case none => 0 }
   action landed:
     refresh moving
-    if !had_all && torn == 0:
+    if copy_current && top(nav).name == "copy" && !had_all && torn == 0:
+      copy_current = false
       link = ""
       nav = back(nav)
 
@@ -1536,7 +1545,7 @@ component App:
         elif e.name == "servers":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your servers", edge=(20 + gutter), close=back)
-            Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, edge=(20 + gutter), tall=tall, open=openServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
+            Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, forgetting=pending(let_go), forget_error=(failed(let_go) && !pending(let_go) ? disconnecting : ""), edge=(20 + gutter), tall=tall, open=openServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
         elif e.name == "elsewhere":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Read elsewhere", edge=(20 + gutter), close=back)
@@ -1555,11 +1564,11 @@ component App:
             column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
               text("Paste the link they gave you.", color=look.sub)
               Field(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
-              if failed(copied):
-                text("That didn’t work. Check the link, and that they’re still sharing.", color=look.alarm, role="alert", testId="copy-failed")
-              elif torn > 0 && !pending(copied):
+              if failed(copied) && copy_current && !pending(copied):
+                text("Ferry couldn’t finish copying. Your existing comics are still on the shelf. Check the full link and that the sender is still sharing, then press Copy again.", color=look.alarm, role="alert", testId="copy-failed")
+              elif torn > 0 && copy_current && !pending(copied):
                 text(`${many(torn, "chapter")} there can’t be read. You have the rest, or it’s on its way.`, color=look.ink, role="status", testId="torn")
-              elif had_all && !pending(copied):
+              elif had_all && copy_current && !pending(copied):
                 text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
               Go(says=(pending(copied) ? "Looking…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")
         else:
@@ -1573,7 +1582,15 @@ component App:
                   image(marked ? "symbol:sf/bookmark.fill" : "symbol:sf/bookmark")
                 button(press=openHow, aria-label="How it reads", testId="options"):
                   image("symbol:sf/textformat.size")
-            if ready:
+            if failed(it) && !ready:
+              column(flex=1, width="100%", align-items="center", justify-content="center", padding="16px 24px", box-sizing="border-box", background-color=look.bg, testId="chapter-failed"):
+                column(width="100%", max-width="22rem", gap=12):
+                  text("Ferry couldn’t open this chapter", class=Name, role="alert", color=look.ink, text-align="center")
+                  text("Your reading position hasn’t changed. Try again or go back and choose another chapter.", class=Small, color=look.sub, text-align="center")
+                  Go(says="Try again", press=retryChapter, off=pending(it), id="chapter-retry")
+                  if !mac:
+                    Plain(says="Back", press=back, id="chapter-back")
+            elif ready:
               Reader(it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
               if dim > 0:
                 column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
@@ -1583,6 +1600,14 @@ component App:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):
                   column(width=`${round(100 * max(on, last) / max(1, total))}%`, height=2, background-color=look.ink)
+              if unsaved || mark_problem == release || share_problem == release:
+                row(position="absolute", left=16, right=max(16, screen.safeAreaRight), top=(screen.safeAreaTop + 68), align-items="center", padding="8px 12px", gap=8, background-color=look.night, border-radius=look.card_corner):
+                  text(unsaved ? "Ferry couldn’t save your place. Retry before leaving this chapter." : mark_problem == release ? "Ferry couldn’t update the bookmark. Try the bookmark button again." : "Ferry couldn’t share this page. Wait for it to load, then try sharing it again.", flex=1, class=Small, role="alert", color=look.pale, testId="reader-problem")
+                  if unsaved:
+                    button(press=retryPage, appearance="none", min-height=48, aria-label="Retry saving your place", testId="place-retry"):
+                      text("Retry", class=Strong, color=look.pale)
+                  button(press=dismissProblem, appearance="none", width=48, height=48, display="flex", align-items="center", justify-content="center", aria-label="Dismiss", testId="reader-dismiss"):
+                    image("symbol:close", width=16, height=16, color=look.pale, aria-hidden=true)
       // On a Mac the settings hang from their button, so the page changes behind them. A panel can't belong to one page, and
       // the window's own button isn't in the page at all, so they hang from a mark kept behind it.
       column(id="how-at", position="absolute", top=6, right=12, width=36, height=36, pointer-events="none", aria-hidden=true)

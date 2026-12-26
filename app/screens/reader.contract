@@ -26,6 +26,8 @@ members App:
   state opening = 0
   resource it = chapter(release, opening) as shape Open else empty() when release != ""
   derive ready = it.release == some(release) && (it.opening ?? opening) == opening
+  action retryChapter:
+    refresh it
   // On a Mac the window's own buttons come and go with ours.
   resource hidden = chromeless(top(nav).name == "read" && !bars) as shape bool else empty() when mac
   // Pages still on their way. Opening a chapter asks for the ones you're looking at first.
@@ -64,13 +66,32 @@ members App:
   derive marksNow = marksFor == release ? marksNew : it.marks.slice(0, 500)
 
   mutation place as shape bool queue
+  state saving_for = ""
+  state saving_page = 0
+  state saving_jump = false
+  derive unsaved = saving_for == release && failed(place) && !pending(place)
+  action savePage(n: number, jump: bool):
+    saving_for = release
+    saving_page = n
+    saving_jump = jump
+    send place = readTo(release, n, jump)
+  action retryPage:
+    if unsaved:
+      savePage(saving_page, saving_jump)
+  state marking_for = ""
+  state mark_problem = ""
   mutation marking as shape number[] then remark
+    on failed(e):
+      mark_problem = marking_for
   mutation chosen as shape bool refreshes it, story
   mutation wanted as shape bool refreshes it, moving
   action keepIt:
     haptic("selection")
     send wanted = resume(release)
   action fresh(from: number):
+    saving_for = ""
+    mark_problem = ""
+    share_problem = ""
     target = from
     opening = opening + 1
     jumps = jumps + 1
@@ -90,7 +111,7 @@ members App:
     last = s.last
     // In a strip the start of the final page can be many screens from the end.
     // Only reaching the bottom counts as finishing it.
-    send place = readTo(release, s.last >= total ? s.last : s.at, skipped || strip)
+    savePage(s.last >= total ? s.last : s.at, skipped || strip)
     skipped = false
   action goTo(n: number):
     if (n - on) * (n - on) > 4:
@@ -101,7 +122,7 @@ members App:
     here = n
     skipped = true
     if strip:
-      send place = readTo(release, n, true)
+      savePage(n, true)
       scrollIntoView("strip", `${n}`)
   action goBack:
     let n = back_to
@@ -134,11 +155,22 @@ members App:
       none:
         bars = true
   // Hands the page to whatever you choose: a person, another app, or a file.
+  state sharing_for = ""
+  state share_problem = ""
   mutation given as shape bool
+    on failed(e):
+      share_problem = sharing_for
+  action dismissProblem:
+    if unsaved:
+      saving_for = ""
+    share_problem = ""
+    mark_problem = ""
   action held(n: number):
     match first(it.all.filter(p => p.at == n && p.opens)):
       some(p):
         haptic("impact-light")
+        share_problem = ""
+        sharing_for = release
         send given = give(from=`${at}/f/${p.print}`, called=`${[it.series ?? "", it.label == "" ? it.title : it.label].filter(s => s != "").join(", ")}, page ${n}`)
       none:
         drag = 0
@@ -154,10 +186,13 @@ members App:
   action dropped(n: number):
     goTo(n)
   action bookmark:
-    send marking = mark(release, on, marked)
-    haptic("impact-light")
+    if ready && !pending(marking):
+      mark_problem = ""
+      marking_for = release
+      send marking = mark(release, on, marked)
+      haptic("impact-light")
   action remark:
-    marksFor = release
+    marksFor = marking_for
     marksNew = (marking ?? []).slice(0, 500)
   action way(name: string):
     send chosen = turn(it.id ?? "", name)
@@ -175,7 +210,7 @@ members App:
       turned(Spot(at=n, last=n))
   action ended:
     if ready && total > 0 && absent.isEmpty():
-      send place = readTo(release, total, false)
+      savePage(total, false)
   // A tap at the side moves most of a screen, so the last lines you read are still there.
   action touched(way: number):
     if taps && way != 0:

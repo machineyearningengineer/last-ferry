@@ -207,6 +207,47 @@ test "the next chapter and the one before are one tap away":
   clock settle
   expect tree has "chapters"
 
+test "when the chapter cannot open you can retry without leaving the reader":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "chapter" as unavailable times 1
+  tap "begin"
+  clock settle
+  clock data
+  expect tree has "chapter-failed"
+  expect tree missing "reading"
+  expect state release == "r2"
+  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
+  tap "chapter-retry"
+  clock data
+  expect tree missing "chapter-failed"
+  expect tree has "reading"
+  expect state release == "r2"
+
+test "a bookmark failure keeps the page and a retry clears the message":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  fail call "mark" as unavailable times 1
+  tap "bookmark"
+  clock data
+  expect tree has "reader-problem"
+  expect state marked == false
+  expect state on == 5
+  answer call "mark" with [5]
+  tap "bookmark"
+  clock data
+  expect tree missing "reader-problem"
+  expect state marked == true
+
 test "a bookmark stays with the page":
   size 466x678
   clock data
@@ -368,6 +409,29 @@ test "a tall page draws in tiles without splitting the reading position":
   expect state release == "s1"
   expect layout "tiles-1" height == layout "page-1" height
   expect layout "tiles-1" height >= 5000
+
+test "a failed progress write can retry the same page without leaving the chapter":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[1],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 390x844
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  tap "contents"
+  clock settle
+  clock data
+  fail call "readTo" as unavailable times 1
+  tap "mark-1"
+  clock settle
+  clock data
+  expect tree has "place-retry"
+  expect state saving_page == 1
+  expect state saving_jump == true
+  answer call "readTo" with false
+  tap "place-retry"
+  clock data
+  expect tree missing "reader-problem"
+  expect state release == "s1"
 
 test "a long strip is one column, and stays where you were when the screen folds":
   answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
@@ -648,6 +712,26 @@ test "joining somebody else's devices asks before it leaves yours":
   expect state pairing == "ferry://192.168.1.9:7077/?pair=cd#key"
   type "pair-link" "ferry://192.168.1.8:7077/?pair=ef#key"
   expect tree missing "pair-leaving"
+
+test "a copy failure stays with its link and goes away on retry":
+  size 390x844
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "ferry://test.invalid/#a"
+  fail call "copyFrom" as unavailable times 1
+  tap "copy-go"
+  clock data
+  expect tree has "copy-failed"
+  expect enabled "copy-go"
+  type "link" "ferry://test.invalid/#b"
+  expect tree missing "copy-failed"
+  answer call "copyFrom" with {"from":"Ann","queued":0,"unreadable":0}
+  tap "copy-go"
+  clock data
+  expect tree has "had-all"
+  expect tree missing "copy-failed"
 
 test "copying a shelf you already have says so":
   answer call "copyFrom" with {"from":"Ann","queued":0,"unreadable":0}
@@ -1233,6 +1317,14 @@ test "forgetting a server takes two taps":
   tap "forget-s1"
   expect name "forget-s1" == "Yes, forget Attic"
   expect tree has "forget-says"
+  fail call "disconnect" as unavailable times 1
+  tap "forget-s1"
+  clock data
+  expect tree has "forget-error"
+  expect tree has "server-s1"
+  tap "forget-s1"
+  expect tree missing "forget-error"
+  answer call "disconnect" with true
   answer call "servers" with []
   tap "forget-s1"
   clock data
@@ -1426,6 +1518,25 @@ test "blank edges are only offered for a page on its own":
   expect tree missing "trim"
   tap "pair"
   expect tree has "trim"
+
+test "a failed page share can be dismissed and cancelling a retry stays quiet":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 390x844
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  fail call "give" as unavailable times 1
+  tap "page-1" contextmenu
+  clock data
+  expect tree has "reader-problem"
+  tap "reader-dismiss"
+  expect tree missing "reader-problem"
+  answer call "give" with false
+  tap "page-1" contextmenu
+  clock data
+  expect tree missing "reader-problem"
+  expect state release == "s1"
 
 test "pages you chose to scroll have a gap between them, and a strip never does":
   answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}

@@ -62,7 +62,7 @@ Try a real older phone as well as a desktop, fast storage and a network drive. R
 
 ## A local shelf with 100,000 chapters
 
-Run the [generator](../research/large-shelf.mjs) with Node 26 and the [app engine benchmark](../engine/examples/large_shelf.rs) in a fresh directory. Allow about 2 GB of storage. The benchmark refuses to reuse a home.
+Run the [generator](../research/large-shelf.mjs) with Node 26 and the [app engine benchmark](../engine/examples/large_shelf.rs) in a fresh directory. Allow 4 GB of storage. The benchmark refuses to reuse a home.
 
 ```sh
 where=$(mktemp -d)

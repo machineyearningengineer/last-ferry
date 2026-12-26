@@ -36,6 +36,8 @@ component Servers:
     wrong: string
     // The one you've asked to forget, until you say so twice.
     leaving: string
+    forgetting: bool
+    forget_error: string
     edge: number
     // The most room there is for it. It takes only what it needs.
     tall: number
@@ -56,8 +58,10 @@ component Servers:
             row(gap=12, width="100%", align-items="center"):
               button(press=open(s.at, s.title), appearance="none", class=Touch, flex=1, min-width=0, display="flex", align-items="center", testId=`server-${s.at}`):
                 text(s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
-              button(press=drop(s.at), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`forget-${s.at}`, aria-label=(leaving == s.at ? `Yes, forget ${s.title}` : `Forget ${s.title}`)):
+              button(press=drop(s.at), disabled=forgetting, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`forget-${s.at}`, aria-label=(leaving == s.at ? `Yes, forget ${s.title}` : `Forget ${s.title}`)):
                 text(leaving == s.at ? "Yes, forget it" : "Forget", class=Strong, color=look.ink, text-decoration="underline")
+            if forget_error == s.at && leaving != s.at:
+              text("Ferry couldn’t forget this server. Your saved comics stay here. Press Forget to try again.", class=Small, color=look.alarm, role="alert", testId="forget-error")
             if leaving == s.at:
               text("What you kept from it stays. Anything still on its way won’t come.", class=Small, color=look.sub, role="alert", testId="forget-says")
         if adding || (all.isEmpty() && !asking):
