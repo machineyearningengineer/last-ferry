@@ -141,7 +141,7 @@ component Rack:
           link(href=path("series", s.id, s.title), press=touch(s), hover=over(s.id), draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), contextPopover="cover-menu", dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id), text-decoration="none", display="flex", position="relative", width=(thick(s, covers) * fit + (out == s.id ? cover : 0)), flex-shrink=0, height=tall, overflow="hidden", -exact-layout-transition="250ms ease", testId=`series-${s.id}`, aria-label=whole(s)):
             row(width="100%", height=tall):
               column(flex=1, min-width=0, height=tall, position="relative"):
-                book-spine(called=s.title, more=(s.coming != none || s.matched != none ? under(s) : ""), cover=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), here=(s.coming == none ? s.here / max(1, s.chapters) : filled(s)), clear=(s.sending ? 30 : 0), ink=look.ink, sub=look.sub, rule=look.rule, pale=look.pale, night=look.night, family=look.font, corner=look.cover_corner, width="100%", height=tall)
+                book-spine(called=s.title, more=(s.missing > 0 || s.coming != none || s.matched != none ? under(s) : ""), cover=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), here=(s.coming == none ? s.here / max(1, s.chapters) : filled(s)), clear=(s.sending ? 30 : 0), ink=look.ink, sub=look.sub, rule=look.rule, pale=look.pale, night=look.night, family=look.font, corner=look.cover_corner, width="100%", height=tall)
                 if s.sending:
                   row(position="absolute", top=4, left=0, right=0, justify-content="center"):
                     Lamp(lit=true)

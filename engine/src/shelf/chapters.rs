@@ -87,14 +87,14 @@ impl Shelf {
         for (id, spot) in
             self.db.all("select id, spot from series where stale = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?
         {
-            self.order(id, spot)?;
+            let missing = self.order(id, spot)?;
             self.bring(id)?;
             self.chosen(id)?;
-            self.db.run("update series set stale = 0, checked = 0 where id = ?", [id])?;
+            self.db.run("update series set stale = 0, checked = 0, missing = ? where id = ?", params![missing, id])?;
         }
         self.veil()
     }
-    fn order(&self, series: i64, start: Vec<u8>) -> R<()> {
+    fn order(&self, series: i64, start: Vec<u8>) -> R<i64> {
         let sql =
             "select front, solely, volume, number, id, place, spot, chapter from work where part = ? order by spot";
         type Was = (i64, Vec<u8>, Vec<u8>, Option<i64>);
@@ -108,6 +108,7 @@ impl Shelf {
         let mut old: BTreeMap<Vec<u8>, (i64, u32)> =
             self.db.all(sql, [series], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?.into_iter().collect();
         let mut kept = BTreeSet::new();
+        let mut skipped = 0;
         let ids = works.iter().map(|w| w.0).collect::<Vec<_>>();
         for (slot, (work, place, was, chapter)) in self.corrected(series, &mut told, &ids)?.into_iter().zip(works) {
             let spot = [&start[..], &slot.key].concat();
@@ -127,7 +128,9 @@ impl Shelf {
                     id
                 }
             };
-            kept.insert(id);
+            if kept.insert(id) {
+                skipped += i64::from(slot.missing);
+            }
             let spot = [spot, order::key(&String::from_utf8_lossy(&place))].concat();
             if chapter != Some(id) || was != spot {
                 self.db.run("update work set chapter = ?, spot = ? where id = ?", params![id, spot, work])?;
@@ -136,7 +139,7 @@ impl Shelf {
         for (id, _) in old.values().filter(|(id, _)| !kept.contains(id)) {
             self.db.run("delete from chapter where id = ?", [id])?;
         }
-        Ok(())
+        Ok(skipped)
     }
 
     /// Nobody has to choose a language. It's the one you read last in this series, or else anywhere on the shelf.

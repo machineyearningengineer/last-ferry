@@ -97,9 +97,13 @@ pub(crate) fn more(next: &Value, empty: bool) -> String {
 pub(crate) fn sending(shelf: &Shelf) -> R<Vec<i64>> {
     shelf.series_with(&guests::sending(shelf)?.1)
 }
+pub(crate) fn chapter_count(s: &Series) -> String {
+    let count = many(s.chapters, "chapter");
+    if s.missing == 0 { count } else { format!("{count}, {} missing", s.missing) }
+}
 pub(crate) fn one_series(s: &Series, sending: &[i64]) -> Value {
     json!({
-        "id": hex(&s.place), "title": s.display(), "works": s.works, "here": s.saved, "chapters": s.chapters, "cover": s.cover.map(|p| p.to_string()),
+        "id": hex(&s.place), "title": s.display(), "works": s.works, "here": s.saved, "chapters": s.chapters, "missing": s.missing, "cover": s.cover.map(|p| p.to_string()),
         "first": s.first.map(|p| p.to_string()), "read": s.done, "rating": s.rating.map(Rating::name), "sending": sending.contains(&s.id)
     })
 }
@@ -157,7 +161,7 @@ pub(crate) fn find(a: &Asked) -> R<Answer> {
             Kind::Work | Kind::Person | Kind::Tag => format!(": {}", h.name),
             Kind::Also => format!(", also called {}", h.name),
         };
-        writeln!(text, "{}{why} ({})", h.series.display(), many(h.series.chapters, "chapter"))?;
+        writeln!(text, "{}{why} ({})", h.series.display(), chapter_count(&h.series))?;
         let mut row = one_series(&h.series, &sending);
         row["matched"] = json!({ "kind": h.kind.name(), "name": h.name, "release": h.release.map(|p| p.to_string()) });
         found.push(row);

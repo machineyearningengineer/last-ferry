@@ -1340,7 +1340,7 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(!beside ? "auto" : undoable != "" ? "top left" : "left"), position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
               button("Back", id="back", press=back)
-              text(opened ? many(story.chapters, "chapter") : "", role="heading", aria-level=2)
+              text(opened ? (story.missing > 0 ? `${many(story.chapters, "chapter")}, ${story.missing} missing` : many(story.chapters, "chapter")) : "", role="heading", aria-level=2, testId="chapter-count")
               button(press=flip, aria-label=(newest ? "Oldest first" : "Newest first"), testId="flip"):
                 image("symbol:sort")
               button(popovertarget="whole", aria-label="More about this series", testId="whole"):

@@ -7,7 +7,7 @@ type Edition = {
   newer: string | null; fixed: number[] | null; note: string | null; changed: string | null;
 };
 type Series = {
-  id: string; title: string; here: number; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
+  id: string; title: string; here: number; chapters: number; missing: number; read: number; cover: string | null; first: string | null; sending: boolean;
   matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null; job: string;
 };
 type Coming = {
@@ -40,7 +40,7 @@ const edition = (e: Edition): Edition => ({
 });
 
 const row = (s: Series): Series => ({
-  id: s.id, title: s.title, here: s.here, chapters: s.chapters, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
+  id: s.id, title: s.title, here: s.here, chapters: s.chapters, missing: s.missing ?? 0, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
   matched: s.matched ?? null, now: s.now ? edition(s.now) : null, coming: null, job: "",
 });
 
@@ -175,7 +175,7 @@ export async function stay(series: string, maker: string): Promise<boolean> {
   return true;
 }
 type Moving = {
-  id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; read: number; release: string | null;
+  id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; missing: number; read: number; release: string | null;
   label: string | null; have: number; pages: number; after: number; paused: boolean; stuck: string | null;
   // Only from a server.
   place?: string | null; from?: string; comics?: number; over?: boolean; refused?: { title: string; why: string }[];
@@ -191,7 +191,7 @@ export async function coming(_visit: number): Promise<Series[]> {
     const place = c.from ? c.place : c.id;
     const id = place && !rows.some((r) => r.id === place) ? place : c.id;
     rows.push({
-      id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null, job: c.from ? c.id : "",
+      id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, missing: c.missing ?? 0, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null, job: c.from ? c.id : "",
       coming: {
         release: c.release ?? "", label: c.label ?? "", have: c.have, pages: c.comics ?? c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck),
         from: c.from ?? null, why: c.from ? c.stuck ?? "" : "", over: c.over ?? false, odd: [...new Set((c.refused ?? []).map((o) => `${o.title}: ${o.why}`))].slice(0, 500),
@@ -404,7 +404,7 @@ export async function pilesWith(series: string, _turn: number): Promise<string[]
 }
 export async function inPile(id: string, _at: string) {
   const { pile, removed } = await act("piles", { id });
-  const none = { here: 0, chapters: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
+  const none = { here: 0, chapters: 0, missing: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
   const all = pile.comics.slice(0, 500).map((c: Comic) => ({ number: c.number, face: c.face, s: c.id ? row(c) : { ...none, id: "", title: c.title } }));
   return { id: removed ? "" : pile.id, name: pile.name, note: pile.note, tags: pile.tags ?? [], all };
 }
