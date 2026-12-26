@@ -49,6 +49,22 @@ impl Copier<'_> {
 
         let (mut turn, mut listed) = (0, HashSet::new());
         for some in items.chunks(SOME) {
+            // Only speculate about new releases. A known twin may need to be looked up again
+            // after a removal. Leave that decision and all changes to the shelf in list order.
+            if !place.plain {
+                let mut files = vec![];
+                for item in some {
+                    let p = item.release;
+                    if !listed.contains(&p)
+                        && !files.contains(&p)
+                        && shelf.twin(&p)?.is_none()
+                        && shelf.release(&p)?.is_none()
+                    {
+                        files.push(p);
+                    }
+                }
+                line.ahead(&files);
+            }
             let mut new = vec![];
             for item in some {
                 turn += 1;
