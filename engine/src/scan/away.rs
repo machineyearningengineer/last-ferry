@@ -1,7 +1,7 @@
 //! Tells a drive that's away from a folder that was emptied, and a disk that won't answer from a damaged comic.
-use super::{Changes, comic, walk};
+use super::comic;
 use crate::{
-    R, alone, coming,
+    R, alone,
     copy::PART,
     disk::{self, Bytes},
     shelf::{Opened, Shelf},
@@ -38,21 +38,6 @@ pub(crate) fn plugged(shelf: &Shelf) -> R<()> {
         return Err(format!("{root} is empty, as if its drive isn't plugged in, so your shelf stays as it was. If you emptied it yourself, run `ferry look --again`").into());
     }
     Ok(())
-}
-/// What changed since the last scan, without reading any of it. Lists of what's coming look after themselves.
-pub(crate) fn changes(shelf: &Shelf) -> R<Changes> {
-    plugged(shelf)?;
-    let mut known = shelf.stamps()?;
-    known.retain(|path, _| !coming::is_list(path));
-    let (files, ..) = walk(&shelf.root)?;
-    // A drive that isn't plugged in can look like an empty folder. Nobody takes out everything at once by accident.
-    if files.is_empty() && !known.is_empty() {
-        return Err("The folder is empty now, so what you share stays as it was".into());
-    }
-    let mut out: Changes =
-        files.into_iter().filter(|(at, now)| known.remove(at) != Some(*now)).map(|(at, now)| (at, Some(now))).collect();
-    out.extend(known.into_keys().map(|at| (at, None)));
-    Ok(out)
 }
 /// Only if it's still there after a look that found `some` files. A folder that was empty from the start is the caller's
 /// to judge.

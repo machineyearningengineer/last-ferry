@@ -3,7 +3,7 @@ use crate::Any;
 use serde_json::{Map, Value};
 
 /// The lists the core opens and signs, and what's inside them.
-const SHAPES: [&str; 8] = ["latest", "line", "release", "about", "file", "whole", "library", "item"];
+const SHAPES: [&str; 9] = ["latest", "line", "release", "about", "file", "whole", "library", "item", "place"];
 
 pub(crate) fn rust(format: &str) -> Any<String> {
     let format: Value = serde_json::from_str(format)?;
@@ -13,6 +13,21 @@ pub(crate) fn rust(format: &str) -> Any<String> {
          use alloc::{string::String, vec::Vec};\n\
          use serde::{Deserialize, Serialize};\n",
     );
+    // Keep each field beside its description and give every optional field the same wire behaviour.
+    out += r#"
+macro_rules! shape {
+    ($name:ident $(+ $extra:ident)*, $doc:literal, $($(#[$attr:meta])* $field:ident: $ty:ty $([$default:ident])? => $what:literal,)*) => {
+        #[doc = $doc]
+        #[derive(Clone, PartialEq, Debug, Serialize, Deserialize $(, $extra)*)]
+        pub struct $name {
+            $(#[doc = $what]
+            $(#[$attr])*
+            $(#[serde($default, skip_serializing_if = "Option::is_none")])?
+            pub $field: $ty,)*
+        }
+    };
+}
+"#;
     for shape in SHAPES {
         let fields = format["lists"][shape]["fields"].as_object().ok_or_else(|| format!("{shape} has no fields"))?;
         out += &type_of(shape, &format, fields)?;
@@ -23,24 +38,16 @@ pub(crate) fn rust(format: &str) -> Any<String> {
 fn type_of(shape: &str, format: &Value, fields: &Map<String, Value>) -> Any<String> {
     let list = &format["lists"][shape];
     let name = title(shape);
-    let mut out = format!(
-        "\n/// {}.\n#[derive(Clone, {}PartialEq, Debug, Serialize, Deserialize)]\npub struct {name} {{\n",
-        text(list, "what")?,
-        // Only a shape where everything can be left out can start with nothing in it.
-        if fields.values().all(|about| about["optional"] == true) { "Default, " } else { "" }
-    );
+    let extra = if fields.values().all(|about| about["optional"] == true) { " + Default" } else { "" };
+    let mut out = format!("\nshape! {{\n    {name}{extra}, {:?},\n", format!("{}.", text(list, "what")?));
     for (field, about) in fields.iter().filter(|(field, _)| !matches!(field.as_str(), "v" | "kind")) {
-        out += &format!("    /// {}.\n", text(about, "what")?);
         if field == "type" {
             out += "    #[serde(rename = \"type\")]\n";
         }
-        let optional = about["optional"] == true;
-        if optional {
-            out += "    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n";
-        }
         let kind = kind(about)?;
-        let kind = if optional { format!("Option<{kind}>") } else { kind };
-        out += &format!("    pub {}: {kind},\n", safe(field));
+        let kind = if about["optional"] == true { format!("Option<{kind}> [default]") } else { kind };
+        let doc = format!("{}.", text(about, "what")?);
+        out += &format!("    {}: {kind} => {doc:?},\n", safe(field));
     }
     out += "}\n";
     let sound = sound(shape, &format["lists"])

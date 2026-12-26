@@ -103,6 +103,10 @@ impl Room {
         }
         Ok(said.data)
     }
+    #[cfg(test)]
+    pub(crate) fn copying(&self) -> bool {
+        self.worker.now.lock().unwrap_or_else(PoisonError::into_inner).0
+    }
     /// One worker copies whatever isn't paused, and keeps trying until it's all here.
     fn carry_on(&self) {
         let mut now = self.worker.now.lock().unwrap_or_else(PoisonError::into_inner);

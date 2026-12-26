@@ -15,6 +15,18 @@ You can follow ten shelves and merge them. Each chapter still carries its own pu
 
 A shelf also comes out as RSS and as OPDS, the list format comic apps read. The OPDS file passes the official 1.2 checks. We haven’t opened them in the apps yet.
 
+### Follow new releases with RSS
+
+If your shelf is already public and you serve its web reader at an HTTPS address, write a new file with
+
+```sh
+ferry rss https://comics.example releases.xml ~/Comics
+```
+
+Use the address where the reader opens, without a path, invitation or token. Ferry never visits it. The command writes an RSS 2.0 file on this computer and leaves existing files alone. You choose whether to publish it. To let people subscribe, serve it at a stable address such as `https://comics.example/releases.xml`. After a new `ferry look`, export to a fresh file and replace the copy you serve.
+
+Readers see the shelf name and up to 100 distinct public releases, most recently added to the index first. Each links to the chapter and keeps its signed release ID across exports. Ferry leaves dates out because it doesn’t know when you published a chapter. A private title, your own notes and your reading history stay out. If you hide a series, refresh your published file too. If you close the shelf, remove the feed from your site. Copies people already have stay with them.
+
 ## I have a folder of comics
 
 CBZ files stay CBZ files. If a release came from Ferry, the CBZ holds the publisher’s signed list, so opening it anywhere gives the proof back. **Tested**
@@ -77,6 +89,28 @@ In a browser on the computer that’s sharing, give the site the link `allow` pr
 
 No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. Ferries’ own [private lines](../spec/README.md#private-lines) don’t help here, because a browser wants a certificate from a company it knows.
 
+### Compare reading progress
+
+In **From a server**, choose **Compare places** beside a comic you kept. Ferry asks the connected server which page you reached, using the same sign-in and the server’s own book or chapter ID. Choose **Use the server’s place** to advance your copy. **Send my place** sends your page or completion to that server once. Kavita also needs its own library, series and volume IDs. No other titles, bookmarks or ratings go with it. An agent cannot perform this action.
+
+The command line uses the page’s `at` and a `book` from `ferry browse --json`. Compare first. Use either `--take` or `--send` to advance just the side that’s behind.
+
+```sh
+ferry server-progress AT BOOK ~/Comics
+ferry server-progress AT BOOK ~/Comics --take
+ferry server-progress AT BOOK ~/Comics --send
+```
+
+Ferry checks the IDs and page count again before changing anything. Reading, browsing and keeping a book never send progress. If the server is older, lacks the usual catalogue links, or refuses access to the progress API, read locally as before. Kavita uses zero for both the first page and an unread chapter, so Ferry waits until page two to send a place there. The server may record when you made the change.
+
+The offline tests use a local copy of each API. Komga documents [reading a book’s progress](https://komga.org/docs/openapi/get-book-by-id/) and [updating it](https://komga.org/docs/openapi/mark-book-read-progress/). Kavita uses its [OPDS auth key](https://wiki.kavitareader.com/guides/features/opds/) to [read progress](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/get-progress/get) and [save it](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/progress/post).
+
+### Open a bookmarked picture
+
+For a comic, `ferry marks --json` gives a `release` and a [place](../spec/README.md#a-place-inside-a-release) such as `"3"`. Pass those back with `ferry read RELEASE --place 3` or `ferry mark RELEASE --place 3`. The older `--page 3` works too. Use one at a time. A place must point to an existing picture.
+
+Append the bookmark’s `fragment`, such as `#/RELEASE/3`, to your own web shelf address to open that picture. A chapter address without the last number still resumes where you left off. Share only the fragment with someone who already has that chapter. Your own shelf address contains a secret.
+
 ### My app knows what somebody reads
 
 Write one small file, and `ferry import` brings it in. **Tested**
@@ -89,7 +123,22 @@ Write one small file, and `ferry import` brings it in. **Tested**
 
 Only a title and a kind are needed. [The schema](../spec/list.schema.json) has the rest, and [the rules](../spec/README.md#a-list-from-anywhere) say what happens to it. A script can send one straight in: `my-script | ferry import --file /dev/stdin`.
 
-There’s one importer. Mihon, MyAnimeList and AniList each have a small reader that turns what they write into these same lines, so a new place needs a reader and nothing else. `ferry export` writes this file too, with everything you did here in it.
+There’s one importer. Mihon, MyAnimeList, AniList and CSV readers all fill in these same lines. `ferry export` writes this file too, with everything you did here in it.
+
+### A spreadsheet, Goodreads or Letterboxd
+
+In **Read elsewhere**, choose **Goodreads** for a library export or **Letterboxd** for one CSV from an unzipped export. Keep the filenames. `watchlist.csv` marks films you want to watch. `watched.csv` uses its Date column, and `diary.csv` uses Watched Date. A date in `ratings.csv` is when you rated the film, so Ferry leaves the viewing date empty. Import the diary and ratings separately if you have both. The same Letterboxd ID brings them together.
+
+For other spreadsheets, save a comma-separated UTF-8 file with one row of column names. Choose **A CSV file** and match each field to a column. **Title** is required. **Kind** defaults to comic. Use **Stars out of 5** for a rating such as 4.5 or **Score out of 100** for 90. Zero means unrated. These scores stay separate from the ratings you give in Ferry. Notes and reviews are counted and left in the file.
+
+From the command line, see the fields and try the match first. Leave out `--try` to save it.
+
+```sh
+ferry import ~/Comics --file books.csv --headings --json
+ferry import ~/Comics --file books.csv --columns '{"title":"Work","upto":"Last chapter","stars":"My rating"}' --try
+```
+
+The available fields are `title`, `kind`, `state`, `upto`, `began`, `ended`, `stars`, `score`, `link` and `note`. A heading set to `""` skips the field. A link is a source and ID such as `myreader:42`. Write dates as `2024-02-29` or `2024/02/29`. Quoted cells can hold commas, doubled quotes and line breaks. The limits are 64 MiB per file, 200,000 entries, 80 columns and 1 MiB per row. Nothing in the file asks a site for information.
 
 | You already use | How Ferry meets it |
 |---|---|
@@ -97,6 +146,34 @@ There’s one importer. Mihon, MyAnimeList and AniList each have a small reader 
 | CBZ | In and out. **Tested** |
 | RSS, OPDS | Out. **Tested as files** |
 | Komga, Kavita, Suwayomi | `ferry connect` it, then `browse` and `keep` a series. In the app, press **+**, then **From a server**. It’s private until you share it. **Tested with all three**, but Suwayomi only as far as browsing. Or share the folder they read |
-| What you read in Mihon, on MyAnimeList, on AniList or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **⋯**, then **Read elsewhere** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
+| What you read in Mihon, on MyAnimeList, on AniList, on Goodreads, on Letterboxd, in a CSV file or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **⋯**, then **Read elsewhere** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
 | Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2. [E-readers today](clients.md#e-readers) |
 | BitTorrent | Export public work as a torrent. Step 3 |
+
+## Give someone a reading list
+
+Open a pile, choose **About this pile**, then **Save a reading list**. Send the JSON file however you like. On the other device, choose **+**, then **Open a reading list**. Ferry shows how many titles are on that shelf before offering to make a new pile. Missing titles stay on the list. A match on the shelf doesn't mean the pages are saved on that device.
+
+**Save as a web page** makes a single HTML file you can read offline or put on your own site. Both files include the name, note, titles and order. Ratings are optional. Check the note before sharing it. No comics, invitations or reading history go with the list. The JSON also carries fingerprints to help match editions. Ratings on someone else's list never change yours.
+
+From a terminal, get the pile's id with `ferry piles`. Use a new file name each time.
+
+```sh
+ferry list-pile --id ID --file list.json ~/Comics
+ferry list-pile --id ID --file list.html --page --ratings ~/Comics
+ferry open-pile --file list.json --json ~/Comics
+ferry open-pile --file list.json --keep PRINT ~/Comics
+```
+
+Use the print from the preview. If the file changes, open it again. Each accepted list creates a separate pile. A list can hold up to 500 comics.
+
+### Include the comics
+
+While sharing from the command line, send the reading list and a separate invitation. Check who can see each title with `ferry shown` first. Public shelves must turn off public sharing before using this option.
+
+```sh
+ferry invite Sam --pile ID ~/Comics
+ferry uninvite Sam ~/Comics
+```
+
+Give the link only to Sam. The invitation covers the chapters on this device at the time you made it. Adding titles later never expands it. Editing or removing the pile does not cancel the link. Use `uninvite` to end it. Making a series private hides its pages and closes the list while it is hidden. Rebuilding the index also closes the list. End the old invitation and make a fresh one to share again. Copies already received stay with the reader.

@@ -4,7 +4,8 @@ import { MAPS } from "./map.mjs"
 
 const at = f => new URL("../../" + f, import.meta.url), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 const all = ["ferry/src/", "engine/src/", "app/"].flatMap(dir => readdirSync(at(dir), { recursive: true }).filter(f => /\.(rs|js|html|contract)$/.test(f)).map(f => readFileSync(at(dir + f), "utf8"))).join("\n") + readFileSync(at("core/src/fault.rs"), "utf8")
-const says = new Map([...all.matchAll(/Action \{\s*name: "(\w+)",\s*says: "([^"]+)"/g)].map(m => [m[1], m[2]]))
+const says = new Map([...all.matchAll(/Action \{\s*name: "([\w-]+)",\s*says: "([^"]+)"/g)].map(m => [m[1], m[2]]))
+const personal = [...all.matchAll(/does: Does::Keys,/g)].length
 const screens = MAPS.flatMap(m => [m.home, ...m.groups.flatMap(g => g[1])]), used = new Set([...screens.flatMap(s => s.does ?? []), ...MAPS.flatMap(m => m.start.map(s => s[3]).filter(Boolean))])
 for (const a of used) if (!says.has(a)) throw Error(`The map shows “${a}”, and Ferry can’t do that`)
 for (const a of says.keys()) if (!used.has(a)) throw Error(`Ferry can “${a}”, and no map shows it`)
@@ -22,5 +23,5 @@ const map = m => `<section class="map" id="${m.id}"><header><h2>${m.who}</h2><p>
 export function maps({ css, head, lockup, code }) {
   const states = screens.flatMap(s => s.states), done = states.filter(s => s[1]).length, read = f => readFileSync(new URL(f, import.meta.url), "utf8")
   return `${head("The map: every screen in Last Ferry", "map")}<style>${css}${read("map.css")}</style></head><body><a class="skip" href="#main">Skip to the maps</a><header class="top"><a href="index.html" aria-label="Last Ferry, home">${lockup}</a>${code}</header><main id="main"><h1>Two maps</h1><p class="lead">Everything you can see and do, for the two kinds of people who use it. A dashed ring means planned.</p>${MAPS.map(map).join("")}
-<p><a href="first.html">See the first time you open it</a></p><ul class="sums"><li><b>${says.size}</b> things it can do, from the command line, and all but seven from an agent</li><li><b>${done}</b> of ${states.length} screens and states work today</li><li><b>0</b> accounts</li></ul></main><script>${read("map.js")}</script></body></html>`
+<p><a href="first.html">See the first time you open it</a></p><ul class="sums"><li><b>${says.size}</b> actions from the command line, <b>${says.size - personal}</b> available to an agent</li><li><b>${done}</b> of ${states.length} screens and states work today</li><li><b>0</b> accounts</li></ul></main><script>${read("map.js")}</script></body></html>`
 }

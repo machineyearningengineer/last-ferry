@@ -62,7 +62,14 @@ pub(crate) fn end_all(home: &Path) -> R<bool> {
 
 /// Everything that lets somebody in just now. If one of them can't be read, the others still work.
 fn ways(shelf: &Shelf, home: &Path) -> Vec<Way> {
-    let guest = |row: &Value| Some(Way::new(Caller::Guest, Print::read(row["key"].as_str()?)?));
+    let guest = |row: &Value| {
+        // Older programs only know "key". They must ignore limited invitations.
+        let limited = row.get("limited").is_some();
+        let key = Print::read(row[if limited { "limited" } else { "key" }].as_str()?)?;
+        let mut way = Way::new(Caller::Guest, key);
+        way.scope = limited.then(|| Print::of(key.as_bytes()));
+        Some(way)
+    };
     let guests = mine(shelf, home).map(|all| all.iter().filter_map(guest).collect());
     let devices = [ours::way(home), devices::waiting(shelf, home)].map(|way| way.map(|way| way.into_iter().collect()));
     let read = |some: R<Vec<Way>>| some.inspect_err(|e| eprintln!("ferry: {e}")).unwrap_or_default();
@@ -104,9 +111,10 @@ pub(crate) fn is_public(shelf: &Shelf) -> R<bool> {
 const NAME: Need = Need { name: "name", kind: Kind::Text, must: true, says: "Who it's for. Only you see this" };
 pub(crate) const INVITE: Action = Action {
     name: "invite",
-    says: "Make a link that lets one person see this shelf and copy it, until you end it",
+    says: "Invite someone to copy this shelf or just one pile, until you end the link",
     needs: &[
         NAME,
+        may("pile", Kind::Text, "Only the chapters in this pile now, by its id from piles"),
         may("at", Kind::Text, "Where they'll reach you, like 100.64.0.7:7077. This computer's address, unless you say"),
     ],
     does: Does::Keys,
@@ -153,7 +161,9 @@ fn invite(a: &Asked) -> R<Answer> {
     getrandom::fill(&mut secret).map_err(|_| "couldn't make a link")?;
     let secret = Print::from_bytes(secret);
     let key = Way::from_link(Caller::Guest, secret).key().to_string();
-    change(a.home, |all| {
+    let pile = a.text("pile").map(|_| crate::pile::one(a, &shelf, "pile")).transpose()?;
+    let limited = pile.is_some();
+    let chapters = change(a.home, |all| {
         let here = |row: &&Value| row["shelf"] == shelf.folder();
         if all.iter().filter(here).any(|row| called(row) == who) {
             return Err(format!(
@@ -164,15 +174,30 @@ fn invite(a: &Asked) -> R<Answer> {
         if all.iter().filter(here).count() >= MOST {
             return Err(format!("You've invited {MOST} people already. End one first").into());
         }
-        all.push(json!({ "shelf": shelf.folder(), "name": who, "key": key, "made": now() }));
-        Ok(())
+        let mut row = json!({ "shelf":shelf.folder(), "name":who, "made":now() });
+        let chapters = if let Some(pile) = pile {
+            if is_public(&shelf)? {
+                return Err("Stop public sharing before inviting someone to just a pile".into());
+            }
+            let scope = Print::of(Way::from_link(Caller::Guest, secret).key().as_bytes());
+            let count = shelf.select_for(scope, &pile, &disk::key(a.home)?)?;
+            crate::sign::refresh(&shelf, a.home)?;
+            row["limited"] = json!(key);
+            Some(count)
+        } else {
+            row["key"] = json!(key);
+            None
+        };
+        all.push(row);
+        Ok(chapters)
     })?;
     let link = format!("{SCHEME}{at}/?invite={secret}#{}", disk::key(a.home)?.public());
+    let what = if limited { "only the chapters in this pile today" } else { "this shelf" };
     let text = format!(
-        "Send this to {who}, and to nobody else:\n  ferry copy '{link}' FOLDER\n\nWhoever has it can see this shelf and \
+        "Send this to {who}, and to nobody else:\n  ferry copy '{link}' FOLDER\n\nWhoever has it can see {what} and \
          copy it, while you're sharing. `ferry uninvite '{who}' FOLDER` ends it. It isn't shown again."
     );
-    Ok(Answer::new(json!({ "name": who, "link": link }), text))
+    Ok(Answer::new(json!({ "name": who, "link": link, "chapters":chapters }), text))
 }
 fn guests(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
@@ -181,7 +206,13 @@ fn guests(a: &Asked) -> R<Answer> {
         0 => "today".into(),
         days => format!("{} ago", many(days, "day")),
     };
-    let mut text: Vec<String> = all.iter().map(|row| format!("{}, invited {}", called(row), since(row))).collect();
+    let mut text: Vec<String> = all
+        .iter()
+        .map(|row| {
+            let scope = if row.get("limited").is_some() { " (one pile)" } else { "" };
+            format!("{}{scope}, invited {}", called(row), since(row))
+        })
+        .collect();
     if all.is_empty() {
         text.push("Nobody is invited. `ferry invite NAME FOLDER` makes a link for one person".into());
     }
@@ -190,12 +221,20 @@ fn guests(a: &Asked) -> R<Answer> {
             "This shelf is public, so anybody else can come in too. `ferry public --off FOLDER` stops that".into(),
         );
     }
-    let rows: Vec<Value> = all.iter().map(|row| json!({ "name": row["name"], "made": row["made"] })).collect();
+    let rows: Vec<Value> = all
+        .iter()
+        .map(|row| json!({ "name": row["name"], "made": row["made"], "limited":row.get("limited").is_some() }))
+        .collect();
     Ok(Answer::new(json!({ "guests": rows, "public": open }), text.join("\n")))
 }
 fn uninvite(a: &Asked) -> R<Answer> {
     let (shelf, who) = (a.shelf()?, name::clean(a.text("name").unwrap_or("")));
     let ended = change(a.home, |all| {
+        for row in all.iter().filter(|r| r["shelf"] == shelf.folder() && called(r) == who) {
+            if let Some(key) = row["limited"].as_str().and_then(Print::read) {
+                shelf.end_selection(Print::of(key.as_bytes()))?;
+            }
+        }
         let before = all.len();
         all.retain(|row| row["shelf"] != shelf.folder() || called(row) != who);
         Ok(before - all.len())

@@ -273,8 +273,8 @@ impl Copier<'_> {
                                     (Went::Changed, why)
                                 }
                                 None if !line.answers() => (Went::Away, why),
-                                None if some => (Went::Part(pace), why),
-                                None => (Went::Nothing, why),
+                                None | Some(Stop::Quiet) if some => (Went::Part(pace), why),
+                                None | Some(Stop::Quiet) => (Went::Nothing, why),
                             })
                         };
                         let got = one();

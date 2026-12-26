@@ -133,3 +133,23 @@ fn listed(shelf: &Shelf, print: &Print) -> R<Option<(Vec<u8>, Vec<Found>)>> {
     let (Some(raw), Some(work)) = (shelf.release(print)?, shelf.work_of(print)?) else { return Ok(None) };
     Ok(Some((raw, shelf.pages_of(work.id)?)))
 }
+
+/// A scoped line has no path to the full shelf, its parts or the owner's routes.
+pub(crate) fn limited(site: &Site, thing: Thing, scope: Print) -> R<Option<(Body, &'static str)>> {
+    let offered =
+        |what: &str| site.with(|s| s.offered(scope, what)).map(|v| v.map(|raw| (Body::Bytes(raw.into_bytes()), JSON)));
+    match thing {
+        Thing::Newest(key) if key == site.key.public() => offered("newest"),
+        Thing::File(print) | Thing::Have(print) => {
+            if site.with(|s| s.selected(scope, print))? {
+                answer(site, thing, "", false)
+            } else if matches!(thing, Thing::File(_)) {
+                offered(&print.to_string())
+            } else {
+                Ok(None)
+            }
+        }
+        Thing::Who => answer(site, thing, "", false),
+        _ => Ok(None),
+    }
+}

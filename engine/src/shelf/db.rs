@@ -133,6 +133,7 @@ impl Db {
              create table if not exists yours.theirs(shelf text not null, who text not null, same blob not null, \
              primary key(shelf, who, same)) without rowid;",
         )?;
+        db.execute("create index if not exists yours.theirs_same on theirs(shelf, same, who)", [])?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
         for (name, on) in [("private_by", "private"), ("fact_is", "is"), ("fact_joined", "joined")] {
             db.execute(&format!("create index if not exists yours.{name} on fact(spot) where what = '{on}'"), [])?;
@@ -181,6 +182,8 @@ impl Db {
 
 /// Reading rows and throwing them away, or sorting them by hand, means an index is missing. Tests stop here when it happens.
 fn fair(ask: &Statement, sql: &str, rows: usize) {
+    #[cfg(test)]
+    performance::count(ask);
     let (read, sorted) = (ask.reset_status(StatementStatus::FullscanStep), ask.reset_status(StatementStatus::Sort));
     let most = i32::try_from(rows * 2 + 50).unwrap_or(i32::MAX);
     debug_assert!(read <= most && sorted == 0, "read {read} rows to return {rows}, and sorted {sorted} times: {sql}");
@@ -238,3 +241,6 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+#[cfg(test)]
+mod performance;

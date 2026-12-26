@@ -193,6 +193,7 @@ component Rest:
   props:
     edge: number
     it: Inside
+    edit: action
     rename: action
     write: action
     every: Labelled[500]
@@ -201,8 +202,14 @@ component Rest:
     set_tag: action
     look_for: action
     drop: action
+    list_out: action
+    busy: bool
+    wrong: string
   inject:
     look: Look
+  state ratings = false
+  action flipRatings:
+    ratings = !ratings
   view:
     column(gap=12, padding=`4px ${edge}px 40px 20px`):
       input(value=it.name, change=rename, placeholder="Name", aria-label="Name", enterkeyhint="done", appearance="none", width="100%", min-height=54, box-sizing="border-box", padding="0 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="rest-name")
@@ -211,4 +218,52 @@ component Rest:
         column(gap=4, width="100%"):
           text("Tags on everything in it", class=Strong, color=look.ink)
           Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+        if it.all.some(m => m.s.id != ""):
+          Plain(says="Edit several", press=edit("pile"), id="batch-pile")
+        button(press=flipRatings, appearance="none", aria-pressed=ratings, class=Touch, testId="pile-ratings"):
+          text(ratings ? "✓ Include my ratings" : "Include my ratings", class=Small, color=look.ink)
+        Plain(says=(busy ? "Saving…" : "Save a reading list"), press=list_out(ratings, false), id="pile-save")
+        Plain(says="Save as a web page", press=list_out(ratings, true), id="pile-page")
+        text("Both include titles in order, your note and any ratings you choose. The list file also includes fingerprints to match copies.", class=Small, color=look.sub)
+        if wrong != "":
+          text(wrong, class=Small, color=look.ink)
       Plain(says="Remove the pile", press=drop, id="drop-pile")
+
+type SentComic = { id: string, title: string, here: bool, source: string, rating: string }
+type SentPile = { name: string, note: string, print: string, here: number, comics: SentComic[500] }
+
+component SentList:
+  props:
+    it: SentPile?
+    edge: number
+    tall: number
+    busy: bool
+    wrong: string
+    choose: action
+    accept: action
+  inject:
+    look: Look
+  view:
+    scroll(id="sent-list", width="100%", max-height=tall):
+      column(gap=12, padding=`4px ${edge}px 40px 20px`):
+        if wrong != "":
+          text(wrong, class=Small, color=look.ink)
+        match it:
+          some(list):
+            if list.name != "":
+              text(list.name, class=Name, color=look.ink)
+            if list.note != "":
+              text(list.note, class=Small, color=look.sub)
+            text(`${list.here} of ${list.comics.length} on your shelf`, class=Strong, color=look.ink, testId="pile-count")
+            Go(says="Keep as a new pile", off=busy, press=accept(list.print), id="pile-keep")
+            for c in list.comics key=c.id:
+              row(gap=8, width="100%", align-items="center"):
+                column(gap=2, flex=1):
+                  text(c.title, class=Strong, color=look.ink)
+                  if c.source != "":
+                    text(`Last listed by ${c.source}`, class=Small, color=look.sub, testId=`listed-${c.id}`)
+                if c.rating != "":
+                  text(c.rating == "loved" ? "Loved it" : c.rating == "liked" ? "Liked it" : "Not for me", class=Small, color=look.sub)
+                text(c.here ? "Here" : "Missing", class=Small, color=look.sub)
+          none:
+            Go(says=(busy ? "Opening…" : "Choose a reading list"), off=busy, press=choose, id="pile-choose")

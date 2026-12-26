@@ -1,0 +1,79 @@
+// Only pages already saved on this device. The shelf keeps the page's fingerprint, not another picture.
+use Look, Small, Strong from "../look/style.contract"
+use Cover, Plain from "../look/parts.contract"
+use said from "./shapes.contract"
+
+type Candidate = { print: string, title: string, label: string, wide: number, tall: number, small: bool, page: number, pages: number, release: string }
+type Gallery = { pictures: Candidate[6], current: string?, picked: bool, next: number }
+type Picker = { target: string, chapter: string, skip: number, gallery: Gallery, busy: bool, problem: string }
+
+members App:
+  state cover_target = ""
+  state cover_source = ""
+  state cover_start = 0
+  state cover_problem = ""
+  resource candidates = coverChoices(cover_target, cover_source, cover_start, visit) as shape Gallery else empty() when cover_target != "" && cover_target == inside
+  mutation chosen_cover as shape bool then coverSaved
+    on failed(e):
+      cover_problem = said(e.message)
+  derive cover_busy = pending(candidates) || pending(chosen_cover)
+  derive cover_wrong = match failure(candidates) { case some(f) => said(f.message), case none => cover_problem }
+  derive cover_picker = Picker(target=cover_target, chapter=cover_source, skip=cover_start, gallery=candidates, busy=cover_busy, problem=cover_wrong)
+  action showCovers(id: string, chapter: string, skip: number):
+    if !pending(chosen_cover):
+      cover_problem = ""
+      cover_target = id
+      cover_source = chapter
+      cover_start = skip
+  action useCover(print: string):
+    if !cover_busy && inside != "" && inside == cover_target:
+      cover_problem = ""
+      send chosen_cover = setCover(inside, print)
+  action coverSaved:
+    cover_target = ""
+    changes = changes + 1
+
+component PickCover:
+  props:
+    at: string
+    picker: Picker
+    show: action
+    pick: action
+  inject:
+    look: Look
+  derive it = picker.gallery
+  view:
+    column(width="100%", gap=12, testId="cover-picker"):
+      text("Choose a saved page", class=Strong, color=look.ink)
+      if picker.problem != "":
+        text(picker.problem, role="alert", class=Small, color=look.sub)
+      if picker.busy:
+        text("One moment…", class=Small, color=look.sub)
+      elif it.pictures.isEmpty() && picker.problem == "":
+        text("No saved pictures here.", class=Small, color=look.sub)
+      else:
+        row(width="100%", gap=12, flex-wrap="wrap"):
+          for p in it.pictures key=`${p.release}-${p.page}`:
+            column(width="46%", align-items="flex-start", gap=4):
+              button(press=pick(p.print), appearance="none", display="flex", flex-direction="column", width="100%", gap=4, align-items="flex-start", aria-pressed=(it.current == some(p.print)), aria-label=`Use ${p.title}, page ${p.page} as the cover`, testId=`pick-${p.release}-${p.page}`):
+                Cover(src=`${at}/f/${p.print}`, sending=false, part=1, small=true)
+                text(`${p.label == "" ? p.title : p.label}, page ${p.page}`, class=Strong, color=look.ink, text-align="left", line-clamp=2)
+                if p.label != "" && p.title != p.label:
+                  text(p.title, class=Small, color=look.sub, text-align="left", line-clamp=2)
+                text(`${p.wide} × ${p.tall}${p.small ? ", small" : ""}`, class=Small, color=look.sub, text-align="left", testId=`size-${p.release}-${p.page}`)
+                if it.current == some(p.print):
+                  text("Current cover", class=Small, color=look.ink)
+              if picker.chapter == "" && p.pages > 1:
+                Plain(says="See pages", press=show(picker.target, p.release, 0), id=`cover-pages-${p.release}`)
+      if !picker.busy:
+        if picker.skip > 0 || it.next > 0:
+          row(gap=16, width="100%"):
+            if picker.skip > 0:
+              Plain(says="Previous", press=show(picker.target, picker.chapter, max(0, picker.skip - 6)), id="previous-covers")
+            if it.next > 0:
+              Plain(says="Next", press=show(picker.target, picker.chapter, it.next), id="next-covers")
+        if picker.chapter != "":
+          Plain(says="Back to chapters", press=show(picker.target, "", 0), id="cover-chapters")
+        if it.picked:
+          Plain(says="Use original cover", press=pick(""), id="cover-reset")
+      Plain(says="Cancel", press=show("", "", 0), id="cover-cancel")

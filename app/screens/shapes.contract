@@ -1,7 +1,7 @@
 // What the engine's answers look like, and how to say them.
 use Dress from "../look/choice.contract"
 
-type Screen = { width: number, height: number, safeAreaTop: number, safeAreaRight: number, safeAreaBottom: number }
+type Screen = { prefersReducedMotion: bool, width: number, height: number, safeAreaTop: number, safeAreaRight: number, safeAreaBottom: number }
 type Place = { platform: string }
 // One telling of a chapter: who made it, in which language, and which try.
 type Edition = {
@@ -35,6 +35,7 @@ type Series = {
   title: string,
   here: number,
   chapters: number,
+  missing: number,
   read: number,
   cover: string?,
   first: string?,
@@ -45,6 +46,7 @@ type Series = {
   // What it’s known by while it comes from a server. Empty for anything else.
   job: string,
 }
+type Reading = { s: Series, preview: string? }
 // The chapter that's arriving, how much of it is here, and how many come after it.
 // From a server it’s comics that are counted, not pages. `why` is what’s wrong, `over` is when nothing more will come, and
 // `odd` is what couldn’t be kept.
@@ -56,9 +58,9 @@ type Gaps = { release: string?, pages: number[5000], stuck: bool, with: string? 
 type Host = { at: string, title: string }
 type Listing = { leaf: string, on: string, why: string, series: bool, keep: string, things: Thing[5000], next: string? }
 type Onward = { of: string, at: string }
-type Thing = { id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string }
+type Thing = { progress: bool, id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string }
 // Something you remember, whether or not it’s here. `maybe` is a series that only has the same name.
-type Kept = { id: string, title: string, kind: string, along: string, upto: string, here: bool, maybe: Named? }
+type Kept = { id: string, title: string, kind: string, along: string, upto: string, score: string, here: bool, maybe: Named? }
 type Named = { id: string, title: string }
 type Memory = { all: Kept[100], count: number }
 // What a list from somewhere else would bring.
@@ -80,6 +82,7 @@ type About = {
   title: string,
   here: number,
   chapters: number,
+  missing: number,
   read: number,
   cover: string?,
   first: string?,
@@ -196,7 +199,7 @@ fn ended(why: string) -> string = why == "" || why.endsWith(".") || why.endsWith
 fn ready(why: string) -> string = why.slice(0, 1).toUpperCase() + why.slice(1).replaceAll("'", "’")
 
 // How far along you are with something you remember. You watch some of them.
-fn along(k: Kept) -> string = [k.along == "want" ? (k.kind == "show" || k.kind == "film" ? "Want to watch" : "Want to read") : k.along == "reading" ? (k.kind == "show" || k.kind == "film" ? "Watching" : "Reading") : k.along.slice(0, 1).toUpperCase() + k.along.slice(1), k.upto == "" ? "" : k.along == "" ? `Up to ${k.upto}` : `up to ${k.upto}`].filter(s => s != "").join(", ")
+fn along(k: Kept) -> string = [k.along == "want" ? (k.kind == "show" || k.kind == "film" ? "Want to watch" : "Want to read") : k.along == "reading" ? (k.kind == "show" || k.kind == "film" ? "Watching" : "Reading") : k.along.slice(0, 1).toUpperCase() + k.along.slice(1), k.upto == "" ? "" : k.along == "" ? `Up to ${k.upto}` : `up to ${k.upto}`, k.score].filter(s => s != "").join(", ")
 
 fn many(n: number, one: string) -> string = n == 1 ? `1 ${one}` : `${n} ${one}s`
 
@@ -220,11 +223,14 @@ fn saved(here: number, chapters: number) -> string = here == 0 ? "Not saved here
 fn count(s: Series) -> string = s.here < s.chapters ? saved(s.here, s.chapters) : partly(s) ? `${s.read} of ${s.chapters} read` : s.read > 0 && s.read == s.chapters ? "Read" : many(s.chapters, "chapter")
 fn coming(c: Coming) -> string = c.over ? (c.pages == 0 ? "Stopped" : `${c.have} of ${c.pages} kept`) : c.pages == 0 ? (c.paused ? "Paused" : "Not started yet") : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${many(c.pages, "comic")}`
 fn arriving(c: Coming) -> string = c.from != none ? coming(c) : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
-fn under(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => why(s) }
+fn under(s: Series) -> string = s.missing > 0 ? `${s.missing} missing, ${detail(s)}` : detail(s)
+fn detail(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => why(s) }
+fn spellingOf(words: string, m: Matched?) -> string = match m { case some(name) => `Closest match for “${words}” is “${name.name}”.`, case none => "" }
+fn closest(words: string, hits: Found) -> string = words == "" || !hits.guess ? "" : match first(hits.series) { case some(s) => spellingOf(words, s.matched), case none => "" }
 fn why(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }
 
 // The route shows how far you are, so somebody who can’t see it is told.
-fn aloud(s: Series) -> string = s.here < s.chapters && partly(s) ? `${under(s)}, ${s.read} of ${s.chapters} read` : under(s)
+fn aloud(s: Series) -> string = [detail(s), s.here < s.chapters && partly(s) ? `${s.read} of ${s.chapters} read` : "", s.missing > 0 ? `${many(s.missing, "chapter")} missing` : ""].filter(t => t != "").join(", ")
 
 // Which pages were put right since you read them. Up to three are named, and more are counted.
 fn mended(pages: number[500]?) -> string = match pages { case some(all) => all.isEmpty() ? "" : all.length == 1 ? `Page ${all.join("")} was fixed` : all.length <= 3 ? `Pages ${all.slice(0, all.length - 1).join(", ")} and ${all.slice(all.length - 1).join("")} were fixed` : `${all.length} pages were fixed`, case none => "" }

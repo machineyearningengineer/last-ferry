@@ -90,3 +90,39 @@ fn a_tag_is_a_few_plain_words() {
     assert!(["", "?", "a,b", long.as_str()].into_iter().all(|said| tag(said).is_none()));
     assert_eq!(number(&fold("Café")), number(&fold("cafe")));
 }
+
+#[test]
+fn your_corrections_and_resets_travel_between_devices() {
+    let (desk, phone) = (Here::new(FILES), Here::new(FILES));
+    let series = desk.shelf.series_at(b"A/").unwrap().unwrap();
+    let release = desk
+        .shelf
+        .works(&[], 20)
+        .unwrap()
+        .into_iter()
+        .find(|w| w.series.as_deref() == Some("A"))
+        .unwrap()
+        .release
+        .unwrap();
+    let same = desk.shelf.work_of(&release).unwrap().unwrap().same().unwrap();
+    let set = |here: &Here, name, chapter, number| {
+        let change = here.shelf.begin().unwrap();
+        let series = here.shelf.series_at(b"A/").unwrap().unwrap();
+        here.shelf.rename(&series, name).unwrap();
+        here.shelf.say(same.as_bytes(), "retitle", chapter).unwrap();
+        here.shelf.say(same.as_bytes(), "renumber", number).unwrap();
+        change.commit().unwrap();
+    };
+    let before = desk.shelf.work_of(&release).unwrap().unwrap();
+    set(&desk, "Our series", "Arrival", "7");
+    phone.told_all(&desk);
+    assert_eq!(phone.shelf.series_at(b"A/").unwrap().unwrap().display(), "Our series");
+    let seen = phone.shelf.work_of(&release).unwrap().unwrap();
+    assert_eq!(seen.name, "Arrival");
+    assert_eq!(seen.label, "Chapter 7");
+    set(&phone, "", "", "");
+    desk.told_all(&phone);
+    assert_eq!(desk.shelf.series_at(b"A/").unwrap().unwrap().display(), series.title);
+    let after = desk.shelf.work_of(&release).unwrap().unwrap();
+    assert_eq!((after.label, after.name, after.spot), (before.label, before.name, before.spot));
+}

@@ -3,6 +3,8 @@ mod again;
 mod away;
 mod change;
 mod chapters;
+mod corrections;
+pub(crate) mod covers;
 mod db;
 mod entries;
 pub(crate) mod filter;
@@ -11,6 +13,7 @@ mod gone;
 mod health;
 mod hidden;
 pub(crate) mod liked;
+mod lists;
 mod names;
 mod origin;
 pub(crate) mod own;
@@ -18,6 +21,8 @@ mod people;
 pub(crate) mod piles;
 mod places;
 mod rows;
+pub(crate) mod rss;
+mod selection;
 mod sift;
 mod signed;
 mod yours;
@@ -41,8 +46,7 @@ pub(crate) use signed::{Listed, named};
 use std::path::{Path, PathBuf};
 pub(crate) use yours::{At, Fact, Mark, Reached, Way, same};
 
-/// The way from one folder to another, like `../Comics`. A phone moves an app's folders each time it's updated, but they
-/// move together, so this stays the same and nothing has to be read again.
+/// An app’s folders on a phone move together, so store the path between them.
 fn way(from: &Path, to: &Path) -> PathBuf {
     let shared = from.components().zip(to.components()).take_while(|(a, b)| a == b).count();
     let up = from.components().skip(shared).map(|_| "..");
@@ -79,10 +83,6 @@ impl Shelf {
         path.strip_prefix(&self.root).unwrap_or(path)
     }
 
-    pub(crate) fn stamps(&self) -> R<std::collections::HashMap<PathBuf, Stamp>> {
-        let sql = "select path, size, changed, touched, inode from file";
-        Ok(self.db.all(sql, [], |r| Ok((self.root.join(path(r, 0)?), Stamp::read(r, 1)?)))?.into_iter().collect())
-    }
     /// Writes down what a file holds, in place of whatever was known about it.
     pub(crate) fn save(&self, at: &Path, s: Stamp, o: &Opened) -> R<()> {
         let short = self.short(at);
@@ -97,7 +97,23 @@ impl Shelf {
             old = self.came(&Print::of(&s.raw), short)?;
         }
         // Looking again at a file that's still the same mustn't take back a list that people are using.
-        let same = self.pages(at)?.iter().map(|f| f.print).eq(o.pages.iter().map(|f| f.print))
+        let before = self.pages(at)?;
+        // A full read can leave the file and page rows in place. Check the current index under the writer's lock,
+        // including what the file_told trigger would do. A new description still needs its turn, even for identical pages.
+        if let (Some(work), Some(description)) = (old, about.as_ref())
+            && scan::archive(at)
+            && sealed.is_none()
+            && o.away.is_none()
+            && !o.unread
+            && o.trouble.is_empty()
+            && s.changed >= 0
+            && !o.pages.is_empty()
+            && before == o.pages
+            && self.unchanged(short, s, o.pages.len())?
+        {
+            return self.describe(work, Some(description));
+        }
+        let same = before.iter().map(|f| f.print).eq(o.pages.iter().map(|f| f.print))
             && sealed.is_none_or(|s| matches!(self.release(&Print::of(&s.raw)), Ok(Some(_))));
         if let Some(id) = id {
             self.db.run("delete from page where file = ?", [id])?;
@@ -184,8 +200,7 @@ impl Shelf {
         };
         let title = sealed.map_or(title, |s| s.list.title.clone());
         let by = sealed.map(|s| s.list.by.to_string());
-        let print = sealed.map(|s| *Print::of(&s.raw).as_bytes());
-        let raw = sealed.map(|s| &s.raw);
+        let print = self.keep_release(sealed.map(|s| s.raw.as_slice()))?;
         let was_by = sealed.and_then(|s| s.list.was.as_ref()).map_or(String::new(), |was| was.from.to_string());
         let folder = if scan::archive(file) { up } else { up.and_then(Path::parent) };
         let folder = folder.map(bytes).filter(|f| !f.is_empty()).map(|f| [f, b"/"].concat());
@@ -203,8 +218,8 @@ impl Shelf {
             self.db.one("select id, away from work where place = ?", [&place], |r| Ok((r.get(0)?, r.get(1)?)))?;
         if let Some((id, was)) = was {
             self.changes(id)?;
-            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, raw = ?, away = ?, source = ?, was = ? where id = ?";
-            self.db.run(sql, params![title, raw.is_some(), by, print, raw, away, source, was_by, id])?;
+            let sql = "update work set title = ?, sealed = ?, \"by\" = ?, release = ?, away = ?, source = ?, was = ? where id = ?";
+            self.db.run(sql, params![title, sealed.is_some(), by, print, away, source, was_by, id])?;
             if away == 0 {
                 if was == 0 { self.set("changed", "1")? } else { tell()? }
             }
@@ -215,10 +230,10 @@ impl Shelf {
         let sql = "insert into series(place, spot, title) values(?, ?, ?) on conflict do nothing";
         self.db.run(sql, params![whole, spot(whole), called])?;
         let part: Option<i64> = self.db.one("select id from series where place = ?", [whole], |r| r.get(0))?;
-        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, raw, away, source, was) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        let sql = "insert into work(place, spot, part, title, series, sealed, \"by\", release, away, source, was) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         self.db.run(
             sql,
-            params![place, spot(&place), part, title, series, raw.is_some(), by, print, raw, away, source, was_by],
+            params![place, spot(&place), part, title, series, sealed.is_some(), by, print, away, source, was_by],
         )?;
         let id = self.db.last_id();
         if away == 0 {
@@ -230,7 +245,7 @@ impl Shelf {
     fn tidy(&self, work: Option<i64>) -> R<()> {
         let Some(id) = work else { return Ok(()) };
         self.changes(id)?;
-        self.db.run("update work set sealed = 0, \"by\" = null, release = null, raw = null where id = ?", [id])?;
+        self.db.run("update work set sealed = 0, \"by\" = null, release = null where id = ?", [id])?;
         let sql = "delete from work where id = ?1 and not exists(select 1 from file where work = ?1) returning title, series, away";
         let read = |r: &Row| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)? > 0));
         match self.db.one(sql, [id], read)? {
@@ -255,19 +270,6 @@ impl Shelf {
         self.tidy(work)
     }
 
-    /// The pages in one file.
-    pub(crate) fn pages(&self, at: &Path) -> R<Vec<Found>> {
-        let sql =
-            format!("select {FOUND} from file join page on page.file = file.id where file.path = ? order by page.spot");
-        self.db.all(&sql, [bytes(self.short(at))], |r| Found::read(r, 0))
-    }
-    /// The pages of one work, in reading order.
-    pub(crate) fn pages_of(&self, work: i64) -> R<Vec<Found>> {
-        let sql = format!(
-            "select {FOUND} from file join page on page.file = file.id where file.work = ? order by file.spot, file.id, page.spot"
-        );
-        self.db.all(&sql, [work], |r| Found::read(r, 0))
-    }
     /// Every place on this disk that holds a page.
     pub(crate) fn places(&self, print: &Print) -> R<Vec<Place>> {
         let sql = format!(
@@ -289,11 +291,6 @@ impl Shelf {
         let sql = "select path from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0
             and not exists(select 1 from own where name = 'doubt ' || file.id)";
         self.db.all(sql, [print.as_bytes()], |r| Ok(self.root.join(path(r, 0)?)))
-    }
-    /// The publisher's own seal, if this file came with one.
-    pub(crate) fn seal_in(&self, at: &Path) -> R<Option<Vec<u8>>> {
-        let sql = "select raw from work join file on file.work = work.id where path = ? and sealed = 1";
-        self.db.one(sql, [bytes(self.short(at))], |r| r.get(0))
     }
     pub(crate) fn total(&self) -> R<Total> {
         let n = |r: &Row, at| r.get::<_, i64>(at).map(|n| n as u64);

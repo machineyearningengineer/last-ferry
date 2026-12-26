@@ -22,6 +22,7 @@ pub(crate) struct Book {
     /// Where the file is, as it was written.
     pub(crate) link: String,
     pub(crate) holds: Holds,
+    pub(crate) stream: Option<(String, u32)>,
 }
 /// One page.
 #[derive(Debug, Default, PartialEq)]
@@ -119,7 +120,13 @@ pub(crate) fn read(raw: &[u8]) -> Option<Feed> {
         if let Some((link, holds)) = files.into_iter().next() {
             // Looking isn't reading, and neither is keeping.
             let link = link.to.replace("markAsRead=true", "markAsRead=false");
-            out.books.push(Book { title, link, holds });
+            let stream = child(entry, "link").find_map(|node| {
+                let href = node.attribute("href")?;
+                let pages = node.attribute(("http://vaemendis.net/opds-pse/ns", "count"))?.parse().ok()?;
+                (node.attribute("rel")? == "http://vaemendis.net/opds-pse/stream" && href.len() < 4000)
+                    .then(|| (href.to_owned(), pages))
+            });
+            out.books.push(Book { title, link, holds, stream });
             continue;
         }
         let inside = |l: &Link| {
@@ -127,7 +134,7 @@ pub(crate) fn read(raw: &[u8]) -> Option<Feed> {
         };
         let Some(link) = links(entry).find(inside) else { continue };
         if link.kind.contains("type=entry") {
-            out.books.push(Book { title, link: link.to.into(), holds: Holds::Nothing });
+            out.books.push(Book { title, link: link.to.into(), holds: Holds::Nothing, stream: None });
         } else {
             out.folders.push((title, link.to.into()));
         }

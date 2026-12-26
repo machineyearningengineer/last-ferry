@@ -1,0 +1,117 @@
+//! Count the work for a whole operation. A thousand cheap indexed queries can each pass fair() and still stall a reader.
+use super::{Statement, StatementStatus};
+use crate::{
+    R, scan,
+    shelf::{
+        Shelf, Stamp,
+        tests::{Temp, holds, stamp},
+    },
+};
+use std::{cell::Cell, fs, path::Path};
+
+thread_local! {
+    static WORK: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+}
+
+pub(super) fn count(ask: &Statement<'_>) {
+    let steps = ask.reset_status(StatementStatus::VmStep);
+    let (calls, total) = WORK.get();
+    WORK.set((calls + 1, total + steps as u64));
+}
+
+fn measure(shelf: &Shelf, name: &str, run: impl FnOnce() -> R<()>) -> R<[u64; 3]> {
+    let db = shelf.db.it()?;
+    let before = db.total_changes();
+    WORK.set((0, 0));
+    run()?;
+    let (calls, steps) = WORK.get();
+    assert!(calls > 0 && steps > 0, "{name}: no SQLite work counted");
+    let writes = db.total_changes() - before;
+    eprintln!("{name}: {calls} statements, {steps} SQLite steps, {writes} row changes");
+    Ok([calls, steps, writes])
+}
+
+fn sample(works: u32) -> R<[[u64; 3]; 4]> {
+    let t = Temp::new();
+    let shelf = Shelf::open(&t.0, Path::new("/comics"))?;
+    let change = shelf.begin()?;
+    for n in 0..works {
+        let at = format!("/comics/Series {}/Chapter {}.cbz", n / 8, n % 8);
+        shelf.save(Path::new(&at), stamp(n.into()), &holds(&[2 * n, 2 * n + 1]))?;
+    }
+    change.commit()?;
+    eprintln!("{works} chapters");
+    let book = shelf.works(&[], 1)?.remove(0);
+    let pages = shelf.pages_of(book.id)?;
+    shelf.recall(book.id, &crate::shelf::same(pages.iter().map(|p| p.print)))?;
+    Ok([
+        measure(&shelf, "first screen", || {
+            assert_eq!(shelf.series(&[], 5)?.len(), 5);
+            assert_eq!(shelf.works(&[], 20)?.len(), 20);
+            Ok(())
+        })?,
+        measure(&shelf, "one chapter", || {
+            assert_eq!(shelf.pages_of(book.id)?.len(), 2);
+            Ok(())
+        })?,
+        measure(&shelf, "save page", || {
+            assert_eq!(shelf.read_to(&book, 1, false)?.page, Some(1));
+            Ok(())
+        })?,
+        measure(&shelf, "bookmark", || {
+            shelf.mark(&book, 2, false)?;
+            assert_eq!(shelf.marks_in(&book)?, [2]);
+            Ok(())
+        })?,
+    ])
+}
+
+#[test]
+fn unrelated_series_cannot_multiply_the_cost_of_reading() -> R<()> {
+    let small = sample(40)?;
+    let large = sample(1280)?;
+    // Leave room for SQLite versions to differ. A fixed cost can regress on both shelves at once.
+    let limits = [
+        ("first screen", [10, 2500, 0]),
+        ("one chapter", [2, 100, 0]),
+        ("save page", [14, 1200, 8]),
+        ("bookmark", [12, 600, 3]),
+    ];
+    for (((name, limit), before), after) in limits.into_iter().zip(small).zip(large) {
+        let units = ["statements", "SQLite steps", "row changes"];
+        for (((unit, cap), a), b) in units.into_iter().zip(limit).zip(before).zip(after) {
+            assert!(
+                b <= a * 2,
+                "{name}: 32 times as many chapters took {b} {unit}, up from {a}. Check loops and indexes."
+            );
+            assert!(a.max(b) <= cap, "{name}: {a} and {b} {unit}, limit {cap}. Check loops and indexes.");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn adding_one_chapter_reads_one_and_leaves_old_pages_in_place() -> R<()> {
+    let t = Temp::new();
+    let root = t.0.join("books");
+    fs::create_dir_all(&root)?;
+    let shelf = Shelf::open(&t.0.join("data"), &root)?;
+    let change = shelf.begin()?;
+    for n in 0..64 {
+        let at = root.join(format!("{n}.cbz"));
+        fs::write(&at, [])?;
+        shelf.save(&at, Stamp::of(&fs::metadata(&at)?), &holds(&[n]))?;
+    }
+    change.commit()?;
+    let db = shelf.db.it()?;
+    db.execute_batch("create temp trigger untouched before delete on page begin select raise(abort, 'rewrote an unchanged page'); end;")?;
+    for expected in [0, 1] {
+        if expected == 1 {
+            fs::write(root.join("new.png"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0")?;
+        }
+        let report = scan::scan(&shelf, scan::Look::New, Some(1))?;
+        assert_eq!((report.read, report.missed, report.gone), (expected, 0, 0));
+        assert_eq!(shelf.total()?.pages, 64 + expected as u64);
+    }
+    Ok(())
+}

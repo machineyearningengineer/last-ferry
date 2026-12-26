@@ -36,7 +36,7 @@ pub(crate) fn one(a: &Action) -> String {
     let asks = |n: &&Need| n.must && n.kind == Kind::Secret;
     let musts: String =
         a.needs.iter().filter(|n| n.must && !asks(n)).map(|n| format!("{} ", n.name.to_uppercase())).collect();
-    let mut out = format!("  {:<18}{}\n", format!("{} {musts}", a.name).trim_end(), a.says);
+    let mut out = format!("  {:<17} {}\n", format!("{} {musts}", a.name).trim_end(), a.says);
     for n in a.needs.iter().filter(asks) {
         out += &format!("    It asks for the {}, so that stays out of the command. {}\n", n.name, n.says);
     }
@@ -50,7 +50,7 @@ pub(crate) fn one(a: &Action) -> String {
 pub(crate) fn all() -> String {
     let each: Vec<String> = ALL.iter().map(one).collect();
     format!(
-        "ferry ACTION FOLDER\n\n{}\n  mcp               Let an AI agent work in one folder, over MCP. It can't pair devices, let anybody in, connect a server or touch your spare code\n  \
+        "ferry ACTION FOLDER\n\n{}\n  mcp               Let an AI agent work in one folder, over MCP. It can't pair devices, let anybody in, connect a server, exchange reading progress or touch your spare code\n  \
          help ACTION       One action on its own\n  version           Which build this is\n  update            Get the newest one. Whatever you're sharing carries on with it by itself\n    --edge          Last night's work, even if there's a steadier one\n    --only TAG      One particular build, such as v0.1.0. It can be an older one\n\n  \
          --json            Answer with JSON\n  --data FOLDER     Where Ferry keeps its key and index\n",
         each.join("\n")

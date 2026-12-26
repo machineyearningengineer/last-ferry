@@ -12,6 +12,7 @@ use std::fmt;
 #[derive(Clone, PartialEq)]
 pub(crate) struct Way {
     pub(crate) caller: Caller,
+    pub(crate) scope: Option<Print>,
     /// As good as the secret it was made from, so it's only ever written where nobody else can read.
     key: Print,
 }
@@ -23,7 +24,7 @@ impl fmt::Debug for Way {
 }
 impl Way {
     pub(crate) fn new(caller: Caller, key: Print) -> Way {
-        Way { caller, key }
+        Way { caller, key, scope: None }
     }
     /// From the secret in a link. The ferry that made the link only keeps what's made from it.
     pub(crate) fn from_link(caller: Caller, secret: Print) -> Way {

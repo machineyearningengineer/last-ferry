@@ -66,6 +66,8 @@ pub(crate) enum Stop {
     Missing,
     /// They answered, and have too many guests just now.
     Full,
+    /// The connection went quiet, even though another line to them may still be working.
+    Quiet,
     /// We couldn't save it.
     Disk(String),
 }
@@ -76,6 +78,7 @@ impl fmt::Display for Stop {
             Stop::Slow => "somebody else is quicker",
             Stop::Missing => "it doesn't have that",
             Stop::Full => "it may be busy, or it isn't a ferry",
+            Stop::Quiet => "it stopped answering",
             Stop::Disk(why) => why,
         })
     }
@@ -159,9 +162,7 @@ impl Line {
     pub(crate) fn carry_on(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
         let kept = self.on.is_some();
         match self.ask(thing, most, to) {
-            Err(e) if e.is::<Stop>() => Err(e),
-            Err(e) if e.downcast_ref().is_some_and(quiet) => Err("it stopped answering".into()),
-            Err(_) if kept => {
+            Err(e) if kept && !e.is::<Stop>() && !e.downcast_ref().is_some_and(quiet) => {
                 // Somebody's shelf may have changed since. A page never does.
                 if !thing.forever() {
                     to.empty()?;
@@ -170,6 +171,7 @@ impl Line {
             }
             got => got,
         }
+        .map_err(|e| if e.downcast_ref().is_some_and(quiet) { Stop::Quiet.into() } else { e })
     }
     /// A ferry answers in order. Send just the questions together, then read each list as usual.
     /// Keep the whole write small even with a long host name. Plain servers may close after one reply.
@@ -342,6 +344,37 @@ mod tests {
         let mut line = Line::new(Place { host: "here".into(), by, lock: 0, plain, way: None });
         line.on = Some(BufReader::new(Box::new(Timed::new(client, MOMENT)?)));
         Ok((line, peer))
+    }
+
+    #[test]
+    fn a_timeout_reaches_the_copy_as_silence_instead_of_a_departure() -> R<()> {
+        struct Silent;
+        impl Read for Silent {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::TimedOut.into())
+            }
+        }
+        impl Write for Silent {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        impl Wire for Silent {
+            fn give(&mut self, _: Duration) {}
+            fn hush(&mut self, _: Duration) {}
+            fn sent(&self) -> u64 {
+                0
+            }
+        }
+        let (mut line, _peer) = connected(false)?;
+        line.on = Some(BufReader::new(Box::new(Silent)));
+        let got = line.get(Thing::Have(Print::of(b"chapter")), 1);
+        assert!(matches!(got.err().as_deref().and_then(|e| e.downcast_ref()), Some(Stop::Quiet)));
+        assert!(!line.ready());
+        Ok(())
     }
 
     #[test]

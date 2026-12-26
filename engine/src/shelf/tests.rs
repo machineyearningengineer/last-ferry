@@ -169,6 +169,7 @@ fn your_place_survives_everything_but_a_new_book() {
     let at = |page, done| crate::shelf::yours::At { page: Some(page), done };
     assert_eq!(shelf.read_to(&work(&shelf, "1"), 2, false).unwrap(), at(2, false));
     assert_eq!(now(&shelf), [(0, "1".into(), Some(2))]);
+    assert_eq!(shelf.preview(&work(&shelf, "1")).unwrap(), Some(Print::of(&11_u32.to_le_bytes())));
     assert_eq!(
         shelf.read_to(&work(&shelf, "1"), 3, true).unwrap(),
         at(3, false),
@@ -176,6 +177,7 @@ fn your_place_survives_everything_but_a_new_book() {
     );
     assert_eq!(shelf.read_to(&work(&shelf, "1"), 99, false).unwrap(), at(3, true));
     assert_eq!(now(&shelf), [(1, "2".into(), None)], "finished, so the next one");
+    assert_eq!(shelf.preview(&work(&shelf, "2")).unwrap(), None);
     assert_eq!(shelf.read_to(&work(&shelf, "1"), 1, false).unwrap(), at(1, true), "reading it again doesn't undo that");
     assert_eq!(now(&shelf), [(1, "1".into(), Some(1))]);
     shelf.mark(&work(&shelf, "1"), 2, false).unwrap();

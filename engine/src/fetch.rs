@@ -3,6 +3,8 @@
 //! What's in an address may be a password, because Kavita puts one there. So no address is ever in what this says when
 //! something goes wrong, and your name and password only go to the server you gave them for. Other ferries are asked in
 //! `line.rs`, which trusts nobody's certificates.
+mod progress;
+
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{
     fmt,

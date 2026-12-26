@@ -7,6 +7,10 @@ import os
 
 import struct ExactModules.CallContext
 
+extension Notification.Name {
+  static let ferryImported = Notification.Name("page.lastferry.imported")
+}
+
 /// It couldn't be shown, which isn't the same as changing your mind.
 struct Unasked: LocalizedError { var errorDescription: String? { "This device couldn’t show your files. Try again" } }
 
@@ -17,6 +21,7 @@ final class FerryModule: ExactModule {
       Book.tag: Book.factory { _, events in Book(events: events) }, Sea.tag: Sea.factory { _, events in Sea(events: events) },
       CoverPlace.tag: CoverPlace.factory { _, events in CoverPlace(events: events) },
       Flow.tag: Flow.factory { _, events in Flow(events: events) }, Spine.tag: Spine.factory { _, events in Spine(events: events) },
+      LongPage.tag: LongPage.factory { _, events in LongPage(events: events) },
       StripPlace.tag: StripPlace.factory { _, events in StripPlace(events: events) },
     ]
   }
@@ -42,10 +47,19 @@ final class FerryModule: ExactModule {
     }.value
   }
 
+  func copying(context: CallContext) -> AsyncStream<String> { device.imports.stream }
+
   func woke(context: CallContext) -> AsyncStream<Int64> {
     AsyncStream { out in
       let task = Task { @MainActor in
         var times: Int64 = 0
+        let dropped = Task { @MainActor in
+          for await _ in NotificationCenter.default.notifications(named: .ferryImported) {
+            times += 1
+            out.yield(times)
+          }
+        }
+        defer { dropped.cancel() }
         for await _ in NotificationCenter.default.notifications(named: Device.woke) {
           times += 1
           out.yield(times)
@@ -63,7 +77,7 @@ final class FerryModule: ExactModule {
   func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
   func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool { await Taken.put(args.cover) }
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
-    await device.add(["cbz", "zip"].compactMap { UTType(filenameExtension: $0) })
+    try await device.add(["cbz", "zip", "pdf", "cb7", "cbr"].compactMap { UTType(filenameExtension: $0) })
   }
   /// The engine decides whether it's a theme. This only makes sure it's small enough to be one.
   func pick(context: CallContext, args: LocalFerry_PickArgs) async throws -> String {

@@ -43,6 +43,9 @@ fn any_app_can_write_one() {
         (&said["parts"], &home.one("mars")["upto"], &home.one("odd")["state"]),
         (&json!(1), &json!("43"), &Value::Null)
     );
+    assert_eq!(home.one("mars")["score"], "80/100");
+    home.import(&list(json!([{ "title": "Mars Mail", "kind": "comic", "score": 10 }])));
+    assert_eq!(home.one("mars")["score"], "80/100");
     // It gave no link, and it's still the same one. Removed, it stays so.
     assert_eq!(home.import(&all), [0, 0, 3, 0]);
     home.ask("remember", json!({ "id": home.one("mars")["id"], "off": true })).unwrap();

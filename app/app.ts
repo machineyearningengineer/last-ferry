@@ -7,7 +7,7 @@ type Edition = {
   newer: string | null; fixed: number[] | null; note: string | null; changed: string | null;
 };
 type Series = {
-  id: string; title: string; here: number; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
+  id: string; title: string; here: number; chapters: number; missing: number; read: number; cover: string | null; first: string | null; sending: boolean;
   matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null; job: string;
 };
 type Coming = {
@@ -40,7 +40,7 @@ const edition = (e: Edition): Edition => ({
 });
 
 const row = (s: Series): Series => ({
-  id: s.id, title: s.title, here: s.here, chapters: s.chapters, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
+  id: s.id, title: s.title, here: s.here, chapters: s.chapters, missing: s.missing ?? 0, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
   matched: s.matched ?? null, now: s.now ? edition(s.now) : null, coming: null, job: "",
 });
 
@@ -60,8 +60,9 @@ export async function tally(_at: string): Promise<{ fresh: number; reading: numb
   const { new: fresh, reading, read, lacking } = await act("state", {});
   return { fresh, reading, read, lacking };
 }
-export async function reading(_visit: number): Promise<Series[]> {
-  return (await act("reading", { most: 12 })).series.map(row);
+export async function reading(_visit: number): Promise<{ s: Series; preview: string | null }[]> {
+  const { series } = await act("reading", { most: 12 });
+  return series.map((s: Series & { preview?: string }) => ({ s: row(s), preview: s.preview ?? null }));
 }
 export async function find(words: string, _visit: number): Promise<{ series: Series[]; guess: boolean }> {
   const { series, guess } = await act("find", { words, most: 60 });
@@ -174,7 +175,7 @@ export async function stay(series: string, maker: string): Promise<boolean> {
   return true;
 }
 type Moving = {
-  id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; read: number; release: string | null;
+  id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; missing: number; read: number; release: string | null;
   label: string | null; have: number; pages: number; after: number; paused: boolean; stuck: string | null;
   // Only from a server.
   place?: string | null; from?: string; comics?: number; over?: boolean; refused?: { title: string; why: string }[];
@@ -190,7 +191,7 @@ export async function coming(_visit: number): Promise<Series[]> {
     const place = c.from ? c.place : c.id;
     const id = place && !rows.some((r) => r.id === place) ? place : c.id;
     rows.push({
-      id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null, job: c.from ? c.id : "",
+      id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, missing: c.missing ?? 0, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null, job: c.from ? c.id : "",
       coming: {
         release: c.release ?? "", label: c.label ?? "", have: c.have, pages: c.comics ?? c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck),
         from: c.from ?? null, why: c.from ? c.stuck ?? "" : "", over: c.over ?? false, odd: [...new Set((c.refused ?? []).map((o) => `${o.title}: ${o.why}`))].slice(0, 500),
@@ -308,7 +309,7 @@ export async function disconnect(server: string): Promise<boolean> {
   return true;
 }
 // `on` is the page it's on, which is where to keep it from.
-type Thing = { id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
+type Thing = { progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
 // `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
 // several are asked at once and each has its own trouble.
@@ -320,13 +321,18 @@ export async function browse(leaf: string): Promise<Listing> {
   } catch (e) {
     return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
   }
-  const folders = page.folders.map((f: Host) => ({ id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
-  const books = page.books.map((b: { title: string; book: string; here: boolean; why: string | null; keep: string }) => ({ id: b.book, title: b.title, on: page.at, at: null, here: b.here, why: b.why ?? "", keep: b.keep }));
+  const folders = page.folders.map((f: Host) => ({ progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
+  const books = page.books.map((b: { progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({ progress: !!b.progress, id: b.book, title: b.title, on: page.at, at: null, here: b.here, why: b.why ?? "", keep: b.keep }));
   // A server may list one thing twice, and a list on a screen can't.
   const things: Thing[] = [...folders, ...books];
   const seen = new Set<string>();
   const once = things.filter((t) => !seen.has(t.id) && seen.add(t.id));
   return { leaf, on: page.at, why: "", series: page.series, keep: page.keep, things: once.slice(0, 5000), next: page.next };
+}
+// A comparison never sends the local page. Only the button for that direction includes a flag.
+export async function serverProgress(at: string, book: string, direction: string): Promise<{ server: string; here: string; there: string; ahead: boolean; behind: boolean }> {
+  const result = await act("server-progress", { at, book, ...(direction === "send" ? { send: true } : direction === "take" ? { take: true } : {}) });
+  return { server: result.server, here: result.here, there: result.there, ahead: result.send, behind: result.take };
 }
 // One comic, or everything in a series if you don't say which. It comes by itself, like anything else that's arriving.
 export async function keepFrom(at: string, book: string): Promise<boolean> {
@@ -334,11 +340,16 @@ export async function keepFrom(at: string, book: string): Promise<boolean> {
   return true;
 }
 // What you remember, whether or not it's here.
-type Kept = { id: string; title: string; kind: string; along: string; upto: string; here: boolean; maybe: { id: string; title: string } | null };
-type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; links: string[]; series?: unknown[]; maybe?: { id: string; title: string }[] };
+type Kept = { id: string; title: string; kind: string; along: string; upto: string; score: string; here: boolean; maybe: { id: string; title: string } | null };
+type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; score?: string | null; links: string[]; series?: unknown[]; maybe?: { id: string; title: string }[] };
 const told = (e: Told, n: number): Kept => ({
-  id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
+  id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", score: e.score ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
 });
+// An existing entry keeps its state, dates and progress.
+export async function rememberTitle(title: string): Promise<string> {
+  const entry = await act("remember", { title });
+  return entry.title;
+}
 export async function remembered(words: string, _visit: number): Promise<{ all: Kept[]; count: number }> {
   if (words) {
     const { remembered: all, all: count } = await act("remembered", { words, most: 100 });
@@ -355,9 +366,17 @@ export async function matchUp(id: string, series: string, yes: boolean): Promise
   return true;
 }
 type Trial = { source: string; whole: boolean; fresh: number; more: number; filled: number; same: number; removed: number; lost: number; parts: number; hides: number; scores: number; notes: number; odd: string[]; rows: Kept[] };
+type MatchedField = { key: string; name: string; heading: string };
+export async function csvHeadings(file: string): Promise<{ names: string[]; fields: MatchedField[] }> {
+  const { headers, fields } = await act("import", { file, headings: true });
+  const labels = { title: "Title", kind: "Kind", state: "Status", upto: "Last chapter", began: "Started", ended: "Finished", stars: "Stars out of 5", score: "Score out of 100", link: "External ID", note: "Note (count only)" };
+  const suggestions = new Map(Object.entries(fields as Record<string, string>));
+  return { names: headers, fields: Object.entries(labels).map(([key, name]) => ({ key, name, heading: suggestions.get(key) ?? "" })) };
+}
 // A list from somewhere else: a file, or your name at a place that can be asked. `only` says what it would bring, and changes nothing.
-export async function importList(file: string, from: string, name: string, only: boolean): Promise<Trial> {
-  const it = await act("import", { ...(file ? { file } : { from, name }), try: only, most: 50 });
+export async function importList(file: string, from: string, name: string, only: boolean, fields: MatchedField[]): Promise<Trial> {
+  const columns = fields.length ? { columns: JSON.stringify(Object.fromEntries(fields.map(f => [f.key, f.heading]))) } : {};
+  const it = await act("import", { ...(file ? { file, ...columns } : { from, name }), try: only, most: 50 });
   const odd = it.odd.map((o: { title: string; why: string }) => `${o.title}. ${o.why}`);
   return {
     source: it.from, whole: it.whole, fresh: it.new, more: it.more, filled: it.filled, same: it.same, removed: it.removed, lost: it.left, parts: it.parts, hides: it.private, scores: it.scores, notes: it.notes, odd: [...new Set<string>(odd)], rows: it.rows.map(told),
@@ -385,7 +404,7 @@ export async function pilesWith(series: string, _turn: number): Promise<string[]
 }
 export async function inPile(id: string, _at: string) {
   const { pile, removed } = await act("piles", { id });
-  const none = { here: 0, chapters: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
+  const none = { here: 0, chapters: 0, missing: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
   const all = pile.comics.slice(0, 500).map((c: Comic) => ({ number: c.number, face: c.face, s: c.id ? row(c) : { ...none, id: "", title: c.title } }));
   return { id: removed ? "" : pile.id, name: pile.name, note: pile.note, tags: pile.tags ?? [], all };
 }
@@ -436,6 +455,27 @@ export async function stepBack(undo: string): Promise<boolean> {
 }
 
 // What you made of a comic, and your tags.
+type Candidate = { print: string; title: string; label: string; wide: number; tall: number; small: boolean; page: number; pages: number; release: string };
+export async function coverChoices(series: string, release: string, skip: number, _visit: number): Promise<{ pictures: Candidate[]; current: string | null; picked: boolean; next: number }> {
+  return await act("covers", { series, ...(release ? { release } : {}), skip });
+}
+export async function setCover(series: string, cover: string): Promise<boolean> {
+  await act("correct", { series, cover });
+  return true;
+}
+type Suggestion = { id: string; title: string; year: string; creator: string; summary: string; genres: string };
+export async function lookup(title: string): Promise<{ matches: Suggestion[] }> {
+  const { matches } = await act("lookup", { from: "anilist", title });
+  return { matches };
+}
+export async function saveDetails(series: string, title: string, creator: string, summary: string, genres: string): Promise<boolean> {
+  await act("correct", { series, ...(title ? { title } : {}), ...(creator ? { creator } : {}), ...(summary ? { summary } : {}), ...(genres ? { genres } : {}) });
+  return true;
+}
+export async function correct(target: string, chapter: boolean, title: string, number: string, reset: boolean): Promise<boolean> {
+  await act("correct", { ...(chapter ? { release: target } : { series: target }), ...(title ? { title } : {}), ...(number ? { number } : {}), reset });
+  return true;
+}
 export async function rate(series: string, how: string): Promise<boolean> {
   await act("rate", { series, as: how });
   return true;
@@ -445,10 +485,14 @@ export async function tags(_visit: number): Promise<{ tag: string; count: number
 }
 // On one comic you see it change where you pressed. On a pile it's said, and only the ones that changed go back.
 export async function tagIt(series: string, pile: string, tag: string, off: boolean): Promise<Stacked> {
-  const { tags, changed } = await act("tag", { ...(pile ? { pile } : { series }), tag, off });
-  if (!pile) return stacked("", "");
-  if (!changed.length) return stacked("", "");
-  return stacked("", `${off ? "Took" : "Put"} ${tags.join(", ")} ${off ? "off" : "on"} ${changed.length} comic${changed.length === 1 ? "" : "s"}`, ["tag", { series: changed.join(","), tag, off: !off }]);
+  if (pile) return batchResult(await act("batch", { pile, tag, off }));
+  await act("tag", { series, tag, off });
+  return stacked("", "");
+}
+const batchResult = (result: { says: string; undo: string }) => result.undo
+  ? stacked("", result.says, ["batch", { undo: result.undo }]) : stacked("", result.says);
+export async function editSeveral(series: string, tag: string, off: boolean, rating: string, replace: boolean): Promise<Stacked> {
+  return batchResult(await act("batch", { series, tag, off, as: rating, replace }));
 }
 
 // What was typed, as pills. The words are ours, and what they mean is the engine's.
@@ -459,13 +503,15 @@ const SAYS = new Map([
   ["added:today", "Added today"], ["added:week", "Added this week"], ["added:month", "Added this month"], ["added:year", "Added this year"],
   ["opened:today", "Opened today"], ["opened:week", "Opened this week"], ["opened:month", "Opened this month"], ["opened:year", "Opened this year"],
 ]);
-const HOW = new Map([["by", "By "], ["pile", "In "], ["from", "From "], ["added", "Added "], ["opened", "Opened "]]);
+const HOW = new Map([["by", "By "], ["translator", "Translated by "], ["pile", "In "], ["from", "From "], ["added", "Added "], ["opened", "Opened "]]);
 const says = (key: string, value: string) => SAYS.get(`${key}:${value}`) ?? (key === "lang" ? tongue(value.toLowerCase()) : `${HOW.get(key) ?? ""}${value}`);
+type Offered = { value: string; text: string; on: boolean; off: boolean; include: string; exclude: string };
+const offers = (all: Offered[], language = false) => all.map(({ value, text, on, off, include, exclude }) =>
+  ({ text, on, off, include, exclude, says: language ? tongue(value.toLowerCase()) : value }));
 export async function sought(where: string, _visit: number) {
-  if (!where) return { all: [], words: "", odd: [], count: 0 };
-  const it = await act("series", { where, most: 1 });
+  const it = await act("series", { where, most: 1, filters: true });
   const all = it.where.slice(0, 100).map((f: Filter) => ({ key: f.key, text: f.text, not: f.not, says: `${f.not ? "Not " : ""}${f.any.map((v) => says(f.key, v)).join(" or ")}` }));
-  return { all, words: it.words, odd: it.odd, count: it.count };
+  return { all, words: it.words, odd: it.odd, count: it.count, tags: offers(it.filters.tags), languages: offers(it.filters.languages, true), translators: offers(it.filters.translators) };
 }
 export async function kept(_visit: number): Promise<{ id: string; name: string; where: string; count: number }[]> {
   return (await act("views", {})).views.map((v: { id: string; name: string; where: string; count: number }) => ({ id: v.id, name: v.name, where: v.where, count: v.count }));
@@ -482,4 +528,21 @@ export async function dropView(id: string, name: string, where: string): Promise
 export async function others(_visit: number): Promise<{ name: string; where: string; count: number }[]> {
   const { people } = await act("people", {});
   return people.filter((p: { yours: boolean }) => !p.yours).map((p: { name: string; where: string; count: number }) => ({ name: p.name, where: p.where, count: p.count }));
+}
+
+// A reading list has no addresses or invitations. Only the recipient decides to keep it.
+export async function writePile(id: string, ratings: boolean, page: boolean): Promise<boolean> {
+  const file = await draft({ name: page ? "Reading list.html" : "Reading list.json" });
+  await act("list-pile", { id, file, ratings, page });
+  return save({ file });
+}
+export async function previewPile(file: string) {
+  const list = await act("open-pile", { file });
+  const comics = list.comics.map((c: { title: string; here: boolean; sources?: string[]; rating: string | null }, i: number) =>
+    ({ id: String(i), title: c.title, here: c.here, source: (c.sources ?? []).join(", "), rating: c.rating ?? "" }));
+  return { name: list.name, note: list.note, print: list.print, here: list.here, comics };
+}
+export async function acceptPile(file: string, print: string): Promise<Stacked> {
+  const { id } = await act("open-pile", { file, keep: print });
+  return stacked(id, "Made a pile", ["pile", { id, off: true }]);
 }

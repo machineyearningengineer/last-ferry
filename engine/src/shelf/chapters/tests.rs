@@ -79,6 +79,19 @@ fn a_story_never_turns_round_half_way() {
     assert_eq!(crate::reading::chapter(&shelf, &work).unwrap()["way"], "ltr", "your own choice comes first");
 }
 #[test]
+fn gaps_close_as_chapters_arrive() {
+    let t = Temp::new();
+    let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
+    for (number, missing) in [(1, 0), (4, 2), (6, 3), (2, 2), (5, 1), (3, 0)] {
+        put(&shelf, &format!("Night Garden/Chapter {number}"), &[number]);
+        look(&shelf);
+        let series = shelf.series(&[], 1).unwrap().remove(0);
+        let row = crate::answers::one_series(&series, &[]);
+        assert_eq!(row["missing"], missing);
+        assert_eq!(series.saved, series.chapters);
+    }
+}
+#[test]
 fn it_opens_the_edition_you_would() {
     let t = Temp::new();
     let shelf = Shelf::open(&t.0, Path::new("/comics")).unwrap();
@@ -112,6 +125,7 @@ fn it_opens_the_edition_you_would() {
         (10, 4, ["Ann", "Moth", "Zed"].map(String::from).to_vec())
     );
 
+    assert_eq!(series.missing, 2, "a gap counts once across editions");
     let find = |maker: &str, n: u32| {
         shelf.works(&[], 99).unwrap().into_iter().find(|w| w.maker == maker && w.number == Some(n * 1000)).unwrap()
     };
