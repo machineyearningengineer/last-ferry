@@ -92,6 +92,8 @@ test "a series says what it is, how far you are and where to go on":
   clock data
   expect text "begin" == "Continue Chapter 2"
   expect text "read" == "1 of 10 read"
+  expect tree has "route-current"
+  expect tree missing "route-stops"
   expect text "chapter-count" == "10 chapters, 2 missing"
   expect text "missing" == "2 chapters missing"
   expect name "others-r2" == "2 editions of Chapter 2"
@@ -103,6 +105,28 @@ test "a series says what it is, how far you are and where to go on":
   back
   clock settle
   expect tree has "chapters"
+
+test "a short unread series shares the chapter stops without an amber current marker":
+  size 1120x760
+  answer call "about" with {"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["Harbour","Rainy"],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "read" == "3 chapters"
+  expect tree has "route-stops"
+  expect tree missing "route-current"
+
+test "a single finished chapter has one stop without a slider":
+  size 1120x760
+  answer call "about" with {"id":"1","title":"Blue Hour","here":1,"chapters":1,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["Harbour","Rainy"],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "read" == "1 of 1 read"
+  expect tree missing "route-current"
+  expect tree missing "route-stops"
 
 test "a series with one chapter opens straight away":
   size 466x678

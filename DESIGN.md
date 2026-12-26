@@ -113,6 +113,10 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 
 ## Room
 
+Chapter lists and series summaries use the same 14-point stops and 2-point line. Leave 4 points between each stop and the next dash. A single chapter needs one stop. For two to six chapters, show each stop when all are unread or all are finished. For longer series, show the ends. While reading, use the progress route. The chapter list alone knows which chapters were skipped.
+
+Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate and Tag share a 40-point outline and a 48-point tap area. Use the same wide chevron for filters and rating choices. Dashes belong to progress, never to a button outline.
+
 Every gap is one of these.
 
 <!-- made: room -->
