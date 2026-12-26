@@ -2,7 +2,7 @@ use Chapter, Edition, Gaps, Open, Page, Strip, many, where, who from "./shapes.c
 use Dial from "../look/choice.contract"
 use Go, Pale, Round from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
-use { book-pages, give, strip-place, Spot } from "local/ferry"
+use { book-pages, give, long-page, strip-place, Spot } from "local/ferry"
 
 // What the last leaf says.
 fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
@@ -228,6 +228,8 @@ component Reader:
                   elif absent.includes(p.at):
                     column(width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), align-items="center", justify-content="center"):
                       text(`${p.at}`, class=Name, color=look.mist, aria-hidden=true)
+                  elif p.wide > 0 && p.tall >= 8192 && p.tall >= p.wide * 4:
+                    long-page(source=`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), pointer-events="none", aria-hidden=true, testId=`tiles-${p.at}`)
                   else:
                     image(`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
                   // iOS doesn't say where on a button a tap landed, so each side is a button of its own.

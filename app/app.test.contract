@@ -305,6 +305,17 @@ test "how it reads sits under the page, and touching the page puts it away":
   expect tree has "count"
   expect state release == "r2"
 
+test "a tall page draws in tiles without splitting the reading position":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":20000,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 951x669
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state release == "s1"
+  expect layout "tiles-1" height == layout "page-1" height
+  expect layout "tiles-1" height >= 5000
+
 test "a long strip is one column, and stays where you were when the screen folds":
   answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 951x669
