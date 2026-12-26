@@ -96,7 +96,12 @@ impl Shelf {
             where about = ?1 and what = 'retitle' and spot = 0) where id = ?2";
         self.db.run(sql, params![same.as_bytes(), work])?;
         self.remember(same.as_bytes())?;
-        self.db.run("update series set checked = 0 where id = (select part from work where id = ?)", [work])?;
+        // Signing can identify the pages after the scan has already ordered the chapters.
+        // A number restored before its file arrived must take part in the next ordering.
+        let sql = "update series set checked = 0, stale = stale or exists(
+            select 1 from yours.fact where about = ? and what = 'renumber' and spot = 0
+        ) where id = (select part from work where id = ?)";
+        self.db.run(sql, params![same.as_bytes(), work])?;
         self.put_back(work, same)
     }
     pub(super) fn remember(&self, same: &[u8]) -> R<()> {

@@ -11,6 +11,7 @@ use std::{
 };
 
 mod old;
+mod restore;
 mod open;
 mod tables;
 
