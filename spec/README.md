@@ -210,7 +210,7 @@ What you’ve read isn’t published, so no other program has to understand this
 | | Is |
 |---|---|
 | `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter. For a device, a number it picks for itself: 32 random hex digits, as text |
-| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. The rest are about [what you remember](#what-you-remember). Keep one you don’t know, and pass it on |
+| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. The rest are about [what you remember](#what-you-remember) and [your piles](#piles). Keep one you don’t know, and pass it on |
 | `spot` | The page, for a mark. The number of a choice, for `private`. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
 | `at` | Milliseconds since 1970, but always later than every fact this device has seen. What [a list](#a-list-from-anywhere) says is much earlier |
@@ -253,6 +253,24 @@ A comic, a book, a film or anything else you want to remember is an entry, and n
 A series here is what the entry is about if one of its chapters points at a number of its own name, and the last thing said about any of those was `1`. Its new chapters then get the same facts. If no series here has the name, it’s one that has more than half of the chapters that point there, or is more than half made of them. That one doesn’t pass anything on, or a book of the best chapters would hand it to everything else in it. So saying “it isn’t this” counts on every device where the series has the same name, and where it has another, you say it there.
 
 For `anilist:30013` the entry is `6de5adfb9f75b7d77ad0284dc8a4b146`. The number of `anilist` is `446345481778200`, and N for a series called `One Piece` is `471881286517392`.
+
+### Piles
+
+A pile is comics somebody put together, in their own order. Its `about` is 16 random bytes. Only your own devices are told.
+
+| `what` | `spot` | `value` |
+|---|---|---|
+| `pile` | 0 | `1`, and empty once you removed it |
+| `called`, `note` | 0 | Its name, and why they’re together. Either can be empty |
+| `face` | 0 | The number of the comic whose cover it shows. If it’s empty, that’s the first one’s |
+| `in` | A comic’s number | What the pages of its first chapter are known by, in hex, a space, and what the series is called. Empty if you took it off |
+| `order` | A comic’s number | Its place |
+
+**A comic’s number** is that of `pile ` and the 32 bytes its first chapter is known by. Another device finds the series by that chapter, or else as the only one with that plain title. If it has neither, the comic is still in the pile, and says its name.
+
+**A place is text, and the pile is in the order of its places.** It’s at least 9 of `0123456789abcdefghijklmnopqrstuv` and never ends in `0`, so another always fits before it and after it. A new one is any text between its neighbours’, then 10 digits of the comic’s number, then `1`. So moving a comic changes nothing about the others, and two devices that use one gap at once still write two places. [Checked for every order that two devices could do it in](../research/proofs/Pile.tla).
+
+**A pile with no name and no note is only its comics,** so with fewer than two it isn’t shown. Nothing writes that down. A device that added one in the meantime still has it.
 
 ### A list from anywhere
 

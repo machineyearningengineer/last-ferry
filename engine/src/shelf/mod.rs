@@ -12,6 +12,7 @@ mod hidden;
 mod names;
 mod origin;
 pub(crate) mod own;
+pub(crate) mod piles;
 mod places;
 mod rows;
 mod signed;

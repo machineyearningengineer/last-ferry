@@ -27,6 +27,8 @@ fn a_stranger_can_only_add_what_is_about_comics() {
     let all = ["place", "done", "mark", "way", "maker", "private", "gone", "ferry", "name", "on", "new"];
     let kept = yours(&json!({ "yours": all.map(|what| row(what, far)) }));
     assert_eq!(kept.iter().map(|f| f.what.as_str()).collect::<Vec<_>>(), YOURS);
+    let piles = yours(&json!({ "yours": piles::WHAT.map(|what| row(what, far)) }));
+    assert_eq!(piles.len(), piles::WHAT.len());
     assert!(kept.iter().all(|f| f.at < far), "nothing comes from the future");
     let shares = json!({ "yours": [["00", "private", 1, "", 1], ["00", "private", 0, "7", 1], ["70726976617465", "private", 1, "x", 1]] });
     assert!(yours(&shares).is_empty(), "a pack shared something you keep private");

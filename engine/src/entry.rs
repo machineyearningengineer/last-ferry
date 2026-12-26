@@ -284,4 +284,4 @@ fn after(text: &str) -> R<(i64, Id)> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

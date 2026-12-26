@@ -38,6 +38,7 @@ mod pack;
 mod page;
 mod part;
 mod parts;
+mod pile;
 pub mod private;
 mod reading;
 mod repair;

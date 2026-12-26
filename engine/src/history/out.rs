@@ -9,7 +9,7 @@ use crate::{
     R,
     answers::{hex, unhex},
     entry::{date, kind, link, state, title, upto},
-    shelf::{Fact, Shelf, entries_in, spot},
+    shelf::{Fact, Shelf, entries_in, piles, spot},
 };
 use serde::{
     Deserialize, Deserializer,
@@ -29,7 +29,7 @@ const PARTS: [&str; 16] = [
 ];
 fn goes(fact: &Fact) -> bool {
     let private = fact.what == "private" && fact.spot != 0 && ["1", "name", "chapter"].contains(&fact.value.as_str());
-    private || PARTS.contains(&fact.what.as_str())
+    private || PARTS.contains(&fact.what.as_str()) || piles::WHAT.contains(&fact.what.as_str())
 }
 
 /// The file, how many chapters you opened and how many things you remember.

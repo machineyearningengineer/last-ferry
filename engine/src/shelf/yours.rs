@@ -76,6 +76,7 @@ impl Fact {
         let page = match self.what.as_str() {
             "place" => self.value.is_empty() || self.value.parse::<u32>().is_ok_and(|page| page > 0),
             "mark" => u32::try_from(self.spot).is_ok_and(|page| page > 0),
+            "order" => super::piles::order::sound(&self.value),
             _ => true,
         };
         page && self.about.len() <= 64

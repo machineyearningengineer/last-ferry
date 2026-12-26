@@ -4,25 +4,25 @@ use ferry_core::archive::Writer;
 use serde_json::Map;
 use std::path::PathBuf;
 
-struct Home(PathBuf);
+pub(crate) struct Home(pub(crate) PathBuf);
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 impl Home {
-    fn new(name: &str) -> Home {
+    pub(crate) fn new(name: &str) -> Home {
         let at = std::env::temp_dir().join(format!("ferry-entry-{name}-{}", std::process::id()));
         std::fs::create_dir_all(at.join("comics")).unwrap();
         Home(at)
     }
-    fn ask(&self, name: &str, told: Value) -> R<Value> {
+    pub(crate) fn ask(&self, name: &str, told: Value) -> R<Value> {
         let told: Map<String, Value> = told.as_object().unwrap().clone();
         let asked = Asked { folder: &self.0.join("comics"), home: &self.0.join("home"), told: &told, say: &|_| {} };
         Ok(find(name).unwrap().run(&asked)?.data)
     }
     /// A comic with one page of its own.
-    fn put(&self, name: &str, n: u8) {
+    pub(crate) fn put(&self, name: &str, n: u8) {
         self.put_as(name, n, None);
     }
     /// The same, with what its own file says the series is.
@@ -42,7 +42,7 @@ impl Home {
         std::fs::write(at, file).unwrap();
     }
     /// The `id` of each series, by its title.
-    fn series(&self) -> BTreeMap<String, Value> {
+    pub(crate) fn series(&self) -> BTreeMap<String, Value> {
         self.ask("look", json!({})).unwrap();
         let all = self.ask("series", json!({})).unwrap();
         let one = |one: &Value| (one["title"].as_str().unwrap().into(), one["id"].clone());

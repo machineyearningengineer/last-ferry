@@ -1,5 +1,5 @@
 //! Taking everything out again, on a computer that may have a shelf of its own.
-use super::{CHOSE, Packed, YOURS, open, print, progress, safe, small::STEP, tell, zip};
+use super::{CHOSE, Packed, goes, open, print, progress, safe, small::STEP, tell, zip};
 use crate::{
     R,
     action::{Answer, Asked},
@@ -71,7 +71,7 @@ pub(super) fn unpack(a: &Asked) -> R<Answer> {
 pub(super) fn yours(about: &Value) -> Vec<Fact> {
     let latest = i64::try_from(now() + 24 * 60 * 60).unwrap_or(0).saturating_mul(1000);
     let read = |v: &Value| {
-        let (about, what) = (unhex(v[0].as_str()?)?, v[1].as_str().filter(|what| YOURS.contains(what))?.to_string());
+        let (about, what) = (unhex(v[0].as_str()?)?, v[1].as_str().filter(|what| goes(what))?.to_string());
         let (spot, value) = (v[2].as_i64()?, v[3].as_str()?.to_string());
         // Somebody else's pack can't share what you keep private, or say which choice your folders go by.
         let choice = about == b"private";
