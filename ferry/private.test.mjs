@@ -71,8 +71,9 @@ T("everything else is still there", code(await g.ask(`/f/${open}`)) === 200 && c
 const shown = await json("ann", "shown", "--most", "3"), rest = await json("ann", "shown", "--after", shown.next); T("and you can see what they see", shown.all === 7 && shown.chapters === 301 && shown.series.length === 3 && shown.series.every(s => s.id) && rest.series.length === 4 && rest.next === null && shown.private.map(s => s.title).join() === "Shy")
 
 // More of it has arrived meanwhile, and nobody can tell.
-for (let n = 0; n < 60 && (await near(`/f/${more}`)).status !== 200; n++) await new Promise(ok => setTimeout(ok, 500))
-T("a new chapter is private too, and yours at once", (await near(`/f/${more}`)).status === 200 && await g.ask(`/f/${more}`) === nothing)
+// The guest keeps asking, because a line that's quiet for 15 seconds is closed.
+let heard = false; for (let n = 0; n < 60 && (await near(`/f/${more}`)).status !== 200; n++) { heard ||= await g.ask(`/f/${more}`) !== nothing; await new Promise(ok => setTimeout(ok, 500)) }
+T("a new chapter is private too, and yours at once", (await near(`/f/${more}`)).status === 200 && !heard && await g.ask(`/f/${more}`) === nothing)
 await new Promise(ok => setTimeout(ok, 1500)); T("a guest can't even tell that something came", (await shelf(g, key)).number === number)
 
 { const c = await run("cat", "copy", await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, at, "Cat"), "--opened"), all = await json("cat", "series", "--most", "99"); T("somebody new never hears of it", c.code === 0 && all.series.length === 7 && !all.series.some(s => s.title === "Shy")) }
