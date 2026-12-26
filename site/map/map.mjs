@@ -26,7 +26,7 @@ export const MAPS = [
         { name: "Search", note: "Any part of a name, in any language, spelt roughly.", does: ["find"], states: [["The closest spelling and what you typed", "Closest match for"], ["Nothing found", "Nothing here is called"]] },
         { name: "Following", note: "The sources you chose, newest first.", states: planned(["A new chapter", "This source is dark, and who still has it"]) }]],
       ["Together", [
-        { name: "Comments", note: "The same conversation, wherever you’re reading.", states: planned(["Waiting for a moderator", "Taken back"]) },
+        { name: "Comments", note: "Use the command line to exchange signed messages in a separate folder.", does: ["comments", "comment", "respond"], states: [["No comments yet", "No visible comments yet"], ["Spoilers covered", "covered until you read further"], ["Vote or take back your own words", "Upvote a comment or take back one of your own"], ...planned(["Waiting for a moderator", "Replies in the app"]) ] },
         { name: "Requests", note: "Ask for a work, or say you’re making it.", states: planned(["Open", "Somebody’s on it", "Filled"]) }]]
     ]
   },

@@ -1,6 +1,30 @@
 # Members, early chapters and comments
 
-**A plan, not a feature.** Nothing here is in the `ferry` program yet. The [prototype](../prototype/community.mjs) tried some of it. It comes after a home behind a router can be reached. We build it first, with made-up supporters, and find a real group afterwards.
+**Chapter discussions work locally through the command line.** Membership, public hosting, payment and moderation are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
+
+## Try a discussion
+
+Choose an existing folder outside both the library and Ferry’s private data. Use one folder per group. Exchange that folder with readers you trust. Nobody needs an account. Each writer keeps a separate signing key for each group.
+
+Use the group’s public key (for example a publisher key from `ferry people Books --json`) and an exact release from `ferry shelf Books --json`. Replace the capitalised values below. Use an empty Books folder to follow a discussion without keeping the book.
+
+```sh
+mkdir Talk
+ferry comment GROUP Talk RELEASE Robin "Look at the clouds" Books --page 4
+ferry comments GROUP Talk RELEASE Books --json
+ferry comment GROUP Talk RELEASE Ash "I missed that" Books --reply ID
+ferry respond GROUP Talk RELEASE ID vote Books
+ferry comments GROUP Talk RELEASE Books --top
+ferry respond GROUP Talk RELEASE ID retract Books
+```
+
+Use the ID printed when posting. Only another reader can vote. Only the writer can retract. Replies keep their parent’s page. The saved reading position determines which comments are shown. Use `--reveal` to read ahead. A name can be reused by anyone, so compare the public keys too.
+
+**What travels with the folder.** Anyone who can open it can read the plain text, including covered spoilers, see who voted and copy the signed messages. Retraction hides the text in Ferry. The original file remains readable. A folder owner could omit a retraction or remove messages. Keep the files together when moving the discussion. There is no server or automatic sync. Comments entered on a command line may also remain in shell history.
+
+**What stays private.** Back up the discussion directory inside Ferry’s private data separately. It contains signing keys. Never put it in Talk. Paired devices do not yet share these identities. The three commands are unavailable to agents over MCP. This local trial reads at most 4,096 messages per release. It has no moderation or membership checks.
+
+## Community plan
 
 It’s for a group with paying supporters that already runs a site or a server. Somebody reading alone never sees any of it.
 

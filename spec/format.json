@@ -156,6 +156,7 @@
     },
     "comment": {
       "name": "Comment",
+      "most": 24576,
       "post": "/",
       "what": "One person’s words about a release, for one community",
       "fields": {
@@ -171,6 +172,22 @@
         "place": { "type": "place", "optional": true, "what": "Where in the release. Leave out for the whole release" },
         "reply": { "type": "print", "optional": true, "what": "The comment it answers" },
         "pass": { "type": "text", "optional": true, "what": "A signed note from a website that knows this person" }
+      }
+    },
+    "response": {
+      "name": "Response",
+      "post": "/",
+      "what": "An upvote or the writer taking a comment back",
+      "most": 12288,
+      "fields": {
+        "v": { "type": "count", "what": "Always 1" },
+        "kind": { "type": "text", "what": "Always response" },
+        "by": { "type": "key", "what": "The reader responding" },
+        "to": { "type": "key", "what": "The community" },
+        "number": { "type": "count", "what": "Goes up every time" },
+        "about": { "type": "print", "what": "The release" },
+        "comment": { "type": "print", "what": "The comment being answered" },
+        "action": { "type": "text", "what": "vote or retract. Only the writer can retract" }
       }
     },
     "rate": {

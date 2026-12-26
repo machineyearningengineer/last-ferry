@@ -84,6 +84,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Where | What |
 |---|---|
 | On your computer | Your comics, what you’ve read, whose shelves you’ve copied from, the invitations they gave you, and the names you gave your guests. Ferry’s own folder can only be opened by you. One you chose with `--data` is left as you had it |
+| In a [discussion folder](communities.md) | Anyone with the files can read the words, including spoilers and retracted comments, see who voted and identify a writer within that group. Your signing keys stay in private data |
 | In a file you made with `ferry export` | Everything you’ve read, marked and remember, your private series too. Nothing in it lets anybody in, but **anyone you give it to can read it** |
 | About people who copy from you | **No record of who read what.** While it runs, Ferry remembers the addresses it’s talking to: for a few seconds, which page each had last, and for a day, how much each was sent. It keeps those in memory. On disk it writes the day’s total, and how many people are being sent something now and which works, with no addresses |
 | On somebody else’s ferry or dock | Whatever they choose. A changed ferry, or an ordinary web server, can keep a log |

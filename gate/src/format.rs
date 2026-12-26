@@ -5,13 +5,15 @@ use serde_json::{Map, Value};
 /// The lists the core opens and signs, and what's inside them.
 const SHAPES: [&str; 9] = ["latest", "line", "release", "about", "file", "whole", "library", "item", "place"];
 
-pub(crate) fn rust(format: &str) -> Any<String> {
+pub(crate) fn rust(format: &str, discussion: bool) -> Any<String> {
     let format: Value = serde_json::from_str(format)?;
-    let mut out = String::from(
-        "//! Every list a key can sign. Made from `spec/format.json` by `cargo gate make`. Don't edit it here.\n\
-         use crate::{Kind, Print, PublicKey, list::List};\n\
-         use alloc::{string::String, vec::Vec};\n\
-         use serde::{Deserialize, Serialize};\n",
+    let imports = if discussion {
+        "use alloc::string::String;\nuse ferry_core::{Place, Print, PublicKey, list::List};"
+    } else {
+        "use crate::{Kind, Print, PublicKey, list::List};\nuse alloc::{string::String, vec::Vec};"
+    };
+    let mut out = format!(
+        "//! Every list a key can sign. Made from `spec/format.json` by `cargo gate make`. Don't edit it here.\n{imports}\nuse serde::{{Deserialize, Serialize}};\n"
     );
     // Keep each field beside its description and give every optional field the same wire behaviour.
     out += r#"
@@ -28,7 +30,8 @@ macro_rules! shape {
     };
 }
 "#;
-    for shape in SHAPES {
+    let shapes = if discussion { &["comment", "response"][..] } else { &SHAPES[..] };
+    for &shape in shapes {
         let fields = format["lists"][shape]["fields"].as_object().ok_or_else(|| format!("{shape} has no fields"))?;
         out += &type_of(shape, &format, fields)?;
     }
@@ -68,6 +71,9 @@ fn type_of(shape: &str, format: &Value, fields: &Map<String, Value>) -> Any<Stri
 
 /// Every limit on this shape, as one Rust expression, or nothing if it has none.
 fn sound(shape: &str, lists: &Value) -> Option<String> {
+    if matches!(shape, "comment" | "response") {
+        return Some("self.valid()".into());
+    }
     let mut all = vec![];
     for (field, about) in lists[shape]["fields"].as_object()? {
         let (own, list) = (safe(field), about.get("list"));

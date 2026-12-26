@@ -343,3 +343,22 @@ This works for anybody’s shelf. Your own devices do it for each other.
 **A new kind of file isn’t a new version.** Its name only has to be well formed, so a reader made before it existed keeps it and passes it on.
 
 **Also open:** several series per key, a shelf of shelves, several sizes of one page, the exact form of the withdrawal notice, and what to do when a dock hides a newer notice from somebody who has never seen it.
+
+## Chapter discussion folders
+
+The [local trial](../docs/communities.md) stores one signed envelope per
+`RELEASE-ID.comment` file. RELEASE is the chapter fingerprint. ID is SHA-256
+of the parsed message written as compact UTF-8 JSON by the generated Rust
+type, with fields in schema order, absent optional fields omitted and no
+`v` or `kind` prefix. The signed body still includes both. Readers check
+the signature, the group key and the release before using any fields, then
+compute the ID themselves. Changing envelope whitespace cannot give a
+retracted message a second ID.
+
+A reply names its parent ID and uses the same position. A response names a
+comment ID. Each other writer counts once toward the vote total. Only the
+writer's signed retraction hides a comment. Replaying either operation has
+the same result as doing it once. Arrival order is immaterial when the folder
+is complete. A partial folder can lack a retraction. These local IDs differ
+from the web prototype's fingerprints of raw envelopes. The two transports
+are not interchangeable.
