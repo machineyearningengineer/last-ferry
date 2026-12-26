@@ -12,7 +12,6 @@ use crate::{
 use ferry_core::{Print, picture::Size};
 use serde_json::{Value, json};
 use std::fmt::Write;
-
 pub(crate) fn work(a: &Asked, shelf: &Shelf) -> R<Work> {
     let release = a.text("release").and_then(Print::read).ok_or("`release` isn't from the list of works")?;
     shelf.work_of(&release)?.ok_or_else(|| "There's no such work on this shelf".into())
@@ -283,10 +282,12 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
     let of = |kind| names.iter().filter(|(k, _)| *k == kind).map(|(_, n)| n.as_str()).collect::<Vec<_>>();
     let now = shelf.now_in(&series)?;
     let mut data = one_series(&series, &sending(&shelf)?);
+    data["original_title"] = series.title.as_str().into();
     data["blurb"] = series.blurb.as_str().into();
     data["also"] = of(Kind::Also).into();
     data["people"] = of(Kind::Person).into();
     data["tags"] = of(Kind::Tag).into();
+    crate::correct::sources(&shelf, &mut data)?;
     data["makers"] = shelf.makers(&series)?.into();
     data["maker"] = shelf.maker(&series)?.into();
     data["way"] = shelf.way(&series)?.map(Way::name).into();

@@ -16,7 +16,7 @@ const root = join(dir, "Shelf")
 function call(name, args = {}) {
   // Required arguments are positional on the command line. Forward everything
   // else so a new input cannot silently disappear from the contract test.
-  const positional = { about: "series", pages: "release", read: "release" }[name]
+  const positional = { find: "words", about: "series", pages: "release", read: "release" }[name]
   const options = positional ? [args[positional]] : []
   for (const [key, value] of Object.entries(args)) {
     if (key === positional || value === false) continue
@@ -60,7 +60,7 @@ export async function streamPage(args) {
   return image
 }
 function unexpected() { throw Error("Unexpected native call in this fixture") }
-export { unexpected as bare, unexpected as carried, unexpected as draft, unexpected as folder,
+export { unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
   unexpected as open, unexpected as save, unexpected as uncarry }
 
 async function generate() {
@@ -152,6 +152,15 @@ async function generate() {
   if (process.argv.includes("--write")) writeFileSync(test, source.slice(0, a) + block + source.slice(b + end.length))
   else assert.equal(source.slice(a, b + end.length), block, "Engine or app changed. Review with node app/tests/fixtures.mjs --write and git diff")
   console.log("Engine and app agree on shelf, series, chapters and the next page.")
+  const local = await app.lookup(book.title, "library")
+  assert(local.matches.some(m => m.id === book.id && m.creator === "Ann Lee"))
+  await assert.rejects(() => app.lookup("Moon", "unknown"), /Choose where/)
+  await app.saveDetails(book.id, "", "", "An evening crossing.", "", "Manual")
+  const changed = await app.about(book.id, 1)
+  assert.equal(changed.sources, "Summary, Manual")
+  assert.equal(changed.blurb, "An evening crossing.")
+  assert.deepEqual(changed.people, about.people)
+  console.log("Local metadata lookup and selective offline attribution passed.")
   if (process.argv.includes("--sharing")) {
     const { exercise } = await import("./sharing.mjs")
     await exercise({ app, call, dir, root, ferry, page, print: chapter.all[0].print })

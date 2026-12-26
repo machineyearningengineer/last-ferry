@@ -160,6 +160,29 @@ impl Shelf {
     }
     /// The chapters of one series that fit these words, best first. "12" finds chapter 12 before chapter 120.
     pub(crate) fn works_called(&self, series: &[u8], words: &str, most: usize) -> R<Vec<Chapter>> {
+        // Use the effective number after corrections. Keep punctuation in decimal
+        // chapters and volumes instead of folding it into two independent words.
+        let input = words.trim().to_ascii_lowercase();
+        let volume = ["volume ", "vol. ", "vol ", "v"].iter().find_map(|p| input.strip_prefix(p));
+        let digits = volume.or_else(|| input.strip_prefix("chapter ")).unwrap_or(&input).trim();
+        if let Some(wanted) = chapter::written_number(digits) {
+            let sql = "select chapter, volume, coalesce(renumber, number) from work
+                where part = (select id from series where place = ?) order by spot";
+            let field = if volume.is_some() { 1 } else { 2 };
+            let rows =
+                self.db.all(sql, [series], |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<u32>>(field)?)))?;
+            let mut unique = BTreeSet::new();
+            let ids: Vec<_> = rows
+                .into_iter()
+                .filter(|(_, n)| *n == Some(wanted))
+                .filter_map(|(id, _)| id)
+                .filter(|id| unique.insert(*id))
+                .take(most)
+                .collect();
+            if !ids.is_empty() {
+                return self.chapters(series, ids);
+            }
+        }
         let (asked, sql) =
             (fold(words), format!("{NAME} where part = (select id from series where place = ?) and kind = ?"));
         let all = self.db.all(&sql, params![series, Kind::Work as i64], Name::read)?;

@@ -257,7 +257,7 @@ The available fields are `title`, `kind`, `state`, `upto`, `began`, `ended`, `st
 
 ## Give someone a reading list
 
-Open a pile, choose **About this pile**, then **Save a reading list**. Send the JSON file however you like. On the other device, choose **+**, then **Open a reading list**. Ferry shows how many titles are on that shelf before offering to make a new pile. Missing titles stay on the list. A match on the shelf doesn't mean the pages are saved on that device.
+Open a pile, choose **About this pile**, then **Save a reading list**. Send the JSON file however you like. On the other device, choose **+**, then **Open a list**. Ferry shows how many titles are on that shelf before offering to make a new pile. Missing titles stay on the list. A match on the shelf doesn't mean the pages are saved on that device.
 
 **Save as a web page** makes a single HTML file you can read offline or put on your own site. Both files include the name, note, titles and order. Ratings are optional. Check the note before sharing it. No comics, invitations or reading history go with the list. The JSON also carries fingerprints to help match editions. Ratings on someone else's list never change yours.
 

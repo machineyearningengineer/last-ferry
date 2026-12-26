@@ -1,6 +1,14 @@
 # Members, early chapters and comments
 
-**Chapter discussions work locally through the command line.** Group owners can delegate moderation. Membership, public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
+**Chapter discussions work locally in the Apple apps and the command line.** Group owners can delegate moderation. Membership, public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
+
+## Open a discussion in the app
+
+Choose **Discuss this chapter** from the reader’s **•••** menu, at chapter end or from the chapter’s editions. Enter the community public key and choose the existing local discussion folder with its signed rules. Ferry checks the folder each time. Cloud placeholders and folders inside the library are refused. This never selects or changes the folder for device sync.
+
+Switch communities to see their separate threads. **All my communities** combines the selected local folders for this release. Each post shows its source, and you must choose one community before composing. Open **Discussions** from a series to choose the chapter. The reader shows top comments and can narrow them to the current page. Check the destination before signing. Only that community receives the post. Existing copies can survive retraction. Folder access and the list of identities you can retract from this screen last for this session. Reopen the folder next time.
+
+After building for Mac, run `sh app/tests/discussion-native.sh` to check the signed folder, posting, reading, retraction and refusal of a replacement directory with temporary data.
 
 ## Try a discussion
 

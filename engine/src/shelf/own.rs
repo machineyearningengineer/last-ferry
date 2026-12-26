@@ -17,7 +17,7 @@ const CHOICES: [&str; 10] =
 /// publisher's seal that a file lost, or what you changed would look like yours alone, what people are called, and which
 /// comics on a server you kept.
 fn chosen(name: &str) -> bool {
-    CHOICES.contains(&name) || ["fix ", "heard ", "kept ", "seal "].iter().any(|kind| name.starts_with(kind))
+    CHOICES.contains(&name) || ["fix ", "heard ", "kept ", "seal ", "details "].iter().any(|kind| name.starts_with(kind))
 }
 /// Long enough that nobody is still going back and forth between two versions.
 const OLD: Duration = Duration::from_secs(30 * 86_400);

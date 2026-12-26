@@ -1,0 +1,262 @@
+use Field, Go, Plain from "../look/parts.contract"
+use Look, Small, Strong from "../look/style.contract"
+
+type Community = { key: string, title: string }
+type Message = { id: string, by: string, name: string, say: string, page: number?, votes: number, release: string, state: string }
+type Conversation = { group: string, release: string, messages: Message[4096], covered: number }
+type SignedPost = { group: string, release: string, by: string, retracted: bool }
+type ThreadView = { ready: bool, messages: Message[4096], covered: number, mine: string }
+
+members App:
+  state talk_release = ""
+  state talk_label = ""
+  state talk_page = 0
+  state community = ""
+  state communities: Community[16] = []
+  state all_talk = false
+  state talk_warning = ""
+  state talk_note = ""
+  state talk_visit = 0
+  state talk_writers: Community[16] = []
+  derive talking = top(nav).name == "discussion" && talk_release != ""
+  derive talk_scope = all_talk ? "all:" + communities.map(g => g.key).join(",") : community
+  resource talk_data = readTalk(talk_scope, talk_release, talk_visit) as shape Conversation else empty() when talking && community != ""
+  derive talk_ready = talking && community != "" && talk_data.group == talk_scope && talk_data.release == talk_release && !pending(talk_data) && !failed(talk_data)
+  derive talk_posts = ThreadView(ready=talk_ready, messages=(talk_ready ? talk_data.messages : []), covered=(talk_ready ? talk_data.covered : 0), mine=(first(talk_writers.filter(w => w.key == community).map(w => w.title)) ?? ""))
+  mutation talk_setup as shape Community then connectedTalk
+    on failed(e):
+      talk_warning = "Choose a local folder with signed rules for this community key. Cloud files and folders inside your books can’t be used."
+  mutation talk_write as shape SignedPost then signedTalk
+    on failed(e):
+      talk_warning = "Couldn’t confirm this change. Refresh the discussion before trying again."
+  action toDiscussion(id: string, label: string, page: number):
+    if id != "" && !pending(talk_setup) && !pending(talk_write):
+      all_talk = false
+      talk_release = id
+      talk_label = label
+      talk_page = page
+      talk_note = ""
+      talk_warning = ""
+      talk_visit = talk_visit + 1
+      nav = push(nav, path("discussion"))
+  action discussHere:
+    if ready:
+      toDiscussion(release, it.label == "" ? it.title : it.label, on)
+  action attachCommunity(key: string):
+    if talking && key.trim() != "" && communities.length < 16 && !pending(talk_setup) && !pending(talk_write):
+      talk_warning = ""
+      talk_note = ""
+      send talk_setup = chooseTalk(key.trim())
+  action connectedTalk:
+    match talk_setup:
+      some(g):
+        if g.key != "" && talking:
+          communities = communities.filter(c => c.key != g.key).concat([g]).slice(0, 16)
+          all_talk = false
+          community = g.key
+          refreshTalk()
+      none:
+        talk_note = ""
+  action selectCommunity(key: string):
+    if !pending(talk_setup) && !pending(talk_write) && communities.some(c => c.key == key):
+      all_talk = false
+      community = key
+      refreshTalk()
+  action readAllTalk:
+    if talking && communities.length > 1 && !pending(talk_setup) && !pending(talk_write):
+      all_talk = true
+      refreshTalk()
+  action refreshTalk:
+    talk_warning = ""
+    talk_note = ""
+    talk_visit = talk_visit + 1
+  action postTalk(key: string, id: string, name: string, say: string, page: number):
+    if !all_talk && talk_ready && key == community && id == talk_release && !pending(talk_setup) && !pending(talk_write) && (page == 0 || page == talk_page) && name.trim() != "" && say.trim() != "":
+      talk_warning = ""
+      talk_note = ""
+      send talk_write = writeTalk(key, id, name.trim(), say.trim(), page, "")
+  action retractTalk(key: string, id: string, which: string):
+    if !all_talk && talk_ready && key == community && id == talk_release && !pending(talk_setup) && !pending(talk_write) && talk_posts.mine != "" && talk_posts.messages.some(m => m.id == which && m.by == talk_posts.mine):
+      talk_warning = ""
+      talk_note = ""
+      send talk_write = writeTalk(key, id, "", "", 0, which)
+  action signedTalk:
+    match talk_write:
+      some(w):
+        talk_writers = talk_writers.filter(c => c.key != w.group).concat([Community(key=w.group, title=w.by)]).slice(0, 16)
+        if talking && w.group == community && w.release == talk_release:
+          refreshTalk()
+          talk_note = w.retracted ? "Comment retracted" : "Comment signed. It may need approval."
+      none:
+        talk_note = ""
+
+component Discussion:
+  props:
+    release: string
+    label: string
+    page: number
+    edge: number
+    tall: number
+    groups: Community[16]
+    combined: bool
+    combine: action
+    current: string
+    posts: ThreadView
+    loading: bool
+    busy: bool
+    warning: string
+    note: string
+    attach: action
+    select: action
+    reload: action
+    post: action
+    retract: action
+  inject:
+    look: Look
+  state entering = false
+  state key_text = ""
+  state by = ""
+  state words = ""
+  state page_only = false
+  state composing = false
+  state review = ""
+  state taking = ""
+  state limit = 25
+  derive room = first(groups.filter(g => !combined && g.key == current).map(g => g.title)) ?? ""
+  derive messages = page_only ? posts.messages.filter(m => m.page == some(page)) : posts.messages
+  action typeKey(value: string):
+    key_text = value
+  action choose:
+    if !busy && key_text.trim() != "":
+      attach(key_text)
+      entering = false
+      key_text = ""
+      resetDraft()
+  action combineRooms:
+    if !busy:
+      resetDraft()
+      entering = false
+      combine()
+  action change(key: string):
+    if !busy:
+      resetDraft()
+      entering = false
+      select(key)
+  action resetDraft:
+    by = ""
+    words = ""
+    review = ""
+    taking = ""
+    composing = false
+    limit = 25
+  action toggleAdd:
+    entering = !entering
+    key_text = ""
+    resetDraft()
+  action setBy(value: string):
+    by = value
+  action setWords(value: string):
+    words = value
+  action compose:
+    composing = true
+    taking = ""
+  action checkWords:
+    if by.trim() != "" && words.trim() != "" && !busy:
+      review = current
+  action editWords:
+    review = ""
+  action sign:
+    if review == current && !busy:
+      post(review, release, by, words, page_only ? page : 0)
+      resetDraft()
+  action askRetract(id: string):
+    taking = id
+  action takeBack:
+    retract(current, release, taking)
+    taking = ""
+  action filterHere:
+    page_only = !page_only
+    resetDraft()
+  action showMore:
+    limit = limit + 25
+  view:
+    scroll(id="talk-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="discussion"):
+      column(width="100%", box-sizing="border-box", padding=`8px ${edge}px 32px`, gap=12):
+        text(label, class=Strong)
+        if warning != "":
+          text(warning, class=Small, role="alert", color=look.alarm, testId="talk-warning")
+        elif note != "":
+          text(note, class=Small, role="status", color=look.sub, testId="talk-note")
+        if current != "":
+          if !composing:
+            if groups.length > 1:
+              button(press=combineRooms, disabled=busy, appearance="none", min-height=48, aria-pressed=combined, testId="talk-all"):
+                text(combined ? "✓ All my communities" : "All my communities", class=Strong)
+            for g in groups key=g.key:
+              button(press=change(g.key), disabled=busy, appearance="none", min-height=48, width="100%", aria-pressed=(!combined && g.key == current), testId=`talk-group-${g.key}`):
+                column(width="100%", align-items="flex-start"):
+                  text(!combined && g.key == current ? `✓ ${g.title}` : g.title, class=Strong)
+                  text(g.key, class=Small, color=look.sub)
+            if !entering && groups.length < 16 && !busy:
+              Plain(says="Another community", press=toggleAdd, id="talk-add")
+        if current == "" || entering:
+          text("Use a community’s public key and a local folder containing its signed rules. This choice lasts until you quit Ferry.", class=Small, color=look.sub)
+          Field(value=key_text, typed=typeKey, send=choose, hint="Community public key", says="Community public key", id="talk-key")
+          Go(says="Choose discussion folder", press=choose, off=(busy || key_text.trim() == ""), id="talk-choose")
+          if current != "":
+            Plain(says="Cancel", press=toggleAdd, id="talk-cancel")
+        elif loading || busy:
+          text("Checking discussion…", class=Small, role="status")
+        elif !posts.ready:
+          text("Couldn’t read this discussion. Check the local folder and its signed rules.", role="alert", class=Small)
+          Plain(says="Try again", press=reload, id="talk-retry")
+        else:
+          if composing:
+            text(`Anyone with access to ${room} can read your signed comment, including anyone who gets a copy.`, class=Small)
+            if review == current:
+              text(current, class=Small, color=look.sub)
+              text(page_only ? `${label}, Page ${page}` : label, class=Strong)
+              text(by, class=Strong)
+              text(words)
+              Go(says=`Post to ${room}`, press=sign, off=busy, id="talk-post")
+              Plain(says="Edit", press=editWords, id="talk-edit")
+            else:
+              Field(value=by, typed=setBy, send=checkWords, hint="Your name", says="Your name", id="talk-by")
+              Field(value=words, typed=setWords, send=checkWords, hint="Comment", says="Comment", id="talk-say")
+              Go(says="Review comment", press=checkWords, off=(by.trim() == "" || words.trim() == ""), id="talk-review")
+            Plain(says="Cancel", press=resetDraft, id="talk-stop")
+          else:
+            row(gap=8, align-items="center", width="100%"):
+              if page > 0:
+                button(press=filterHere, appearance="none", min-height=48, aria-pressed=page_only, testId="talk-filter"):
+                  text(page_only ? "All pages" : "This page", class=Strong)
+              column(flex=1)
+              button(press=reload, appearance="none", min-height=48, testId="talk-refresh"):
+                text("Refresh", class=Strong)
+            if combined:
+              text("Select one community to post.", class=Small, color=look.sub, testId="talk-pick-one")
+            else:
+              Plain(says=(page_only ? `Comment on page ${page}` : "Comment on this chapter"), press=compose, id="talk-compose")
+            if posts.covered > 0:
+              text("Some comments stay covered until you read further.", class=Small, color=look.sub, testId="talk-covered")
+            text(messages.isEmpty() ? "No visible comments here yet." : "Top comments", class=Strong)
+            for m in messages.slice(0, limit) key=m.id:
+              column(gap=4, width="100%", testId=`talk-message-${m.id}`):
+                if combined:
+                  for origin in groups.filter(g => m.id.startsWith(g.key + ":")) key=origin.key:
+                    text(origin.title, class=Small, color=look.sub, testId=`talk-source-${m.id}`)
+                    text(origin.key, class=Small, color=look.sub)
+                text(m.name, class=Strong)
+                text(m.by, class=Small, color=look.sub)
+                text(m.say)
+                text(match m.page { case some(n) => `Page ${n}, ${m.votes} votes`, case none => `${m.votes} votes` }, class=Small, color=look.sub)
+                if !combined && m.by == posts.mine && posts.mine != "":
+                  if taking == m.id:
+                    text("Retraction hides the comment. Existing copies may keep the words.", class=Small)
+                    Plain(says="Confirm retraction", press=takeBack, id="talk-confirm-retract")
+                    Plain(says="Cancel", press=askRetract(""), id="talk-cancel-retract")
+                  else:
+                    button(press=askRetract(m.id), appearance="none", min-height=48, testId=`talk-retract-${m.id}`):
+                      text("Retract", class=Strong)
+            if messages.length > limit:
+              Plain(says="Show more", press=showMore, id="talk-more")
