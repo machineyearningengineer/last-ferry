@@ -56,7 +56,7 @@ impl Kept {
     }
 }
 
-fn kept(home: &Path, by: PublicKey) -> PathBuf {
+pub(crate) fn kept(home: &Path, by: PublicKey) -> PathBuf {
     home.join("shelves").join(by.to_string())
 }
 /// Whether any of these was on their shelf when they last showed it to us. Asking them for anything else would tell them
@@ -66,6 +66,9 @@ pub(crate) fn listed(home: &Path, by: PublicKey, releases: &[Print]) -> bool {
     let mut files = fs::read_dir(kept(home, by)).into_iter().flatten().flatten();
     // Somebody can share one release with no shelf around it. Then the file is the release itself.
     files.any(|e| {
+        if e.file_name() == "latest" {
+            return false;
+        }
         let list = if names.is_empty() { String::new() } else { fs::read_to_string(e.path()).unwrap_or_default() };
         names.iter().any(|name| e.file_name() == name.as_str() || list.contains(name))
     })
@@ -105,22 +108,32 @@ pub(crate) fn newest(
 ) -> R<((u8, Latest), String, Vec<Item>)> {
     let mut tries = 0..TRIES;
     loop {
-        let signed: (u8, Latest) = list::open_with(&line.get(Thing::Newest(key), Latest::MOST)?, key)?;
+        let notice = line.get(Thing::Newest(key), Latest::MOST)?;
+        let signed: (u8, Latest) = list::open_with(&notice, key)?;
         follows(seen, &signed)?;
+        crate::catalogue::check_pin(home, key, &signed)?;
         let mut kept = Kept { dir: kept(home, key), used: HashSet::new() };
-        match whole(line, &mut kept, key, signed.1.list) {
+        match whole(key, signed.1.list, |print, most| kept.get(line, print, most)) {
             // It was published again after we asked, so the answer points at something that's gone.
             Err(e) if tries.next().is_some() && matches!(e.downcast_ref(), Some(Stop::Missing)) => {}
             got => {
                 let (name, items) = got?;
+                // A reader can carry the original signed notice even when the publisher goes away.
+                // Cache writes are optional. An incomplete cache cannot pass catalogue verification.
+                kept.used.insert("latest".into());
                 kept.tidy();
+                let _ = crate::disk::secret(&kept.dir.join("latest"), &notice);
                 return Ok((signed, name, items));
             }
         }
     }
 }
-fn whole(line: &mut Line, kept: &mut Kept, key: PublicKey, print: Print) -> R<(String, Vec<Item>)> {
-    let raw = kept.get(line, print, Library::MOST)?;
+pub(crate) fn whole(
+    key: PublicKey,
+    print: Print,
+    mut get: impl FnMut(Print, u64) -> R<Vec<u8>>,
+) -> R<(String, Vec<Item>)> {
+    let raw = get(print, Library::MOST)?;
     let theirs = match list::open::<Library>(&raw, key) {
         Err(Fault::BadList) => {
             let Release { title, .. } = list::open(&raw, key)?;
@@ -132,7 +145,7 @@ fn whole(line: &mut Line, kept: &mut Kept, key: PublicKey, print: Print) -> R<(S
     };
     let (mut items, mut left) = (theirs.items, list::WHOLE.saturating_sub(raw.len() as u64));
     for part in theirs.parts.unwrap_or_default() {
-        let raw = kept.get(line, part, list::PART.min(left))?;
+        let raw = get(part, list::PART.min(left))?;
         left = left.checked_sub(raw.len() as u64).ok_or(Fault::TooBig)?;
         items.extend(list::part(&raw, part)?);
     }

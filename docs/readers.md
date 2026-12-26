@@ -33,7 +33,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 **Fitting the width** isn’t a setting. Pressing a page twice fills the width with it, and choosing Down scrolls a whole comic that way, with a gap between its pages. A comic that’s drawn as a strip never gets the gap.
 
-**Sharing a page.** A [bookmark fragment](fitting-in.md#open-a-bookmarked-picture) works in the web reader for someone who has that release. Portable comic links are a prototype.
+**Sharing a page.** A [bookmark fragment](fitting-in.md#open-a-bookmarked-picture) works in the web reader for someone who has that release. The CLI also makes and opens [portable comic links](fitting-in.md#portable-comic-links) for exact chapters and pages.
 
 ## When several people make the same chapter
 

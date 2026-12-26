@@ -41,7 +41,10 @@ await Promise.all([
     const first = await list(), here = `${home}-data/shelves/${key.id}`; T("Ferry reads a shelf that another program cut", first.code === 0 && asked.filter(([u]) => items.some(i => u === "/f/" + i.release)).length === 599, first.code ? first.said : "")
     asked.length = 0; await list(); T("asking again is one small question", asked.length === 1 && asked[0][0].startsWith("/by/"), `${asked.reduce((n, a) => n + a[1], 0)} bytes`)
     asked.length = 0; shelf(dir, key, { name: "Long", number: 2, items }); await list(); T("one more chapter costs the list, one part and that chapter", asked.length <= 6 && asked.some(([u]) => u === "/f/" + items[599].release), `${asked.length} questions, ${(asked.reduce((n, a) => n + a[1], 0) / 1e3).toFixed(0)} KB`)
-    T("only the parts in use are kept", readdirSync(here).length === 4)
+    const notice = readFileSync(`${dir}/by/${key.id}.json`), root = JSON.parse(JSON.parse(notice).body).list
+    const active = JSON.parse(JSON.parse(readFileSync(`${dir}/f/${root}`)).body).parts
+    T("only the current notice, list and its three parts are kept", active.length === 3 && readFileSync(`${here}/latest`).equals(notice) &&
+      readdirSync(here).sort().join() === ["latest", root, ...active].sort().join())
     const part = readdirSync(here).find(f => readFileSync(`${here}/${f}`)[0] === 91); writeFileSync(`${here}/${part}`, "[]"); asked.length = 0; await list(); T("a kept part that went bad is fetched again", asked.length === 2 && asked[1][0] === "/f/" + part && sha(readFileSync(`${here}/${part}`)) === part)
     // The signed list names a part, and the dock sends another. Its print is all that makes it count.
     const swap = JSON.stringify([{ from: key.id, release: items[0].release, title: "Not this" }]), real = readFileSync(`${dir}/f/${part}`); rmSync(here, { recursive: true }); writeFileSync(`${dir}/f/${part}`, swap); const lied = await list()

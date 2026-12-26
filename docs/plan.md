@@ -74,7 +74,7 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 
 | | Why |
 |---|---|
-| Search beyond your own shelf | `ferry copy LINK Books --opened` lists a shelf from an invitation. Then `ferry find tide Books` searches those titles offline, even before the chapters arrive. Refresh with the same copy command. Community-wide search remains open |
+| Search beyond your own shelf | `ferry copy LINK Books --opened` lists a shelf from an invitation. Then `ferry find tide Books` searches those titles offline, even before the chapters arrive. Refresh with the same copy command. [Carry a signed catalogue](fitting-in.md#save-a-signed-catalogue) and use `--since` to find new releases offline. Search trusted community catalogues locally with `--also`. Live community queries remain open |
 | Search between scripts | 龍 doesn’t find 竜 or “ryu” unless the comic lists that name too |
 | Small covers | The apps draw a shelf from full-size first pages |
 | Carry on in a terminal after a dropped line | [Rex’s draft for resuming](https://rex.dev) does this. Copying already carries on by itself |

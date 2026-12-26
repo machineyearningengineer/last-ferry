@@ -85,6 +85,14 @@ impl Drop for Db {
     }
 }
 
+impl super::Shelf {
+    /// Scans and publishers take turns across processes, without holding the SQLite writer between batches.
+    pub(crate) fn scan_turn(&self) -> R<fs::File> {
+        let at = &self.db.at;
+        disk::turn(at.parent().unwrap_or(at), &format!("scan-{}", self.folder()))
+    }
+}
+
 impl Db {
     /// The index at this place, and whether it had to be opened.
     pub(super) fn open(at: &Path, idle: &'static Idle) -> R<(Db, bool)> {

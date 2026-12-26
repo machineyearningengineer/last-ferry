@@ -132,10 +132,11 @@ pub(crate) struct Line {
     asked: VecDeque<Print>,
     /// Whether they picked up last time, even if they said no.
     picked_up: bool,
+    pub(crate) dial_failed: bool,
 }
 impl Line {
     pub(crate) fn new(to: Place) -> Line {
-        Line { to, on: None, asked: VecDeque::new(), picked_up: true }
+        Line { to, on: None, asked: VecDeque::new(), picked_up: true, dial_failed: false }
     }
     /// Opens it. If they're full, this waits for a place. Each wait is longer than the last, and nobody else's is as long,
     /// so people who were turned away together don't all come back together.
@@ -312,8 +313,8 @@ impl Line {
     /// until they've proved who they are, so a stranger in the middle doesn't learn what you want.
     fn open(&mut self) -> R<Open> {
         self.picked_up = false;
-        // Only a failed TCP connection can switch addresses. A refusal or a
-        // verification error on a connected line must reach the caller.
+        // Only a failed dial can switch addresses. Connected refusals and verification errors are final.
+        self.dial_failed = true;
         let s = match (dial(&self.to.host), &mut self.to.fallback) {
             (Err(_), Some(at)) => {
                 let stream = dial(at)?;
@@ -322,6 +323,7 @@ impl Line {
             }
             (result, _) => result?,
         };
+        self.dial_failed = false;
         // Somebody with no room may be gone before we've said a word.
         let s = Timed::new(s, PATIENCE).map_err(|_| Stop::Full).inspect_err(|_| self.picked_up = true)?;
         let wrap = |s| BufReader::with_capacity(64 << 10, s);

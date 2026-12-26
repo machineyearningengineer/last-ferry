@@ -59,6 +59,11 @@ pub(crate) fn all() -> Any<String> {
             good(&list)?
         }),
         ("a field from the future is ignored", good(&more("mood", json!("stormy")))?),
+        ("a page background is optional", {
+            let mut list = release.clone();
+            list["files"][0]["background"] = json!("ivory");
+            good(&list)?
+        }),
         ("a title in any language", good(&with("/title", json!("最後の渡し船 ⛴"))?)?),
         ("signed with the second key they ever had", sign(&text, &second)?),
         ("signed with their last key", sign(&text, &last)?),
@@ -131,6 +136,11 @@ pub(crate) fn all() -> Any<String> {
         ("a key with another one to come than its name says", sign(&text, &Pair { after: [3; 32], ..Pair::nth(0) })?),
         ("more keys than a name can have", sign(&text, &many)?),
         ("a later version", good(&with("/v", json!(2))?)?),
+        ("a required decoding step needs a newer reader", {
+            let mut list = with("/v", json!(2))?;
+            list["files"][0]["decode"] = json!("tiles");
+            good(&list)?
+        }),
         ("no version", good(&without_version)?),
         ("a different kind of list", good(&with("/kind", json!("library"))?)?),
     ];
