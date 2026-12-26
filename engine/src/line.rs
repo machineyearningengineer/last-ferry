@@ -37,7 +37,7 @@ pub(crate) trait Fill {
     /// The next few.
     fn add(&mut self, some: &[u8]) -> R<()>;
     /// Nothing came for a moment. An error stops waiting.
-    fn wait(&mut self) -> R<()> {
+    fn wait(&mut self, _heard: Instant) -> R<()> {
         Ok(())
     }
 }
@@ -249,7 +249,7 @@ impl Line {
         // Whether to go on after a moment with nothing in it. The proof that begins a private line is waited for once.
         let wait = |e: io::Error, heard: Instant, to: &mut dyn Fill| -> R<()> {
             let again = long && e.kind() == io::ErrorKind::WouldBlock && heard.elapsed() < PATIENCE;
-            if again { to.wait() } else { Err(e.into()) }
+            if again { to.wait(heard) } else { Err(e.into()) }
         };
         while http::end(&head, head.len().saturating_sub(4)).is_none() {
             let left = (http::HEAD + 1).saturating_sub(head.len());

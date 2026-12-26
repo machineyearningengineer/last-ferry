@@ -3,28 +3,26 @@
 use crate::{
     R,
     coming::{self, Note},
-    copy::{Copier, Done, link},
-    known,
+    copy::{Copier, Done},
     line::{Fill, Line, Place, Stop},
     page::{self, Lie, Piece, local},
     part::Part,
     shelf::same,
-    theirs,
 };
 use ferry_core::{
     Crowd, Fault, Have, Print,
-    crowd::{EACH, HANDS, Next, Said, Went},
+    crowd::{EACH, HANDS, Next, Went},
     format::Release,
-    http::Thing,
 };
 use std::{
     collections::HashSet,
     fmt,
-    path::Path,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
 };
+
+mod look;
 
 /// How often everybody is asked again what they have. Somebody who's still copying has more each time.
 const LOOK: Duration = Duration::from_secs(2);
@@ -49,6 +47,8 @@ struct Ferry {
     lines: Vec<Line>,
     /// Whether somebody is asking them what they have.
     asking: bool,
+    /// When we asked them last, provided they answered that they still have every page.
+    answered: Option<Instant>,
 }
 impl Ferry {
     fn line(&mut self) -> Line {
@@ -70,6 +70,8 @@ struct State {
     /// The first thing that went wrong, and with whom. The one worth hearing is from the ferry you chose.
     why: Option<(usize, String)>,
     dark: bool,
+    /// Give a busy page the full wait on its second line, even if small questions get through.
+    retried: Have,
 }
 struct Sources {
     release: Print,
@@ -87,71 +89,16 @@ fn pace(took: Duration, bytes: u64) -> u64 {
 impl Sources {
     fn new((release, twins): (Print, Vec<Print>), here: Have, pages: usize, previous: Vec<Line>) -> Arc<Sources> {
         let dice = getrandom::u64().unwrap_or(0);
-        let crowd = Crowd::new(pages, here, dice);
-        let state = State { previous, crowd, ferries: vec![], looked: None, why: None, dark: false };
-        Arc::new(Sources {
-            release,
-            twins,
-            pages,
-            began: Instant::now(),
-            state: Mutex::new(state),
-            moved: Condvar::new(),
-        })
+        let (crowd, retried) = (Crowd::new(pages, here, dice), Have::none(pages));
+        let state =
+            Mutex::new(State { previous, crowd, ferries: vec![], looked: None, why: None, dark: false, retried });
+        Arc::new(Sources { release, twins, pages, began: Instant::now(), state, moved: Condvar::new() })
     }
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
     fn now(&self) -> u64 {
         u64::try_from(self.began.elapsed().as_millis()).unwrap_or(u64::MAX)
-    }
-    /// Asks everybody who listed it what they have, now and then. Nobody waits for the answers.
-    fn look(self: &Arc<Sources>, home: &Path, note: &Note) {
-        if self.state().looked.is_some_and(|at| at.elapsed() < LOOK) {
-            return;
-        }
-        let from = link(&note.from).ok();
-        let by = from.as_ref().map(|place| place.by);
-        let places = known::askable(home, from);
-        let listed: Vec<Print> = self.twins.iter().copied().chain([self.release]).collect();
-        let mut state = self.state();
-        state.looked = Some(Instant::now());
-        for at in places {
-            let who = state.ferries.iter().position(|f| f.at == at).unwrap_or_else(|| {
-                let mut lines = std::mem::take(&mut state.previous);
-                lines.retain(|line| line.to(&at));
-                state.ferries.push(Ferry { at: at.clone(), lines, asking: false });
-                state.crowd.join(by == Some(at.by) || theirs::listed(home, at.by, &listed))
-            });
-            let over = state.crowd.over(who);
-            let Some(f) = state.ferries.get_mut(who).filter(|f| !over && !f.asking) else { continue };
-            f.asking = true;
-            let mut line = f.line();
-            let all = Arc::clone(self);
-            thread::spawn(move || {
-                let bits = line.get(Thing::Have(all.release), all.pages.div_ceil(8) as u64);
-                let stop = bits.as_ref().err().and_then(|e| e.downcast_ref());
-                let said = match bits.as_ref().ok().and_then(|bits| Have::read(bits, all.pages)) {
-                    Some(have) => Said::Has(have),
-                    None if matches!(stop, Some(Stop::Quiet)) => Said::Quiet,
-                    None if !line.answers() => Said::Gone,
-                    // It's on the shelf we're copying, so they say they have all of it.
-                    None if who == 0 => Said::Has(Have::all(all.pages)),
-                    None => Said::Unsure,
-                };
-                let mut state = all.state();
-                if let (Said::Gone | Said::Quiet, Err(e)) = (&said, bits) {
-                    state.blame(who, &e.to_string());
-                }
-                state.dark = if who == 0 { matches!(said, Said::Gone | Said::Quiet) } else { state.dark };
-                state.crowd.says(who, said);
-                if let Some(f) = state.ferries.get_mut(who) {
-                    f.asking = false;
-                    f.keep(line);
-                }
-                drop(state);
-                all.moved.notify_all();
-            });
-        }
     }
     fn next(&self, reading: Option<usize>) -> (Next, Option<Line>) {
         let (now, mut state) = (self.now(), self.state());
@@ -200,6 +147,16 @@ struct Watched<'a> {
     sent: u64,
 }
 impl Watched<'_> {
+    fn check(&mut self) -> R<()> {
+        if self.looked.elapsed() > CHANCE {
+            self.looked = Instant::now();
+            if self.all.state().crowd.better(self.all.now(), self.page, self.who, self.pace()) {
+                return Err(Stop::Slow.into());
+            }
+        }
+        Ok(())
+    }
+
     fn pace(&self) -> u64 {
         pace(self.began.elapsed(), self.sent)
     }
@@ -218,17 +175,22 @@ impl Fill for Watched<'_> {
     fn add(&mut self, some: &[u8]) -> R<()> {
         ours(self.part.add(some))?;
         self.sent += some.len() as u64;
-        self.wait()
+        self.check()
     }
     /// Is it still worth waiting for them?
-    fn wait(&mut self) -> R<()> {
-        if self.looked.elapsed() > CHANCE {
-            self.looked = Instant::now();
-            if self.all.state().crowd.better(self.all.now(), self.page, self.who, self.pace()) {
+    fn wait(&mut self, heard: Instant) -> R<()> {
+        // The same ferry answered a later question on another line. Leave this silent one once,
+        // keeping every byte already saved. Without that answer the normal timeout still applies.
+        if heard.elapsed() >= LOOK + CHANCE {
+            let mut state = self.all.state();
+            if !state.retried.has(self.page)
+                && state.ferries.get(self.who).and_then(|f| f.answered).is_some_and(|asked| asked > heard)
+            {
+                state.retried.add(self.page);
                 return Err(Stop::Slow.into());
             }
         }
-        Ok(())
+        self.check()
     }
 }
 impl Piece for Watched<'_> {

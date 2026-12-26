@@ -124,7 +124,10 @@ impl Copier<'_> {
         let turn = turn(self.home, root)?;
         let _ = turn.lock();
         sweep(root);
-        let (mut why, mut dark): (_, HashMap<PublicKey, String>) = (None, HashMap::new());
+        let mut dark: HashMap<PublicKey, String> = HashMap::new();
+        // Keep the first unresolved error, even if a false list was dropped or a chapter was paused.
+        let mut failures = HashMap::new();
+        let mut order = 0;
         loop {
             let before = done.copied;
             let mut lines = vec![];
@@ -138,6 +141,7 @@ impl Copier<'_> {
                     continue;
                 }
                 note.stuck(root, None);
+                let copied = done.copied;
                 if let Err(e) = self.chapter(&note, done, &mut lines) {
                     if e.is::<Lie>() {
                         coming::drop(self.shelf, &note)?;
@@ -147,12 +151,16 @@ impl Copier<'_> {
                             dark.insert(from, e.to_string());
                         }
                     }
-                    why.get_or_insert(e);
+                    failures.entry(note.release).or_insert((order, e));
+                    order += 1;
+                } else if done.copied > copied {
+                    failures.remove(&note.release);
                 }
             }
             if done.copied == before {
                 coming::tidy(self.shelf)?;
-                return why.map_or(Ok(()), Err);
+                let first = failures.into_values().min_by_key(|(order, _)| *order);
+                return first.map_or(Ok(()), |(_, e)| Err(e));
             }
         }
     }
