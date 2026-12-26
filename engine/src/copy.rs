@@ -8,7 +8,7 @@ use crate::{
     crowd::Dark,
     disk,
     invite::SCHEME,
-    line::Place,
+    line::{Line, Place},
     page::Lie,
     scan,
     shelf::{Shelf, numbered, own},

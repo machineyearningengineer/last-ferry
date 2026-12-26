@@ -1,10 +1,9 @@
 //! Check the chapter lists and make sure the whole copy fits before waking or adding anything.
-use super::{Copier, Done, room, weight};
+use super::{Copier, Done, Line, room, weight};
 use crate::{
     R, answers,
     coming::{self, Note},
     devices, disk, known,
-    line::Line,
     scan::{self, Look},
     shelf::same,
     size,
