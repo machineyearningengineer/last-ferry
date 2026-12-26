@@ -40,7 +40,7 @@ pub(crate) fn keep_up(shelf: &Shelf, home: &Path, door: impl Fn() -> Option<Stri
         thread::sleep(OFTEN);
     }
 }
-fn once(shelf: &Shelf, home: &Path, door: Option<String>) -> R<()> {
+pub(crate) fn once(shelf: &Shelf, home: &Path, door: Option<String>) -> R<()> {
     shelf.set("door", door.as_deref().unwrap_or_default())?;
     gone::settle(shelf)?;
     let Some(ours) = ours::ours(home)? else { return Ok(()) };

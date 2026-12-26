@@ -178,13 +178,13 @@ impl Fill for Watched<'_> {
         self.check()
     }
     /// Is it still worth waiting for them?
-    fn wait(&mut self, heard: Instant) -> R<()> {
-        // The same ferry answered a later question on another line. Leave this silent one once,
-        // keeping every byte already saved. Without that answer the normal timeout still applies.
-        if heard.elapsed() >= LOOK + CHANCE {
+    fn wait(&mut self, unanswered: Option<Instant>) -> R<()> {
+        // A later answer on another line can justify asking again once. After the first byte
+        // only a quicker ferry can take over early. The same one might refuse a range request.
+        if let Some(asked) = unanswered.filter(|t| t.elapsed() >= LOOK + CHANCE) {
             let mut state = self.all.state();
             if !state.retried.has(self.page)
-                && state.ferries.get(self.who).and_then(|f| f.answered).is_some_and(|asked| asked > heard)
+                && state.ferries.get(self.who).and_then(|f| f.answered).is_some_and(|later| later > asked)
             {
                 state.retried.add(self.page);
                 return Err(Stop::Slow.into());

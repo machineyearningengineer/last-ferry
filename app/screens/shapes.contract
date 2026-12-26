@@ -1,7 +1,7 @@
 // What the engine's answers look like, and how to say them.
 use Dress from "../look/choice.contract"
 
-type Screen = { prefersReducedMotion: bool, width: number, height: number, safeAreaTop: number, safeAreaRight: number, safeAreaBottom: number }
+type Screen = { prefersReducedMotion: bool, width: number, height: number, safeAreaTop: number, safeAreaLeft: number, safeAreaRight: number, safeAreaBottom: number }
 type Place = { platform: string }
 // Where the pictures are, and how looking through your folder is going.
 type Opening = { at: string, look: number }
@@ -82,6 +82,7 @@ type Inside = { id: string, name: string, note: string, tags: string[], all: Mem
 // What was done to a pile, and how to take it back. Both are empty if nothing changed.
 type Stacked = { id: string, says: string, undo: string }
 type About = {
+  sources: string?,
   id: string,
   title: string,
   here: number,
