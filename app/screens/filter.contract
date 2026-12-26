@@ -52,7 +52,7 @@ component Filters:
         row(gap=8, align-items="center", height=(mac ? 40 : 48)):
           // The pill is drawn round the button, because an iPhone hangs a menu only on a button of its own.
           row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "is") == "" ? look.rule : look.ink), background-color=(picked(it, "is") == "" ? look.bg : look.ink)):
-            button(popovertarget="progress", aria-haspopup="menu", min-width=0, height="100%", padding=(mac ? "0 20px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "is") == "" ? look.ink : look.bg), aria-label=(picked(it, "is") == "" ? "Progress" : `Progress: ${picked(it, "is")}`), testId="by-progress"):
+            button(popovertarget="progress", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "is") == "" ? look.ink : look.bg), aria-label=(picked(it, "is") == "" ? "Progress" : `Progress: ${picked(it, "is")}`), testId="by-progress"):
               text(picked(it, "is") == "" ? "Progress" : picked(it, "is"), class=Face, font-weight=(picked(it, "is") == "" ? 400 : 600), color=(picked(it, "is") == "" ? look.ink : look.bg))
             image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "is") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
             column(id="progress", popover="auto", role="menu", aria-label="Progress"):
@@ -60,7 +60,7 @@ component Filters:
                 button(press=set(chosen(it, "is", o.text)), popovertarget="progress", popovertargetaction="hide", role="menuitemradio", aria-checked=holds(it, o.text), testId=`offer-${o.text}`):
                   text(o.says)
           row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "rated") == "" ? look.rule : look.ink), background-color=(picked(it, "rated") == "" ? look.bg : look.ink)):
-            button(popovertarget="rating", aria-haspopup="menu", min-width=0, height="100%", padding=(mac ? "0 20px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "rated") == "" ? look.ink : look.bg), aria-label=(picked(it, "rated") == "" ? "Rating" : `Rating: ${picked(it, "rated")}`), testId="by-rating"):
+            button(popovertarget="rating", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "rated") == "" ? look.ink : look.bg), aria-label=(picked(it, "rated") == "" ? "Rating" : `Rating: ${picked(it, "rated")}`), testId="by-rating"):
               text(picked(it, "rated") == "" ? "Rating" : picked(it, "rated"), class=Face, font-weight=(picked(it, "rated") == "" ? 400 : 600), color=(picked(it, "rated") == "" ? look.ink : look.bg))
             image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "rated") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
             column(id="rating", popover="auto", role="menu", aria-label="Rating"):
@@ -68,7 +68,7 @@ component Filters:
                 button(press=set(chosen(it, "rated", o.text)), popovertarget="rating", popovertargetaction="hide", role="menuitemradio", aria-checked=holds(it, o.text), testId=`offer-${o.text}`):
                   text(o.says)
           row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "tag") == "" ? look.rule : look.ink), background-color=(picked(it, "tag") == "" ? look.bg : look.ink)):
-            button(popovertarget="tag", aria-haspopup="menu", min-width=0, height="100%", padding=(mac ? "0 20px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "tag") == "" ? look.ink : look.bg), aria-label=(picked(it, "tag") == "" ? "Tags" : `Tags: ${picked(it, "tag")}`), testId="by-tag"):
+            button(popovertarget="tag", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "tag") == "" ? look.ink : look.bg), aria-label=(picked(it, "tag") == "" ? "Tags" : `Tags: ${picked(it, "tag")}`), testId="by-tag"):
               text(picked(it, "tag") == "" ? "Tags" : picked(it, "tag"), class=Face, font-weight=(picked(it, "tag") == "" ? 400 : 600), color=(picked(it, "tag") == "" ? look.ink : look.bg))
             image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "tag") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
             column(id="tag", popover="auto", role="menu", aria-label="Tags"):
@@ -76,7 +76,7 @@ component Filters:
                 button(press=set(chosen(it, "tag", o.text)), popovertarget="tag", popovertargetaction="hide", role="menuitemcheckbox", aria-checked=holds(it, o.text), testId=`offer-${o.text}`):
                   text(o.says)
           row(position="relative", flex-shrink=0, align-items="center", height=(mac ? 32 : 40), max-width=240, border-radius=look.pill_corner, border-width=2, border-style="solid", box-sizing="border-box", border-color=(picked(it, "added") == "" ? look.rule : look.ink), background-color=(picked(it, "added") == "" ? look.bg : look.ink)):
-            button(popovertarget="added", aria-haspopup="menu", min-width=0, height="100%", padding=(mac ? "0 20px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "added") == "" ? look.ink : look.bg), aria-label=(picked(it, "added") == "" ? "Added" : `Added: ${picked(it, "added")}`), testId="by-added"):
+            button(popovertarget="added", aria-haspopup="menu", min-width=0, height="100%", margin-right=(mac ? 12 : 0), padding=(mac ? "0 8px 0 0" : "0 32px 0 12px"), buttonStyle="plain", color=(picked(it, "added") == "" ? look.ink : look.bg), aria-label=(picked(it, "added") == "" ? "Added" : `Added: ${picked(it, "added")}`), testId="by-added"):
               text(picked(it, "added") == "" ? "Added" : picked(it, "added"), class=Face, font-weight=(picked(it, "added") == "" ? 400 : 600), color=(picked(it, "added") == "" ? look.ink : look.bg))
             image("symbol:sf/chevron.down", width=10, height=10, position="absolute", right=12, color=(picked(it, "added") == "" ? look.sub : look.bg), pointer-events="none", aria-hidden=true)
             column(id="added", popover="auto", role="menu", aria-label="Added"):
