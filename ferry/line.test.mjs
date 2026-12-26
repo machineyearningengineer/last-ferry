@@ -46,6 +46,17 @@ const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tm
   T("and they learn no names, no fingerprints and nothing that was asked", shut.size > 600_000 && !shut.found.length, `${(shut.size / 1e6).toFixed(1)} MB heard${shut.found.map(f => `, with ${f}`).join("")}`)
   T("where a copy in the open tells them all of it", open.r.here === 1 && open.found.length === open.of, open.found.join(", ")) }
 
+// Another program, written by other people, on the other end.
+const dial = more => new Promise(ok => { const s = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false, ...more }, () => ok(s)); s.on("error", e => ok({ refused: e.code ?? e.message })) })
+const only = s => createHash("sha256").update(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))).digest("hex")
+const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += d); s.on("end", () => ok(b)); s.write(`GET ${path} HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n`) })
+{ const s = await dial({ ecdhCurve: "X25519MLKEM768" }), how = [s.getProtocol?.(), s.getCipher?.().name], secret = only(s)
+  const [head, body] = (await ask(s, `/line/${proof(ann.link, secret)}`)).split("\r\n\r\n"), it = await signed(new TextEncoder().encode(body), ann.key)
+  T("OpenSSL can open a line, with X25519 and ML-KEM-768 together", how[0] === "TLSv1.3" && head.startsWith("HTTP/1.1 200"), how.join(", ")); T("the ferry signs this very line, with both of its keys", it.kind === "line" && it.line === secret)
+  const next = await dial({ ecdhCurve: "X25519MLKEM768" }), again = JSON.parse(JSON.parse((await ask(next, `/line/${proof(ann.link, only(next))}`)).split("\r\n\r\n")[1]).body); T("and the next line is different", again.line !== it.line) }
+{ const weak = await Promise.all([{ ecdhCurve: "X25519" }, { ecdhCurve: "P-256" }, { ecdhCurve: "MLKEM768" }, { maxVersion: "TLSv1.2" }].map(dial)); T("anything a quantum computer could open is refused, and so is ML-KEM on its own", weak.every(s => s.refused), weak.map(s => s.refused ?? "open").join(", ")) }
+{ const plain = connect(ann.port, "127.0.0.1"), said = await ask(plain, "/line"); T("there's nothing to prove on a line anybody can hear", said.startsWith("HTTP/1.1 404")) }
+
 // Count turns on the private line without looking inside it. A serial copy needs at least one per chapter.
 { const folder = tmp + "/many/Blue Hour"; mkdirSync(folder, { recursive: true })
   for (let n = 0; n < 70; n++) writeFileSync(`${folder}/Chapter ${n}.cbz`, zip([["1.png", picture().subarray(0, 256)]]))
@@ -70,17 +81,6 @@ const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tm
   cut = true
   const retry = await copy(link, [], tmp + "/interrupted", "--later")
   T("when the line breaks among the lists, every chapter still joins the queue", dropped && retry.code === 0 && retry.said.includes("70 works to copy")) }
-
-// Another program, written by other people, on the other end.
-const dial = more => new Promise(ok => { const s = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false, ...more }, () => ok(s)); s.on("error", e => ok({ refused: e.code ?? e.message })) })
-const only = s => createHash("sha256").update(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))).digest("hex")
-const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += d); s.on("end", () => ok(b)); s.write(`GET ${path} HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n`) })
-{ const s = await dial({ ecdhCurve: "X25519MLKEM768" }), how = [s.getProtocol?.(), s.getCipher?.().name], secret = only(s)
-  const [head, body] = (await ask(s, `/line/${proof(ann.link, secret)}`)).split("\r\n\r\n"), it = await signed(new TextEncoder().encode(body), ann.key)
-  T("OpenSSL can open a line, with X25519 and ML-KEM-768 together", how[0] === "TLSv1.3" && head.startsWith("HTTP/1.1 200"), how.join(", ")); T("the ferry signs this very line, with both of its keys", it.kind === "line" && it.line === secret)
-  const next = await dial({ ecdhCurve: "X25519MLKEM768" }), again = JSON.parse(JSON.parse((await ask(next, `/line/${proof(ann.link, only(next))}`)).split("\r\n\r\n")[1]).body); T("and the next line is different", again.line !== it.line) }
-{ const weak = await Promise.all([{ ecdhCurve: "X25519" }, { ecdhCurve: "P-256" }, { ecdhCurve: "MLKEM768" }, { maxVersion: "TLSv1.2" }].map(dial)); T("anything a quantum computer could open is refused, and so is ML-KEM on its own", weak.every(s => s.refused), weak.map(s => s.refused ?? "open").join(", ")) }
-{ const plain = connect(ann.port, "127.0.0.1"), said = await ask(plain, "/line"); T("there's nothing to prove on a line anybody can hear", said.startsWith("HTTP/1.1 404")) }
 
 // Somebody in the middle, with a private line to each side.
 const der = (tag, ...parts) => { const b = Buffer.concat(parts); return Buffer.concat([Buffer.from(b.length < 128 ? [tag, b.length] : [tag, 0x81, b.length]), b]) }
