@@ -99,7 +99,14 @@ import ImageIO
     do {
       _ = try await addComics(copies, into: shelf, copies: true) { _, _ in false }
       preconditionFailure("A rejected book must be reported")
-    } catch PDFComic.Trouble.large {}
+    } catch let report as ImportSummary {
+      precondition(report.added == 1 && report.total == 5)
+      precondition(report.reasons.count == 3)
+      precondition(report.missed == ["Damaged.pdf", "Many.pdf", "Locked.pdf"])
+      precondition(report.localizedDescription.contains("and 1 more"))
+      precondition(report.localizedDescription.contains("Retry only"))
+      precondition(!report.localizedDescription.contains(root.path))
+    }
     precondition(copies.allSatisfy { !fm.fileExists(atPath: $0.path) })
     let left = try fm.contentsOfDirectory(atPath: shelf.path).sorted()
     precondition(left == ["Good", "Harbour", "Harbour 2"])

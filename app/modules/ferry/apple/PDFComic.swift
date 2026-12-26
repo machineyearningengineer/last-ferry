@@ -13,6 +13,17 @@ nonisolated func addComics(
     var archives = ArchiveComic()
     var added: Int64 = 0
     var skipped: Error?
+    var reasons = [String]()
+    var missed = [String]()
+    func failed(_ file: URL, _ error: Error) {
+      skipped = error
+      let reason = (error as? LocalizedError)?.errorDescription ?? CopyFailure().localizedDescription
+      if !reasons.contains(reason) { reasons.append(reason) }
+      if missed.count < 3 {
+        let name = file.lastPathComponent.components(separatedBy: .controlCharacters).joined(separator: " ")
+        missed.append(String(name.prefix(60)) + (name.count > 60 ? "…" : ""))
+      }
+    }
     defer { progress("") }
     for (index, file) in files.enumerated() {
       if !Task.isCancelled { progress("Copying \(index + 1) of \(files.count)") }
@@ -25,17 +36,34 @@ nonisolated func addComics(
           else { try archives.add(file, into: shelf) }
           added += 1
         } catch {
-          skipped = error
+          failed(file, error)
         }
       } else if !Task.isCancelled {
         if other(file, shelf) { added += 1 }
-        else { skipped = CopyFailure() }
+        else { failed(file, CopyFailure()) }
       }
     }
-    if let skipped { throw skipped }
+    try Task.checkCancellation()
+    if let skipped {
+      if files.count == 1 { throw skipped }
+      throw ImportSummary(added: added, total: files.count, reasons: reasons, missed: missed)
+    }
     return added
   }
   return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+}
+
+struct ImportSummary: LocalizedError {
+  let added: Int64
+  let total: Int
+  let reasons: [String]
+  let missed: [String]
+  var errorDescription: String? {
+    let more = total - Int(added) - missed.count
+    let names = missed.joined(separator: ", ") + (more > 0 ? " and \(more) more" : "")
+    let next = added == 0 ? "Your originals are safe." : "Retry only the files that failed."
+    return "Added \(added) of \(total). Couldn’t add \(names). \(next) " + reasons.joined(separator: " ")
+  }
 }
 
 private struct CopyFailure: LocalizedError {
