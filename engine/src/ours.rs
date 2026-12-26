@@ -223,12 +223,14 @@ impl Ours {
     /// Swaps what's new with one place, and says how many facts were new here. Only what the other doesn't have is given. A
     /// note that's lost or damaged is only written again, because every device has everything it knows.
     pub(crate) fn swap(&self, shelf: &Shelf, with: &mut dyn Spot) -> R<usize> {
-        let (name, facts) = (Thing::Newest(self.name()), shelf.facts()?);
-        let mine = self.close(&facts)?;
+        // An unreachable device or folder needs no copy of our reading history.
+        let name = Thing::Newest(self.name());
         let theirs = match with.get(name, Latest::MOST)?.map(|notice| list::open::<Latest>(&notice, self.name())) {
             Some(Err(Fault::Newer)) => return Err(Fault::Newer.into()),
             theirs => theirs.and_then(Result::ok).map(|notice| notice.list),
         };
+        let facts = shelf.facts()?;
+        let mine = self.close(&facts)?;
         if theirs == Some(mine.print) {
             return Ok(0);
         }
@@ -455,6 +457,50 @@ mod tests {
         assert_eq!(ours.swap(&b, &mut Folder(notes.0.clone())).unwrap(), 0);
         assert!(ours.swap(&b, &mut Folder(desk.0.join("unplugged"))).is_err());
     }
+    #[test]
+    fn a_newer_notice_is_left_alone() -> R<()> {
+        let desk = Desk::new("newer");
+        let ours = Ours::from(&[3; 32])?;
+        let mut folder = Folder(desk.0.join("notes"));
+        let at = folder.at(Thing::Newest(ours.name()));
+        fs::create_dir_all(at.parent().ok_or("missing parent")?)?;
+        let body = serde_json::json!({"v": list::VERSION + 1}).to_string();
+        let notice = serde_json::to_vec(&serde_json::json!({
+            "body": body, "key": ours.key.full(), "sig": ours.key.sign(body.as_bytes())?
+        }))?;
+        fs::write(&at, &notice)?;
+        let error = ours.swap(&desk.shelf(1), &mut folder).unwrap_err();
+        assert!(matches!(error.downcast_ref(), Some(Fault::Newer)));
+        assert_eq!(fs::read(at)?, notice);
+        Ok(())
+    }
+
+    #[test]
+    fn changes_during_the_swap_reach_the_other_device() -> R<()> {
+        struct Changing<'a>(&'a Shelf, Folder, &'a Ours);
+        impl Spot for Changing<'_> {
+            fn get(&mut self, thing: Thing, most: u64) -> R<Option<Vec<u8>>> {
+                let got = self.1.get(thing, most)?;
+                let n = if matches!(thing, Thing::Newest(_)) { 2 } else { 3 };
+                self.0.hear(&[fact(n, "4", 10)])?;
+                Ok(got)
+            }
+            fn put(&mut self, name: Thing, all: &Closed, new: &[u8], old: &[Print]) -> R<()> {
+                assert_eq!(self.2.open(new.to_vec())?, [fact(2, "4", 10), fact(3, "4", 10)]);
+                self.1.put(name, all, new, old)
+            }
+        }
+        let desk = Desk::new("changing");
+        let (ours, a, b) = (Ours::from(&[3; 32])?, desk.shelf(1), desk.shelf(2));
+        let mut notes = Changing(&a, Folder(desk.0.join("notes")), &ours);
+        b.hear(&[fact(1, "3", 9)])?;
+        ours.swap(&b, &mut notes.1)?;
+        assert_eq!(ours.swap(&a, &mut notes)?, 1);
+        assert_eq!(ours.swap(&b, &mut notes.1)?, 2);
+        assert_eq!(a.facts()?, b.facts()?);
+        Ok(())
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(24))]
         /// Three devices do things and swap in any order. Once they've all swapped, they agree, and on the latest of each.

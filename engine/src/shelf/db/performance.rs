@@ -115,3 +115,38 @@ fn adding_one_chapter_reads_one_and_leaves_old_pages_in_place() -> R<()> {
     }
     Ok(())
 }
+
+#[test]
+fn an_unplugged_folder_skips_the_reading_history() -> R<()> {
+    for size in [40_u32, 1280] {
+        let t = Temp::new();
+        let root = t.0.join("books");
+        fs::create_dir_all(&root)?;
+        let shelf = Shelf::open(&t.0, &root)?;
+        crate::ours::secret(&t.0, false)?;
+        let folder = t.0.join("notes");
+        shelf.set("notes", &folder.to_string_lossy())?;
+        let facts: Vec<_> = (0..size)
+            .map(|n| crate::shelf::Fact {
+                about: ferry_core::Print::of(&n.to_le_bytes()).as_bytes().into(),
+                what: "place".into(),
+                spot: 0,
+                value: "123".into(),
+                at: 1_800_000_000_000,
+            })
+            .collect();
+        assert_eq!(shelf.hear(&facts)?, facts.len());
+        let sync = || crate::devices::once(&shelf, &t.0, None);
+        sync()?;
+        let [_, steps, _] = measure(&shelf, "unplugged folder", sync)?;
+        assert!(steps <= 500, "{size} facts took {steps} SQLite steps");
+        assert!(!folder.exists());
+        fs::create_dir(&folder)?;
+        sync()?;
+        let ours = crate::ours::ours(&t.0)?.ok_or("missing pairing")?;
+        let other = Shelf::open(&t.0.join("other"), &root)?;
+        ours.swap(&other, &mut crate::ours::Folder(folder))?;
+        assert_eq!(other.facts()?, shelf.facts()?);
+    }
+    Ok(())
+}
