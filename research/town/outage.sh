@@ -90,3 +90,35 @@ start sam 203.0.113.200
 resume 3 waiting
 complete waiting
 echo "The isolated reader kept its queue through two failures and finished after the restart"
+
+# Two hosts share one provider bridge. Lose the entire uplink while both processes stay up.
+ip link add provider type bridge
+ip link set provider up
+ip link add uplink type veth peer name transit
+ip link set uplink master provider up
+ip link set transit master net0 up
+outside twin 201
+share twin 203.0.113.201 "$first"
+for host in sam twin; do
+  ip link set "o$host" nomaster
+  ip link set "o$host" master provider
+done
+invite twin 203.0.113.201 twin
+for reader in stranded independent; do
+  queue 3 "$reader" 3
+  queue 3 "$reader" twin
+done
+start h2 192.168.1.2
+queue 3 independent neighbour
+ip link set uplink down
+for host in sam twin; do kill -0 "$(cat "$host.server")"; done
+status=0
+resume 3 stranded || status=$?
+test "$status" = 2
+test -z "$(find stranded.got -name '*.cbz')"
+resume 3 independent
+complete independent
+ip link set uplink up
+resume 3 stranded
+complete stranded
+echo "Two servers lost one shared uplink. The independent copy worked and the stranded queue recovered"

@@ -63,6 +63,12 @@ existing data must let the same queue finish with the same bytes. No new
 invitation is issued. The generated pages and failure order are repeatable.
 Keys and invitations are fresh each run.
 
+Finally the original and a second server sit behind a single provider bridge.
+Two readers queue both sources. Only one also knows Home 2. With the shared
+uplink down and both servers still running, only the reader with the independent
+route can finish. Restoring the uplink must let the other reader resume without
+a new invitation. Both finished archives must match the first copy byte for byte.
+
 [Town](../../.github/workflows/town.yml) runs by hand with 100 homes and a
 30-second outage unless you choose another duration. [Ship](../../.github/workflows/ship.yml)
 runs the original 100-home check before publishing either channel.
