@@ -29,7 +29,13 @@ impl App {
     }
     /// Connects the server, and asks for the whole series.
     fn keep(&self, server: &Server) {
+        self.connect(server);
+        self.keep_series();
+    }
+    fn connect(&self, server: &Server) {
         self.ask("connect", json!({ "address": format!("{}/opds", server.at), "name": "Attic" }));
+    }
+    fn keep_series(&self) {
         let top = self.ask("browse", json!({ "at": "Attic" }));
         self.ask("keep", json!({ "at": top["folders"][0]["at"] }));
     }
@@ -181,9 +187,14 @@ fn removing_a_series_ends_a_second_ask_for_it_that_has_not_started() {
 #[test]
 fn comics_that_always_fail_do_not_keep_new_ones_from_being_tried() {
     let (app, server) = (App::new("fail"), Server::new());
+    // Opening the folder wakes the copy worker after the background scan finishes.
+    app.until("the first scan ends", |_| app.ask("looking", json!({}))["on"] == false);
     let bad = Says::Broken;
     server.has(&[("One", bad.clone()), ("Two", bad), ("Three", comic(3)), ("Four", comic(4))]);
-    app.keep(&server);
+    app.connect(&server);
+    // Open and connect both wake the worker. Finish those empty turns before counting the first attempt.
+    app.until("the initial worker stops", |_| !app.room().copying());
+    app.keep_series();
     app.until("it gives up for now", |row| row["stuck"].is_string());
     assert!(app.files().is_empty());
     app.ask("resume", json!({}));
