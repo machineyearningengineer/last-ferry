@@ -194,6 +194,8 @@ impl Db {
 
 /// Reading rows and throwing them away, or sorting them by hand, means an index is missing. Tests stop here when it happens.
 fn fair(ask: &Statement, sql: &str, rows: usize) {
+    #[cfg(test)]
+    performance::count(ask);
     let (read, sorted) = (ask.reset_status(StatementStatus::FullscanStep), ask.reset_status(StatementStatus::Sort));
     let most = i32::try_from(rows * 2 + 50).unwrap_or(i32::MAX);
     debug_assert!(read <= most && sorted == 0, "read {read} rows to return {rows}, and sorted {sorted} times: {sql}");
@@ -251,3 +253,6 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+#[cfg(test)]
+mod performance;

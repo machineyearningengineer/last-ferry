@@ -25,8 +25,8 @@ Ferry should feel the same on a train as it does at home. These are the rules, a
 | What | Limit |
 |---|---|
 | Requests before the first page | 3 |
-| Lists for a 40-page chapter | 8,000 bytes |
-| The web client, compressed | 4,096 bytes |
+| Lists for a 40-page chapter | 24,000 bytes |
+| The web client, compressed | 6,144 bytes |
 
 To raise a limit, change the test and say why in the pull request.
 

@@ -2,6 +2,8 @@
 
 ## Map
 
+[Which test fits?](../performance.md#which-test-fits) See the checks to run while editing and the targets to measure on a device.
+
 | Path | Holds |
 |---|---|
 | `prototype/ferry.js` | The whole web client |
