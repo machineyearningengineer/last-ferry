@@ -101,7 +101,7 @@ If somebody re-saved a page, its fingerprint is new. When the pages either side 
 
 **To share comics today**, run `ferry share --network ~/Comics` on a computer the reader can reach. Leave it running. In another terminal, run `ferry shown ~/Comics` to check what guests can see, then `ferry invite Sam ~/Comics`. For fewer titles, [invite Sam to one pile](#include-the-comics) instead.
 
-Send the `ferry://` invitation privately. Anyone with it can copy what it covers. Sam can paste it into **Copy a shelf** in the app or run `ferry copy 'LINK' ~/Comics`. Keep pairing links for your own devices.
+Send the `ferry://` invitation privately. Anyone with it can copy what it covers. Sam can paste it into **Open a link** in the app or run `ferry copy 'LINK' ~/Comics`. Keep pairing links for your own devices.
 
 If the same shelf has a second reachable address, give Sam that address separately. For example, `ferry copy 'LINK' ~/Comics --fallback 192.0.2.8:7077` tries the address from the invitation first. Replace the example with the actual IP address and port. This also works with `--opened` or `--later`. The JSON field `fallback_used` describes the initial shelf connection.
 
@@ -111,7 +111,7 @@ Already have the same chapter? Send just the [bookmark fragment](#open-a-bookmar
 
 ### Portable comic links
 
-A portable link identifies a shelf, a chapter or a page. It carries no invitation. Anyone who already has the chapter can open a page link offline in the CLI.
+A portable link identifies a shelf, a chapter or a page. It carries no invitation. Anyone who already has the chapter can open a page link offline. In the [Apple reader](../app/README.md#share-a-chapter-or-page), tap the chain to copy a link. Tap a Ferry link to open it, or paste it into **Open a link**.
 
 | Link | What Ferry looks for |
 |---|---|
@@ -139,7 +139,7 @@ The copy result gives the release fingerprint and the linked page, counting from
 
 A shelf run by someone else can supply the exact chapter. Ferry checks the shelf’s signed listing, the original publisher’s signature and the release and page fingerprints. Without `--via`, Ferry can use a saved source. If the publisher cannot be reached, it tries known shelves that previously listed the same release from that publisher. A connected source’s refusal or failed verification stops the request.
 
-The CLI ignores `at` address hints. It never uses a web wrapper to choose whom to contact. It cannot discover an unknown source from the key alone. Native link handling is still open. The [local mirror trial](../research/portable-copy.md) uses links written by the [JavaScript prototype](../prototype/link.mjs).
+The CLI ignores `at` address hints. It never uses a web wrapper to choose whom to contact. It cannot discover an unknown source from the key alone. Paste HTTPS wrappers into the app. Only the Ferry scheme is registered with the system. The [local mirror trial](../research/portable-copy.md) uses links written by the [JavaScript prototype](../prototype/link.mjs).
 
 ## I run a community or a translation group
 

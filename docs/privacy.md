@@ -17,6 +17,8 @@ The rule for anything new: say who learns what before it’s built.
 
 A [portable link](fitting-in.md#portable-comic-links) identifies the signing key, and can identify one release and page. People who know those fingerprints can tell what you shared. A link cannot grant access. Send invitations separately and keep them out of public posts and shell history.
 
+In the Apple reader, copying a link writes it to the system clipboard. The link contains no invitation. Other apps or devices with clipboard access could read it. **Open** checks this device first. **Copy and open** can contact a saved source or a shelf you choose.
+
 `pages` resolves a link locally. With `copy`, a source sees your connection and what you request. An exact page link copies the entire chapter. The chosen page stays local. Without `--via`, a previously saved mirror may see the request when the publisher is unreachable. Ferry ignores addresses embedded in the portable link. Use `--via` to specify the shelf that supplies the signed listing. Existing page transfers can still use other known sources that hold the same pages.
 
 ## Chapter discussions

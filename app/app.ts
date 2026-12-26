@@ -131,11 +131,11 @@ export async function chapters(series: string, words: string, newest: boolean, _
     return { ...e, credit, came: Boolean(all.at(newest ? i + 1 : Math.max(0, i - 1))?.done), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet", ends: words ? "top bottom" : `${i === 0 ? "top" : ""} ${i === all.length - 1 ? "bottom" : ""}` };
   });
 }
-export async function chapter(release: string, opening: number) {
+export async function chapter(release: string, opening: number, linked: boolean) {
   const { series_id, rows, pages, before, after, others, way, way_chosen, marks, ...it } = await act("pages", { release });
   // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
-  if (it.away === "asleep") await act("resume", { id: release, ahead: 2 });
-  else if (after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
+  if (!linked && it.away === "asleep") await act("resume", { id: release, ahead: 2 });
+  else if (!linked && after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
   const all: Page[] = pages.map((p: Page, i: number) => ({ at: i + 1, print: p.print, wide: p.wide, tall: p.tall, opens: p.opens }));
   // Which pages sit side by side was decided by the core. This only cuts the list where it said.
   let from = 0;
@@ -264,8 +264,28 @@ export async function removed(_visit: number): Promise<(Omit<Removed, "bytes"> &
   const { removed: all } = await act("removed", {});
   return all.map(({ bytes, ...r }: Removed) => ({ ...r, size: bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} KB` : `${Math.round(bytes / 1e6)} MB` }));
 }
-export async function copyFrom(link: string): Promise<{ from: string; queued: number; unreadable: number }> {
-  const { from, queued, unreadable } = await act("copy", { link });
+export async function readerLink(release: string, n: number): Promise<string> {
+  const { portable, pages } = await act("pages", { release, portable: true });
+  if (n === 0) return portable;
+  const page = pages[n - 1];
+  if (!page?.portable || pages.findIndex((p: Page) => p.print === page.print) !== n - 1)
+    throw new Error("This page repeats. Copy the chapter link instead.");
+  return page.portable;
+}
+
+// An incoming link can be inspected locally. Only an explicit second press may look on another shelf.
+export async function openComic(link: string, via: string, fetch: boolean): Promise<{ release: string; page: number }> {
+  if (fetch) {
+    const copy = await act("copy", via ? { link, via } : { link });
+    if (!copy.release || copy.removed) throw new Error("This chapter is unavailable.");
+  }
+  const it = await act("pages", { release: link });
+  if (!fetch && it.away) throw new Error("This chapter is not on this device.");
+  return { release: it.release, page: it.target_page ?? 0 };
+}
+
+export async function copyFrom(link: string, via: string): Promise<{ from: string; queued: number; unreadable: number }> {
+  const { from, queued, unreadable } = await act("copy", via ? { link, via } : { link });
   return { from, queued, unreadable: unreadable.length };
 }
 // A Mac's own window buttons, hidden while you read.

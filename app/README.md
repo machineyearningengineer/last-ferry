@@ -25,6 +25,14 @@ A tablet is laid out like an open Duo, with six covers across. Held upright it s
 
 Folding or unfolding keeps your page, and what you were searching for.
 
+## Share a chapter or page
+
+Tap the chain in the reader controls. Choose **Copy chapter link** or the page number you want. A spread offers both pages. A page link identifies a picture by its fingerprint. If the same picture appears twice, send the chapter link instead. Holding a picture still shares the image.
+
+Tap a `ferry:` link, or use **Open a link** in the add menu and paste it. Press **Open** to look on this device. If you need a copy, choose **Copy and open** to use a saved source, or paste a shelf invitation first. This copies the linked chapter. A publisher link offers **Copy shelf** instead. A link containing an invitation grants access, so send it privately.
+
+The linked page opens without changing the saved position. Turn to another page to resume saving. [How portable links work](../docs/fitting-in.md#portable-comic-links).
+
 ## Adding a CBR or CB7
 
 Choose **Add comics** and select the file itself on a Mac or iPhone. Ferry makes a folder of numbered pictures in natural filename order, so page 2 comes before page 10. JPEG, PNG, WebP and AVIF pictures keep their original bytes. The original archive stays where it is. Other files inside it stay behind. A CBR or CB7 inside a folder you add stays untouched.
@@ -105,7 +113,7 @@ cargo build --release -p ferry-door --target aarch64-apple-ios-sim
 node app/tests/journey.mjs
 ```
 
-The [test](tests/journey.mjs) creates a temporary simulator and a local publisher. It uses the app’s native bridge to copy three generated pictures, decode them and save page two. It then removes the invitation file and simulates silent damage in the temporary copy. A fresh process must fetch just one page, recover the exact bytes and remember the same book and page. The test deletes its simulator afterward. It exercises the bridge without tapping through the screens.
+The [test](tests/journey.mjs) creates a temporary simulator and a local publisher. It uses the app’s native bridge to copy three generated pictures, decode them and save page two. It then removes the invitation file and simulates silent damage in the temporary copy. A fresh process must fetch just one page, recover the exact bytes and remember the same book and page. A second profile copies just one linked chapter from a two-chapter shelf. After the publisher stops, it resolves the direct and wrapped page links offline, keeps a different saved page and rejects other publishers and pages. The test deletes its simulator afterward. It exercises the bridge without tapping through the screens.
 
 ## Not done yet
 
