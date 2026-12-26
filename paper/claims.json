@@ -99,7 +99,15 @@
   { "id": "notes", "claim": "Whoever carries what your devices say to each other can’t read it", "proofs": [
     { "kind": "Program", "file": "engine/src/ours.rs", "name": "a_note_opens_only_for_your_own_devices" },
     { "kind": "Program", "file": "ferry/devices.test.mjs", "name": "whoever carries the folder sees one note and one notice, and can't read them" } ] },
-  { "id": "allowed", "claim": "What the program does when things go wrong is something the model allows", "proofs": [
+  { "id": "allowed", "claim": "The copy and repair models explain the recorded runs and reject the altered runs", "proofs": [
     { "kind": "Model", "file": "research/proofs/trace/Trace.tla", "name": "Explained" },
-    { "kind": "Program", "file": "ferry/trace.mjs", "name": "the model allows everything the program did" } ] }
+    { "kind": "Model", "file": "research/proofs/trace/MendTrace.tla", "name": "Explained" },
+    { "kind": "Program", "file": "ferry/trace.mjs", "name": "the model allows everything the program did" } ] },
+  { "id": "ranges", "claim": "If neighbouring spans pass, no two share a valid byte", "proofs": [
+    { "kind": "Lean", "file": "research/proofs/Overlap.lean", "name": "no_shared_byte" } ] },
+  { "id": "retire", "claim": "Repair respects a known withdrawal. Before it, losses are bounded by failures", "proofs": [
+    { "kind": "Lean", "file": "research/proofs/Repair.lean", "name": "no_resurrection" },
+    { "kind": "Lean", "file": "research/proofs/Repair.lean", "name": "readable" } ] },
+  { "id": "witnesses", "claim": "Above the stated threshold only one version can pass", "proofs": [
+    { "kind": "Lean", "file": "research/proofs/Witness.lean", "name": "one_truth" } ] }
 ]
