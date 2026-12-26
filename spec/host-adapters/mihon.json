@@ -1,0 +1,14 @@
+{
+  "id": "history:mihon:0",
+  "contract": { "major": 0, "minor": 0 },
+  "adapterVersion": "0.1.0",
+  "input": "mihon-backup",
+  "authentication": "local-file",
+  "help": "history.mihon.backup",
+  "extensions": [],
+  "capabilities": [
+    { "effect": "history.read", "version": 0, "required": true, "permission": "history.read", "local": "read-history", "remote": "none", "preview": true, "result": "review" },
+    { "effect": "history.apply", "version": 0, "required": false, "permission": "history.apply", "local": "change-history", "remote": "none", "preview": false, "result": "history-receipt" },
+    { "effect": "history.undo", "version": 0, "required": false, "permission": "history.undo", "local": "restore-history", "remote": "none", "preview": false, "result": "history-receipt" }
+  ]
+}

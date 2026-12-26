@@ -35,7 +35,13 @@ Every movement takes one of these times. A drawing of the sea keeps its own, and
 <!-- made: pace -->
 | Thousandths of a second | For |
 |---|---|
+| 90 | Press feedback |
+| 160 | Icon or chevron |
+| 200 | Insert or remove a tag |
+| 240 | Reveal and move neighbours |
 | 250 | Leaving, and the wait before the next thing |
+| 280 | Open or fold a pile |
+| 300 | Panel |
 | 500 | Arriving |
 | 700 | Arriving on the first screen |
 | 1000 | A page landing on a cover |
@@ -148,7 +154,7 @@ Every gap is one of these.
 
 [How we talk about it](docs/words.md) has the rest. On a screen:
 
-- A button says what it does: “Carry on”, “Add comics”, “Copy”. Never “OK” or “Submit”.
+- A button says what it does: “Carry on”, “Add to shelf”, “Copy”. Never “OK” or “Submit”.
 - Say what every row shares once, above them all: “In English”. A row says only what’s different about it, and most have nothing to add but their name.
 - Two facts on one line have a comma between them, never a dot. A button has one.
 - Numbers come first: “9 of 40 pages”, “3 of 8 read”.
@@ -185,3 +191,20 @@ Colours, sizes, corners and icons are in [`brand/look.json`](brand/look.json). C
 Gaps and times are there too, but as a list to pick from. A screen writes the number, and `cargo gate` refuses one that isn’t on the list. It checks the app, not the site.
 
 `cargo gate` refuses words too faint to read, a colour that a theme couldn’t reach, buttons too small to press, a screen that picks its own colour, size, gap, corner or time, a word we don’t say, and a table here that’s out of date.
+
+## Movement and focus
+
+Use [the shared timings](app/look/motion.contract) as starting values. Tune them against real interactions on each device.
+
+| Change | Milliseconds |
+|---|---:|
+| Press feedback | 90 |
+| Icon or chevron | 160 |
+| Insert or remove a tag | 200 |
+| Reveal inline content and shift its neighbours | 240 |
+| Open or fold a pile | 280 |
+| Open a panel | 300 |
+
+Open from the control that was touched. Reverse the same path on close. A second tap reverses from the current position. Keep neighbours in the same transition, without bounce, stagger or a jump at the end. Keep the same editor mounted as its width changes. Focus belongs in the field while editing and returns to the trigger on dismissal. Move with the keyboard. Reduce Motion settles the layout immediately. Apply these rules to tags, filters, ratings, piles, search, corrections, reader bars and panels. Check rapid reversal and intermediate frames as well as the result.
+
+Yellow marks the primary action or current choice. Solid routes and filled stops are complete. Dashes and hollow stops show what remains in a sequence. Never use a dashed border as decoration. A stack means a group. Use an outlined pill for a secondary action, an anchored menu for a choice and an inline field for editing content.

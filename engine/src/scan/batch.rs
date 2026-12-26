@@ -1,6 +1,6 @@
 //! Writes down what was read a little at a time. Somebody who's reading a comic has to be able to save their place in
 //! between.
-use super::{Got, Job, Look, Report, reads, same};
+use super::{Got, Job, Look, reads, same};
 use crate::{
     R, coming,
     shelf::{Found, GAP, Opened, Shelf, Stamp},
@@ -13,6 +13,23 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+#[derive(Default)]
+pub(crate) struct Report {
+    pub(crate) files: usize,
+    pub(crate) read: usize,
+    pub(crate) bytes: u64,
+    pub(crate) later: usize,
+    pub(crate) gone: usize,
+    /// Known, but nobody read it, because it was away for some of the time. The next look decides.
+    pub(crate) missed: usize,
+    /// Even a newly restored file with no previous index entry can need another read.
+    pub(crate) incomplete: bool,
+    pub(crate) hands: usize,
+    pub(crate) took: Duration,
+    pub(crate) edited: Vec<PathBuf>,
+    pub(crate) damaged: Vec<(PathBuf, Vec<String>)>,
+}
 
 const OFTEN: Duration = Duration::from_secs(1);
 /// The most that's held in memory before it's written down, in bytes. It's also what keeps each write short.
@@ -76,6 +93,7 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
     // It had to wait its turn, so look at the disk again. If the file's gone, or somebody already wrote down what's there
     // instead, they know better.
     let Ok(disk) = fs::metadata(&job.path).map(|m| Stamp::of(&m)) else {
+        r.incomplete = true;
         // Nobody read it, and nobody took it off the shelf either.
         r.missed += usize::from(!coming::is_list(&job.path) && shelf.stamp(&job.path)?.is_some());
         return Ok(());
@@ -90,6 +108,7 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
         Ok((o, _)) => o.unread && (look != Look::Check || !reads(&job.path)),
         Err(e) => e.is::<io::Error>(),
     };
+    r.incomplete |= unread;
     // Or it was away when it was opened, and it's back.
     if !list && job.before.is_some() && (unread || (got.is_err() && disk != job.now)) {
         r.missed += 1;
@@ -140,7 +159,7 @@ pub(super) fn here(root: &Path, at: &Path) -> bool {
 }
 /// Forgets files that are gone, with what was known about each. All at once, so a folder that was only half looked at is
 /// never taken for one that's known.
-pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report) -> R<()> {
+pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report, requested: Option<&str>) -> R<()> {
     let change = shelf.begin()?;
     for (path, was) in gone {
         let (now, comic) = (shelf.stamp(path)?, usize::from(!coming::is_list(path)));
@@ -153,6 +172,14 @@ pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report)
     }
     shelf.unset("scanning")?;
     shelf.set("known", "1")?;
+    // A later open needs its own walk, even if it came while this one was finishing.
+    if r.missed == 0
+        && !r.incomplete
+        && let Some(name) = requested
+        && shelf.requested()?.as_deref() == Some(name)
+    {
+        shelf.set("looked", name)?;
+    }
     change.commit()
 }
 
@@ -489,7 +516,23 @@ mod tests {
         let (job, mut r) = (Job { path: path.clone(), now, before: None }, Report::default());
         save(&shelf, Look::New, &job, Ok((half(), now)), None, &mut r).unwrap();
         assert_eq!(shelf.stamp(&path).unwrap().unwrap().changed, -1);
-        assert!(scan(&shelf, Look::New, Some(1)).unwrap().read == 1 && shelf.pages(&path).unwrap() == pages);
+        assert!(r.incomplete);
+        let retry = scan(&shelf, Look::New, Some(1)).unwrap();
+        assert!(!retry.incomplete && retry.read == 1 && shelf.pages(&path).unwrap() == pages);
+    }
+    #[test]
+    fn an_unread_new_file_keeps_the_startup_request_pending() {
+        let (_t, _, shelf) = Temp::with(&["1.cbz"]);
+        shelf.forget(&shelf.root.join("1.cbz")).unwrap();
+        shelf.request_look().unwrap();
+        let request = shelf.requested().unwrap();
+        let partial = |_: &Path, _: &File, _: u64| Ok(Opened { unread: true, ..Opened::default() });
+        let report = scan_with(&shelf, Look::New, Some(1), None, partial).unwrap();
+        assert!(report.incomplete && report.missed == 0);
+        assert_ne!(shelf.own("looked").unwrap(), request);
+        let retry = scan(&shelf, Look::New, Some(1)).unwrap();
+        assert!(!retry.incomplete && retry.read == 1);
+        assert_eq!(shelf.own("looked").unwrap(), request);
     }
     /// Another of your devices may delete its own copy because this one says it has every page.
     #[test]
@@ -610,7 +653,7 @@ mod tests {
         let ((back, was), (gone, old)) = (known(&shelf, "1.cbz"), known(&shelf, "2.cbz"));
         put_back(&t, &shelf, &back);
         let mut r = Report::default();
-        forget(&shelf, &[(&back, &was), (&gone, &old)], &mut r).unwrap();
+        forget(&shelf, &[(&back, &was), (&gone, &old)], &mut r, None).unwrap();
         assert_eq!((names(&shelf), r.gone, r.missed), (vec!["1.cbz".into()], 1, 1));
     }
     /// Three are there when the check starts. Then a drive drops one, and somebody takes another off the shelf.

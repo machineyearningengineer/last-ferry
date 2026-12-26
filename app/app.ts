@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, draft, folder, open, save, uncarry } from "local/ferry";
+import { ask, bare, carried, discussion, draft, folder, open, save, streamPage, uncarry } from "local/ferry";
 
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
@@ -15,7 +15,7 @@ type Coming = {
   from: string | null; why: string; over: boolean; odd: string[];
 };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
-type About = Omit<Series, "matched" | "coming" | "job"> & { rating: string | null; usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
+type About = Omit<Series, "matched" | "coming" | "job"> & { sources: string | null; rating: string | null; usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number; opens: boolean };
 
 function read(text: string) {
@@ -99,7 +99,9 @@ export async function about(series: string, _visit: number): Promise<About> {
   const { matched: _, coming: __, job: ___, ...plain } = row(it);
   const { maker, lang } = await usually(series);
   // Whoever made a chapter is named beside it, or in `usual`. Naming them here too would say it twice.
-  return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, rating: it.rating ?? null, private: it.private, with: it.with };
+  const labels = new Map([["title", "Title"], ["creator", "Creator"], ["summary", "Summary"], ["genres", "Tags"]]);
+  const sources = Object.entries(it.sources || {}).map(([field, label]) => (labels.get(field) || field) + ", " + label).join("\n");
+  return { ...plain, sources: sources || null, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, rating: it.rating ?? null, private: it.private, with: it.with };
 }
 // Who made most of a series, and in which language. It's said once at the top, so a row only says what's different about it.
 // Nothing, if a chapter doesn't say, because then the top would be claiming it too.
@@ -340,22 +342,49 @@ type Host = { at: string; title: string };
 export async function servers(_visit: number): Promise<Host[]> {
   return (await act("browse", {})).servers.map((s: Host) => ({ at: s.at, title: s.title }));
 }
-export async function connect(address: string, user: string, password: string): Promise<Host> {
+// Parse locally for the confirmation screen. Never echo a private path, query or user info.
+export async function destination(address: string, kind: string) {
+  const match = /^(https?):\/\/(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:\d{1,5})?(?:[/?]|$)/i.exec(address);
+  if (!match || /[\s\\#]/.test(address)) throw new Error("Check the server address.");
+  const plain = match[1].toLowerCase() === "http";
+  const host = match[2].toLowerCase();
+  const port = match[3] || "";
+  const loop = host === "127.0.0.1" || host === "[::1]";
+  const octets = host.split(".");
+  const local = loop || (octets.length === 4 && octets.every(n => /^(0|[1-9][0-9]{0,2})$/.test(n) && +n <= 255) &&
+    (octets[0] === "10" || (octets[0] === "192" && octets[1] === "168") || (octets[0] === "172" && +octets[1] >= 16 && +octets[1] <= 31)));
+  if ((port && (+port.slice(1) > 65535 || +port.slice(1) < 1)) ||
+      (plain && (!local || (kind === "Kavita" && !loop) || (!loop && address.replace(match[0], "") !== "")))) {
+    throw new Error("Use HTTPS for this connection.");
+  }
+  return { origin: (plain ? "http://" : "https://") + host + port, plain };
+}
+export async function connect(address: string, user: string, password: string, kind: string, origin: string): Promise<Host> {
+  const checked = await destination(address, kind);
+  if (origin !== checked.origin || ((checked.plain || kind === "Kavita") && (user || password))) throw new Error("Review this address again.");
   try {
-    const { at, server } = await act("connect", user ? { address, user, password } : { address });
+    const extra = kind === "Kavita" ? { profile: "opds:kavita-atom:0" } : user ? { user, password } : {};
+    const { at, server } = await act("connect", { address, ...extra });
     return { at, title: server };
   } catch (e) {
-    // The command line is told which option to add. Here there's a box for it.
-    if (e instanceof Error && e.message.includes("--user")) throw new Error("The server wants your name and password there. For Kavita, paste the OPDS link from your settings there instead");
-    throw e;
+    if (e instanceof Error && e.message.includes("--user") && !checked.plain && kind !== "Kavita") throw new Error("Sign in to this server.");
+    throw new Error(checked.plain ? "Try a secure HTTPS address." : user ? "Check your name and password." : "Couldn’t connect. Check the address and try again.");
   }
 }
 export async function disconnect(server: string): Promise<boolean> {
   await act("disconnect", { server });
   return true;
 }
+type ServerSharing = { server: string; series: { id: string; title: string; private: boolean }[]; public: boolean; confirm: string; applied: boolean };
+// Keep the entire list visible for review. The engine checks that the confirmation still covers it.
+export async function serverSharing(server: string, mode: string, confirm: string): Promise<ServerSharing> {
+  if (!["", "share", "hide"].includes(mode) || (!mode && confirm)) throw new Error("Choose whether to share or hide these series.");
+  const change = mode === "share" ? { share: true } : mode === "hide" ? { hide: true } : {};
+  const result = await act("server-sharing", { server, ...change, ...(confirm ? { confirm } : {}) });
+  return { server: result.server, series: result.series, public: result.public, confirm: result.confirm ?? "", applied: result.applied ?? false };
+}
 // `on` is the page it's on, which is where to keep it from.
-type Thing = { progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
+type Thing = { stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
 // `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
 // several are asked at once and each has its own trouble.
@@ -367,13 +396,24 @@ export async function browse(leaf: string): Promise<Listing> {
   } catch (e) {
     return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
   }
-  const folders = page.folders.map((f: Host) => ({ progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
-  const books = page.books.map((b: { progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({ progress: !!b.progress, id: b.book, title: b.title, on: page.at, at: null, here: b.here, why: b.why ?? "", keep: b.keep }));
+  const folders = page.folders.map((f: Host) => ({ stream: 0, progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
+  const books = page.books.map((b: { stream_pages?: number | null; progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({
+    stream: streamCount(b.stream_pages), progress: !!b.progress, id: b.book, title: b.title, on: page.at,
+    at: null, here: b.here, why: b.why ?? "", keep: b.keep,
+  }));
   // A server may list one thing twice, and a list on a screen can't.
   const things: Thing[] = [...folders, ...books];
   const seen = new Set<string>();
   const once = things.filter((t) => !seen.has(t.id) && seen.add(t.id));
   return { leaf, on: page.at, why: "", series: page.series, keep: page.keep, things: once.slice(0, 5000), next: page.next };
+}
+// OPDS counts fit a u32. Only one page is held at a time, regardless of the book’s length.
+function streamCount(n?: number | null): number {
+  return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 4294967295 ? n : 0;
+}
+export async function streamed(at: string, book: string, page: number): Promise<string> {
+  if (!streamCount(page)) throw new Error("Choose a page in this book.");
+  return streamPage({ at, book, page });
 }
 // A comparison never sends the local page. Only the button for that direction includes a flag.
 export async function serverProgress(at: string, book: string, direction: string): Promise<{ server: string; here: string; there: string; ahead: boolean; behind: boolean }> {
@@ -439,7 +479,7 @@ export async function exportAll(): Promise<boolean> {
 type Heap = { id: string; name: string; title: string; note: string; count: number; here: number; covers: string[] };
 type Comic = Series & { number: number; face: boolean };
 type Stacked = { id: string; says: string; undo: string };
-const heap = (h: Heap): Heap => ({ id: h.id, name: h.name, title: h.title, note: h.note, count: h.count, here: h.here, covers: h.covers });
+const heap = (h: Heap & { first_title?: string }): Heap => ({ id: h.id, name: h.name, title: h.name || (h.count > 1 && h.first_title ? `${h.first_title} + ${h.count - 1}` : h.title), note: h.note, count: h.count, here: h.here, covers: h.covers });
 const stacked = (id: string, says: string, ...back: [string, object][]): Stacked => ({ id, says, undo: back.length ? JSON.stringify(back) : "" });
 
 export async function piles(_at: string): Promise<Heap[]> {
@@ -510,12 +550,31 @@ export async function setCover(series: string, cover: string): Promise<boolean> 
   return true;
 }
 type Suggestion = { id: string; title: string; year: string; creator: string; summary: string; genres: string };
-export async function lookup(title: string): Promise<{ matches: Suggestion[] }> {
-  const { matches } = await act("lookup", { from: "anilist", title });
-  return { matches };
+export async function lookup(title: string, source: string): Promise<{ matches: Suggestion[] }> {
+  if (!title.trim()) throw new Error("Enter a title.");
+  if (source === "library") {
+    const { series } = await act("find", { words: title, most: 5 });
+    const matches = await Promise.all(series.map(async (s: Series) => {
+      const book = await act("about", { series: s.id });
+      return { id: s.id, title: book.original_title || book.title, year: "", creator: book.people.filter((p: string) => !book.makers.includes(p)).join(", "), summary: book.blurb, genres: book.tags.slice(0, 12).join(", ") };
+    }));
+    return { matches };
+  }
+  if (source === "anilist") {
+    const { matches } = await act("lookup", { from: source, title });
+    return { matches };
+  }
+  if (source.startsWith("server:")) {
+    const at = source.slice(7);
+    if (!at || !(await servers(0)).some(h => h.at === at)) throw new Error("Select a connected server.");
+    const page = await browse(at + " " + title);
+    if (page.why) throw new Error(page.why);
+    return { matches: page.things.filter(t => t.at).slice(0, 5).map(t => ({ id: t.id, title: t.title, year: "", creator: "", summary: "", genres: "" })) };
+  }
+  throw new Error("Choose where to find details.");
 }
-export async function saveDetails(series: string, title: string, creator: string, summary: string, genres: string): Promise<boolean> {
-  await act("correct", { series, ...(title ? { title } : {}), ...(creator ? { creator } : {}), ...(summary ? { summary } : {}), ...(genres ? { genres } : {}) });
+export async function saveDetails(series: string, title: string, creator: string, summary: string, genres: string, source: string): Promise<boolean> {
+  await act("correct", { series, source, ...(title ? { title } : {}), ...(creator ? { creator } : {}), ...(summary ? { summary } : {}), ...(genres ? { genres } : {}) });
   return true;
 }
 export async function correct(target: string, chapter: boolean, title: string, number: string, reset: boolean): Promise<boolean> {
@@ -591,4 +650,63 @@ export async function previewPile(file: string) {
 export async function acceptPile(file: string, print: string): Promise<Stacked> {
   const { id } = await act("open-pile", { file, keep: print });
   return stacked(id, "Made a pile", ["pile", { id, off: true }]);
+}
+
+// Native selection keeps folder access separate from private device sync. No path crosses into a link.
+type TalkRoom = { key: string; title: string };
+type TalkMessage = { id: string; by: string; name: string; say: string; page: number | null; votes: number; release: string; state: string };
+const localTalk = async (action: string, group: string, body: object) =>
+  read(await discussion({ action, group, told: JSON.stringify(body) }));
+
+export async function chooseTalk(group: string): Promise<TalkRoom> {
+  const title = await localTalk("attach", group, {});
+  return title ? { key: group, title } : { key: "", title: "" };
+}
+
+export async function readTalk(group: string, release: string, _visit: number) {
+  // The combined view is local and read-only. No folder receives any other group's key.
+  if (group.startsWith("all:")) {
+    const messages: TalkMessage[] = [];
+    let covered = 0;
+    const rooms = group.slice(4).split(",");
+    if (rooms.length > 16) throw new Error("Choose fewer communities.");
+    for (const key of rooms) {
+      const data = await localTalk("comments", key, { release, top: true });
+      covered += data.covered;
+      for (const m of data.comments) {
+        if (m.release !== release || m.state !== "shown" || messages.length >= 4096) throw new Error("Open one community at a time.");
+        messages.push({ ...m, id: key + ":" + m.id });
+      }
+    }
+    messages.sort((a, b) => b.votes - a.votes);
+    return { group, release, messages, covered };
+  }
+  const data = await localTalk("comments", group, { release, top: true });
+  const messages: TalkMessage[] = data.comments;
+  if (messages.length > 4096 || messages.some(m => m.release !== release || m.state !== "shown")) throw new Error("Check this discussion.");
+  return { group, release, messages, covered: data.covered };
+}
+
+export async function writeTalk(group: string, release: string, name: string, say: string, page: number, retract: string) {
+  const result = retract
+    ? await localTalk("respond", group, { release, action: "retract", comment: retract })
+    : await localTalk("comment", group, page > 0 ? { release, name, say, page } : { release, name, say });
+  if (!result?.by || !result?.id) throw new Error("Couldn’t confirm the change.");
+  return { group, by: result.by, release, retracted: Boolean(retract) };
+}
+
+type BackupChoice = { id: string; title: string; state: string; upto: string };
+type BackupRow = BackupChoice & { change: string; choices: BackupChoice[] };
+type Backup = {
+  operation: string; state: string; confirm: string; total: number; committed: number; undone: number;
+  skipped: number; conflicts: number; uncertain: number; rows: BackupRow[]; next: number; picks: string;
+};
+export async function mihonBackup(file: string, previous: string, row: string, choice: string, skip: number, confirm: string, mode: string, operation: string): Promise<Backup> {
+  const picks = previous ? JSON.parse(previous) : {};
+  const resolve = JSON.stringify(row ? { ...picks, ...Object.fromEntries([[row, choice]]) } : picks);
+  if (mode && (!operation || !["status", "resume", "cancel", "undo"].includes(mode))) throw new Error("Check this import.");
+  const result = await act("mihon", mode === "status" ? { status: operation } : mode === "resume" ? { resume: operation } :
+    mode === "undo" ? { undo: operation } : mode === "cancel" ? { cancel: operation } :
+    { file, resolve, skip, most: 20, ...(confirm ? { confirm } : {}) });
+  return { ...result, picks: resolve };
 }

@@ -466,6 +466,7 @@ dependencies = [
  "deunicode",
  "ferry-core",
  "ferry-discussion",
+ "ferry-integrations",
  "ferry-look",
  "getrandom 0.4.4",
  "lepton_jpeg",
@@ -480,6 +481,10 @@ dependencies = [
  "unicode-normalization",
  "ureq",
 ]
+
+[[package]]
+name = "ferry-integrations"
+version = "0.1.0"
 
 [[package]]
 name = "ferry-look"

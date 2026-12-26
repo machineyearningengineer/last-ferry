@@ -14,6 +14,20 @@ use std::{
 const RETRY: Duration = Duration::from_millis(2);
 pub(crate) const GAP: Duration = RETRY.saturating_mul(3);
 
+fn retry() -> impl FnMut(i32) -> bool {
+    let mut since = Instant::now();
+    move |tries| {
+        if tries == 0 {
+            since = Instant::now();
+        }
+        if since.elapsed() >= Duration::from_secs(5) {
+            return false;
+        }
+        std::thread::sleep(RETRY);
+        true
+    }
+}
+
 const SCHEMA: &str = include_str!("schema.sql");
 const YOURS: &str = include_str!("yours.sql");
 /// The first test versions kept each kind of fact in a table of its own. Those are read once and left alone.
@@ -72,7 +86,7 @@ impl Idle {
 pub(super) struct Db {
     /// Always there, until it's given back.
     db: Option<Connection>,
-    at: PathBuf,
+    pub(super) at: PathBuf,
     same: Same,
     idle: &'static Idle,
 }
@@ -109,17 +123,7 @@ impl Db {
     fn fresh(at: &Path) -> R<Connection> {
         let _turn = disk::turn(at.parent().unwrap_or(at), "index")?;
         let mut db = Connection::open(at)?;
-        let mut since = Instant::now();
-        db.busy_handler(Some(move |tries| {
-            if tries == 0 {
-                since = Instant::now();
-            }
-            if since.elapsed() >= Duration::from_secs(5) {
-                return false;
-            }
-            std::thread::sleep(RETRY);
-            true
-        }))?;
+        db.busy_handler(Some(retry()))?;
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "normal")?;
         db.pragma_update(None, "foreign_keys", true)?;
@@ -149,6 +153,7 @@ impl Db {
         )?;
         db.execute("create index if not exists yours.theirs_same on theirs(shelf, same, who)", [])?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
+        db.execute("create index if not exists yours.fact_now on fact(at) where what = 'now'", [])?;
         for (name, on) in [("private_by", "private"), ("fact_is", "is"), ("fact_joined", "joined")] {
             db.execute(&format!("create index if not exists yours.{name} on fact(spot) where what = '{on}'"), [])?;
         }
@@ -286,3 +291,6 @@ mod tests {
 
 #[cfg(test)]
 mod performance;
+
+#[cfg(test)]
+mod signing;

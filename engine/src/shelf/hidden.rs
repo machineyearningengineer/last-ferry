@@ -13,6 +13,7 @@ use ferry_core::Print;
 use rusqlite::{Row, params};
 use std::collections::BTreeMap;
 
+mod server;
 #[cfg(test)]
 pub(super) mod tests;
 
@@ -102,6 +103,10 @@ impl Shelf {
     /// Keeps a series private, or shares it again.
     pub(crate) fn keep_private(&self, series: &Series, yes: bool) -> R<()> {
         let change = self.begin()?;
+        self.choose_private(series, yes)?;
+        change.commit()
+    }
+    pub(crate) fn choose_private(&self, series: &Series, yes: bool) -> R<()> {
         let (at, series, (about, id)) = (self.tick()?, Known::of(series), self.folder_of(&series.place));
         // It still came from a server, and its next comic belongs with it.
         if let Some((value, at)) = self.goes_by(series.place)?.map_or(Ok(None), |id| self.server_in(id))? {
@@ -119,7 +124,7 @@ impl Shelf {
         }
         self.says(CHOICE, id, if yes { HOLDS } else { "" }, at)?;
         self.says(&about, 0, &id.to_string(), at)?;
-        change.commit()
+        Ok(())
     }
     /// Keeps a folder private before anything from a server is put in it, and remembers which server. If you chose that
     /// for it yourself, there's nothing to add.

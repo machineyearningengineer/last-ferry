@@ -1,11 +1,26 @@
 // What you say about a comic: whether you liked it, and your tags. Only you see it.
 use chevron from "../look/parts.contract"
 use Labelled from "./shapes.contract"
-use Look, Small, Touch from "../look/style.contract"
+use Face, Look, Small, Touch from "../look/style.contract"
 
-type Verdict = { id: string, says: string }
-fn verdicts() -> Verdict[3] = [Verdict(id="loved", says="Loved it"), Verdict(id="liked", says="Liked it"), Verdict(id="no", says="Not for me")]
+type Verdict = { id: string, says: string, icon: string }
+fn verdicts() -> Verdict[3] = [Verdict(id="loved", says="Loved it", icon="♥︎"), Verdict(id="liked", says="Liked it", icon="👍︎"), Verdict(id="no", says="Not for me", icon="👎︎")]
 fn wears(has: string[], tag: string) -> bool = has.some(t => t.toLowerCase() == tag.toLowerCase())
+
+component RateFrame:
+  props:
+    is: string
+  inject:
+    look: Look
+  view:
+    row(position="absolute", top=4, bottom=4, left=0, right=0, align-items="center", justify-content="space-between", padding="0 8px", box-sizing="border-box", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(is == "" ? look.rule : look.ink), pointer-events="none", aria-hidden=true):
+      if is == "" || is == "loved":
+        svg(viewBox="0 0 20 20", width=18, height=18, color=look.ink, aria-hidden=true):
+          path(d="M10 17 C8 15 2 11 2 7 C2 2 7 1 10 5 C13 1 18 2 18 7 C18 11 12 15 10 17 Z", fill=(is == "loved" ? "currentColor" : "none"), stroke="currentColor", stroke-width=2)
+      else:
+        image((is == "liked" ? "symbol:sf/hand.thumbsup.fill" : "symbol:sf/hand.thumbsdown.fill"), width=16, height=16, color=look.ink, aria-hidden=true)
+      svg(viewBox="0 0 16 16", width=16, height=16, color=look.ink, aria-hidden=true):
+        path(d=chevron(false), fill="currentColor")
 
 // One control keeps the reader’s choice visible. Choosing the same one clears it.
 component Rating:
@@ -15,36 +30,72 @@ component Rating:
   inject:
     look: Look
   derive label = first(verdicts().filter(v => v.id == is).map(v => v.says)) ?? "Rate"
-  state expanded = false
-  action toggle:
-    expanded = !expanded
-  action pick(value: string):
-    expanded = false
-    rate(value)
   view:
-    column(testId="rating", align-items="flex-start"):
-      button(press=toggle, appearance="none", display="flex", align-items="center", gap=8, min-height=48, aria-expanded=expanded, aria-label=(is == "" ? "Rate this series" : `Your rating: ${label}. Change rating`), testId="rate-open"):
-        row(min-height=40, padding="0 12px", box-sizing="border-box", gap=8, align-items="center", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(expanded ? look.ink : look.rule)):
-          if is == "" || is == "loved":
-            svg(viewBox="0 0 20 20", width=18, height=18, color=look.ink, aria-hidden=true):
-              path(d="M10 17 C8 15 2 11 2 7 C2 2 7 1 10 5 C13 1 18 2 18 7 C18 11 12 15 10 17 Z", fill=(is == "loved" ? "currentColor" : "none"), stroke="currentColor", stroke-width=2)
-          else:
-            image((is == "liked" ? "symbol:sf/hand.thumbsup.fill" : "symbol:sf/hand.thumbsdown.fill"), width=16, height=16, color=look.ink, aria-hidden=true)
-          text(label, class=Small, font-weight=600, color=look.ink, testId="rate-current")
-          svg(viewBox="0 0 16 16", width=16, height=16, color=look.ink, aria-hidden=true):
-            path(d=chevron(expanded), fill="currentColor")
-      if expanded:
-        row(width="100%", flex-wrap="wrap", gap=4, role="group", aria-label="Your rating"):
-          for v in verdicts() key=v.id:
-            button(press=pick(v.id == is ? "none" : v.id), appearance="none", border-radius=look.pill_corner, min-height=48, padding="0 12px", background-color=(v.id == is ? look.ink : look.bg), aria-pressed=(v.id == is), testId=`rate-${v.id}`):
-              text(v.says, class=Small, color=(v.id == is ? look.bg : look.ink))
-          if is != "":
-            button(press=pick("none"), appearance="none", min-height=48, padding="0 12px", testId="rate-clear"):
-              text("Clear rating", class=Small, color=look.sub)
+    row(testId="rating", position="relative", height=48, align-items="center"):
+      RateFrame(is=is)
+      button(popovertarget="rate-menu", aria-haspopup="menu", buttonStyle="plain", min-height=48, min-width=(is == "" ? 112 : 144), padding="0 32px", aria-label=(is == "" ? "Rate this series" : `Your rating: ${label}. Change rating`), testId="rate-open"):
+        text(label, class=Face, font-weight=600, color=look.ink, testId="rate-current")
+      // A native pull-down accepts one text label per row. The host draws the selected check.
+      column(id="rate-menu", popover="auto", role="menu", aria-label="Your rating", testId="rate-menu"):
+        for v in verdicts() key=v.id:
+          button(press=rate(v.id == is ? "none" : v.id), popovertarget="rate-menu", popovertargetaction="hide", role="menuitemradio", aria-checked=(v.id == is), aria-label=(v.id == is ? `${v.says}. Select again to clear` : v.says), min-height=48, testId=`rate-${v.id}`):
+            text(`${v.icon}  ${v.says}`)
+
+// A virtual chapter row cannot own a native pull-down. Its button anchors
+// a single panel outside the list, so opening it does not move the list.
+component StoryRate:
+  props:
+    is: string
+  inject:
+    look: Look
+  derive label = first(verdicts().filter(v => v.id == is).map(v => v.says)) ?? "Rate"
+  // Dismiss the keyboard and leave a draft tag intact before opening.
+  action prepare:
+    blur()
+  view:
+    row(testId="rating", position="relative", height=48, align-items="center"):
+      RateFrame(is=is)
+      button(press=prepare, popovertarget="story-rating", popovertargetaction="show", aria-haspopup="dialog", buttonStyle="plain", min-height=48, min-width=(is == "" ? 112 : 144), padding="0 32px", aria-label=(is == "" ? "Rate this series" : `Your rating: ${label}. Change rating`), testId="rate-open"):
+        text(label, class=Face, font-weight=600, color=look.ink, testId="rate-current")
+
+component StoryRating:
+  props:
+    is: string
+    rate: action
+  inject:
+    look: Look
+  view:
+    column(width="100%", padding=8, box-sizing="border-box", testId="story-rate-options"):
+      for v in verdicts() key=v.id:
+        button(press=rate(v.id == is ? "none" : v.id), appearance="none", display="flex", width="100%", min-height=48, align-items="center", gap=12, padding="0 12px", box-sizing="border-box", border-radius=look.pill_corner, background-color=(v.id == is ? look.panel : look.bg), aria-pressed=(v.id == is), aria-label=(v.id == is ? `${v.says}. Select again to clear` : v.says), testId=`rate-${v.id}`):
+          image((v.id == "loved" ? "symbol:sf/heart.fill" : v.id == "liked" ? "symbol:sf/hand.thumbsup.fill" : "symbol:sf/hand.thumbsdown.fill"), width=18, height=18, color=look.ink, aria-hidden=true)
+          text(v.says, flex=1, class=Small, font-weight=600, color=look.ink, text-align="left")
+          if v.id == is:
+            image("symbol:sf/checkmark", width=16, height=16, color=look.ink, aria-hidden=true, testId="rate-selected")
 
 fn counted(all: Labelled[500], tag: string) -> number = first(all.filter(t => t.tag.toLowerCase() == tag.toLowerCase()).map(t => t.count)) ?? 1
 // Ones you have already, that go with what you've typed.
 fn offered(all: Labelled[500], has: string[], typed: string) -> string[] = all.map(t => t.tag).filter(t => !wears(has, t) && t.toLowerCase().includes(typed.trim().toLowerCase())).slice(0, 5)
+
+component TagAdd:
+  props:
+    empty: bool
+    start: action
+  inject:
+    look: Look
+  view:
+    button(press=start, appearance="none", min-height=48, display="flex", align-items="center", aria-label="Add a tag", testId="tags-add"):
+      row(height=40, min-width=40, box-sizing="border-box", gap=8, align-items="center", justify-content="center", padding-left=(empty ? 8 : 0), padding-right=(empty ? 8 : 0), border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.rule):
+        image("symbol:plus", width=14, height=14, color=look.ink, aria-hidden=true)
+        if empty:
+          text("Tag", class=Small, font-weight=600, color=look.ink)
+
+keyframes showTag:
+  from opacity=0 translate="0 -4px"
+  to opacity=1 translate="0 0"
+
+keyframes hideTag:
+  to opacity=0 translate="0 -4px"
 
 // Tags where they are, with nothing to open. The plus turns into one you type in, and pressing one opens it up.
 component Tags:
@@ -60,6 +111,7 @@ component Tags:
     look_for: action
   inject:
     look: Look
+    reduced: bool
   state whole = false
   state typed = ""
   state held = ""
@@ -81,14 +133,16 @@ component Tags:
     else:
       set_tag(typed.trim(), false)
       typed = ""
+      focus("tag-entry")
   action choose(tag: string):
     set_tag(tag, false)
     typed = ""
+    focus("tag-entry")
   action drop(tag: string):
     set_tag(tag, true)
     held = ""
   view:
-    column(width="100%", flex-direction=(above ? "column-reverse" : "column"), testId="tags"):
+    column(width="100%", flex-direction=(above ? "column-reverse" : "column"), testId="tags", -exact-layout-transition=(reduced ? "none" : "240ms ease-out")):
       row(width="100%", column-gap=8, flex-wrap="wrap", align-items="center"):
         for t in few key=t:
           if t == held:
@@ -101,24 +155,20 @@ component Tags:
               button(press=drop(t), disabled=asking, appearance="none", class=Touch, width=40, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label=`Take off ${t}`, testId=`off-${t}`):
                 image("symbol:close", width=14, height=14, color=look.bg, aria-hidden=true)
           else:
-            button(press=hold(t), appearance="none", min-height=48, max-width="100%", display="flex", align-items="center", aria-expanded=false, testId=`tag-${t}`):
+            button(press=hold(t), appearance="none", min-height=48, max-width="100%", display="flex", align-items="center", aria-expanded=false, testId=`tag-${t}`, -exact-layout-transition=(reduced ? "none" : "240ms ease-out"), animation=(reduced ? "none" : "showTag 200ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "hideTag 200ms ease-in both")):
               text(t, class=Small, font-weight=600, color=look.ink, line-clamp=1, border-radius=look.pill_corner, padding="8px 16px", border-width=2, border-style="solid", border-color=look.rule)
         if all.length > 9:
           button(press=more, appearance="none", min-height=48, display="flex", align-items="center", aria-expanded=whole, aria-label=(whole ? "Fewer tags" : `${all.length - 8} more tags`), testId="tags-more"):
             text(whole ? "Fewer" : `+${all.length - 8}`, class=Small, font-weight=600, color=look.sub, padding="8px")
         if adding:
-          row(height=40, margin="4px 0", width=200, max-width="100%", box-sizing="border-box", align-items="center", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.ink, background-color=look.panel):
-            input(value=typed, input=type, submit=enter, autofocus=true, enterkeyhint="done", placeholder="New tag", aria-label="New tag", autocapitalize="none", autocorrect="off", appearance="none", flex=1, min-width=0, height=36, padding="0 0 0 12px", color=look.ink, class=Small, testId="new-tag")
+          row(height=40, margin="4px 0", width="100%", testId="tag-editor", -exact-layout-transition=(reduced ? "none" : "240ms ease-out"), animation=(reduced ? "none" : "showTag 200ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "hideTag 200ms ease-in both"), box-sizing="border-box", align-items="center", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.ink, background-color=look.panel):
+            input(id="tag-entry", value=typed, input=type, submit=enter, autofocus=true, enterkeyhint="done", placeholder="New tag", aria-label="New tag", autocapitalize="none", autocorrect="off", appearance="none", flex=1, min-width=0, height=36, padding="0 0 0 12px", color=look.ink, class=Small, testId="new-tag")
             button(press=begin, appearance="none", class=Touch, width=40, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Stop adding tags", testId="tags-done"):
               image("symbol:close", width=14, height=14, color=look.sub, aria-hidden=true)
         else:
-          button(press=begin, appearance="none", min-height=48, display="flex", align-items="center", aria-label="Add a tag", testId="tags-add"):
-            row(height=40, min-width=40, box-sizing="border-box", gap=8, align-items="center", justify-content="center", padding-left=(all.isEmpty() ? 12 : 0), padding-right=(all.isEmpty() ? 16 : 0), border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.rule):
-              image("symbol:plus", width=14, height=14, color=look.ink, aria-hidden=true)
-              if all.isEmpty():
-                text("Tag", class=Small, font-weight=600, color=look.ink)
+          TagAdd(empty=all.isEmpty(), start=begin)
       if adding && !offered(every, all, typed).isEmpty():
-        scroll(overflow-x="auto", overflow-y="hidden", width="100%", role="group", aria-label="Tags you have", testId="offered"):
+        scroll(overflow-x="auto", overflow-y="hidden", width="100%", role="group", aria-label="Tags you have", testId="offered", -exact-layout-transition=(reduced ? "none" : "240ms ease-out"), animation=(reduced ? "none" : "showTag 200ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "hideTag 200ms ease-in both")):
           row(gap=8, align-items="center"):
             for t in offered(every, all, typed) key=t:
               button(press=choose(t), disabled=asking, appearance="none", min-height=48, flex-shrink=0, display="flex", align-items="center", testId=`put-${t}`):

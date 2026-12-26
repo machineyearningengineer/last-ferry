@@ -1,6 +1,14 @@
 # Members, early chapters and comments
 
-**Chapter discussions work locally through the command line.** Group owners can delegate moderation. Membership, public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
+**Chapter discussions work locally in the Apple apps and the command line.** Group owners can delegate moderation. Membership, public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
+
+## Open a discussion in the app
+
+Choose **Discuss this chapter** from the reader’s **•••** menu, at chapter end or from the chapter’s editions. Enter the community public key and choose the existing local discussion folder with its signed rules. Ferry checks the folder each time. Cloud placeholders and folders inside the library are refused. This never selects or changes the folder for device sync.
+
+Switch communities to see their separate threads. **All my communities** combines the selected local folders for this release. Each post shows its source, and you must choose one community before composing. Open **Discussions** from a series to choose the chapter. The reader shows top comments and can narrow them to the current page. Check the destination before signing. Only that community receives the post. Existing copies can survive retraction. Folder access and the list of identities you can retract from this screen last for this session. Reopen the folder next time.
+
+After building for Mac, run `sh app/tests/discussion-native.sh` to check the signed folder, posting, reading, retraction and refusal of a replacement directory with temporary data.
 
 ## Try a discussion
 
@@ -20,7 +28,11 @@ ferry comments GROUP Talk RELEASE Books --top
 ferry respond GROUP Talk RELEASE ID retract Books
 ```
 
-Use the ID printed when posting. Only another reader can vote. Only the writer can retract. Replies keep their parent’s page. The saved reading position determines which comments are shown. Use `--reveal` to read ahead. A name can be reused by anyone, so compare the public keys too.
+Use the ID printed when posting. Only another reader can vote. Only the writer can retract. Replies keep their parent’s page or place. The saved reading position determines which comments are shown. Use `--reveal` to read ahead. A name can be reused by anyone, so compare the public keys too.
+
+**One series.** Use `ferry comments GROUP Talk RELEASE Books --series` with a release on your shelf. Ferry shows discussions for the releases grouped with it on this device. Every comment keeps its original release ID. Use that ID when replying. Each chapter’s saved page protects its own spoilers. Comments without a position are visible even on chapters you haven’t started. Readers who group their books differently may see a different set of chapters.
+
+**One moment.** For a recording, use `ferry comment GROUP Talk RELEASE Robin "Here comes the boat" Books --place '{"file":1,"seconds":45}'`. Files count from one and seconds from zero. Use either `--page` or `--place`. Without a local copy Ferry can check the location format but cannot check the recording or its duration. A saved comic page never uncovers a timestamp. Use `--reveal` in `comments` or `replies` to see it along with other spoilers.
 
 **Replies.** Run `replies` to see unread replies across chapters, or use `--wait` to wait up to 300 seconds. Ferry checks every two seconds while waiting. It needs an existing local identity and scans the folder each time. A reply to yourself never alerts you. Replies to withdrawn messages are omitted. Use `--seen` with a reply ID to acknowledge it privately. Spoiler protection applies unless you use `--reveal`. No background service, device notification or shared read receipt is involved.
 

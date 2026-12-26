@@ -45,6 +45,7 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 ## Before you share
 
 - **A whole-shelf invitation includes later additions.** A normal copy from another Ferry can be shared immediately with existing guests or anyone allowed by your public setting. Copy into a separate closed shelf if you need to review it first. Files kept from a connected server with `keep` start private.
+- **Sharing** next to a connected server lets you review all series kept from it on this shelf. Preview the change and check who can see them before confirming. New series still start private. Later chapters in a shared series are shared too. Making a series private again cannot recall copies. If Ferry can’t trace every chapter to that server, review the series individually.
 - **A [second address](fitting-in.md#i-want-to-send-someone-a-link)** is optional. If the first address is unreachable, the second can see your IP address and connection timing. Ferry remembers the route privately with that invitation for downloads and repairs.
 - **Keep private** turns **Visible to guests** off. Your paired devices still see the series. Turning it back on lets people with shelf access see it again. It doesn't start sharing. Check `ferry shown` for other series affected by the change.
 - **Pause guest sharing** blocks new guest requests, including public readers. Your own devices can still copy. An answer already in flight can finish. Resuming restores the same audience.
@@ -90,6 +91,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
 | Copy from a plain file server, with `?plain` | The same as any website. **Anybody on the way can read it too,** because it isn’t a private line |
 | Connect to a server, browse or save chapters | The server sees your address, any sign-in you supply and which lists and files you request. Ferry saves connection details on this device |
+| Read one page from a server | The server can see each page you request and when. It may record those requests. Ferry sends no progress update. The Apple apps retain up to three recent images as temporary files and clear them when the app next starts |
 | Compare places or use the server’s place | The Komga or Kavita server gets your usual sign-in, the catalogue request and the ID of the book or chapter you asked about. It doesn’t get your local page |
 | Send my place | That same server also gets the page or that you’ve finished. Kavita gets the library, series and volume IDs too. [Only when you ask](fitting-in.md#compare-reading-progress) |
 | Ask AniList for details | AniList sees your address and the title you send, even for a private series. You choose which details to keep on your own devices |
@@ -138,6 +140,12 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 # Proposed, not built
 
 **None of this protects you today.** It’s a plan for letting strangers help each other without a list of who reads what. It waits for homes behind a router to be reachable, for more testing, and for somebody outside to review it.
+
+## What has been checked locally
+
+The [relay rules](../core/integrations/src/relay.rs) and [tests](../core/laws/relay.rs) cover a proposed choice. In Fast mode an unanswered question means wait for permission. A refusal stops further prompts. Friends only rules out passing traffic for strangers even after an earlier yes. Helping a friend requires a current invitation and a separate agreement on both sides. Either side can end it. A replacement invitation needs a new agreement.
+
+**Ferry has no live relay service.** These tests use invented invitation identities. They save no permissions, publish no addresses and carry no traffic. The rules leave [existing guest and public access](#who-can-ask-your-ferry) unchanged. Whole-shelf guests can still receive later shared additions.
 
 ## The idea
 

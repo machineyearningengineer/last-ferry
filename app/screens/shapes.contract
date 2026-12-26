@@ -1,7 +1,7 @@
 // What the engine's answers look like, and how to say them.
 use Dress from "../look/choice.contract"
 
-type Screen = { prefersReducedMotion: bool, width: number, height: number, safeAreaTop: number, safeAreaRight: number, safeAreaBottom: number }
+type Screen = { prefersReducedMotion: bool, width: number, height: number, safeAreaTop: number, safeAreaLeft: number, safeAreaRight: number, safeAreaBottom: number }
 type Place = { platform: string }
 // Where the pictures are, and how looking through your folder is going.
 type Opening = { at: string, look: number }
@@ -62,7 +62,7 @@ type Gaps = { release: string?, pages: number[5000], stuck: bool, with: string? 
 type Host = { at: string, title: string }
 type Listing = { leaf: string, on: string, why: string, series: bool, keep: string, things: Thing[5000], next: string? }
 type Onward = { of: string, at: string }
-type Thing = { progress: bool, id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string }
+type Thing = { stream: number, progress: bool, id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string }
 // Something you remember, whether or not it’s here. `maybe` is a series that only has the same name.
 type Kept = { id: string, title: string, kind: string, along: string, upto: string, score: string, here: bool, maybe: Named? }
 type Named = { id: string, title: string }
@@ -82,6 +82,7 @@ type Inside = { id: string, name: string, note: string, tags: string[], all: Mem
 // What was done to a pile, and how to take it back. Both are empty if nothing changed.
 type Stacked = { id: string, says: string, undo: string }
 type About = {
+  sources: string?,
   id: string,
   title: string,
   here: number,
