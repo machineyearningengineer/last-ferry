@@ -54,8 +54,8 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 |---|---|
 | Carry on | The amber button, at the top of the shelf and on every series |
 | See the chapters | Tap a cover, including the big one you’re in the middle of |
-| Turn the page | Swipe, or tap a side. The arrow keys and Space work too |
-| See the controls | Tap the middle. Turning a page hides them |
+| Turn the page | Swipe, or tap a side. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. A long chapter ending scrolls before Space takes you on |
+| See the controls | Tap the middle or press Return on a Mac. Turning a page hides them |
 | Go to a page | Drag the light along the route. It shows the page before you let go, and offers the way back |
 | Go to a chapter | The arrows beside the route, or **Chapters**, which opens at the one you’re on |
 | Look closer | Tap the middle twice, or pinch |
