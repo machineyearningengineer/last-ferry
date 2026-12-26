@@ -18,8 +18,10 @@ use serde_json::{Value, json};
 use std::{fmt::Write, fs, path::Path};
 
 mod progress;
+mod sharing;
 mod stream;
 pub(crate) use progress::PROGRESS;
+pub(crate) use sharing::SHARING;
 pub(crate) use stream::STREAM;
 
 const FILE: &str = "servers.json";
@@ -157,8 +159,16 @@ impl Server {
     /// What a file on it is known by here, and where it is.
     pub(crate) fn book(&self, from: &Page, book: &Book) -> Option<(String, String)> {
         let path = self.line.follow(&from.path, &book.link)?;
-        let print = Print::of(format!("{} {}", self.id, self.line.short(&path)).as_bytes()).to_string();
-        Some((print.chars().take(12).collect(), path))
+        // Keep the old spelling for IDs only. Otherwise existing copies would disappear from browse and progress.
+        let legacy;
+        let identity = if book.holds != Holds::Nothing && book.link.contains("markAsRead=true") {
+            legacy = self.line.follow(&from.path, &book.link.replace("markAsRead=true", "markAsRead=false"))?;
+            &legacy
+        } else {
+            &path
+        };
+        let print = Print::of(format!("{} {}", self.id, self.line.short(identity)).as_bytes()).to_string();
+        Some((print.chars().take(12).collect(), feed::without_progress(&path)))
     }
     /// The page that answers a search.
     fn search(&self, words: &str) -> R<Spot> {

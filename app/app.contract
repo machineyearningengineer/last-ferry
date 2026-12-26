@@ -1,6 +1,6 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
-use Sharing, Reading, About, Chapter, Closet, Copied, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain, Problem from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, stands from "./screens/ways.contract"
@@ -18,7 +18,7 @@ use Guests from "./screens/seen.contract"
 use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
 use Filters, Kept, Sought, filters, tagged from "./screens/filter.contract"
 use Here, Person, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
-use Comparison, Servers, There from "./screens/servers.contract"
+use Comparison, ServerAccess, ServerReview, Servers, StreamReader, There from "./screens/servers.contract"
 use Headings, MatchedField from "./screens/columns.contract"
 use Elsewhere from "./screens/elsewhere.contract"
 
@@ -33,6 +33,7 @@ routes nav:
   read "/read/:release"
   // Somewhere on a server of yours.
   there "/there/:at/:title"
+  stream "/stream"
   details "/details/:subject" modal detents="medium,large"
   contents "/contents" modal detents="medium,large"
   // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
@@ -844,7 +845,13 @@ component App:
     after(1, takeScanned)
   action takeScanned:
     // An invitation is to somebody else's shelf. Only a device of yours belongs on the pairing screen.
-    if scanned.includes("?invite="):
+    if !scanned.startsWith("ferry://") || !scanned.includes("?pair="):
+      pairing = ""
+      leaving = ""
+      adding = false
+      via = ""
+      linked_screen = ""
+      trying_copy = false
       copy_current = false
       link = scanned
       nav = replace(nav, path("copy"))
@@ -993,6 +1000,7 @@ component App:
     begun = begun.concat([fresh_keep]).slice(-30)
     fresh_keep = ""
   action toServers:
+    closeServerReview()
     disconnecting = ""
     connecting = false
     dropping = ""
@@ -1235,16 +1243,55 @@ component App:
   action looked:
     changes = changes + 1
   state link = ""
+  state via = ""
+  state linked_screen = ""
+  state trying_copy = false
+  derive portable_name = link.trim().startsWith("ferry:") && !link.trim().startsWith("ferry://") || link.trim().startsWith("https://") && link.trim().includes("#ferry:")
+  derive portable_part = link.trim().startsWith("https://") ? (first(link.trim().slice(0, 4096).split("#").slice(1, 2)) ?? "") : link.trim()
+  derive comic_link = portable_name && (first(portable_part.slice(0, 4096).split("?")) ?? "").includes("/")
+  derive link_busy = pending(linked_book) || pending(copied)
+  derive link_failed = linked_screen == active_screen && failed(linked_book) && !pending(linked_book)
+  mutation linked_book as shape Linked then openLinked
+  action typeVia(value: string):
+    via = value
+    copy_current = false
+  action openLinked:
+    if linked_screen == active_screen && top(nav).name == "copy":
+      match linked_book:
+        some(item):
+          link = ""
+          via = ""
+          linked_screen = ""
+          fresh(item.page)
+          linked_open = true
+          previewing_link = true
+          bars = true
+          in_hand = ""
+          if release != "":
+            nav = reset(nav, path("read", item.release))
+          else:
+            nav = replace(nav, path("read", item.release))
+        none:
+          linked_screen = ""
   state copy_current = false
   mutation copied as shape Copied then landed
   action typed(value: string):
     if link != value:
+      linked_screen = ""
+      via = ""
+      trying_copy = false
       copy_current = false
     link = value
   action fetchAll:
-    if link.trim() != "" && !pending(copied):
-      copy_current = true
-      send copied = copyFrom(link.trim())
+    if link.trim() != "" && !link_busy:
+      if comic_link:
+        let approved = link_failed
+        linked_screen = active_screen
+        trying_copy = approved
+        send linked_book = openComic(link.trim(), via.trim(), approved)
+      else:
+        copy_current = true
+        send copied = copyFrom(link.trim(), via.trim())
   derive had_all = match copied { case some(c) => c.queued == 0 && c.unreadable == 0, case none => false }
   derive torn = match copied { case some(c) => c.unreadable, case none => 0 }
   action landed:
@@ -1252,6 +1299,7 @@ component App:
     if copy_current && top(nav).name == "copy" && !had_all && torn == 0:
       copy_current = false
       link = ""
+      via = ""
       nav = back(nav)
 
   action setStyle(value: string):
@@ -1345,6 +1393,11 @@ component App:
     checkSharing()
     nav = push(nav, path("arriving"))
   action toCopy:
+    link = ""
+    trying_copy = false
+    linked_screen = ""
+    copy_current = false
+    via = ""
     nav = push(nav, path("copy"))
   action toSettings:
     nav = push(nav, path("settings"))
@@ -1360,7 +1413,14 @@ component App:
     nav = push(nav, path("dress"))
   // Somebody opened a link that belongs to this app.
   action follow(url: string):
-    nav = go(nav, url)
+    if top(nav).name == "copy" && url.startsWith("/join?"):
+      linked_screen = ""
+      copy_current = false
+      via = ""
+      link = ""
+      nav = go(back(nav), url)
+    else:
+      nav = go(nav, url)
   action toDevices:
     adding = false
     nav = push(nav, path("devices"))
@@ -1386,6 +1446,12 @@ component App:
     else:
       leave()
   action leave:
+    if top(nav).name == "copy":
+      link = ""
+      via = ""
+      linked_screen = ""
+      copy_current = false
+      trying_copy = false
     cover_target = ""
     looking_for = ""
     correcting = ""
@@ -1572,7 +1638,7 @@ component App:
               button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):
                 text("Add comics")
               button(press=toCopy, popovertarget="new", popovertargetaction="hide", testId="copy"):
-                text("Copy a shelf")
+                text("Open a link")
               button(press=toServers, popovertarget="new", popovertargetaction="hide", testId="servers-open"):
                 text("From a server")
               button(press=toList, popovertarget="new", popovertargetaction="hide", testId="pile-open"):
@@ -1634,6 +1700,12 @@ component App:
                 text(story.private ? "Stop keeping it private" : "Keep private")
               button(press=removeSeries, popovertarget="whole", popovertargetaction="hide", testId="remove-all"):
                 text(roomy ? "Remove from all your devices" : "Remove")
+        elif e.name == "stream":
+          column(navigationKey=`${e.id}`, -exact-safe-area="auto", position="absolute", inset=0, background-color=look.night, color-scheme="dark", wakelock="screen"):
+            header(padding="8px 16px"):
+              button("Back", id="back", press=back)
+              text(stream_title, role="heading", aria-level=2)
+            StreamReader(picture=(server_image ?? ""), asking=pending(server_image), wrong=failed(server_image), n=stream_number, drag=stream_drag, total=stream_total, pick=pickStream, show=showStream)
         elif e.name == "there":
           column(navigationKey=`${e.id}`, navigationScroll=`there-${e.params.at}`, -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -1641,7 +1713,7 @@ component App:
               text(e.params.title, role="heading", aria-level=2)
               if !e.params.at.includes(" "):
                 input(type="search", value=seeking, input=typeSeeking, submit=seekThere, placeholder="Search this server", aria-label="Search this server", autocapitalize="none", testId="seek-there")
-            There(comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=fresh_keep, begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
+            There(stream=startStream, streaming=pending(server_image), comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=fresh_keep, begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
         elif e.name == "details":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg, testId="details-sheet"):
             if change_wrong != "" && change_screen == `${e.id}`:
@@ -1744,6 +1816,9 @@ component App:
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
             Rest(edge=(20 + gutter), it=inner, edit=selectSeveral, rename=namePile, write=notePile, every=labels, asking=pending(labelled), above=!mac, set_tag=tagPile, look_for=lookFor, drop=dropPile, list_out=savePile, busy=pending(sent_saved), wrong=sent_wrong)
+        elif e.name == "join" && !scanned.includes("?pair="):
+          column(navigationKey=`${e.id}`, navigationBar="none", width=leaf, background-color=look.bg):
+            Head(says="Open a link", edge=(20 + gutter), close=back)
         elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your devices", edge=(20 + gutter), close=back)
@@ -1752,8 +1827,24 @@ component App:
             Yours(it=mine, mac=mac, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), tall=tall, adding=adding, leaving=leaving, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
         elif e.name == "servers":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
-            Head(says="Your servers", edge=(20 + gutter), close=back)
-            Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, forgetting=pending(let_go), forget_error=(failed(let_go) && !pending(let_go) ? disconnecting : ""), edge=(20 + gutter), tall=tall, open=openServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
+            if access_at != "":
+              Head(says="Sharing", edge=(20 + gutter), close=closeServerReview)
+              scroll(id="access-list", width="100%", max-height=tall, testId="server-review"):
+                column(gap=12, padding=`4px ${20 + gutter}px 32px 20px`):
+                  if pending(access_list):
+                    text("Checking sharing…", color=look.sub, role="status")
+                  elif access_wrong != "":
+                    text(access_wrong, color=look.alarm, role="alert", testId="access-wrong")
+                    Plain(says="Review again", press=reviewServer(""), id="access-review")
+                  else:
+                    match access_list:
+                      some(info):
+                        ServerReview(it=info, mode=access_mode, review=reviewServer, apply=confirmServer)
+                      none:
+                        text("No sharing details available.", color=look.sub)
+            else:
+              Head(says="Your servers", edge=(20 + gutter), close=back)
+              Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, forgetting=pending(let_go), forget_error=(failed(let_go) && !pending(let_go) ? disconnecting : ""), edge=(20 + gutter), tall=tall, open=openServer, inspect=inspectServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
         elif e.name == "elsewhere":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Read elsewhere", edge=(20 + gutter), close=back)
@@ -1773,17 +1864,25 @@ component App:
             Guests(tall=tall, it=guests, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=shareOne)
         elif e.name == "copy":
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
-            Head(says="Copy a shelf", edge=(20 + gutter), close=back)
+            Head(says=(comic_link ? "Open a chapter" : portable_name ? "Copy a shelf" : "Open a link"), edge=(20 + gutter), close=back)
             column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
-              text("Paste the link they gave you.", color=look.sub)
+              if !portable_name:
+                text("Paste a chapter link or shelf invitation.", color=look.sub)
               Field(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
-              if failed(copied) && copy_current && !pending(copied):
+              if comic_link && !link_failed && !trying_copy:
+                text("Look for this chapter on this device.", class=Small, color=look.sub, testId="link-local")
+              if portable_name && (!comic_link || link_failed || trying_copy):
+                text((comic_link ? "To get this chapter, use a saved source or paste a shelf invitation." : "Copy the whole shelf from a saved source or paste its invitation."), class=Small, color=look.sub, testId="link-source")
+                Field(value=via, typed=typeVia, send=fetchAll, hint="Shelf invitation (optional)", says="Shelf invitation", id="link-via")
+              if link_failed && trying_copy:
+                text("Couldn’t open this chapter. Check the link and the invitation, then try again.", color=look.alarm, role="alert", testId="link-failed")
+              elif failed(copied) && copy_current && !pending(copied):
                 text("Ferry couldn’t finish copying. Your existing comics are still on the shelf. Check the full link and that the sender is still sharing, then press Copy again.", color=look.alarm, role="alert", testId="copy-failed")
               elif torn > 0 && copy_current && !pending(copied):
                 text(`${many(torn, "chapter")} there can’t be read. You have the rest, or it’s on its way.`, color=look.ink, role="status", testId="torn")
               elif had_all && copy_current && !pending(copied):
                 text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
-              Go(says=(pending(copied) ? "Looking…" : "Copy"), press=fetchAll, off=(link.trim() == "" || pending(copied)), id="copy-go")
+              Go(says=(link_busy ? "Looking…" : comic_link ? (link_failed ? "Copy and open" : "Open") : portable_name ? "Copy shelf" : "Copy"), press=fetchAll, off=(link.trim() == "" || link_busy), id="copy-go")
         else:
           column(navigationKey=`${e.id}`, navigationBar=(mac ? "auto" : "none"), -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), wakelock=(dozed == stirred ? "none" : "screen"), testId="reader"):
             // On a Mac these are the window's own buttons. It keeps every click up there for itself, so painted ones do nothing.
@@ -1808,7 +1907,7 @@ component App:
               if dim > 0:
                 column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
               if bars && !tuning:
-                Bars(docked=mac, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt)
+                Bars(copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), docked=mac, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=dropped, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt)
               else:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):

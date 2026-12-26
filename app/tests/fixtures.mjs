@@ -27,8 +27,39 @@ function call(name, args = {}) {
     encoding: "utf8", timeout: 30000, env: { ...process.env, HOME: dir },
   })
 }
-export const ask = ({ name, told }) => call(name, JSON.parse(told))
-function unexpected() { throw Error("Only ask belongs in this fixture") }
+// OPDS fixtures use a synthetic server. Other fixtures use the real shelf.
+const counts = [undefined, null, 0, -1, 1.5, "3", 4294967296, 1, 6000, 4294967295]
+const image = "app:/tmp/ferry-stream/00000000-0000-4000-8000-000000000001/page.jpg"
+const requests = []
+const serverCalls = []
+const keptSeries = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), title: "Tide " + i, private: i % 2 === 0 }))
+export function ask({ name, told }) {
+  const args = JSON.parse(told)
+  if (name === "server-sharing") {
+    serverCalls.push(args)
+    const reply = { server: "Tide", series: keptSeries, public: true }
+    if (args.confirm === "old") return JSON.stringify({ error: "The series changed. Check again." })
+    if (args.confirm) return JSON.stringify({ ...reply, applied: true, confirm: null })
+    if (args.share || args.hide) return JSON.stringify({ ...reply, confirm: args.share ? "show-token" : "hide-token" })
+    return JSON.stringify(reply)
+  }
+  if (name === "browse" && args.at === "opds-fixture") {
+    assert.deepEqual(args, { at: "opds-fixture" })
+    return JSON.stringify({
+      at: "page-handle", folders: [{ at: "folder", title: "Archive" }], series: false, keep: "", next: null,
+      books: counts.map((stream_pages, i) => ({
+        book: "book-" + i, title: "Volume " + i, here: false, why: null, progress: i === 1, keep: "save-" + i, stream_pages,
+      })),
+    })
+  }
+  return call(name, args)
+}
+export async function streamPage(args) {
+  requests.push(args)
+  if (args.page === 6001) throw Error("No such page")
+  return image
+}
+function unexpected() { throw Error("Unexpected native call in this fixture") }
 export { unexpected as bare, unexpected as carried, unexpected as draft, unexpected as folder,
   unexpected as open, unexpected as save, unexpected as uncarry }
 
@@ -48,6 +79,34 @@ async function generate() {
     },
   })
   const app = await import("../app.ts").finally(() => hook.deregister())
+  const listing = await app.browse("opds-fixture")
+  assert.deepEqual(listing.things.map(t => t.stream), [0, 0, 0, 0, 0, 0, 0, 0, 1, 6000, 4294967295])
+  assert.equal(listing.things[2].progress, true)
+  const target = listing.things.find(t => t.stream === 6000)
+  assert.equal(target.progress, false)
+  assert.deepEqual(requests, [], "browsing must not request any pictures")
+  for (const page of [0, -1, 1.5, NaN, Infinity, 4294967296]) await assert.rejects(app.streamed(target.on, target.id, page), /Choose a page/)
+  assert.equal(await app.streamed(target.on, target.id, 1), image)
+  assert.equal(await app.streamed(target.on, target.id, 6000), image)
+  await assert.rejects(app.streamed(target.on, target.id, 6001), /No such page/)
+  assert.deepEqual(requests, [1, 6000, 6001].map(page => ({ at: "page-handle", book: "book-8", page })))
+  console.log("ok   OPDS uses bounded page counts, forwards one-based page requests and reports native failures")
+  const server = "server-handle"
+  const inspected = await app.serverSharing(server, "", "")
+  assert.deepEqual(inspected, { server: "Tide", series: keptSeries, public: true, confirm: "", applied: false })
+  for (const mode of ["share", "hide"]) {
+    const preview = await app.serverSharing(server, mode, "")
+    assert.deepEqual(preview, { ...inspected, confirm: mode === "share" ? "show-token" : "hide-token" })
+    assert.deepEqual(await app.serverSharing(server, mode, preview.confirm), { ...inspected, applied: true })
+  }
+  await assert.rejects(app.serverSharing(server, "share", "old"), /series changed/)
+  await assert.rejects(app.serverSharing(server, "", "old"))
+  await assert.rejects(app.serverSharing(server, "public", "old"))
+  assert.deepEqual(serverCalls, [
+    { server }, { server, share: true }, { server, share: true, confirm: "show-token" },
+    { server, hide: true }, { server, hide: true, confirm: "hide-token" }, { server, share: true, confirm: "old" },
+  ])
+  console.log("ok   server sharing keeps the full list and only applies an explicit preview confirmation")
   assert.deepEqual(await app.sharing(0), { recent: 0, paused: false, sent: 0, today: "0 bytes", enabled: false })
   const first = (await app.shelf("", "", "name")).series[0].first
   call("read", { release: first })
@@ -56,7 +115,15 @@ async function generate() {
   const [book] = shelf.series
   const about = await app.about(book.id, 0)
   const chapters = await app.chapters(book.id, "", false, 0)
-  const chapter = await app.chapter(chapters[1].release, 1)
+  const chapter = await app.chapter(chapters[1].release, 1, false)
+  const name = await app.readerLink(chapter.release, 0)
+  const portable = await app.readerLink(chapter.release, 1)
+  assert.equal(portable, name + "?page=" + chapter.all[0].print)
+  assert.deepEqual(await app.openComic(portable, "", false), { release: chapter.release, page: 1 })
+  assert.deepEqual(await app.openComic("https://reader.invalid/#" + name, "", false), { release: chapter.release, page: 0 })
+  await assert.rejects(app.readerLink(chapter.release, 2), /repeats/)
+  assert.equal((await app.chapter(chapter.release, 2, true)).start, chapter.start)
+  console.log("ok   local chapter and page links round-trip, repeated page links are refused")
   assert.equal(book.title, title)
   assert.equal(book.read, 1)
   assert.equal(about.id, book.id)

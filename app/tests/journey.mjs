@@ -11,8 +11,10 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import { crc32, deflateSync } from "node:zlib"
-import { own } from "../../ferry/invited.mjs"
+import { keyOf, own } from "../../ferry/invited.mjs"
 import { zip } from "../../prototype/onefile.mjs"
+import { link as portable, webLink } from "../../prototype/link.mjs"
+import { newKey, sha } from "../../prototype/pack.mjs"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const ferry = join(root, "target/release/ferry")
@@ -42,7 +44,7 @@ function png(n) {
     chunk("IHDR", Buffer.concat([int(64), int(96), Buffer.from([8, 2, 0, 0, 0])])),
     chunk("IDAT", deflateSync(pixels)), chunk("IEND", Buffer.alloc(0))])
 }
-async function share() {
+async function share(name) {
   publisher = spawn(ferry, ["share", folder, "--port", "0", "--data", data], { env })
   const port = await new Promise((resolve, reject) => {
     const fail = () => reject(Error("Loopback publisher unavailable"))
@@ -56,9 +58,30 @@ async function share() {
       if (url) { seen = null; clearTimeout(timer); resolve(new URL(url).port) }
     })
   })
-  const link = JSON.parse(run(ferry, ["invite", "Reader", folder, "--at", "127.0.0.1:" + port, "--json", "--data", data], { env })).link
+  const link = JSON.parse(run(ferry, ["invite", name, folder, "--at", "127.0.0.1:" + port, "--json", "--data", data], { env })).link
   check(new URL(link).hostname === "127.0.0.1", "Expected a loopback invitation")
   writeFileSync(join(dir, "invitation"), link, { mode: 0o600 })
+  return keyOf(link)
+}
+async function stopPublisher() {
+  if (publisher?.pid && publisher.exitCode === null && publisher.signalCode === null) {
+    const stopped = once(publisher, "exit")
+    publisher.kill("SIGTERM")
+    await stopped
+  }
+}
+function links(key, pages) {
+  const release = readFileSync(join(dir, "release"), "utf8")
+  const shelf = JSON.parse(run(ferry, ["shelf", folder, "--data", data, "--json"], { env }))
+  check(shelf.works.length === 2 && shelf.works.some(w => w.release === release), "Expected a choice of two chapters")
+  const names = pages.map(bytes => portable({ key, release, page: sha(bytes) }))
+  const fixture = {
+    release, chapter: portable({ key, release }), pages: names,
+    wrapped: webLink("https://reader.invalid/", { key, release, page: sha(pages[2]) }),
+    wrongPage: portable({ key, release, page: sha(png(4)) }),
+    wrongSigner: portable({ key: newKey().id, release }),
+  }
+  writeFileSync(join(dir, "links.json"), JSON.stringify(fixture))
 }
 function damage(page) {
   // As in ferry/listed.test.mjs, reproduce silent corruption between two runs, preserving
@@ -103,7 +126,7 @@ try {
   const pages = [1, 2, 3].map(png)
   pages.forEach((p, i) => writeFileSync(join(dir, "page-" + i + ".png"), p))
   writeFileSync(join(folder, "Crossing.cbz"), zip(pages.map((p, i) => [i + 1 + ".png", p])))
-  await share()
+  await share("Reader")
   device = sim("create", "Ferry Journey " + process.pid, "com.apple.CoreSimulator.SimDeviceType.iPhone-17", runtime.identifier)
   console.log("Testing a temporary iPhone 17 simulator on iOS " + runtime.version)
   sim("bootstatus", device, "-b")
@@ -111,14 +134,17 @@ try {
   rmSync(join(dir, "invitation"))
   damage(pages[1])
   sim("spawn", device, runner, dir, "repair")
+  await stopPublisher()
+  writeFileSync(join(folder, "Elsewhere.cbz"), zip([["1.png", png(4)]]))
+  links(await share("Linked reader"), pages)
+  sim("spawn", device, runner, dir, "linked")
+  rmSync(join(dir, "invitation"))
+  await stopPublisher()
+  sim("spawn", device, runner, dir, "offline")
 } catch (error) {
   console.error(error.message.startsWith("Failed:") ? error.message : "Journey fixture or setup failed")
   process.exitCode = 1
 } finally {
-  if (publisher?.pid && publisher.exitCode === null && publisher.signalCode === null) {
-    const stopped = once(publisher, "exit")
-    publisher.kill("SIGTERM")
-    await stopped
-  }
+  await stopPublisher()
   cleanup()
 }

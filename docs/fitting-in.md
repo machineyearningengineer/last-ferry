@@ -101,7 +101,7 @@ If somebody re-saved a page, its fingerprint is new. When the pages either side 
 
 **To share comics today**, run `ferry share --network ~/Comics` on a computer the reader can reach. Leave it running. In another terminal, run `ferry shown ~/Comics` to check what guests can see, then `ferry invite Sam ~/Comics`. For fewer titles, [invite Sam to one pile](#include-the-comics) instead.
 
-Send the `ferry://` invitation privately. Anyone with it can copy what it covers. Sam can paste it into **Copy a shelf** in the app or run `ferry copy 'LINK' ~/Comics`. Keep pairing links for your own devices.
+Send the `ferry://` invitation privately. Anyone with it can copy what it covers. Sam can paste it into **Open a link** in the app or run `ferry copy 'LINK' ~/Comics`. Keep pairing links for your own devices.
 
 If the same shelf has a second reachable address, give Sam that address separately. For example, `ferry copy 'LINK' ~/Comics --fallback 192.0.2.8:7077` tries the address from the invitation first. Replace the example with the actual IP address and port. This also works with `--opened` or `--later`. The JSON field `fallback_used` describes the initial shelf connection.
 
@@ -111,7 +111,7 @@ Already have the same chapter? Send just the [bookmark fragment](#open-a-bookmar
 
 ### Portable comic links
 
-A portable link identifies a shelf, a chapter or a page. It carries no invitation. Anyone who already has the chapter can open a page link offline in the CLI.
+A portable link identifies a shelf, a chapter or a page. It carries no invitation. Anyone who already has the chapter can open a page link offline. In the [Apple reader](../app/README.md#share-a-chapter-or-page), tap the chain to copy a link. Tap a Ferry link to open it, or paste it into **Open a link**.
 
 | Link | What Ferry looks for |
 |---|---|
@@ -139,7 +139,7 @@ The copy result gives the release fingerprint and the linked page, counting from
 
 A shelf run by someone else can supply the exact chapter. Ferry checks the shelf’s signed listing, the original publisher’s signature and the release and page fingerprints. Without `--via`, Ferry can use a saved source. If the publisher cannot be reached, it tries known shelves that previously listed the same release from that publisher. A connected source’s refusal or failed verification stops the request.
 
-The CLI ignores `at` address hints. It never uses a web wrapper to choose whom to contact. It cannot discover an unknown source from the key alone. Native link handling is still open. The [local mirror trial](../research/portable-copy.md) uses links written by the [JavaScript prototype](../prototype/link.mjs).
+The CLI ignores `at` address hints. It never uses a web wrapper to choose whom to contact. It cannot discover an unknown source from the key alone. Paste HTTPS wrappers into the app. Only the Ferry scheme is registered with the system. The [local mirror trial](../research/portable-copy.md) uses links written by the [JavaScript prototype](../prototype/link.mjs).
 
 ## I run a community or a translation group
 
@@ -182,6 +182,8 @@ No site can ever have your reading place, your bookmarks or your list of damaged
 
 ### Read one page from a server
 
+In **From a server**, press **Read** beside a book to open the first page. Use the arrows to turn pages. Moving the slider shows a page number. Let go to fetch that page. **Try again** asks for the same page after a failure. Leaving the book takes you back to its listing. Choose **Keep** to read offline or remember your place.
+
 On the command line, use `ferry browse --at NAME ~/Comics --json`. For a book with a `stream_pages` count, use the catalogue’s `at` and the book’s `book` to ask for one picture.
 
 ```sh
@@ -190,7 +192,7 @@ ferry server-page AT BOOK ~/Desktop/sample --page 3 --width 1200 ~/Comics
 
 Ferry checks the current catalogue and asks for page 3 without downloading the archive. Leave off `--page` for page 1. Servers with a width option get a request for up to 1600 pixels unless you choose another width. Give a new filename outside your shelf and Ferry’s data folder. Ferry adds the picture’s extension if you omit it.
 
-This needs a book with a download link and a compatible [OPDS page stream](https://vaemendis.net/opds-pse/) on the same server. Ferry checks the picture header and size. There’s no publisher signature for the picture. The server sees which page you request and may record it. Ferry sends no progress update and leaves your shelf and reading place alone. The native reader still needs a kept copy.
+This needs a book with a download link and a compatible [OPDS page stream](https://vaemendis.net/opds-pse/) on the same server. Ferry checks the picture header and size. There’s no publisher signature for the picture. The server sees which page you request and may record it. Ferry sends no progress update and leaves your shelf and reading place alone. The Apple apps can stream pictures up to 16 MiB each. For a larger page, keep the book.
 
 ### Compare reading progress
 
@@ -204,9 +206,9 @@ ferry server-progress AT BOOK ~/Comics --take
 ferry server-progress AT BOOK ~/Comics --send
 ```
 
-Ferry checks the IDs and page count again before changing anything. Reading, browsing and keeping a book never send progress. If the server is older, lacks the usual catalogue links, or refuses access to the progress API, read locally as before. Kavita uses zero for both the first page and an unread chapter, so Ferry waits until page two to send a place there. The server may record when you made the change.
+Ferry checks the IDs and page count again before changing anything. Only **Send my place** tells the server your saved place. Streaming reveals which pages you request. Ferry asks Kavita to leave your place alone with `saveProgress=false`. If the server is older, lacks the usual catalogue links, or refuses access to the progress API, read locally as before. Kavita uses zero for both the first page and an unread chapter, so Ferry waits until page two to send a place there. The server may record when you made the change.
 
-The offline tests use a local copy of each API. Komga documents [reading a book’s progress](https://komga.org/docs/openapi/get-book-by-id/) and [updating it](https://komga.org/docs/openapi/mark-book-read-progress/). Kavita uses its [OPDS auth key](https://wiki.kavitareader.com/guides/features/opds/) to [read progress](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/get-progress/get) and [save it](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/progress/post).
+We [tested Komga 1.30.3 and Kavita 0.9.2.0](../research/server-pages.md) on one computer. The automated tests use a local copy of each API. Komga documents [reading a book’s progress](https://komga.org/docs/openapi/get-book-by-id/) and [updating it](https://komga.org/docs/openapi/mark-book-read-progress/). Kavita uses its [OPDS auth key](https://wiki.kavitareader.com/guides/features/opds/) to [read progress](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/get-progress/get) and [save it](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/progress/post).
 
 ### Open a bookmarked picture
 

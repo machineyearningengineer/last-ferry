@@ -28,11 +28,37 @@ func waitFor(_ action: String, _ ready: (Object) -> Bool) throws {
   } while Date() < end
   throw Failed(step: "timeout waiting for " + action)
 }
+struct Links: Decodable {
+  let release, chapter, wrapped, wrongPage, wrongSigner: String
+  let pages: [String]
+}
+func verifyLinks(_ links: Links) throws {
+  let made = try ask("pages", ["release": links.release, "portable": true])
+  let pages = made["pages"] as? [Object]
+  try require(made["portable"] as? String == links.chapter &&
+              pages?.compactMap { $0["portable"] as? String } == links.pages, "chapter and page links match")
+  for link in [links.pages[2], links.wrapped] {
+    let opened = try ask("pages", ["release": link])
+    try require(opened["release"] as? String == links.release && opened["target_page"] as? Int == 3 &&
+                opened["page"] as? Int == 2, "linked page and saved progress are independent")
+  }
+  for link in [links.wrongPage, links.wrongSigner] {
+    let text = String(decoding: try JSONSerialization.data(withJSONObject: ["release": link]), as: UTF8.self)
+    let refused = try answer(ferry_ask("pages", text)) as? Object
+    try require((refused?["error"] as? String)?.contains(link == links.wrongPage ? "page" : "publisher") == true,
+                "reject a different page or publisher")
+  }
+  try require(try ask("pages", ["release": links.chapter])["page"] as? Int == 2, "retained progress after bad links")
+}
 func run() throws {
   guard CommandLine.arguments.count == 3 else { throw Failed(step: "test arguments") }
   let dir = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-  let first = CommandLine.arguments[2] == "copy"
-  let comics = dir.appendingPathComponent("reader").path, home = dir.appendingPathComponent("reader-data").path
+  let stage = CommandLine.arguments[2]
+  let first = stage == "copy" || stage == "linked"
+  let linked = stage == "linked" || stage == "offline"
+  let profile = linked ? "linked-reader" : "reader"
+  let links = linked ? try JSONDecoder().decode(Links.self, from: Data(contentsOf: dir.appendingPathComponent("links.json"))) : nil
+  let comics = dir.appendingPathComponent(profile).path, home = dir.appendingPathComponent(profile + "-data").path
   guard let at = try answer(ferry_open(comics, home, "Simulator")) as? String, URL(string: at)?.host == "127.0.0.1" else {
     throw Failed(step: "opening the reader")
   }
@@ -40,10 +66,16 @@ func run() throws {
   if first {
     let link = try String(contentsOf: dir.appendingPathComponent("invitation"), encoding: .utf8)
     try require(URL(string: link)?.host == "127.0.0.1", "loopback publisher")
-    let copy = try ask("copy", ["link": link])
+    let copy: Object
+    if let links {
+      copy = try ask("copy", ["link": links.pages[2], "via": link])
+      try require(copy["release"] as? String == links.release && copy["page"] as? Int == 3, "queue exact page link")
+    } else {
+      copy = try ask("copy", ["link": link])
+    }
     try require(copy["queued"] as? Int == 1, "queue one book")
     try waitFor("coming") { ($0["coming"] as? [Object])?.isEmpty == true }
-  } else {
+  } else if stage == "repair" {
     let hurt = try ask("check")
     try require((hurt["damaged"] as? [Object])?.count == 1, "detect one damaged archive")
     let fixed = try ask("repair", ["keep-free": 0])
@@ -53,6 +85,9 @@ func run() throws {
   try require((check["damaged"] as? [Object])?.isEmpty == true && check["missed"] as? Int == 0, "healthy archive")
   guard let series = try ask("series")["series"] as? [Object], series.count == 1, let release = series.first?["first"] as? String
   else { throw Failed(step: "one indexed book") }
+  if let links {
+    try require(release == links.release && (try ask("shelf")["works"] as? [Object])?.count == 1, "only requested release")
+  }
   let request = ["release": release]
   let book = try ask("pages", request)
   guard let pages = book["pages"] as? [Object], pages.count == 3 else { throw Failed(step: "three pages") }
@@ -65,12 +100,18 @@ func run() throws {
   }
   let identity = dir.appendingPathComponent("release")
   if first {
-    try release.write(to: identity, atomically: true, encoding: .utf8)
+    if !linked { try release.write(to: identity, atomically: true, encoding: .utf8) }
     _ = try ask("read", ["release": release, "page": 2, "skipped": false])
   } else {
     try require(try String(contentsOf: identity, encoding: .utf8) == release, "same release after repair")
   }
   try require(try ask("pages", request)["page"] as? Int == 2, "saved reading position")
+  if let links {
+    try verifyLinks(links)
+    print(first ? "ok   copied only the linked chapter, decoded its pages and generated matching links" :
+                  "ok   offline, opened page three without moving page two and rejected a wrong page and publisher")
+    return
+  }
   print(first ? "ok   invited, copied, decoded three pages and saved page two" : "ok   detected damage, fetched one page, verified all bytes and retained the release and reading position")
 }
 do { try run() }

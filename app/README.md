@@ -25,6 +25,14 @@ A tablet is laid out like an open Duo, with six covers across. Held upright it s
 
 Folding or unfolding keeps your page, and what you were searching for.
 
+## Share a chapter or page
+
+Tap the chain in the reader controls. Choose **Copy chapter link** or the page number you want. A spread offers both pages. A page link identifies a picture by its fingerprint. If the same picture appears twice, send the chapter link instead. Holding a picture still shares the image.
+
+Tap a `ferry:` link, or use **Open a link** in the add menu and paste it. Press **Open** to look on this device. If you need a copy, choose **Copy and open** to use a saved source, or paste a shelf invitation first. This copies the linked chapter. A publisher link offers **Copy shelf** instead. A link containing an invitation grants access, so send it privately.
+
+The linked page opens without changing the saved position. Turn to another page to resume saving. [How portable links work](../docs/fitting-in.md#portable-comic-links).
+
 ## Adding a CBR or CB7
 
 Choose **Add comics** and select the file itself on a Mac or iPhone. Ferry makes a folder of numbered pictures in natural filename order, so page 2 comes before page 10. JPEG, PNG, WebP and AVIF pictures keep their original bytes. The original archive stays where it is. Other files inside it stay behind. A CBR or CB7 inside a folder you add stays untouched.
@@ -70,6 +78,7 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 | Make room | **⋯** beside a chapter, then **Remove from this device**. It stays on your shelf and comes back when you open it. You only see this if another device of yours could have it, and Ferry asks that device first |
 | Read on several devices | **⋯**, then **Your devices**. On a computer with Ferry, run `ferry pair` and point the phone’s camera at the code, or paste the link. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
 | Bring comics from a server of yours | **+**, then **From a server**. Works with Komga, Kavita and Suwayomi. Look around, then **Keep them all**, or **Keep** beside one. They arrive by themselves while the app is open, a pause or a lost connection loses nothing, and only your own devices see them until you share them |
+| Read without keeping the book | Press **Read** beside a book in **From a server**. If the server offers [page streaming](../docs/fitting-in.md#read-one-page-from-a-server), the arrows and slider request one page at a time. Use **Keep** for offline reading |
 | Compare reading progress | In **From a server**, open a comic you kept from Komga or Kavita and press **Compare places**. To advance the side that’s behind, press **Send my place** or **Use the server’s place**. [What goes to the server](../docs/fitting-in.md#compare-reading-progress) |
 | Bring in what you read elsewhere | **⋯**, then **Read elsewhere**. Say where: Mihon, MyAnimeList, AniList, [Goodreads, Letterboxd, a CSV file](../docs/fitting-in.md#a-spreadsheet-goodreads-or-letterboxd), another app or Ferry. Then choose the file, or type your name there. You see what it would bring before anything changes. **Save it all to a file** there writes down everything you did here |
 | Read with no internet | Open a series and press **Save all**. It says how many are saved |
@@ -87,6 +96,7 @@ EXACT=~/dev/exact node app/build.mjs simulator
 EXACT=~/dev/exact node app/build.mjs mac      # makes app/.exact/build/macos/Ferry.app
 cargo build --release -p ferry
 node app/tests/fixtures.mjs
+sh app/tests/stream.sh    # temporary image storage and decoding on Mac
 node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
 (cd app && exact test)    # screen tests without a phone
 ```
@@ -105,7 +115,7 @@ cargo build --release -p ferry-door --target aarch64-apple-ios-sim
 node app/tests/journey.mjs
 ```
 
-The [test](tests/journey.mjs) creates a temporary simulator and a local publisher. It uses the app’s native bridge to copy three generated pictures, decode them and save page two. It then removes the invitation file and simulates silent damage in the temporary copy. A fresh process must fetch just one page, recover the exact bytes and remember the same book and page. The test deletes its simulator afterward. It exercises the bridge without tapping through the screens.
+The [test](tests/journey.mjs) creates a temporary simulator and a local publisher. It uses the app’s native bridge to copy three generated pictures, decode them and save page two. It then removes the invitation file and simulates silent damage in the temporary copy. A fresh process must fetch just one page, recover the exact bytes and remember the same book and page. A second profile copies just one linked chapter from a two-chapter shelf. After the publisher stops, it resolves the direct and wrapped page links offline, keeps a different saved page and rejects other publishers and pages. The test deletes its simulator afterward. It exercises the bridge without tapping through the screens.
 
 ## Not done yet
 

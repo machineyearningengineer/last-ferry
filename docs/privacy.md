@@ -17,6 +17,8 @@ The rule for anything new: say who learns what before it’s built.
 
 A [portable link](fitting-in.md#portable-comic-links) identifies the signing key, and can identify one release and page. People who know those fingerprints can tell what you shared. A link cannot grant access. Send invitations separately and keep them out of public posts and shell history.
 
+In the Apple reader, copying a link writes it to the system clipboard. The link contains no invitation. Other apps or devices with clipboard access could read it. **Open** checks this device first. **Copy and open** can contact a saved source or a shelf you choose.
+
 `pages` resolves a link locally. With `copy`, a source sees your connection and what you request. An exact page link copies the entire chapter. The chosen page stays local. Without `--via`, a previously saved mirror may see the request when the publisher is unreachable. Ferry ignores addresses embedded in the portable link. Use `--via` to specify the shelf that supplies the signed listing. Existing page transfers can still use other known sources that hold the same pages.
 
 ## Chapter discussions
@@ -43,6 +45,7 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 ## Before you share
 
 - **A whole-shelf invitation includes later additions.** A normal copy from another Ferry can be shared immediately with existing guests or anyone allowed by your public setting. Copy into a separate closed shelf if you need to review it first. Files kept from a connected server with `keep` start private.
+- **Sharing** next to a connected server lets you review all series kept from it on this shelf. Preview the change and check who can see them before confirming. New series still start private. Later chapters in a shared series are shared too. Making a series private again cannot recall copies. If Ferry can’t trace every chapter to that server, review the series individually.
 - **A [second address](fitting-in.md#i-want-to-send-someone-a-link)** is optional. If the first address is unreachable, the second can see your IP address and connection timing. Ferry remembers the route privately with that invitation for downloads and repairs.
 - **Keep private** turns **Visible to guests** off. Your paired devices still see the series. Turning it back on lets people with shelf access see it again. It doesn't start sharing. Check `ferry shown` for other series affected by the change.
 - **Pause guest sharing** blocks new guest requests, including public readers. Your own devices can still copy. An answer already in flight can finish. Resuming restores the same audience.
@@ -88,6 +91,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
 | Copy from a plain file server, with `?plain` | The same as any website. **Anybody on the way can read it too,** because it isn’t a private line |
 | Connect to a server, browse or save chapters | The server sees your address, any sign-in you supply and which lists and files you request. Ferry saves connection details on this device |
+| Read one page from a server | The server can see each page you request and when. It may record those requests. Ferry sends no progress update. The Apple apps retain up to three recent images as temporary files and clear them when the app next starts |
 | Compare places or use the server’s place | The Komga or Kavita server gets your usual sign-in, the catalogue request and the ID of the book or chapter you asked about. It doesn’t get your local page |
 | Send my place | That same server also gets the page or that you’ve finished. Kavita gets the library, series and volume IDs too. [Only when you ask](fitting-in.md#compare-reading-progress) |
 | Ask AniList for details | AniList sees your address and the title you send, even for a private series. You choose which details to keep on your own devices |

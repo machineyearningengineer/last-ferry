@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, draft, folder, open, save, uncarry } from "local/ferry";
+import { ask, bare, carried, draft, folder, open, save, streamPage, uncarry } from "local/ferry";
 
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
@@ -131,11 +131,11 @@ export async function chapters(series: string, words: string, newest: boolean, _
     return { ...e, credit, came: Boolean(all.at(newest ? i + 1 : Math.max(0, i - 1))?.done), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet", ends: words ? "top bottom" : `${i === 0 ? "top" : ""} ${i === all.length - 1 ? "bottom" : ""}` };
   });
 }
-export async function chapter(release: string, opening: number) {
+export async function chapter(release: string, opening: number, linked: boolean) {
   const { series_id, rows, pages, before, after, others, way, way_chosen, marks, ...it } = await act("pages", { release });
   // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
-  if (it.away === "asleep") await act("resume", { id: release, ahead: 2 });
-  else if (after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
+  if (!linked && it.away === "asleep") await act("resume", { id: release, ahead: 2 });
+  else if (!linked && after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
   const all: Page[] = pages.map((p: Page, i: number) => ({ at: i + 1, print: p.print, wide: p.wide, tall: p.tall, opens: p.opens }));
   // Which pages sit side by side was decided by the core. This only cuts the list where it said.
   let from = 0;
@@ -264,8 +264,28 @@ export async function removed(_visit: number): Promise<(Omit<Removed, "bytes"> &
   const { removed: all } = await act("removed", {});
   return all.map(({ bytes, ...r }: Removed) => ({ ...r, size: bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} KB` : `${Math.round(bytes / 1e6)} MB` }));
 }
-export async function copyFrom(link: string): Promise<{ from: string; queued: number; unreadable: number }> {
-  const { from, queued, unreadable } = await act("copy", { link });
+export async function readerLink(release: string, n: number): Promise<string> {
+  const { portable, pages } = await act("pages", { release, portable: true });
+  if (n === 0) return portable;
+  const page = pages[n - 1];
+  if (!page?.portable || pages.findIndex((p: Page) => p.print === page.print) !== n - 1)
+    throw new Error("This page repeats. Copy the chapter link instead.");
+  return page.portable;
+}
+
+// An incoming link can be inspected locally. Only an explicit second press may look on another shelf.
+export async function openComic(link: string, via: string, fetch: boolean): Promise<{ release: string; page: number }> {
+  if (fetch) {
+    const copy = await act("copy", via ? { link, via } : { link });
+    if (!copy.release || copy.removed) throw new Error("This chapter is unavailable.");
+  }
+  const it = await act("pages", { release: link });
+  if (!fetch && it.away) throw new Error("This chapter is not on this device.");
+  return { release: it.release, page: it.target_page ?? 0 };
+}
+
+export async function copyFrom(link: string, via: string): Promise<{ from: string; queued: number; unreadable: number }> {
+  const { from, queued, unreadable } = await act("copy", via ? { link, via } : { link });
   return { from, queued, unreadable: unreadable.length };
 }
 // A Mac's own window buttons, hidden while you read.
@@ -334,8 +354,16 @@ export async function disconnect(server: string): Promise<boolean> {
   await act("disconnect", { server });
   return true;
 }
+type ServerSharing = { server: string; series: { id: string; title: string; private: boolean }[]; public: boolean; confirm: string; applied: boolean };
+// Keep the entire list visible for review. The engine checks that the confirmation still covers it.
+export async function serverSharing(server: string, mode: string, confirm: string): Promise<ServerSharing> {
+  if (!["", "share", "hide"].includes(mode) || (!mode && confirm)) throw new Error("Choose whether to share or hide these series.");
+  const change = mode === "share" ? { share: true } : mode === "hide" ? { hide: true } : {};
+  const result = await act("server-sharing", { server, ...change, ...(confirm ? { confirm } : {}) });
+  return { server: result.server, series: result.series, public: result.public, confirm: result.confirm ?? "", applied: result.applied ?? false };
+}
 // `on` is the page it's on, which is where to keep it from.
-type Thing = { progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
+type Thing = { stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
 // `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
 // several are asked at once and each has its own trouble.
@@ -347,13 +375,24 @@ export async function browse(leaf: string): Promise<Listing> {
   } catch (e) {
     return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
   }
-  const folders = page.folders.map((f: Host) => ({ progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
-  const books = page.books.map((b: { progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({ progress: !!b.progress, id: b.book, title: b.title, on: page.at, at: null, here: b.here, why: b.why ?? "", keep: b.keep }));
+  const folders = page.folders.map((f: Host) => ({ stream: 0, progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
+  const books = page.books.map((b: { stream_pages?: number | null; progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({
+    stream: streamCount(b.stream_pages), progress: !!b.progress, id: b.book, title: b.title, on: page.at,
+    at: null, here: b.here, why: b.why ?? "", keep: b.keep,
+  }));
   // A server may list one thing twice, and a list on a screen can't.
   const things: Thing[] = [...folders, ...books];
   const seen = new Set<string>();
   const once = things.filter((t) => !seen.has(t.id) && seen.add(t.id));
   return { leaf, on: page.at, why: "", series: page.series, keep: page.keep, things: once.slice(0, 5000), next: page.next };
+}
+// OPDS counts fit a u32. Only one page is held at a time, regardless of the book’s length.
+function streamCount(n?: number | null): number {
+  return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 4294967295 ? n : 0;
+}
+export async function streamed(at: string, book: string, page: number): Promise<string> {
+  if (!streamCount(page)) throw new Error("Choose a page in this book.");
+  return streamPage({ at, book, page });
 }
 // A comparison never sends the local page. Only the button for that direction includes a flag.
 export async function serverProgress(at: string, book: string, direction: string): Promise<{ server: string; here: string; there: string; ahead: boolean; behind: boolean }> {

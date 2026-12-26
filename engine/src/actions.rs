@@ -14,8 +14,7 @@ use crate::{
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
 const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
-const RELEASE: Need =
-    Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
+const RELEASE: Need = Need { name: "release", kind: Kind::Text, must: true, says: "A `release` from works" };
 pub(crate) const SERIES: Need =
     Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
 const COMING: Need =
@@ -316,6 +315,7 @@ pub const ALL: &[Action] = &[
     servers::BROWSE,
     servers::PROGRESS,
     servers::STREAM,
+    servers::SHARING,
     keep::KEEP,
     pack::PACK,
     pack::UNPACK,

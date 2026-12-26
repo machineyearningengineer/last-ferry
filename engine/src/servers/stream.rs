@@ -20,13 +20,30 @@ pub(crate) const STREAM: Action = Action {
 // Ferry numbers pages from one. The page streaming extension numbers them from zero.
 fn request(server: &Server, page: &Page, book: &Book, n: u64, width: u64) -> Option<(String, u32)> {
     let (link, count) = book.stream.as_ref()?;
+    let mut link = crate::feed::without_progress(link);
+    // Kavita 0.9.2 saves progress on GET unless the reader opts out. Its catalogue omits the flag.
+    let path = server.line.follow(&page.path, &link)?;
+    let route = path.split('?').next()?;
+    if let Some((_, suffix)) = route.rsplit_once("/api/opds/")
+        && let Some(key) = suffix.strip_suffix("/image")
+        && !key.is_empty()
+        && !key.contains('/')
+    {
+        let (base, query) = link.split_once('?')?;
+        let mut fields: Vec<_> = query
+            .split('&')
+            .filter(|field| {
+                let name = field.split_once('=').map_or(*field, |(k, _)| k);
+                !crate::fetch::plainly(name).eq_ignore_ascii_case("saveProgress")
+            })
+            .collect();
+        fields.push("saveProgress=false");
+        link = format!("{base}?{}", fields.join("&"));
+    }
     if !(1..=u64::from(*count)).contains(&n) || !link.contains("{pageNumber}") {
         return None;
     }
-    let href = link
-        .replace("{pageNumber}", &(n - 1).to_string())
-        .replace("{maxWidth}", &width.to_string())
-        .replace("markAsRead=true", "markAsRead=false");
+    let href = link.replace("{pageNumber}", &(n - 1).to_string()).replace("{maxWidth}", &width.to_string());
     if href.contains(['{', '}']) {
         return None;
     }
