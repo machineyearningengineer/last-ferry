@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks every model and proof in this folder, including the ones that are meant to fail.
 # It needs Java 17 or newer, and Lean if you have it: set LEAN to the program. TLA+ is fetched once and checked.
-# `check.sh 0/2` and `check.sh 1/2` do half the models each. Neighbours land in different halves, and the two slowest, Entry and Entry1, are neighbours.
+# `check.sh 0/4` to `check.sh 3/4` do a quarter of the models each. Taken in turns, the three slowest, Entry, Entry1 and Pile, land in different ones.
 set -eu; part=${1:-0/1}; of=${part#*/}; part=${part%/*}; [ "$part" -ge 0 ]; [ "$part" -lt "$of" ]; at=0
 cd "$(dirname "$0")"
 . ./tlc.sh; bad=0
