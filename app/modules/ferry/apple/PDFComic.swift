@@ -9,14 +9,17 @@ nonisolated func addComics(
 ) async throws -> Int64 {
   let task = Task.detached(priority: .userInitiated) {
     var budget = PDFComic()
+    var archives = ArchiveComic()
     var added: Int64 = 0
     var skipped: Error?
     for file in files {
-      if file.pathExtension.lowercased() == "pdf" && !file.hasDirectoryPath {
+      let kind = file.pathExtension.lowercased()
+      if ["pdf", "cbr", "cb7"].contains(kind) && !file.hasDirectoryPath {
         // The phone's file chooser made a disposable copy. A Mac opens the original in place.
         defer { if copies { try? FileManager.default.removeItem(at: file) } }
         do {
-          try budget.add(file, into: shelf)
+          if kind == "pdf" { try budget.add(file, into: shelf) }
+          else { try archives.add(file, into: shelf) }
           added += 1
         } catch {
           skipped = error

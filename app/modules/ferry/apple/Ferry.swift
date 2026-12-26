@@ -63,7 +63,7 @@ final class FerryModule: ExactModule {
   func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
   func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool { await Taken.put(args.cover) }
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
-    try await device.add(["cbz", "zip", "pdf"].compactMap { UTType(filenameExtension: $0) })
+    try await device.add(["cbz", "zip", "pdf", "cb7", "cbr"].compactMap { UTType(filenameExtension: $0) })
   }
   /// The engine decides whether it's a theme. This only makes sure it's small enough to be one.
   func pick(context: CallContext, args: LocalFerry_PickArgs) async throws -> String {
