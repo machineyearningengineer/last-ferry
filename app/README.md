@@ -37,6 +37,17 @@ Choose **Add comics** and select the PDF itself. On a Mac or iPhone, Ferry saves
 
 Each PDF can be up to 128 MiB and must allow copying. One selection can contain up to 500 PDF pages, 256 MiB of PDFs, 1.2 billion rendered pixels and 384 MiB of JPEGs. The longest side of a saved page is at most 2560 pixels. If a book fails, its partial pages are discarded.
 
+## Organising the shelf
+
+On a Mac, drop a folder, CBZ, ZIP, PDF, CBR or CB7 onto the window. When only some files work, the message shows how many arrived and names up to three that failed. Retry just the ones that failed to avoid duplicates.
+
+Press `/` on a Mac to search when you aren’t typing in another field. Close a sheet with Escape or its close button. Clicking behind the sheet keeps your draft open.
+
+- **Find a translation.** Choose **Language** or **Translator** in the filters. Pick more than one to match any of those choices. Tags work together, so selecting two requires both. Use **Exclude** to leave out several choices. You can also type `lang:ja translator:"Blue Moon" -tag:horror -tag:crime`.
+- **Tag or rate several series.** Open **⋯** and choose **Edit several**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
+- **Choose a cover.** Open the series menu, then **Find details** and **Choose a saved cover**. This uses pages on your device. Only **Ask AniList** sends the search title to AniList.
+- **Share a list.** In a pile’s details, save a reading list for another Ferry reader or a web page that opens offline. Both include the note. Ratings are optional. Neither includes comic files.
+
 ## Reading
 
 | You want to | You do |
