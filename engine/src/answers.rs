@@ -194,7 +194,7 @@ pub(crate) fn news(a: &Asked) -> R<Answer> {
 
 pub(crate) fn share(a: &Asked) -> R<Answer> {
     let shelf = a.shelf().or_else(|e| Shelf::last(a.home, a.folder)?.ok_or(e))?;
-    let seen = scan::plugged(&shelf).and_then(|()| scan::scan(&shelf, Look::New, None));
+    let seen = scan::plugged(&shelf).and_then(|()| scan::scan(&shelf, Look::Share, None));
     if shelf.own("known")?.is_none() {
         seen.as_ref().map_err(|e| e.to_string())?; // there's no shelf from before to share
     }
