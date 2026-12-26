@@ -1,6 +1,6 @@
 // A release can hold kinds of file this version has never heard of, checked from outside: they're kept, checked and passed on
 // byte for byte, with the publisher's seal, and nothing pretends it can open them. node ferry/kinds.test.mjs
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -61,10 +61,15 @@ for (const f of readdirSync(`${tmp}/ben-data`).filter(f => /\.db/.test(f))) rmSy
 await run("ben", "look"); const again = await run("cat", "copy", await share("ben"), "--keep-free", "0")
 T("somebody who copied it passes it on just as it was, even with a new index", again.code === 0 && await whole("cat"), again.said.trim().split("\n").at(-1))
 { const { pages } = await json("cat", "pages", release); T("a reader is told which pages it can show", pages.map(p => +p.opens).join("") === "11000000", pages.length) }
+{ const ask = page => ({ jsonrpc: "2.0", id: page, method: "tools/call", params: { name: "page", arguments: { release, page } } })
+  const [shown, refused] = spawnSync(FERRY, ["mcp", `${tmp}/cat`, ...data("cat"), "--short"], { encoding: "utf8", maxBuffer: 64 * MB, input: [1, 3].map(n => JSON.stringify(ask(n)) + "\n").join("") }).stdout.trim().split("\n").map(l => JSON.parse(l).result), text = JSON.stringify(refused)
+  T("an agent sees the pictures, and none of a file that can't be opened", shown.content.some(c => c.type === "image" && c.data === parts[0].toString("base64")) && refused.isError && /can't open that page/.test(text) && !text.includes(book.toString("base64")), text.slice(0, 200)) }
 
 // Dan opens it to read. Reading is a yes to pictures, and not to the rest.
 await run("dan", "copy", ann, "--opened"); const listed = await json("dan", "pages", release); const peeked = await run("dan", "resume", "--id", release, "--ahead", "2", "--keep-free", "0")
 const still = await json("dan", "pages", release); T("opening one that holds something unknown fetches nothing, and says there's a question", peeked.code === 0 && listed.asks && still.asks && still.away === "asleep" && !only("dan").length)
+{ const list = args => { spawnSync(FERRY, ["mcp", `${tmp}/dan`, ...data("dan"), "--short"], { input: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "script", arguments: { code: `ferry.resume{id = "${release}"${args}}` } } }) + "\n" }); return json("dan", "approve") }
+  const [all, some] = [await list(""), await list(", ahead = 0")].map(l => l.cannot_be_undone.join()), warns = /1 chapter with files this version can't open yet/; T("a script that would fetch it says so on its list", warns.test(all) && /resume/.test(some) && !warns.test(some), all) }
 const yes = await run("dan", "resume", "--id", release, "--keep-free", "0"); const kept = await json("dan", "pages", release); T("saying yes brings all of it", yes.code === 0 && !kept.asks && kept.away === "" && await whole("dan"))
 
 // Nobody can make you fetch more than anybody would read.

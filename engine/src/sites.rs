@@ -12,7 +12,7 @@ pub(crate) const SITES: Action = Action {
     name: "sites",
     says: "Which websites may read what this ferry shares. None, unless you let one",
     needs: &[],
-    does: Does::Looks,
+    does: Does::LooksFurther,
     run: sites,
 };
 pub(crate) const ALLOW: Action = Action {

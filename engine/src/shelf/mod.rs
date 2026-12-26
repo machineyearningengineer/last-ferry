@@ -23,8 +23,10 @@ mod places;
 mod rows;
 pub(crate) mod rss;
 mod selection;
+mod shown;
 mod sift;
 mod signed;
+mod trial;
 mod yours;
 
 use crate::{R, chapter, order, scan};
@@ -34,6 +36,7 @@ use db::Db;
 pub(crate) use db::GAP;
 pub(crate) use entries::{Entry, Id, LISTS, Says, by_link, entries_in, spot};
 use ferry_core::Print;
+pub(crate) use gone::Removal;
 use liked::Rating;
 pub(crate) use places::Elsewhere;
 pub use rows::News;
@@ -41,9 +44,11 @@ pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, 
 use rows::{FOUND, WORK, bytes, path};
 use rusqlite::{Row, params};
 use serde_json::Value;
+pub(crate) use shown::{quoted, short, shown};
 pub(crate) use sift::{Sift, Sort, Stage};
 pub(crate) use signed::{Listed, named};
 use std::path::{Path, PathBuf};
+pub(crate) use trial::{Away as TrialHome, Put};
 pub(crate) use yours::{At, Fact, Mark, Reached, Way, same};
 
 /// An app’s folders on a phone move together, so store the path between them.
@@ -285,12 +290,6 @@ impl Shelf {
         let sql =
             "select 1 from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0 limit 1";
         Ok(self.db.one(sql, [print.as_bytes()], |_| Ok(()))?.is_some())
-    }
-    /// The files a page is in, without any that are known to be damaged or couldn't be read last time.
-    pub(crate) fn holding(&self, print: &Print) -> R<Vec<PathBuf>> {
-        let sql = "select path from page join file on file.id = page.file where print = ? and packed > 0 and hurt = 0
-            and not exists(select 1 from own where name = 'doubt ' || file.id)";
-        self.db.all(sql, [print.as_bytes()], |r| Ok(self.root.join(path(r, 0)?)))
     }
     pub(crate) fn total(&self) -> R<Total> {
         let n = |r: &Row, at| r.get::<_, i64>(at).map(|n| n as u64);

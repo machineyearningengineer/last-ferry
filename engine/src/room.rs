@@ -30,6 +30,7 @@ use ferry_core::{
 };
 use serde_json::json;
 use std::{
+    collections::BTreeSet,
     fs::{self, File, TryLockError},
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -159,19 +160,50 @@ pub(crate) const REMOVE: Action = Action {
     does: Does::Changes,
     run: remove,
 };
+/// What `id` means: a chapter, or everything in a series.
+pub(crate) fn meant(shelf: &Shelf, id: &str) -> R<Vec<Work>> {
+    // A series can have an id that looks like a release, if its folder's name is just that long.
+    Ok(match Print::read(id).map(|release| shelf.work_of(&release)).transpose()?.flatten() {
+        Some(work) => vec![work],
+        None => {
+            unhex(id).map(|at| shelf.series_at(&at)).transpose()?.flatten().map_or(Ok(vec![]), |s| shelf.all_in(&s))?
+        }
+    })
+}
+/// Works that have the same pages as something `id` means. If it leaves all your devices, so do they.
+pub(crate) fn twins(shelf: &Shelf, id: &str) -> R<Vec<Work>> {
+    let works = meant(shelf, id)?;
+    let mut seen: BTreeSet<i64> = works.iter().map(|w| w.id).collect();
+    let mut twins = vec![];
+    for same in works.iter().filter_map(Work::same) {
+        twins.extend(shelf.like(&same)?.into_iter().filter(|w| seen.insert(w.id)));
+    }
+    Ok(twins)
+}
+/// What `remove` would take away: the pages, and every file here that has them. A chapter that's only listed has no file to
+/// lose, and one that leaves becomes just that.
+pub(crate) fn stands(shelf: &Shelf, id: &str, everywhere: bool) -> R<BTreeSet<String>> {
+    let mut works = meant(shelf, id)?;
+    if everywhere {
+        works.extend(twins(shelf, id)?);
+    }
+    let mut all = BTreeSet::new();
+    for work in works {
+        let what = work.same().map_or_else(|| format!("{} {}", work.id, work.title), |same| same.to_string());
+        if work.here() {
+            all.extend(shelf.files_of(work.id)?.iter().map(|at| format!("{what} {}", at.display())));
+        }
+        all.insert(what);
+    }
+    Ok(all)
+}
 fn remove(a: &Asked) -> R<Answer> {
     let (shelf, id) = (a.shelf()?, a.text("id").ok_or("Remove what? It needs a `release`, or the `id` of a series")?);
     scan::plugged(&shelf)?;
     let _turn = disk::turn(a.home, &turn(&shelf))?;
     shelf.unset_all(LEAVING)?;
     scan::scan(&shelf, Look::New, None)?;
-    // A series can have an id that looks like a release, if its folder's name is just that long.
-    let works = match Print::read(id).map(|release| shelf.work_of(&release)).transpose()?.flatten() {
-        Some(work) => vec![work],
-        None => {
-            unhex(id).map(|at| shelf.series_at(&at)).transpose()?.flatten().map_or(Ok(vec![]), |s| shelf.all_in(&s))?
-        }
-    };
+    let works = meant(&shelf, id)?;
     if a.yes("everywhere") {
         keeping::forget_series(a.home, &shelf, id)?; // or the rest of it would still come
         return gone::everywhere(a, &shelf, &works);

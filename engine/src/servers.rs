@@ -55,7 +55,7 @@ pub(crate) const BROWSE: Action = Action {
         may("at", Kind::Text, "A server's name, or an `at` from the last answer"),
         may("words", Kind::Text, "Search the whole server for a series called something like this"),
     ],
-    does: Does::Looks,
+    does: Does::LooksFurther,
     run: browse,
 };
 

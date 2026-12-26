@@ -42,7 +42,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ needs.choose.outputs.commit }}", persist-credentials: false }
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: rustup target add "$TARGET" && cargo build --release --locked -p ferry --target "$TARGET"
+      - run: |
+          if test -x ferry/linux.sh; then
+            ferry/linux.sh "$TARGET"
+          else
+            rustup target add "$TARGET" && cargo build --release --locked -p ferry --target "$TARGET"
+          fi
         env: { RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=." }
       - run: test "$("target/$TARGET/release/ferry" version)" = "ferry $FERRY_VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -70,6 +70,8 @@ impl Kept {
 fn place(root: &Path, same: &Print) -> PathBuf {
     root.join(PLACE).join(same.to_string())
 }
+mod preview;
+pub(crate) use preview::{stands, told, undoes, waiting};
 fn everything(root: &Path) -> Vec<(Print, PathBuf)> {
     let names = fs::read_dir(root.join(PLACE)).into_iter().flatten().flatten();
     names.filter_map(|e| Some((Print::read(e.file_name().to_str()?)?, e.path()))).collect()
@@ -241,7 +243,7 @@ pub(crate) const REMOVED: Action = Action {
     name: "removed",
     says: "What you removed from all your devices and can still bring back, the latest first",
     needs: &[],
-    does: Does::Looks,
+    does: Does::LooksFurther,
     run: removed,
 };
 fn removed(a: &Asked) -> R<Answer> {
@@ -295,7 +297,7 @@ pub(crate) const UNDO: Action = Action {
 fn undo(a: &Asked) -> R<Answer> {
     let (shelf, id) = (a.shelf()?, a.text("id").ok_or("Undo what? It needs an `id` from `removed`")?);
     scan::plugged(&shelf)?;
-    let all = id.parse().map_or(Ok(vec![]), |at| shelf.removal(at))?;
+    let all = undoes(&shelf, id)?;
     if all.is_empty() {
         return Err("Nothing was removed with that `id`. `ferry removed` lists them".into());
     }
@@ -476,6 +478,7 @@ mod tests {
             assert!(!at.exists() && shelf.like(&same).unwrap().is_empty() && shelf.to_move().unwrap().is_empty());
             // Bringing it back is cut off too: once before anything moved, and once after.
             shelf.say_gone(&[(same, String::new())]).unwrap();
+            assert!(!shelf.to_move().unwrap().is_empty() && waiting(&shelf).unwrap().is_empty()); // `empty` leaves it alone
             if stop % 2 == 1 {
                 fs::create_dir_all(at.parent().unwrap()).unwrap();
                 fs::rename(Kept::read(&dir).unwrap().files(&dir).unwrap()[0].0.clone(), &at).unwrap();
@@ -485,6 +488,10 @@ mod tests {
             scan::scan(&shelf, Look::New, None).unwrap();
             sign::refresh(&shelf, &home).unwrap();
             assert!(!dir.exists() && !shelf.removed(&same).unwrap() && shelf.like(&same).unwrap().len() == 1);
+            // Removed and brought back before anything moved: there's no folder, so there's nothing to delete.
+            shelf.say_gone(&[(same, "Low Tide\nOne".into())]).unwrap();
+            shelf.say_gone(&[(same, String::new())]).unwrap();
+            assert!(!shelf.to_move().unwrap().is_empty() && waiting(&shelf).unwrap().is_empty());
         }
         fs::remove_dir_all(&base).unwrap();
     }

@@ -1,5 +1,5 @@
 //! What an action is, what it can be told and how it answers. The list of them is in `actions.rs`.
-use crate::{R, shelf::Shelf};
+use crate::{R, actions, shelf::Shelf};
 use serde_json::{Map, Value};
 use std::path::Path;
 
@@ -18,10 +18,18 @@ pub enum Kind {
 /// What an action can do to your things. Each one has to choose, so a new action can't be offered to an agent by accident.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Does {
-    /// Only looks.
+    /// Only looks, at what Ferry remembers. A script can do thousands of these.
     Looks,
-    /// Adds files, takes them away, opens a door or shuts one.
+    /// Only looks, but further than that: through every file, or at what's kept beside the index. It can take hours, or
+    /// tidy up on the way, so it's never part of a script.
+    LooksFurther,
+    /// Changes only your own records, such as your place. Everything it writes has to be a fact in `yours.db`: that's how a
+    /// script tries it on a copy, and how one undo puts it back.
+    Records,
+    /// Adds files, takes them away, opens a door or shuts one. A script's undo can't take these back.
     Changes,
+    /// Starts something that runs until somebody stops it, so it's never part of a script.
+    Stays,
     /// Changes access or uses your account to exchange private progress. Only a person does these, because a comic’s name or a
     /// comment could talk an agent into it.
     Keys,
@@ -73,6 +81,20 @@ impl Action {
         }
         let missing = self.needs.iter().find(|n| n.must && !told.contains_key(n.name));
         missing.map_or(Ok(()), |n| Err(format!("{} needs {}", self.name, n.name)))
+    }
+}
+/// What an agent may do: everything but [`Does::Keys`].
+pub fn offered() -> impl Iterator<Item = &'static Action> {
+    actions::ALL.iter().filter(|a| a.does != Does::Keys)
+}
+/// The only way an agent gets an action, whichever tool it used and whether or not it's in a script.
+pub fn for_agent(name: &str) -> Result<&'static Action, String> {
+    match actions::find(name) {
+        Some(a) if a.does == Does::Keys => {
+            Err(format!("Only a person can do that. Ask them to run `ferry {name}` themselves"))
+        }
+        Some(a) => Ok(a),
+        None => Err(format!("There's no action called {name}")),
     }
 }
 /// What somebody asked for.

@@ -10,7 +10,7 @@ use crate::{
 };
 use ferry_core::Print;
 use rusqlite::{Row, params};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::LazyLock};
 
 pub(crate) mod batch;
 
@@ -20,6 +20,16 @@ const TAG: &str = "tag";
 /// Everything of this kind. Another part of Ferry that says what goes in a file or a pack asks here.
 pub(crate) const WHAT: [&str; 10] =
     ["way", "maker", "rating", TAG, "nickname", "retitle", "renumber", "byline", "synopsis", "jacket"];
+static FIELDS: LazyLock<String> = LazyLock::new(|| WHAT.map(|field| format!("'{field}'")).join(", "));
+/// Signing can identify the pages after the scan ordered the chapters. Apply choices made before they arrived.
+pub(super) static RECHECK: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "update series set checked = 0, stale = stale or exists(
+        select 1 from yours.fact where about = ? and what in ({})
+    ) where id = (select part from work where id = ?)",
+        *FIELDS
+    )
+});
 /// The longest tag, in letters.
 const LONG: usize = 60;
 
@@ -64,27 +74,25 @@ impl Shelf {
         let sql = "select same from work where part = ? and same is not null order by spot limit 1";
         let first: Vec<u8> = self.db.one(sql, [series.id], |r| r.get(0))?.ok_or("run `ferry look` first")?;
         let at = self.tick()?;
-        for about in [Some(first), known(&series.title)].into_iter().flatten() {
+        // A script can only choose for works it can list and undo, never for a future series with the same name.
+        let name = if self.is_trial()? { None } else { known(&series.title) };
+        for about in [Some(first.clone()), name].into_iter().flatten() {
             self.keep(&Fact { about, what: what.into(), spot, value: value.into(), at })?;
         }
-        self.chosen(series.id)
+        let sql = "select distinct part from work where same = ?";
+        self.db.all(sql, [first], |r| r.get(0))?.into_iter().try_for_each(|id| self.chosen(id))
     }
     /// What was said about a series. Its name only counts while nothing else here is called that.
     fn told_of(&self, series: i64) -> R<Told> {
-        let what = WHAT.map(|what| format!("'{what}'")).join(", ");
+        let what = &*FIELDS;
         let read = |r: &Row| Ok(((r.get(0)?, r.get(1)?), (r.get(2)?, r.get(3)?)));
         let sql = format!(
             "select what, yours.fact.spot, at, value from work join yours.fact on about = same and what in ({what}) where part = ?"
         );
         let mut all: Vec<((String, i64), (i64, String))> = self.db.all(&sql, [series], read)?;
-        let title: Option<String> = self.db.one("select title from series where id = ?", [series], |r| r.get(0))?;
-        if let Some((title, about)) = title.and_then(|title| known(&title).map(|about| (title, about))) {
-            let sql = "select distinct part from name where folded = ? and kind = ? limit 2";
-            let named = self.db.all(sql, params![fold(&title), Kind::Series as i64], |r| r.get::<_, i64>(0))?;
-            if named.iter().all(|part| *part == series) {
-                let sql = format!("select what, spot, at, value from yours.fact where about = ? and what in ({what})");
-                all.extend(self.db.all(&sql, [about], read)?);
-            }
+        if let Some(about) = self.unique_title(series)? {
+            let sql = format!("select what, spot, at, value from yours.fact where about = ? and what in ({what})");
+            all.extend(self.db.all(&sql, [about], read)?);
         }
         let mut told = Told::new();
         for (which, said) in all {
@@ -94,6 +102,14 @@ impl Shelf {
             }
         }
         Ok(told)
+    }
+    /// A fallback for a choice whose first chapter has since left this shelf.
+    pub(super) fn unique_title(&self, series: i64) -> R<Option<Vec<u8>>> {
+        let title: Option<String> = self.db.one("select title from series where id = ?", [series], |r| r.get(0))?;
+        let Some(title) = title else { return Ok(None) };
+        let sql = "select distinct part from name where folded = ? and kind = ? limit 2";
+        let named = self.db.all(sql, params![fold(&title), Kind::Series as i64], |r| r.get::<_, i64>(0))?;
+        Ok(known(&title).filter(|_| named.iter().all(|part| *part == series)))
     }
     /// Copies the latest choices for a series into the index.
     pub(super) fn chosen(&self, series: i64) -> R<()> {
@@ -159,8 +175,11 @@ impl Shelf {
         self.keep(fact).map(drop)
     }
     pub(super) fn choice(&self, series: &Series, what: &str) -> R<Option<String>> {
+        self.choice_at(series.id, what)
+    }
+    pub(super) fn choice_at(&self, id: i64, what: &str) -> R<Option<String>> {
         let sql = format!("select {what} from series where id = ? and {what} <> ''");
-        self.db.one(&sql, [series.id], |r| r.get(0))
+        self.db.one(&sql, [id], |r| r.get(0))
     }
     pub(crate) fn rate(&self, series: &Series, rating: Option<Rating>) -> R<()> {
         self.choose(series, "rating", 0, rating.map_or("", Rating::name))

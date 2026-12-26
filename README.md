@@ -61,7 +61,7 @@ Your files stay as they are. [Read the installer](site/online/install.sh) first 
 |---|---|
 | [`core/`](core) | The rules, and nothing else. No files, network or clock. Proved |
 | [`engine/`](engine) | Files, disk and network around the core. Every program and app carries it |
-| [`ferry/`](ferry) | The command line, and MCP for agents |
+| [`ferry/`](ferry) | The command line, and MCP and scripts for agents |
 | [`app/`](app) | The phone app. Thin screens over the engine |
 | [`spec/`](spec) | The format. One file that the code and the docs are made from |
 | [`gate/`](gate) | The checks that keep all of this true |

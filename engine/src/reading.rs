@@ -173,7 +173,10 @@ pub(crate) fn placed(shelf: &Shelf, given: &[u8]) -> R<()> {
 }
 fn reached(shelf: &Shelf, work: &Work, page: u32, skipped: bool) -> R<At> {
     let at = shelf.read_to(work, page, skipped)?;
-    if let (Some(page), Some(note)) = (at.page, work.release.and_then(|p| coming::find(&shelf.root, &p))) {
+    // A trial writes nothing in the folder.
+    if !shelf.is_trial()?
+        && let (Some(page), Some(note)) = (at.page, work.release.and_then(|p| coming::find(&shelf.root, &p)))
+    {
         note.read_to(&shelf.root, page.saturating_sub(1) as usize)?; // so those pages come first
     }
     Ok(at)

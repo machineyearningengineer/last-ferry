@@ -49,6 +49,11 @@ impl Idle {
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         *all = yes.then(|| all.take().unwrap_or_default());
     }
+    /// Closes the ones in this folder, which is about to go.
+    pub(super) fn close(&self, dir: &Path) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.iter_mut().for_each(|all| all.retain(|(at, ..)| !at.starts_with(dir)));
+    }
     fn take(&self, at: &Path, now: Same) -> Option<Connection> {
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let all = all.as_mut()?;
@@ -168,6 +173,13 @@ impl Db {
         let changed = ask.execute(with)?;
         fair(&ask, sql, changed);
         Ok(changed)
+    }
+    /// Writes both files out again somewhere else, as they are at this moment, even while others are writing.
+    pub(super) fn copy(&self, to: &Path) -> R<()> {
+        for (sql, to) in [("vacuum main into ?", to), ("vacuum yours into ?", &to.with_file_name("yours.db"))] {
+            self.it()?.execute(sql, [to.to_string_lossy()])?;
+        }
+        Ok(())
     }
     /// Takes back a change that isn't finished. If there's none, or the disk took it back already, there's nothing to do.
     pub(super) fn undo(&self) {

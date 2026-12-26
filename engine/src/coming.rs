@@ -300,9 +300,8 @@ pub(crate) fn hold(shelf: &Shelf, group: Option<&str>, off: bool) -> R<usize> {
     }
     Ok(notes.iter().filter(mine).count())
 }
-/// Wakes one chapter and `ahead` more after it, or a whole series. Says how many were asleep. With `ahead`, somebody only
-/// opened it to read. That isn't a yes to files nobody here can open, so a chapter with one of those sleeps on.
-pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<usize> {
+/// One chapter and `ahead` more after it, or a whole series, as far as they're asleep.
+fn asleep(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<Vec<Note>> {
     let mut some = vec![];
     if let Some(mut work) = Print::read(id).map(|p| shelf.work_of(&p)).transpose()?.flatten() {
         some.extend(work.release);
@@ -314,10 +313,20 @@ pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<usize> {
     } else if let Some(series) = unhex(id).map(|at| shelf.series_at(&at)).transpose()?.flatten() {
         some = shelf.asleep_in(&series)?;
     }
-    let opens =
-        |n: &Note| n.list(&shelf.root).is_ok_and(|(_, list)| list.files.iter().all(|p| p.kind.picture().is_some()));
-    let notes = some.iter().filter_map(|p| find(&shelf.root, p)).filter(|n| n.asleep);
-    let notes: Vec<Note> = notes.filter(|n| ahead.is_none() || opens(n)).collect();
+    Ok(some.iter().filter_map(|p| find(&shelf.root, p)).filter(|n| n.asleep).collect())
+}
+fn opens(n: &Note, root: &Path) -> bool {
+    n.list(root).is_ok_and(|(_, list)| list.files.iter().all(|p| p.kind.picture().is_some()))
+}
+/// How many chapters `wake` would fetch that hold files nobody here can open.
+pub(crate) fn unknown(shelf: &Shelf, id: &str) -> R<usize> {
+    Ok(asleep(shelf, id, None)?.iter().filter(|n| !opens(n, &shelf.root)).count())
+}
+/// Wakes one chapter and `ahead` more after it, or a whole series. Says how many were asleep. With `ahead`, somebody only
+/// opened it to read. That isn't a yes to files nobody here can open, so a chapter with one of those sleeps on.
+pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<usize> {
+    let mut notes = asleep(shelf, id, ahead)?;
+    notes.retain(|n| ahead.is_none() || opens(n, &shelf.root));
     for n in &notes {
         n.wake(shelf)?;
         if n.release.to_string() == id && n.reading(&shelf.root).is_none() {

@@ -6,6 +6,7 @@ mod action;
 pub mod actions;
 mod alone;
 mod answers;
+mod approve;
 mod arriving;
 mod chapter;
 mod coming;
@@ -59,6 +60,7 @@ mod spare;
 mod spread;
 mod theirs;
 mod tls;
+pub mod trial;
 mod turns;
 mod view;
 mod wanted;
@@ -67,6 +69,7 @@ mod way;
 mod whoami;
 mod wire;
 
+pub use page::picture;
 use std::error::Error;
 
 /// It worked, or here's why not in words for a person.

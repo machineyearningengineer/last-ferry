@@ -2,11 +2,11 @@
 //! somewhere else in it, you hear about that once, because you may have wanted that one.
 use super::{
     Shelf,
-    rows::{Series, Work},
+    rows::{FOUND, Found, Series, Work},
     yours::Fact,
 };
 use crate::R;
-use ferry_core::Place;
+use ferry_core::{Place, Print};
 use rusqlite::params;
 use std::collections::BTreeMap;
 
@@ -46,6 +46,17 @@ pub(crate) struct Elsewhere {
     pub(crate) here: bool,
 }
 impl Shelf {
+    /// The page you stopped on. Never ask for a download just to draw the shelf.
+    pub(crate) fn preview(&self, work: &Work) -> R<Option<Print>> {
+        let Some(offset) = work.at.page.and_then(|n| n.checked_sub(1)).filter(|_| work.here()) else {
+            return Ok(None);
+        };
+        let sql = format!(
+            "select {FOUND} from file join page on page.file = file.id where file.work = ? order by file.spot, file.id, page.spot limit 1 offset ?"
+        );
+        let page = self.db.one(&sql, params![work.id, offset], |r| Found::read(r, 0))?;
+        Ok(page.filter(|p| p.opens() && p.packed > 0).map(|p| p.print))
+    }
     /// A new link must resolve exactly. The comic reader indexes one picture per entry.
     pub(crate) fn position(&self, work: &Work, page: Option<u64>, place: Option<&str>) -> R<Option<u64>> {
         let Some(raw) = place else { return Ok(page) };

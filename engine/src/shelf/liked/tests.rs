@@ -25,6 +25,20 @@ fn loved() -> (Option<Rating>, String) {
 }
 
 #[test]
+fn signing_a_shared_chapter_applies_its_choices_immediately() {
+    let here = Here::new(FILES);
+    let series = |name: &str| here.shelf.series_at(format!("{name}/").as_bytes()).unwrap().unwrap();
+    here.shelf.turn(&series("B"), Some(super::super::Way::Ltr)).unwrap();
+    here.shelf.turn(&series("A"), Some(super::super::Way::Rtl)).unwrap();
+    here.likes("A");
+    here.put("B/2.cbz", &[1, 2]);
+    here.shelf.settle().unwrap();
+    here.sign();
+    assert_eq!(here.shelf.way(&series("B")).unwrap(), Some(super::super::Way::Rtl));
+    assert_eq!(here.liked("B"), loved());
+}
+
+#[test]
 fn it_outlives_the_index_and_the_chapter_it_was_written_on() {
     let here = Here::new(FILES);
     here.likes("A");
