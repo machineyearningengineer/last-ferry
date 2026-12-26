@@ -228,6 +228,7 @@ fn scan_by(
     along: &dyn Fn(&[&Path]) -> R<()>,
 ) -> R<Report> {
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
+    let requested = if only.is_none() { shelf.requested()? } else { None };
     let (look, (files, later, _)) = match look {
         Look::Share => (Look::New, walk::together(&shelf.root)?),
         _ => (look, walk(&shelf.root)?),
@@ -292,7 +293,7 @@ fn scan_by(
         // Somebody may have put one back since we looked.
         let (back, gone): (Vec<_>, Vec<_>) = gone.partition(|(at, _)| batch::here(&shelf.root, at));
         r.missed += back.iter().filter(|(at, _)| !coming::is_list(at)).count();
-        batch::forget(shelf, &gone, &mut r)
+        batch::forget(shelf, &gone, &mut r, requested.as_deref())
     })?;
     r.took = began.elapsed();
     Ok(r)

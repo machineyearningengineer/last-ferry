@@ -45,6 +45,7 @@ impl Private {
         if shelf.own("called")?.as_deref() != Some(called) {
             shelf.set("called", called)?;
         }
+        shelf.request_look()?;
         let open = |(at, _): &&(SocketAddr, String)| TcpStream::connect_timeout(at, Duration::from_millis(200)).is_ok();
         let (at, pass) = match self.door.as_ref().filter(open) {
             Some(door) => door,
@@ -93,6 +94,12 @@ fn look(root: &Path, home: &Path, open: &Weak<()>) -> R<bool> {
     let left = !shelf.unsigned(1)?.is_empty();
     still()?;
     sign::refresh(&shelf, home)?;
+    // Only signing identifies a chapter by its pages. The scan has released its turn before any moves.
+    if !shelf.to_move()?.is_empty() {
+        let moved = crate::gone::settle(&shelf);
+        sign::refresh(&shelf, home)?;
+        moved?;
+    }
     Ok(r.read + r.gone > 0 || left)
 }
 
