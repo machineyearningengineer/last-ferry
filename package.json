@@ -10,6 +10,7 @@
   },
   "scripts": {
     "test": "node prototype/check.mjs",
+    "performance": "node ferry/performance.mjs",
     "site": "node site/first/test.mjs && node site/build.mjs",
     "crossing": "node site/crossing.mjs",
     "ferry": "cargo test --workspace && cargo build --release -p ferry && node ferry/suites.mjs && npm run site && node ferry/page.test.mjs"

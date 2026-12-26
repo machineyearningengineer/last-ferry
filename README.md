@@ -74,6 +74,7 @@ Your files stay as they are. [Read the installer](site/online/install.sh) first 
 
 ```sh
 cargo gate      # does the repository keep its own rules?
+npm run performance -- --watch  # check the cost of reading as you edit. See docs/performance.md
 npm run ferry   # test the real program
 npm test        # test the small programs. Node 24.8 or newer, no packages
 npm run site    # build the website into site/dist
