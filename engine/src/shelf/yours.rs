@@ -208,8 +208,14 @@ impl Shelf {
     }
     /// Your own file is written first. The copy in the index follows, for every work with the same pages.
     fn did(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
-        let same = self.same_as(work.id)?;
         let change = self.begin()?;
+        let at = self.does(work, all)?;
+        change.finish()?;
+        Ok(at)
+    }
+    /// The same, as part of a bigger change.
+    pub(super) fn does(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
+        let same = self.same_as(work.id)?;
         let at = self.tick()?;
         for (what, value) in all {
             if let Some(page) = (what == "place").then_some(&value).and_then(|page| page.parse().ok()) {
@@ -219,7 +225,6 @@ impl Shelf {
         }
         self.remember(&same)?;
         work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
-        change.finish()?;
         let read = |r: &Row| Ok(At { page: r.get(0)?, done: r.get(1)? });
         Ok(self.db.one("select page, done from work where id = ?", [work.id], read)?.unwrap_or_default())
     }

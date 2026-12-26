@@ -172,6 +172,19 @@ fn reached(shelf: &Shelf, work: &Work, page: u32, skipped: bool) -> R<At> {
 pub(crate) fn read(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let work = work(a, &shelf)?;
+    if a.yes("upto") {
+        if a.number("page").is_some() || a.yes("skipped") || a.yes("off") {
+            return Err("`upto` goes by itself".into());
+        }
+        let title = work.title.clone();
+        let was = shelf.read_up_to(work)?;
+        let row = |w: &Work| json!({ "release": w.release.map(|p| p.to_string()), "page": w.at.page });
+        let text = match was.len() {
+            0 => format!("You'd already read everything up to {title}"),
+            n => format!("Marked {} as read, up to {title}", many(n as u64, "chapter")),
+        };
+        return Ok(Answer::new(json!({ "was": was.iter().map(row).collect::<Vec<_>>() }), text));
+    }
     let page = a.number("page").map_or(u32::MAX, |n| u32::try_from(n).unwrap_or(u32::MAX));
     let at = if a.yes("off") { shelf.unread(&work)? } else { reached(&shelf, &work, page, a.yes("skipped"))? };
     let text = match (at.page, at.done) {

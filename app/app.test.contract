@@ -19,6 +19,7 @@ answer call "take" with true
 answer call "put" with true
 answer call "hung" with false
 answer call "finish" with true
+answer call "finishTo" with {"id":"r2","says":"Marked 3 chapters as read","undo":"[]"}
 answer call "turn" with true
 answer call "stay" with true
 answer call "keepPrivate" with ""
@@ -210,6 +211,15 @@ test "a chapter can be marked as read without opening it":
   expect text "flip-done" == "Mark as read"
   tap "flip-done"
   clock data
+  tap "up-to-here"
+  clock settle
+  clock data
+  expect tree missing "editions"
+  expect state undo_says == "Marked 3 chapters as read"
+  tap "undo-now"
+  clock data
+  clock settle
+  expect state undoable == ""
 
 test "how you like to read is remembered":
   size 466x678

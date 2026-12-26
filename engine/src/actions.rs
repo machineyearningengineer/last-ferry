@@ -110,6 +110,7 @@ pub const ALL: &[Action] = &[
             RELEASE,
             may("page", Kind::Number, "The page you're on. The first is 1"),
             may("skipped", Kind::Yes, "You jumped there, so getting to the end doesn't finish it"),
+            may("upto", Kind::Yes, "All of this one, and every chapter before it"),
             may("off", Kind::Yes, "Forget it, as if you'd never opened it"),
         ],
         does: Does::Changes,

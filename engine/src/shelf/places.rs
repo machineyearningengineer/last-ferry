@@ -25,6 +25,26 @@ pub(crate) struct Elsewhere {
     pub(crate) here: bool,
 }
 impl Shelf {
+    /// Finishes this chapter and every one before it that you hadn't, and says which, as they were. The last one is this one, so
+    /// what comes next is the chapter after it.
+    pub(crate) fn read_up_to(&self, work: Work) -> R<Vec<Work>> {
+        let sql = "select place from series where id = (select part from work where id = ?)";
+        let series: Vec<u8> = self.db.one(sql, [work.id], |r| r.get(0))?.ok_or("It isn't in a series")?;
+        let sql = "select id from chapter where part = (select part from work where id = ?1)
+            and spot <= (select spot from chapter where id = ?2) order by spot";
+        let ids = self.db.all(sql, params![work.id, work.chapter], |r| r.get(0))?;
+        let mut all: Vec<Work> = self.chapters(&series, ids)?.into_iter().filter(|c| !c.done).map(|c| c.work).collect();
+        // The edition you pointed at is the one you read.
+        if let Some(last) = all.last_mut().filter(|last| last.chapter == work.chapter) {
+            *last = work;
+        }
+        let change = self.begin()?;
+        for one in &all {
+            self.does(one, [("place", one.pages.max(1).to_string()), ("done", "1".into())].into_iter())?;
+        }
+        change.finish()?;
+        Ok(all)
+    }
     /// Says this device is on this page. One fact for each device, however much you read. Whatever the others were doing,
     /// you've seen it by now.
     pub(super) fn now_at(&self, same: &[u8], page: u32, at: i64) -> R<()> {
@@ -79,3 +99,6 @@ impl Shelf {
         Ok(self.db.one("select lower(hex(?))", [same], |r| r.get(0))?.unwrap_or_default())
     }
 }
+
+#[cfg(test)]
+mod tests;

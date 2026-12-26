@@ -88,6 +88,7 @@ component ChapterRow:
     mixed: bool
     open: action
     choose: action
+    flip: action
   inject:
     look: Look
   view:
@@ -98,7 +99,10 @@ component ChapterRow:
         row(gap=16, align-items="stretch"):
           Rail(is="", above=above(c, newest), below="")
           text(c.heading, class=Name, role="heading", aria-level=3, color=look.ink, padding="20px 0 8px")
-      row(gap=16, align-items="stretch"):
+      // Pull it aside and let go to mark it. What that does waits just past the end of the row.
+      row(gap=16, align-items="stretch", position="relative", gesture="swipe(left, knee=64, commit=0, resistance=0.2)", swipeleft=flip(c.release ?? "", c.done), testId=`swipe-${c.release ?? ""}`):
+        column(position="absolute", right=-72, top=0, bottom=0, width=64, justify-content="center", aria-hidden=true):
+          text(c.done ? "Unread" : "Read", class=Strong, color=look.ink)
         Rail(is=stop(c, now), above=above(c, newest), below=below(c, newest))
         button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : "", c.changed ?? "", news(c)].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
           column(width="100%", min-width=0, gap=2, align-items="flex-start", padding="12px 0"):
@@ -125,6 +129,9 @@ component Editions:
     now: string
     done: bool
     flip: action
+    // Something before it is still unread.
+    behind: bool
+    upto: action
     roomy: bool
     busy: bool
     stays: string
@@ -163,6 +170,8 @@ component Editions:
             text("Where they skipped a chapter, Ferry opens somebody else’s in the same language.", class=Small, color=look.sub)
         column(gap=12):
           Plain(says=(done ? "Mark as unread" : "Mark as read"), press=flip, id="flip-done")
+          if behind:
+            Plain(says="Mark everything up to here as read", press=upto, id="up-to-here")
           if away == "asleep":
             Plain(says="Save to this device", press=keep(now), id="save-one")
           elif away == "" && roomy:

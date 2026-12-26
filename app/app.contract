@@ -203,7 +203,10 @@ component App:
   state held_title = ""
   state step_back = ""
   mutation restacked as shape Stacked then stackedUp
-  mutation stepped as shape bool then askPiles
+  mutation stepped as shape bool then steppedBack
+  action steppedBack:
+    changes = changes + 1
+    askPiles()
   action askPiles:
     refresh stacks
     refresh inner
@@ -227,7 +230,7 @@ component App:
     refresh inner
     refresh holding
   // Long enough to read and reach. What you removed from the shelf stays up, because that's a bigger thing to lose.
-  task forget_step when undoable == "pile" key=step_back:
+  task forget_step when undoable == "pile" || undoable == "read" key=step_back:
     after(10000, hideUndo)
   // The one in your hand. It isn't somewhere to drop.
   state grabbed = ""
@@ -431,7 +434,7 @@ component App:
   mutation undone as shape bool then broughtBack
   action undoIt(id: string):
     haptic("selection")
-    if id == "pile":
+    if id == "pile" || id == "read":
       send stepped = stepBack(step_back)
       undoable = ""
     else:
@@ -778,6 +781,25 @@ component App:
   mutation finished as shape bool then looked
   action flipDone:
     send finished = finish(aimed, aimed_done)
+  // From its row, without opening anything. The swipe has already been felt.
+  action flipOne(release: string, off: bool):
+    send finished = finish(release, off)
+  // Whether anything before it is still unread. If you've searched, the ones before it may not be in the list.
+  derive aimed_at = parts.map(c => c.release == some(aimed) || c.others.some(o => o.release == some(aimed))).indexOf(true)
+  derive behind = words.trim() != "" || (newest ? parts.slice(aimed_at + 1) : parts.slice(0, max(0, aimed_at))).some(c => !c.done)
+  mutation caught_up as shape Stacked then caughtUp
+  action finishUpTo:
+    haptic("selection")
+    send caught_up = finishTo(aimed)
+  action caughtUp:
+    let it_did = caught_up ?? Stacked(id="", says="", undo="")
+    changes = changes + 1
+    if it_did.undo != "":
+      step_back = it_did.undo
+      undo_says = it_did.says
+      undoable = "read"
+    if top(nav).name == "editions":
+      nav = back(nav)
   action flip:
     newest = !newest
 
@@ -1125,7 +1147,7 @@ component App:
                   column(width="100%"):
                     match l.chapter:
                       some(c):
-                        ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=read, choose=toEditions)
+                        ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=read, choose=toEditions, flip=flipOne)
                       none:
                         if l.id == "about":
                           Hero(it=story, title=called, at=at, wide=false, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff)
@@ -1160,7 +1182,7 @@ component App:
                 column(width="100%"):
                   match l.chapter:
                     some(c):
-                      ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=swap, choose=toEditions)
+                      ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=swap, choose=toEditions, flip=flipOne)
                     none:
                       if l.mark > 0:
                         button(press=toPage(l.mark), appearance="none", width="100%", testId=l.id):
@@ -1172,7 +1194,7 @@ component App:
         elif e.name == "editions":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf):
             Head(says=(first(told.map(x => x.label)) ?? "Editions"), edge=(20 + gutter), close=back)
-            Editions(tall=tall, all=told, now=aimed, done=aimed_done, flip=flipDone, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
+            Editions(tall=tall, all=told, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
         elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)

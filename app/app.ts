@@ -133,6 +133,14 @@ export async function readTo(release: string, page: number, skipped: boolean): P
 export async function finish(release: string, off: boolean): Promise<boolean> {
   return (await act("read", { release, off })).done;
 }
+// It and every chapter before it.
+export async function finishTo(release: string): Promise<Stacked> {
+  const { was } = await act("read", { release, upto: true });
+  const back = was.flatMap((w: { release: string; page: number | null }): [string, object][] => [
+    ["read", { release: w.release, off: true }], ...(w.page === null ? [] : [["read", { release: w.release, page: w.page, skipped: true }] as [string, object]]),
+  ]);
+  return stacked(release, `Marked ${was.length} chapter${was.length === 1 ? "" : "s"} as read`, ...back);
+}
 export async function mark(release: string, page: number, off: boolean): Promise<number[]> {
   return (await act("mark", { release, page, off })).marks;
 }
