@@ -24,7 +24,9 @@ members App:
   // Asked again each time you open it, because you may have read on somewhere else since. Until that’s answered, nothing
   // is shown, or your old place would be written down as your newest.
   state opening = 0
-  resource it = chapter(release, opening) as shape Open else empty() when release != ""
+  state linked_open = false
+  state previewing_link = false
+  resource it = chapter(release, opening, linked_open) as shape Open else empty() when release != ""
   derive ready = it.release == some(release) && (it.opening ?? opening) == opening
   action retryChapter:
     refresh it
@@ -83,12 +85,21 @@ members App:
   mutation marking as shape number[] then remark
     on failed(e):
       mark_problem = marking_for
+  state choosing_for = ""
+  derive way_wrong = choosing_for == release && failed(chosen) && !pending(chosen)
   mutation chosen as shape bool refreshes it, story
+  state wanting_for = ""
+  derive keep_wrong = wanting_for == release && failed(wanted) && !pending(wanted)
   mutation wanted as shape bool refreshes it, moving
   action keepIt:
     haptic("selection")
+    wanting_for = release
     send wanted = resume(release)
   action fresh(from: number):
+    linked_open = false
+    previewing_link = false
+    wanting_for = ""
+    choosing_for = ""
     saving_for = ""
     mark_problem = ""
     share_problem = ""
@@ -103,7 +114,10 @@ members App:
     back_to = 0
     drag = 0
   action turned(s: Spot):
-    if here > 0 && s.at != here:
+    let moved_page = here > 0 && s.at != here
+    let save_turn = !previewing_link || moved_page
+    if moved_page:
+      previewing_link = false
       bars = false
       if !skipped:
         back_to = 0
@@ -111,9 +125,11 @@ members App:
     last = s.last
     // In a strip the start of the final page can be many screens from the end.
     // Only reaching the bottom counts as finishing it.
-    savePage(s.last >= total ? s.last : s.at, skipped || strip)
+    if save_turn:
+      savePage(s.last >= total ? s.last : s.at, skipped || strip)
     skipped = false
   action goTo(n: number):
+    previewing_link = false
     if (n - on) * (n - on) > 4:
       back_to = on
     drag = 0
@@ -154,6 +170,35 @@ members App:
         nav = replace(reading, path("read", e.release ?? ""))
       none:
         bars = true
+  // Copy only the signed name. Sharing the picture itself stays on the long press.
+  state linking_for = ""
+  state linking_opening = 0
+  state linking_page = 0
+  state link_feedback = ""
+  derive link_current = ready && release == linking_for && opening == linking_opening
+  derive reader_link_note = link_current ? link_feedback : ""
+  mutation reader_link as shape string then copiedReaderLink
+    on failed(e):
+      link_feedback = e.message.includes("repeats") ? "This page repeats. Copy the chapter link instead." : "Ferry couldn’t make this link. Try again when the chapter is saved."
+  action copyReaderLink(n: number):
+    if ready && !pending(reader_link):
+      link_feedback = ""
+      linking_for = release
+      linking_opening = opening
+      linking_page = n
+      send reader_link = readerLink(release, n)
+  action copiedReaderLink:
+    let printed_link = reader_link ?? ""
+    if link_current && printed_link.startsWith("ferry:") && !printed_link.startsWith("ferry://"):
+      copyText(printed_link)
+      haptic("success")
+      link_feedback = linking_page == 0 ? "Chapter link copied" : `Page ${linking_page} link copied`
+    else:
+      link_feedback = "Ferry couldn’t make this link."
+  task hide_link_note when reader_link_note != "" key=reader_link_note:
+    after(4000, clearReaderLink)
+  action clearReaderLink:
+    link_feedback = ""
   // Hands the page to whatever you choose: a person, another app, or a file.
   state sharing_for = ""
   state share_problem = ""
@@ -161,6 +206,7 @@ members App:
     on failed(e):
       share_problem = sharing_for
   action dismissProblem:
+    wanting_for = ""
     if unsaved:
       saving_for = ""
     share_problem = ""
@@ -195,6 +241,7 @@ members App:
     marksFor = marking_for
     marksNew = (marking ?? []).slice(0, 500)
   action way(name: string):
+    choosing_for = release
     send chosen = turn(it.id ?? "", name)
 
   // A long strip scrolls, so where you are is the first page with at least half of it showing.
@@ -209,7 +256,7 @@ members App:
     if n != here:
       turned(Spot(at=n, last=n))
   action ended:
-    if ready && total > 0 && absent.isEmpty():
+    if ready && !previewing_link && total > 0 && absent.isEmpty():
       savePage(total, false)
   // A tap at the side moves most of a screen, so the last lines you read are still there.
   action touched(way: number):
@@ -308,6 +355,9 @@ component Bars:
     options: action
     editions: action
     bookmark: action
+    copy_link: action
+    linking: bool
+    link_note: string
     dragged: action
     dropped: action
     previous: action
@@ -349,6 +399,8 @@ component Bars:
           column(border-radius=look.card_corner, padding="12px 20px", max-width="22rem", background-color=look.night):
             text(who_has != "" ? `Waiting for ${who_has}, which has these pages` : "Waiting for somebody who has these pages", role="status", class=Small, color=look.pale, testId="stuck")
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
+        if link_note != "":
+          text(link_note, role="status", class=Small, color=look.pale, background-color=look.night, padding="12px 20px", border-radius=look.card_corner, max-width="100%", box-sizing="border-box", testId="reader-link-note")
         if drag > 0:
           column(width=(wide ? "46%" : "100%"), align-items="center"):
             match under:
@@ -375,8 +427,19 @@ component Bars:
             button(press=contents, appearance="none", min-height=48, display="flex", align-items="center", testId="contents"):
               text("Chapters", class=Strong, color=look.pale)
             text(drag == 0 && last > on ? `${on}–${last} of ${total}` : `${n} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="count")
+            button(popovertarget="reader-link-menu", aria-haspopup="menu", disabled=linking, buttonStyle="plain", color=look.pale, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Copy a link", testId="reader-links"):
+              image("symbol:sf/link")
+            column(id="reader-link-menu", popover="auto", role="menu", aria-label="Copy a link"):
+              button(press=copy_link(on), popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-page"):
+                text(`Copy page ${on} link`)
+              if last > on:
+                button(press=copy_link(last), popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-last"):
+                  text(`Copy page ${last} link`)
+              button(press=copy_link(0), popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-chapter"):
+                text("Copy chapter link")
             if it.others.isEmpty():
-              text(it.maker, class=Small, color=look.pale, line-clamp=1)
+              if it.maker != "":
+                text(it.maker, class=Small, color=look.pale, min-width=0, line-clamp=1)
             else:
-              button(press=editions, appearance="none", min-height=48, display="flex", align-items="center", testId="editions-here"):
+              button(press=editions, appearance="none", min-width=0, min-height=48, display="flex", align-items="center", testId="editions-here"):
                 text(`${it.maker == "" ? "Editions" : it.maker} +${it.others.length}`, class=Strong, color=look.pale, line-clamp=1)

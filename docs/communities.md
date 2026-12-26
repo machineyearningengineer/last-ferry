@@ -1,6 +1,70 @@
 # Members, early chapters and comments
 
-**A plan, not a feature.** Nothing here is in the `ferry` program yet. The [prototype](../prototype/community.mjs) tried some of it. It comes after a home behind a router can be reached. We build it first, with made-up supporters, and find a real group afterwards.
+**Chapter discussions work locally through the command line.** Group owners can delegate moderation. Membership, public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
+
+## Try a discussion
+
+Choose an existing folder outside both the library and Ferry’s private data. Use one folder per group. Exchange that folder with readers you trust. Nobody needs an account. Each writer keeps a separate signing key for each group.
+
+Use the group’s public key from `ferry group Dawn Books --json` or ask its owner for the key and an exact release from `ferry shelf Books --json`. Replace the capitalised values below. Use an empty Books folder to follow a discussion without keeping the book.
+
+```sh
+mkdir Talk
+ferry comment GROUP Talk RELEASE Robin "Look at the clouds" Books --page 4
+ferry comments GROUP Talk RELEASE Books --json
+ferry replies GROUP Talk Books --wait 60
+ferry replies GROUP Talk Books --seen ID
+ferry comment GROUP Talk RELEASE Ash "I missed that" Books --reply ID
+ferry respond GROUP Talk RELEASE ID vote Books
+ferry comments GROUP Talk RELEASE Books --top
+ferry respond GROUP Talk RELEASE ID retract Books
+```
+
+Use the ID printed when posting. Only another reader can vote. Only the writer can retract. Replies keep their parent’s page. The saved reading position determines which comments are shown. Use `--reveal` to read ahead. A name can be reused by anyone, so compare the public keys too.
+
+**Replies.** Run `replies` to see unread replies across chapters, or use `--wait` to wait up to 300 seconds. Ferry checks every two seconds while waiting. It needs an existing local identity and scans the folder each time. A reply to yourself never alerts you. Replies to withdrawn messages are omitted. Use `--seen` with a reply ID to acknowledge it privately. Spoiler protection applies unless you use `--reveal`. No background service, device notification or shared read receipt is involved.
+
+**What travels with the folder.** Anyone who can open it can read the plain text, including covered spoilers, see who voted and copy the signed messages. Retraction hides the text in Ferry. The original file remains readable. A folder owner could omit a retraction or remove messages. Keep the files together when moving the discussion. There is no server or automatic sync. Comments entered on a command line may also remain in shell history.
+
+**What stays private.** Back up the `groups` and `discussion` directories inside Ferry’s private data separately. They contain signing keys. Never put them in Talk. Paired devices do not yet share these identities. The discussion commands are unavailable to agents over MCP. This local trial allows 4,096 messages per release and 4,096 decisions per group.
+
+## Moderate a discussion
+
+Run `ferry group Dawn Books` to create a group or look up its key again. The name stays local. The owner posts under the group key. A reader who chooses the same name on another computer gets a different key.
+
+```sh
+ferry rules GROUP Talk Books --preset normal --blocked "plot twist"
+ferry comments GROUP Talk RELEASE Books --review --json
+ferry moderate GROUP Talk approve ID Books --release RELEASE
+ferry moderate GROUP Talk hide ID Books --release RELEASE
+ferry moderate GROUP Talk grant WRITER Books
+ferry moderate GROUP Talk revoke WRITER Books
+ferry moderate GROUP Talk ban WRITER Books
+ferry moderate GROUP Talk unban WRITER Books
+ferry rules GROUP Talk Books --json
+```
+
+Use the writer’s public key from a comment. Only the owner can appoint moderators or replace the rules. A moderator can review posts and ban ordinary writers. Review still covers spoilers unless you add `--reveal`. Bans hide existing posts and votes. Unbanning leaves individual decisions and retractions in place.
+
+- **Quiet** holds ordinary readers’ posts for individual approval.
+- **Normal** holds a writer’s posts until one is approved. Approval can make their other posts visible too.
+- **Lively** lets everyone post immediately. Groups without rules start here.
+
+Each preset replaces the previous settings. Include `--blocked` with up to 100 phrases separated by newlines to hold matches in names or text, even from moderators. Ferry compares lowercase words with spaces collapsed. Explicit reviews take priority. Changing the preset also changes how earlier unreviewed posts appear. Add `--pause` to stop newcomers posting or `--off` to stop everyone posting through this command. Writers can still retract. Other software can write directly to the folder.
+
+**Check the history before joining.** Get the owner’s group key and latest decision ID separately from someone you trust. Run `ferry rules GROUP Talk Books --expect ID` before opening the discussion. It accepts that decision or a history that extends it. Without this check a first-time reader can accept an intact older copy. Ferry remembers the latest verified decision privately and refuses missing links, conflicting branches and rollbacks on later visits. Exchange decisions in order. If two moderators sign concurrently on separate machines, stop and restore the agreed history. Readers who already accepted a different branch will refuse it. See the [history trial](../research/moderation-history.md).
+
+## Move or recover a local group
+
+1. Pause writes by agreement with everyone who can change the folder. Finish exchanging outstanding files. Run `ferry rules GROUP Talk Books --json` and save the group key and `latest` value separately. A group without decisions has no checkpoint.
+2. Copy the entire shared folder. Compare its files byte for byte with the source while both are available. The decision ID alone cannot detect missing posts, votes or retractions.
+3. To move ownership, privately back up both `groups` and `discussion` from the owner’s data directory. Restore them into a fresh private data directory. Keep the old copy offline. Two active copies of one key can sign conflicting changes.
+4. On the destination, run `ferry group Dawn Books` with the original local name and compare the public key. Stop if it differs. Run `ferry rules GROUP Talk Books --expect ID` with the saved decision ID. Compare the latest ID, roles and review queue with the source before resuming. Readers can use the same check without receiving any private files.
+5. If verification fails, preserve both folders and recover the missing files from a trusted copy. Avoid deleting local checkpoints. There is no automatic branch merge or owner key recovery. Losing every private backup means the group must agree on a new owner key and start a separate discussion.
+
+This procedure preserves raw files, including hidden and retracted words. The [prototype migration](../research/community-migration.md) uses a different format and a deletion ledger. It cannot restore a CLI discussion.
+
+## Community plan
 
 It’s for a group with paying supporters that already runs a site or a server. Somebody reading alone never sees any of it.
 
@@ -97,14 +161,39 @@ You paste them, drag them in or choose them. There’s no search built in. A pic
 
 **Every feature is in every copy, unless a shop refuses one.** Then that shop’s copy is built without it, and the others keep it. It’s left out when the app is made, never hidden behind a switch, because Apple doesn’t allow hidden features. If early chapters are refused on an iPhone, people read those on the source’s own site.
 
-**Size.** One ferry should manage about 1,000 people, and a small server about 10,000. Those are estimates. Nobody has measured it.
+## Prototype trials
 
-## What the prototype gets wrong
+The [community benchmark](../research/community-scale.md) measures 1,000 and 10,000 fictional readers on one machine. The web reader now asks for at most 100 signed comments at once. These trials do not measure the capacity of a home server on a residential connection.
 
-| Fault | |
-|---|---|
-| A one-hour pass works for ever once it has been used | Its end date is only read at the door |
-| A comment can be up to 2,000 characters, but over the web about 800 is too long | 500 got through and 800 was dropped |
-| A replaced key still works | It never compares the keys’ numbers |
-| Nothing is kept on disk | Restarting forgets everything |
-| A hidden comment’s words are still stored | There’s no erasing |
+The [supporter trial](../research/supporters.md) exercises expiry, renewal, replacement keys, refunds and membership recovery with ten fictional supporters. The prototype checks timed passes on each action and counts active members only. The signed web request limit accommodates a 2,000-character comment and a site pass. A writer’s or issuing site’s previous key stops working once its replacement is observed.
+
+A site sends a signed refund for a reader and a numbered term. That term and earlier terms cannot restore access. A later purchase needs a higher term. The private signed admission file includes member identities, expiry dates, bans, refunds and the last accepted message and key numbers. Restore it before accepting new messages. It excludes comments, votes, wishes and the event log.
+
+### Moderation and recovery trial
+
+The JavaScript prototype accepts a signed `rules` message from the owner. Quiet holds reader comments for review. Normal holds newcomers in an open group until their first approval. Lively shows new comments immediately. Blocked phrases in the name or words always wait, including moderator posts. A temporary pause can stop newcomers from posting. Turning comments off still allows a writer to retract. A rules change replaces the whole policy and leaves previous messages alone.
+
+```js
+await room.hear(owner("rules", { policy: {
+  preset: "normal", blocked: ["example phrase"], pauseNewcomers: true
+} }))
+```
+
+Moderators can approve, hide and ban within their authority. Hiding keeps the words. Only the owner can erase a comment with `owner("erase", {comment: id})`. Erasure and writer retraction leave the ID so replies keep their place. The private log records decisions and actors without copying comment text. It does not record every attempted action or provide an independent witness.
+
+For a small local trial, [openCommunity](../prototype/community-store.mjs) stores signed content and the ledger together in SQLite on each accepted change. It needs Node 26, an existing private directory and the same group key on restart. Keep the key outside the database.
+
+```js
+const store = await openCommunity(file, key, { door: "open" }, { create: true })
+const { room } = store
+const { content, ledger } = store.snapshot()
+const fingerprint = store.fingerprint // Keep this separately after the last write.
+store.close()
+const reopened = await openCommunity(file, key, { door: "open" }, { expected: fingerprint })
+```
+
+Creating a group refuses an existing file. Reopening refuses a missing database. A failed write stops the room until reopened. Use a single writer. The test covers a stale writer, abrupt exit and a parent process reading a committed snapshot. This implementation rewrites a whole snapshot per change. The 10,000-reader benchmark used memory and did not measure these writes.
+
+For [migration](../research/community-migration.md), move the signed content backup and latest signed ledger. Use `{create: true, from: {content, ledger}, expected}` with byte buffers and the independently trusted current ledger fingerprint. A synchronous function returning that fingerprint can also detect a change during restore. Quiesce the source during the handoff. The new private database saves only the surviving words. Record its new fingerprint. [The model](../research/erasure.md) shows why verifying signatures alone cannot detect a stale pair.
+
+**Limits.** A database opened without an external fingerprint trusts its own recorded version. Old files and independent copies can still contain erased words. The separate CLI discussion folder does not enforce these group rules. Public hosting and native controls remain open.

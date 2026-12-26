@@ -268,3 +268,21 @@ component Said:
   view:
     text(big, role="heading", aria-level=1, class=Title, font-size=(large ? "3.5rem" : "2.125rem"), color=look.pale, text-align=(wide ? "left" : "center"), opacity=(said ? 1 : 0), translate=(said ? "0 0px" : "0 12px"), transition="opacity 700ms ease, translate 700ms ease-out", testId="first-says")
     text(small, font-size=(large ? "1.25rem" : "1.0625rem"), color=look.pale, opacity=(said ? 0.8 : 0), transition="opacity 700ms ease 500ms", max-width="24rem", text-align=(wide ? "left" : "center"))
+
+// Retry a read here. A failed edit stays with the controls that made it.
+component Problem:
+  props:
+    message: string
+    retry: bool
+    press: action
+  inject:
+    look: Look
+  view:
+    row(gap=12, align-items="center", padding="0 16px"):
+      text(message, role="alert", class=Small, color=look.alarm, flex=1, testId=(retry ? "load-error" : "change-error"))
+      if retry:
+        button(press=press, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId="load-retry"):
+          text("Retry", class=Strong, color=look.ink, text-decoration="underline")
+      else:
+        button(press=press, appearance="none", width=48, height=48, aria-label="Dismiss", testId="dismiss-change"):
+          image("symbol:close", width=18, height=18, color=look.sub)

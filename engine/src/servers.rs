@@ -18,7 +18,9 @@ use serde_json::{Value, json};
 use std::{fmt::Write, fs, path::Path};
 
 mod progress;
+mod stream;
 pub(crate) use progress::PROGRESS;
+pub(crate) use stream::STREAM;
 
 const FILE: &str = "servers.json";
 /// Where Komga and Suwayomi keep their catalogues, for whoever only knows the server's address.
@@ -155,8 +157,16 @@ impl Server {
     /// What a file on it is known by here, and where it is.
     pub(crate) fn book(&self, from: &Page, book: &Book) -> Option<(String, String)> {
         let path = self.line.follow(&from.path, &book.link)?;
-        let print = Print::of(format!("{} {}", self.id, self.line.short(&path)).as_bytes()).to_string();
-        Some((print.chars().take(12).collect(), path))
+        // Keep the old spelling for IDs only. Otherwise existing copies would disappear from browse and progress.
+        let legacy;
+        let identity = if book.holds != Holds::Nothing && book.link.contains("markAsRead=true") {
+            legacy = self.line.follow(&from.path, &book.link.replace("markAsRead=true", "markAsRead=false"))?;
+            &legacy
+        } else {
+            &path
+        };
+        let print = Print::of(format!("{} {}", self.id, self.line.short(identity)).as_bytes()).to_string();
+        Some((print.chars().take(12).collect(), feed::without_progress(&path)))
     }
     /// The page that answers a search.
     fn search(&self, words: &str) -> R<Spot> {
@@ -281,7 +291,7 @@ fn browse(a: &Asked) -> R<Answer> {
         let note = if here { ", kept".into() } else { why.as_ref().map_or(String::new(), |why| format!(" ({why})")) };
         writeln!(text, "  {id}  {}{note}", book.title)?;
         books.push(
-            json!({ "title": book.title, "book": id, "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
+            json!({ "title": book.title, "book": id, "stream_pages": stream::count(&server, &page, book), "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
         );
     }
     let next = server.after(&page).map(|to| server.close(&to)).transpose()?;
@@ -293,6 +303,9 @@ fn browse(a: &Asked) -> R<Answer> {
             Some(_) => format!("\n`ferry keep {at} FOLDER` keeps the whole series, and --book keeps one of them\n"),
             None => format!("\n`ferry keep {at} --book ID FOLDER` keeps one of them\n"),
         };
+    }
+    if books.iter().any(|book| book["stream_pages"].is_number()) {
+        writeln!(text, "\n`ferry server-page {at} BOOK FILE --page 1 FOLDER` gets one picture")?;
     }
     if books.iter().any(|book| book["here"] == true && book["progress"] == true) {
         writeln!(text, "\n`ferry server-progress {at} BOOK FOLDER` compares where you are")?;

@@ -1,0 +1,6 @@
+ok   only the owner can change policies or erase, and a moderator cannot restore erased words
+ok   migration rechecks the trusted ledger and saves only the surviving words
+ok   pausing newcomers, holding blocked phrases and disabling posts leave retraction available
+ok   restored rules, moderator permissions and log survive restart and a stale writer is refused
+ok   the HTTP server acknowledges a moderation change after saving it
+ok   abrupt exit leaves the acknowledged wish and its signed ledger together

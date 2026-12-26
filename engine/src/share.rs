@@ -224,14 +224,17 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         if asked.gives.is_some() {
             return s.write_all(Refusal::NotHere.reply().as_bytes());
         }
-        if caller == Caller::Guest && site.with(|s| s.own("paused")).ok().flatten().is_some_and(|p| p == "1") {
+        // A temporary failure to read the owner's setting must not resume guest delivery.
+        if caller == Caller::Guest && site.with(Shelf::guest_pause).unwrap_or(true) {
             return s.write_all(Refusal::Busy.reply().as_bytes());
         }
         let found = asked.may(caller).and_then(|thing| {
             let found = match (thing, line) {
                 (Thing::Line(_), Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
-                _ if let Some(scope) = way.as_ref().and_then(|w| w.scope) => crate::given::limited(site, thing, scope),
-                _ => answer(site, thing, &asked.after, asked.sees_all(caller)),
+                _ if let Some(scope) = way.as_ref().and_then(|w| w.scope) => {
+                    crate::given::limited(site, thing, scope, asked.only_head)
+                }
+                _ => answer(site, thing, &asked.after, asked.sees_all(caller), asked.only_head),
             };
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
         });

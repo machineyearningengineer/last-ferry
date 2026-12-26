@@ -1,5 +1,7 @@
 //! Copies somebody's shelf into a folder. It checks everything will fit first, and every page before it's saved. Stop it
 //! at any moment, even halfway through a page, and it carries on from the same byte.
+mod exact;
+pub(crate) use exact::Exact;
 mod queue;
 
 use crate::{
@@ -50,6 +52,8 @@ pub(crate) struct Copier<'a> {
 }
 #[derive(Default)]
 pub(crate) struct Done {
+    pub(crate) page: Option<usize>,
+    pub(crate) fallback_used: bool,
     pub(crate) name: String,
     pub(crate) queued: usize,
     pub(crate) copied: usize,
@@ -88,6 +92,7 @@ pub(crate) fn link(text: &str) -> R<Place> {
     };
     let (host, way) = (host.trim_end_matches('/'), way.map(|secret| Way::from_link(Caller::Guest, secret)));
     Ok(Place {
+        fallback: None,
         host: if host.contains(':') { host.to_string() } else { format!("{host}:80") },
         by,
         lock: 0,
@@ -119,6 +124,9 @@ impl Copier<'_> {
     /// Fetches everything that's coming and isn't paused, in the order it was asked for. If somebody can't be reached,
     /// whatever comes from others still arrives.
     pub(crate) fn carry_on(&self, done: &mut Done) -> R<()> {
+        self.carry_selected(done, None)
+    }
+    pub(crate) fn carry_selected(&self, done: &mut Done, only: Option<Print>) -> R<()> {
         let root = &self.shelf.root;
         // Whoever comes second waits, then does whatever is left. A disk that can't do this is still safe, only slower.
         let turn = turn(self.home, root)?;
@@ -132,7 +140,7 @@ impl Copier<'_> {
             let before = done.copied;
             let mut lines = vec![];
             for note in coming::all(self.shelf)? {
-                if note.held(root) {
+                if only.is_some_and(|id| id != note.release) || note.held(root) {
                     continue;
                 }
                 let from = link(&note.from).map_or(note.by, |place| place.by);

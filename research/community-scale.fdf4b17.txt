@@ -1,0 +1,23 @@
+v26.12.1 / darwin / arm64 / Apple M5 Max
+
+1000 invited readers, plus the owner
+Create identities, invite and comment (s): 6.46
+Accept one signed comment (1000 samples), median 1.738 ms, p95 3.931 ms
+Full thread JSON (bytes): 7684100
+Process RSS before HTTP (MiB): 171.4
+Reader returned 1000/1000 in 1213.3 ms
+Latest comment returned: true
+Ban one member (20 samples), median 2.377 ms, p95 10.956 ms
+20 banned authors hidden, new post from banned author refused
+Peak process RSS (MiB): 305.2
+
+10000 invited readers, plus the owner
+Create identities, invite and comment (s): 126.26
+Accept one signed comment (10000 samples), median 2.138 ms, p95 15.915 ms
+Full thread JSON (bytes): 76850000
+Process RSS before HTTP (MiB): 514.1
+Reader returned 1000/10000 in 7467.1 ms
+Latest comment returned: false
+Ban one member (20 samples), median 6.038 ms, p95 87.110 ms
+20 banned authors hidden, new post from banned author refused
+Peak process RSS (MiB): 941.6

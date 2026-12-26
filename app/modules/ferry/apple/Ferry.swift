@@ -27,8 +27,10 @@ final class FerryModule: ExactModule {
     ]
   }
   private let device = Device()
+  private let streamed = StreamPages()
 
   func open(context: CallContext, args: LocalFerry_OpenArgs) async throws -> String {
+    try? await streamed.prepare()
     let called = device.called
     device.clear()
     guard let comics = Device.comics else { return Device.lost }
@@ -38,6 +40,13 @@ final class FerryModule: ExactModule {
   }
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
     try await Self.say { ferry_ask(args.name, args.told) }
+  }
+  func streamPage(context: CallContext, args: LocalFerry_StreamPageArgs) async throws -> String {
+    try await streamed.fetch(at: args.at, book: args.book, page: args.page) { told in
+      guard let answer = ferry_ask("server-page", told) else { throw URLError(.badServerResponse) }
+      defer { ferry_free(answer) }
+      return String(cString: answer)
+    }
   }
   /// The engine reads files while you wait, so it never does that on the thread that draws.
   private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async throws -> String {

@@ -248,3 +248,25 @@ fn the_numbers_are_the_ones_the_spec_gives() {
     let all = [crate::answers::hex(&id), spot("anilist:30013").to_string(), named(&id, " One Piece").to_string()];
     all.iter().for_each(|one| assert!(spec.contains(&format!("`{one}`")), "{one}"));
 }
+
+#[test]
+fn a_renamed_series_needs_more_than_half_the_distinct_known_chapters() {
+    let desk = Here::new(&[("Sea/1.cbz", &[1]), ("Sea/2.cbz", &[2]), ("Sea/3.cbz", &[3]), ("Sea/4.cbz", &[4])]);
+    desk.make(&A, "Sea", &[]);
+    desk.say("Sea", &A, true);
+    let phone = Here::new(&[
+        ("Bay/1.cbz", &[1]),
+        ("Gulf/1.cbz", &[1]),
+        ("Bay/copy.cbz", &[1]),
+        ("Bay/2.cbz", &[2]),
+        ("Bay/5.cbz", &[5]),
+        ("Gulf/5.cbz", &[5]),
+    ]);
+    phone.put("Bay/unknown.cbz", &[6]);
+    phone.hears(&desk);
+    // Two of four on the desk, but two of three here. Gulf has exactly half.
+    assert_eq!(phone.goes("Bay"), Some(A));
+    assert_eq!(phone.goes("Gulf"), None);
+    phone.sign();
+    assert_eq!(phone.goes("Bay"), None);
+}

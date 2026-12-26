@@ -44,7 +44,7 @@ pub(crate) fn how(shelf: &Shelf) -> R<(Value, String)> {
     for (file, why) in &troubles {
         write!(text, "\n  ! {}: {}", file.display(), why.replace('\n', "; "))?;
     }
-    let ((people, _), paused) = (guests::sending(shelf)?, shelf.own("paused")?.is_some_and(|p| p == "1"));
+    let ((people, _), paused) = (guests::sending(shelf)?, shelf.guest_pause()?);
     let row = |(file, why): &(PathBuf, String)| json!({ "file": file.display().to_string(), "why": why });
     let ([new, reading, read], lacking) = shelf.staged()?;
     let data = json!({
@@ -59,7 +59,7 @@ pub(crate) fn state(a: &Asked) -> R<Answer> {
         write!(text, "\n{} free", size(free))?;
     }
     if data["paused"] == true {
-        text += "\nSharing is paused. `ferry pause --off` starts it again";
+        text += "\nGuest sharing is paused. Paired devices can still copy. `ferry pause --off` resumes guest sharing";
     } else if let Some(n @ 1..) = data["sending_to"].as_u64() {
         write!(text, "\nSending to {n} {}", if n == 1 { "person" } else { "people" })?;
     }
@@ -185,8 +185,11 @@ pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
 pub(crate) fn pause(a: &Asked) -> R<Answer> {
     let off = a.yes("off");
     a.shelf()?.set("paused", if off { "0" } else { "1" })?;
-    let text =
-        if off { "Sharing again" } else { "Nothing is being sent to anybody. `ferry pause --off` starts it again" };
+    let text = if off {
+        "Guest sharing resumed"
+    } else {
+        "Guest sharing is paused. Paired devices can still copy. `ferry pause --off` resumes guest sharing"
+    };
     Ok(Answer::new(json!({ "paused": !off }), text.into()))
 }
 
@@ -202,11 +205,15 @@ pub(crate) fn news(a: &Asked) -> R<Answer> {
 }
 
 pub(crate) fn share(a: &Asked) -> R<Answer> {
-    let shelf = a.shelf().or_else(|e| Shelf::last(a.home, a.folder)?.ok_or(e))?;
-    let seen = scan::plugged(&shelf).and_then(|()| scan::scan(&shelf, Look::Share, None));
-    if shelf.own("known")?.is_none() {
-        seen.as_ref().map_err(|e| e.to_string())?; // there's no shelf from before to share
-    }
+    let shelf = match a.shelf() {
+        Err(e) if !a.folder.try_exists()? => Shelf::last(a.home, a.folder)?.ok_or(e)?,
+        other => other?,
+    };
+    let seen = match scan::offline(&shelf)? {
+        Some(why) if shelf.looked()? => Err(why),
+        Some(why) => return Err(why.into()),
+        None => Ok(scan::scan(&shelf, Look::Share, None)?),
+    };
     let key = disk::key(a.home)?;
     match a.text("name") {
         Some(name) => sign::publish(&shelf, &key, name)?,
@@ -247,13 +254,13 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     );
     let (home, private) = (a.home.to_path_buf(), tls::server()?);
     let pass = owner::Pass { secret: owner::page(a.home)?, app: false };
-    let (mine, name, at) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf());
+    let (mine, name, at, lock) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf(), key.lock());
     let here = move || open.then(|| format!("http://{}:{port}/#{name}", my_address()));
     mine.set("door", &here().unwrap_or_default())?;
     thread::spawn(move || devices::keep_up(&mine, &at, here));
     thread::spawn(move || share::run(shelf, home, key, private, door, pass));
     let data = json!({ "page": page, "link": link, "network": open, "works": data["works"], "pages": data["pages"] });
-    Ok(Answer { stay: true, ..Answer::new(data, text) })
+    Ok(crate::spare::warn(Answer { stay: true, ..Answer::new(data, text) }, lock))
 }
 /// Nothing is sent. This only asks which address the computer would use.
 fn my_address() -> String {
