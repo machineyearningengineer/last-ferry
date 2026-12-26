@@ -140,6 +140,10 @@ impl Line {
             }
         }
     }
+    /// The whole place must match, including the invitation and the newest key we know.
+    pub(crate) fn to(&self, place: &Place) -> bool {
+        self.to == *place
+    }
     /// Whether it's open, with nothing on it.
     pub(crate) fn ready(&self) -> bool {
         self.on.is_some()

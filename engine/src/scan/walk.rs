@@ -22,29 +22,44 @@ pub(super) fn together(root: &Path) -> R<Contents> {
     folders(root, vec![root.to_path_buf()], Some(hands))
 }
 
-fn folders(root: &Path, mut todo: Vec<PathBuf>, mut hands: Option<usize>) -> R<Contents> {
-    let (mut out, mut later, mut other) = Contents::default();
-    while let Some(dir) = todo.pop() {
-        let inside = match fs::read_dir(&dir) {
-            Ok(d) => d,
-            Err(e) if dir == root || hands.is_none() => return Err(e.into()),
-            Err(_) => continue,
+/// Watch needs to know if even one entry was missed. Ordinary looks still use whatever was readable.
+pub(super) fn list(dir: &Path, dirs: &mut Vec<PathBuf>, files: &mut Contents) -> std::io::Result<bool> {
+    let (out, later, other) = files;
+    let mut complete = true;
+    for entry in fs::read_dir(dir)? {
+        let Ok(e) = entry else {
+            complete = false;
+            continue;
         };
-        for e in inside.flatten() {
-            let (path, name) = (e.path(), e.file_name());
-            if name.as_encoded_bytes().starts_with(b".") || name == "__MACOSX" {
-                continue;
+        let (path, name) = (e.path(), e.file_name());
+        if name.as_encoded_bytes().starts_with(b".") || name == "__MACOSX" {
+            continue;
+        }
+        let Ok(m) = e.metadata() else {
+            complete = false;
+            continue;
+        };
+        if m.is_dir() {
+            dirs.push(path);
+        } else if m.is_file() && (holds_pages(&path) || about::beside(&path)) {
+            out.push((path, Stamp::of(&m)));
+        } else if m.is_file() && is(&path, &LATER) {
+            later.push((path, Stamp::of(&m)));
+        } else {
+            other.push(path);
+        }
+    }
+    Ok(complete)
+}
+
+fn folders(root: &Path, mut todo: Vec<PathBuf>, mut hands: Option<usize>) -> R<Contents> {
+    let mut files = Contents::default();
+    while let Some(dir) = todo.pop() {
+        if let Err(e) = list(&dir, &mut todo, &mut files) {
+            if dir == root || hands.is_none() {
+                return Err(e.into());
             }
-            let Ok(m) = e.metadata() else { continue };
-            if m.is_dir() {
-                todo.push(path);
-            } else if m.is_file() && (holds_pages(&path) || about::beside(&path)) {
-                out.push((path, Stamp::of(&m)));
-            } else if m.is_file() && is(&path, &LATER) {
-                later.push((path, Stamp::of(&m)));
-            } else {
-                other.push(path);
-            }
+            continue;
         }
         // Split the stack just once, and put the answers back in the same order as walking it alone.
         // Small shelves and folders inside each piece stay on one thread.
@@ -56,6 +71,7 @@ fn folders(root: &Path, mut todo: Vec<PathBuf>, mut hands: Option<usize>) -> R<C
                 hands = Some(1);
                 continue;
             };
+            let (out, later, other) = &mut files;
             for (read, skipped, rest) in groups {
                 out.extend(read);
                 later.extend(skipped);
@@ -64,7 +80,7 @@ fn folders(root: &Path, mut todo: Vec<PathBuf>, mut hands: Option<usize>) -> R<C
             break;
         }
     }
-    Ok((out, later, other))
+    Ok(files)
 }
 
 /// A worker gets no extra hands. Pass back any failure so it can be retried after all the workers have stopped.

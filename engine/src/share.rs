@@ -230,6 +230,7 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         let found = asked.may(caller).and_then(|thing| {
             let found = match (thing, line) {
                 (Thing::Line(_), Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
+                _ if let Some(scope) = way.as_ref().and_then(|w| w.scope) => crate::given::limited(site, thing, scope),
                 _ => answer(site, thing, &asked.after, asked.sees_all(caller)),
             };
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))

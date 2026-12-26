@@ -84,6 +84,9 @@ impl One {
             self.say("upto", row.upto.clone(), FIRST + far);
         }
         let on = self.says.len() > before;
+        if self.is("score").is_empty() && !self.myself("score") && super::row::valid_score(&row.score) {
+            self.say("score", row.score.clone(), FIRST);
+        }
         row.links.iter().for_each(|link| self.link(link.clone()));
         for (what, day, no) in [("began", &row.began, no_began), ("ended", &row.ended, no_ended)] {
             if self.is(what).is_empty() && !day.is_empty() && !no {
@@ -98,7 +101,7 @@ impl One {
     }
     pub(super) fn text(&self) -> String {
         let mut text = self.is("title").to_string();
-        for (what, says) in [("state", ""), ("upto", "up to "), ("ended", "ended ")] {
+        for (what, says) in [("state", ""), ("upto", "up to "), ("ended", "ended "), ("score", "score ")] {
             let value = self.is(what);
             if !value.is_empty() {
                 let _ = write!(text, ", {says}{value}");
@@ -110,7 +113,7 @@ impl One {
         let some = |what: &str| Some(self.is(what)).filter(|text| !text.is_empty());
         json!({
             "title": self.is("title"), "kind": self.is("entry"), "new": self.did == Did::New, "state": some("state"),
-            "upto": some("upto"), "began": some("began"), "ended": some("ended"), "links": self.links
+            "score": some("score"), "upto": some("upto"), "began": some("began"), "ended": some("ended"), "links": self.links
         })
     }
 }
@@ -125,7 +128,7 @@ fn checked(row: Row) -> R<(Row, bool)> {
         return Err("It has no title".into());
     }
     let links: Vec<_> = row.links.iter().filter_map(|one| link(one).ok()).collect();
-    let mut bad = links.len() < all;
+    let mut bad = links.len() < all || (row.scored && !super::row::valid_score(&row.score));
     let mut part = |read: R<String>| {
         read.unwrap_or_else(|_| {
             bad = true;
@@ -169,7 +172,7 @@ impl Plan {
             parts: 0,
         };
         for entry in all {
-            let told = ["title", "entry", "upto", "state", "began", "ended"]
+            let told = ["title", "entry", "score", "upto", "state", "began", "ended"]
                 .map(|what| (what, (entry.when(what), entry.told(what).to_string())));
             let one = One {
                 id: entry.id,

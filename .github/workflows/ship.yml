@@ -53,6 +53,9 @@ jobs:
         run: |
           test "$("target/$TARGET/release/ferry" version)" = "ferry $FERRY_VERSION"
           FERRY="$PWD/target/$TARGET/release/ferry" node ferry/test.mjs && FERRY="$PWD/target/$TARGET/release/ferry" node ferry/line.test.mjs
+      - name: Copy behind 100 routers with the actual download
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: research/town/run.sh "target/$TARGET/release/ferry" 100
       - run: mkdir "$NAME" && cp "target/$TARGET/release/ferry" LICENSE README.md "$NAME" && tar -czf "$NAME.tar.gz" "$NAME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "${{ matrix.target }}", path: "*.tar.gz", if-no-files-found: error }

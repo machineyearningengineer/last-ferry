@@ -141,6 +141,19 @@
         "number": { "type": "count", "what": "Goes up every time, so an old message can’t be played again" }
       }
     },
+    "place": {
+      "name": "Place",
+      "inside": "comment",
+      "what": "One file, optionally with a page, seconds or all three text fields. Up to 500 bytes as compact JSON",
+      "fields": {
+        "file": { "type": "count", "what": "From 1 to 5000 in reading order, counting a run of pieces once" },
+        "page": { "type": "count", "optional": true, "what": "Page within a document, starting at 1" },
+        "seconds": { "type": "count", "optional": true, "what": "Whole seconds from the start of a recording" },
+        "part": { "type": "text", "optional": true, "what": "Relative name of the file inside the book" },
+        "characters": { "type": "count", "optional": true, "what": "Unicode scalar values before the words in that part’s plain text" },
+        "words": { "type": "text", "optional": true, "what": "A short quotation starting there, to find the place again if the text moves" }
+      }
+    },
     "comment": {
       "name": "Comment",
       "post": "/",
@@ -154,7 +167,8 @@
         "about": { "type": "print", "what": "The release" },
         "name": { "type": "text", "what": "Up to 40 characters. Names aren’t unique, so show part of the key too" },
         "say": { "type": "text", "what": "Plain text, up to 2,000 characters" },
-        "page": { "type": "count", "optional": true, "what": "Which page it’s about" },
+        "page": { "type": "count", "optional": true, "what": "An older comment’s picture number, starting at 1. Leave out when sending place" },
+        "place": { "type": "place", "optional": true, "what": "Where in the release. Leave out for the whole release" },
         "reply": { "type": "print", "optional": true, "what": "The comment it answers" },
         "pass": { "type": "text", "optional": true, "what": "A signed note from a website that knows this person" }
       }

@@ -1,3 +1,6 @@
+use Picker, PickCover from "./covers.contract"
+use Lookup, Search from "./lookup.contract"
+use Correct from "./correct.contract"
 use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./shapes.contract"
 use Rating, Tags from "./tags.contract"
 use Names, Pick from "../look/choice.contract"
@@ -17,6 +20,13 @@ fn news(c: Chapter) -> string = mended(c.fixed) != "" ? (c.done ? `${mended(c.fi
 component Hero:
   props:
     it: About
+    picker: Picker
+    show_covers: action
+    pick_cover: action
+    search: Search
+    find_details: action
+    lookup_now: action
+    apply_details: action
     title: string
     at: string
     wide: bool
@@ -26,6 +36,11 @@ component Hero:
     busy: bool
     stays: string
     take_off: action
+    editing: string
+    wrong: string
+    correcting: bool
+    edit: action
+    amend: action
     rate: action
     look_for: action
     every: Labelled[500]
@@ -42,13 +57,21 @@ component Hero:
     column(gap=20, padding="8px 16px 24px", testId="about"):
       row(gap=20, align-items="flex-end"):
         column(width=(wide ? 180 : 132), flex-shrink=0):
-          Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
+          if it.here > 0 && it.cover != none:
+            button(press=show_covers(it.id, "", 0), appearance="none", display="flex", width="100%", aria-label="Choose a cover", testId="choose-cover"):
+              Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
+          else:
+            Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
         column(flex=1, min-width=0, gap=8):
-          text(title, class=Title, role="heading", aria-level=2, color=look.ink, letter-spacing="-0.02em", line-clamp=4)
+          Correct(target=it.id, chapter=false, title=title, number="", editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
           if !it.people.isEmpty():
             text(it.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=2)
           if it.usual != "":
             text(it.usual, class=Small, color=look.sub, line-clamp=2, testId="usual")
+      if picker.target == it.id && it.id != "":
+        PickCover(at=at, picker=picker, show=show_covers, pick=pick_cover)
+      elif search.target == it.id && it.id != "":
+        Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details, show_covers=show_covers)
       if it.read > 0:
         column(gap=8):
           Route(part=it.read, whole=it.chapters, size=16)
@@ -107,7 +130,7 @@ component ChapterRow:
       if c.heading != "":
         row(gap=16, align-items="stretch"):
           Rail(is="", above=above(c, newest), below="")
-          text(c.heading, class=Name, role="heading", aria-level=3, color=look.ink, padding="20px 0 8px")
+          text(c.heading, testId=`volume-${c.release ?? ""}`, class=Name, role="heading", aria-level=3, color=look.ink, padding="20px 0 8px")
       // Pull it aside and let go to mark it. What that does waits just past the end of the row.
       row(gap=16, align-items="stretch", position="relative", gesture="swipe(left, knee=64, commit=0, resistance=0.2)", swipeleft=flip(c.release ?? "", c.done), testId=`swipe-${c.release ?? ""}`):
         column(position="absolute", right=-72, top=0, bottom=0, width=64, justify-content="center", aria-hidden=true):
@@ -140,6 +163,11 @@ component Editions:
     flip: action
     // Something before it is still unread.
     behind: bool
+    editing: string
+    wrong: string
+    correcting: bool
+    edit: action
+    amend: action
     upto: action
     roomy: bool
     busy: bool
@@ -178,6 +206,8 @@ component Editions:
             Names(says="Always open", all=[Pick(id="", says="Whoever I read last", icon="")].concat(makers.map(m => Pick(id=m, says=m, icon=""))), is=maker, pick=stay, id="stay")
             text("Where they skipped a chapter, Ferry opens somebody else’s in the same language.", class=Small, color=look.sub)
         column(gap=12):
+          for e in all.filter(e => e.release == some(now)) key=(e.release ?? e.title):
+            Correct(target=now, chapter=true, title=e.name, number=(e.number ?? ""), editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
           Plain(says=(done ? "Mark as unread" : "Mark as read"), press=flip, id="flip-done")
           if behind:
             Plain(says="Mark everything up to here as read", press=upto, id="up-to-here")

@@ -24,9 +24,11 @@ use std::{
 
 mod away;
 mod batch;
+mod folders;
 mod walk;
 use away::Tried;
-pub(crate) use away::{changes, plugged, reads, unpack};
+pub(crate) use away::{plugged, reads, unpack};
+pub(crate) use folders::Folders;
 pub(crate) use walk::walk;
 
 const PICTURES: [&str; 5] = ["jpg", "jpeg", "png", "webp", "avif"];
@@ -216,6 +218,9 @@ fn scan_with(
         _ => (look, walk(&shelf.root)?),
     };
     let mut known = shelf.stamps()?;
+    if only.is_some() && files.is_empty() && known.keys().any(|p| !coming::is_list(p)) {
+        return Err("The folder is empty now, so what you share stays as it was".into());
+    }
     let first = known.is_empty() && only.is_none() && look == Look::New;
     let slow = disk::spins(&shelf.root);
     let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);

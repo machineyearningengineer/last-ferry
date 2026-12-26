@@ -133,6 +133,7 @@ impl Db {
              create table if not exists yours.theirs(shelf text not null, who text not null, same blob not null, \
              primary key(shelf, who, same)) without rowid;",
         )?;
+        db.execute("create index if not exists yours.theirs_same on theirs(shelf, same, who)", [])?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
         for (name, on) in [("private_by", "private"), ("fact_is", "is"), ("fact_joined", "joined")] {
             db.execute(&format!("create index if not exists yours.{name} on fact(spot) where what = '{on}'"), [])?;

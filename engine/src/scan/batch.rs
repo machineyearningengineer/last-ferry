@@ -254,6 +254,85 @@ mod tests {
     }
 
     #[test]
+    fn only_changed_folders_are_listed_again_but_every_change_is_checked_again() {
+        use crate::scan::{Changes, Folders};
+        let names = ["still/a.cbz", "move/inside/b.cbz", "old.cbz", "gone.cbz"];
+        let (_t, _, shelf) = Temp::with(&names);
+        for name in names {
+            known(&shelf, name);
+        }
+        let mut dirs = Folders::default();
+        let empty = Changes::new();
+        assert!(dirs.changes(&shelf, &empty, true).unwrap().is_empty());
+        assert!(dirs.changes(&shelf, &empty, false).unwrap().is_empty());
+        assert_eq!(dirs.listed, 0);
+        let at = |name: &str| shelf.root.join(name);
+        fs::rename(at("move"), at("moved")).unwrap();
+        fs::rename(at("old.cbz"), at("new.cbz")).unwrap();
+        fs::remove_file(at("gone.cbz")).unwrap();
+        cbz(&at("added.cbz"), 5, 100);
+        // Even on a disk with coarse timestamps, force a different stamp for the root.
+        dirs.changed(&shelf.root);
+        let first = dirs.changes(&shelf, &empty, false).unwrap();
+        assert_eq!(first.len(), 6);
+        assert_eq!(first, Folders::default().changes(&shelf, &empty, true).unwrap());
+        assert_eq!(dirs.listed, 3, "the root and the two moved folders");
+        cbz(&at("added.cbz"), 6, 200);
+        let second = dirs.changes(&shelf, &first, false).unwrap();
+        assert_ne!(first[&at("added.cbz")], second[&at("added.cbz")]);
+        assert_eq!(second, Folders::default().changes(&shelf, &empty, true).unwrap());
+        assert_eq!(dirs.changes(&shelf, &second, false).unwrap(), second);
+        super::super::scan_only(&shelf, Look::New, None, Some(&second)).unwrap();
+        assert!(dirs.changes(&shelf, &second, false).unwrap().is_empty());
+        cbz(&at("still/a.cbz"), 7, 300);
+        let edited = dirs.changes(&shelf, &empty, true).unwrap();
+        assert_eq!(edited.len(), 1);
+        assert_eq!(dirs.changes(&shelf, &edited, false).unwrap(), edited);
+    }
+
+    #[test]
+    fn failing_to_list_a_folder_isnt_a_second_sighting_of_a_deletion() {
+        use crate::scan::{Changes, Folders};
+        use std::os::unix::fs::PermissionsExt;
+        let (_t, _, shelf) = Temp::with(&["dir/a.cbz", "b.cbz"]);
+        let (file, _) = known(&shelf, "dir/a.cbz");
+        known(&shelf, "b.cbz");
+        let mut dirs = Folders::default();
+        fs::remove_file(&file).unwrap();
+        let first = dirs.changes(&shelf, &Changes::new(), true).unwrap();
+        assert_eq!(first.get(&file), Some(&None));
+        let dir = shelf.root.join("dir");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let blocked = fs::read_dir(&dir).is_err();
+        let second = dirs.changes(&shelf, &first, false);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        if blocked {
+            assert!(second.unwrap().is_empty());
+        }
+        assert_eq!(dirs.changes(&shelf, &Changes::new(), true).unwrap(), first);
+    }
+
+    #[test]
+    fn a_missing_drive_or_a_link_in_place_of_a_folder_is_never_a_source_of_pages() {
+        use crate::scan::{Changes, Folders};
+        let (t, _, shelf) = Temp::with(&["dir/a.cbz"]);
+        known(&shelf, "dir/a.cbz");
+        let mut dirs = Folders::default();
+        let empty = Changes::new();
+        dirs.changes(&shelf, &empty, true).unwrap();
+        let away = t.0.join("away");
+        fs::rename(&shelf.root, &away).unwrap();
+        assert!(dirs.changes(&shelf, &empty, false).is_err());
+        fs::create_dir(&shelf.root).unwrap();
+        assert!(dirs.changes(&shelf, &empty, false).is_err());
+        std::os::unix::fs::symlink(away.join("dir"), shelf.root.join("dir")).unwrap();
+        assert!(dirs.changes(&shelf, &empty, true).is_err());
+        fs::remove_file(shelf.root.join("dir")).unwrap();
+        fs::remove_dir(&shelf.root).unwrap();
+        fs::rename(away, &shelf.root).unwrap();
+        assert!(dirs.changes(&shelf, &empty, true).unwrap().is_empty());
+    }
+    #[test]
     fn your_place_is_saved_while_a_slow_disk_is_read() {
         let names: Vec<String> = (0..16).map(|n| format!("{n}.cbz")).collect();
         let (_t, home, shelf) = Temp::with(&names.iter().map(String::as_str).collect::<Vec<_>>());

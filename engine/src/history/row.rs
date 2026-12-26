@@ -29,9 +29,17 @@ pub(crate) struct Row {
     pub(super) state: String,
     pub(super) began: String,
     pub(super) ended: String,
-    /// It has a score, which Ferry has nowhere to put yet, or a note, which stays where it is.
+    /// Keep a tracker score separate from the reader’s own rating. Some backups omit the scale.
+    pub(super) score: String,
     pub(super) scored: bool,
     pub(super) noted: bool,
+}
+pub(super) fn score(value: f64, scale: f64) -> String {
+    if value > 0.0 && value <= scale { format!("{}/100", value * (100.0 / scale)) } else { String::new() }
+}
+pub(super) fn valid_score(text: &str) -> bool {
+    let number = text.strip_suffix("/100").or_else(|| text.strip_prefix("Mihon "));
+    number.and_then(|n| n.parse::<f64>().ok()).is_some_and(|n| n > 0.0 && n <= 100.0)
 }
 /// A whole list.
 #[derive(Debug, Default)]
