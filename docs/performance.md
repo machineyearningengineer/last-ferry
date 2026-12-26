@@ -21,6 +21,8 @@ Run `npm run performance -- --watch` from the root while editing. Save a Rust, S
 
 ## What fails a build
 
+On every pull request and push to main, the `rules` job runs `npm run performance`. The [runner](../ferry/performance.mjs) fails if a required test is missing, skipped or over budget. Register new limits in its required lists when you add them. `cargo gate` checks the workflow command and npm script. Choosing the right test for a new feature still takes review.
+
 The ordinary `cargo test --workspace` and `npm test` suites run these checks on pull requests and on main. A plain `cargo build` only compiles. The tests count work so a busy computer can give the same verdict.
 
 - [Reading](../engine/src/shelf/db/performance.rs). Ask for the same screen, open a chapter, save a page and mark it. Grow from 40 to 1,280 chapters by adding other series. For each action, at most twice the statements, SQLite instructions and changed rows. Each action also has a fixed ceiling. The [per-query check](../engine/src/shelf/db.rs) also catches scans and sorts. Together these catch repeated cheap calls and a single expensive call.
