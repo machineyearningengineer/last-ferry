@@ -83,12 +83,19 @@ members App:
   mutation marking as shape number[] then remark
     on failed(e):
       mark_problem = marking_for
+  state choosing_for = ""
+  derive way_wrong = choosing_for == release && failed(chosen) && !pending(chosen)
   mutation chosen as shape bool refreshes it, story
+  state wanting_for = ""
+  derive keep_wrong = wanting_for == release && failed(wanted) && !pending(wanted)
   mutation wanted as shape bool refreshes it, moving
   action keepIt:
     haptic("selection")
+    wanting_for = release
     send wanted = resume(release)
   action fresh(from: number):
+    wanting_for = ""
+    choosing_for = ""
     saving_for = ""
     mark_problem = ""
     share_problem = ""
@@ -161,6 +168,7 @@ members App:
     on failed(e):
       share_problem = sharing_for
   action dismissProblem:
+    wanting_for = ""
     if unsaved:
       saving_for = ""
     share_problem = ""
@@ -195,6 +203,7 @@ members App:
     marksFor = marking_for
     marksNew = (marking ?? []).slice(0, 500)
   action way(name: string):
+    choosing_for = release
     send chosen = turn(it.id ?? "", name)
 
   // A long strip scrolls, so where you are is the first page with at least half of it showing.

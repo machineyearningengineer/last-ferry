@@ -1191,11 +1191,18 @@ test "a page this version can't open says so, and nothing comes until you say":
   clock data
   expect tree has "asks"
   expect tree has "cant-1"
+  fail call "resume" as unavailable times 1
+  tap "keep-anyway"
+  clock data
+  expect tree has "reader-problem"
+  expect tree has "keep-anyway"
+  answer call "resume" with true
   answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":false},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   tap "keep-anyway"
   clock data
   clock data
   expect tree missing "asks"
+  expect tree missing "reader-problem"
   expect tree has "cant-1"
 
 test "a server is connected, looked round, and a series kept":
@@ -2267,3 +2274,169 @@ test "the engine opens the next unread chapter from the shelf":
   expect state release == "fixture-2"
   expect text "reading" == "Chapter 2"
   expect state total == 2
+
+test "a rating problem stays beside the comic until the reader tries again":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "rate" as unavailable times 1
+  tap "rate-open"
+  tap "rate-loved"
+  clock data
+  expect text "change-error" == "Ferry couldn’t save your rating. Try again."
+  expect text "rate-current" == "Rate"
+  answer call "rate" with true
+  tap "rate-open"
+  tap "rate-liked"
+  clock data
+  expect tree missing "change-error"
+
+test "a late rating failure must not follow the reader to a second comic":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "rate" as unavailable times 1
+  tap "rate-open"
+  tap "rate-loved"
+  back
+  clock settle
+  tap "series-3"
+  clock settle
+  clock data
+  expect state inside == "3"
+  expect tree missing "change-error"
+
+test "a failed pile still has the name you typed":
+  size 390x844
+  clock data
+  tap "series-2" contextmenu
+  tap "menu-piles"
+  tap "add-to-pile"
+  clock settle
+  clock data
+  type "new-pile" "Later"
+  fail call "newPile" as unavailable times 1
+  tap "make-pile"
+  clock data
+  expect text "change-error" == "Ferry couldn’t update this pile. Try again."
+  expect state pile_name == "Later"
+  answer call "newPile" with {"id":"p2","says":"Made Later","undo":"[]"}
+  tap "make-pile"
+  clock data
+  expect tree missing "change-error"
+  expect state pile_name == ""
+
+test "chapter edits and their undo can both be retried":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "work-r5" contextmenu
+  clock settle
+  fail call "finishTo" as unavailable times 1
+  tap "up-to-here"
+  clock data
+  expect text "change-error" == "Ferry couldn’t mark these chapters as read. Try again."
+  answer call "finishTo" with {"id":"r2","says":"Marked 3 chapters as read","undo":"[]"}
+  tap "up-to-here"
+  clock data
+  clock settle
+  expect tree missing "change-error"
+  fail call "stepBack" as unavailable times 1
+  tap "undo-now"
+  clock data
+  expect text "change-error" == "Ferry couldn’t finish undoing that change. Try again."
+  clock +11000
+  expect tree has "undo-now"
+  answer call "stepBack" with true
+  tap "undo-now"
+  clock data
+  expect tree missing "undo-now"
+  expect tree missing "change-error"
+
+test "if deleting removed comics fails, ask for confirmation again":
+  answer call "removed" with [{"id":"77","title":"Blue Hour","chapters":10,"days":26,"here":10,"size":"12 MB"}]
+  size 390x844
+  clock data
+  tap "other"
+  tap "removed-open"
+  clock settle
+  clock data
+  fail call "emptyBin" as unavailable times 1
+  tap "empty"
+  tap "empty"
+  clock data
+  expect tree has "change-error"
+  expect state sure == false
+  expect tree has "undo-77"
+  tap "dismiss-change"
+  expect tree missing "change-error"
+
+test "a failed Removed lookup is not an empty bin":
+  fail call "removed" as unavailable times 1
+  size 390x844
+  clock data
+  tap "other"
+  tap "removed-open"
+  clock settle
+  clock data
+  expect tree has "load-error"
+  expect tree missing "none-removed"
+
+test "a reading direction that could not be saved can be chosen again":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "options"
+  clock settle
+  fail call "turn" as unavailable times 1
+  tap "way-rtl"
+  clock data
+  expect tree has "way-error"
+  answer call "turn" with true
+  tap "way-rtl"
+  clock data
+  expect tree missing "way-error"
+
+test "bookmarks retry a failed load without claiming the list is empty":
+  size 390x844
+  clock data
+  fail call "marks" as unavailable times 1
+  tap "other"
+  tap "marks"
+  clock settle
+  clock data
+  expect tree has "load-error"
+  expect tree missing "no-marks"
+  answer call "marks" with []
+  tap "load-retry"
+  clock data
+  expect tree missing "load-error"
+  expect tree has "no-marks"
+
+test "failed chapter search is different from no matches":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "chapters" as unavailable times 1
+  type "seek" "Fog"
+  clock data
+  expect tree has "load-error"
+  expect tree missing "no-chapter"
+  answer call "chapters" with []
+  tap "load-retry"
+  clock data
+  expect tree missing "load-error"
+  expect tree has "no-chapter"
