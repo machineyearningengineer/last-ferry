@@ -77,6 +77,22 @@ In a browser on the computer that’s sharing, give the site the link `allow` pr
 
 No site can ever have your reading place, your bookmarks or your list of damaged files. Browsers also stop an `https` page from asking a plain `http` ferry, unless it’s on the same computer. Ferries’ own [private lines](../spec/README.md#private-lines) don’t help here, because a browser wants a certificate from a company it knows.
 
+### Compare reading progress
+
+In **From a server**, choose **Compare places** beside a comic you kept. Ferry asks the connected server which page you reached, using the same sign-in and the server’s own book or chapter ID. Choose **Use the server’s place** to advance your copy. **Send my place** sends your page or completion to that server once. Kavita also needs its own library, series and volume IDs. No other titles, bookmarks or ratings go with it. An agent cannot perform this action.
+
+The command line uses the page’s `at` and a `book` from `ferry browse --json`. Compare first. Use either `--take` or `--send` to advance just the side that’s behind.
+
+```sh
+ferry server-progress AT BOOK ~/Comics
+ferry server-progress AT BOOK ~/Comics --take
+ferry server-progress AT BOOK ~/Comics --send
+```
+
+Ferry checks the IDs and page count again before changing anything. Reading, browsing and keeping a book never send progress. If the server is older, lacks the usual catalogue links, or refuses access to the progress API, read locally as before. Kavita uses zero for both the first page and an unread chapter, so Ferry waits until page two to send a place there. The server may record when you made the change.
+
+The offline tests use a local copy of each API. Komga documents [reading a book’s progress](https://komga.org/docs/openapi/get-book-by-id/) and [updating it](https://komga.org/docs/openapi/mark-book-read-progress/). Kavita uses its [OPDS auth key](https://wiki.kavitareader.com/guides/features/opds/) to [read progress](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/get-progress/get) and [save it](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/progress/post).
+
 ### Open a bookmarked picture
 
 For a comic, `ferry marks --json` gives a `release` and a [place](../spec/README.md#a-place-inside-a-release) such as `"3"`. Pass those back with `ferry read RELEASE --place 3` or `ferry mark RELEASE --place 3`. The older `--page 3` works too. Use one at a time. A place must point to an existing picture.

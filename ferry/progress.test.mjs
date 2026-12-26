@@ -20,7 +20,7 @@ async function ask(folder, name, args = [], input = "", ok = true) {
   p.stderr.on("data", d => err += d)
   const code = await new Promise(resolve => p.on("close", resolve))
   assert.ok(![pass, key, basic].some(s => (out + err).includes(s)), "A secret appeared in a reply")
-  assert.equal(code === 0, ok, name + " failed " + err.slice(0, 160))
+  assert.equal(code === 0, ok, name + " failed")
   return ok ? JSON.parse(out) : null
 }
 

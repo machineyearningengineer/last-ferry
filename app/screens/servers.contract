@@ -174,7 +174,7 @@ component There:
                           some(c):
                             text(`Here: ${c.here}. On ${c.server}: ${c.there}.`, class=Strong, color=look.ink, role="status", testId="both-places")
                             if c.ahead:
-                              text(`Send this comic’s page or finish and its IDs to ${c.server}. Only this once.`, class=Small, color=look.sub)
+                              text(`Tell ${c.server} which comic this is and the page you reached or that you finished. Only this once.`, class=Small, color=look.sub)
                               Plain(says="Send my place", press=compare(t, "send"), id="send-place")
                             elif c.behind:
                               Plain(says="Use the server’s place", press=compare(t, "take"), id="take-place")

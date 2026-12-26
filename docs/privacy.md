@@ -8,7 +8,7 @@ The rule for anything new: say who learns what before it’s built.
 
 - **Nobody sees your shelf until you invite them,** or make it public.
 - **Whoever you copy from sees your internet address, what you fetch and when.** Two computers that talk directly always see each other’s address.
-- **What you’ve read stays on your own devices.** So do your place and your bookmarks.
+- **What you’ve read stays on your own devices by default.** You can send your place in one comic to a server you connected. Your bookmarks stay with you.
 - **Ferry isn’t anonymous,** and we never say it is.
 
 # What works today
@@ -58,6 +58,8 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Look for something new | Your address, and that you’re still interested. If nothing changed, it’s one small question |
 | Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
 | Copy from a plain file server, with `?plain` | The same as any website. **Anybody on the way can read it too,** because it isn’t a private line |
+| Compare places or use the server’s place | The Komga or Kavita server gets your usual sign-in, the catalogue request and the ID of the book or chapter you asked about. It doesn’t get your local page |
+| Send my place | That same server also gets the page or that you’ve finished. Kavita gets the library, series and volume IDs too. [Only when you ask](fitting-in.md#compare-reading-progress) |
 | Bring in your list from AniList, by name | AniList: your address, and the name you typed. A list from a file asks nobody |
 | Read a dock in a browser | Your address, and each page as it’s fetched |
 | Read a public shelf in a browser, from another computer | The same. **Anybody on the way can read it too,** because browsers can’t open a private line |

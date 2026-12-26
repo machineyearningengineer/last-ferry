@@ -22,7 +22,7 @@ pub enum Does {
     Looks,
     /// Adds files, takes them away, opens a door or shuts one.
     Changes,
-    /// Makes, moves or hands over what proves it's you. Only a person does these, because whoever wrote a comic's name or a
+    /// Changes access or uses your account to exchange private progress. Only a person does these, because a comic’s name or a
     /// comment could talk an agent into it.
     Keys,
 }
