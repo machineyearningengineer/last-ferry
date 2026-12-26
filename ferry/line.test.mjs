@@ -78,22 +78,22 @@ const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{
 { let asked = 0; const port = await listen(web((q, a) => { asked++; a.writeHead(404, { "content-length": 0 }).end() })), known = at(port, ann.key.replace(/^./, c => c === "A" ? "B" : "A"), "?plain")
   const r = await copy(ann.link, [known]); T("something copied in private is never asked for in the open", r.code === 0 && r.here === 1 && asked === 0); await copy(at(port, ann.key, "?plain"), [known]); T("and a plain copy may ask plain servers", asked > 0) }
 
+{ const held = Array.from({ length: 40 }, () => { const s = connect(ann.port, "127.0.0.1"); s.on("error", () => {}); s.write("GET /"); return s }); await new Promise(ok => setTimeout(ok, 300)); setTimeout(() => { for (const s of held) s.destroy() }, 3000); const r = await copy(ann.link)
+  T("a ferry that's full is waited for, and nobody asks in the open", r.code === 0 && r.said.includes("Waiting for a place") && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
 // Somebody who means to keep a place for ever: one byte now and then, inside a message that never ends.
-{ const drip = await new Promise(ok => { const port = listen(createServer(a => { const b = connect(ann.port, "127.0.0.1"); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b, { end: false }); b.pipe(a); a.up = b; ok.up = b }))
+const drip = async () => { const drip = await new Promise(ok => { const port = listen(createServer(a => { const b = connect(ann.port, "127.0.0.1"); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b, { end: false }); b.pipe(a); a.up = b; ok.up = b }))
     port.then(p => { const s = secure({ port: p, host: "127.0.0.1", rejectUnauthorized: false }, () => ok(ok.up)); s.on("error", () => {}) }) })
   const from = Date.now(), gone = new Promise(ok => drip.on("close", () => ok(Date.now() - from))); drip.write(Buffer.from([0x17, 3, 3, 0x41, 0])); const more = setInterval(() => drip.write(Buffer.from([7])), 2000), took = await Promise.race([gone, new Promise(ok => setTimeout(ok, 25_000, null))]); clearInterval(more)
   T("they get 15 seconds to ask, the same as anybody", took !== null && took < 20_000, `${(took / 1000).toFixed(0)} s`) }
-{ const held = Array.from({ length: 40 }, () => { const s = connect(ann.port, "127.0.0.1"); s.on("error", () => {}); s.write("GET /"); return s }); await new Promise(ok => setTimeout(ok, 300)); setTimeout(() => { for (const s of held) s.destroy() }, 3000); const r = await copy(ann.link)
-  T("a ferry that's full is waited for, and nobody asks in the open", r.code === 0 && r.said.includes("Waiting for a place") && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
 // Every version of Ferry has said these words when it's full, since the first. If the line breaks they can be lost.
-for (const [name, no] of [["one that's full for a moment is waited for, even an old one", a => a.end("HTTP/1.1 503 Busy\r\ncontent-length: 0\r\nretry-after: 1\r\nconnection: close\r\n\r\n")], ["and so is one we never heard say it, because the line broke", a => a.once("data", () => a.resetAndDestroy())]]) {
+const busy = [["one that's full for a moment is waited for, even an old one", a => a.end("HTTP/1.1 503 Busy\r\ncontent-length: 0\r\nretry-after: 1\r\nconnection: close\r\n\r\n")], ["and so is one we never heard say it, because the line broke", a => a.once("data", () => a.resetAndDestroy())]].map(([name, no]) => async () => {
   let calls = 0, until = 0; const port = await listen(createServer(a => { a.on("error", () => {}); if (calls++ === 1) until = Date.now() + 3000; if (calls > 1 && Date.now() < until) return no(a); const b = connect(ann.port, "127.0.0.1"); b.on("error", () => {}); a.pipe(b); b.pipe(a) }))
-  const from = Date.now(), r = await copy(at(port)); T(name, r.code === 0 && r.here === 1 && calls > 4, `${calls} calls, ${((Date.now() - from) / 1000).toFixed(1)} s`) }
+  const from = Date.now(), r = await copy(at(port)); T(name, r.code === 0 && r.here === 1 && calls > 4, `${calls} calls, ${((Date.now() - from) / 1000).toFixed(1)} s`) })
 // A ferry that takes its time isn't full, and isn't a stranger.
-{ const port = await listen(createServer(a => { a.on("error", () => {}); a.pause(); setTimeout(() => { const b = connect(ann.port, "127.0.0.1"); b.on("error", () => {}); a.pipe(b); b.pipe(a) }, 3000) }))
+const slow = async () => { const port = await listen(createServer(a => { a.on("error", () => {}); a.pause(); setTimeout(() => { const b = connect(ann.port, "127.0.0.1"); b.on("error", () => {}); a.pipe(b); b.pipe(a) }, 3000) }))
   const from = Date.now(), r = await copy(at(port)), took = Date.now() - from; T("a ferry that's slow to answer is waited for", r.code === 0 && r.here === 1 && took >= 3000 && !r.said.includes("Waiting for a place"), `${(took / 1000).toFixed(1)} s`) }
 // Whoever isn't a ferry gives themselves away with their first answer, so nobody waits a minute and a half for a place there.
-{ const hears = act => listen(createServer(a => { a.on("error", () => {}); a.once("data", () => act(a)) })), html = "<h1>Welcome</h1>"
+const strangers = async () => { const hears = act => listen(createServer(a => { a.on("error", () => {}); a.once("data", () => act(a)) })), html = "<h1>Welcome</h1>"
   const left = () => new Promise(ok => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)) }) })
   const all = [["a website", await hears(a => a.end(`HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: ${html.length}\r\n\r\n${html}`))],
     ["a website without that page", await hears(a => a.end("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n"))],
@@ -103,6 +103,8 @@ for (const [name, no] of [["one that's full for a moment is waited for, even an 
     ["a ferry from before private lines", await hears(a => setTimeout(() => a.end(), 1000))], ["a port with nobody behind it", await left()]]
   await Promise.all(all.map(async ([name, port]) => { const from = Date.now(), r = await copy(at(port)), took = Date.now() - from
     T(`${name} is noticed straight away`, r.code === 2 && r.here === 0 && took < 10_000 && (name.startsWith("a port") ? /can't reach/ : name.startsWith("a ferry") ? /hung up before .* may be starting/ : /whoever answered isn't a ferry/).test(r.said) && !/Waiting for a place|\?plain/.test(r.said), `${(took / 1000).toFixed(1)} s, ${r.said.trim().split("\n").at(-1)}`) })) }
+// These mostly wait, and each has a line of its own, so they wait together.
+await Promise.all([drip, ...busy, slow, strangers].map(story => story()))
 { const from = Date.now(), all = await Promise.all(Array.from({ length: 40 }, () => copy(ann.link))), bad = all.filter(r => r.code !== 0 || r.here !== 1)
   T("forty people want the only copy at once, and all of them get it", bad.length === 0, bad[0]?.said.trim().split("\n").at(-1) ?? `${((Date.now() - from) / 1000).toFixed(1)} s`) }
 { const rebound = connect(ann.port, "127.0.0.1"), said = await new Promise(ok => { let b = ""; rebound.on("data", d => b += d); rebound.on("end", () => ok(b)); rebound.write("GET /works HTTP/1.1\r\nhost: evil.local\r\nconnection: close\r\n\r\n") }); T("a website can't point its own name here and be taken for the owner", said.startsWith("HTTP/1.1 404")) }

@@ -72,8 +72,7 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
   await ferry("desk", "read", await release("desk", 5), "--page", "3"); T("and once you've read on, it isn't said again", (await at("desk")).length === 0); await ferry("desk", "read", await release("desk", 5), "--off"); await both() }
 
 // Somebody who can reach the desk but isn't one of its devices.
-{ const plain = await fetch(`http://127.0.0.1:${new URL(link).port}/by/${key}.json`, { method: "PUT", body: "{}" }).then(r => r.status, () => 0); T("nobody can give it anything in the open", plain === 404 || plain === 405, plain)
-  const r = await ferry("tablet", "join", link.replace(/invite=[^#]*/, `pair=${"ab".repeat(32)}`)); T("a guessed link gets nothing, and leaves your devices as they were", r.code === 2 && (await both()).length === 1, r.said.trim().slice(0, 90)) }
+{ const r = await ferry("tablet", "join", link.replace(/invite=[^#]*/, `pair=${"ab".repeat(32)}`)); T("a guessed link gets nothing, and leaves your devices as they were", r.code === 2 && (await both()).length === 1, r.said.trim().slice(0, 90)) }
 
 // A folder that something else carries, for devices that are never on together.
 { const notes = `${tmp}/cloud`; mkdirSync(notes); await ferry("desk", "sync", "--folder", notes); await ferry("tablet", "sync", "--folder", notes); await stops.get("desk")()

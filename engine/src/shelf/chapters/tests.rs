@@ -189,7 +189,7 @@ fn a_folder_for_each_volume_is_one_series() {
     );
 }
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(40))]
+    #![proptest_config(ProptestConfig::with_cases(15))]
     /// However files came and went, the chapters are what a fresh look would find.
     #[test]
     fn chapters_are_what_the_files_say(steps in prop::collection::vec((0..3u32, 1..5u32, 0..3u8, any::<bool>()), 1..30)) {

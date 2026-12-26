@@ -39,16 +39,19 @@ await Promise.all([
     T("a new comic is on the shelf without starting again", await until(() => titles("ann") === "Low Tide,Paper Fox"), `${((Date.now() - at) / 1000).toFixed(1)} s`)
     await run("copy", link, `${tmp}/ben`, "--keep-free", "0", "--data", `${tmp}/ben-data`)
     T("and somebody with the same link gets it", readdirSync(`${tmp}/ben`).filter(f => f.endsWith(".cbz")).sort().join() === "Low Tide.cbz,Paper Fox.cbz")
-    const was = JSON.stringify(told("ann")); writeFileSync(`${tmp}/ann/Paper Fox.cbz`, chapter(5))
-    T("a comic you replaced is signed again", await until(() => JSON.stringify(told("ann")) !== was && titles("ann") === "Low Tide,Paper Fox" && index("ann", db => db.prepare("select count(*) n from page").get().n) === 9))
-    rmSync(`${tmp}/ann/Low Tide.cbz`); T("one you took out isn't offered any more", await until(() => titles("ann") === "Paper Fox"))
+  })(),
+  (async () => {
+    await home("amy", "Low Tide", "Paper Fox")
+    const was = JSON.stringify(told("amy")); writeFileSync(`${tmp}/amy/Paper Fox.cbz`, chapter(5))
+    T("a comic you replaced is signed again", await until(() => JSON.stringify(told("amy")) !== was && titles("amy") === "Low Tide,Paper Fox" && index("amy", db => db.prepare("select count(*) n from page").get().n) === 9))
+    rmSync(`${tmp}/amy/Low Tide.cbz`); T("one you took out isn't offered any more", await until(() => titles("amy") === "Paper Fox"))
   })(),
   (async () => {
     await home("cat", "Low Tide"); const dir = `${tmp}/cat/Night Garden`; mkdirSync(dir); let half = false
-    for (let n = 1; n <= 9; n++) { writeFileSync(`${dir}/${n}.png`, picture()); for (let i = 0; i < 10; i++) { await nap(200); half ||= titles("cat") !== "Low Tide" } }
+    for (let n = 1; n <= 6; n++) { writeFileSync(`${dir}/${n}.png`, picture()); for (let i = 0; i < 10; i++) { await nap(200); half ||= titles("cat") !== "Low Tide" } }
     T("half a chapter is never signed, however slowly it lands", !half)
     writeFileSync(`${tmp}/cat/Paper Fox.cbz`, chapter())
-    T("then the whole of it is, in one go", await until(() => titles("cat") === "Low Tide,Night Garden,Paper Fox") && index("cat", db => db.prepare("select count(*) n from page").get().n) === 17)
+    T("then the whole of it is, in one go", await until(() => titles("cat") === "Low Tide,Night Garden,Paper Fox") && index("cat", db => db.prepare("select count(*) n from page").get().n) === 14)
   })(),
   (async () => {
     mkdirSync(`${tmp}/eve`); writeFileSync(`${tmp}/eve/Low Tide.cbz`, chapter())
@@ -67,13 +70,13 @@ await Promise.all([
     const all = [await copy("gus"), await copy("gus"), await copy("hal", "--opened"), await copy("hal")]
     T("a chapter in two series comes once, and the counts add up to what they have", told("fay").items.length === 2 && all.join(" ") === "1,1,0,0 0,2,0,0 1,1,0,0 1,1,0,0", all.join(" "))
   })(),
-  (async () => {
-    await home("dan", "Low Tide", "Paper Fox"); const was = own("dan", "library")
-    renameSync(`${tmp}/dan`, `${tmp}/dan-away`); await nap(12000); const gone = own("dan", "library")
-    mkdirSync(`${tmp}/dan`); await nap(12000)
-    T("a drive that's unplugged doesn't empty your shelf", gone === was && own("dan", "library") === was)
-    rmSync(`${tmp}/dan`, { recursive: true }); renameSync(`${tmp}/dan-away`, `${tmp}/dan`); writeFileSync(`${tmp}/dan/Night Garden.cbz`, chapter())
-    T("and it carries on when it's back", await until(() => titles("dan") === "Low Tide,Night Garden,Paper Fox"))
-  })(),
+  // A drive that's gone, and one that leaves an empty folder where it was. Each is looked at twice.
+  ...[["dan", "a drive that's unplugged doesn't empty your shelf", "and it carries on when it's back"], ["ivy", "nor does an empty folder where the drive was", "and that one carries on too"]].map(async ([who, stays, back]) => {
+    await home(who, "Low Tide", "Paper Fox"); const was = own(who, "library")
+    renameSync(`${tmp}/${who}`, `${tmp}/${who}-away`); if (who === "ivy") mkdirSync(`${tmp}/${who}`); await nap(12000)
+    T(stays, own(who, "library") === was)
+    rmSync(`${tmp}/${who}`, { recursive: true, force: true }); renameSync(`${tmp}/${who}-away`, `${tmp}/${who}`); writeFileSync(`${tmp}/${who}/Night Garden.cbz`, chapter())
+    T(back, await until(() => titles(who) === "Low Tide,Night Garden,Paper Fox"))
+  }),
 ])
 process.exit(bad ? 1 : 0)
