@@ -75,7 +75,7 @@ How it treats files is in [Handling files](files.md). Phones and desktops are in
 | | Why |
 |---|---|
 | Search beyond your own shelf | `ferry copy LINK Books --opened` lists a shelf from an invitation. Then `ferry find tide Books` searches those titles offline, even before the chapters arrive. Refresh with the same copy command. [Carry a signed catalogue](fitting-in.md#save-a-signed-catalogue) and use `--since` to find new releases offline. Search trusted community catalogues locally with `--also`. Live community queries remain open |
-| Search between scripts | 龍 doesn’t find 竜 or “ryu” unless the comic lists that name too |
+| Search between scripts | Try `ferry find sakura Books` for さくら or `seoul` for 서울. Type at least two Latin letters. Literal matches come first. The index also covers Cyrillic, Greek and Mandarin readings of Han characters. A Japanese reading like “ryu” for 龍 still needs an alternate title. |
 | Small covers | The apps draw a shelf from full-size first pages |
 | Carry on in a terminal after a dropped line | [Rex’s draft for resuming](https://rex.dev) does this. Copying already carries on by itself |
 | The web reader remembers the newest number it saw | The program does. A web page forgets, so it could be shown an old shelf |

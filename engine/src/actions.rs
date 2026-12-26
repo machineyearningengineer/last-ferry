@@ -1,5 +1,4 @@
-//! Everything Ferry can do, in one list. The command line, MCP and the apps are all made from it, so none of them
-//! can do something the others can't. The one exception is [`Does::Keys`], which an agent isn't given.
+//! Actions for the command line, apps and MCP. Agents cannot use [`Does::Keys`].
 pub use crate::action::{Action, Answer, Asked, Does, Kind, Need, for_agent, offered};
 use crate::{
     action::may,
@@ -316,6 +315,7 @@ pub const ALL: &[Action] = &[
     servers::DISCONNECT,
     servers::BROWSE,
     servers::PROGRESS,
+    servers::STREAM,
     keep::KEEP,
     pack::PACK,
     pack::UNPACK,

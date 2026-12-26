@@ -1,15 +1,30 @@
 //! The same files every other program has to agree on.
-use ferry_core::{Print, PublicKey, SecretKey, format::Release, key::LOCKS, list};
+use ferry_core::{
+    Print, PublicKey, SecretKey,
+    format::{Latest, Library, Line, Release},
+    key::LOCKS,
+    list,
+};
 
 #[test]
 fn agrees_with_every_case() {
     let cases: serde_json::Value = serde_json::from_str(include_str!("../../spec/cases.json")).unwrap();
     let by = PublicKey::read(cases["by"].as_str().unwrap()).unwrap();
+    check::<Release>(&cases, by);
+    check::<Latest>(&cases["lists"]["latest"], by);
+    check::<Line>(&cases["lists"]["line"], by);
+    check::<Library>(&cases["lists"]["library"], by);
+}
+
+fn check<L: list::List>(cases: &serde_json::Value, by: PublicKey) {
     for (kind, good) in [("accept", true), ("refuse", false)] {
-        for case in cases[kind].as_array().unwrap() {
-            let (why, raw) = (case[0].as_str().unwrap(), case[1].as_str().unwrap());
-            let got = list::open::<Release>(raw.as_bytes(), by);
-            assert_eq!(got.is_ok(), good, "{why}: {got:?}");
+        let examples = cases[kind].as_array().map(Vec::as_slice).unwrap_or_default();
+        assert!(!examples.is_empty(), "missing {} {kind} cases", L::KIND);
+        for case in examples {
+            let (why, raw) = (&case[0], case[1].as_str().unwrap_or_default());
+            assert!(!raw.is_empty(), "missing bytes for {why}");
+            let got = list::open::<L>(raw.as_bytes(), by).map(|_| ());
+            assert_eq!(got.is_ok(), good, "{} {why}: {got:?}", L::KIND);
         }
     }
 }

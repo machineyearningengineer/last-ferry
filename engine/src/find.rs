@@ -1,5 +1,7 @@
 //! Finding a name, however it was typed and in any language. Nothing here learns or guesses at meaning, so the same
 //! words always find the same things.
+mod latin;
+pub(crate) use latin::latin;
 use std::collections::BTreeSet;
 use unicode_normalization::UnicodeNormalization;
 
@@ -68,6 +70,8 @@ pub(crate) fn needed(asked: &str) -> BTreeSet<String> {
 pub(crate) enum Fit {
     /// Only close. Out of a thousand, how much of it is the same.
     Close(usize),
+    /// A search spelling, after every match in a name the reader actually sees.
+    Latin(u8),
     /// Every word is in there somewhere.
     Inside,
     /// Every word begins a word of the name.

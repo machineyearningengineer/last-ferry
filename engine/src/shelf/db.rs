@@ -130,6 +130,7 @@ impl Db {
         }
         // Keep the same schema fingerprint so existing shelves gain the index without a rescan.
         db.execute("create index if not exists work_rtl on work(part) where leftward or lang = 'ja'", [])?;
+        super::names::letters::upgrade(&mut db)?;
         db.execute("attach ? as yours", [at.with_file_name("yours.db").to_string_lossy()])?;
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
         // Somebody's place in a book can't be fetched again, so this waits for the disk.
@@ -254,6 +255,7 @@ mod tests {
         shelf.db.run("update work set leftward = 1 where id = ?", [book.id])?;
         let pages = shelf.pages_of(book.id)?;
         shelf.recall(book.id, &crate::shelf::same(pages.iter().map(|p| p.print)))?;
+        let book = shelf.works(&[], 1)?.remove(0);
         shelf.mark(&book, 2, false)?;
         drop(shelf);
 

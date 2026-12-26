@@ -49,8 +49,24 @@ pub(crate) fn all() -> Any<String> {
     let mut without_version = release.clone();
     without_version.as_object_mut().ok_or("a release is an object")?.remove("v");
 
+    let raw = good(&release)?;
+    let print: String = Sha256::digest(&raw).iter().map(|b| format!("{b:02x}")).collect();
     let accept = [
-        ("a plain release", good(&release)?),
+        ("a plain release", raw.clone()),
+        ("a novel", kind("text/plain")?),
+        ("an audiobook", kind("audio/mpeg")?),
+        ("a film", kind("video/mp4")?),
+        ("a corrected chapter", {
+            let mut fix = more("number", json!(2));
+            fix["replaces"] = json!(print);
+            fix["note"] = json!("Page order corrected");
+            good(&fix)?
+        }),
+        ("a translated edition naming its source", {
+            let mut edition = more("was", json!({"from": other.name(), "release": "cd".repeat(32)}));
+            edition["about"] = json!({"lang":"ja", "way":"rtl", "volume":1, "chapter":"2.5"});
+            good(&edition)?
+        }),
         ("a page with its size and a description", {
             let mut list = release.clone();
             for (field, value) in [("wide", json!(800)), ("tall", json!(1200)), ("alt", json!("A ferry at night"))] {
@@ -82,7 +98,6 @@ pub(crate) fn all() -> Any<String> {
             good(&with("/files", json!(whole))?)?
         }),
     ];
-    let raw = good(&release)?;
     let refuse = [
         ("signed by somebody else", sign(&text, &other)?),
         ("only the ML-DSA half is theirs", halves(&key.full(), [mine.clone(), theirs_too])),
@@ -102,6 +117,9 @@ pub(crate) fn all() -> Any<String> {
         ("a page over the limit", good(&with("/files/0/bytes", json!((64 << 20) + 1))?)?),
         ("a page of a negative size", good(&with("/files/0/bytes", json!(-1))?)?),
         ("half a byte", good(&with("/files/0/bytes", json!(1.5))?)?),
+        ("a novel with a charset in its type", kind("text/plain;charset=utf-8")?),
+        ("an audiobook without a subtype", kind("audio/")?),
+        ("a film with a space in its type", kind("video/mp 4")?),
         ("a kind in capitals", kind("Image/webp")?),
         ("a kind with no slash", kind("webp")?),
         ("a kind with two slashes", kind("image/webp/2")?),
@@ -148,11 +166,61 @@ pub(crate) fn all() -> Any<String> {
         let lines: Vec<String> = all.iter().map(|(why, raw)| format!("    {}", json!([why, raw]))).collect();
         lines.join(",\n")
     };
+    let lists = other_lists(&by, &print, &good)?;
     Ok(format!(
-        "{{\n  \"by\": \"{by}\",\n  \"accept\": [\n{}\n  ],\n  \"refuse\": [\n{}\n  ]\n}}\n",
+        "{{\n  \"by\": \"{by}\",\n  \"accept\": [\n{}\n  ],\n  \"refuse\": [\n{}\n  ],\n  \"lists\": {{\n{}\n  }}\n}}\n",
         lines(&accept),
-        lines(&refuse)
+        lines(&refuse),
+        lists.join(",\n")
     ))
+}
+
+/// Each bad field and each future version is signed afresh. The signature alone must not decide these cases.
+fn other_lists(by: &str, print: &str, sign: &dyn Fn(&Value) -> Any<String>) -> Any<Vec<String>> {
+    let page = "ab".repeat(32);
+    let line = json!({"x":5,"y":10,"w":35,"h":15,"say":"At dusk"});
+    let item = json!({"from":by,"release":print,"title":"The Last Ferry"});
+    let examples = [
+        ("latest", json!({"number":1,"list":print}), "list", json!("short")),
+        ("line", json!({"line":"cd".repeat(32)}), "line", json!("CD".repeat(32))),
+        (
+            "library",
+            json!({"number":1,"name":"Stories","items":[item],"parts":["de".repeat(32)]}),
+            "parts",
+            json!(["short"]),
+        ),
+        ("words", json!({"release":print,"lang":"en","name":"Ana","pages":{(page):[line]}}), "lang", json!(1)),
+        ("claim", json!({"number":1,"release":print,"at":"https://dock.example"}), "at", json!("nowhere")),
+        (
+            "comment",
+            json!({"to":by,"number":1,"about":print,"name":"Ana","say":"Hello","place":{"file":1}}),
+            "place",
+            json!({"file":"one"}),
+        ),
+        ("decision", json!({"to":by,"number":1,"action":"rules","preset":"normal","pause":0}), "pause", json!(true)),
+        (
+            "response",
+            json!({"to":by,"number":2,"about":print,"action":"vote","comment":"ef".repeat(32)}),
+            "comment",
+            json!("short"),
+        ),
+        ("rate", json!({"to":by,"number":3,"about":"release","of":print,"answer":"good"}), "answer", json!(1)),
+    ];
+    let mut lists = Vec::new();
+    for (kind, fields, field, wrong) in examples {
+        let mut body = json!({"v":1,"kind":kind,"by":by});
+        body.as_object_mut().ok_or("a list is an object")?.extend(fields.as_object().ok_or("expected fields")?.clone());
+        let mut bad = body.clone();
+        bad[field] = wrong;
+        let accept = sign(&body)?;
+        body["v"] = json!(2);
+        let cases = json!({
+            "accept": [[format!("a signed {kind}"), accept]],
+            "refuse": [[format!("invalid {field}"), sign(&bad)?], ["a later version", sign(&body)?]]
+        });
+        lists.push(format!("    \"{kind}\": {cases}"));
+    }
+    Ok(lists)
 }
 
 /// One person's key: both halves of it, and what stands for the keys before and after. Written again here, from the spec

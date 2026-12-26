@@ -5,7 +5,15 @@ This describes what works today. It will change until step 4. Anything marked **
 | File | What it is |
 |---|---|
 | [`format.json`](format.json) | Every list, field, limit and request. The Rust types and the docs page are made from it |
-| [`cases.json`](cases.json) | Lists to accept and lists to refuse. Every program has to agree on all of them |
+| [`cases.json`](cases.json) | Signed examples to accept and refuse for each kind of list |
+
+## Checking a reader
+
+Use the public key in `by` in [cases.json](cases.json). Each pair gives a description and the exact signed bytes as a JSON string. Decode that string once and pass its UTF-8 bytes to your reader without reformatting. The top-level `accept` and `refuse` arrays are for releases. The same two arrays under `lists[KIND]` cover each other signed kind. Test the kind you asked for, even if the message names another one.
+
+Run `cargo gate make` to regenerate the examples. `node prototype/format.test.mjs` checks coverage against [format.json](format.json), verifies signatures and checks release files or the other lists’ fields. The Rust tests open notices, releases, private line proofs and shelves in `ferry-core`, and comments, decisions and responses in `ferry-discussion`. Words, claims and ratings have prototype checks only.
+
+These are tests of one message at a time. A valid message can still be out of date or come from someone without permission. The media examples check file entries, without requiring a viewer or fetching the files.
 
 ## Two names
 
