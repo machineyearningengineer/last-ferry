@@ -27,3 +27,14 @@ Everything Ferry does with files and other ferries, as a library. The command li
 | [`disk.rs`](src/disk.rs) | Asks the computer for bytes, a key and free space |
 
 **Work matches the answer.** Every question to the index goes through [`db.rs`](src/shelf/db.rs). In tests, it stops any question that reads far more rows than it returns, or sorts by hand.
+
+## Check ratings and tags
+
+From the repository root, run the focused tests, then introduce small mistakes in an isolated build with cargo-mutants.
+
+```sh
+cargo test -p ferry-engine liking::
+cargo mutants -p ferry-engine -f engine/src/liking.rs -E 'R::' -- liking::
+```
+
+The filter leaves out generated constructors for the engine’s result alias. This exercise checks rating text, empty tags, which series changed, single-series confirmations and choosing a pile or a series. Check both the printed answer and the JSON. The saved rating can be right even when the confirmation is blank.
