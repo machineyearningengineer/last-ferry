@@ -191,6 +191,7 @@ pub const ALL: &[Action] = &[
     crate::shelf::piles::portable::LIST,
     crate::shelf::piles::portable::OPEN,
     crate::correct::CORRECT,
+    crate::shelf::liked::batch::BATCH,
     crate::shelf::covers::COVERS,
     crate::history::lookup::LOOKUP,
     liking::RATE,

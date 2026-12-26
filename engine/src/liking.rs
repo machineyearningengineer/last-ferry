@@ -6,7 +6,7 @@ use crate::{
     answers::{hex, many, most, unhex},
     reading,
     shelf::{
-        Series,
+        Series, Shelf,
         liked::{self, Rating},
     },
 };
@@ -71,19 +71,8 @@ fn tag(a: &Asked) -> R<Answer> {
     if tags.is_empty() {
         return Err("Which tag?".into());
     }
-    let all: Vec<Series> = match (a.text("series"), a.text("pile")) {
-        (Some(ids), None) => {
-            let one = |id: &str| unhex(id.trim()).map(|place| shelf.series_at(&place)).transpose().map(Option::flatten);
-            let all = ids.split(',').map(one).collect::<R<Option<Vec<_>>>>()?;
-            all.ok_or("`series` isn't from the list of series")?
-        }
-        (None, Some(_)) => {
-            let parts = crate::pile::one(a, &shelf, "pile")?.all.into_iter().filter_map(|one| one.part);
-            parts.map(|part| shelf.series_by(part)).collect::<R<Vec<_>>>()?.into_iter().flatten().collect()
-        }
-        _ => return Err("Say which `series`, or which `pile`".into()),
-    };
     let change = shelf.begin()?;
+    let all = selected(a, &shelf)?;
     let mut changed = vec![];
     for series in &all {
         let mut new = false;
@@ -100,6 +89,24 @@ fn tag(a: &Asked) -> R<Answer> {
     let text = format!("{} {} {what}", tags.join(", "), if off { "is off" } else { "is on" });
     // Undo is for the ones that didn't have it already.
     Ok(Answer::new(json!({ "tags": tags, "changed": changed }), text))
+}
+
+pub(crate) fn selected(a: &Asked, shelf: &Shelf) -> R<Vec<Series>> {
+    let mut all: Vec<Series> = match (a.text("series"), a.text("pile")) {
+        (Some(ids), None) => {
+            let one = |id: &str| unhex(id.trim()).map(|place| shelf.series_at(&place)).transpose().map(Option::flatten);
+            let all = ids.split(',').map(one).collect::<R<Option<Vec<_>>>>()?;
+            all.ok_or("`series` isn't from the list of series")?
+        }
+        (None, Some(_)) => {
+            let parts = crate::pile::one(a, shelf, "pile")?.all.into_iter().filter_map(|one| one.part);
+            parts.map(|part| shelf.series_by(part)).collect::<R<Vec<_>>>()?.into_iter().flatten().collect()
+        }
+        _ => return Err("Say which `series`, or which `pile`".into()),
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    all.retain(|series| seen.insert(series.id));
+    Ok(all)
 }
 
 fn tags(a: &Asked) -> R<Answer> {

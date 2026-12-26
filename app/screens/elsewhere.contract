@@ -1,3 +1,4 @@
+use MatchColumns, MatchedField from "./columns.contract"
 use Kept, Trial, along, many, said from "./shapes.contract"
 use Field, Go, Plain from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
@@ -9,6 +10,9 @@ fn origins() -> Origin[] = [
   Origin(id="mihon", name="Mihon", how="In Mihon, open More, then Data and storage, then Create backup. Apps made from Mihon write the same one.", asks=false),
   Origin(id="mal", name="MyAnimeList", how="On its website, open your list and choose Export. You get one file for what you read, and another for what you watched. Bring in either, or both.", asks=false),
   Origin(id="anilist", name="AniList", how="Your list there has to be public. You don’t sign in.", asks=true),
+  Origin(id="goodreads", name="Goodreads", how="Choose the CSV file from your library export. Your ratings come with it. Reviews stay in the file.", asks=false),
+  Origin(id="letterboxd", name="Letterboxd", how="Unzip your export and choose diary.csv, ratings.csv, watched.csv or watchlist.csv. Bring in one file at a time.", asks=false),
+  Origin(id="csv", name="A CSV file", how="Choose a spreadsheet saved as CSV, then match its column names.", asks=false),
   Origin(id="app", name="Another app", how="Any app or script can write one. Ferry’s docs say how.", asks=false),
   Origin(id="ferry", name="A file saved from Ferry", how="", asks=false)
 ]
@@ -50,6 +54,10 @@ component Elsewhere:
     words: string
     // Where a list is from. Empty until you say.
     origin: string
+    fields: MatchedField[10]
+    names: string[80]
+    assign: action
+    preview: action
     // What a list would bring, once it's been read.
     trial: Trial?
     // What the last one did bring.
@@ -98,11 +106,13 @@ component Elsewhere:
             match first(origins().filter(o => o.id == origin)):
               some(o):
                 text(o.name, class=Strong, color=look.ink, role="heading", aria-level=3, testId="origin-name")
-                if o.how != "":
+                if o.how != "" && (origin != "csv" || fields.isEmpty()):
                   text(o.how, color=look.sub, testId="origin-how")
                 if wrong != "":
                   text(wrong, color=look.alarm, role="alert", testId="elsewhere-wrong")
-                if o.asks:
+                if origin == "csv" && !fields.isEmpty():
+                  MatchColumns(fields=fields, names=names, busy=busy, assign=assign, preview=preview, choose=choose)
+                elif o.asks:
                   Field(value=called, typed=set_called, send=ask, hint="Your name there", says=`Your name on ${o.name}`, id="elsewhere-name")
                   Go(says=(busy ? "Asking for it…" : "Get my list"), press=ask, off=(busy || called.trim() == ""), id="elsewhere-ask")
                 else:

@@ -64,7 +64,12 @@ import ImageIO
     let file = root.appending(path: "Harbour.PDF")
     make(file)
     let original = try Data(contentsOf: file)
-    let count = try await addComics([file, file], into: shelf, copies: false) { _, _ in false }
+    let (messages, report) = AsyncStream<String>.makeStream()
+    let count = try await addComics([file, file], into: shelf, copies: false, progress: { report.yield($0) }) { _, _ in false }
+    report.finish()
+    var steps = [String]()
+    for await message in messages { steps.append(message) }
+    precondition(steps == ["Copying 1 of 2", "Copying 2 of 2", ""])
     let after = try Data(contentsOf: file)
     precondition(count == 2 && after == original)
     for name in ["Harbour", "Harbour 2"] {

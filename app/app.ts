@@ -361,9 +361,17 @@ export async function matchUp(id: string, series: string, yes: boolean): Promise
   return true;
 }
 type Trial = { source: string; whole: boolean; fresh: number; more: number; filled: number; same: number; removed: number; lost: number; parts: number; hides: number; scores: number; notes: number; odd: string[]; rows: Kept[] };
+type MatchedField = { key: string; name: string; heading: string };
+export async function csvHeadings(file: string): Promise<{ names: string[]; fields: MatchedField[] }> {
+  const { headers, fields } = await act("import", { file, headings: true });
+  const labels = { title: "Title", kind: "Kind", state: "Status", upto: "Last chapter", began: "Started", ended: "Finished", stars: "Stars out of 5", score: "Score out of 100", link: "External ID", note: "Note (count only)" };
+  const suggestions = new Map(Object.entries(fields as Record<string, string>));
+  return { names: headers, fields: Object.entries(labels).map(([key, name]) => ({ key, name, heading: suggestions.get(key) ?? "" })) };
+}
 // A list from somewhere else: a file, or your name at a place that can be asked. `only` says what it would bring, and changes nothing.
-export async function importList(file: string, from: string, name: string, only: boolean): Promise<Trial> {
-  const it = await act("import", { ...(file ? { file } : { from, name }), try: only, most: 50 });
+export async function importList(file: string, from: string, name: string, only: boolean, fields: MatchedField[]): Promise<Trial> {
+  const columns = fields.length ? { columns: JSON.stringify(Object.fromEntries(fields.map(f => [f.key, f.heading]))) } : {};
+  const it = await act("import", { ...(file ? { file, ...columns } : { from, name }), try: only, most: 50 });
   const odd = it.odd.map((o: { title: string; why: string }) => `${o.title}. ${o.why}`);
   return {
     source: it.from, whole: it.whole, fresh: it.new, more: it.more, filled: it.filled, same: it.same, removed: it.removed, lost: it.left, parts: it.parts, hides: it.private, scores: it.scores, notes: it.notes, odd: [...new Set<string>(odd)], rows: it.rows.map(told),
@@ -472,10 +480,14 @@ export async function tags(_visit: number): Promise<{ tag: string; count: number
 }
 // On one comic you see it change where you pressed. On a pile it's said, and only the ones that changed go back.
 export async function tagIt(series: string, pile: string, tag: string, off: boolean): Promise<Stacked> {
-  const { tags, changed } = await act("tag", { ...(pile ? { pile } : { series }), tag, off });
-  if (!pile) return stacked("", "");
-  if (!changed.length) return stacked("", "");
-  return stacked("", `${off ? "Took" : "Put"} ${tags.join(", ")} ${off ? "off" : "on"} ${changed.length} comic${changed.length === 1 ? "" : "s"}`, ["tag", { series: changed.join(","), tag, off: !off }]);
+  if (pile) return batchResult(await act("batch", { pile, tag, off }));
+  await act("tag", { series, tag, off });
+  return stacked("", "");
+}
+const batchResult = (result: { says: string; undo: string }) => result.undo
+  ? stacked("", result.says, ["batch", { undo: result.undo }]) : stacked("", result.says);
+export async function editSeveral(series: string, tag: string, off: boolean, rating: string, replace: boolean): Promise<Stacked> {
+  return batchResult(await act("batch", { series, tag, off, as: rating, replace }));
 }
 
 // What was typed, as pills. The words are ours, and what they mean is the engine's.

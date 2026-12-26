@@ -12,6 +12,8 @@ use ferry_core::Print;
 use rusqlite::{Row, params};
 use std::collections::BTreeMap;
 
+pub(crate) mod batch;
+
 /// The ones with one answer each, which the index has a column for.
 const ONE: [&str; 7] = ["way", "maker", "rating", "nickname", "byline", "synopsis", "jacket"];
 const TAG: &str = "tag";

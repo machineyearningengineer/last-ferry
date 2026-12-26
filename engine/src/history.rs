@@ -22,6 +22,7 @@ use std::{
     path::Path,
 };
 
+mod csv;
 mod lists;
 pub(crate) mod lookup;
 mod mihon;
@@ -36,9 +37,15 @@ pub(crate) use row::STATES;
 
 pub(crate) const IMPORT: Action = Action {
     name: "import",
-    says: "Bring in what you read elsewhere: a Mihon backup, the file MyAnimeList exports, your list on AniList, or a list that any app or script can write, as `export` does. It brings what you read and how far you were, and no comics",
+    says: "Bring in what you read elsewhere: a Mihon backup, a MyAnimeList, Goodreads, Letterboxd or CSV export, your list on AniList, or a list that any app or script can write, as `export` does. It brings what you read and how far you were, and no comics",
     needs: &[
         may("file", Kind::Text, "Where the file is"),
+        may("headings", Kind::Yes, "Only list the CSV headings and their suggested fields"),
+        may(
+            "columns",
+            Kind::Text,
+            r#"CSV fields and their headings as JSON, like {"title":"Book","stars":"My rating"}. An empty heading skips a field"#,
+        ),
         may(
             "from",
             Kind::Text,
@@ -105,7 +112,7 @@ fn read(raw: &[u8]) -> R<Found> {
         return Ok(found);
     }
     mihon::read(raw)?.ok_or_else(|| {
-        "Ferry doesn't know this kind of file. It reads a Mihon backup (.tachibk), what MyAnimeList exports (.xml.gz), and a list any app can write, which is also what `ferry export` writes".into()
+        "Ferry doesn't know this kind of file. It reads a Mihon backup (.tachibk), what MyAnimeList exports (.xml.gz), a CSV list, and a list any app can write, which is also what `ferry export` writes".into()
     })
 }
 
@@ -117,7 +124,14 @@ fn import(a: &Asked) -> R<Answer> {
     let (shelf, only) = (a.shelf()?, a.yes("try"));
     let found = match (a.text("file"), a.text("from")) {
         (Some(file), None) => {
-            let raw = open(Path::new(file))?;
+            let file = Path::new(file);
+            let raw = open(file)?;
+            if a.yes("headings") {
+                return csv::headings(&raw, file);
+            }
+            if let Some(found) = csv::read(&raw, file, a.text("columns"))? {
+                return bring(&shelf, found, only, most(a));
+            }
             match if raw.len() <= WORDS { out::read(&raw)? } else { None } {
                 Some(out::Says::All(all)) => return taken(&shelf, all, only, most(a)),
                 Some(out::Says::Read(found)) => found,
@@ -125,6 +139,9 @@ fn import(a: &Asked) -> R<Answer> {
             }
         }
         (None, Some(from)) => {
+            if a.yes("headings") || a.text("columns").is_some() {
+                return Err("CSV columns need a file".into());
+            }
             let all: Vec<&str> = PLACES.iter().map(|(place, ..)| *place).collect();
             let (_, at, ask) = PLACES.iter().find(|(place, ..)| *place == from.trim()).ok_or_else(|| {
                 format!("`from` can be {}. A list from anywhere else comes in a `file`", all.join(", "))

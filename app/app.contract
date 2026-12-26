@@ -1,10 +1,11 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
-use { add, hung, pick, put, take, which, woke } from "local/ferry"
+use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
 use Reading, About, Chapter, Closet, Copied, Devices, Edition, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, stands from "./screens/ways.contract"
 use Arriving, Book, Carry from "./screens/shelf.contract"
+use Batch from "./screens/batch.contract"
 use Details from "./screens/details.contract"
 use ChapterRow, Editions, Hero from "./screens/series.contract"
 use Bars, Reader from "./screens/reader.contract"
@@ -18,6 +19,7 @@ use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tr
 use Filters, Kept, Sought, filters, tagged from "./screens/filter.contract"
 use Here, Person, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
 use Servers, There from "./screens/servers.contract"
+use Headings, MatchedField from "./screens/columns.contract"
 use Elsewhere from "./screens/elsewhere.contract"
 
 font "Ferry Words"
@@ -51,6 +53,7 @@ routes nav:
   arriving "/arriving" modal detents="fit-content,large"
   piles "/piles/:of" modal detents="fit-content,large"
   sent "/sent" modal detents="fit-content,large"
+  batch "/batch" modal detents="medium,large"
   pile "/pile" modal detents="fit-content,large"
   rail "/rail" modal detents="fit-content,large"
 
@@ -81,9 +84,11 @@ component App:
   // A sheet on a Mac is as wide as it reads well. A phone gives it the whole width.
   derive leaf = mac ? `${min(520, screen.width)}px` : "100%"
   members "./screens/reader.contract"
+  members "./screens/columns.contract"
   members "./screens/details.contract"
   members "./screens/lookup.contract"
   members "./screens/covers.contract"
+  members "./screens/batch.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
   state worn: string[16] = [] persist
@@ -123,6 +128,7 @@ component App:
 
   // Goes up whenever the folder may have changed, or you've read something, and everything that depends on it is asked again.
   state changes = 0
+  resource file_progress = copying() as shape string else empty()
   resource wakes = woke() as shape number else empty()
   derive visit = changes + wakes
   state filling = 0
@@ -251,7 +257,11 @@ component App:
   state step_back = ""
   mutation restacked as shape Stacked then stackedUp
   mutation stepped as shape bool then steppedBack
+    on failed(e):
+      batch_undo_wrong = said(e.message)
   action steppedBack:
+    batch_undo_wrong = ""
+    refresh labels
     changes = changes + 1
     askPiles()
   action askPiles:
@@ -571,6 +581,8 @@ component App:
       undoable = ""
     else:
       send undone = undo(id)
+  action clearUndoProblem:
+    batch_undo_wrong = ""
   action hideUndo:
     undoable = ""
   action broughtBack:
@@ -708,6 +720,8 @@ component App:
     list_done = false
     nav = push(nav, path("elsewhere"))
   action startList(from: string):
+    matched_fields = []
+    heading_names = []
     list_from = from
     list_done = false
     list_wrong = ""
@@ -715,11 +729,16 @@ component App:
     send list_at = which()
   action readList:
     let file = list_at ?? ""
-    list_file = file
     if file != "" && list_from != "":
+      list_file = file
       list_place = list_from
       list_wrong = ""
-      send tried = importList(file, "", "", true)
+      if list_from == "csv":
+        matched_fields = []
+        heading_names = []
+        send named_fields = csvHeadings(file)
+      else:
+        send tried = importList(file, "", "", true, matched_fields)
   action setListName(value: string):
     list_name = value
   action askList:
@@ -729,7 +748,7 @@ component App:
       list_asked = name
       list_place = list_from
       list_wrong = ""
-      send tried = importList("", list_from, name, true)
+      send tried = importList("", list_from, name, true, matched_fields)
   action offer:
     offered = list_from == list_place
   // One step back: from what it would bring to how to get it, and from there to where it’s from.
@@ -740,7 +759,7 @@ component App:
   action bringList:
     if !pending(brought_in):
       list_wrong = ""
-      send brought_in = importList(list_file, list_place, list_asked, false)
+      send brought_in = importList(list_file, list_place, list_asked, false, matched_fields)
   action list_in:
     offered = false
     list_from = ""
@@ -1135,7 +1154,7 @@ component App:
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
-            First(step=stage, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
+            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -1151,6 +1170,8 @@ component App:
                 image("symbol:more")
               if !empty:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
+            if file_progress != "":
+              text(file_progress, padding="8px 16px", class=Small, color=look.sub, testId="file-progress")
             if import_wrong != "":
               row(gap=12, align-items="center", padding="8px 16px"):
                 text(import_wrong, role="alert", class=Small, color=look.ink, flex=1, testId="import-error")
@@ -1265,10 +1286,16 @@ component App:
               column(position="absolute", left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
                 column(width="100%", max-width=420, pointer-events="auto"):
                   Undo(says=undo_says, press=undoIt("pile"), hide=hideUndo, over=true)
+            elif batch_undo_wrong != "":
+              button(press=clearUndoProblem, appearance="none", position="absolute", left=20, right=20, bottom=32, min-height=48, padding=12, border-radius=look.card_corner, background-color=look.ink, testId="undo-error"):
+                text(batch_undo_wrong, role="alert", class=Small, color=look.bg)
             // An iPhone only hangs this on a cover while it has a second menu inside.
             column(id="cover-menu", popover="auto", role="menu"):
               button(press=aboutHeld, popovertarget="cover-menu", popovertargetaction="hide", testId="about-it"):
                 text("About it")
+              if held_id != "":
+                button(press=selectSeveral("held"), popovertarget="cover-menu", popovertargetaction="hide", testId="select-held"):
+                  text("Select several")
               button(popovertarget="cover-piles", testId="menu-piles"):
                 text("Piles")
               column(id="cover-piles", popover="auto", role="menu"):
@@ -1290,6 +1317,8 @@ component App:
               button(press=toList, popovertarget="new", popovertargetaction="hide", testId="pile-open"):
                 text("Open a reading list")
             column(id="other", popover="auto", role="menu"):
+              button(press=selectSeveral("all"), popovertarget="other", popovertargetaction="hide", testId="batch-open"):
+                text("Edit several")
               button(press=toMarks, popovertarget="other", popovertargetaction="hide", testId="marks"):
                 text("Bookmarks")
               button(press=toDevices, popovertarget="other", popovertargetaction="hide", testId="devices-open"):
@@ -1416,10 +1445,14 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Reading list", edge=(20 + gutter), close=back)
             SentList(it=(sent_ready ? sent_preview : none), edge=(20 + gutter), tall=tall, busy=(pending(sent_file) || pending(sent_preview) || pending(sent_kept)), wrong=sent_wrong, choose=pickList, accept=keepList)
+        elif e.name == "batch":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Edit several", edge=(20 + gutter), close=back)
+            Batch(all=batch_rows.slice(0, 960), ids=chosen_ids, at=at, edge=(20 + gutter), tall=tall, words=batch_words, filter=narrowBatch, choose=chooseOne, save=saveSeveral, busy=pending(many_edits), wrong=batch_wrong)
         elif e.name == "pile":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="About this pile", edge=(20 + gutter), close=back)
-            Rest(edge=(20 + gutter), it=inner, rename=namePile, write=notePile, every=labels, asking=pending(labelled), above=!mac, set_tag=tagPile, look_for=lookFor, drop=dropPile, list_out=savePile, busy=pending(sent_saved), wrong=sent_wrong)
+            Rest(edge=(20 + gutter), it=inner, edit=selectSeveral, rename=namePile, write=notePile, every=labels, asking=pending(labelled), above=!mac, set_tag=tagPile, look_for=lookFor, drop=dropPile, list_out=savePile, busy=pending(sent_saved), wrong=sent_wrong)
         elif e.name == "devices" || e.name == "join":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Your devices", edge=(20 + gutter), close=back)
@@ -1431,7 +1464,7 @@ component App:
         elif e.name == "elsewhere":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Read elsewhere", edge=(20 + gutter), close=back)
-            Elsewhere(all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
+            Elsewhere(fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
         elif e.name == "removed":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Removed", edge=(20 + gutter), close=back)

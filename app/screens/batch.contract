@@ -1,0 +1,134 @@
+// Start with a pile or a few ticks on the shelf. Only send the ids the reader saw and chose.
+use Found, Series, Stacked, many, said from "./shapes.contract"
+use Rating from "./tags.contract"
+use Cover, Drawn, Field, Go, Plain from "../look/parts.contract"
+use Switch from "../look/choice.contract"
+use Look, Small, Strong from "../look/style.contract"
+
+members App:
+  state chosen_ids: string[500] = []
+  state batch_pile = ""
+  state batch_words = ""
+  state batch_wrong = ""
+  state batch_undo_wrong = ""
+  mutation many_edits as shape Stacked then editsDone
+    on failed(e):
+      batch_wrong = said(e.message)
+  action selectSeveral(source: string):
+    if !pending(many_edits):
+      let whole_pile = source == "pile" || (source == "all" && alone != "" && alone == inner.id)
+      batch_pile = whole_pile ? inner.id : ""
+      chosen_ids = whole_pile ? inner.all.map(m => m.s.id).filter(id => id != "").slice(0, 500) : source == "held" && held_id != "" ? [held_id] : []
+      batch_words = source == "held" ? held_title : whole_pile ? "" : asked
+      batch_wrong = ""
+      batch_undo_wrong = ""
+      nav = push(source == "pile" ? back(nav) : nav, path("batch"))
+  action chooseOne(id: string):
+    batch_wrong = ""
+    if chosen_ids.includes(id):
+      chosen_ids = chosen_ids.filter(s => s != id)
+    elif chosen_ids.length < 500:
+      chosen_ids = chosen_ids.concat([id]).slice(0, 500)
+    else:
+      batch_wrong = "Choose up to 500 comics at a time."
+  action narrowBatch(value: string):
+    batch_words = value
+  resource batch_hits = find(batch_words.trim(), visit) as shape Found else empty() when top(nav).name == "batch" && batch_pile == "" && batch_words.trim() != ""
+  derive batch_members = inner.id == batch_pile ? inner.all.map(m => m.s).filter(s => s.id != "") : []
+  derive batch_rows = batch_pile != "" ? batch_members.filter(s => s.title.toLowerCase().includes(batch_words.trim().toLowerCase())) : batch_words.trim() == "" ? on_it : batch_hits.series
+  action saveSeveral(tags: string, remove: bool, rating: string, replace: bool):
+    if !pending(many_edits) && !chosen_ids.isEmpty():
+      batch_wrong = ""
+      send many_edits = editSeveral(chosen_ids.join(","), tags, remove, rating, replace)
+  action editsDone:
+    let done = many_edits ?? Stacked(id="", undo="", says="")
+    if done.undo == "":
+      batch_wrong = done.says
+    else:
+      if top(nav).name == "batch":
+        nav = back(nav)
+      step_back = done.undo
+      undo_says = done.says
+      undoable = "pile"
+      changes = changes + 1
+      refresh labels
+      askPiles()
+
+component Batch:
+  props:
+    all: Series[960]
+    ids: string[500]
+    at: string
+    tall: number
+    edge: number
+    busy: bool
+    wrong: string
+    words: string
+    filter: action
+    choose: action
+    save: action
+  inject:
+    look: Look
+  state editing = false
+  state skipped = 0
+  state tags = ""
+  state off = false
+  state rating = ""
+  state replace = false
+  action narrow(value: string):
+    skipped = 0
+    filter(value)
+  action turn(n: number):
+    skipped = n
+  action review:
+    if !ids.isEmpty():
+      editing = true
+  action change:
+    editing = false
+  action setTags(value: string):
+    tags = value
+  action remove(value: bool):
+    off = value
+  action replaceRatings(value: bool):
+    replace = value
+  action rate(how: string):
+    rating = how == "none" ? "" : how
+    replace = false
+  derive ready = !busy && !ids.isEmpty() && (tags.trim() != "" || rating != "")
+  action apply:
+    if ready:
+      save(tags.trim(), off, rating, replace)
+  view:
+    scroll(id="edit-several", width="100%", max-height=tall):
+      column(width="100%", gap=12, box-sizing="border-box", padding=`4px ${edge}px 40px 20px`):
+        if wrong != "":
+          text(wrong, class=Small, color=look.ink, role="alert", testId="batch-error")
+        if editing:
+          Plain(says=`Change selection (${ids.length})`, press=change, id="batch-change")
+          text("Tags", class=Strong, color=look.ink)
+          Field(value=tags, typed=setTags, send=setTags(tags), hint="Separate tags with commas", says="Tags", id="batch-tags")
+          if tags.trim() != "":
+            Switch(says="Remove these tags", more="", on=off, flip=remove, id="batch-off")
+          text("Rating", class=Strong, color=look.ink)
+          Rating(is=rating, rate=rate)
+          if rating != "":
+            Switch(says="Replace existing ratings", more=(replace ? "Every selected comic gets this rating." : "Only comics without a rating get it."), on=replace, flip=replaceRatings, id="batch-replace")
+          text("Leave a field blank to keep it as it is.", class=Small, color=look.sub)
+          Go(says=(busy ? "Saving…" : `Save for ${many(ids.length, "comic")}`), press=apply, off=!ready, id="batch-apply")
+        else:
+          Field(value=words, typed=narrow, send=narrow(words), hint="Find a comic", says="Find a comic", id="batch-search")
+          Go(says=`Edit selected (${ids.length})`, press=review, off=(ids.isEmpty() || busy), id="batch-review")
+          if all.isEmpty():
+            text("No comics here.", class=Small, color=look.sub)
+          for s in all.slice(skipped, skipped + 30).slice(0, 30) key=s.id:
+            button(press=choose(s.id), appearance="none", width="100%", min-height=56, display="flex", align-items="center", gap=12, role="checkbox", aria-checked=ids.includes(s.id), aria-label=s.title, testId=`check-${s.id}`):
+              column(width=36, flex-shrink=0):
+                Cover(src=`${at}/f/${s.cover ?? ""}`, sending=false, part=1, small=true)
+              text(s.title, class=Strong, color=look.ink, line-clamp=2, text-align="left", flex=1)
+              column(width=24, height=24, border-width=2, border-radius=look.card_corner, border-style="solid", border-color=look.ink, align-items="center", justify-content="center"):
+                if ids.includes(s.id):
+                  Drawn(name="icon.check", size=16, color=look.ink)
+          if skipped > 0:
+            Plain(says="Previous", press=turn(max(0, skipped - 30)), id="batch-prev")
+          if all.length > skipped + 30:
+            Plain(says="Next", press=turn(skipped + 30), id="batch-next")

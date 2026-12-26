@@ -39,6 +39,7 @@ answer call "together" with {"id":"p2","says":"Made a pile of A and B","undo":"[
 answer call "changePile" with {"id":"p1","says":"","undo":""}
 answer call "removePile" with {"id":"","says":"Removed Rainy days","undo":"[]"}
 answer call "stepBack" with true
+answer call "editSeveral" with {"id":"","says":"Updated 2 comics","undo":"[]"}
 answer call "rate" with true
 answer call "correct" with true
 answer call "coverChoices" with {"current":"aa","picked":true,"next":0,"pictures":[{"print":"ba","title":"Blue Hour 2","label":"Chapter 2","wide":420,"tall":750,"small":true,"page":1,"pages":23,"release":"r2"}]}
@@ -1724,6 +1725,7 @@ test "AniList only sees a title after you ask and you choose what to keep":
   tap "whole"
   tap "find-details"
   expect tree has "lookup-disclosure"
+  expect tree missing "begin"
   expect tree missing "match-title"
   type "lookup-query" "Night"
   tap "ask-anilist"
@@ -1771,6 +1773,7 @@ test "a cover comes from a saved page, with its size and a way back":
   expect tree missing "cover-picker"
   expect state changes == 1
   tap "cancel-lookup"
+  expect tree has "begin"
   tap "choose-cover"
   clock data
   tap "cover-reset"
@@ -1789,3 +1792,73 @@ test "a missing comic can be remembered without any files":
   clock data
   clock settle
   expect state memory_words == "North Pier"
+
+test "select comics and give them tags and a rating in one change":
+  size 390x844
+  clock data
+  tap "other"
+  tap "batch-open"
+  clock settle
+  clock data
+  tap "check-1"
+  tap "check-2"
+  tap "batch-review"
+  type "batch-tags" "Blue, Sea"
+  tap "rate-liked"
+  expect tree has "batch-replace"
+  tap "batch-apply"
+  clock data
+  clock settle
+  expect state undo_says == "Updated 2 comics"
+  tap "undo-now"
+  clock data
+  expect tree missing "undo-now"
+
+test "a pile starts with its available comics checked":
+  size 466x678
+  clock data
+  tap "pile-p1"
+  clock settle
+  clock data
+  tap "pile-more"
+  clock settle
+  clock data
+  tap "batch-pile"
+  clock settle
+  clock data
+  expect name "batch-review" == "Edit selected (1)"
+  expect tree has "check-1"
+  tap "check-1"
+  expect name "batch-review" == "Edit selected (0)"
+
+test "a CSV can match an unfamiliar column before anything is added":
+  answer call "which__module" with "/tmp/what-I-read.csv"
+  answer call "csvHeadings" with {"names":["Work","Last","Stars"],"fields":[{"key":"title","name":"Title","heading":""},{"key":"upto","name":"Last chapter","heading":"Last"},{"key":"stars","name":"Stars out of 5","heading":"Stars"},{"key":"score","name":"Score out of 100","heading":""}]}
+  answer call "importList" with {"source":"CSV","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":1,"notes":0,"odd":[],"rows":[]}
+  size 390x844
+  clock data
+  tap "other"
+  tap "elsewhere-open"
+  clock settle
+  clock data
+  expect tree has "from-goodreads"
+  expect tree has "from-letterboxd"
+  tap "from-csv"
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect tree has "match-columns"
+  expect tree missing "trial-go"
+  tap "column-title"
+  tap "match-title-0"
+  expect name "column-title" == "Title, Work"
+  tap "column-score"
+  tap "match-score-2"
+  expect name "column-stars" == "Stars out of 5, Choose column"
+  tap "csv-preview"
+  clock data
+  expect text "trial-says" == "1 new from CSV"
+  expect tree has "trial-go"
+  tap "trial-go"
+  clock data
+  expect text "elsewhere-came" == "1 brought in from CSV"

@@ -1,0 +1,61 @@
+// Choose which heading means what. Only headings travel to the screen.
+use Go from "../look/parts.contract"
+use Look, Small, Strong, Touch from "../look/style.contract"
+use said from "./shapes.contract"
+
+type MatchedField = { key: string, name: string, heading: string }
+type Headings = { names: string[80], fields: MatchedField[10] }
+
+members App:
+  state matched_fields: MatchedField[10] = []
+  state heading_names: string[80] = []
+  mutation named_fields as shape Headings then matchColumns
+    on failed(e):
+      list_wrong = list_from == "csv" ? said(e.message) : list_wrong
+  action matchColumns:
+    if list_from == "csv":
+      matched_fields = match named_fields { case some(h) => h.fields, case none => [] }
+      heading_names = match named_fields { case some(h) => h.names, case none => [] }
+  action assignColumn(key: string, heading: string):
+    // If a heading moves from stars to points, it no longer supplies stars.
+    matched_fields = matched_fields.map(f => MatchedField(key=f.key, name=f.name, heading=(f.key == key ? heading : f.heading == heading ? "" : f.heading)))
+  action tryColumns:
+    list_wrong = ""
+    send tried = importList(list_file, "", "", true, matched_fields)
+
+component MatchColumns:
+  props:
+    fields: MatchedField[10]
+    names: string[80]
+    busy: bool
+    assign: action
+    preview: action
+    choose: action
+  inject:
+    look: Look
+  state choosing = ""
+  action unfoldField(key: string):
+    choosing = choosing == key ? "" : key
+  action selectHeading(key: string, name: string):
+    assign(key, name)
+    choosing = ""
+  view:
+    column(gap=4, width="100%", testId="match-columns"):
+      text("Match the columns", class=Strong, color=look.ink, role="heading", aria-level=3)
+      text("Choose a title. Leave the rest out if you like. Without a kind, each title is a comic.", class=Small, color=look.sub)
+      for f in fields key=f.key:
+        row(align-items="center", gap=12, width="100%"):
+          text(f.name, class=Small, color=look.ink, flex=1)
+          button(press=unfoldField(f.key), aria-expanded=(f.key == choosing), appearance="none", class=Touch, max-width="60%", disabled=busy, testId=`column-${f.key}`, aria-label=`${f.name}, ${f.heading == "" ? "Choose column" : f.heading}`):
+            text(f.heading == "" ? (f.key == "title" ? "Choose" : "Leave out") : f.heading, class=Small, color=(f.heading == "" ? look.sub : look.ink), text-decoration="underline", line-clamp=2)
+        if choosing == f.key:
+          column(width="100%", gap=4, padding="0 0 8px"):
+            if f.key != "title":
+              button(disabled=busy, press=selectHeading(f.key, ""), appearance="none", class=Touch, aria-pressed=(f.heading == ""), testId=`skip-${f.key}`):
+                text("Leave out", class=Small, color=look.sub)
+            for name, i in names key=name:
+              button(disabled=busy, press=selectHeading(f.key, name), appearance="none", class=Touch, aria-pressed=(f.heading == name), testId=`match-${f.key}-${i}`):
+                text(name, class=Small, color=look.ink, font-weight=(f.heading == name ? 600 : 400))
+      Go(says=(busy ? "Reading it…" : "Preview"), press=preview, off=(busy || !fields.some(f => f.key == "title" && f.heading != "")), id="csv-preview")
+      button(press=choose, disabled=busy, appearance="none", class=Touch, testId="csv-another"):
+        text("Choose another file", class=Small, color=look.sub, text-decoration="underline")

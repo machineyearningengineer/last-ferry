@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 ///
 /// The key and the index are this app's own. The `ferry` command keeps its own too, so on one Mac they're two devices.
 @MainActor final class Device {
+  let imports = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+  var progress: @Sendable (String) -> Void { { [out = imports.continuation] text in out.yield(text) } }
   nonisolated static let home = URL.applicationSupportDirectory.appending(path: "page.lastferry.app/ferry")
   nonisolated static let lost = #"{"error":"I can’t find the folder your comics are in. If it’s on another disk, plug it in and open Ferry again."}"#
   static let woke = NSApplication.didBecomeActiveNotification
@@ -16,6 +18,7 @@ import UniformTypeIdentifiers
     for window in NSApp.windows where window.styleMask.contains(.titled) && window.sheetParent == nil {
       (window.titleVisibility, window.titlebarSeparatorStyle) = (.hidden, .none)
       Self.part(window.toolbar)
+      ComicDrop.install(in: window) { [weak self] files in self?.drop(files) ?? false }
     }
     guard bars == nil else { return }
     outside = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
@@ -91,15 +94,38 @@ import UniformTypeIdentifiers
   /// Only a phone has to ask for a folder again.
   nonisolated static func reach(_ folder: URL) -> Bool { true }
 
+  private var copying = false
+  private func drop(_ files: [URL]) -> Bool {
+    guard !open, !copying, let folder = Self.comics else { return false }
+    copying = true
+    Task {
+      defer {
+        copying = false
+        NotificationCenter.default.post(name: .ferryImported, object: nil)
+      }
+      do {
+        _ = try await addComics(files, into: folder, copies: false, progress: progress, other: bring)
+      } catch {
+        if let front {
+          let alert = NSAlert(error: error)
+          alert.beginSheetModal(for: front, completionHandler: nil)
+        }
+      }
+    }
+    return true
+  }
+
   /// The first folder you choose is your shelf, if there's nothing on it yet. Anything after that is copied in beside the rest.
   func add(_ kinds: [UTType]) async throws -> Int64 {
-    guard let comics = Self.comics else { return 0 }
+    guard !copying, let comics = Self.comics else { return 0 }
+    copying = true
+    defer { copying = false }
     let bare = ((try? FileManager.default.contentsOfDirectory(at: comics, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []).isEmpty
     let says = bare ? "Choose the folder your comics are in, or choose comics to copy into “\(comics.lastPathComponent)”." : "What you choose is copied into “\(comics.lastPathComponent)”."
     let chosen = await panel(kinds + [.folder], many: true, says: says) ?? []
     if bare, chosen.count == 1, let folder = chosen.first, folder.hasDirectoryPath { return Self.keep(folder) ? 1 : 0 }
     // A big folder takes a while on another disk.
-    return try await addComics(chosen, into: comics, copies: false, other: bring)
+    return try await addComics(chosen, into: comics, copies: false, progress: progress, other: bring)
   }
   func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: ([URL]) -> T) async throws -> T {
     guard let chosen = await panel(kinds, many: many, says: "") else { throw Unasked() }

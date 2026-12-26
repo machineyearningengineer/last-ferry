@@ -11,6 +11,7 @@ module:
   async ask(name: string, told: string) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
+  stream copying: string latest-value
   // Lets somebody choose files, and says how many were added. Not `present`: Exact refuses those from a menu in the bar.
   async add() -> int
   // Lets somebody choose one small text file, and says what's in it. Nothing, if they changed their mind.

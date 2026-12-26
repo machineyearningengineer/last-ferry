@@ -11,6 +11,7 @@ component First:
     step: string
     wrong: string
     adding: bool
+    progress: string
     // Whose words are up, whose have started to rise, and whose buttons can be pressed.
     shown: string
     risen: string
@@ -54,7 +55,7 @@ component First:
               column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 250ms, translate 500ms ease-out 250ms"):
                 if wrong != "":
                   text(wrong, role="alert", class=Strong, color=look.pale, testId="first-error")
-                Go(says=(adding ? "Adding…" : "Add comics"), press=add, off=adding, id="first-add")
+                Go(says=(progress != "" ? progress : adding ? "Adding…" : "Add comics"), press=add, off=adding, id="first-add")
                 Pale(says="Copy somebody’s shelf", press=copy, id="first-copy")
                 // Nobody has to have a comic to come in.
                 button(press=done, appearance="none", class=Touch, width="100%", display="flex", align-items="center", justify-content="center", testId="first-look"):

@@ -5,14 +5,17 @@ import UniformTypeIdentifiers
 
 /// A PDF becomes one ordinary folder of numbered pictures. Keep all the work off the drawing thread.
 nonisolated func addComics(
-  _ files: [URL], into shelf: URL, copies: Bool, other: @escaping @Sendable (URL, URL) -> Bool
+  _ files: [URL], into shelf: URL, copies: Bool,
+  progress: @escaping @Sendable (String) -> Void = { _ in }, other: @escaping @Sendable (URL, URL) -> Bool
 ) async throws -> Int64 {
   let task = Task.detached(priority: .userInitiated) {
     var budget = PDFComic()
     var archives = ArchiveComic()
     var added: Int64 = 0
     var skipped: Error?
-    for file in files {
+    defer { progress("") }
+    for (index, file) in files.enumerated() {
+      if !Task.isCancelled { progress("Copying \(index + 1) of \(files.count)") }
       let kind = file.pathExtension.lowercased()
       if ["pdf", "cbr", "cb7"].contains(kind) && !file.hasDirectoryPath {
         // The phone's file chooser made a disposable copy. A Mac opens the original in place.
@@ -24,14 +27,19 @@ nonisolated func addComics(
         } catch {
           skipped = error
         }
-      } else if !Task.isCancelled && other(file, shelf) {
-        added += 1
+      } else if !Task.isCancelled {
+        if other(file, shelf) { added += 1 }
+        else { skipped = CopyFailure() }
       }
     }
     if let skipped { throw skipped }
     return added
   }
   return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+}
+
+private struct CopyFailure: LocalizedError {
+  var errorDescription: String? { "Some files couldn’t be copied. Your originals are safe. Check the space on this device and try again." }
 }
 
 struct PDFComic {

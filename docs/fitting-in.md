@@ -95,7 +95,22 @@ Write one small file, and `ferry import` brings it in. **Tested**
 
 Only a title and a kind are needed. [The schema](../spec/list.schema.json) has the rest, and [the rules](../spec/README.md#a-list-from-anywhere) say what happens to it. A script can send one straight in: `my-script | ferry import --file /dev/stdin`.
 
-There’s one importer. Mihon, MyAnimeList and AniList each have a small reader that turns what they write into these same lines, so a new place needs a reader and nothing else. `ferry export` writes this file too, with everything you did here in it.
+There’s one importer. Mihon, MyAnimeList, AniList and CSV readers all fill in these same lines. `ferry export` writes this file too, with everything you did here in it.
+
+### A spreadsheet, Goodreads or Letterboxd
+
+In **Read elsewhere**, choose **Goodreads** for a library export or **Letterboxd** for one CSV from an unzipped export. Keep the filenames. `watchlist.csv` marks films you want to watch. `watched.csv` uses its Date column, and `diary.csv` uses Watched Date. A date in `ratings.csv` is when you rated the film, so Ferry leaves the viewing date empty. Import the diary and ratings separately if you have both. The same Letterboxd ID brings them together.
+
+For other spreadsheets, save a comma-separated UTF-8 file with one row of column names. Choose **A CSV file** and match each field to a column. **Title** is required. **Kind** defaults to comic. Use **Stars out of 5** for a rating such as 4.5 or **Score out of 100** for 90. Zero means unrated. These scores stay separate from the ratings you give in Ferry. Notes and reviews are counted and left in the file.
+
+From the command line, see the fields and try the match first. Leave out `--try` to save it.
+
+```sh
+ferry import ~/Comics --file books.csv --headings --json
+ferry import ~/Comics --file books.csv --columns '{"title":"Work","upto":"Last chapter","stars":"My rating"}' --try
+```
+
+The available fields are `title`, `kind`, `state`, `upto`, `began`, `ended`, `stars`, `score`, `link` and `note`. A heading set to `""` skips the field. A link is a source and ID such as `myreader:42`. Write dates as `2024-02-29` or `2024/02/29`. Quoted cells can hold commas, doubled quotes and line breaks. The limits are 64 MiB per file, 200,000 entries, 80 columns and 1 MiB per row. Nothing in the file asks a site for information.
 
 | You already use | How Ferry meets it |
 |---|---|
@@ -103,7 +118,7 @@ There’s one importer. Mihon, MyAnimeList and AniList each have a small reader 
 | CBZ | In and out. **Tested** |
 | RSS, OPDS | Out. **Tested as files** |
 | Komga, Kavita, Suwayomi | `ferry connect` it, then `browse` and `keep` a series. In the app, press **+**, then **From a server**. It’s private until you share it. **Tested with all three**, but Suwayomi only as far as browsing. Or share the folder they read |
-| What you read in Mihon, on MyAnimeList, on AniList or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **⋯**, then **Read elsewhere** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
+| What you read in Mihon, on MyAnimeList, on AniList, on Goodreads, on Letterboxd, in a CSV file or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **⋯**, then **Read elsewhere** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
 | Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2. [E-readers today](clients.md#e-readers) |
 | BitTorrent | Export public work as a torrent. Step 3 |
 

@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 /// Comics live in the app's own Documents folder. The key and the index are kept where nobody tidies them away.
 @MainActor final class Device {
+  let imports = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+  var progress: @Sendable (String) -> Void { { [out = imports.continuation] text in out.yield(text) } }
   nonisolated static let comics: URL? = URL.documentsDirectory
   nonisolated static let home = URL.applicationSupportDirectory.appending(path: "ferry")
   /// What's said when there's no folder. A phone always has one.
@@ -19,7 +21,7 @@ import UniformTypeIdentifiers
   nonisolated static func reach(_ folder: URL) -> Bool { folder.startAccessingSecurityScopedResource() }
   func add(_ kinds: [UTType]) async throws -> Int64 {
     let files = try await choose(kinds, many: true) { $0 }
-    return try await addComics(files, into: .documentsDirectory, copies: true, other: keep)
+    return try await addComics(files, into: .documentsDirectory, copies: true, progress: progress, other: keep)
   }
   /// The device's own file chooser. Changing your mind is the same as choosing nothing.
   ///

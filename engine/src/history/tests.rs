@@ -12,6 +12,7 @@ use std::{
 
 mod old;
 mod open;
+mod tables;
 
 struct Home(PathBuf);
 impl Drop for Home {

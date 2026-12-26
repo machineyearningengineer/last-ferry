@@ -193,6 +193,7 @@ component Rest:
   props:
     edge: number
     it: Inside
+    edit: action
     rename: action
     write: action
     every: Labelled[500]
@@ -217,6 +218,8 @@ component Rest:
         column(gap=4, width="100%"):
           text("Tags on everything in it", class=Strong, color=look.ink)
           Tags(all=it.tags, every=every, asking=asking, above=above, set_tag=set_tag, look_for=look_for)
+        if it.all.some(m => m.s.id != ""):
+          Plain(says="Edit several", press=edit("pile"), id="batch-pile")
         button(press=flipRatings, appearance="none", aria-pressed=ratings, class=Touch, testId="pile-ratings"):
           text(ratings ? "✓ Include my ratings" : "Include my ratings", class=Small, color=look.ink)
         Plain(says=(busy ? "Saving…" : "Save a reading list"), press=list_out(ratings, false), id="pile-save")

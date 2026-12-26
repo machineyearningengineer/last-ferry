@@ -7,6 +7,10 @@ import os
 
 import struct ExactModules.CallContext
 
+extension Notification.Name {
+  static let ferryImported = Notification.Name("page.lastferry.imported")
+}
+
 /// It couldn't be shown, which isn't the same as changing your mind.
 struct Unasked: LocalizedError { var errorDescription: String? { "This device couldn’t show your files. Try again" } }
 
@@ -42,10 +46,19 @@ final class FerryModule: ExactModule {
     }.value
   }
 
+  func copying(context: CallContext) -> AsyncStream<String> { device.imports.stream }
+
   func woke(context: CallContext) -> AsyncStream<Int64> {
     AsyncStream { out in
       let task = Task { @MainActor in
         var times: Int64 = 0
+        let dropped = Task { @MainActor in
+          for await _ in NotificationCenter.default.notifications(named: .ferryImported) {
+            times += 1
+            out.yield(times)
+          }
+        }
+        defer { dropped.cancel() }
         for await _ in NotificationCenter.default.notifications(named: Device.woke) {
           times += 1
           out.yield(times)
