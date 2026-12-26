@@ -306,7 +306,7 @@ A new chapter starts in one home, and that home’s line is the slowest part. If
 
 This is for a crowd that can ask each other: people who’ve been invited, or whose shelves are public and known. Strangers can’t do that yet. If they all read from one public dock, it serves them alone.
 
-We only learned to do this by measuring it. Our first version took #spread.one_source_alone times the best, exactly as if nobody shared, because everybody asked for the same page in the same order. Two changes fixed it: an order of your own, and sending two pages at a time while the rest wait their turn. Sending thirty pages at once takes as long as sending them one after another, but until the end nobody has a whole one to pass on.
+We only learned to do this by measuring it. Our first version took #spread.one_source_alone times the best, exactly as if nobody shared, because everybody asked for the same page in the same order. Two changes fixed it: an order of your own, and sending two pages at a time while the rest wait their turn. Sending thirty pages at once takes as long as sending them one after another, but until the end nobody has a whole one to pass on. When it’s the others’ lines that are slow, more go at once.
 
 = Who learns what <learns>
 
