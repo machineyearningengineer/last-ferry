@@ -222,6 +222,8 @@ fn count(s: Series) -> string = s.here < s.chapters ? saved(s.here, s.chapters) 
 fn coming(c: Coming) -> string = c.over ? (c.pages == 0 ? "Stopped" : `${c.have} of ${c.pages} kept`) : c.pages == 0 ? (c.paused ? "Paused" : "Not started yet") : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${many(c.pages, "comic")}`
 fn arriving(c: Coming) -> string = c.from != none ? coming(c) : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
 fn under(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => why(s) }
+fn spellingOf(words: string, m: Matched?) -> string = match m { case some(name) => `Closest match for “${words}” is “${name.name}”.`, case none => "" }
+fn closest(words: string, hits: Found) -> string = words == "" || !hits.guess ? "" : match first(hits.series) { case some(s) => spellingOf(words, s.matched), case none => "" }
 fn why(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }
 
 // The route shows how far you are, so somebody who can’t see it is told.

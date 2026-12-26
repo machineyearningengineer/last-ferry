@@ -139,11 +139,16 @@ pub(crate) fn screen(shelf: &Shelf, after: &str, most: usize) -> R<Value> {
 }
 pub(crate) fn find(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
-    let (hits, guess) = shelf.find(a.text("words").unwrap_or(""), most)?;
+    let words = a.text("words").unwrap_or("");
+    let (hits, guess) = shelf.find(words, most)?;
     let sending = sending(&shelf)?;
     let mut text = String::new();
     if guess {
-        text += if hits.is_empty() { "Nothing is called that" } else { "Nothing is called that. The closest:\n" };
+        if let Some(best) = hits.first() {
+            writeln!(text, "Closest match for “{words}” is “{}”.", best.name)?;
+        } else {
+            text += "Nothing is called that";
+        }
     }
     let mut found = Vec::new();
     for h in &hits {

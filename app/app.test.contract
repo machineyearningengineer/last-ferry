@@ -349,7 +349,7 @@ test "searching shows what was found, and why":
   clock data
   expect tree has "series-1"
   expect tree missing "series-2"
-  expect tree has "guess"
+  expect text "guess" == "Closest match for “lampligter” is “Lamplighter”."
   tap "series-1"
   clock settle
   clock data
@@ -613,6 +613,7 @@ test "Flow says what's in the middle, and why a search found it":
   clock data
   expect text "flow-name" == "Tin Whale"
   expect text "flow-says" == "by Ann"
+  expect tree missing "guess"
   expect tree missing "going"
   expect tree missing "flow-slider"
 
@@ -1792,6 +1793,21 @@ test "a missing comic can be remembered without any files":
   clock data
   clock settle
   expect state memory_words == "North Pier"
+
+test "bulk selection explains a close match on an alternate name":
+  answer call "find" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":0,"cover":"aa","first":"r1","sending":false,"matched":{"kind":"also","name":"Blue Dusk","release":null},"coming":null,"job":"","now":null}],"guess":true}
+  size 390x844
+  clock data
+  tap "other"
+  tap "batch-open"
+  clock settle
+  clock data
+  type "batch-search" "blu dsk"
+  clock data
+  expect text "batch-guess" == "Closest match for “blu dsk” is “Blue Dusk”."
+  type "batch-search" ""
+  clock data
+  expect tree missing "batch-guess"
 
 test "select comics and give them tags and a rating in one change":
   size 390x844

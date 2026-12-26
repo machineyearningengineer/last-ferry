@@ -1,5 +1,5 @@
 // Start with a pile or a few ticks on the shelf. Only send the ids the reader saw and chose.
-use Found, Series, Stacked, many, said from "./shapes.contract"
+use Found, Series, Stacked, closest, many, said from "./shapes.contract"
 use Rating from "./tags.contract"
 use Cover, Drawn, Field, Go, Plain from "../look/parts.contract"
 use Switch from "../look/choice.contract"
@@ -35,6 +35,7 @@ members App:
     batch_words = value
   resource batch_hits = find(batch_words.trim(), visit) as shape Found else empty() when top(nav).name == "batch" && batch_pile == "" && batch_words.trim() != ""
   derive batch_members = inner.id == batch_pile ? inner.all.map(m => m.s).filter(s => s.id != "") : []
+  derive batch_spelling = batch_pile != "" || pending(batch_hits) ? "" : closest(batch_words.trim(), batch_hits)
   derive batch_rows = batch_pile != "" ? batch_members.filter(s => s.title.toLowerCase().includes(batch_words.trim().toLowerCase())) : batch_words.trim() == "" ? on_it : batch_hits.series
   action saveSeveral(tags: string, remove: bool, rating: string, replace: bool):
     if !pending(many_edits) && !chosen_ids.isEmpty():
@@ -64,6 +65,7 @@ component Batch:
     busy: bool
     wrong: string
     words: string
+    spelling: string
     filter: action
     choose: action
     save: action
@@ -118,6 +120,8 @@ component Batch:
         else:
           Field(value=words, typed=narrow, send=narrow(words), hint="Find a comic", says="Find a comic", id="batch-search")
           Go(says=`Edit selected (${ids.length})`, press=review, off=(ids.isEmpty() || busy), id="batch-review")
+          if spelling != "":
+            text(spelling, class=Small, color=look.sub, line-clamp=3, testId="batch-guess")
           if all.isEmpty():
             text("No comics here.", class=Small, color=look.sub)
           for s in all.slice(skipped, skipped + 30).slice(0, 30) key=s.id:

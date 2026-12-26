@@ -1,6 +1,6 @@
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
-use Reading, About, Chapter, Closet, Copied, Devices, Edition, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use Reading, About, Chapter, Closet, Copied, Devices, Edition, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, stands from "./screens/ways.contract"
@@ -68,7 +68,7 @@ component App:
   derive facing = beside && screen.width > screen.height
   // A list keeps clear of the bar at the top by itself. Whatever sits above a list doesn’t, so then the whole screen starts lower.
   derive bar_top = mac ? screen.safeAreaTop : 0
-  derive edges = !beside ? "auto" : undoable != "" || (asked != "" && hits.guess) ? "top left right" : "left right"
+  derive edges = !beside ? "auto" : undoable != "" || spelling != "" ? "top left right" : "left right"
   // The Duo keeps its buttons down one side. The same room on the other side keeps the crease in the middle.
   derive side = beside ? max(16, screen.safeAreaRight) : 16
   // Closed, the camera and clock take a strip down the right.
@@ -892,6 +892,7 @@ component App:
   state out = ""
   action slide(id: string):
     out = id
+  derive spelling = pending(hits) ? "" : closest(asked, hits)
   derive missed = asked != "" && !pending(hits) && hits.series.isEmpty() && heaps.isEmpty()
   action search(value: string):
     manual_wrong = ""
@@ -1213,12 +1214,12 @@ component App:
                     if manual_wrong != "":
                       text(manual_wrong, class=Small, color=look.ink)
                 else:
-                  if asked != "" && hits.guess:
-                    text(`Nothing is called “${asked}”. These are close.`, padding=`calc(8px + var(--exact-safe-area-inset-top)) ${side}px 8px`, class=Small, color=look.sub, testId="guess")
+                  if spelling != "":
+                    text(spelling, line-clamp=3, padding=`calc(8px + var(--exact-safe-area-inset-top)) ${side}px 8px`, class=Small, color=look.sub, testId="guess")
                   if shape == "flow":
                     // It starts below the bar, so it all fits without scrolling unless the words are very big or the window very
                     // short. Anything said above it has already left room for the bar.
-                    column(width="100%", flex=1, min-height=0, box-sizing="border-box", padding=`${undoable == "" && !(asked != "" && hits.guess) ? bar_top : 0}px 0 0`):
+                    column(width="100%", flex=1, min-height=0, box-sizing="border-box", padding=`${undoable == "" && spelling == "" ? bar_top : 0}px 0 0`):
                       scroll(id="shelf", flex=1, min-height=0, testId="shelf"):
                         column(width="100%", min-height="100%"):
                           if !where_on.isEmpty():
@@ -1450,7 +1451,7 @@ component App:
         elif e.name == "batch":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Edit several", edge=(20 + gutter), close=back)
-            Batch(all=batch_rows.slice(0, 960), ids=chosen_ids, at=at, edge=(20 + gutter), tall=tall, words=batch_words, filter=narrowBatch, choose=chooseOne, save=saveSeveral, busy=pending(many_edits), wrong=batch_wrong)
+            Batch(all=batch_rows.slice(0, 960), ids=chosen_ids, at=at, edge=(20 + gutter), tall=tall, words=batch_words, spelling=batch_spelling, filter=narrowBatch, choose=chooseOne, save=saveSeveral, busy=pending(many_edits), wrong=batch_wrong)
         elif e.name == "pile":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="About this pile", edge=(20 + gutter), close=back)
