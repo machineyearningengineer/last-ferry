@@ -3,12 +3,53 @@ use Dial from "../look/choice.contract"
 use Field, Go, Plain, Round, Secret from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
 
+type Destination = { origin: string, plain: bool }
 type Comparison = { server: string, here: string, there: string, ahead: bool, behind: bool }
 
 type KeptSeries = { id: string, title: string, private: bool }
 type ServerAccess = { server: string, series: KeptSeries[], public: bool, confirm: string, applied: bool }
 
 members App:
+  state server_kind = ""
+  state server_help = false
+  state server_login = false
+  state server_origin = ""
+  state server_plain = false
+  state server_problem = ""
+  mutation inspected_server as shape Destination then reviewedAddress
+    on failed(e):
+      server_problem = "Check the address. Use HTTPS for private links and sign-in."
+  action pickServerKind(kind: string):
+    if !pending(connected) && !pending(inspected_server):
+      server_kind = kind
+      server_help = false
+      server_login = false
+      server_origin = ""
+      server_problem = ""
+      address = ""
+      user = ""
+      password = ""
+  action showHelp:
+    server_help = !server_help
+  action reviewAddress:
+    if !pending(inspected_server) && !pending(connected) && address.trim() != "" && server_kind != "":
+      server_problem = ""
+      send inspected_server = destination(address.trim(), server_kind)
+  action reviewedAddress:
+    if top(nav).name == "servers":
+      match inspected_server:
+        some(d):
+          server_origin = d.origin
+          server_plain = d.plain
+        none:
+          server_origin = ""
+  action editAddress:
+    if !pending(connected):
+      server_origin = ""
+      server_login = false
+      password = ""
+      user = ""
+      server_problem = ""
   state access_at = ""
   state access_mode = ""
   state access_wrong = ""
@@ -88,9 +129,19 @@ members App:
 // A server of comics you already run, such as Komga. What you keep from one is a file of yours, like any other.
 component Servers:
   props:
+    latest: string
     all: Host[100]
     asking: bool
     adding: bool
+    kind: string
+    help: bool
+    origin: string
+    plain: bool
+    login: bool
+    pick_kind: action
+    show_help: action
+    review: action
+    edit: action
     address: string
     user: string
     password: string
@@ -116,11 +167,13 @@ component Servers:
   view:
     scroll(id="servers-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="servers"):
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        if latest != "":
+          text("Connected. Browse when you’re ready. Keeping a comic is private and sending progress is a separate choice.", color=look.sub, testId="server-connected")
         for s in all key=s.at:
           column(width="100%"):
             row(gap=12, width="100%", align-items="center"):
               button(press=open(s.at, s.title), appearance="none", class=Touch, flex=1, min-width=0, display="flex", align-items="center", testId=`server-${s.at}`):
-                text(s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+                text(s.at == latest ? `Browse ${s.title}` : s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
               button(press=inspect(s.at), disabled=forgetting, appearance="none", class=Touch, display="flex", align-items="center", testId=`sharing-${s.at}`, aria-label=`Sharing for ${s.title}`):
                 text("Sharing", class=Strong, color=look.ink, text-decoration="underline")
               button(press=drop(s.at), disabled=forgetting, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`forget-${s.at}`, aria-label=(leaving == s.at ? `Yes, forget ${s.title}` : `Forget ${s.title}`)):
@@ -130,14 +183,33 @@ component Servers:
             if leaving == s.at:
               text("What you kept from it stays. Anything still on its way won’t come.", class=Small, color=look.sub, role="alert", testId="forget-says")
         if adding || (all.isEmpty() && !asking):
-          text("Do you run Komga, Kavita or Suwayomi? Look around in it here, and keep what you like on this device.", color=look.sub, testId="servers-say")
-          Field(value=address, typed=set_address, send=connect, hint="Its address", says="The server’s address", id="server-address")
-          text("For Kavita, paste the OPDS link from your settings there. It needs no name or password.", class=Small, color=look.sub)
-          Field(value=user, typed=set_user, send=connect, hint="Your name there", says="Your name there", id="server-user")
-          Secret(value=password, typed=set_password, send=connect, hint="Password", says="Your password there", id="server-password")
+          if kind == "":
+            text("Which server do you use?", class=Strong, color=look.ink, testId="servers-say")
+            for name in ["Kavita", "Komga", "Suwayomi", "OPDS catalogue", "I have a server address"] key=name:
+              Plain(says=name, press=pick_kind(name), id=`server-kind-${name}`)
+          elif origin == "":
+            text(kind == "Kavita" ? "Your private Kavita link" : "Server address", class=Strong, color=look.ink)
+            if kind == "Kavita":
+              Secret(value=address, typed=set_address, send=review, hint="Private OPDS link", says="Private OPDS link", id="server-private")
+            else:
+              Field(value=address, typed=set_address, send=review, hint="https://…", says="The server’s address", id="server-address")
+            Plain(says="Where do I find this?", press=show_help, id="server-help")
+            if help:
+              text(kind == "Kavita" ? "In Kavita, open your settings and copy your OPDS link. It includes your key. Keep it private." : kind == "OPDS catalogue" ? "Paste the catalogue address your library gave you." : "Copy the address you use to open your server. Leave out your name and password.", class=Small, color=look.sub, testId="server-hint")
+            Go(says="Review address", press=review, off=(busy || address.trim() == ""), id="server-review-address")
+            Plain(says="Change server type", press=pick_kind(""), id="server-back")
+          else:
+            text(origin, class=Strong, color=look.ink, testId="server-origin")
+            text(kind == "Kavita" ? "Your private link will go to this server. Connecting saves the link and reads its catalogue. It won’t share your shelf or send progress." : "Ferry will contact this server and save the connection if it works. Your shelf stays private.", class=Small, color=look.sub)
+            if plain:
+              text("This connection isn’t encrypted. Other people on the network can see what you request. Sign-in is unavailable.", color=look.alarm, testId="server-plain")
+            if login:
+              Field(value=user, typed=set_user, send=connect, hint="Your name there", says="Your name there", id="server-user")
+              Secret(value=password, typed=set_password, send=connect, hint="Password", says="Your password there", id="server-password")
+            Go(says=(busy ? "Connecting…" : plain ? "Connect without encryption" : login ? "Sign in" : "Connect"), press=connect, off=(busy || (login && (user.trim() == "" || password == ""))), id="server-go")
+            Plain(says="Edit address", press=edit, id="server-edit")
           if wrong != "":
             text(wrong, color=look.alarm, role="alert", testId="server-wrong")
-          Go(says=(busy ? "Connecting…" : "Connect"), press=connect, off=(address.trim() == "" || busy), id="server-go")
         elif !all.isEmpty():
           Plain(says="Connect another", press=more, id="servers-more")
 

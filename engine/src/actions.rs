@@ -15,8 +15,7 @@ use crate::{
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
 const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
 const RELEASE: Need = Need { name: "release", kind: Kind::Text, must: true, says: "A `release` from works" };
-pub(crate) const SERIES: Need =
-    Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
+pub(crate) const SERIES: Need = Need { name: "series", kind: Kind::Text, must: true, says: "An id from series" };
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
@@ -215,6 +214,7 @@ pub const ALL: &[Action] = &[
     view::VIEWS,
     view::VIEW,
     history::IMPORT,
+    history::MIHON,
     history::EXPORT,
     crate::shelf::duplicates::DUPLICATES,
     crate::shelf::rss::RSS,

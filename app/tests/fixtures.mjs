@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { registerHooks } from "node:module"
 import { tmpdir } from "node:os"
+import { gzipSync } from "node:zlib"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { zip } from "../../prototype/onefile.mjs"
@@ -35,6 +36,10 @@ const serverCalls = []
 const keptSeries = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), title: "Tide " + i, private: i % 2 === 0 }))
 export function ask({ name, told }) {
   const args = JSON.parse(told)
+  if (name === "connect") {
+    assert.deepEqual(args, { address: "https://shelf.example/api/opds/synthetic", profile: "opds:kavita-atom:0" })
+    return JSON.stringify({ at: "opds-fixture", server: "Shelf" })
+  }
   if (name === "server-sharing") {
     serverCalls.push(args)
     const reply = { server: "Tide", series: keptSeries, public: true }
@@ -91,6 +96,15 @@ async function generate() {
   await assert.rejects(app.streamed(target.on, target.id, 6001), /No such page/)
   assert.deepEqual(requests, [1, 6000, 6001].map(page => ({ at: "page-handle", book: "book-8", page })))
   console.log("ok   OPDS uses bounded page counts, forwards one-based page requests and reports native failures")
+  const link = "https://shelf.example/api/opds/synthetic"
+  const origin = "https://shelf.example"
+  for (const bad of ["https://name:password@shelf.example/", "https://shelf.example:65536", "https://shelf.example\\@wrong", "http://192.168.1.2/key", "https://shelf.example/#key"]) {
+    await assert.rejects(app.destination(bad, "Kavita"))
+  }
+  assert.deepEqual(await app.destination(link, "Kavita"), { origin, plain: false })
+  await assert.rejects(app.connect(link, "", "", "Kavita", "https://other.example"))
+  await assert.rejects(app.connect(link, "me", "secret", "Kavita", origin))
+  assert.deepEqual(await app.connect(link, "", "", "Kavita", origin), { at: "opds-fixture", title: "Shelf" })
   const server = "server-handle"
   const inspected = await app.serverSharing(server, "", "")
   assert.deepEqual(inspected, { server: "Tide", series: keptSeries, public: true, confirm: "", applied: false })
@@ -161,6 +175,19 @@ async function generate() {
   assert.equal(changed.blurb, "An evening crossing.")
   assert.deepEqual(changed.people, about.people)
   console.log("Local metadata lookup and selective offline attribution passed.")
+  const backup = join(dir, "test.tachibk")
+  const field = (n, bytes) => [n * 8 + 2, bytes.length, ...bytes]
+  const comic = [8, 42, ...field(2, Buffer.from("/bay")), ...field(3, Buffer.from("Bay")), 130, 1, 7, 32, 1, 77, 0, 0, 64, 64]
+  writeFileSync(backup, gzipSync(Buffer.from(field(1, comic))))
+  const preview = await app.mihonBackup(backup, "", "", "", 0, "", "", "")
+  assert.equal(preview.rows[0].change, "new")
+  assert.equal(preview.total, 1)
+  const receipt = await app.mihonBackup(backup, preview.picks, "", "", 0, preview.confirm, "", "")
+  assert.equal(receipt.committed, 1)
+  rmSync(backup)
+  assert.equal((await app.mihonBackup("", "", "", "", 0, "", "status", receipt.operation)).state, "complete")
+  assert.equal((await app.mihonBackup("", "", "", "", 0, "", "undo", receipt.operation)).state, "undone")
+  console.log("ok   Mihon preview, confirmed apply, status and undo through the app bridge")
   if (process.argv.includes("--sharing")) {
     const { exercise } = await import("./sharing.mjs")
     await exercise({ app, call, dir, root, ferry, page, print: chapter.all[0].print })

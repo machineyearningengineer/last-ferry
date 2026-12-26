@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 ferry-discussion = { path = "../core/discussion" }
 ferry-core = { path = "../core" }
+ferry-integrations = { path = "../core/integrations" }
 ferry-look = { path = "../brand" }                     # colours, and what a theme may change
 base64 = "0.23"                                       # how the web writes a name and password
 crc32fast = "1"                                        # the checksum inside every ZIP, the same one the core uses

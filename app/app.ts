@@ -342,14 +342,33 @@ type Host = { at: string; title: string };
 export async function servers(_visit: number): Promise<Host[]> {
   return (await act("browse", {})).servers.map((s: Host) => ({ at: s.at, title: s.title }));
 }
-export async function connect(address: string, user: string, password: string): Promise<Host> {
+// Parse locally for the confirmation screen. Never echo a private path, query or user info.
+export async function destination(address: string, kind: string) {
+  const match = /^(https?):\/\/(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:\d{1,5})?(?:[/?]|$)/i.exec(address);
+  if (!match || /[\s\\#]/.test(address)) throw new Error("Check the server address.");
+  const plain = match[1].toLowerCase() === "http";
+  const host = match[2].toLowerCase();
+  const port = match[3] || "";
+  const loop = host === "127.0.0.1" || host === "[::1]";
+  const octets = host.split(".");
+  const local = loop || (octets.length === 4 && octets.every(n => /^(0|[1-9][0-9]{0,2})$/.test(n) && +n <= 255) &&
+    (octets[0] === "10" || (octets[0] === "192" && octets[1] === "168") || (octets[0] === "172" && +octets[1] >= 16 && +octets[1] <= 31)));
+  if ((port && (+port.slice(1) > 65535 || +port.slice(1) < 1)) ||
+      (plain && (!local || (kind === "Kavita" && !loop) || (!loop && address.replace(match[0], "") !== "")))) {
+    throw new Error("Use HTTPS for this connection.");
+  }
+  return { origin: (plain ? "http://" : "https://") + host + port, plain };
+}
+export async function connect(address: string, user: string, password: string, kind: string, origin: string): Promise<Host> {
+  const checked = await destination(address, kind);
+  if (origin !== checked.origin || ((checked.plain || kind === "Kavita") && (user || password))) throw new Error("Review this address again.");
   try {
-    const { at, server } = await act("connect", user ? { address, user, password } : { address });
+    const extra = kind === "Kavita" ? { profile: "opds:kavita-atom:0" } : user ? { user, password } : {};
+    const { at, server } = await act("connect", { address, ...extra });
     return { at, title: server };
   } catch (e) {
-    // The command line is told which option to add. Here there's a box for it.
-    if (e instanceof Error && e.message.includes("--user")) throw new Error("The server wants your name and password there. For Kavita, paste the OPDS link from your settings there instead");
-    throw e;
+    if (e instanceof Error && e.message.includes("--user") && !checked.plain && kind !== "Kavita") throw new Error("Sign in to this server.");
+    throw new Error(checked.plain ? "Try a secure HTTPS address." : user ? "Check your name and password." : "Couldn’t connect. Check the address and try again.");
   }
 }
 export async function disconnect(server: string): Promise<boolean> {
@@ -674,4 +693,20 @@ export async function writeTalk(group: string, release: string, name: string, sa
     : await localTalk("comment", group, page > 0 ? { release, name, say, page } : { release, name, say });
   if (!result?.by || !result?.id) throw new Error("Couldn’t confirm the change.");
   return { group, by: result.by, release, retracted: Boolean(retract) };
+}
+
+type BackupChoice = { id: string; title: string; state: string; upto: string };
+type BackupRow = BackupChoice & { change: string; choices: BackupChoice[] };
+type Backup = {
+  operation: string; state: string; confirm: string; total: number; committed: number; undone: number;
+  skipped: number; conflicts: number; uncertain: number; rows: BackupRow[]; next: number; picks: string;
+};
+export async function mihonBackup(file: string, previous: string, row: string, choice: string, skip: number, confirm: string, mode: string, operation: string): Promise<Backup> {
+  const picks = previous ? JSON.parse(previous) : {};
+  const resolve = JSON.stringify(row ? { ...picks, ...Object.fromEntries([[row, choice]]) } : picks);
+  if (mode && (!operation || !["status", "resume", "cancel", "undo"].includes(mode))) throw new Error("Check this import.");
+  const result = await act("mihon", mode === "status" ? { status: operation } : mode === "resume" ? { resume: operation } :
+    mode === "undo" ? { undo: operation } : mode === "cancel" ? { cancel: operation } :
+    { file, resolve, skip, most: 20, ...(confirm ? { confirm } : {}) });
+  return { ...result, picks: resolve };
 }

@@ -148,6 +148,10 @@ fn exchange(a: &Asked) -> R<Answer> {
         return Err("Choose either --send or --take".into());
     }
     let (server, spot) = Server::find(a.home, a.text("at").unwrap_or_default())?;
+    server.require("progress.read")?;
+    if send {
+        server.require("progress.write")?;
+    }
     let id = a.text("book").ok_or(MISSING)?;
     let shelf = a.shelf()?;
     let same = keep::kept(&shelf, &server, id)?.ok_or(MISSING)?;

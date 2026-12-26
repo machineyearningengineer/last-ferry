@@ -1,7 +1,8 @@
+use Backup, BackupReview from "./screens/backup.contract"
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
 use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
-use Field, Go, Head, Plain, Problem from "./look/parts.contract"
+use Field, Go, Head, Plain, Problem, Secret from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, standing, stands from "./screens/ways.contract"
 use Arriving, Book, Carry from "./screens/shelf.contract"
@@ -21,7 +22,7 @@ use Guests from "./screens/seen.contract"
 use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
 use Filters, Kept, Sought, filters, tagged from "./screens/filter.contract"
 use Here, Person, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
-use Comparison, ServerAccess, ServerReview, Servers, StreamReader, There from "./screens/servers.contract"
+use Destination, Comparison, ServerAccess, ServerReview, Servers, StreamReader, There from "./screens/servers.contract"
 use Headings, MatchedField from "./screens/columns.contract"
 use Elsewhere from "./screens/elsewhere.contract"
 
@@ -104,6 +105,7 @@ component App:
   members "./screens/discussion.contract"
   members "./screens/servers.contract"
   members "./screens/columns.contract"
+  members "./screens/backup.contract"
   members "./screens/details.contract"
   members "./screens/lookup.contract"
   members "./screens/covers.contract"
@@ -929,6 +931,7 @@ component App:
       toElsewhere()
       memory_words = manual_title ?? ""
   action toElsewhere:
+    closeBackup()
     offered = false
     list_wrong = ""
     list_file = ""
@@ -950,7 +953,12 @@ component App:
       list_file = file
       list_place = list_from
       list_wrong = ""
-      if list_from == "csv":
+      if list_from == "mihon":
+        backup_open = true
+        backup_error = ""
+        backup_page = 0
+        send backup_result = mihonBackup(file, "", "", "", 0, "", "", "")
+      elif list_from == "csv":
         matched_fields = []
         heading_names = []
         send named_fields = csvHeadings(file)
@@ -1001,6 +1009,11 @@ component App:
   state dropping = ""
   state disconnecting = ""
   mutation connected as shape Host then arrive_there
+    on failed(e):
+      if e.message.includes("Sign in") && !server_plain && server_kind != "Kavita":
+        server_login = true
+      server_problem = said(e.message)
+      password = ""
   mutation let_go as shape bool then looked
   mutation keeping as shape bool then lookOut
     on failed(e):
@@ -1014,7 +1027,10 @@ component App:
   action noteKeep:
     begun = begun.concat([fresh_keep]).slice(-30)
     fresh_keep = ""
+  state just_connected = ""
   action toServers:
+    just_connected = ""
+    pickServerKind("")
     closeServerReview()
     disconnecting = ""
     connecting = false
@@ -1022,24 +1038,31 @@ component App:
     password = ""
     nav = push(nav, path("servers"))
   action addServer:
+    pickServerKind("")
     connecting = true
   action setAddress(value: string):
+    server_origin = ""
+    server_problem = ""
     address = value
   action setUser(value: string):
     user = value
   action setPassword(value: string):
     password = value
   action connectNow:
-    if address.trim() != "" && !pending(connected):
-      send connected = connect(address.trim(), user.trim(), password)
+    if top(nav).name == "servers" && address.trim() != "" && server_origin != "" && !pending(connected) && (!server_login || (user.trim() != "" && password != "")):
+      server_problem = ""
+      send connected = connect(address.trim(), user.trim(), password, server_kind, server_origin)
   action arrive_there:
+    server_origin = ""
+    server_kind = ""
     address = ""
     user = ""
     password = ""
     changes = changes + 1
     let it_is = connected ?? Host(at="", title="")
     if top(nav).name == "servers" && it_is.at != "":
-      nav = push(back(nav), path("there", it_is.at, it_is.title))
+      connecting = false
+      just_connected = it_is.at
   action letGo(which: string):
     if dropping == which:
       dropping = ""
@@ -1261,6 +1284,7 @@ component App:
   state via = ""
   state linked_screen = ""
   state trying_copy = false
+  derive kavita_link = !shelf_copy && (link.trim().startsWith("https://") || link.trim().startsWith("http://")) && link.trim().includes("/api/opds/") && !link.includes("#")
   derive portable_name = link.trim().startsWith("ferry:") && !link.trim().startsWith("ferry://") || link.trim().startsWith("https://") && link.trim().includes("#ferry:")
   derive portable_part = link.trim().startsWith("https://") ? (first(link.trim().slice(0, 4096).split("#").slice(1, 2)) ?? "") : link.trim()
   derive comic_link = portable_name && (first(portable_part.slice(0, 4096).split("?")) ?? "").includes("/")
@@ -1299,7 +1323,21 @@ component App:
     link = value
   action fetchAll:
     if link.trim() != "" && !link_busy:
-      if comic_link:
+      if kavita_link:
+        server_kind = "Kavita"
+        server_origin = ""
+        server_login = false
+        server_problem = ""
+        server_help = false
+        user = ""
+        password = ""
+        address = link.trim()
+        connecting = true
+        just_connected = ""
+        link = ""
+        via = ""
+        nav = replace(nav, path("servers"))
+      elif comic_link:
         let approved = link_failed
         linked_screen = active_screen
         trying_copy = approved
@@ -1469,6 +1507,11 @@ component App:
     else:
       leave()
   action leave:
+    if top(nav).name == "servers":
+      address = ""
+      user = ""
+      password = ""
+      server_origin = ""
     if top(nav).name == "copy":
       link = ""
       via = ""
@@ -1540,7 +1583,7 @@ component App:
                     text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
                     text("Bring something you already have, or connect to a shelf someone shared.", class=Small, color=look.sub, text-align="center", max-width="22rem")
                     column(width="100%", max-width="22rem", gap=12, margin-top=16):
-                      Go(says="Add to shelf", press=choose, off=false, id="first-add")
+                      Go(says="From this device", press=choose, off=false, id="first-add")
                       Plain(says="Copy a shelf", press=toCopy, id="first-copy")
                       Plain(says="I read on another device", press=toDevices, id="first-devices")
                 elif nothing:
@@ -1658,14 +1701,16 @@ component App:
                     text("Take off this pile")
             // iOS hangs a menu on a button in the bar only when both belong to this screen.
             column(id="new", popover="auto", role="menu"):
+              button(press=openLink, popovertarget="new", popovertargetaction="hide", testId="copy"):
+                text("Paste a link or invitation")
               button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):
                 text("From this device")
               button(press=toServers, popovertarget="new", popovertargetaction="hide", testId="servers-open"):
                 text("From a server")
+              button(press=toElsewhere, popovertarget="new", popovertargetaction="hide", testId="add-another"):
+                text("From another app")
               button(press=toCopy, popovertarget="new", popovertargetaction="hide", testId="copy-shelf"):
                 text("Copy a shelf")
-              button(press=openLink, popovertarget="new", popovertargetaction="hide", testId="copy"):
-                text("Open a link")
               button(press=toList, popovertarget="new", popovertargetaction="hide", testId="pile-open"):
                 text("Open a list")
             column(id="other", popover="auto", role="menu"):
@@ -1897,11 +1942,30 @@ component App:
                         text("No sharing details available.", color=look.sub)
             else:
               Head(says="Your servers", edge=(20 + gutter), close=back)
-              Servers(all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=pending(connected), wrong=(match failure(connected) { case some(f) => said(f.message), case none => "" }), leaving=dropping, forgetting=pending(let_go), forget_error=(failed(let_go) && !pending(let_go) ? disconnecting : ""), edge=(20 + gutter), tall=tall, open=openServer, inspect=inspectServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
+              Servers(latest=just_connected, kind=server_kind, help=server_help, origin=server_origin, plain=server_plain, login=server_login, pick_kind=pickServerKind, show_help=showHelp, review=reviewAddress, edit=editAddress, all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=(pending(connected) || pending(inspected_server)), wrong=server_problem, leaving=dropping, forgetting=pending(let_go), forget_error=(failed(let_go) && !pending(let_go) ? disconnecting : ""), edge=(20 + gutter), tall=tall, open=openServer, inspect=inspectServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
         elif e.name == "elsewhere":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Read elsewhere", edge=(20 + gutter), close=back)
-            Elsewhere(fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
+            if backup_open:
+              scroll(id="backup", width="100%", max-height=tall):
+                column(width="100%", gap=12, padding="12px 20px 32px"):
+                  if pending(backup_result):
+                    text("Checking your import…", color=look.sub)
+                  elif backup_error != "":
+                    text(backup_error, role="alert", color=look.alarm, testId="backup-error")
+                    if backup_id != "":
+                      Plain(says="Check saved import", press=savedBackup("status"), id="backup-retry")
+                  else:
+                    match backup_result:
+                      some(b):
+                        BackupReview(item=b, offset=backup_page, page=showBackup, apply=approveBackup, saved=savedBackup)
+                      none:
+                        text("No backup selected.", color=look.sub)
+                  Plain(says="Back to history", press=closeBackup, id="backup-close")
+            else:
+              if backup_id != "" && list_from == "":
+                Plain(says="Last Mihon import", press=savedBackup("status"), id="backup-last")
+              Elsewhere(fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(backup_result) || pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
         elif e.name == "removed":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Removed", edge=(20 + gutter), close=back)
@@ -1920,8 +1984,8 @@ component App:
             Head(says=(comic_link ? "Open a chapter" : (portable_name || shelf_copy) ? "Copy a shelf" : "Open a link"), edge=(20 + gutter), close=back)
             column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
               if !portable_name:
-                text(shelf_copy ? "Paste a shelf invitation." : "Paste a chapter link or shelf invitation.", color=look.sub)
-              Field(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
+                text(shelf_copy ? "Paste a shelf invitation." : "Paste a chapter link, shelf invitation or private Kavita link.", color=look.sub)
+              Secret(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
               if comic_link && !link_failed && !trying_copy:
                 text("Look for this chapter on this device.", class=Small, color=look.sub, testId="link-local")
               if portable_name && (!comic_link || link_failed || trying_copy):
@@ -1935,7 +1999,7 @@ component App:
                 text(`${many(torn, "chapter")} there can’t be read. You have the rest, or it’s on its way.`, color=look.ink, role="status", testId="torn")
               elif had_all && copy_current && !pending(copied):
                 text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
-              Go(says=(link_busy ? "Looking…" : comic_link ? (link_failed ? "Copy and open" : "Open") : portable_name ? "Copy shelf" : "Copy"), press=fetchAll, off=(link.trim() == "" || link_busy), id="copy-go")
+              Go(says=(link_busy ? "Looking…" : kavita_link ? "Open Kavita setup" : comic_link ? (link_failed ? "Copy and open" : "Open") : portable_name ? "Copy shelf" : "Copy"), press=fetchAll, off=(link.trim() == "" || link_busy), id="copy-go")
         else:
           column(navigationKey=`${e.id}`, navigationBar=(mac ? "auto" : "none"), -exact-safe-area="none", position="absolute", inset=0, background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), wakelock=(dozed == stirred ? "none" : "screen"), testId="reader"):
             // On a Mac these are the window's own buttons. It keeps every click up there for itself, so painted ones do nothing.
