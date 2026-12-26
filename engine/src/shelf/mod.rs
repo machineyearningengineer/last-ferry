@@ -15,6 +15,7 @@ pub(crate) mod own;
 pub(crate) mod piles;
 mod places;
 mod rows;
+mod sift;
 mod signed;
 mod yours;
 
@@ -27,9 +28,10 @@ use ferry_core::Print;
 pub(crate) use places::Elsewhere;
 pub use rows::News;
 pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, Work, told};
-use rows::{FOUND, SERIES, WORK, bytes, path};
+use rows::{FOUND, WORK, bytes, path};
 use rusqlite::{Row, params};
 use serde_json::Value;
+pub(crate) use sift::{Sift, Sort, Stage};
 pub(crate) use signed::{Listed, named};
 use std::path::{Path, PathBuf};
 pub(crate) use yours::{At, Fact, Mark, Reached, Way, same};
@@ -288,9 +290,9 @@ impl Shelf {
             .ok_or_else(|| "the index is damaged".into())
     }
     /// One screen of series, in reading order, after the one at `spot`.
+    #[cfg(test)]
     pub(crate) fn series(&self, spot: &[u8], most: usize) -> R<Vec<Series>> {
-        let sql = format!("{SERIES} where spot > ? order by spot limit ?");
-        self.db.all(&sql, params![spot, most as i64], Series::read)?.into_iter().map(|s| self.front(s)).collect()
+        Ok(self.sifted(Sift::default(), spot, most)?.0)
     }
     /// The series these works are in.
     pub(crate) fn series_with(&self, works: &[i64]) -> R<Vec<i64>> {

@@ -14,6 +14,7 @@ use First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
 use Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
+use Here, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
 use Servers, There from "./screens/servers.contract"
 use Elsewhere from "./screens/elsewhere.contract"
 
@@ -47,6 +48,7 @@ routes nav:
   arriving "/arriving" modal detents="fit-content,large"
   piles "/piles/:of" modal detents="fit-content,large"
   pile "/pile" modal detents="fit-content,large"
+  rail "/rail" modal detents="fit-content,large"
 
 component App:
   resource screen = exactViewport() as shape Screen
@@ -64,10 +66,12 @@ component App:
   derive side = beside ? max(16, screen.safeAreaRight) : 16
   // Closed, the camera and clock take a strip down the right.
   derive gutter = beside ? 0 : screen.safeAreaRight
-  derive room = screen.width - 2 * side - gutter
-  derive each = across(screen.width, room, covers, shape != "grid")
+  // What's left of the window beside the rail.
+  derive wide = screen.width - (docked ? 236 : 0)
+  derive room = wide - 2 * side - gutter
+  derive each = across(wide, room, covers, shape != "grid")
   // Piles are covers, even above a shelf of spines.
-  derive abreast = across(screen.width, room, covers, listed)
+  derive abreast = across(wide, room, covers, listed)
   // The most a sheet can scroll, under its own title.
   derive tall = screen.height * 0.9 - 68
   // A sheet on a Mac is as wide as it reads well. A phone gives it the whole width.
@@ -125,7 +129,48 @@ component App:
   derive card = beside ? slot * 2 + 24 : going.length > 1 ? room - 24 : room
   derive carried = beside && shape == "grid" ? (slot * 880 / 600 - 28) * 600 / 880 : 104
 
-  resource shelves = shelf(after ?? "")
+  // The part of the shelf you're looking at: all of it, "reading", "new", "read", "saved", or one pile.
+  state show = ""
+  state sort = "name" persist
+  derive alone = show.startsWith("pile ") ? show.slice(5) : ""
+  derive sifted = show != "" && asked == ""
+  // It stays beside the shelf where there's room for both. On a small window it's laid over it, and goes once you've picked.
+  // While you drag, it also comes out when you reach the edge.
+  state rail = false persist
+  state peek = false
+  derive roomy_enough = mac && screen.width >= 900
+  derive docked = roomy_enough && rail
+  derive railing = docked || (mac && peek)
+  resource counts = tally(at) as shape Tally else empty() when opened && (railing || top(nav).name == "rail")
+  action openRail:
+    if !mac:
+      nav = push(nav, path("rail"))
+    elif roomy_enough:
+      rail = !rail
+      peek = false
+    else:
+      peek = !peek
+  action peekOut:
+    peek = true
+  action peekIn:
+    peek = false
+  action pickView(id: string):
+    show = id
+    unfolded = id.startsWith("pile ") ? id.slice(5) : ""
+    query = ""
+    peek = false
+    if top(nav).name == "rail":
+      nav = back(nav)
+  action sortBy(how: string):
+    sort = how
+  // Back to all of it once the pile you were looking at has gone.
+  task pile_gone when alone != "" && opened && !pending(stacks) && !stacks.some(h => h.id == alone):
+    after(1, allOfIt)
+  action allOfIt:
+    show = ""
+    unfolded = ""
+
+  resource shelves = shelf(after ?? "", show, sort)
     pages after: string
     next (page, prev) => page.next
     limit 16
@@ -137,6 +182,7 @@ component App:
     after(1, askShelf)
   action askShelf:
     turn_seen = turn
+    refresh counts
     refresh shelves
     refresh stacks
     refresh inner
@@ -146,7 +192,7 @@ component App:
   resource stacks = piles(at) as shape Heap[200] else empty() when opened
   state unfolded = ""
   resource inner = inPile(unfolded, at) as shape Inside else empty() when unfolded != ""
-  derive heaps = asked == "" ? stacks : stacks.filter(h => h.title.toLowerCase().includes(asked.toLowerCase()))
+  derive heaps = sifted ? [] : asked == "" ? stacks : stacks.filter(h => h.title.toLowerCase().includes(asked.toLowerCase()))
   // What you're about to drop on, and whether that's on its far half.
   state aim = ""
   state past = false
@@ -163,6 +209,7 @@ component App:
     refresh inner
     refresh holding
   action unfold(id: string):
+    show = alone == id ? "" : show
     unfolded = unfolded == id ? "" : id
   // Just far enough to see what's in it.
   task show_pile key=(unfolded != "" && inner.id == unfolded && top(nav).name == "home" ? unfolded : ""):
@@ -189,6 +236,7 @@ component App:
   action settle:
     aim = ""
     grabbed = ""
+    peek = false
   action enter(key: string):
     aim = key == grabbed ? "" : key
     past = false
@@ -208,11 +256,20 @@ component App:
     let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
     let from = first(bits) ?? ""
     let which_one = first(bits.slice(2)) ?? ""
-    if from != "":
+    if from != "" && from == alone:
+      send restacked = putIn(alone, which_one, from, 0)
+    elif from != "":
       send restacked = takeOut(from, 0, which_one)
     elif which_one != "" && which_one != id && id != "":
       haptic("selection")
       send restacked = together(id, which_one)
+  // On a part of the shelf that isn't a pile. There's nothing to add it to, but it can come off the one it was in.
+  action landOff(part: string, e: DragEvent):
+    aim = ""
+    let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
+    let from = first(bits) ?? ""
+    if from != "" && part == "":
+      send restacked = takeOut(from, 0, first(bits.slice(2)) ?? "")
   action landIn(pile: string, e: DragEvent):
     aim = ""
     let bits = (first(e.items.map(i => i.data)) ?? "").split(" ")
@@ -644,18 +701,23 @@ component App:
   derive titles = going.map(g => g.title).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60).map(x => x.title)).flat())
   derive fresh_in = moving.filter((s, i) => !known.includes(s.id) && (s.job != s.id || (!titles.includes(s.title) && moving.slice(0, i).every(x => x.title != s.title))))
   derive afloat_ids = moving.map(s => s.id)
-  derive stock = (beside ? going.slice(1) : []).concat(fresh_in).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat().filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
-  derive lead = beside && !going.isEmpty() ? each - 2 : 0
+  derive on_it = shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat()
+  derive stock = alone != "" ? inner.all.map(m => m.s).filter(s => s.id != "") : show != "" ? on_it.map(s => moving.find(x => x.id == s.id) ?? s) : (beside ? going.slice(1) : []).concat(fresh_in).concat(on_it.filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
+  // Only the whole shelf starts with it.
+  derive front = asked == "" && show == "" ? going : []
+  derive lead = beside && !front.isEmpty() ? each - 2 : 0
   // Piles go before the comics, in the same rows. Spines have rows of their own.
   derive beside_it = asked == "" ? heaps.slice(0, lead) : []
   derive heaps_on = asked == "" ? heaps.slice(lead) : heaps
-  derive found = asked != "" ? hits.series.slice(0, 60) : stock.slice(max(0, lead - heaps.length))
+  derive found = asked != "" ? hits.series.slice(0, 60) : alone != "" ? [] : stock.slice(max(0, lead - heaps.length))
   derive fill = shape == "spines" ? 0 : after_heaps(heaps_on.length, abreast)
   derive blocks = range(17).map(i => found.slice(fill + i * 60).slice(0, 60))
   // Flow draws its own, and spines are packed by how thick they are.
   derive spines = stands(asked != "" ? hits.series.slice(0, 60) : stock.slice(0, 1020), room, screen.height, covers)
-  derive going_row = asked != "" || going.isEmpty() ? [] : [Shelfful(id="going", series=stock.slice(0, max(0, lead - heaps.length)), heaps=beside_it, within=[])].concat(beside_it.some(h => h.id == unfolded) && inner.id == unfolded ? tray(inner, abreast) : [])
-  derive heap_rows = heaped(heaps_on, found.slice(0, fill), unfolded, inner, abreast)
+  derive going_row = front.isEmpty() ? [] : [Shelfful(id="going", series=stock.slice(0, max(0, lead - heaps.length)), heaps=beside_it, within=[])].concat(beside_it.some(h => h.id == unfolded) && inner.id == unfolded ? tray(inner, abreast) : [])
+  derive heap_rows = sifted ? (alone != "" && inner.id == alone ? tray(inner, abreast) : []) : heaped(heaps_on, found.slice(0, fill), unfolded, inner, abreast)
+  // A Mac's bar has no room for a title, so with the list closed, the shelf says which part of it this is. A pile says so itself.
+  derive where_on = mac && sifted && !docked && (alone == "" || shape == "flow") ? [Shelfful(id="where", series=[], heaps=[], within=[])] : []
   derive rows = shape == "flow" ? [] : shape == "spines" ? racks(found.slice(0, 1020), room, spines) : blocks.map(b => rowsOf(b, each)).flat()
   // The spine that has slid out to show its cover.
   state out = ""
@@ -664,9 +726,12 @@ component App:
   derive missed = asked != "" && !pending(hits) && hits.series.isEmpty() && heaps.isEmpty()
   action search(value: string):
     query = value
+  derive place_name = titled(show, shape == "flow" ? first(stacks.filter(h => h.id == alone).map(h => h.title)) ?? "Piles" : "Piles")
   derive broken = failed(at) || failed(shelves)
   derive why = match failure(at) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
-  derive empty = opened && moving.isEmpty() && asked == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  derive empty = opened && moving.isEmpty() && asked == "" && show == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  // A part of the shelf with nothing in it. An empty pile says so itself, except in Flow.
+  derive nothing = sifted && stock.isEmpty() && (alone != "" ? shape == "flow" && !pending(inner) : !pending(shelves) && !failed(shelves))
   action onward:
     more shelves
 
@@ -892,7 +957,9 @@ component App:
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
-              text("Shelf", role="heading", aria-level=2, flex=1)
+              button(press=openRail, aria-label=(railing ? "Close the list" : "Parts of your shelf"), testId="rail-open"):
+                image(mac ? "symbol:sf/sidebar.left" : "symbol:sf/line.3.horizontal")
+              text(place_name, role="heading", aria-level=2, flex=1)
               button(press=toArriving, aria-label="What’s arriving", testId="arriving"):
                 // A Mac's bar only takes Apple's own pictures.
                 image((mac ? (busy ? "symbol:sf/lightbulb.fill" : "symbol:sf/lightbulb") : busy ? "symbol:icon.lit" : "symbol:icon.lamp"))
@@ -904,78 +971,98 @@ component App:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if undoable != "" && undoable != "pile":
               Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
-            if broken:
-              column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
-                text("Ferry couldn’t open your comics", class=Name, color=look.ink, text-align="center")
-                text(why, color=look.sub, text-align="center", testId="why")
-                column(width="100%", max-width="22rem"):
-                  Go(says="Try again", press=looked, off=false, id="again")
-            elif empty:
-              column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
-                text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
-                text("Any comics you own, as CBZ or ZIP files.", class=Small, color=look.sub, text-align="center", max-width="22rem")
-                column(width="100%", max-width="22rem", gap=12, margin-top=16):
-                  Go(says="Add comics", press=choose, off=false, id="first-add")
-                  Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
-                  Plain(says="I read on another device", press=toDevices, id="first-devices")
-            elif missed:
-              column(flex=1, align-items="center", justify-content="center", padding=32, testId="missed"):
-                text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
-            else:
-              if asked != "" && hits.guess:
-                text(`Nothing is called “${asked}”. These are close.`, padding=`calc(8px + var(--exact-safe-area-inset-top)) ${side}px 8px`, class=Small, color=look.sub, testId="guess")
-              if shape == "flow":
-                // It starts below the bar, so it all fits without scrolling unless the words are very big or the window very
-                // short. Anything said above it has already left room for the bar.
-                column(width="100%", flex=1, min-height=0, box-sizing="border-box", padding=`${undoable == "" && !(asked != "" && hits.guess) ? bar_top : 0}px 0 0`):
-                  scroll(id="shelf", flex=1, min-height=0, testId="shelf"):
-                    column(width="100%", min-height="100%"):
-                      if asked == "" && !going.isEmpty():
-                        scroll(overflow-x="auto", overflow-y="hidden", width="100%", flex-shrink=0, testId="going"):
-                          row(gap=24, padding=`8px ${side}px 20px`):
-                            for s in (beside ? going.slice(0, 1) : going) key=s.id:
-                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
-                      Flow(all=(asked != "" ? hits.series.slice(0, 60) : stock), at=at, side=side, open=open, hush=hush, onward=onward)
-              else:
-                // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
-                list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", dropAccept="x-exact/comic", drop=landOn(""), testId="shelf"):
-                  for r in going_row.concat(heap_rows).concat(rows) key=r.id:
-                    column(width="100%"):
-                      if r.id == "going" && !beside:
-                        scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
-                          row(gap=24, padding=`8px ${side}px 20px`):
-                            for s in going key=s.id:
-                              Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
-                      elif r.id == "tray":
-                        column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
-                          Tray(it=inner, rename=namePile, more=toRest, close=unfold, land=landIn)
-                      elif r.id == "tray-end":
-                        column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px 16px`):
-                          column(width="100%", min-height=(inner.all.isEmpty() ? 64 : 24), box-sizing="border-box", padding="0 12px", background-color=look.panel, border-bottom-left-radius=look.card_corner, border-bottom-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=landIn(unfolded)):
-                            if inner.all.isEmpty():
-                              text(mac ? "Drag comics here." : "Hold a comic, then drag it here.", class=Small, color=look.sub, testId="pile-empty")
-                      elif !r.within.isEmpty():
-                        column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
-                          row(gap=(beside ? 24 : 16), padding="8px 12px", align-items="flex-start", background-color=look.panel, dropAccept="x-exact/comic", drop=landIn(unfolded)):
-                            for m in r.within key=m.number:
-                              Within(m=m, pile=unfolded, at=at, row=listed, aim=aim, past=past, open=open, menu=openMenu, lift=liftIt, settle=settle, enter=enter, over=overIt, leave=leaveIt, land=landBy)
-                            for gap in range(min(12, abreast - r.within.length)) key=gap:
-                              column(flex=1, min-width=0)
-                      elif shape == "spines" && r.id != "going" && r.heaps.isEmpty():
-                        column(width="100%", box-sizing="border-box", padding=`0 ${side}px`):
-                          Rack(all=r.series, at=at, room=room, covers=spines, out=out, mac=mac, slide=slide, open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
-                      else:
-                        row(gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
-                          if r.id == "going":
-                            for s in going.slice(0, 1) key=s.id:
-                              Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
-                          for h in r.heaps key=h.id:
-                            Pile(h=h, at=at, open=(unfolded == h.id), row=listed, aim=aim, press=unfold, enter=enter, leave=leaveIt, land=landIn)
-                          for s in r.series key=s.id:
-                            Book(s=s, at=at, beneath=beneath, row=(listed ? thumb(covers) : 0), open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
-                          // A short row keeps its covers the same size.
-                          for gap in range(min(12, (r.id == "going" ? lead : abreast) - r.heaps.length - r.series.length)) key=gap:
-                            column(flex=1, min-width=0)
+            row(flex=1, min-height=0):
+              if docked:
+                column(width=236, flex-shrink=0, min-height=0, box-sizing="border-box", padding=`${undoable != "" && undoable != "pile" ? 0 : bar_top}px 0 0`, background-color=look.panel, testId="docked"):
+                  Rail(all=views(counts, show), show=show, piles=stacks, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+              column(flex=1, min-width=0, min-height=0):
+                if broken:
+                  column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
+                    text("Ferry couldn’t open your comics", class=Name, color=look.ink, text-align="center")
+                    text(why, color=look.sub, text-align="center", testId="why")
+                    column(width="100%", max-width="22rem"):
+                      Go(says="Try again", press=looked, off=false, id="again")
+                elif empty:
+                  column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
+                    text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
+                    text("Any comics you own, as CBZ or ZIP files.", class=Small, color=look.sub, text-align="center", max-width="22rem")
+                    column(width="100%", max-width="22rem", gap=12, margin-top=16):
+                      Go(says="Add comics", press=choose, off=false, id="first-add")
+                      Plain(says="Copy somebody’s shelf", press=toCopy, id="first-copy")
+                      Plain(says="I read on another device", press=toDevices, id="first-devices")
+                elif nothing:
+                  column(flex=1, align-items="center", justify-content="center", padding=32, testId="nothing"):
+                    text(alone != "" ? "This pile is empty" : bare_view(show), class=Strong, color=look.sub, text-align="center")
+                elif missed:
+                  column(flex=1, align-items="center", justify-content="center", padding=32, testId="missed"):
+                    text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
+                else:
+                  if asked != "" && hits.guess:
+                    text(`Nothing is called “${asked}”. These are close.`, padding=`calc(8px + var(--exact-safe-area-inset-top)) ${side}px 8px`, class=Small, color=look.sub, testId="guess")
+                  if shape == "flow":
+                    // It starts below the bar, so it all fits without scrolling unless the words are very big or the window very
+                    // short. Anything said above it has already left room for the bar.
+                    column(width="100%", flex=1, min-height=0, box-sizing="border-box", padding=`${undoable == "" && !(asked != "" && hits.guess) ? bar_top : 0}px 0 0`):
+                      scroll(id="shelf", flex=1, min-height=0, testId="shelf"):
+                        column(width="100%", min-height="100%"):
+                          if !where_on.isEmpty():
+                            Here(says=place_name, side=side, all=pickView)
+                          if !front.isEmpty():
+                            scroll(overflow-x="auto", overflow-y="hidden", width="100%", flex-shrink=0, testId="going"):
+                              row(gap=24, padding=`8px ${side}px 20px`):
+                                for s in (beside ? front.slice(0, 1) : front) key=s.id:
+                                  Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
+                          Flow(all=(asked != "" ? hits.series.slice(0, 60) : stock), at=at, side=side, open=open, hush=hush, onward=onward)
+                  else:
+                    // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
+                    list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", dropAccept="x-exact/comic", drop=landOn(""), testId="shelf"):
+                      for r in where_on.concat(going_row).concat(heap_rows).concat(rows) key=r.id:
+                        column(width="100%"):
+                          if r.id == "where":
+                            Here(says=place_name, side=side, all=pickView)
+                          elif r.id == "going" && !beside:
+                            scroll(overflow-x="auto", overflow-y="hidden", width="100%", testId="going"):
+                              row(gap=24, padding=`8px ${side}px 20px`):
+                                for s in front key=s.id:
+                                  Carry(s=s, at=at, width=card, cover=carried, main=(latest == s.id), open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
+                          elif r.id == "tray":
+                            column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
+                              Tray(it=inner, rename=namePile, more=toRest, close=unfold, land=landIn)
+                          elif r.id == "tray-end":
+                            column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px 16px`):
+                              column(width="100%", min-height=(inner.all.isEmpty() ? 64 : 24), box-sizing="border-box", padding="0 12px", background-color=look.panel, border-bottom-left-radius=look.card_corner, border-bottom-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=landIn(unfolded)):
+                                if inner.all.isEmpty():
+                                  text(mac ? "Drag comics here." : "Hold a comic, then drag it here.", class=Small, color=look.sub, testId="pile-empty")
+                          elif !r.within.isEmpty():
+                            column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
+                              row(gap=(beside ? 24 : 16), padding="8px 12px", align-items="flex-start", background-color=look.panel, dropAccept="x-exact/comic", drop=landIn(unfolded)):
+                                for m in r.within key=m.number:
+                                  Within(m=m, pile=unfolded, at=at, row=listed, aim=aim, past=past, open=open, menu=openMenu, lift=liftIt, settle=settle, enter=enter, over=overIt, leave=leaveIt, land=landBy)
+                                for gap in range(min(12, abreast - r.within.length)) key=gap:
+                                  column(flex=1, min-width=0)
+                          elif shape == "spines" && r.id != "going" && r.heaps.isEmpty():
+                            column(width="100%", box-sizing="border-box", padding=`0 ${side}px`):
+                              Rack(all=r.series, at=at, room=room, covers=spines, out=out, mac=mac, slide=slide, open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
+                          else:
+                            row(gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
+                              if r.id == "going":
+                                for s in front.slice(0, 1) key=s.id:
+                                  Carry(s=s, at=at, width=card, cover=carried, main=true, open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
+                              for h in r.heaps key=h.id:
+                                Pile(h=h, at=at, open=(unfolded == h.id), row=listed, aim=aim, press=unfold, enter=enter, leave=leaveIt, land=landIn)
+                              for s in r.series key=s.id:
+                                Book(s=s, at=at, beneath=beneath, row=(listed ? thumb(covers) : 0), open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
+                              // A short row keeps its covers the same size.
+                              for gap in range(min(12, (r.id == "going" ? lead : abreast) - r.heaps.length - r.series.length)) key=gap:
+                                column(flex=1, min-width=0)
+            if mac && peek && !docked:
+              // Pressing anywhere else puts it away.
+              button(press=peekIn, appearance="none", position="absolute", inset=0, aria-label="Close the list", testId="peek-away")
+              column(position="absolute", left=0, top=0, bottom=0, width=252, box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.panel, border-right-width=2, border-right-style="solid", border-right-color=look.rule, testId="peeking"):
+                Rail(all=views(counts, show), show=show, piles=stacks, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+            // Take a comic to the edge, and the piles come out to meet it.
+            if mac && grabbed != "" && !railing:
+              column(position="absolute", left=0, top=0, bottom=0, width=28, dropAccept="x-exact/comic", drop=landOff("edge"), dragenter=peekOut, testId="edge")
             if undoable == "pile":
               column(position="absolute", left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
                 column(width="100%", max-width=420, pointer-events="auto"):
@@ -1116,6 +1203,10 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Add to a pile", edge=(20 + gutter), close=back)
             Piles(tall=tall, edge=(20 + gutter), all=stacks, has=holding, asking=pending(restacked), name=pile_name, at=at, flip=filePile, typed=typePile, make=makePile)
+        elif e.name == "rail":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
+            Head(says="Your shelf", edge=(20 + gutter), close=back)
+            Rail(all=views(counts, show), show=show, piles=stacks, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
         elif e.name == "pile":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="About this pile", edge=(20 + gutter), close=back)

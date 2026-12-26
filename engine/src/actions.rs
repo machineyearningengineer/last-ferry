@@ -51,7 +51,10 @@ pub const ALL: &[Action] = &[
         name: "series",
         says: "List the series on the shelf, a screen at a time. A work on its own is a series of one",
         needs: &[
-            may("after", Kind::Text, "Carry on from the `next` in the last answer"),
+            may("only", Kind::Text, "new, reading or read. All of them unless you say"),
+            may("saved", Kind::Yes, "Only the ones that are all here"),
+            may("sort", Kind::Text, "name, opened or added. The last two put the latest first. By name unless you say"),
+            may("after", Kind::Text, "Carry on from the `next` in the last answer, with the same choices"),
             may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
         ],
         does: Does::Looks,

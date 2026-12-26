@@ -27,6 +27,7 @@ answer call "mark" with [5]
 answer call "marks" with [{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}]
 
 answer call "servers" with []
+answer call "tally" with {"fresh":2,"reading":1,"read":1,"lacking":0}
 answer call "piles" with [{"id":"p1","name":"Rainy days","title":"Rainy days","note":"","count":2,"here":2,"covers":["aa","bb"]}]
 answer call "inPile" with {"id":"p1","name":"Rainy days","note":"","all":[{"number":7,"face":false,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":null,"job":""}},{"number":8,"face":false,"s":{"id":"","title":"Far Shore","here":0,"chapters":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":null,"job":""}}]}
 answer call "pilesWith" with ["p1"]
@@ -1381,3 +1382,47 @@ test "a pile's name can change, and the pile can go":
   expect tree missing "tray"
   expect tree missing "pile-p1"
   expect state undo_says == "Removed Rainy days"
+
+test "you can look at one part of the shelf, or one pile":
+  size 466x678
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  expect name "view-all" == "Everything, 4"
+  expect name "view-new" == "Not started, 2"
+  // All of it is here, so there's nothing to choose.
+  expect tree missing "view-saved"
+  answer call "shelf" with {"series":[{"id":"2","title":"Low Tide","here":1,"chapters":1,"read":0,"cover":"bb","first":"s1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  tap "view-new"
+  clock settle
+  clock data
+  expect state show == "new"
+  expect tree missing "rail"
+  expect tree missing "going"
+  expect tree missing "pile-p1"
+  expect tree has "series-2"
+  answer call "shelf" with {"series":[],"next":null}
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "view-read"
+  clock settle
+  clock data
+  expect tree has "nothing"
+  expect tree missing "first"
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "sort-opened"
+  expect state sort == "opened"
+  tap "view-p1"
+  clock settle
+  clock data
+  expect tree has "tray"
+  expect tree has "in-7"
+  expect tree missing "pile-p1"
+  tap "pile-close"
+  clock settle
+  clock data
+  expect state show == ""

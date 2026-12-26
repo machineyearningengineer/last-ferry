@@ -1,0 +1,93 @@
+// Which part of the shelf you're looking at. On a Mac it stays beside the shelf, and on a phone it's a sheet.
+use Heap from "./shapes.contract"
+use Stack from "./piles.contract"
+use Drawn from "../look/parts.contract"
+use Look, Name, Small, Strong from "../look/style.contract"
+
+type Tally = { fresh: number, reading: number, read: number, lacking: number }
+type View = { id: string, says: string, n: number }
+
+fn views(t: Tally, show: string) -> View[] = [View(id="", says="Everything", n=(t.fresh + t.reading + t.read)), View(id="reading", says="Reading now", n=t.reading), View(id="new", says="Not started", n=t.fresh), View(id="read", says="Finished", n=t.read)].concat(t.lacking > 0 || show == "saved" ? [View(id="saved", says="Saved here", n=max(0, t.fresh + t.reading + t.read - t.lacking))] : [])
+fn titled(show: string, pile: string) -> string = show == "reading" ? "Reading now" : show == "new" ? "Not started" : show == "read" ? "Finished" : show == "saved" ? "Saved here" : show == "" ? "Shelf" : pile
+// What it says when there's nothing in one of them.
+fn bare_view(show: string) -> string = show == "reading" ? "You’re not in the middle of anything" : show == "new" ? "You’ve started everything" : show == "read" ? "Nothing finished yet" : "Nothing is saved here yet"
+
+component Rail:
+  props:
+    all: View[]
+    show: string
+    piles: Heap[200]
+    at: string
+    sort: string
+    // Rows are lower under a pointer than under a finger.
+    mac: bool
+    edge: number
+    tall: number
+    aim: string
+    pick: action
+    order: action
+    enter: action
+    leave: action
+    land: action
+    off: action
+  inject:
+    look: Look
+  view:
+    column(width="100%", max-height=tall, flex=(mac ? "1" : "none"), min-height=0):
+      scroll(id="rail", width="100%", flex="0 1 auto", min-height=0, testId="rail"):
+        column(width="100%", box-sizing="border-box", padding=`4px ${edge - 12}px 12px 8px`):
+          for v in all key=v.id:
+            column(width="100%", position="relative", dropAccept="x-exact/comic", drop=off(v.id), dragenter=enter(`view ${v.id}`), dragleave=leave(`view ${v.id}`)):
+              Way(says=v.says, n=v.n, on=(v.id == show), mac=mac, covers=[], heap=false, at=at, press=pick(v.id), id=`view-${v.id == "" ? "all" : v.id}`)
+          if !piles.isEmpty():
+            text("Piles", role="heading", aria-level=3, class=Small, color=look.sub, padding=`${mac ? 16 : 20}px 12px 4px`)
+          for h in piles key=h.id:
+            column(width="100%", position="relative", dropAccept="x-exact/comic", drop=land(h.id), dragenter=enter(`rail ${h.id}`), dragleave=leave(`rail ${h.id}`)):
+              Way(says=h.title, n=h.count, on=(show == `pile ${h.id}`), mac=mac, covers=h.covers, heap=true, at=at, press=pick(`pile ${h.id}`), id=`view-${h.id}`)
+              if aim == `rail ${h.id}`:
+                column(position="absolute", inset=0, border-width=2, border-style="solid", border-color=look.ink, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true)
+      if mac:
+        column(flex=1)
+      column(width="100%", box-sizing="border-box", flex-shrink=0, padding=`4px ${edge - 12}px ${mac ? 12 : 32}px 8px`, role="radiogroup", aria-label="Sort by", testId="sort"):
+        text("Sort by", class=Small, color=look.sub, padding="8px 12px 4px", aria-hidden=true)
+        for o in ["name", "opened", "added"] key=o:
+          button(press=order(o), appearance="none", width="100%", min-height=(mac ? 32 : 48), box-sizing="border-box", padding="0 12px", display="flex", align-items="center", gap=8, role="radio", aria-checked=(o == sort), testId=`sort-${o}`):
+            text(o == "name" ? "Name" : o == "opened" ? "Last opened" : "Last added", class=(o == sort ? Strong : Small), color=look.ink, flex=1, min-width=0, text-align="left")
+            if o == sort:
+              Drawn(name="icon.check", size=18, color=look.ink)
+
+// Which part this is, and the way back to all of it.
+component Here:
+  props:
+    says: string
+    side: number
+    all: action
+  inject:
+    look: Look
+  view:
+    row(width="100%", box-sizing="border-box", padding=`0 ${side}px`, gap=16, align-items="center", testId="here"):
+      text(says, role="heading", aria-level=2, class=Name, color=look.ink, min-width=0, line-clamp=1)
+      button(press=all(""), appearance="none", min-height=48, flex-shrink=0, testId="show-all"):
+        text("Show everything", class=Small, color=look.sub, text-decoration="underline")
+
+// One place to go.
+component Way:
+  props:
+    says: string
+    n: number
+    on: bool
+    mac: bool
+    covers: string[3]
+    heap: bool
+    at: string
+    press: action
+    id: string
+  inject:
+    look: Look
+  view:
+    button(press=press, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(on ? look.rule : "transparent"), display="flex", align-items="center", gap=12, aria-current=(on ? "page" : "false"), aria-label=`${says}, ${n}`, testId=id):
+      if heap:
+        column(width=(mac ? 22 : 30), flex-shrink=0):
+          Stack(covers=covers, at=at, small=true)
+      text(says, class=Small, font-weight=(on ? 600 : 400), color=look.ink, flex=1, min-width=0, text-align="left", white-space="nowrap", overflow="hidden", text-overflow="ellipsis")
+      text(`${n}`, class=Small, color=(on ? look.ink : look.sub), font-variant-numeric="tabular-nums")

@@ -8,7 +8,7 @@ use crate::{
     reading::{chapters, one_work},
     scan::{self, Look, Report},
     share,
-    shelf::{Series, Shelf, Total, Work},
+    shelf::{Series, Shelf, Sift, Sort, Stage, Total, Work},
     sign, size, tls,
 };
 use serde_json::{Value, json};
@@ -41,8 +41,9 @@ pub(crate) fn how(shelf: &Shelf) -> R<(Value, String)> {
     }
     let ((people, _), paused) = (guests::sending(shelf)?, shelf.own("paused")?.is_some_and(|p| p == "1"));
     let row = |(file, why): &(PathBuf, String)| json!({ "file": file.display().to_string(), "why": why });
+    let ([new, reading, read], lacking) = shelf.staged()?;
     let data = json!({
-        "works": works, "pages": pages, "bytes": bytes, "repeated_bytes": twice, "bytes_free": free,
+        "new": new, "reading": reading, "read": read, "lacking": lacking, "works": works, "pages": pages, "bytes": bytes, "repeated_bytes": twice, "bytes_free": free,
         "last_check": checked, "sending_to": people, "paused": paused, "troubles": troubles.iter().map(row).collect::<Vec<_>>()
     });
     Ok((data, text))
@@ -165,14 +166,28 @@ pub(crate) fn one_series(s: &Series, sending: &[i64]) -> Value {
         "first": s.first.map(|p| p.to_string()), "read": s.done, "sending": sending.contains(&s.id)
     })
 }
+/// Which part of the shelf was asked for, and in what order.
+fn sift(a: &Asked) -> R<Sift> {
+    let one = |name: &str, all: [&str; 3]| -> R<Option<usize>> {
+        let Some(said) = a.text(name) else { return Ok(None) };
+        let n = all.iter().position(|one| *one == said);
+        n.map(Some).ok_or_else(|| format!("`{name}` is {}, {} or {}", all[0], all[1], all[2]).into())
+    };
+    let stage = one("only", Stage::ALL.map(Stage::name))?.map(|n| Stage::ALL[n]);
+    let sort = one("sort", Sort::ALL.map(Sort::name))?.map_or(Sort::Name, |n| Sort::ALL[n]);
+    Ok(Sift { stage, saved: a.yes("saved"), sort })
+}
 pub(crate) fn series(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
-    let all = shelf.series(&spot(a.text("after").unwrap_or(""))?, most)?;
+    let sift = sift(a)?;
+    let (all, end) = shelf.sifted(sift, &spot(a.text("after").unwrap_or(""))?, most)?;
     let sending = sending(&shelf)?;
     let row = |s: &Series| one_series(s, &sending);
-    let data = json!({ "series": all.iter().map(row).collect::<Vec<_>>(), "next": next(&all, most, |s| &s.spot) });
+    let data = json!({ "series": all.iter().map(row).collect::<Vec<_>>(), "next": end.as_deref().map(hex) });
     let line = |s: &Series| format!("{} ({})\n", s.title, many(s.chapters, "chapter"));
-    let text = all.iter().map(line).collect::<String>() + &more(&data["next"], all.is_empty());
+    let none = all.is_empty() && (sift.stage.is_some() || sift.saved);
+    let last = if none { "None of them".into() } else { more(&data["next"], all.is_empty()) };
+    let text = all.iter().map(line).collect::<String>() + &last;
     Ok(Answer::new(data, text))
 }
 pub(crate) fn works(a: &Asked) -> R<Answer> {

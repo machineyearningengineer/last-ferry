@@ -48,9 +48,17 @@ const row = (s: Series): Series => ({
 export async function home(_visit: number): Promise<string> {
   return read(await open());
 }
-export async function shelf(after: string): Promise<{ series: Series[]; next: string | null }> {
-  const { series, next } = await act("series", { after, most: 60 });
+export async function shelf(after: string, show: string, sort: string): Promise<{ series: Series[]; next: string | null }> {
+  // A pile is asked for by itself.
+  if (show.startsWith("pile ")) return { series: [], next: null };
+  const part = show === "saved" ? { saved: true } : show ? { only: show } : {};
+  const { series, next } = await act("series", { ...part, sort, after, most: 60 });
   return { series: series.map(row), next };
+}
+// How many comics are in each part of the shelf.
+export async function tally(_at: string): Promise<{ fresh: number; reading: number; read: number; lacking: number }> {
+  const { new: fresh, reading, read, lacking } = await act("state", {});
+  return { fresh, reading, read, lacking };
 }
 export async function reading(_visit: number): Promise<Series[]> {
   return (await act("reading", { most: 12 })).series.map(row);

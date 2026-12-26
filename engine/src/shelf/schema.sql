@@ -11,13 +11,21 @@ create table series(
   done integer not null default 0,     -- how many chapters you've finished
   saved integer not null default 0,    -- how many chapters are really here, in one edition or another
   stale integer not null default 1,    -- something came or went, so its chapters have to be put in order again
-  seen integer,                        -- when you last opened one
+  seen integer not null default 0,     -- when you last opened one
+  came integer not null default 0,     -- when the newest of its files was written
   way text not null default '', maker text not null default '', -- what you chose for it. Copied from yours.db
   private integer not null default 1,  -- only your own devices see it. A new one is, until hidden.rs has looked
-  checked integer not null default 0   -- whether it has
+  checked integer not null default 0,  -- whether it has
+  stage integer as (case when done > 0 and done >= chapters then 2 when seen > 0 or done > 0 then 1 else 0 end), -- from sift.rs
+  lacks integer as (saved < chapters)
 );
 create index series_spot on series(spot);
 create index series_seen on series(seen);
+create index series_came on series(came);
+create index series_stage on series(stage, spot);
+create index series_stage_seen on series(stage, seen);
+create index series_stage_came on series(stage, came);
+create index series_lacks on series(id) where lacks = 1;
 create index series_stale on series(id) where stale = 1;
 create index series_private on series(id) where private = 1;
 create index series_unchecked on series(id) where checked = 0;
@@ -125,6 +133,15 @@ create table page(
 ) without rowid;
 create index page_print on page(print);
 
+-- A file that was only just written has no time yet, so that's now.
+create trigger file_in after insert on file when new.work is not null begin
+  update series set came = max(came, iif(new.changed < 0, cast(unixepoch('subsec') * 1000 as integer) * 1000000, new.changed))
+    where id = (select part from work where id = new.work);
+end;
+create trigger file_told after update of work, changed on file when new.work is not null and new.changed >= 0 begin
+  update series set came = max(came, new.changed) where id = (select part from work where id = new.work);
+end;
+
 -- Counts are kept as things change, so nobody has to count a whole shelf to say how big it is.
 create table total(works integer not null, pages integer not null, bytes integer not null, twice integer not null);
 insert into total values(0, 0, 0, 0);
@@ -153,7 +170,7 @@ create trigger work_moved after update of chapter, done, away on work begin
     here = exists(select 1 from work where chapter = chapter.id and away = 0) where id in (old.chapter, new.chapter);
 end;
 create trigger work_seen_now after update of seen on work begin
-  update series set seen = nullif(max(coalesce(seen, 0), coalesce(new.seen, 0)), 0) where id = new.part;
+  update series set seen = coalesce((select max(seen) from work where part = new.part), 0) where id = new.part;
 end;
 create trigger chapter_in after insert on chapter begin update series set chapters = chapters + 1 where id = new.part; end;
 create trigger chapter_read after update of done, here on chapter begin

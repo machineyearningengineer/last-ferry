@@ -183,7 +183,6 @@ pub struct News {
 pub(crate) struct Series {
     pub(crate) id: i64,
     pub(crate) place: Vec<u8>,
-    pub(crate) spot: Vec<u8>,
     pub(crate) title: String,
     pub(crate) works: u64,
     pub(crate) chapters: u64,
@@ -197,7 +196,7 @@ pub(crate) struct Series {
     /// What it's about, from the first work that says.
     pub(crate) blurb: String,
 }
-pub(super) const SERIES: &str = "select id, place, spot, title, works,
+pub(super) const SERIES: &str = "select id, place, title, works,
     (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
      and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
     (select release from work where part = series.id order by spot limit 1), done,
@@ -207,15 +206,14 @@ impl Series {
         Ok(Series {
             id: r.get(0)?,
             place: r.get(1)?,
-            spot: r.get(2)?,
-            title: r.get(3)?,
-            works: r.get::<_, i64>(4)? as u64,
-            cover: r.get::<_, Option<_>>(5)?.map(Print::from_bytes),
-            first: r.get::<_, Option<_>>(6)?.map(Print::from_bytes),
-            done: r.get::<_, i64>(7)? as u64,
-            blurb: r.get(8)?,
-            chapters: r.get::<_, i64>(9)? as u64,
-            saved: r.get::<_, i64>(10)? as u64,
+            title: r.get(2)?,
+            works: r.get::<_, i64>(3)? as u64,
+            cover: r.get::<_, Option<_>>(4)?.map(Print::from_bytes),
+            first: r.get::<_, Option<_>>(5)?.map(Print::from_bytes),
+            done: r.get::<_, i64>(6)? as u64,
+            blurb: r.get(7)?,
+            chapters: r.get::<_, i64>(8)? as u64,
+            saved: r.get::<_, i64>(9)? as u64,
         })
     }
 }

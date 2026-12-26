@@ -160,6 +160,8 @@ The shelf has four layouts: covers, a list, Flow and Spines. In Flow and Spines 
 
 Piles come before the comics, in the same rows. One looks like what it is, a few covers in a heap, and opens under its own row, so you never leave the shelf. Whatever you’re about to drop on has a ring round it, and in an open pile a line shows where it goes. Everything you can drag, you can also do from a menu, and every drop has an Undo.
 
+The parts of your shelf are in one list: what you’re reading, what you haven’t started, what you’ve finished, what’s saved here, and your piles. On a Mac it sits beside the shelf, closed until you open it, and comes out by itself when you drag a comic to the edge. On a phone it’s a sheet. Each part is the same shelf with less on it, so nothing new has to be learned, and the order you pick holds everywhere.
+
 ## Who we learn from
 
 - **How things behave:** [Apple’s Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines). When this page says nothing, do what they say.
