@@ -30,14 +30,17 @@ async function serve(line = () => ({}), at = dock, have) {
     if (have && q.url.startsWith("/have/")) return a.writeHead(200, { "content-length": have.length }).end(have)
     let b; try { b = readFileSync(at + q.url) } catch { return a.writeHead(404, { "content-length": 0 }).end() }
     const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? "")?.[1] ?? 0), page = q.url.startsWith("/f/") && b[0] !== 123 /* lists always arrive */
-    const { cut = Infinity, slow = 0, whole = false, lie = false, silent = 0 } = page ? s.line(q.url.slice(3), from) : {}
+    const { cut = Infinity, slow = 0, whole = false, lie = false, silent = 0, before = 0, pause = 0, reject = false } = page ? s.line(q.url.slice(3), from) : {}
     if (page) asked.push({ print: q.url.slice(3), from })
+    if (from && reject) return a.writeHead(416, { "content-length": 0 }).end()
+    if (before) await nap(before)
     const start = whole ? 0 : from, rest = Buffer.from(b.subarray(start)); if (lie) rest[rest.length - 1] ^= 1
     a.writeHead(start ? 206 : 200, { "content-length": rest.length, ...(start && { "content-range": `bytes ${start}-${b.length - 1}/${b.length}` }) })
     if (silent) { a.flushHeaders(); await nap(silent) }
     for (let i = 0; i < rest.length && !a.destroyed; i += 20_000) {
       if (i >= cut) { await nap(20); return a.destroy() }
       a.write(rest.subarray(i, i + 20_000)); if (slow) await nap(slow)
+      if (!i && pause) await nap(pause)
     }
     a.end()
   })
@@ -155,13 +158,22 @@ for (const recovers of [true, false]) {
   for (const answers of [true, false]) {
     const first = new Set(), a = await serve(print => {
       if (first.size < 4) first.add(print)
-      return { silent: first.has(print) ? 5000 : 0 }
+      return { before: first.has(print) ? 5000 : 0 }
     }, wide, answers ? bits(() => true) : undefined)
     const x = await go(answers ? "answered" : "quiet", a)
     const times = [...first].map(print => a.asked.filter(q => q.print === print).length)
     T(answers ? "a later answer on another line moves a silent page only once" : "without a later page list a busy line keeps its turn", x.right && times.every(n => n === (answers ? 2 : 1)), times.join())
     a.off()
   }
+  // A quick page list says nothing about a reply already under way. Pause one after headers
+  // and three after 20 KB, with servers that honour, ignore or reject a request for the rest.
+  { const delays = [{ silent: 4800 }, { pause: 4800 }, { pause: 4800, whole: true }, { pause: 4800, reject: true }]
+    const first = new Map(), a = await serve(print => {
+      if (!first.has(print) && delays.length) first.set(print, delays.shift())
+      return first.get(print) ?? {}
+    }, wide, bits(() => true)), x = await go("paused-body", a)
+    T("a pause after headers or part of a page costs no extra requests", x.right && once(a), `${a.asked.length} requests for 40 pages`)
+    a.off() }
   { const a = await serve(speed(20), wide), b = await serve(speed(20), wide, bits(() => true)), x = await go("both", a, b)
     T("two sources send different pages at the same time", x.right && a.asked.length > 10 && b.asked.length > 10 && once(a, b), `${a.asked.length} and ${b.asked.length}`); a.off(); b.off() }
   { const a = await serve(speed(60), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("quick", a, b)
