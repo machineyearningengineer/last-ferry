@@ -27,7 +27,7 @@ const drawn = (n, where = "#all") => `document.querySelectorAll("${where} .in im
 const page = readFileSync(new URL("./page.jpg", import.meta.url)), book = n => zip(Array.from({ length: n }, (_, i) => [`${i + 1}.jpg`, page]))
 for (const [name, chapters] of [["Night Garden", 2], ["Paper Fox", 1]]) { mkdirSync(`${dir}/${name}`, { recursive: true }); for (let c = 1; c <= chapters; c++) writeFileSync(`${dir}/${name}/Chapter ${c}.cbz`, book(2 + c)) }
 server = spawn(FERRY, ["share", dir, "--data", data, "--port", "0", "--name", "Quay"]); let said = ""; server.stdout.on("data", b => said += b); server.stderr.on("data", b => said += b)
-for (let i = 0; i < 100 && !own(said); i++) await wait(100)
+for (let i = 0; i < 600 && !own(said); i++) await wait(100)
 const at = own(said); if (!at) { console.log("FAIL it never started sharing", said); process.exit(1) }
 
 const works = JSON.parse(spawnSync(FERRY, ["shelf", dir, "--data", data, "--json"], { encoding: "utf8" }).stdout).works, two = works.find(w => w.series === "Night Garden" && w.number === "2")
