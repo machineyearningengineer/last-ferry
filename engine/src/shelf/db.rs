@@ -154,10 +154,31 @@ impl Db {
         Ok(db)
     }
     pub(super) fn all<T>(&self, sql: &str, with: impl Params, read: impl Fn(&Row) -> rusqlite::Result<T>) -> R<Vec<T>> {
-        let mut ask = self.it()?.prepare_cached(sql)?;
-        let out = ask.query_map(with, read)?.collect::<Result<Vec<_>, _>>()?;
-        fair(&ask, sql, out.len());
+        let mut out = Vec::new();
+        self.each(sql, with, |row| {
+            out.push(read(row)?);
+            Ok(())
+        })?;
         Ok(out)
+    }
+    /// Visit rows as they arrive, without keeping a copy of every one.
+    pub(super) fn each(
+        &self,
+        sql: &str,
+        with: impl Params,
+        mut visit: impl FnMut(&Row) -> rusqlite::Result<()>,
+    ) -> R<()> {
+        let mut ask = self.it()?.prepare_cached(sql)?;
+        let mut count = 0;
+        {
+            let mut rows = ask.query(with)?;
+            while let Some(row) = rows.next()? {
+                visit(row)?;
+                count += 1;
+            }
+        }
+        fair(&ask, sql, count);
+        Ok(())
     }
     pub(super) fn one<T>(
         &self,
