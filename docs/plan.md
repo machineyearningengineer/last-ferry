@@ -11,7 +11,7 @@ In this order:
 
 ## The promise
 
-**A comic you can open today still opens tomorrow, in any app, even if whoever served it is gone.** If its publisher asks for it back, ferries will stop passing it on, and your copy stays.
+**Keep a complete copy and you can read it after the source goes away.** Saving only the chapter list still leaves the pages to fetch. Publisher withdrawals are planned. A withdrawal would stop onward sharing while leaving your own copy in place.
 
 ## The problems
 

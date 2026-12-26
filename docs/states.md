@@ -14,7 +14,7 @@ Hidden state is where bugs live. Anything that can be in more than one state get
 | Claimed | Expired | Nobody asks again for 90 days |
 | Filled, Expired | Nothing | It’s finished. Asking again starts a new one |
 
-This one is in the code, as `WISH` in `prototype/community.mjs`.
+Requests and comments run in the [community prototype](../prototype/community.mjs) only. The request table is called `WISH`.
 
 ## A comment
 
@@ -25,7 +25,7 @@ This one is in the code, as `WISH` in `prototype/community.mjs`.
 | Hidden | Shown, Gone | A moderator changes their mind, or the writer takes it back |
 | Gone | Nothing | The words are deleted. Its place stays, so replies still make sense |
 
-This one is `COMMENT` in the same file.
+This one is `COMMENT` in the same prototype.
 
 ## A copy of a release
 

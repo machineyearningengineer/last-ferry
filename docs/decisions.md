@@ -1,6 +1,6 @@
 # Decisions
 
-One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which line and what you found.
+These choices cover both working features and plans. See [Fitting in](fitting-in.md) for what you can use today. To change one, [open an issue](../CONTRIBUTING.md) saying which line and what you found.
 
 ## Yes
 
@@ -45,10 +45,10 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | `number` is the version. `label` is the chapter | One word was doing two jobs |
 | A fix names the first release of its chapter, and only the same key’s counts | A stranger can’t replace your chapter. Places and bookmarks are copied with their old time, from older to newer only, and [`Carry.tla`](../research/proofs/Carry.tla) checks it |
 | A comic you changed is yours, and [says whose it was](../spec/README.md#changing-somebody-elses) | A publisher’s name only stays on exactly their pages. It’s the word of whoever changed it, because nobody can prove where a picture came from |
-| Requests, ratings and bans belong to a community | Each one has its own members and rules. Nobody runs a global list |
+| Community requests, votes and bans belong to a community | [Prototype](communities.md). Each group would have its own rules. The ratings you give in the app are personal |
 | Three answers, not five stars: loved, liked, not for me | YouTube found almost every rating was five stars. Netflix got about three times as many ratings with thumbs |
 | A copy is checked for faults, not rated for taste | “Two people say page 9 is missing” can be fixed. “3.5 stars” can’t |
-| Comments belong to the release, not a web address | The same conversation shows on every site that uses that community, and outlives any of them |
+| Comments belong to the release, not a web address | In the [community plan](communities.md), one conversation follows the release across sites |
 | A site can vouch for its own signed-in people | They keep their normal login, and we never see the user list |
 | The word is “library” or “work”. Comics are the example | Nothing we build should only fit comics |
 | “Sites go dark. You stay lit.” | It’s about the reader, and it doesn’t tie us to comics |

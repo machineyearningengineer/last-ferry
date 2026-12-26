@@ -4,15 +4,15 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 | Readers kept asking for | What we plan | Where it is |
 |---|---|---|
-| Stay with one translator. Follow a group, hide a group, hear only about its chapters | You follow publishers, not one big feed. The reader remembers your choice for each work | Following is tested. The app remembers. Hiding is step 2 |
-| Bring my list in, take it out, change many at once. Export was removed, then asked for again | Your list is a file you own, in and out from the first version | Step 1 |
+| Stay with one translator. Follow a group, hide a group, hear only about its chapters | You follow publishers, not one big feed. The reader remembers your choice for each work | The app remembers your edition. Following a publisher is a prototype. Hiding is step 2 |
+| Bring my list in, take it out, change many at once. Export was removed, then asked for again | Keep your list as a file | The program imports and exports lists. The app can tag or rate several series at once |
 | Merge the doubles: works, chapters, authors, tags, comment threads | A community can sign “these are the same”. Your reader decides whose word to take | [Not decided](decisions.md) |
-| Tell me when a chapter’s missing, and let me report a broken one | Missing pages show by themselves. Two people reporting a fault puts it on the page | Tested |
+| Tell me when a chapter’s missing, and let me report a broken one | Ferry counts missing chapters. The prototype collects reports from readers | Chapter counts work in the app. Community reports are planned |
 | Put me back where I was, even after I close it | Your place is saved on your device, and your others hear about it | Works in the app, and in a browser on the computer that has the comics |
 | Two pages, right to left, fit to height, a widest width, page numbers, a cursor that hides | The first reader does all of these | The app does the first two. The rest is step 1 |
-| Load everything now, and cut very long pictures up | Keep a chapter whole before the signal goes. Long pictures load in parts | Loading is tested. Cutting up is step 1 |
-| Tell me when someone replies. Let me remove a comment. Sort by newest or best liked | You can take a comment back today | Replies and sorting are step 2 |
-| An app for iPhone and Android | A real one, not a website in a box | Step 2 |
+| Load everything now, and cut very long pictures up | Keep a chapter whole before the signal goes. Long pictures load in parts | The app saves chapters and displays tall pages in tiles |
+| Tell me when someone replies. Let me remove a comment. Sort by newest or best liked | The writer can take a comment back in the [prototype](../prototype/community.test.mjs) | Comments, replies and sorting are planned |
+| An app for iPhone and Android | Read on your phone | You can build the iPhone app from source. Android is planned |
 
 **The lesson.** Most of the list is small comforts in the reader, and trust that nothing you’ve built up will be lost. Almost none of it is about new ways to find comics.
 
@@ -25,7 +25,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 | Honbako | The cover lifts off the shelf and opens at your page. You can turn it off | |
 | E-readers | “Back to page 12” after you jump. The page shown while you drag | Percentages and minutes left |
 | Webtoon apps | One long strip, where a tap moves most of a screen | |
-| Comic sites | A short description, other names, chapter names and dates | Ratings, view counts and rows of buttons |
+| Comic sites | A short description, other names, chapter names and dates | Public scores, view counts and rows of buttons |
 | Video apps | A card always opens, and pausing a copy is somewhere else. A picture that says how far you are | A screen of numbers about other computers. Playing something just because you pointed at it |
 | Komga and Kavita | Reading what `ComicInfo.xml` says | |
 
@@ -33,7 +33,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 **Fitting the width** isn’t a setting. Pressing a page twice fills the width with it, and choosing Down scrolls a whole comic that way, with a gap between its pages. A comic that’s drawn as a strip never gets the gap.
 
-**Still worth taking:** a link to an exact page, and “everything up to here is read”.
+**Sharing a page.** A [bookmark fragment](fitting-in.md#open-a-bookmarked-picture) works in the web reader for someone who has that release. Portable comic links are a prototype.
 
 ## When several people make the same chapter
 

@@ -10,7 +10,9 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 
 > **We’re building this in the open, and it’s early.** The program works on Mac and Linux. The phone and Mac apps work too, but you have to [build them yourself](app/README.md#build-it) for now.
 
-**[Try it in a browser](https://lastferry.page/play).** Publish a comic, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
+**[Try the browser demo](https://lastferry.page/play).** Publish a comic inside the demo, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
+
+To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md#i-want-to-send-someone-a-link) from a Mac or Linux computer. Browser publishing to other readers, portable comic links and [community discussions](docs/communities.md) are still in development.
 
 ## Three words
 
@@ -18,7 +20,7 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 |---|---|
 | **Dock** | Where pages sit. A folder, a cloud bucket or a USB stick |
 | **Ferry** | Carries copies, checks them and replaces lost ones |
-| **Beacon** | Shows what exists. It holds no pages |
+| **Beacon** | A prototype directory that shows what exists. It holds no pages |
 
 ## Where to go next
 

@@ -1,10 +1,14 @@
 # Fitting in
 
-What already works in our tests is marked **tested**. The rest is a plan.
+For a working link, start with [invitations](#i-want-to-send-someone-a-link). The prototype examples below show designs you can try in the source tree.
 
 ## I run a comic site
 
-Follow one address, and show everything on it.
+Today you can export [RSS](#follow-new-releases-with-rss) or let a [website read your shelf](#i-make-an-app-or-a-server).
+
+### Combining several shelves in the prototype
+
+The [site prototype](../prototype/open.test.mjs) tries the following steps with sample releases.
 
 1. **Follow a shelf.** It’s one signed list of series, chapters and releases. **Tested**
 2. **Ask again later.** You learn only what’s new. A beacon can tell you sooner. **Tested**
@@ -13,7 +17,7 @@ Follow one address, and show everything on it.
 
 You can follow ten shelves and merge them. Each chapter still carries its own publisher’s seal, so your visitors can check it without trusting you or the shelf.
 
-A shelf also comes out as RSS and as OPDS, the list format comic apps read. The OPDS file passes the official 1.2 checks. We haven’t opened them in the apps yet.
+The prototype also writes an OPDS catalogue. The program can read OPDS from other servers. Serving your own OPDS catalogue is still planned.
 
 ### Follow new releases with RSS
 
@@ -33,13 +37,21 @@ CBZ files stay CBZ files. If a release came from Ferry, the CBZ holds the publis
 
 Files made by other software open too. They have no seal until you match them to a release.
 
-**My copy is a mix, or has gaps.** Ferry compares fingerprints with the releases it knows, then tells you “8 pages from this release, 1 from that one, 1 of your own, and 4 missing”. Nothing is recorded, because it can be worked out again at any time. **Tested**
+**Matching mixed copies is a [prototype](../prototype/mine.mjs).** It compares fingerprints with the releases it knows, then tells you “8 pages from this release, 1 from that one, 1 of your own, and 4 missing”. Nothing is recorded, because it can be worked out again at any time. **Tested**
 
-If somebody re-saved a page, its fingerprint is new. When the pages either side match, Ferry says which page it probably is and asks you. It doesn’t compare pictures. **Tested**
+If somebody re-saved a page, its fingerprint is new. When the pages either side match, the prototype says which page it probably is and asks you. It doesn’t compare pictures. **Tested**
 
 ## I want to send someone a link
 
-A Ferry link is like a magnet link that can stay up to date. **Tested**
+**To share comics today**, run `ferry share --network ~/Comics` on a computer the reader can reach. Leave it running. In another terminal, run `ferry shown ~/Comics` to check what guests can see, then `ferry invite Sam ~/Comics`. For fewer titles, [invite Sam to one pile](#include-the-comics) instead.
+
+Send the `ferry://` invitation privately. Anyone with it can copy what it covers. Sam can paste it into **Copy a shelf** in the app or run `ferry copy 'LINK' ~/Comics`. Keep pairing links for your own devices.
+
+Already have the same chapter? Send just the [bookmark fragment](#open-a-bookmarked-picture). To share titles without giving access, [send a reading list](#give-someone-a-reading-list).
+
+### Portable comic links in the prototype
+
+The [link prototype](../prototype/link.mjs) can write and parse the examples below. The app and `ferry copy` don’t open these links. The examples describe what a future reader would open.
 
 | Link | Opens |
 |---|---|
@@ -52,7 +64,7 @@ Add `?at=https://my-dock.example` to say where to look first. If that dock has g
 
 ## I run a community or a translation group
 
-What comes first, and how paying for early chapters would work, is in [Communities](communities.md). **Tested** here means in the prototype.
+The app lets you rate a series for yourself and include ratings in a reading list. Community scores, comments, membership and early access are [planned](communities.md). **Tested** in this table means the [community prototype](../prototype/community.test.mjs) exercises the rules.
 
 | You want to | How it would work | Step |
 |---|---|---|
@@ -71,7 +83,7 @@ What comes first, and how paying for early chapters would work, is in [Communiti
 
 A wish never fetches anything from a site by itself. A person or a publisher has to answer it.
 
-**Layers.** Ferry carries a clean page, a layer of words and small picture patches. Cutting art away from text is a job for a drawing tool or an AI model, and Studio will accept what they produce.
+**Planned translation layers.** Ferry would carry a clean page, a layer of words and small picture patches. Cutting art away from text is a job for a drawing tool or an AI model, and Studio will accept what they produce.
 
 ## I make an app or a server
 
@@ -144,7 +156,7 @@ The available fields are `title`, `kind`, `state`, `upto`, `began`, `ended`, `st
 |---|---|
 | Any web host, S3 or R2 | It’s a dock. To copy from one with `ferry`, put `?plain` before the `#` in its link. Tested with plain file servers, not yet with S3 or R2 |
 | CBZ | In and out. **Tested** |
-| RSS, OPDS | Out. **Tested as files** |
+| RSS, OPDS | Export [RSS](#follow-new-releases-with-rss) from a public shelf. Read OPDS from a server. OPDS export is a prototype |
 | Komga, Kavita, Suwayomi | `ferry connect` it, then `browse` and `keep` a series. In the app, press **+**, then **From a server**. It’s private until you share it. **Tested with all three**, but Suwayomi only as far as browsing. Or share the folder they read |
 | What you read in Mihon, on MyAnimeList, on AniList, on Goodreads, on Letterboxd, in a CSV file or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **⋯**, then **Read elsewhere** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
 | Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2. [E-readers today](clients.md#e-readers) |
