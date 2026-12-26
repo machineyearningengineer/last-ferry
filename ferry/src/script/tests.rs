@@ -2,12 +2,16 @@ use super::*;
 use ferry_engine::actions::{ALL, Does, Kind};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+// Functional checks include opening a fresh shelf. Give them the same deadline as a real script.
 fn soon(code: &str) -> Result<Value, String> {
+    within(code, Duration::from_secs(TIME))
+}
+fn within(code: &str, limit: Duration) -> Result<Value, String> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let home = std::env::temp_dir().join(format!("ferry-script-{}-{n}", std::process::id()));
     std::fs::create_dir_all(home.join("shelf")).unwrap();
-    let said = run_for(code, &home.join("shelf"), &home.join("home"), Duration::from_secs(1));
+    let said = run_for(code, &home.join("shelf"), &home.join("home"), limit);
     std::fs::remove_dir_all(home).unwrap();
     said.map(|(back, _)| back)
 }
@@ -78,7 +82,7 @@ fn it_always_ends() {
         ("return table.create(1e9, 1)", ""),
     ] {
         let from = Instant::now();
-        let e = why(code);
+        let e = within(code, Duration::from_secs(1)).unwrap_err();
         assert!(e.contains(says), "{code}: {e}");
         assert!(from.elapsed() < Duration::from_secs(8), "{code} took {:?}", from.elapsed());
     }
