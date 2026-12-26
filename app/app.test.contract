@@ -1819,6 +1819,32 @@ test "your title and numbering are edited in place":
   expect state changes == 3
   expect tree missing "corrections"
 
+test "About it keeps progress, source and personal controls on the selected comic":
+  size 1280x800
+  answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[{"name":"Desk","yours":true,"works":5,"when":"5 minutes ago"}]}
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect text "read" == "1 of 10 read"
+  expect text "details-source" == "On Desk, as of 5 minutes ago."
+  expect text "details-membership" == "Rainy days"
+  tap "edit-title"
+  expect tree has "your-title"
+  tap "cancel-correction"
+  tap "rate-open"
+  answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":"liked","private":false,"with":[{"name":"Desk","yours":true,"works":5,"when":"5 minutes ago"}]}
+  tap "rate-liked"
+  clock data
+  expect text "rate-current" == "Liked it"
+  answer call "keepPrivate" with "This also hides Low Tide."
+  tap "details-share"
+  clock settle
+  clock data
+  expect text "details-error" == "This also hides Low Tide."
+  expect state subject == "1"
+
 test "About it shows the comic without opening its chapter list":
   size 390x844
   clock data
