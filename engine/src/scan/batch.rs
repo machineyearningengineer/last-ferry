@@ -140,7 +140,7 @@ pub(super) fn here(root: &Path, at: &Path) -> bool {
 }
 /// Forgets files that are gone, with what was known about each. All at once, so a folder that was only half looked at is
 /// never taken for one that's known.
-pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report) -> R<()> {
+pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report, requested: Option<&str>) -> R<()> {
     let change = shelf.begin()?;
     for (path, was) in gone {
         let (now, comic) = (shelf.stamp(path)?, usize::from(!coming::is_list(path)));
@@ -152,6 +152,13 @@ pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report)
         }
     }
     shelf.set("known", "1")?;
+    // A later open needs its own walk, even if it came while this one was finishing.
+    if r.missed == 0
+        && let Some(name) = requested
+        && shelf.requested()?.as_deref() == Some(name)
+    {
+        shelf.set("looked", name)?;
+    }
     change.commit()
 }
 
@@ -569,7 +576,7 @@ mod tests {
         let ((back, was), (gone, old)) = (known(&shelf, "1.cbz"), known(&shelf, "2.cbz"));
         put_back(&t, &shelf, &back);
         let mut r = Report::default();
-        forget(&shelf, &[(&back, &was), (&gone, &old)], &mut r).unwrap();
+        forget(&shelf, &[(&back, &was), (&gone, &old)], &mut r, None).unwrap();
         assert_eq!((names(&shelf), r.gone, r.missed), (vec!["1.cbz".into()], 1, 1));
     }
     /// Three are there when the check starts. Then a drive drops one, and somebody takes another off the shelf.

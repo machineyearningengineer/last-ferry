@@ -114,6 +114,100 @@ fn opening_and_asking_dont_wait_for_the_look() {
     assert_eq!(over(&app), json!({ "on": false, "asked": 4, "done": 4, "found": 3, "why": null }));
 }
 
+/// Stop at the same points on every run, even on a shelf small enough to read in one batch.
+#[test]
+fn sync_before_discovery_cannot_undo_another_devices_removal() {
+    use crate::{gone, scan, sign};
+    for (rebuild, duplicate) in [(true, false), (false, false), (false, true)] {
+        let (a, b) = (Temp::new("sender"), Temp::new("receiver"));
+        let (one, two) = (a.shelf(), b.shelf());
+        a.picture("Zed/1.png", 9);
+        scan::scan(&one, scan::Look::New, None).unwrap();
+        sign::refresh(&one, &a.0.join("home")).unwrap();
+        let same = one.works(&[], 1).unwrap()[0].same().unwrap();
+        if !rebuild {
+            b.picture("Other/1.png", 1);
+            if duplicate {
+                b.picture("Earlier/1.png", 9);
+            }
+            scan::scan(&two, scan::Look::New, None).unwrap();
+            sign::refresh(&two, &b.0.join("home")).unwrap();
+        }
+        b.picture("Zed/1.png", 9);
+        two.request_look().unwrap();
+        // The sender removes it while the receiver's walk is queued. Sync on another connection.
+        one.say_gone(&[(same, "Zed".into())]).unwrap();
+        gone::settle(&one).unwrap();
+        let sync = b.shelf();
+        sync.hear(&one.facts().unwrap()).unwrap();
+        gone::settle(&sync).unwrap();
+        assert_eq!(sync.to_move().unwrap(), [same]);
+
+        // A failed walk and a restart cannot turn an old index into evidence of absence.
+        assert!(scan::scan_along(&two, &|_| Err("stopped".into())).is_err());
+        drop((two, sync));
+        let again = b.shelf();
+        gone::settle(&again).unwrap();
+        assert_eq!(again.to_move().unwrap(), [same]);
+        scan::scan(&again, scan::Look::New, None).unwrap();
+        assert!(!again.unsigned(1).unwrap().is_empty());
+        gone::settle(&again).unwrap();
+        assert_eq!(again.to_move().unwrap(), [same]);
+
+        let mut app = b.app();
+        app.open("Phone").unwrap();
+        assert_eq!(over(&app)["why"], Value::Null);
+        assert!(again.to_move().unwrap().is_empty());
+        assert!(!b.0.join("shelf/Zed/1.png").exists());
+        assert!(!b.0.join("shelf/Earlier/1.png").exists());
+        one.hear(&again.facts().unwrap()).unwrap();
+        gone::settle(&one).unwrap();
+        assert!(one.removed(&same).unwrap());
+        assert!(!a.0.join("shelf/Zed/1.png").exists());
+    }
+}
+
+#[test]
+fn a_remove_during_sync_reaches_the_next_open() {
+    let (a, b, notes) = (Temp::new("removing"), Temp::new("syncing"), Temp::new("notes"));
+    a.picture("Zed/1.png", 9);
+    b.picture("Other/1.png", 1);
+    let (mut one, mut two) = (a.app(), b.app());
+    one.open("Phone").unwrap();
+    assert_eq!(over(&one)["why"], Value::Null);
+    let folder = json!({"folder": notes.0, "shelves": true});
+    let sync = |room: &crate::private::Room| room.ask("sync", folder.as_object().unwrap()).unwrap();
+    sync(&one.room());
+    fs::create_dir_all(b.0.join("home")).unwrap();
+    fs::copy(a.0.join("home/ours"), b.0.join("home/ours")).unwrap();
+    two.open("Tablet").unwrap();
+    assert_eq!(over(&two)["why"], Value::Null);
+    b.picture("Zed/1.png", 9);
+    b.shelf().request_look().unwrap();
+    let id = &one.room().ask("series", &Map::new()).unwrap()["series"][0]["id"];
+    let remove = json!({"id": id, "everywhere": true});
+    let start = std::sync::Barrier::new(2);
+    thread::scope(|s| {
+        let room = one.room();
+        let (start, remove) = (&start, &remove);
+        s.spawn(move || {
+            start.wait();
+            room.ask("remove", remove.as_object().unwrap()).unwrap();
+        });
+        start.wait();
+        sync(&two.room());
+    });
+    sync(&one.room());
+    sync(&two.room());
+    assert_eq!(b.shelf().to_move().unwrap().len(), 1);
+    two.open("Tablet").unwrap();
+    assert_eq!(over(&two)["why"], Value::Null);
+    assert!(!b.0.join("shelf/Zed/1.png").exists());
+    sync(&two.room());
+    sync(&one.room());
+    assert!(!a.0.join("shelf/Zed/1.png").exists());
+}
+
 /// The look at the folder you left stops, and leaves nothing half done.
 #[test]
 fn opening_another_folder_ends_the_look_at_this_one() {

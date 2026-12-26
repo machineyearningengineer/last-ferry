@@ -72,7 +72,7 @@ impl Idle {
 pub(super) struct Db {
     /// Always there, until it's given back.
     db: Option<Connection>,
-    at: PathBuf,
+    pub(super) at: PathBuf,
     same: Same,
     idle: &'static Idle,
 }

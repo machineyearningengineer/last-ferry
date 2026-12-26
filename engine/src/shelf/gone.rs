@@ -8,6 +8,7 @@ use super::{
 use crate::{R, gone::Moved};
 use ferry_core::Print;
 use rusqlite::{Row, params};
+use std::{fs, io::ErrorKind, path::PathBuf};
 
 /// The files of these pages may have to move, because somebody just removed them or brought them back. It's written down
 /// together with the fact, so a pulled plug only makes it later.
@@ -31,12 +32,38 @@ impl Removal {
 }
 
 impl Shelf {
+    // Opening must work even while somebody holds the index for writing. Publish a fresh name beside it
+    // before starting the worker. Other processes see it too, even if this one dies before the first batch.
+    fn request(&self) -> PathBuf {
+        self.db.at.with_extension("look")
+    }
+    pub(crate) fn request_look(&self) -> R<()> {
+        let name = crate::owner::fresh()?;
+        let at = self.request();
+        let part = at.with_added_extension(&name);
+        fs::write(&part, name)?;
+        if let Err(e) = fs::rename(&part, at) {
+            let _ = fs::remove_file(part);
+            return Err(e.into());
+        }
+        Ok(())
+    }
+    pub(crate) fn requested(&self) -> R<Option<String>> {
+        match fs::read_to_string(self.request()) {
+            Ok(name) => Ok(Some(name)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     /// Forget the files and clear their requests together, or retry the whole group after a crash.
     pub(crate) fn record_moves(&self, done: &[Moved]) -> R<()> {
         if done.is_empty() {
             return Ok(());
         }
         let change = self.begin()?;
+        let looked = self.looked()?;
+        let pending = self.requested()? != self.own("looked")? || (looked && !self.unsigned(1)?.is_empty());
         for m in done {
             // An undo or another removal may have arrived while the files were moving. Leave its request alone.
             if self.removed(&m.same)? != m.removed {
@@ -47,6 +74,14 @@ impl Shelf {
                 if self.stamp(at)? == *was {
                     self.forget(at)?;
                 }
+            }
+            // Even if one copy moved, another may still be waiting to be signed. For an empty move,
+            // check again here in case signing finished between finding the files and this change.
+            if (pending || m.files.is_empty())
+                && self.removed(&m.same)?
+                && (pending || !looked || self.like(&m.same)?.iter().any(|work| work.here()))
+            {
+                continue;
             }
             self.unset(&format!("{MOVES}{}", m.same))?;
         }
