@@ -4,6 +4,9 @@ use { cover-place } from "local/ferry"
 use drawing from "./drawings.contract"
 use Look, Name, Small, Strong, Title, Touch from "./style.contract"
 
+// A broad, rounded fold at the same weight as the route. Native menu symbols stretch in square boxes.
+fn chevron(up: bool) -> string = up ? "M2 10 Q1.4 9.2 2.3 8.5 L7.3 4.5 Q8 4 8.7 4.5 L13.7 8.5 Q14.6 9.2 14 10 Q13.4 10.8 12.5 10.1 L8 6.5 L3.5 10.1 Q2.6 10.8 2 10 Z" : "M2 6 Q1.4 6.8 2.3 7.5 L7.3 11.5 Q8 12 8.7 11.5 L13.7 7.5 Q14.6 6.8 14 6 Q13.4 5.2 12.5 5.9 L8 9.5 L3.5 5.9 Q2.6 5.2 2 6 Z"
+
 // Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour.
 component Stop:
   props:
