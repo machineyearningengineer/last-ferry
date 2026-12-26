@@ -57,6 +57,27 @@ const home = name => {
   }
 }
 
+// The first chapter fails. Finishing the other one gives it another turn.
+for (const recovers of [true, false]) {
+  let tries = 0
+  const s = await serve(print => ({ lie: print === chapters[0].prints[0] && (++tries === 1 || !recovers) }))
+  const h = home(recovers ? "retry" : "partial"), r = await h.run("copy", s.link, "--keep-free", "0")
+  if (recovers) T("a retry that finishes both chapters clears the earlier error", tries === 2 && r.code === 0 && r.copied === 2 && r.left === 0 && await h.right(), r.said)
+  else T("a chapter still missing after the retry stays an error", tries === 2 && r.code === 2 && /changed on the way/.test(r.said) && (await h.run("coming")).coming.length === 1 && existsSync(h.folder + "/Blue Hour/Chapter 2.cbz"))
+  s.off()
+}
+
+// A signed list can promise a picture that isn't one. Dropping it mustn't look like success.
+{ const at = tmp + "/false", pages = [Buffer.from("no picture"), picture()]
+  const items = pages.map((bytes, number) => {
+    const title = `Part ${number}`, release = pack(at, key, { title, number: number + 1, pages: [{ bytes, type: "image/png", alt: "" }], docks: [] })
+    return { title, release, from: key.id, series: "False" }
+  })
+  shelf(at, key, { name: "False", number: 1, items })
+  const s = await serve(() => ({}), at), h = home("dropped"), r = await h.run("copy", s.link, "--keep-free", "0")
+  T("a discarded false list still reports its error after another chapter arrives", r.code === 2 && /picture/.test(r.said) && !h.left() && existsSync(h.folder + "/False/Part 1.cbz"), r.said)
+  s.off() }
+
 // The line drops in the middle of every page, again and again.
 { const s = await serve((_, from) => ({ cut: from < 300_000 ? 100_000 : Infinity })), h = home("drops"), r = await h.run("copy", s.link, "--keep-free", "0")
   T("a line that drops in the middle of every page still finishes", r.code === 0 && await h.right(), r.said)
@@ -130,6 +151,17 @@ const home = name => {
   const bits = has => { const b = Buffer.alloc(5); prints.forEach((_, n) => { if (has(n)) b[n >> 3] |= 1 << (n & 7) }); return b }, speed = ms => () => ({ slow: ms })
   const go = async (name, ...all) => { const h = home(name); mkdirSync(h.data); await h.run("copy", all[0].link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify(all.map(s => ({ link: s.link })))); const from = Date.now(), r = await h.run("resume", "--keep-free", "0"); return { r, ms: Date.now() - from, right: r.code === 0 && (await fromCbz(readFileSync(`${h.folder}/Long.cbz`))).release?.print === release } }
   const once = (...all) => { const asked = all.flatMap(s => s.asked.map(a => a.print)); return asked.length === 40 && new Set(asked).size === 40 }
+  // Keep four requests busy together so the other hands keep checking what this same ferry has.
+  for (const answers of [true, false]) {
+    const first = new Set(), a = await serve(print => {
+      if (first.size < 4) first.add(print)
+      return { silent: first.has(print) ? 5000 : 0 }
+    }, wide, answers ? bits(() => true) : undefined)
+    const x = await go(answers ? "answered" : "quiet", a)
+    const times = [...first].map(print => a.asked.filter(q => q.print === print).length)
+    T(answers ? "a later answer on another line moves a silent page only once" : "without a later page list a busy line keeps its turn", x.right && times.every(n => n === (answers ? 2 : 1)), times.join())
+    a.off()
+  }
   { const a = await serve(speed(20), wide), b = await serve(speed(20), wide, bits(() => true)), x = await go("both", a, b)
     T("two sources send different pages at the same time", x.right && a.asked.length > 10 && b.asked.length > 10 && once(a, b), `${a.asked.length} and ${b.asked.length}`); a.off(); b.off() }
   { const a = await serve(speed(60), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("quick", a, b)
