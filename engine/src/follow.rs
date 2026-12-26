@@ -23,11 +23,13 @@ const SOME: usize = 50;
 impl Copier<'_> {
     /// Lists everything on somebody's shelf that isn't here, and forgets whatever they took off it. If nothing changed
     /// since last time, that's one small question.
-    pub(crate) fn follow(&self, from: &str, done: &mut Done) -> R<()> {
+    pub(crate) fn follow(&self, from: &str, fallback: Option<&str>, done: &mut Done) -> R<()> {
         let (shelf, place) = (self.shelf, known::place(self.home, from)?);
         let (key, seen) = (place.by, known::seen(self.home, place.by));
         let mut line = Line::new(place.clone());
-        line.wait_for_a_place(self.say)?;
+        let reached = line.wait_for_a_place(self.say, fallback)?;
+        done.fallback_used = place.host != reached.host;
+        let place = reached;
         let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
         devices::hear_first(self.shelf, self.home, from)?;
         done.name = name::clean(&name);

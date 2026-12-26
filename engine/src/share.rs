@@ -224,7 +224,8 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         if asked.gives.is_some() {
             return s.write_all(Refusal::NotHere.reply().as_bytes());
         }
-        if caller == Caller::Guest && site.with(|s| s.own("paused")).ok().flatten().is_some_and(|p| p == "1") {
+        // A temporary failure to read the owner's setting must not resume guest delivery.
+        if caller == Caller::Guest && site.with(Shelf::guest_pause).unwrap_or(true) {
             return s.write_all(Refusal::Busy.reply().as_bytes());
         }
         let found = asked.may(caller).and_then(|thing| {

@@ -90,8 +90,7 @@ pub(crate) fn chapters(all: &[Chapter], next: Option<String>, sending: &[i64]) -
 
 pub(crate) fn pages(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let work = work(a, &shelf)?;
-    let data = chapter(&shelf, &work)?;
+    let data = crate::portable::pages(a, &shelf)?;
     let mut text =
         format!("{}, {}", data["title"], many(data["pages"].as_array().map_or(0, |p| p.len() as u64), "page"));
     if let Some(page) = data["page"].as_u64() {
@@ -101,6 +100,7 @@ pub(crate) fn pages(a: &Asked) -> R<Answer> {
         let who = if e["here"] == true { "This device" } else { e["name"].as_str().unwrap_or("") };
         text += &format!(". {who} was on page {}", e["page"]);
     }
+    crate::portable::describe(&data, &mut text)?;
     Ok(Answer::new(data, text))
 }
 /// Everything needed to lay out a whole work before any page arrives. `rows` says how many pages sit side by side on a

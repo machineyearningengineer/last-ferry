@@ -20,10 +20,11 @@ fn key(row: &Value) -> Option<PublicKey> {
 }
 /// The invitations they've given us, with where each one was for. One person can share several shelves, and each has its own.
 /// The one for `host` comes first, then the newest, because they may have moved.
-fn invites<'a>(row: &'a Value, host: &str) -> impl Iterator<Item = (&'a str, Print)> {
+fn invites<'a>(row: &'a Value, host: &str) -> impl Iterator<Item = (&'a str, Print, Option<&'a str>)> {
     let all = row["invites"].as_array().into_iter().flatten();
-    let mut all: Vec<_> = all.filter_map(|one| Some((one[0].as_str()?, Print::read(one[1].as_str()?)?))).collect();
-    all.sort_by_key(|(at, _)| *at != host);
+    let mut all: Vec<_> =
+        all.filter_map(|one| Some((one[0].as_str()?, Print::read(one[1].as_str()?)?, one[2].as_str()))).collect();
+    all.sort_by_key(|(at, ..)| *at != host);
     all.into_iter()
 }
 /// Where a link leads, with what we know about whoever's there: the newest of their keys, and what lets us in. If the link
@@ -34,9 +35,14 @@ pub(crate) fn place(home: &Path, text: &str) -> R<Place> {
 fn met(place: Place, rows: &[Value], ours: Option<&Way>) -> Place {
     let row = rows.iter().find(|s| key(s) == Some(place.by));
     let lock = row.and_then(|s| u8::try_from(s["key"].as_u64()?).ok()).unwrap_or(0);
-    let kept = || invites(row?, &place.host).next().map(|(_, key)| Way::new(Caller::Guest, key));
-    let way = place.way.clone().or_else(kept).or_else(|| ours.cloned()).filter(|_| !place.plain);
-    Place { lock, way, ..place }
+    let kept = row.and_then(|r| invites(r, &place.host).next());
+    let guest = kept.map(|(_, key, _)| Way::new(Caller::Guest, key));
+    let way = place.way.clone().or_else(|| guest.clone()).or_else(|| ours.cloned()).filter(|_| !place.plain);
+    let fallback = kept
+        .filter(|(at, ..)| *at == place.host && way.is_some() && way == guest)
+        .and_then(|(_, _, other)| other)
+        .map(String::from);
+    Place { lock, way, fallback, ..place }
 }
 /// Everybody to ask, with whoever you chose first. A plain server is asked in the open, so it never hears about something
 /// that came over a private line.
@@ -65,10 +71,21 @@ pub(crate) fn remember(home: &Path, to: &Place, (lock, now): &(u8, Latest)) -> R
     let _turn = disk::turn(home, FILE)?;
     let mut rows = rows(home);
     // The one that worked, before any others they gave us.
-    let used = to.way.as_ref().filter(|way| way.caller == Caller::Guest).map(|way| (to.host.as_str(), way.key()));
+    let used = to
+        .way
+        .as_ref()
+        .filter(|way| way.caller == Caller::Guest)
+        .map(|way| (to.host.as_str(), way.key(), to.fallback.as_deref()));
     let had = rows.iter().find(|s| key(s) == Some(now.by)).into_iter().flat_map(|s| invites(s, &to.host));
-    let had = had.filter(|(at, key)| used.is_none_or(|(host, new)| *at != host && *key != new));
-    let all: Vec<_> = used.into_iter().chain(had).map(|(at, key)| json!([at, key.to_string()])).collect();
+    let had = had.filter(|(at, key, _)| used.is_none_or(|(host, new, _)| *at != host && *key != new));
+    let all: Vec<_> = used
+        .into_iter()
+        .chain(had)
+        .map(|(at, key, other)| match other {
+            Some(second) => json!([at, key.to_string(), second]),
+            None => json!([at, key.to_string()]),
+        })
+        .collect();
     let row =
         json!({ "link": to.link(), "invites": all, "key": lock, "number": now.number, "list": now.list.to_string() });
     if rows.first() == Some(&row) {
@@ -92,6 +109,21 @@ pub(crate) fn not_a_guest(home: &Path, by: PublicKey) -> R<()> {
     let Some(row) = was.next() else { return Ok(()) };
     row["invites"] = json!([]);
     write(home, &rows)
+}
+
+/// Try the named publisher first. Other addresses qualify only through their own signed listings.
+pub(crate) fn routes(home: &Path, by: PublicKey, release: Option<Print>) -> impl Iterator<Item = String> + '_ {
+    let sources = rows(home);
+    let direct = sources.iter().find(|s| key(s) == Some(by)).and_then(|s| s["link"].as_str()).map(str::to_owned);
+    let private = direct.as_deref().and_then(|s| link(s).ok()).is_some_and(|p| !p.plain);
+    // A working publisher should cost no reads of other shelves, however large they are.
+    direct.into_iter().chain(sources.into_iter().filter_map(move |source| {
+        let id = release?;
+        let text = source["link"].as_str()?;
+        let place = link(text).ok()?;
+        (place.by != by && !(private && place.plain) && crate::catalogue::offers(home, place.by, by, id))
+            .then(|| text.to_owned())
+    }))
 }
 
 #[cfg(test)]
@@ -120,6 +152,27 @@ mod tests {
         assert!(place(&home, &link(2)).unwrap().way.is_none());
         not_a_guest(&home, super::link(&link(1)).unwrap().by).unwrap();
         assert!(place(&home, &link(1)).unwrap().way.is_none());
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn a_second_address_belongs_only_to_the_original_invitation() {
+        let home = std::env::temp_dir().join(format!("ferry-known-routes-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        let by = SecretKey::from_bytes([[9; 32]; 2]).public();
+        let original = format!("ferry://127.0.0.1:1/?invite={}#{by}", Print::of(b"one"));
+        let second = format!("ferry://127.0.0.1:2/?invite={}#{by}", Print::of(b"two"));
+        let first = Place { fallback: Some("127.0.0.1:3".into()), ..link(&original).unwrap() };
+        let save = |to: &Place| remember(&home, to, &(0, Latest { by, number: 1, list: Print::of(b"list") })).unwrap();
+        save(&first);
+        save(&link(&second).unwrap());
+        let other = original.replace(&Print::of(b"one").to_string(), &Print::of(b"new").to_string());
+        assert_eq!(place(&home, &first.link()).unwrap().fallback, first.fallback);
+        for text in [second, other.clone(), first.link().replace("/#", "/?plain#"), first.link().replace(":1/", ":4/")]
+        {
+            assert!(place(&home, &text).unwrap().fallback.is_none());
+        }
+        save(&link(&other).unwrap());
+        assert!(place(&home, &first.link()).unwrap().fallback.is_none());
         fs::remove_dir_all(home).unwrap();
     }
     /// One person's shelves have one key between them, and an invitation for each.

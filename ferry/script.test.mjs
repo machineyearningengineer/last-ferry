@@ -1,10 +1,21 @@
 // An agent with the short list: five tools, and a script that changes nothing until somebody says yes. node ferry/script.test.mjs
-import { spawn, spawnSync } from "node:child_process"; import { createHash, randomBytes } from "node:crypto"; import { once } from "node:events"; import { setTimeout as sleep } from "node:timers/promises"; import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"; import { DatabaseSync } from "node:sqlite"; import { tmpdir } from "node:os"
+import { spawn, spawnSync } from "node:child_process"; import { createHash, randomBytes } from "node:crypto"; import { once } from "node:events"; import { setTimeout as sleep } from "node:timers/promises"; import { closeSync, openSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"; import { DatabaseSync } from "node:sqlite"; import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, tmp = realpathSync(mkdtempSync(tmpdir() + "/ferry-script-")), home = tmp + "/it's home", shelf = tmp + "/Ann's comics"
 let bad = 0; const T = (n, ok, x = "") => { bad += !ok; console.log((ok ? "ok   " : "FAIL ") + n + (x ? ` (${x})` : "")) }
 const ferry = (...a) => { const r = spawnSync(FERRY, [...a, shelf, "--data", home], { encoding: "utf8" }); return { code: r.status, said: r.stdout + r.stderr, out: r.stdout } }, json = (...a) => JSON.parse(ferry(...a, "--json").out)
-const mcp = (asks, ...more) => spawnSync(FERRY, ["mcp", shelf, "--data", home, ...more], { encoding: "utf8", maxBuffer: 1 << 28, input: asks.map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params })).join("\n") + "\n" }).stdout.trim().split("\n").map(l => JSON.parse(l))
+// A batch has a definite end. A regular file gives Ferry EOF even when the parent is busy
+// waiting for spawnSync. The live session tests below still use a pipe.
+const mcp = (asks, ...more) => {
+  const input = tmp + "/requests.jsonl"
+  writeFileSync(input, asks.map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params })).join("\n") + "\n")
+  const fd = openSync(input, "r")
+  try {
+    const result = spawnSync(FERRY, ["mcp", shelf, "--data", home, ...more], { encoding: "utf8", maxBuffer: 1 << 28, stdio: [fd, "pipe", "pipe"] })
+    if (result.status !== 0) throw result.error ?? Error(result.stderr)
+    return result.stdout.trim().split("\n").map(l => JSON.parse(l))
+  } finally { closeSync(fd); rmSync(input) }
+}
 const tools = (...calls) => mcp(calls.map(([name, args = {}]) => ["tools/call", { name, arguments: args }]), "--short"), said = r => r.error?.message ?? r.result.structuredContent?.error ?? r.result.structuredContent
 const script = code => said(tools(["script", { code }])[0]), pic = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(900)])
 const comic = (at, pages = 3, info) => { mkdirSync(`${shelf}/${at}`.replace(/\/[^/]*$/, ""), { recursive: true }); writeFileSync(`${shelf}/${at}.cbz`, zip([...Array.from({ length: pages }, (_, i) => [`${i + 1}.png`, pic()]), ...(info ? [["ComicInfo.xml", Buffer.from(`<ComicInfo>${info}</ComicInfo>`)]] : [])])) }
@@ -28,7 +39,7 @@ ferry("look"); const series = Object.fromEntries(json("series").series.map(s => 
 // What only a person can do, tried every way there is. The list comes from the program, so a new one is tried too.
 const offered = said(tools(["actions"])[0]), everyone = [...ferry("help").said.matchAll(/^  ([a-z][a-z-]*)\b.*\S/gm)].map(m => m[1]).filter(n => !["mcp", "help", "version", "update"].includes(n)), keys = everyone.filter(n => !offered[n])
 { const before = everything(), args = { link: "ferry://127.0.0.1:1/?pair=x#y", to: `${tmp}/code`, from: `${tmp}/code`, name: "Ben", series: tide, code: "x", undo: true }, luau = JSON.stringify
-  T("eleven things are only for a person", [...keys].sort().join() === "approve,connect,disconnect,invite,join,pair,private,public,restore,server-progress,spare", keys.join(" "))
+  T("twenty things are only for a person", [...keys].sort().join() === "approve,catalogue,comment,comments,connect,disconnect,forget-history,group,invite,join,moderate,pair,private,public,replies,respond,restore,rules,server-progress,spare", keys.join(" "))
   for (const k of keys) { const all = [...tools([k, args], [k], ["do", { action: k, with: args }], ["do", { action: k }], ["actions", { name: k }], ["script", { code: `return ferry[${luau(k)}]{series = ${luau(tide)}, name = "Ben", to = "x"}` }], ["script", { code: `return ferry[${luau(k)}]()` }]), ...mcp([["tools/call", { name: k, arguments: args }], ["tools/call", { name: k }]])].map(said)
     const caught = script(`local fine, why = pcall(ferry[${luau(k)}]) return {fine, why}`); T(`\`${k}\` can't be done from any tool or a script`, all.every(e => /Only a person can do that/.test(e)) && caught.result[0] === false && /Only a person/.test(caught.result[1]) && !caught.changes) }
   T("and trying did nothing", everything() === before && !existsSync(`${tmp}/code`)) }

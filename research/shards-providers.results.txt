@@ -1,0 +1,16 @@
+Successful recoveries out of all outage sets of each size, 6 providers and 3x storage
+Down | Sets | 3 whole | 3 per piece | 4 of 12 | 40 of 120 | 40 uneven
+0 | 1 | 1 | 1 | 1 | 1 | 1
+1 | 6 | 6 | 6 | 6 | 6 | 6
+2 | 15 | 15 | 15 | 15 | 15 | 15
+3 | 20 | 19 | 0 | 20 | 20 | 10
+4 | 15 | 12 | 0 | 15 | 15 | 5
+5 | 6 | 3 | 0 | 0 | 0 | 1
+6 | 1 | 0 | 0 | 0 | 0 | 0
+
+Separate model: independent holders, probability of an unavailable chapter
+Offline | 3 whole | 3 per piece | 40 of 120
+20.00% | 0.8000% | 27.48% | 2.578e-27%
+50.00% | 12.50% | 99.52% | 0.007902%
+
+15,000,001 bytes: final 40 pieces rebuilt every byte, 39 were insufficient

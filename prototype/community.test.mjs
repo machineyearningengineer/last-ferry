@@ -3,6 +3,7 @@ import { once } from "node:events"
 import http from "node:http"
 import { community, speaker, gather, pass, WISH, COMMENT } from "./community.mjs"
 import { newKey } from "./pack.mjs"
+import { replacementPair } from "./community-fixture.mjs"
 
 let bad = 0, clock = 1e12; const DAY = 864e5
 const T = (name, ok, note = "") => { bad += !ok; console.log((ok ? "ok   " : "FAIL ") + name + (note ? ` (${note})` : "")) }
@@ -56,6 +57,58 @@ await gate.hear(f1("comment", { ...note, pass: pass(site, fan.id, club.id, clock
 { gate.server.listen(0, "127.0.0.1"); await once(gate.server, "listening"); const at = "http://127.0.0.1:" + gate.server.address().port, { thread } = await import("./comments.js"), t = await thread(at, R), r = await fetch(`${at}/about/${R}`)
   T("another website reads the same thread, and checks who wrote it", t.comments[0].say === "Hi" && t.comments[0].by === fan.id && r.headers.get("access-control-allow-origin") === "*")
   const real = globalThis.fetch; globalThis.fetch = async (...a) => { const x = await (await real(...a)).json(); x.comments[0].raw = x.comments[0].raw.replace("Hi", "No"); return new Response(JSON.stringify(x)) }; T("a comment changed by the server is left out", (await thread(at, R)).comments.length === 0); globalThis.fetch = real; gate.server.close(); gate.server.closeAllConnections() }
+
+// The signed message, the website's signed pass and the text all use space on the wire.
+{
+  gate.server.listen(0, "127.0.0.1")
+  await once(gate.server, "listening")
+  const url = "http://127.0.0.1:" + gate.server.address().port
+  const post = body => fetch(url, { method: "POST", body })
+  const full = { ...note, name: "🌿".repeat(40), say: "🍎".repeat(2000), pass: pass(site, fan.id, club.id, clock + 1000) }
+  const raw = f1("comment", full)
+  const sent = await post(raw)
+  T("the full 2,000 characters and 40-character name arrive intact with a pass", sent.status === 202 && gate.about(R).comments.at(-1).raw === raw)
+  for (const change of [{ say: full.say + "x" }, { name: full.name + "x" }, { say: "bad\u0000text" }, { name: "x\ud800" }]) {
+    T("reject text outside the core limits", (await post(f1("comment", { ...note, ...change }))).status === 403)
+  }
+  T("an oversized envelope gets a response", (await post("x".repeat(50 * 1024))).status === 413)
+  gate.server.close(); gate.server.closeAllConnections()
+  clock += 1000
+  T("a used pass expires exactly at its deadline", !gate.people.has(fan.id) && JSON.parse(JSON.parse(gate.totals()).body).members === 1 && await why(gate.hear(f1("comment", note))) === "Membership expired")
+  T("the previous pass cannot renew itself", !!await why(gate.hear(f1("comment", full))))
+  await gate.hear(f1("comment", { ...note, pass: pass(site, fan.id, club.id, clock + 500) }))
+  T("renewal keeps the last number", gate.people.has(fan.id) && await why(gate.hear(raw)) === "Already heard")
+  T("a pass holder cannot invite a permanent member", !!await why(gate.hear(f1("invite", { who: newKey().id }))))
+}
+{
+  const [old, next] = replacementPair(), host = newKey(), group = community(host, { now: () => clock })
+  const manager = speaker(host, host.id), was = speaker(old, host.id), fresh = speaker(next, host.id)
+  const who = old.id, child = newKey().id
+  await group.hear(manager("invite", { who, until: clock + 10 }))
+  await group.hear(was("wish", { work: "Garden", number: 400 }))
+  await group.hear(fresh("wish", { work: "Garden" }))
+  T("a replacement restarts numbering without a second vote", group.wish("Garden").votes.size === 1)
+  T("a higher number cannot revive a replaced key", await why(group.hear(was("wish", { work: "Garden", number: 500 }))) === "Replaced key")
+  T("an invitation cannot outlive its inviter", !!await why(group.hear(fresh("invite", { who: child, until: clock + 11 }))))
+  await group.hear(fresh("invite", { who: child }))
+  clock += 10
+  T("timed invitations expire, including inherited ones", group.people.size === 1 && await why(group.hear(fresh("wish", { work: "More" }))) === "Membership expired")
+  await group.hear(manager("invite", { who, until: clock + 100 }))
+  T("renewing an invitation keeps its replacement key", await why(group.hear(was("wish", { work: "More", number: 600 }))) === "Replaced key")
+  await group.hear(fresh("wish", { work: "More" }))
+}
+{
+  const [old, next] = replacementPair(), host = newKey(), a = newKey(), b = newKey()
+  const group = community(host, { door: "pass", sites: new Set([old.id]), now: () => clock })
+  const one = speaker(a, host.id), two = speaker(b, host.id)
+  const voucher = (issuer, who) => ({ ...note, pass: pass(issuer, who.id, host.id, clock + 100) })
+  await group.hear(one("comment", voucher(old, a)))
+  await group.hear(two("comment", voucher(next, b)))
+  T("a site's replacement invalidates its old grants", !group.people.has(a.id) && !!await why(group.hear(one("comment", note))))
+  T("a replaced site key cannot issue new passes", await why(group.hear(one("comment", voucher(old, a)))) === "Replaced key")
+  await group.hear(one("comment", voucher(next, a)))
+  T("the replacement site can renew a prior grant", group.people.has(a.id))
+}
 
 // Totals between beacons
 const other = newKey(), o = community(other), os = speaker(other, other.id); await o.hear(os("wish", { work: "Tide" }))
