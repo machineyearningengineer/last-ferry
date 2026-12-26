@@ -18,6 +18,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod batch;
+
 const PATIENCE: Duration = Duration::from_secs(20);
 /// How often to think again while nothing comes. They may be busy sending to somebody else.
 const MOMENT: Duration = Duration::from_secs(1);
@@ -85,7 +87,7 @@ impl fmt::Display for Stop {
 }
 impl std::error::Error for Stop {}
 
-/// Nothing came for a whole [`PATIENCE`]. Asking the same person again straight away would only take as long again.
+/// The read timed out. Only a batch gets another try, in case the peer expects one question at a time.
 fn quiet(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
 }
@@ -130,13 +132,15 @@ pub(crate) struct Line {
     on: Option<Open>,
     /// Files already asked for on this connection, in reply order.
     asked: VecDeque<Print>,
+    /// After a silent batch, ask one at a time for the rest of this copy or listing.
+    serial: bool,
     /// Whether they picked up last time, even if they said no.
     picked_up: bool,
     pub(crate) dial_failed: bool,
 }
 impl Line {
     pub(crate) fn new(to: Place) -> Line {
-        Line { to, on: None, asked: VecDeque::new(), picked_up: true, dial_failed: false }
+        Line { to, on: None, asked: VecDeque::new(), serial: false, picked_up: true, dial_failed: false }
     }
     /// Opens it. If they're full, this waits for a place. Each wait is longer than the last, and nobody else's is as long,
     /// so people who were turned away together don't all come back together.
@@ -178,8 +182,19 @@ impl Line {
     /// it's opened again, once.
     pub(crate) fn carry_on(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
         let kept = self.on.is_some();
+        // A different request or a range restart can't use the replies already on the line.
+        if self.asked.front().is_some_and(|&p| thing != Thing::File(p) || to.size() != 0) {
+            self.discard_pending();
+        }
+        let batched = !self.asked.is_empty();
         match self.ask(thing, most, to) {
-            Err(e) if kept && !e.is::<Stop>() && !e.downcast_ref().is_some_and(quiet) => {
+            Err(e) if kept && !e.is::<Stop>() => {
+                if e.downcast_ref().is_some_and(quiet) {
+                    if !batched {
+                        return Err(Stop::Quiet.into());
+                    }
+                    self.serial = true;
+                }
                 // Somebody's shelf may have changed since. A page never does.
                 if !thing.forever() {
                     to.empty()?;
@@ -189,25 +204,6 @@ impl Line {
             got => got,
         }
         .map_err(|e| if e.downcast_ref().is_some_and(quiet) { Stop::Quiet.into() } else { e })
-    }
-    /// A ferry answers in order. Send just the questions together, then read each list as usual.
-    /// Keep the whole write small even with a long host name. Plain servers may close after one reply.
-    pub(crate) fn ahead(&mut self, files: &[Print]) {
-        self.discard_pending();
-        let Some(s) = self.on.as_mut().filter(|_| !self.to.plain && files.len() > 1) else { return };
-        let mut words = String::new();
-        for &file in files {
-            let ask = http::ask(Thing::File(file), &self.to.host, 0);
-            if words.len() + ask.len() > http::HEAD {
-                break;
-            }
-            words.push_str(&ask);
-            self.asked.push_back(file);
-        }
-        s.get_mut().give(PIECE);
-        if s.get_mut().write_all(words.as_bytes()).is_err() {
-            self.discard_pending();
-        }
     }
     /// An unread reply or part of one must never be mistaken for the next answer.
     fn discard_pending(&mut self) {
@@ -228,21 +224,13 @@ impl Line {
         Ok(())
     }
     fn ask(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
-        if self.asked.front().is_some_and(|&p| thing == Thing::File(p) && to.size() == 0)
-            && let Some(mut s) = self.on.take()
-        {
-            self.asked.pop_front();
-            self.hear(&mut s, 0, most, to, true).inspect_err(|_| self.asked.clear())?;
-            self.on = Some(s);
-            return Ok(());
-        }
-        self.discard_pending();
         // Only a line that finished cleanly is put back.
-        let mut s = match self.on.take() {
-            Some(s) => s,
-            None => self.open()?,
-        };
-        self.over(&mut s, thing, most, to, true)?;
+        let mut s = self.on.take().map_or_else(|| self.open(), Ok)?;
+        if self.asked.pop_front().is_some() {
+            self.hear(&mut s, 0, most, to, true).inspect_err(|_| self.asked.clear())?;
+        } else {
+            self.over(&mut s, thing, most, to, true)?;
+        }
         self.on = Some(s);
         Ok(())
     }
@@ -363,8 +351,7 @@ mod tests {
         Ok((line, peer))
     }
 
-    #[test]
-    fn a_timeout_reaches_the_copy_as_silence_instead_of_a_departure() -> R<()> {
+    fn silent() -> Open {
         struct Silent;
         impl Read for Silent {
             fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
@@ -386,11 +373,35 @@ mod tests {
                 0
             }
         }
+        BufReader::new(Box::new(Silent))
+    }
+
+    #[test]
+    fn a_timeout_reaches_the_copy_as_silence_instead_of_a_departure() -> R<()> {
         let (mut line, _peer) = connected(false)?;
-        line.on = Some(BufReader::new(Box::new(Silent)));
+        line.on = Some(silent());
         let got = line.get(Thing::Have(Print::of(b"chapter")), 1);
         assert!(matches!(got.err().as_deref().and_then(|e| e.downcast_ref()), Some(Stop::Quiet)));
         assert!(!line.ready());
+        Ok(())
+    }
+
+    #[test]
+    fn silence_after_a_batch_reopens_once_and_keeps_later_lists_serial() -> R<()> {
+        let (mut line, _peer) = connected(false)?;
+        let files = [Print::of(b"a"), Print::of(b"b")];
+        // An invalid address makes any attempt to reopen fail immediately, without dialing out.
+        line.to.host = "no port".into();
+        line.on = Some(silent());
+        line.ahead(&files);
+        assert!(line.get(Thing::File(files[0]), 1).is_err());
+        assert!(!line.answers() && !line.ready() && line.asked.is_empty());
+
+        line.on = Some(silent());
+        line.ahead(&files);
+        assert!(line.asked.is_empty());
+        let got = line.get(Thing::File(files[1]), 1);
+        assert!(matches!(got.err().as_deref().and_then(|e| e.downcast_ref()), Some(Stop::Quiet)));
         Ok(())
     }
 
@@ -435,6 +446,18 @@ mod tests {
         assert!(line.ask(Thing::File(files[0]), 2, &mut raw).is_err());
         assert_eq!(raw, b"a");
         assert!(line.asked.is_empty() && !line.ready());
+        Ok(())
+    }
+
+    #[test]
+    fn one_question_that_fits_alone_is_not_a_batch() -> R<()> {
+        let (mut line, _peer) = connected(false)?;
+        line.to.host = "a".repeat(http::HEAD / 2);
+        line.on = Some(silent());
+        let files = [Print::of(b"a"), Print::of(b"b")];
+        line.ahead(&files);
+        let got = line.get(Thing::File(files[0]), 1);
+        assert!(matches!(got.err().as_deref().and_then(|e| e.downcast_ref()), Some(Stop::Quiet)));
         Ok(())
     }
 
