@@ -50,6 +50,14 @@ If the one it picks was fixed by whoever published it, the fixed one opens inste
 
 Going on to the next chapter follows the same order, so **a story never changes language by itself**. Finishing one edition finishes the chapter.
 
+Open **+2** and choose a maker under **Always open** to set a preference for this series. Choose **Whoever I read last** to clear it. In the terminal, use `ferry stay SERIES Books --maker "Blue Moon"`. Omit `--maker` to clear the choice.
+
+### Finding extra copies
+
+Run `ferry look Books` to update the index, then `ferry duplicates Books` to see which saved files contain exactly the same pages in the same order. Different titles and folders can appear together. Changing a page or swapping two pages keeps the copies separate. Ferry leaves every file and edition in place.
+
+For a long list, use `ferry duplicates Books --json --most 50 --skip 0`. The limit counts copies. Pass the returned `next` number as `--skip` until it is null. A group can span several results. Its `same` fingerprint stays the same across them.
+
 ### Fixing a chapter
 
 **If you made it:** change the file, or put the new one beside it with `v2` straight after the chapter’s number, like `Blue Hour 003v2.cbz` or `Chapter 3 v2.cbz`. Ferry signs it as a fix of the old one the next time it looks at your folder. To say what you fixed:

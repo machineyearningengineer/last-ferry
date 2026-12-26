@@ -6,6 +6,7 @@ mod chapters;
 mod corrections;
 pub(crate) mod covers;
 mod db;
+pub(crate) mod duplicates;
 mod entries;
 pub(crate) mod filter;
 mod fixes;
