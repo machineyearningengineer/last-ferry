@@ -171,6 +171,8 @@ pub(crate) struct Report {
     pub(crate) gone: usize,
     /// Known, but nobody read it, because it was away for some of the time. The next look decides.
     pub(crate) missed: usize,
+    /// Even a newly restored file with no previous index entry can need another read.
+    pub(crate) incomplete: bool,
     pub(crate) hands: usize,
     pub(crate) took: Duration,
     pub(crate) edited: Vec<PathBuf>,
