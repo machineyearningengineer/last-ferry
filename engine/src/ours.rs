@@ -326,9 +326,9 @@ mod tests {
     struct Desk(std::path::PathBuf);
     impl Desk {
         fn new(name: &str) -> Desk {
-            let at = std::env::temp_dir().join(format!("ferry-ours-{name}-{}", std::process::id()));
-            let _ = fs::remove_dir_all(&at);
-            fs::create_dir_all(at.join("notes")).unwrap();
+            let at = std::env::temp_dir().join(format!("ferry-ours-{name}-{}", getrandom::u64().unwrap()));
+            fs::create_dir(&at).unwrap();
+            fs::create_dir(at.join("notes")).unwrap();
             Desk(at)
         }
         fn shelf(&self, n: usize) -> Shelf {
