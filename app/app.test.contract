@@ -1541,8 +1541,13 @@ test "you say what you made of it, and tag it where it stands":
   expect tree has "tag-Harbour"
   expect tree missing "new-tag"
   answer call "about" with {"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["Harbour","Rainy"],"makers":[],"maker":null,"way":null,"rating":"loved","private":false,"with":[]}
+  expect tree missing "rate-loved"
+  expect text "rate-current" == "Rate"
+  tap "rate-open"
   tap "rate-loved"
   clock data
+  expect tree missing "rate-loved"
+  expect text "rate-current" == "Loved it"
   expect tree has "tag-Rainy"
   // The plus turns into a tag you type in, with the ones you have under it.
   tap "tags-add"
@@ -1704,7 +1709,7 @@ test "About it shows the comic without opening its chapter list":
   expect text "details-maker" == "Moth, in English"
   expect text "details-membership" == "Rainy days"
   expect tree has "details-share"
-  expect tree has "rate-liked"
+  expect tree has "rate-open"
   tap "edit-title"
   expect tree has "your-title"
   tap "cancel-correction"
@@ -1785,7 +1790,8 @@ test "a cover comes from a saved page, with its size and a way back":
   clock data
   tap "whole"
   tap "find-details"
-  tap "lookup-cover"
+  expect tree missing "lookup-cover"
+  tap "choose-cover"
   clock data
   expect text "size-r2-1" == "420 × 750, small"
   tap "cover-pages-r2"
@@ -1842,7 +1848,16 @@ test "select comics and give them tags and a rating in one change":
   tap "check-2"
   tap "batch-review"
   type "batch-tags" "Blue, Sea"
+  tap "rate-open"
+  tap "rate-no"
+  expect text "rate-current" == "Not for me"
+  tap "rate-open"
+  tap "rate-clear"
+  expect text "rate-current" == "Rate"
+  expect tree missing "batch-replace"
+  tap "rate-open"
   tap "rate-liked"
+  expect text "rate-current" == "Liked it"
   expect tree has "batch-replace"
   tap "batch-apply"
   clock data

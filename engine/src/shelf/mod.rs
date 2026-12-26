@@ -88,10 +88,6 @@ impl Shelf {
         path.strip_prefix(&self.root).unwrap_or(path)
     }
 
-    pub(crate) fn stamps(&self) -> R<std::collections::HashMap<PathBuf, Stamp>> {
-        let sql = "select path, size, changed, touched, inode from file";
-        Ok(self.db.all(sql, [], |r| Ok((self.root.join(path(r, 0)?), Stamp::read(r, 1)?)))?.into_iter().collect())
-    }
     /// Writes down what a file holds, in place of whatever was known about it.
     pub(crate) fn save(&self, at: &Path, s: Stamp, o: &Opened) -> R<()> {
         let short = self.short(at);
@@ -106,7 +102,23 @@ impl Shelf {
             old = self.came(&Print::of(&s.raw), short)?;
         }
         // Looking again at a file that's still the same mustn't take back a list that people are using.
-        let same = self.pages(at)?.iter().map(|f| f.print).eq(o.pages.iter().map(|f| f.print))
+        let before = self.pages(at)?;
+        // A full read can leave the file and page rows in place. Check the current index under the writer's lock,
+        // including what the file_told trigger would do. A new description still needs its turn, even for identical pages.
+        if let (Some(work), Some(description)) = (old, about.as_ref())
+            && scan::archive(at)
+            && sealed.is_none()
+            && o.away.is_none()
+            && !o.unread
+            && o.trouble.is_empty()
+            && s.changed >= 0
+            && !o.pages.is_empty()
+            && before == o.pages
+            && self.unchanged(short, s, o.pages.len())?
+        {
+            return self.describe(work, Some(description));
+        }
+        let same = before.iter().map(|f| f.print).eq(o.pages.iter().map(|f| f.print))
             && sealed.is_none_or(|s| matches!(self.release(&Print::of(&s.raw)), Ok(Some(_))));
         if let Some(id) = id {
             self.db.run("delete from page where file = ?", [id])?;
@@ -263,19 +275,6 @@ impl Shelf {
         self.tidy(work)
     }
 
-    /// The pages in one file.
-    pub(crate) fn pages(&self, at: &Path) -> R<Vec<Found>> {
-        let sql =
-            format!("select {FOUND} from file join page on page.file = file.id where file.path = ? order by page.spot");
-        self.db.all(&sql, [bytes(self.short(at))], |r| Found::read(r, 0))
-    }
-    /// The pages of one work, in reading order.
-    pub(crate) fn pages_of(&self, work: i64) -> R<Vec<Found>> {
-        let sql = format!(
-            "select {FOUND} from file join page on page.file = file.id where file.work = ? order by file.spot, file.id, page.spot"
-        );
-        self.db.all(&sql, [work], |r| Found::read(r, 0))
-    }
     /// Every place on this disk that holds a page.
     pub(crate) fn places(&self, print: &Print) -> R<Vec<Place>> {
         let sql = format!(
