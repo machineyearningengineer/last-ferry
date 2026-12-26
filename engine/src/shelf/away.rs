@@ -42,13 +42,16 @@ impl Shelf {
         let (by, all) = (Some(by.to_string()), self.like(same)?);
         Ok(all.into_iter().filter(|w| w.by != by).min_by_key(|w| !w.here()))
     }
+    // Both lists repeat the condition on work_away so SQLite can use that index for each value.
     /// What's on its way, in the order it was listed.
     pub(crate) fn coming(&self) -> R<Vec<Print>> {
-        self.db.all("select release from work where away = 1 order by id", [], |r| r.get(0)).map(prints)
+        let sql = "select release from work where away = 1 and away > 0 order by id";
+        self.db.all(sql, [], |r| r.get(0)).map(prints)
     }
     /// What comes when you open it.
     pub(crate) fn asleep(&self) -> R<Vec<Print>> {
-        self.db.all("select release from work where away = 2 order by id", [], |r| r.get(0)).map(prints)
+        let sql = "select release from work where away = 2 and away > 0 order by id";
+        self.db.all(sql, [], |r| r.get(0)).map(prints)
     }
     /// The ones asleep in a series.
     pub(crate) fn asleep_in(&self, series: &Series) -> R<Vec<Print>> {
@@ -119,4 +122,40 @@ pub(crate) fn numbered(to: &Path, n: usize) -> PathBuf {
     let name = to.file_stem().unwrap_or_default().to_string_lossy();
     let kind = to.extension().unwrap_or_default().to_string_lossy();
     to.with_file_name(format!("{name} ({n}).{kind}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shelf::tests::{Temp, holds, stamp};
+
+    #[test]
+    fn waiting_lists_skip_whats_here_and_keep_listing_order() -> R<()> {
+        let t = Temp::new();
+        let shelf = Shelf::open(&t.0, Path::new("/comics"))?;
+        let change = shelf.begin()?;
+        for n in 0..100 {
+            let path = format!("/comics/Chapter {n}.cbz");
+            shelf.save(Path::new(&path), stamp(n.into()), &holds(&[n]))?;
+        }
+        change.commit()?;
+
+        // db::fair catches a scan even when there's nothing to return.
+        assert!(shelf.coming()?.is_empty());
+        assert!(shelf.asleep()?.is_empty());
+        let mut works = shelf.works(&[], 4)?;
+        works.sort_by_key(|w| w.id);
+        let [a, b, c, d] = [1, 2, 3, 4].map(|n| Print::of(&[n]));
+        let sql = "update work set away = ?, release = ? where id = ?";
+        for (work, (away, byte)) in works.iter().zip([(2, 1), (1, 2), (2, 3), (1, 4)]).rev() {
+            let release = shelf.keep_release(Some(&[byte]))?;
+            shelf.db.run(sql, params![away, release, work.id])?;
+        }
+        assert_eq!(shelf.coming()?, [b, d]);
+        assert_eq!(shelf.asleep()?, [a, c]);
+        shelf.wake(&a)?;
+        assert_eq!(shelf.coming()?, [a, b, d]);
+        assert_eq!(shelf.asleep()?, [c]);
+        Ok(())
+    }
 }
