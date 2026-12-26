@@ -38,6 +38,8 @@ pub(crate) fn publish(shelf: &Shelf, key: &SecretKey, name: &str) -> R<()> {
     signed(shelf, key, name, None).map(drop)
 }
 fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u64> {
+    let _turn = shelf.scan_turn()?;
+    shelf.complete()?;
     let (by, mut noted) = (key.public(), 0);
     let mut change = shelf.begin()?;
     loop {

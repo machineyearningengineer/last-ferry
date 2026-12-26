@@ -1,4 +1,6 @@
 //! Where you are in everything, and what you marked.
+mod forget;
+
 use super::{
     Shelf, liked,
     rows::{SERIES, Series, WORK, Work},
@@ -221,14 +223,6 @@ impl Shelf {
         let sql = "select work.release, work.page, work.pages, work.done, p.at from yours.fact p join work on work.same = p.about
             where p.what = 'place' and p.spot = 0 and p.value <> '' and work.release is not null and work.page is not null";
         self.db.all(sql, [], |r| Ok((Print::from_bytes(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
-    }
-    /// As if you'd never opened it, whichever edition you read.
-    pub(crate) fn unread(&self, work: &Work) -> R<At> {
-        let none = || [("place", String::new()), ("done", String::new())].into_iter();
-        for other in self.editions(work)?.iter().filter(|w| w.id != work.id) {
-            self.did(other, none())?;
-        }
-        self.did(work, none())
     }
     /// Your own file is written first. The copy in the index follows, for every work with the same pages.
     fn did(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {

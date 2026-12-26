@@ -74,6 +74,9 @@ impl Note {
     /// The signed list, checked again, because it's been lying on a disk.
     pub(crate) fn list(&self, root: &Path) -> R<(Vec<u8>, Release)> {
         let raw = fs::read(self.at(root))?;
+        if Print::of(&raw) != self.release {
+            return Err(Fault::Changed.into());
+        }
         let list = list::open(&raw, self.by)?;
         Ok((raw, list))
     }
@@ -162,9 +165,6 @@ pub(crate) fn open(at: &Path) -> R<Opened> {
     let release = dir.file_name().and_then(|n| Print::read(n.to_str()?)).ok_or(odd)?;
     let note = Note::open(root, release).ok_or(odd)?;
     let (raw, list) = note.list(root)?;
-    if Print::of(&raw) != release {
-        return Err(Fault::Changed.into());
-    }
     let page = |(i, p): (usize, &ferry_core::format::File)| Found {
         name: format!("{:04}.{}", i + 1, p.kind.ending()),
         print: p.print,

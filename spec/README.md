@@ -340,6 +340,12 @@ This works for anybody’s shelf. Your own devices do it for each other.
 
 **Every list says `"v": 1`.** It’s checked straight after the signature. Readers ignore fields they don’t know, and refuse a kind or `v` they don’t know. So a new field is safe to add, and `v` only goes up when an old reader would get something wrong. A published release is never rewritten, so an old comic stays readable by an old app.
 
+**Can an older reader ignore the change?** Remove the proposed field and check what the reader would display, fetch and pass on. If every existing instruction still means the same thing, the field can be optional. A suggested background colour on a page is one example. Keep the original signed bytes when copying a list, including fields the reader ignored.
+
+**A required feature needs a new version.** If a page needs a different decoding step, or a new rule limits who may receive it, publish that change under a new `v`. A field named `requires` in version 1 cannot enforce anything because existing readers ignore it. Never retry an unknown version as version 1. When the feature is inside a shelf part, the signed shelf that names it must carry the new version too.
+
+Before publishing a change, add [shared cases](cases.json) for the old reader and check both the core and the web reader. Keep a version 1 example readable. Include an otherwise valid list that needs the new version and must be refused by the old reader.
+
 **A new kind of file isn’t a new version.** Its name only has to be well formed, so a reader made before it existed keeps it and passes it on.
 
 **Also open:** several series per key, a shelf of shelves, several sizes of one page, the exact form of the withdrawal notice, and what to do when a dock hides a newer notice from somebody who has never seen it.
