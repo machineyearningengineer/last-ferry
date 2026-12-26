@@ -174,6 +174,27 @@
         "pass": { "type": "text", "optional": true, "what": "A signed note from a website that knows this person" }
       }
     },
+    "decision": {
+      "name": "Decision",
+      "path": "GROUPPRINT-ID.decision",
+      "what": "One signed group policy or moderation decision in order",
+      "most": 49152,
+      "fields": {
+        "v": {"type": "count", "what": "Always 1"},
+        "kind": {"type": "text", "what": "Always decision"},
+        "by": {"type": "key", "what": "The owner or a delegated moderator"},
+        "to": {"type": "key", "what": "The group owner"},
+        "number": {"type": "count", "what": "One more than the previous decision, starting at 1"},
+        "previous": {"type": "print", "optional": true, "what": "The preceding decision ID, absent only for the first entry"},
+        "action": {"type": "text", "what": "rules, grant, revoke, ban, unban, approve or hide"},
+        "target": {"type": "text", "optional": true, "what": "The writer key or comment ID affected"},
+        "author": {"type": "key", "optional": true, "what": "Writer of a comment being reviewed"},
+        "preset": {"type": "text", "optional": true, "what": "quiet, normal or lively"},
+        "blocked": {"type": "text", "optional": true, "what": "Up to 100 phrases, one per line"},
+        "pause": {"type": "count", "optional": true, "what": "1 pauses newcomers and 0 allows them"},
+        "off": {"type": "count", "optional": true, "what": "1 stops new comments and 0 allows them"}
+      }
+    },
     "response": {
       "name": "Response",
       "post": "/",

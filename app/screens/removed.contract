@@ -32,7 +32,6 @@ component Bin:
     asking: bool
     sure: bool
     edge: number
-    wrong: string
     undo: action
     empty: action
   inject:
@@ -50,8 +49,6 @@ component Bin:
               text(left(r), class=Small, color=look.sub)
             button(press=undo(r.id), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`undo-${r.id}`, aria-label=`Bring back ${r.title}`):
               text("Undo", class=Strong, color=look.ink, text-decoration="underline")
-        if wrong != "":
-          text(wrong, class=Small, color=look.alarm, role="alert", testId="undo-wrong")
         if here:
           column(gap=8, padding="12px 0 0"):
             Plain(says=(sure ? "Yes, delete them for good" : "Delete them now"), press=empty, id="empty")

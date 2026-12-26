@@ -13,7 +13,7 @@ The same everywhere, so nobody has to guess.
 | A cover, or its name | Opens it. Even while it’s still arriving, paused or damaged, because you can read whatever is here |
 | The amber button | Goes straight to the page you were on |
 | Pause, beside the words | Stops that one arriving. It’s a button of its own, so it never gets in the way of opening |
-| The lamp at the top | Shows everything arriving and being sent, with one pause for all of it |
+| The lamp at the top | Shows downloads and recent uploads. Pause downloads and guest sharing separately. Paired devices can still copy |
 | Hold a cover or a chapter | Everything else you can do with it |
 
 Pausing keeps every page that arrived. Resuming asks only for the rest. Pages arrive in reading order, and one you jump to goes first.
@@ -103,6 +103,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Tag` | A short word that opens something, such as "+2". |
 | `Rail` | One stop's piece of a longer route, running down the side of a list. |
 | `Said` | What the first screen says, over the water. It's bigger on a big window, and it can wait and fade in. |
+| `Problem` | Retry a read here. A failed edit stays with the controls that made it. |
 | `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
 | `Names` | The same choice with no pictures, for names. It wraps, so there can be any number of them. |
 | `Dial` | The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with a screen reader, a keyboard or a thumb. |

@@ -17,9 +17,12 @@ impl Home {
         Home(at)
     }
     pub(crate) fn ask(&self, name: &str, told: Value) -> R<Value> {
+        Ok(self.answer(name, told)?.data)
+    }
+    pub(crate) fn answer(&self, name: &str, told: Value) -> R<Answer> {
         let told: Map<String, Value> = told.as_object().unwrap().clone();
         let asked = Asked { folder: &self.0.join("comics"), home: &self.0.join("home"), told: &told, say: &|_| {} };
-        Ok(find(name).unwrap().run(&asked)?.data)
+        find(name).unwrap().run(&asked)
     }
     /// A comic with one page of its own.
     pub(crate) fn put(&self, name: &str, n: u8) {

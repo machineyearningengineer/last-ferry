@@ -12,7 +12,7 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 
 **[Try the browser demo](https://lastferry.page/play).** Publish a comic inside the demo, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
 
-To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md#i-want-to-send-someone-a-link) from a Mac or Linux computer. Browser publishing to other readers, portable comic links and [community discussions](docs/communities.md) are still in development.
+To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md#i-want-to-send-someone-a-link) from a Mac or Linux computer. The source build also supports [signed chapter discussions and moderation](docs/communities.md) in a separate folder. Browser publishing to other readers and portable comic links are still in development.
 
 ## Three words
 

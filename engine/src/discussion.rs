@@ -1,4 +1,6 @@
 //! Signed chapter discussions in a folder the readers choose separately from their books.
+mod govern;
+mod inbox;
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
@@ -8,7 +10,11 @@ use ferry_core::{
     Print, PublicKey,
     list::{self, List},
 };
+use ferry_discussion::Visibility;
 use ferry_discussion::{Comment, Response};
+use govern::History;
+pub(crate) use govern::{GROUP_ACTION, MODERATE, RULES};
+pub(crate) use inbox::REPLIES;
 use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -31,6 +37,7 @@ pub(crate) const COMMENTS: Action = Action {
         GROUP,
         DIR,
         RELEASE,
+        may("review", Kind::Yes, "Include waiting and hidden comments as a moderator"),
         may("top", Kind::Yes, "Most votes first"),
         may("reveal", Kind::Yes, "Show spoilers too"),
     ],
@@ -79,10 +86,14 @@ fn data(path: &Path) -> R<Vec<u8>> {
     }
     Ok(bytes)
 }
-impl Thread {
+struct Folder {
+    group: PublicKey,
+    dir: PathBuf,
+    identity: PathBuf,
+}
+impl Folder {
     fn open(a: &Asked) -> R<Self> {
         let group = a.text("group").and_then(PublicKey::read).ok_or("Use the community’s public key")?;
-        let release = a.text("release").and_then(Print::read).ok_or("Use a release from works")?;
         let dir = Path::new(a.text("discussion").filter(|s| !s.is_empty()).ok_or("Choose a discussion folder")?)
             .canonicalize()?;
         let books = a.folder.canonicalize()?;
@@ -94,34 +105,58 @@ impl Thread {
         if dir.starts_with(&home) || home.starts_with(&dir) {
             return Err("Keep your private data outside the discussion folder".into());
         }
-        let identity = home.join("discussion").join(Print::of(group.to_string().as_bytes()).to_string());
+        let identity = govern::identity(&home, group)?;
+        Ok(Self { group, dir, identity })
+    }
+    fn files(&self, only: Option<Print>) -> R<BTreeMap<Print, Vec<PathBuf>>> {
+        let mut files = BTreeMap::<Print, Vec<PathBuf>>::new();
+        for entry in fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some((prefix, _)) =
+                name.to_str().and_then(|s| s.strip_suffix(".comment")).and_then(|s| s.split_once('-'))
+            else {
+                continue;
+            };
+            let Some(release) = Print::read(prefix) else { continue };
+            if only.is_some_and(|r| r != release) || !entry.file_type()?.is_file() {
+                continue;
+            }
+            let batch = files.entry(release).or_default();
+            if batch.len() >= 4096 {
+                return Err(
+                    "More than 4,096 messages for this chapter. Split the discussion into smaller folders".into()
+                );
+            }
+            batch.push(entry.path());
+        }
+        Ok(files)
+    }
+}
+impl Thread {
+    fn open(a: &Asked) -> R<(Self, History)> {
+        let release = a.text("release").and_then(Print::read).ok_or("Use a release from shelf")?;
+        let folder = Folder::open(a)?;
+        let files = folder.files(Some(release))?.remove(&release).unwrap_or_default();
+        let h = History::read(&folder)?;
+        Ok((Self::load(&folder, release, files)?, h))
+    }
+    fn load(folder: &Folder, release: Print, files: Vec<PathBuf>) -> R<Self> {
+        let group = folder.group;
         let mut t = Self {
-            dir,
-            identity,
+            dir: folder.dir.clone(),
+            identity: folder.identity.clone(),
             group,
             release,
             posts: BTreeMap::new(),
             votes: BTreeSet::new(),
             removed: BTreeSet::new(),
             ignored: 0,
-            count: 0,
+            count: files.len(),
         };
         let mut responses = vec![];
-        let prefix = format!("{release}-");
-        for entry in fs::read_dir(&t.dir)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if !name.starts_with(&prefix) || !name.ends_with(".comment") || !entry.file_type()?.is_file() {
-                continue;
-            }
-            t.count += 1;
-            if t.count > 4096 {
-                return Err(
-                    "More than 4,096 messages for this chapter. Split the discussion into smaller folders".into()
-                );
-            }
-            let Ok(raw) = data(&entry.path()) else {
+        for path in files {
+            let Ok(raw) = data(&path) else {
                 t.ignored += 1;
                 continue;
             };
@@ -179,7 +214,7 @@ impl Thread {
     }
 }
 fn comment(a: &Asked) -> R<Answer> {
-    let t = Thread::open(a)?;
+    let (t, h) = Thread::open(a)?;
     let reply = a.text("reply").map(|s| Print::read(s).ok_or("Use an id from comments")).transpose()?;
     let parent = reply.as_ref().map(|id| t.post(id)).transpose()?;
     let page = a.number("page").or_else(|| parent.and_then(|p| p.page));
@@ -190,6 +225,12 @@ fn comment(a: &Asked) -> R<Answer> {
         return Err("There's no such page".into());
     }
     t.write(|by, number| {
+        h.policy.check_post(by)?;
+        if let (Some(id), Some(p)) = (reply, parent)
+            && h.policy.visibility(id, p) != Visibility::Shown
+        {
+            return Err("That comment is not visible".into());
+        }
         let post = Comment {
             by,
             number,
@@ -209,11 +250,14 @@ fn comment(a: &Asked) -> R<Answer> {
     })
 }
 fn respond(a: &Asked) -> R<Answer> {
-    let t = Thread::open(a)?;
+    let (t, h) = Thread::open(a)?;
     let comment = a.text("comment").and_then(Print::read).ok_or("Use an id from comments")?;
     let post = t.post(&comment)?;
     t.write(|by, number| {
         let action = a.text("action").unwrap_or_default().to_owned();
+        if action == "vote" && (h.policy.banned(by) || h.policy.visibility(comment, post) != Visibility::Shown) {
+            return Err("You cannot vote on this comment".into());
+        }
         let response = Response { by, number, to: t.group, about: t.release, comment, action };
         if !response.applies(post) {
             return Err("Vote for another reader’s comment or retract one of your own".into());
@@ -225,7 +269,11 @@ fn respond(a: &Asked) -> R<Answer> {
     })
 }
 fn comments(a: &Asked) -> R<Answer> {
-    let t = Thread::open(a)?;
+    let (t, h) = Thread::open(a)?;
+    let review = a.yes("review");
+    if review && !govern::existing(&t.identity).is_ok_and(|k| h.policy.can_review(k.public())) {
+        return Err("Only a moderator can review comments".into());
+    }
     let through = a
         .shelf()?
         .work_of(&t.release)?
@@ -233,7 +281,10 @@ fn comments(a: &Asked) -> R<Answer> {
     let mut covered = 0;
     let mut rows = vec![];
     let mut totals = BTreeMap::new();
-    for (id, _) in &t.votes {
+    for (id, voter) in &t.votes {
+        if h.policy.banned(*voter) {
+            continue;
+        }
         *totals.entry(*id).or_insert(0usize) += 1;
     }
     for (id, p) in &t.posts {
@@ -243,18 +294,27 @@ fn comments(a: &Asked) -> R<Answer> {
         if p.reply.is_some_and(|parent| !t.posts.get(&parent).is_some_and(|original| p.answers(original))) {
             continue;
         }
+        let state = match h.policy.visibility(*id, p) {
+            Visibility::Shown => "shown",
+            Visibility::Waiting if review => "waiting",
+            Visibility::Hidden if review => "hidden",
+            _ => continue,
+        };
         if !a.yes("reveal") && !p.visible(through) {
             covered += 1;
             continue;
         }
-        rows.push((totals.get(id).copied().unwrap_or(0), id, p));
+        rows.push((totals.get(id).copied().unwrap_or(0), id, p, state));
     }
     if a.yes("top") {
         rows.sort_by_key(|row| std::cmp::Reverse(row.0));
     }
     let mut text = String::new();
     let mut out = vec![];
-    for (votes, id, p) in rows {
+    for (votes, id, p, state) in rows {
+        if review {
+            writeln!(text, "{state}")?;
+        }
         if let Some(page) = p.page {
             writeln!(text, "Page {page}")?;
         }
@@ -262,7 +322,7 @@ fn comments(a: &Asked) -> R<Answer> {
             writeln!(text, "Reply to {reply}")?;
         }
         writeln!(text, "{} · {} · {votes} votes\n{}\n{id}", p.name, p.by, p.say)?;
-        out.push(json!({"id":id,"by":p.by,"name":p.name,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes}));
+        out.push(json!({"id":id,"by":p.by,"name":p.name,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state}));
     }
     if out.is_empty() {
         text.push_str("No visible comments yet\n");

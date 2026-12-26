@@ -32,6 +32,10 @@ impl Shelf {
     pub(crate) fn folder(&self) -> &str {
         &self.called
     }
+    /// Only the default or an explicit resume lets guests receive new replies.
+    pub(crate) fn guest_pause(&self) -> R<bool> {
+        Ok(!matches!(self.own("paused")?.as_deref(), None | Some("0")))
+    }
     pub(crate) fn own(&self, name: &str) -> R<Option<String>> {
         if chosen(name) {
             let sql = "select value from yours.choice where shelf = ? and name = ?";
@@ -105,6 +109,11 @@ mod tests {
         let (one, two) = (home.join("one"), home.join("two"));
         let at = home.join(format!("{}-{}.db", called(&home, &one), db::shape()));
         let shelf = Shelf::open(&home, &one).unwrap();
+        assert!(!shelf.guest_pause().unwrap());
+        shelf.set("paused", "unknown").unwrap();
+        assert!(shelf.guest_pause().unwrap());
+        shelf.set("paused", "0").unwrap();
+        assert!(!shelf.guest_pause().unwrap());
         shelf.set("limit", "5").unwrap();
         shelf.set("paused", "1").unwrap();
         shelf.set("known", "1").unwrap();
