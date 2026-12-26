@@ -1,26 +1,4 @@
 import AppKit
-import ExactAppModules
-
-/// Turns pages on a Mac: a click at the side, the arrow keys, space, or two fingers on the trackpad.
-/// Paper that curls is made by a phone, so here it slides.
-final class Book: LocalFerry_BookPages {
-  private let stage = Stage()
-  override var view: ExactNativeView { stage }
-
-  override init(events: ExactNativeEvents) {
-    super.init(events: events)
-    stage.turned = { [weak self] at, last in try? self?.emitTurned(Spot(at: Double(at), last: Double(last))) }
-    stage.beyond = { [weak self] way in try? self?.emitBeyond(Double(way)) }
-    stage.middle = { [weak self] in try? self?.emitMiddle("") }
-    stage.held = { [weak self] in try? self?.emitHeld(Double($0)) }
-  }
-  override func update(_ props: Props) {
-    stage.show(
-      Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after, trim: props.trim),
-      taps: props.taps, go: (Int(props.page), props.jump))
-  }
-  override func destroy() { stage.close() }
-}
 
 /// A view that counts down from the top, like everything else here.
 class Sheet: NSView {
@@ -33,11 +11,12 @@ private final class Zoom: NSScrollView {
   override func scrollWheel(with event: NSEvent) { if near { super.scrollWheel(with: event) } else { swiped(event) } }
 }
 
-final class Stage: ExactNativeView {
+final class Stage: NSView {
   /// Everything that changes how the book is made. The rest can change while it's open.
   struct Look: Equatable {
     var rows = "", base = "", rtl = false, wide = false, turn = "", end = "", paper = "", before = false, after = false, trim = false
   }
+  var opened: (Stage) -> Void = { _ in }
   var turned: (Int, Int) -> Void = { _, _ in }
   var beyond: (Int) -> Void = { _ in }
   var middle: () -> Void = {}
@@ -72,6 +51,10 @@ final class Stage: ExactNativeView {
     zoom.allowsMagnification = true
     (zoom.minMagnification, zoom.maxMagnification) = (1, 4)
     (zoom.drawsBackground, zoom.automaticallyAdjustsContentInsets) = (false, false)
+    setAccessibilityElement(true)
+    setAccessibilityRole(.group)
+    setAccessibilityLabel("Comic reader")
+    setAccessibilityHelp("Press Return for controls. Use the arrow keys or Space to turn pages.")
     zoom.documentView = table
     zoom.swiped = { [weak self] in self?.swiped($0) }
     addSubview(zoom)
@@ -105,7 +88,7 @@ final class Stage: ExactNativeView {
     (busy, waiting, pull) = (false, 0, nil)
     zoom.magnification = 1
     turn(to: leaf(with: at), animated: false)
-    Taken.open(on: self)
+    opened(self)
   }
   /// What's on the screen, if it's pages and you haven't zoomed in on them.
   var spread: Spread? {
@@ -296,7 +279,13 @@ final class Stage: ExactNativeView {
     zoom.animator().setMagnification(closer.by, centeredAt: NSPoint(x: closer.middle ?? point.x, y: point.y))
   }
   override func rightMouseDown(with event: NSEvent) { ask(table.convert(event.locationInWindow, from: nil).x) }
-  override func accessibilityPerformShowMenu() -> Bool { ask(0); return true }
+  override func accessibilityPerformPress() -> Bool { middle(); return true }
+  override func accessibilityPerformShowMenu() -> Bool {
+    // A cover can be on either side. A blank slot or an unsupported page has no menu.
+    guard let page = open?.slots.compactMap(\.page).filter(\.opens).min(by: { $0.at < $1.at }) else { return false }
+    held(page.at)
+    return true
+  }
   private func ask(_ x: CGFloat) {
     if let page = open?.page(at: x, of: table.bounds.width), page.opens { held(page.at) }
   }
@@ -307,10 +296,15 @@ final class Stage: ExactNativeView {
     switch event.specialKey {
     case .leftArrow: step(look.rtl ? 1 : -1)
     case .rightArrow: step(look.rtl ? -1 : 1)
-    case .pageDown, .downArrow: step(1)
-    case .pageUp, .upArrow: step(-1)
-    case _ where event.charactersIgnoringModifiers == " ": step(event.modifierFlags.contains(.shift) ? -1 : 1)
+    case .pageDown, .downArrow: read(1)
+    case .pageUp, .upArrow: read(-1)
+    case _ where event.charactersIgnoringModifiers == " ": read(event.modifierFlags.contains(.shift) ? -1 : 1)
+    case _ where event.charactersIgnoringModifiers == "\r" || event.charactersIgnoringModifiers == "\u{3}":
+      if !event.isARepeat { middle() }
     default: super.keyDown(with: event)
     }
+  }
+  private func read(_ by: Int) {
+    if shown?.scrollEnding(by) != true { step(by) }
   }
 }

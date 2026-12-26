@@ -20,7 +20,7 @@ jobs:
         with: { node-version: 26 }
       - run: npm run performance
       - name: The core works with no operating system at all
-        run: cargo build -p ferry-core --target wasm32v1-none
+        run: cargo build -p ferry-core -p ferry-discussion --target wasm32v1-none
       - name: The ML-DSA that web pages carry was made from the source here
         run: prototype/mldsa/make.sh check
   proofs:
@@ -77,6 +77,9 @@ jobs:
       - name: Check Mac keyboard shortcuts and Finder drops
         if: runner.os == 'macOS'
         run: app/tests/keys.sh
+      - name: Check temporary server pages and image limits
+        if: runner.os == 'macOS'
+        run: sh app/tests/stream.sh
       - name: Read generated CBR and CB7 comics and link both iOS targets
         if: runner.os == 'macOS'
         run: app/tests/archive.sh

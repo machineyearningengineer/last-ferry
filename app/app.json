@@ -9,6 +9,7 @@
     "name": "Ferry",
     "version": "0.1.0"
   },
+  "grants": ["clipboard.write"],
   "packages": [
     "local/ferry"
   ],

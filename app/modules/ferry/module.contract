@@ -9,6 +9,8 @@ module:
   // Opens the folder, and says where its pictures are. Do it again after adding comics or coming back to the app.
   async open() -> string
   async ask(name: string, told: string) -> string
+  // A temporary app:/tmp image for the reader. Asking for a page never sends a reading position.
+  async streamPage(at: string, book: string, page: number) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
   stream copying: string latest-value

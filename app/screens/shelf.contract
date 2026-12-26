@@ -1,4 +1,4 @@
-use Series, aloud, arriving, filled, partly, said, under, waits, where from "./shapes.contract"
+use Sharing, Series, aloud, arriving, filled, partly, said, under, waits, where from "./shapes.contract"
 use Cover, Hush, Lamp, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use Ring from "./piles.contract"
@@ -116,9 +116,13 @@ component Listed:
         none:
           column(width=0)
 
-// Everything on its way, with one pause for all of it.
+// Downloads and guest sharing are independent. Resuming a download must never restart sharing.
 component Arriving:
   props:
+    traffic: Sharing
+    sharing: bool
+    changing: bool
+    toggle: action
     tall: number
     all: Series[60]
     at: string
@@ -131,10 +135,22 @@ component Arriving:
   derive resting = all.every(s => match s.coming { case some(c) => c.paused || c.over, case none => true })
   derive left = all.some(s => match s.coming { case some(c) => !c.over, case none => false })
   view:
-    if all.isEmpty():
+    if all.isEmpty() && !sharing:
       text("It’s all here.", padding=`0 ${edge}px 32px 20px`, color=look.sub, testId="all-here")
     // At most 60, and a name can be long, so each is as tall as it needs.
     scroll(id="arriving-list", width="100%", max-height=tall, testId="arriving-list"):
+      if sharing:
+        column(padding=`8px ${edge}px 20px 20px`, gap=8, width="100%", box-sizing="border-box", testId="sharing"):
+          if traffic.recent > 0:
+            row(gap=8, align-items="center"):
+              Lamp(lit=true)
+              text("Pages sent moments ago", class=Strong, color=look.ink, flex=1, testId="sending-now")
+          text(`${traffic.today} sent to guests today`, class=Small, color=look.sub, testId="sent-today")
+          if traffic.enabled:
+            Plain(says=(changing ? "Changing…" : traffic.paused ? "Resume guest sharing" : "Pause guest sharing"), press=toggle, id="pause-sharing")
+            text("Your paired devices can still copy while guest sharing is paused.", class=Small, color=look.sub)
+        if !all.isEmpty():
+          text("Downloads", class=Strong, color=look.ink, padding="0 20px 8px")
       for s in all key=s.id:
         column(width="100%"):
           match s.coming:
@@ -156,7 +172,7 @@ component Arriving:
               column(width=0)
       if left:
         column(padding=`12px ${edge}px 32px 20px`):
-          Plain(says=(resting ? "Resume everything" : "Pause everything"), press=hush("", resting), id="hush-all")
+          Plain(says=(resting ? "Resume downloads" : "Pause downloads"), press=hush("", resting), id="hush-all")
 
 // What you were in the middle of. The picture opens it, like every other cover, and the button goes straight back to
 // the page. Only the latest gets the lamp.

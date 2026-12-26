@@ -27,7 +27,8 @@ fn made(root: &Path) -> Any<Vec<(&'static str, String)>> {
     let parts = [read("app/look/parts.contract")?, read("app/look/choice.contract")?];
     Ok(vec![
         ("DESIGN.md", look::design(&look, &parts, &read("DESIGN.md")?)?),
-        ("core/src/format.rs", format::rust(&format)?),
+        ("core/src/format.rs", format::rust(&format, false)?),
+        ("core/discussion/src/format.rs", format::rust(&format, true)?),
         ("spec/cases.json", cases::all()?),
         ("docs/grid.md", grid::page(&read("spec/grid.json")?)?),
         ("site/look.css", look::css(&look)?),

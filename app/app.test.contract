@@ -6,6 +6,8 @@ answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","h
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
 answer call "restyle" with true
 answer call "coming" with []
+answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false}
+answer call "pauseSharing" with true
 answer call "devices" with {"all":[],"news":0}
 answer call "join" with {"with":"Desk","heard":3,"others":[]}
 answer call "hold" with true
@@ -58,7 +60,7 @@ answer call "remembered" with {"all":[],"count":0}
 answer call "connect" with {"at":"s1","title":"Attic"}
 answer call "disconnect" with true
 answer call "keepFrom" with true
-answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":false,"keep":"keep-top","things":[{"id":"s1.a","title":"All series","on":"s1","at":"s1.a","progress":false,"here":false,"why":"","keep":""}],"next":null}
+answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":false,"keep":"keep-top","things":[{"id":"s1.a","title":"All series","on":"s1","at":"s1.a","stream":0,"progress":false,"here":false,"why":"","keep":""}],"next":null}
 
 test "the shelf shows every series, and what you're in the middle of":
   size 466x678
@@ -633,7 +635,7 @@ test "the lamp lists everything arriving, with one pause for all of it":
   answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":true,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   tap "hush-all"
   clock data
-  expect text "hush-all" == "Resume everything"
+  expect text "hush-all" == "Resume downloads"
   // Nothing is cut off, however many lines a row has.
   expect layout "drop-9" height >= 48
   expect layout "drop-9" bottom <= 640
@@ -1191,11 +1193,18 @@ test "a page this version can't open says so, and nothing comes until you say":
   clock data
   expect tree has "asks"
   expect tree has "cant-1"
+  fail call "resume" as unavailable times 1
+  tap "keep-anyway"
+  clock data
+  expect tree has "reader-problem"
+  expect tree has "keep-anyway"
+  answer call "resume" with true
   answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":false},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   tap "keep-anyway"
   clock data
   clock data
   expect tree missing "asks"
+  expect tree missing "reader-problem"
   expect tree has "cant-1"
 
 test "a server is connected, looked round, and a series kept":
@@ -1219,12 +1228,13 @@ test "a server is connected, looked round, and a series kept":
   expect state address == ""
   expect tree has "there-s1.a"
   expect tree missing "keep-all"
-  answer call "browse" with {"leaf":"s1.a","on":"s1.a","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1.a","at":null,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.a","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"},{"id":"b3","title":"Night Garden 3","on":"s1.a","at":null,"progress":false,"here":false,"why":"a CBR, which Ferry can't open yet","keep":"keep-b3"}],"next":null}
+  answer call "browse" with {"leaf":"s1.a","on":"s1.a","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1.a","at":null,"stream":0,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.a","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b2"},{"id":"b3","title":"Night Garden 3","on":"s1.a","at":null,"stream":0,"progress":false,"here":false,"why":"a CBR, which Ferry can't open yet","keep":"keep-b3"}],"next":null}
   tap "there-s1.a"
   clock data
   clock settle
   clock data
   expect tree has "kept-b1"
+  expect tree missing "stream-b2"
   expect name "keep-b2" == "Keep Night Garden 2"
   expect tree missing "keep-b3"
   expect layout "keep-b2" height >= 48
@@ -1245,7 +1255,7 @@ test "a server is connected, looked round, and a series kept":
 
 test "one comic can be kept from a server, and the rest stay there":
   answer call "servers" with [{"at":"s1","title":"Attic"}]
-  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"progress":false,"here":false,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
   size 466x678
   clock data
   tap "new"
@@ -1267,7 +1277,7 @@ test "one comic can be kept from a server, and the rest stay there":
 
 test "a series that ended with some left out says so, and each can still be kept":
   answer call "servers" with [{"at":"s1","title":"Attic"}]
-  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.p2","at":null,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"stream":0,"progress":false,"here":true,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1.p2","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
   answer call "coming" with [{"id":"keep-1","title":"Night Garden","here":1,"chapters":1,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":{"release":"","label":"","have":1,"pages":2,"after":0,"paused":false,"stuck":true,"from":"Attic","why":"Left out 1 comic, because you removed them","over":true,"odd":[]},"job":"keep-1"}]
   size 466x678
   clock data
@@ -2208,7 +2218,7 @@ test "language and translator menus stack exclusions and let you remove just one
 
 test "server progress is a one-off choice for the comic you kept":
   answer call "servers" with [{"at":"s1","title":"Attic"}]
-  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"progress":true,"here":true,"why":"","keep":"keep-b1"}],"next":null}
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":0,"progress":true,"here":true,"why":"","keep":"keep-b1"}],"next":null}
   answer call "serverProgress" with {"server":"Attic","here":"Page 4","there":"Page 2","ahead":true,"behind":false}
   size 390x844
   clock data
@@ -2267,3 +2277,542 @@ test "the engine opens the next unread chapter from the shelf":
   expect state release == "fixture-2"
   expect text "reading" == "Chapter 2"
   expect state total == 2
+
+test "a rating problem stays beside the comic until the reader tries again":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "rate" as unavailable times 1
+  tap "rate-open"
+  tap "rate-loved"
+  clock data
+  expect text "change-error" == "Ferry couldn’t save your rating. Try again."
+  expect text "rate-current" == "Rate"
+  answer call "rate" with true
+  tap "rate-open"
+  tap "rate-liked"
+  clock data
+  expect tree missing "change-error"
+
+test "a late rating failure must not follow the reader to a second comic":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "rate" as unavailable times 1
+  tap "rate-open"
+  tap "rate-loved"
+  back
+  clock settle
+  tap "series-3"
+  clock settle
+  clock data
+  expect state inside == "3"
+  expect tree missing "change-error"
+
+test "a failed pile still has the name you typed":
+  size 390x844
+  clock data
+  tap "series-2" contextmenu
+  tap "menu-piles"
+  tap "add-to-pile"
+  clock settle
+  clock data
+  type "new-pile" "Later"
+  fail call "newPile" as unavailable times 1
+  tap "make-pile"
+  clock data
+  expect text "change-error" == "Ferry couldn’t update this pile. Try again."
+  expect state pile_name == "Later"
+  answer call "newPile" with {"id":"p2","says":"Made Later","undo":"[]"}
+  tap "make-pile"
+  clock data
+  expect tree missing "change-error"
+  expect state pile_name == ""
+
+test "chapter edits and their undo can both be retried":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "work-r5" contextmenu
+  clock settle
+  fail call "finishTo" as unavailable times 1
+  tap "up-to-here"
+  clock data
+  expect text "change-error" == "Ferry couldn’t mark these chapters as read. Try again."
+  answer call "finishTo" with {"id":"r2","says":"Marked 3 chapters as read","undo":"[]"}
+  tap "up-to-here"
+  clock data
+  clock settle
+  expect tree missing "change-error"
+  fail call "stepBack" as unavailable times 1
+  tap "undo-now"
+  clock data
+  expect text "change-error" == "Ferry couldn’t finish undoing that change. Try again."
+  clock +11000
+  expect tree has "undo-now"
+  answer call "stepBack" with true
+  tap "undo-now"
+  clock data
+  expect tree missing "undo-now"
+  expect tree missing "change-error"
+
+test "if deleting removed comics fails, ask for confirmation again":
+  answer call "removed" with [{"id":"77","title":"Blue Hour","chapters":10,"days":26,"here":10,"size":"12 MB"}]
+  size 390x844
+  clock data
+  tap "other"
+  tap "removed-open"
+  clock settle
+  clock data
+  fail call "emptyBin" as unavailable times 1
+  tap "empty"
+  tap "empty"
+  clock data
+  expect tree has "change-error"
+  expect state sure == false
+  expect tree has "undo-77"
+  tap "dismiss-change"
+  expect tree missing "change-error"
+
+test "a failed Removed lookup is not an empty bin":
+  fail call "removed" as unavailable times 1
+  size 390x844
+  clock data
+  tap "other"
+  tap "removed-open"
+  clock settle
+  clock data
+  expect tree has "load-error"
+  expect tree missing "none-removed"
+
+test "a reading direction that could not be saved can be chosen again":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "options"
+  clock settle
+  fail call "turn" as unavailable times 1
+  tap "way-rtl"
+  clock data
+  expect tree has "way-error"
+  answer call "turn" with true
+  tap "way-rtl"
+  clock data
+  expect tree missing "way-error"
+
+test "bookmarks retry a failed load without claiming the list is empty":
+  size 390x844
+  clock data
+  fail call "marks" as unavailable times 1
+  tap "other"
+  tap "marks"
+  clock settle
+  clock data
+  expect tree has "load-error"
+  expect tree missing "no-marks"
+  answer call "marks" with []
+  tap "load-retry"
+  clock data
+  expect tree missing "load-error"
+  expect tree has "no-marks"
+
+test "failed chapter search is different from no matches":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "chapters" as unavailable times 1
+  type "seek" "Fog"
+  clock data
+  expect tree has "load-error"
+  expect tree missing "no-chapter"
+  answer call "chapters" with []
+  tap "load-retry"
+  clock data
+  expect tree missing "load-error"
+  expect tree has "no-chapter"
+
+test "an idle private shelf does not advertise sharing controls":
+  size 375x667
+  clock data
+  tap "arriving"
+  clock settle
+  expect tree missing "sharing"
+  expect tree has "all-here"
+
+test "the lamp shows recent uploads and guest pause is separate from downloads":
+  answer call "sharing" with {"recent":1,"paused":false,"sent":1250000,"today":"1.3 MB","enabled":true}
+  size 375x667
+  clock data
+  expect name "arriving" == "Transfers, pages recently sent"
+  tap "arriving"
+  clock settle
+  expect text "sent-today" == "1.3 MB sent to guests today"
+  expect tree has "sending-now"
+  expect tree missing "hush-all"
+  expect tree missing "all-here"
+  expect text "pause-sharing" == "Pause guest sharing"
+  answer call "sharing" with {"recent":0,"paused":true,"sent":1250000,"today":"1.3 MB","enabled":true}
+  tap "pause-sharing"
+  clock data
+  expect text "pause-sharing" == "Resume guest sharing"
+  expect tree missing "sending-now"
+  answer call "pauseSharing" with false
+  answer call "sharing" with {"recent":0,"paused":false,"sent":1250000,"today":"1.3 MB","enabled":true}
+  tap "pause-sharing"
+  clock data
+  expect text "pause-sharing" == "Pause guest sharing"
+
+test "a cover and its chapter light up and go quiet without reopening the book":
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":true}
+  answer call "reading" with []
+  answer call "piles" with []
+  answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":3,"chapters":4,"missing":1,"read":2,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  size 375x667
+  clock data
+  clock settle
+  expect name "series-1" == "Blue Hour, 3 of 4 saved, 2 of 4 read, 1 chapter missing"
+  answer call "sharing" with {"recent":1,"paused":false,"sent":512,"today":"512 bytes","enabled":true}
+  answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":3,"chapters":4,"missing":1,"read":2,"cover":"aa","first":"r1","sending":true,"matched":null,"coming":null,"job":"","now":null}],"next":null}
+  clock +3000
+  clock data
+  clock +10
+  clock data
+  expect name "series-1" == "Blue Hour, 3 of 4 saved, 2 of 4 read, 1 chapter missing, being sent to somebody"
+  answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":true,"missing":0,"others":[],"heading":"Volume 1","ends":"top ","credit":"","came":false},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"heading":"","ends":" ","credit":"","came":true},{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":2,"others":[],"heading":"Volume 2","ends":" bottom","credit":"","came":false}]
+  tap "series-1"
+  clock settle
+  clock data
+  expect tree has "sending-r1"
+  expect layout "others-r1" right <= 375
+  answer call "sharing" with {"recent":0,"paused":false,"sent":512,"today":"512 bytes","enabled":true}
+  answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[],"heading":"Volume 1","ends":"top ","credit":"","came":false},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"heading":"","ends":" ","credit":"","came":true},{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":2,"others":[],"heading":"Volume 2","ends":" bottom","credit":"","came":false}]
+  clock +3000
+  clock data
+  clock +10
+  clock data
+  expect tree missing "sending-r1"
+
+test "when pausing sharing fails downloads stay separate and the button still offers pause":
+  answer call "sharing" with {"recent":1,"paused":false,"sent":1200,"today":"1.2 KB","enabled":true}
+  answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
+  size 375x667
+  clock data
+  tap "arriving"
+  clock settle
+  fail call "pauseSharing" as unavailable times 1
+  tap "pause-sharing"
+  clock data
+  expect text "change-error" == "Ferry couldn’t change guest sharing. Try again."
+  expect text "pause-sharing" == "Pause guest sharing"
+  expect text "hush-all" == "Pause downloads"
+  expect layout "pause-sharing" right <= 375
+  expect layout "hush-all" bottom <= 667
+
+test "a chapter link on launch waits for Open, then goes to the linked page":
+  at "/join?link=ferry%3Akey%2Frelease%3Fpage%3Dprint"
+  size 390x844
+  clock data
+  clock +10
+  clock settle
+  expect state link == "ferry:key/release?page=print"
+  expect state pairing == ""
+  expect tree missing "pair-link"
+  expect tree missing "link-via"
+  expect tree has "link-local"
+  expect state release == ""
+  answer call "openComic" with {"release":"r2","page":3}
+  tap "copy-go"
+  clock data
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state on == 3
+  expect state previewing_link == true
+  expect state saving_for == ""
+  expect state via == ""
+
+test "opening a missing chapter requires a separate choice before copying":
+  size 375x667
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "https://reader.invalid/#ferry:key/release?page=print"
+  fail call "openComic" as unavailable times 1
+  tap "copy-go"
+  clock data
+  expect tree has "link-via"
+  expect state trying_copy == false
+  expect tree missing "link-failed"
+  type "link-via" "ferry://test.invalid/?invite=one#owner"
+  fail call "openComic" as unavailable times 1
+  tap "copy-go"
+  clock data
+  expect state trying_copy == true
+  expect tree has "link-failed"
+  type "link" "ferry:another/release"
+  expect tree missing "link-failed"
+  expect tree missing "link-via"
+  expect state via == ""
+  expect state trying_copy == false
+
+test "a publisher link offers the shelf without pairing or opening a chapter":
+  size 390x844
+  clock data
+  type "app" "/join?link=ferry%3Akey%3Fat%3Dhttps%253A%252F%252Fsite.invalid%252F"
+  clock settle
+  clock data
+  clock +10
+  clock settle
+  expect tree has "link-via"
+  expect tree missing "pair-go"
+  expect state comic_link == false
+  expect state link == "ferry:key?at=https%3A%2F%2Fsite.invalid%2F"
+  expect state copy_current == false
+
+test "a new chapter link replaces the old reader even when it arrives mid-book":
+  size 390x844
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state release == "s1"
+  type "app" "/join?link=ferry%3Akey%2Frelease%3Fpage%3Dprint"
+  clock settle
+  clock data
+  clock +10
+  clock settle
+  answer call "openComic" with {"release":"r2","page":4}
+  tap "copy-go"
+  clock data
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state target == 4
+  expect state link == ""
+
+test "the reader copies the current page or the chapter without turning a page":
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 390x844
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  answer call "readerLink" with "ferry:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?page=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  tap "reader-links"
+  expect text "reader-copy-page" == "Copy page 1 link"
+  expect tree missing "reader-copy-last"
+  tap "reader-copy-page"
+  clock data
+  expect state linking_page == 1
+  expect text "reader-link-note" == "Page 1 link copied"
+  clock +4100
+  expect tree missing "reader-link-note"
+  answer call "readerLink" with "ferry:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  tap "reader-links"
+  tap "reader-copy-chapter"
+  clock data
+  expect state linking_page == 0
+  expect text "reader-link-note" == "Chapter link copied"
+  expect state on == 1
+  expect state release == "s1"
+
+test "a failed link can be retried and an invitation is never copied in its place":
+  size 420x600
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  fail call "readerLink" as unavailable times 1
+  tap "reader-links"
+  tap "reader-copy-page"
+  clock data
+  expect state linking_page == 5
+  expect text "reader-link-note" == "Ferry couldn’t make this link. Try again when the chapter is saved."
+  answer call "readerLink" with "ferry://example.invalid/#test"
+  tap "reader-links"
+  tap "reader-copy-chapter"
+  clock data
+  expect text "reader-link-note" == "Ferry couldn’t make this link."
+  answer call "readerLink" with "ferry:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?page=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  tap "reader-links"
+  tap "reader-copy-page"
+  clock data
+  expect text "reader-link-note" == "Page 5 link copied"
+  expect state on == 5
+
+test "a confirmed invitation for just this chapter opens it, then leaves no invitation in the form":
+  size 390x844
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "ferry:author/chapter?page=leaf"
+  fail call "openComic" as unavailable times 1
+  tap "copy-go"
+  clock data
+  type "link-via" "ferry://test.invalid/?invite=one#owner"
+  answer call "openComic" with {"release":"r2","page":6}
+  tap "copy-go"
+  clock data
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state on == 6
+  expect state via == ""
+  expect state link == ""
+  back
+  clock settle
+  tap "new"
+  tap "copy"
+  clock settle
+  expect disabled "copy-go"
+  expect tree missing "link-via"
+
+test "a new incoming link clears the previous request and its private invitation":
+  size 390x844
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "ferry:author/first"
+  fail call "openComic" as unavailable times 1
+  tap "copy-go"
+  clock data
+  type "link-via" "ferry://test.invalid/?invite=one#owner"
+  type "app" "/join?link=ferry%3Aauthor%2Fsecond"
+  clock settle
+  clock data
+  clock +10
+  clock settle
+  expect state release == ""
+  expect state via == ""
+  expect state link == "ferry:author/second"
+  expect tree has "link-local"
+
+test "read one server page at a time without keeping the book":
+  answer call "streamed" with "app:/tmp/ferry-stream/one.png"
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":3,"progress":true,"here":false,"why":"","keep":"keep-b1"}],"next":null}
+  size 390x844
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  expect name "stream-b1" == "Read Night Garden from the server, one page at a time"
+  expect layout "stream-b1" height >= 48
+  expect tree has "keep-b1"
+  tap "stream-b1"
+  clock settle
+  clock data
+  expect tree has "stream-image"
+  expect text "stream-count" == "1 of 3"
+  expect state stream_source == "s1"
+  expect state stream_book == "b1"
+  tap "stream-next"
+  clock data
+  expect text "stream-count" == "2 of 3"
+  tap "stream-next"
+  clock data
+  expect text "stream-count" == "3 of 3"
+  tap "stream-before"
+  clock data
+  expect text "stream-count" == "2 of 3"
+  back
+  clock settle
+  expect tree has "keep-b1"
+  tap "stream-b1"
+  clock settle
+  clock data
+  expect text "stream-count" == "1 of 3"
+
+test "a failed server page hides the old image and retries that page":
+  answer call "streamed" with "app:/tmp/ferry-stream/one.png"
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":3,"progress":true,"here":false,"why":"","keep":"keep-b1"}],"next":null}
+  size 390x844
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  tap "stream-b1"
+  clock settle
+  clock data
+  fail call "streamed" as unavailable times 1
+  tap "stream-next"
+  clock data
+  expect tree has "stream-error"
+  expect tree missing "stream-image"
+  expect text "stream-count" == "2 of 3"
+  answer call "streamed" with "app:/tmp/ferry-stream/two.png"
+  tap "stream-retry"
+  clock data
+  expect tree has "stream-image"
+  expect text "stream-count" == "2 of 3"
+
+test "a one-page stream needs no slider or next button":
+  answer call "streamed" with "app:/tmp/ferry-stream/one.png"
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":1,"progress":true,"here":false,"why":"","keep":"keep-b1"}],"next":null}
+  size 320x568
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  tap "stream-b1"
+  clock settle
+  clock data
+  expect tree has "stream-image"
+  expect tree missing "slider"
+  expect tree missing "stream-next"
+  expect text "stream-count" == "1 of 1"
+
+test "moving the dial previews a number without requesting that page":
+  answer call "streamed" with "app:/tmp/ferry-stream/one.png"
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"stream":3,"progress":true,"here":false,"why":"","keep":"keep-b1"}],"next":null}
+  size 844x390
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  tap "server-s1"
+  clock settle
+  clock data
+  tap "stream-b1"
+  clock settle
+  clock data
+  type "slider" "3"
+  expect text "stream-count" == "3 of 3"
+  expect state stream_number == 1
+  expect tree has "stream-image"
+  expect tree missing "stream-loading"

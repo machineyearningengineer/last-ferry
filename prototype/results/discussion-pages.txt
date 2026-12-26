@@ -1,0 +1,4 @@
+ok   the first page verifies one hundred signed comments
+ok   hiding an earlier comment does not skip the next one
+ok   hidden messages take no visible space
+ok   invalid page bounds are refused

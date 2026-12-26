@@ -1,6 +1,6 @@
 //! Writes down what was read a little at a time. Somebody who's reading a comic has to be able to save their place in
 //! between.
-use super::{Got, Job, Look, Report, reads, same};
+use super::{Got, Job, Look, reads, same};
 use crate::{
     R, coming,
     shelf::{Found, GAP, Opened, Shelf, Stamp},
@@ -13,6 +13,23 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+#[derive(Default)]
+pub(crate) struct Report {
+    pub(crate) files: usize,
+    pub(crate) read: usize,
+    pub(crate) bytes: u64,
+    pub(crate) later: usize,
+    pub(crate) gone: usize,
+    /// Known, but nobody read it, because it was away for some of the time. The next look decides.
+    pub(crate) missed: usize,
+    /// Even a newly restored file with no previous index entry can need another read.
+    pub(crate) incomplete: bool,
+    pub(crate) hands: usize,
+    pub(crate) took: Duration,
+    pub(crate) edited: Vec<PathBuf>,
+    pub(crate) damaged: Vec<(PathBuf, Vec<String>)>,
+}
 
 const OFTEN: Duration = Duration::from_secs(1);
 /// The most that's held in memory before it's written down, in bytes. It's also what keeps each write short.
@@ -153,13 +170,14 @@ pub(super) fn forget(shelf: &Shelf, gone: &[(&PathBuf, &Stamp)], r: &mut Report)
             r.missed += comic; // somebody put it back and wrote it down since we looked
         }
     }
+    shelf.unset("scanning")?;
     shelf.set("known", "1")?;
     change.commit()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{add, again, open, scan, scan_with};
+    use super::super::{Changes, add, again, open, scan, scan_by};
     use super::*;
     use crate::answers::looks::checked;
     use ferry_core::{
@@ -170,11 +188,22 @@ mod tests {
     };
     use std::{
         fs::File,
+        panic,
         sync::{
             atomic::{AtomicUsize, Ordering::Relaxed},
             mpsc::sync_channel,
         },
     };
+
+    fn scan_with(
+        shelf: &Shelf,
+        look: Look,
+        hands: Option<usize>,
+        only: Option<&Changes>,
+        open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
+    ) -> R<Report> {
+        scan_by(shelf, look, hands, only, open, &|_| Ok(()))
+    }
 
     #[test]
     fn only_the_big_files_jump_the_queue_on_fast_disks() {
@@ -334,6 +363,35 @@ mod tests {
         fs::rename(away, &shelf.root).unwrap();
         assert!(dirs.changes(&shelf, &empty, true).unwrap().is_empty());
     }
+    #[test]
+    fn only_a_whole_look_can_finish_an_interrupted_one() {
+        let (_t, home, shelf) = Temp::with(&["Old.cbz"]);
+        let other = shelf.again(&home).unwrap();
+        let was = shelf.own("library").unwrap();
+        for n in 0..=FILES {
+            cbz(&shelf.root.join(format!("{n}.cbz")), n as u8, 100);
+        }
+        let batches = std::cell::Cell::new(0);
+        let fail = |_: &[&Path]| {
+            batches.set(batches.get() + 1);
+            if batches.get() == 1 {
+                return Ok(());
+            }
+            // The first batch is visible on another connection before this one rolls back.
+            assert!(other.complete().is_err());
+            Err("stopped during the second batch".into())
+        };
+        assert!(super::super::scan_along(&shelf, &fail).is_err());
+        assert_eq!(batches.get(), 2);
+        assert!(super::super::scan_only(&other, Look::New, None, Some(&Changes::new())).is_err());
+        assert!(crate::sign::refresh(&other, &home).is_err());
+        assert_eq!(other.own("library").unwrap(), was);
+        scan(&other, Look::New, Some(1)).unwrap();
+        crate::sign::refresh(&shelf, &home).unwrap();
+        assert_eq!(shelf.stamps().unwrap().len(), FILES + 2);
+        assert_ne!(shelf.own("library").unwrap(), was);
+    }
+
     #[test]
     fn your_place_is_saved_while_a_slow_disk_is_read() {
         let names: Vec<String> = (0..16).map(|n| format!("{n}.cbz")).collect();

@@ -326,6 +326,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "deunicode"
+version = "1.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
+
+[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -434,6 +440,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferry-discussion"
+version = "0.1.0"
+dependencies = [
+ "ferry-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ferry-door"
 version = "0.1.0"
 dependencies = [
@@ -448,7 +463,9 @@ dependencies = [
  "aws-lc-rs",
  "base64",
  "crc32fast",
+ "deunicode",
  "ferry-core",
+ "ferry-discussion",
  "ferry-look",
  "getrandom 0.4.4",
  "lepton_jpeg",

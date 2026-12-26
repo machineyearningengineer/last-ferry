@@ -4,12 +4,12 @@ import { tmpdir } from "node:os"
 import { createServer } from "node:http"
 import { once } from "node:events"
 import { LISTS, REQUESTS, problems } from "./format.mjs"
-import { pack, newKey, seal } from "./pack.mjs"
+import { pack, newKey, seal, sha } from "./pack.mjs"
 import { share } from "./library.mjs"
 import { beacon } from "./news.mjs"
 import { community, speaker } from "./community.mjs"
 import { signed, sound } from "./ferry.js"
-import { layer } from "./words.mjs"
+import { layer, check as checkWords } from "./words.mjs"
 import { claims, ferry } from "./swarm.mjs"
 
 let bad = 0; const T = (name, found) => { bad += !!found.length; console.log((found.length ? "FAIL " : "ok   ") + name + (found.length ? ": " + found.slice(0, 3).join(", ") : "")) }
@@ -22,8 +22,35 @@ T("a words layer matches", problems("words", body(seal(key, layer(key.id, print,
 T("a comment matches", problems("comment", body(speaker(key, key.id)("comment", { about: print, name: "Ana", say: "Hi", page: 1 })))); T("an answer matches", problems("rate", body(speaker(key, key.id)("rate", { about: "story", of: "x", answer: "loved" }))))
 const caught = problems("release", { ...release, colour: "red", files: [{ ...release.files[0], bytes: "12" }], title: undefined }); T("the checker notices a new, a wrong and a missing field", caught.length === 3 ? [] : caught.concat("expected 3"))
 T("every shape named in the format exists", Object.values(LISTS).flatMap(l => Object.values(l.fields)).map(([t]) => Array.isArray(t) ? t[0] : t.replace("?", "")).filter(t => !["text", "count", "key", "print", "web", "any", "kind"].includes(t) && !LISTS[t]))
-const cases = JSON.parse(readFileSync(new URL("../spec/cases.json", import.meta.url))), opens = async raw => { try { const r = await signed(Buffer.from(raw), cases.by); return r.kind === "release" && sound(r.files) } catch { return false } }
-for (const [kind, want] of [["accept", true], ["refuse", false]]) T(`the web client agrees with the core on every list to ${kind}`, (await Promise.all(cases[kind].map(async ([why, raw]) => await opens(raw) === want ? [] : [why]))).flat())
+const cases = JSON.parse(readFileSync(new URL("../spec/cases.json", import.meta.url)))
+const groups = { release: cases, ...cases.lists }
+const releases = new Map(cases.accept.map(([, raw]) => [sha(raw), body(raw)]))
+const kinds = Object.keys(LISTS).filter(kind => !LISTS[kind].inside)
+T("every signed kind has both outcomes and every case names a signed kind", [
+  ...kinds.filter(kind => !groups[kind]?.accept?.length || !groups[kind]?.refuse?.length),
+  ...Object.keys(groups).filter(kind => !kinds.includes(kind))
+])
+async function opens(kind, raw) {
+  let it
+  try { it = await signed(Buffer.from(raw), cases.by) } catch { return false }
+  if (it.kind !== kind) return false
+  if (kind === "release") return sound(it.files)
+  // The check above adds the key position. Only the fields on the wire belong in the format check.
+  delete it.lock
+  if (problems(kind, it).length) return false
+  if (kind === "words") {
+    const source = releases.get(it.release)
+    if (!source) return false
+    try { checkWords(it, { ...source, print: it.release }) } catch { return false }
+  }
+  return true
+}
+for (const [kind, group] of Object.entries(groups)) for (const [result, want] of [["accept", true], ["refuse", false]]) {
+  const wrong = []
+  for (const [why, raw] of group[result]) if (await opens(kind, raw) !== want) wrong.push(why)
+  if (kind === "release") T(`the web client agrees with the core on every list to ${result}`, wrong)
+  else T(`the web signature reader and format checker agree on ${kind} cases to ${result}`, wrong)
+}
 // Every documented request, sent to the real program that should answer it.
 const up = async s => { s.listen(0); await once(s, "listening"); return "http://localhost:" + s.address().port }, news = beacon(), owner = newKey(), rooms = community(owner)
 const files = createServer((q, a) => { try { a.end(readFileSync(dir + q.url)) } catch { a.writeHead(404).end() } }); await f.carry(print, key.id, {})
