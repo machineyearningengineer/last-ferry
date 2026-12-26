@@ -92,7 +92,7 @@ test "a series says what it is, how far you are and where to go on":
   clock data
   expect text "begin" == "Continue Chapter 2"
   expect text "read" == "1 of 10 read"
-  expect tree has "route-current"
+  expect tree missing "route-current"
   expect tree missing "route-stops"
   expect text "chapter-count" == "10 chapters, 2 missing"
   expect text "missing" == "2 chapters missing"
@@ -106,7 +106,7 @@ test "a series says what it is, how far you are and where to go on":
   clock settle
   expect tree has "chapters"
 
-test "a short unread series shares the chapter stops without an amber current marker":
+test "a short unread series shows its count without repeating the chapter rail":
   size 1120x760
   answer call "about" with {"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["Harbour","Rainy"],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
   clock data
@@ -114,7 +114,7 @@ test "a short unread series shares the chapter stops without an amber current ma
   clock settle
   clock data
   expect text "read" == "3 chapters"
-  expect tree has "route-stops"
+  expect tree missing "route-stops"
   expect tree missing "route-current"
 
 test "a single finished chapter has one stop without a slider":
@@ -1406,14 +1406,36 @@ test "a pile opens where it is on the shelf, and closes again":
   clock settle
   clock data
   expect tree has "tray"
-  // It comes before the comics you haven't started, and what's in it stands under it, no bigger.
-  expect layout "pile-p1" right <= layout "series-2" left
-  expect layout "in-7" width == layout "pile-p1" width
-  expect layout "in-7" top >= layout "pile-p1" bottom
+  expect tree missing "pile-p1"
+  expect layout "in-7" width == layout "series-2" width
+  expect layout "in-7" bottom <= layout "series-2" top
   expect name "in-8" == "Far Shore, not on this device"
   tap "pile-close"
+  clock +250
   clock settle
   expect tree missing "tray"
+  expect tree has "pile-p1"
+  expect layout "pile-p1" right <= layout "series-2" left
+
+test "opening the second pile leaves the first and returns the stack on close":
+  size 1120x760
+  answer call "piles" with [{"id":"p2","name":"Earlier","title":"Earlier","note":"","count":1,"here":1,"covers":["aa"]},{"id":"p1","name":"Rainy days","title":"Rainy days","note":"","count":2,"here":2,"covers":["aa","bb"]}]
+  clock data
+  tap "pile-p1"
+  clock settle
+  clock data
+  clock +500
+  expect tree missing "pile-p1"
+  expect tree has "pile-p2"
+  expect tree has "in-8"
+  expect layout "pile-p2" right <= layout "in-7" left
+  expect layout "in-7" width == layout "pile-p2" width within 1
+  tap "pile-close"
+  clock +500
+  clock settle
+  expect tree missing "tray"
+  expect tree has "pile-p1"
+  expect tree has "pile-p2"
 
 test "nobody has to drag, and what you did can be undone":
   size 466x678

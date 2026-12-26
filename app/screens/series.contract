@@ -83,6 +83,7 @@ component Hero:
   state whole = false
   action more:
     whole = !whole
+  derive status = it.read > 0 ? `${it.read} of ${it.chapters} read` : wide && it.chapters > 0 ? many(it.chapters, "chapter") : ""
   derive choosing = picker.target == it.id && it.id != ""
   derive finding = search.target == it.id && it.id != ""
   derive keep_label = it.missing > 0 ? `Save ${it.chapters - it.here} more` : "Save all"
@@ -104,13 +105,15 @@ component Hero:
             Correct(target=it.id, chapter=false, title=title, number="", editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
             if !it.people.isEmpty():
               text(it.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=2)
-            if it.usual != "":
-              text(it.usual, class=Small, color=look.sub, line-clamp=2, testId="usual")
+            if status != "" || it.usual != "":
+              row(flex-wrap="wrap", align-items="center", column-gap=4):
+                if it.usual != "":
+                  text(status == "" ? it.usual : `${it.usual},`, class=Small, color=look.sub, line-clamp=2, testId="usual")
+                if status != "":
+                  text(status, class=Small, color=look.sub, testId="read")
           if !choosing && !finding:
             if wide:
-              column(gap=12):
-                ReadingProgress(it=it)
-                Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+              Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
               row(width="100%", gap=8, align-items="flex-start", flex-wrap="wrap"):
                 Rating(is=(it.rating ?? ""), rate=rate)
                 column(flex=1, min-width=80):
@@ -126,7 +129,6 @@ component Hero:
           Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
       else:
         if !wide:
-          ReadingProgress(it=it)
           Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
         // The rest is somewhere else, and each chapter comes when you open it.
         if it.here < it.chapters:
