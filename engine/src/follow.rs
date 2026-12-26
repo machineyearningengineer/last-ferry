@@ -11,7 +11,7 @@ use crate::{
     shelf::{Found, Stamp, same},
     theirs::{chapter, newest},
 };
-use ferry_core::{Print, format::Item, name};
+use ferry_core::{Print, PublicKey, format::Item, name};
 use std::{
     collections::{BTreeSet, HashSet},
     fs,
@@ -35,15 +35,36 @@ impl Copier<'_> {
         let (mark, list) = (format!("follow {key}"), now.1.list.to_string());
         // Before we stop, because they may have sent a new invitation when nothing on their shelf had changed.
         known::remember(self.home, &place, &now)?;
-        if shelf.own(&mark)?.as_ref() == Some(&list) {
-            return Ok(());
+        // The list and its missing covers move together, including when unfollow clears the mark.
+        let saved = shelf.own(&mark)?;
+        let mut lines = saved.as_deref().unwrap_or_default().lines();
+        let unchanged = lines.next() == Some(list.as_str());
+        let mut pending: HashSet<_> = lines.filter_map(Print::read).collect();
+        if unchanged {
+            if pending.is_empty() {
+                return Ok(());
+            }
+            let next = self.covers(&mut line, key, &pending, &pending, list)?;
+            return if Some(&next) == saved.as_ref() { Ok(()) } else { shelf.set(&mark, &next) };
         }
 
         let theirs: HashSet<Print> = items.iter().map(|item| item.release).collect();
+        pending.retain(|p| theirs.contains(p));
+        // If interrupted between saving a batch and recording its covers, recover from the
+        // waiting lists we already visit on a changed shelf.
+        if saved.is_some() {
+            shelf.unset(&mark)?;
+        }
         // They're dropped last, so where you were in one can come along to the one that's there now.
         let mut leaving = shelf.asleep()?;
         leaving.retain(|p| {
-            let note = Some(p).filter(|p| !theirs.contains(p)).and_then(|p| coming::find(&shelf.root, p));
+            if theirs.contains(p) {
+                if saved.is_none() {
+                    pending.insert(*p);
+                }
+                return false;
+            }
+            let note = coming::find(&shelf.root, p);
             note.and_then(|note| link(&note.from).ok()).is_some_and(|place| place.by == key)
         });
 
@@ -77,10 +98,11 @@ impl Copier<'_> {
             room(&shelf.root, new.iter().map(|(_, raw)| raw.len() as u64 * 2).sum(), self.keep)?;
             self.save(&new)?;
             done.queued += new.len();
-            self.covers(&mut line, &new)?;
+            pending.extend(new.iter().map(|(note, _)| note.release));
         }
         shelf.lists(&key.to_string(), &items.iter().map(|item| item.release).collect::<Vec<_>>())?;
         self.leave(&leaving)?;
+        let list = self.covers(&mut line, key, &pending, &theirs, list)?;
         done.any()?;
         // One that couldn't be read may be fine next time, so look again even if their shelf hasn't changed.
         if done.unreadable.is_empty() { shelf.set(&mark, &list) } else { Ok(()) }
@@ -151,25 +173,44 @@ impl Copier<'_> {
     }
 
     /// The first page we can show of each series that has none yet.
-    fn covers(&self, line: &mut Line, new: &[(Note, Vec<u8>)]) -> R<()> {
-        let works = new.iter().filter_map(|(note, _)| self.shelf.work_of(&note.release).transpose());
-        let ids: Vec<i64> = works.map(|w| w.map(|w| w.id)).collect::<R<_>>()?;
-        for id in self.shelf.series_with(&ids)?.into_iter().collect::<BTreeSet<_>>() {
+    fn covers(
+        &self,
+        line: &mut Line,
+        key: PublicKey,
+        pending: &HashSet<Print>,
+        allowed: &HashSet<Print>,
+        mut mark: String,
+    ) -> R<String> {
+        let mut series = BTreeSet::new();
+        for release in pending {
+            if let Some(id) = self.shelf.remote_series(release)? {
+                series.insert(id);
+            }
+        }
+        for id in series {
             let Some(work) = self.shelf.first_in(id)? else { continue };
             let work = self.shelf.latest(work)?;
+            let Some(release) = work.release.filter(|p| allowed.contains(p)) else { continue };
+            let Some(cover) = work.cover else { continue };
+            if coming::shows(self.shelf, &cover) {
+                continue;
+            }
+            let Some(note) = coming::find(&self.shelf.root, &release) else { continue };
+            if !note.asleep || !link(&note.from).is_ok_and(|place| place.by == key) {
+                continue;
+            }
             let Some(first) = self.shelf.pages_of(work.id)?.into_iter().find(Found::opens).map(|f| f.page()) else {
                 continue;
             };
-            let Some(note) = work.release.and_then(|p| coming::find(&self.shelf.root, &p)) else { continue };
-            if coming::shows(self.shelf, &first.print) {
-                continue;
-            }
             let mut part = Part::open(&self.shelf.root, &note, &first.print)?;
-            // It's only a cover, so a shelf without one is still a shelf.
-            if page::one(line, &first, &mut part).is_ok() {
+            // A cover is optional. Keep its release for a retry, never a path or an address.
+            if !note.held(&self.shelf.root) && page::one(line, &first, &mut part).is_ok() {
                 part.finish(None)?;
+            } else {
+                mark.push('\n');
+                mark.push_str(&release.to_string());
             }
         }
-        Ok(())
+        Ok(mark)
     }
 }

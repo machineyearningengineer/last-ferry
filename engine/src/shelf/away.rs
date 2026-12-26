@@ -64,7 +64,11 @@ impl Shelf {
     }
     /// Something left the shelf, so look at everybody's whole list next time. Another of your devices may still have it.
     pub(crate) fn unfollow(&self) -> R<()> {
-        self.db.run("delete from own where name like 'follow %'", []).map(drop)
+        self.db.run("delete from own where name > 'follow ' and name < 'follow!'", []).map(drop)
+    }
+    /// A cover retry is only for a chapter still waiting to be opened.
+    pub(crate) fn remote_series(&self, release: &Print) -> R<Option<i64>> {
+        self.db.one("select part from work where release = ? and away = 2", [release.as_bytes()], |r| r.get(0))
     }
     /// The first work in a series, which is the one its cover comes from.
     pub(crate) fn first_in(&self, series: i64) -> R<Option<Work>> {
@@ -130,6 +134,22 @@ mod tests {
     use crate::shelf::tests::{Temp, holds, stamp};
 
     #[test]
+    fn unfollow_forgets_pending_covers_without_reading_unrelated_marks() -> R<()> {
+        let t = Temp::new();
+        let shelf = Shelf::open(&t.0, Path::new("/comics"))?;
+        for n in 0..100 {
+            shelf.set(&format!("same {n}"), "here")?;
+        }
+        shelf.set("follow ann", "list\nmissing")?;
+        shelf.set("follow ben", "list")?;
+        shelf.unfollow()?;
+        assert!(shelf.own("follow ann")?.is_none());
+        assert!(shelf.own("follow ben")?.is_none());
+        assert_eq!(shelf.own("same 99")?.as_deref(), Some("here"));
+        Ok(())
+    }
+
+    #[test]
     fn waiting_lists_skip_whats_here_and_keep_listing_order() -> R<()> {
         let t = Temp::new();
         let shelf = Shelf::open(&t.0, Path::new("/comics"))?;
@@ -153,9 +173,12 @@ mod tests {
         }
         assert_eq!(shelf.coming()?, [b, d]);
         assert_eq!(shelf.asleep()?, [a, c]);
+        assert!(shelf.remote_series(&a)?.is_some());
+        assert!(shelf.remote_series(&b)?.is_none());
         shelf.wake(&a)?;
         assert_eq!(shelf.coming()?, [a, b, d]);
         assert_eq!(shelf.asleep()?, [c]);
+        assert!(shelf.remote_series(&a)?.is_none());
         Ok(())
     }
 }
