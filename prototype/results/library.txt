@@ -23,11 +23,4 @@ ok   a random check passes for an honest dock
 ok   and catches a dock that lost four pages but says it has them
 ok   a list can't send you to your own router
 ok   a page with no stated size is refused
-ok   an agent finds a work by name
-ok   it can see the cost first (5800 KB against a limit of 4883 KB)
-ok   it can't pass the limit a person set
-ok   within the limit it copies
-ok   no tool publishes, shares or deletes
-ok   a made-up tool or id is refused
-ok   an unknown MCP version is refused
 all passed

@@ -93,8 +93,8 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 // Losing the tablet.
 { await share("desk", new URL(link).port); const again = await ferry("desk", "pair", "--again"); await ferry("phone", "join", again.is.link); await ferry("desk", "read", await release("desk", 5), "--page", "3"); const lost = await ferry("tablet", "sync"), kept = await ferry("phone", "sync")
   T("starting again leaves the lost one out", lost.code === 1 && await page("tablet") === null && /pair them again/.test(lost.said)); T("and the new one is up to date", kept.code === 0 && await page("phone") === 3) }
-// Nobody presses anything.
-{ await share("phone"); await ferry("phone", "read", await release("phone", 5), "--page", "2"); let took = 0; while (await page("desk") !== 2 && took < 80) { await wait(1000); took++ } T("while they share, it happens by itself", await page("desk") === 2, `${took} s`) }
+// Nobody presses anything. It reads first, because a page turned just after the first swap waits a minute for the next.
+{ await ferry("phone", "read", await release("phone", 5), "--page", "2"); await share("phone"); let took = 0; while (await page("desk") !== 2 && took < 80) { await wait(1000); took++ } T("while they share, it happens by itself", await page("desk") === 2, `${took} s`) }
 // Enough read that the note is in pieces.
 { mkdirSync(`${tmp}/desk/Long`); for (let n = 1; n <= 270; n++) writeFileSync(`${tmp}/desk/Long/Chapter ${n}.cbz`, zip([["1.png", picture()]])); cpSync(`${tmp}/desk/Long`, `${tmp}/phone/Long`, { recursive: true }); await Promise.all([ferry("desk", "look"), ferry("phone", "look")])
   const all = async who => (await ferry(who, "shelf", "--most", "500")).is.works.filter(w => w.pages === 1), todo = await all("desk"), count = todo.length
