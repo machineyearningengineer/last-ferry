@@ -5,6 +5,7 @@ import { watch } from "node:fs"
 
 // A filter matching no tests still exits successfully. Require evidence for every law on main.
 const required = [
+  "shelf::db::performance::opening_a_chapter_costs_the_same_in_a_long_series",
   "shelf::db::performance::unrelated_series_cannot_multiply_the_cost_of_reading",
   "shelf::db::performance::adding_one_chapter_reads_one_and_leaves_old_pages_in_place",
   "scan::walk::tests::a_wide_folder_is_divided_once_and_every_file_keeps_its_turn",

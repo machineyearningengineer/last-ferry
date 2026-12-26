@@ -120,6 +120,8 @@ impl Db {
         if new {
             db.execute_batch(&format!("begin immediate; {} commit", SCHEMA))?;
         }
+        // Keep the same schema fingerprint so existing shelves gain the index without a rescan.
+        db.execute("create index if not exists work_rtl on work(part) where leftward or lang = 'ja'", [])?;
         db.execute("attach ? as yours", [at.with_file_name("yours.db").to_string_lossy()])?;
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
         // Somebody's place in a book can't be fetched again, so this waits for the disk.
@@ -205,6 +207,33 @@ fn fair(ask: &Statement, sql: &str, rows: usize) {
 mod tests {
     #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
     use super::*;
+
+    #[test]
+    fn an_existing_shelf_gains_the_direction_index_in_place() -> R<()> {
+        use crate::shelf::{
+            Shelf,
+            tests::{Temp, holds, stamp},
+        };
+        let home = Temp::new();
+        let root = Path::new("/comics");
+        let shelf = Shelf::open(&home.0, root)?;
+        shelf.db.it()?.execute_batch("drop index work_rtl")?;
+        let change = shelf.begin()?;
+        shelf.save(&root.join("Story/1.cbz"), stamp(1), &holds(&[1, 2]))?;
+        change.commit()?;
+        let book = shelf.works(&[], 1)?.remove(0);
+        shelf.db.run("update work set leftward = 1 where id = ?", [book.id])?;
+        let pages = shelf.pages_of(book.id)?;
+        shelf.recall(book.id, &crate::shelf::same(pages.iter().map(|p| p.print)))?;
+        shelf.mark(&book, 2, false)?;
+        drop(shelf);
+
+        let shelf = Shelf::open(&home.0, root)?;
+        let sql = "select id from work indexed by work_rtl where leftward or lang = 'ja'";
+        assert_eq!(shelf.db.all(sql, [], |r| r.get::<_, i64>(0))?, [book.id]);
+        assert_eq!(shelf.marks_in(&book)?, [2]);
+        Ok(())
+    }
 
     #[test]
     fn only_temporary_work_stays_in_memory() -> R<()> {

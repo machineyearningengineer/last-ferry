@@ -78,14 +78,7 @@ fn unrelated_series_cannot_multiply_the_cost_of_reading() -> R<()> {
         ("bookmark", [12, 600, 3]),
     ];
     for (((name, limit), before), after) in limits.into_iter().zip(small).zip(large) {
-        let units = ["statements", "SQLite steps", "row changes"];
-        for (((unit, cap), a), b) in units.into_iter().zip(limit).zip(before).zip(after) {
-            assert!(
-                b <= a * 2,
-                "{name}: 32 times as many chapters took {b} {unit}, up from {a}. Check loops and indexes."
-            );
-            assert!(a.max(b) <= cap, "{name}: {a} and {b} {unit}, limit {cap}. Check loops and indexes.");
-        }
+        check(name, limit, before, after);
     }
     Ok(())
 }
@@ -112,6 +105,52 @@ fn adding_one_chapter_reads_one_and_leaves_old_pages_in_place() -> R<()> {
         let report = scan::scan(&shelf, scan::Look::New, Some(1))?;
         assert_eq!((report.read, report.missed, report.gone), (expected, 0, 0));
         assert_eq!(shelf.total()?.pages, 64 + expected as u64);
+    }
+    Ok(())
+}
+
+fn check(name: &str, limit: [u64; 3], before: [u64; 3], after: [u64; 3]) {
+    let units = ["statements", "SQLite steps", "row changes"];
+    for (((unit, cap), a), b) in units.into_iter().zip(limit).zip(before).zip(after) {
+        assert!(b <= a * 2, "{name}: 32 times as many chapters took {b} {unit}, up from {a}. Check loops and indexes.");
+        assert!(a.max(b) <= cap, "{name}: {a} and {b} {unit}, limit {cap}. Check loops and indexes.");
+    }
+}
+
+fn fill(shelf: &Shelf, works: u32) -> R<()> {
+    let change = shelf.begin()?;
+    for n in 1..=works {
+        let at = format!("/comics/Story/Chapter {n}.cbz");
+        shelf.save(Path::new(&at), stamp(n.into()), &holds(&[2 * n, 2 * n + 1]))?;
+    }
+    change.commit()
+}
+
+#[test]
+fn opening_a_chapter_costs_the_same_in_a_long_series() -> R<()> {
+    let sample = |works| -> R<_> {
+        let t = Temp::new();
+        let shelf = Shelf::open(&t.0, Path::new("/comics"))?;
+        fill(&shelf, works)?;
+        let book = shelf.works(&[], 1)?.remove(0);
+        let open = |way: &str| {
+            measure(&shelf, way, || {
+                let chapter = crate::reading::chapter(&shelf, &book)?;
+                assert_eq!(chapter["way"], way);
+                assert_eq!(chapter["pages"].as_array().map(Vec::len), Some(2));
+                assert!(chapter["after"].is_object());
+                Ok(())
+            })
+        };
+        let plain = open("ltr")?;
+        shelf.db.run("update work set leftward = 1 where id = (select max(id) from work)", [])?;
+        let late = open("rtl")?;
+        shelf.db.run("update work set leftward = 0, lang = 'ja' where id = (select max(id) from work)", [])?;
+        Ok([plain, late, open("rtl")?])
+    };
+    let cases = ["left to right", "last chapter reads right to left", "last chapter in Japanese"];
+    for ((name, small), large) in cases.into_iter().zip(sample(40)?).zip(sample(1280)?) {
+        check(name, [20, 1200, 0], small, large);
     }
     Ok(())
 }
