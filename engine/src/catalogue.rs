@@ -249,7 +249,7 @@ fn catalogue(a: &Asked) -> R<Answer> {
     let _guard = disk::turn(&pins, &key.to_string())?;
     let pin = pins.join(key.to_string());
     check_pin(a.home, key, &catalogue.latest)?;
-    follows(known::seen(a.home, key).as_ref(), &catalogue.latest)?;
+    follows(known::seen(a.home, key)?.as_ref(), &catalogue.latest)?;
     if save {
         catalogue.save(&path)?;
     }
@@ -299,7 +299,7 @@ pub(crate) fn offers(home: &Path, key: PublicKey, author: PublicKey, id: Print) 
         let notice = limited(&cache.join("latest"), Latest::MOST)?;
         let c = Catalogue::read(key, None, notice, false, |p, n| limited(&cache.join(p.to_string()), n))?;
         check_pin(home, key, &c.latest)?;
-        follows(known::seen(home, key).as_ref(), &c.latest)?;
+        follows(known::seen(home, key)?.as_ref(), &c.latest)?;
         Ok(c.items.iter().any(|item| item.release == id && item.from == author))
     };
     check().unwrap_or(false)

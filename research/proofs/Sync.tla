@@ -4,7 +4,7 @@
 EXTENDS Naturals, FiniteSets
 CONSTANT Careful \* whether a new change is always later than what it changes, even on a slow clock
 Devices == 1..3
-Facts == {1} \* one is enough, because no fact ever looks at another
+Facts == {1} \* one independent record. SyncClock checks the effect of an unrelated timestamp
 Edits == 3
 Gone == 0 \* taken back, or never there
 VARIABLES has, old, all, clock

@@ -15,7 +15,7 @@ use crate::{
 use ferry_core::Print;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     fmt::Write,
     fs,
     os::unix::ffi::{OsStrExt, OsStringExt},
@@ -46,10 +46,14 @@ impl Kept {
         let was = v["was"].as_array()?.iter().map(path).collect::<Option<_>>()?;
         Some(Kept { days: v["days"].as_u64()?, day: v["day"].as_u64()?, was })
     }
-    /// When moving files, only a missing manifest can mean there is nothing to do.
+    /// An interrupted move can leave an empty folder. Anything inside needs a readable manifest.
     fn load(dir: &Path) -> R<Option<Kept>> {
         match Self::read(dir) {
-            None if fs::exists(dir.join("about.json"))? => Err("cannot read the list of removed files".into()),
+            None if fs::exists(dir)? && fs::read_dir(dir)?.next().is_some() => Err(format!(
+                "Cannot read the list of removed files in {}. Restore about.json and try again",
+                dir.display()
+            )
+            .into()),
             kept => Ok(kept),
         }
     }
@@ -112,11 +116,18 @@ pub(crate) fn settle(shelf: &Shelf) -> R<()> {
         return Ok(()); // its drive is away, so what has to move is still written down
     }
     let _turn = turn(&shelf.root)?;
-    settle_locked(shelf)
+    settle_locked(shelf).map(drop)
 }
 
-fn settle_locked(shelf: &Shelf) -> R<()> {
+fn settle_locked(shelf: &Shelf) -> R<HashSet<Print>> {
     let mut why = None;
+    let mut restored = HashSet::new();
+    let mut restore = |same: &Print| -> R<()> {
+        if back(shelf, same)? > 0 {
+            restored.insert(*same);
+        }
+        Ok(())
+    };
     for group in shelf.to_move()?.chunks(BATCH) {
         let mut done = vec![];
         for &same in group {
@@ -124,7 +135,7 @@ fn settle_locked(shelf: &Shelf) -> R<()> {
             let result = if version.as_ref().is_some_and(|(_, name)| !name.is_empty()) {
                 put(shelf, &same)
             } else {
-                back(shelf, &same).map(|_| vec![])
+                restore(&same).map(|_| vec![])
             };
             match result {
                 Ok(files) => done.push(Moved { same, version, files }),
@@ -137,7 +148,7 @@ fn settle_locked(shelf: &Shelf) -> R<()> {
         let Some(mut kept) = Kept::read(&dir) else { continue };
         let version = shelf.move_version(&same)?;
         if version.as_ref().is_none_or(|(_, name)| name.is_empty()) {
-            if let Err(e) = back(shelf, &same) {
+            if let Err(e) = restore(&same) {
                 why.get_or_insert(e);
             }
         } else if kept.day != today() {
@@ -153,7 +164,7 @@ fn settle_locked(shelf: &Shelf) -> R<()> {
         }
     }
     rescan(shelf)?;
-    why.map_or(Ok(()), Err)
+    why.map_or(Ok(restored), Err)
 }
 
 fn rescan(shelf: &Shelf) -> R<()> {
@@ -264,9 +275,16 @@ fn undo(a: &Asked) -> R<Answer> {
     if all.is_empty() {
         return Err("Nothing was removed with that `id`. `ferry removed` lists them".into());
     }
-    let here = all.iter().filter(|r| place(&shelf.root, &r.same).exists()).count();
-    shelf.say_gone(&all.iter().map(|r| (r.same, String::new())).collect::<Vec<_>>())?;
-    settle(&shelf)?;
+    let here = {
+        let _turn = turn(&shelf.root)?;
+        // Keep the original undo id usable if any chapter has lost its list.
+        for removal in &all {
+            Kept::load(&place(&shelf.root, &removal.same))?;
+        }
+        shelf.say_gone(&all.iter().map(|r| (r.same, String::new())).collect::<Vec<_>>())?;
+        let restored = settle_locked(&shelf)?;
+        all.iter().filter(|r| restored.contains(&r.same)).count()
+    };
     sign::refresh(&shelf, a.home)?;
     let n = |n: usize| many(n as u64, "chapter");
     let text = match all.len() - here {

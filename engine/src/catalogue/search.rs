@@ -79,7 +79,7 @@ pub(super) fn together(a: &Asked, key: PublicKey, path: PathBuf, expected: Optio
     for (id, (now, _)) in &notices {
         locks.push(disk::turn(&pins, id)?);
         check_pin(a.home, now.1.by, now)?;
-        follows(known::seen(a.home, now.1.by).as_ref(), now)?;
+        follows(known::seen(a.home, now.1.by)?.as_ref(), now)?;
     }
     for (id, (_, bytes)) in notices {
         disk::secret(&pins.join(id), &bytes)?;

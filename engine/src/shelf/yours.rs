@@ -1,4 +1,5 @@
 //! Where you are in everything, and what you marked.
+mod clock;
 mod forget;
 
 use super::{
@@ -195,8 +196,8 @@ impl Shelf {
     /// Says something about a device of yours, if it isn't what was said last.
     pub(crate) fn say(&self, about: &[u8], what: &str, value: &str) -> R<()> {
         if self.said_of(about, what)?.unwrap_or_default() != value {
-            let (about, what, value) = (about.into(), what.into(), value.into());
-            self.keep(&Fact { about, what, spot: 0, value, at: self.tick()? })?;
+            let at = self.reading_tick(about, what, 0)?;
+            self.keep(&Fact { about: about.into(), what: what.into(), spot: 0, value: value.into(), at })?;
         }
         Ok(())
     }
@@ -236,10 +237,10 @@ impl Shelf {
     /// For a work selected or checked inside this change.
     pub(super) fn does(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
         let same = work.same.as_ref().ok_or("run `ferry look` first")?;
-        let at = self.tick()?;
+        let at = self.reading_tick(same, "place", 0)?;
         for (what, value) in all {
             if let Some(page) = (what == "place").then_some(&value).and_then(|page| page.parse().ok()) {
-                self.now_at(same, page, at)?;
+                self.now_at(same, page)?;
             }
             self.keep(&Fact { about: same.clone(), what: what.into(), spot: 0, value, at })?;
         }
@@ -258,7 +259,8 @@ impl Shelf {
             return change.finish();
         }
         let value = if off { "" } else { "1" }.into();
-        self.keep(&Fact { about: about.clone(), what: "mark".into(), spot: page.into(), value, at: self.tick()? })?;
+        let at = self.reading_tick(about, "mark", page.into())?;
+        self.keep(&Fact { about: about.clone(), what: "mark".into(), spot: page.into(), value, at })?;
         work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
         change.finish()
     }
