@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ferry comic handoff, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version","recipient","primary"],
+  "properties": {
+    "version": {"const": 1},
+    "recipient": {"$ref":"#/$defs/print"},
+    "primary": {
+      "type":"object",
+      "additionalProperties":false,
+      "required":["release","place"],
+      "properties":{
+        "release":{"$ref":"#/$defs/print"},
+        "place":{"type":"string","pattern":"^([1-9][0-9]{0,2}|[1-4][0-9]{3}|5000)$","maxLength":4},
+        "selection":{
+          "description":"Left, top, right and bottom in ten-thousandths. Require left < right and top < bottom.",
+          "type":"array","minItems":4,"maxItems":4,
+          "items":{"type":"integer","minimum":0,"maximum":10000}
+        }
+      }
+    }
+  },
+  "$defs":{"print":{"type":"string","minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"}}
+}

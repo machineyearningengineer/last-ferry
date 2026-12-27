@@ -18,6 +18,7 @@ pub(crate) enum Holds {
 }
 #[derive(Debug, PartialEq)]
 pub(crate) struct Book {
+    pub(crate) details: Option<Box<Details>>,
     pub(crate) title: String,
     /// Where the file is, as it was written.
     pub(crate) link: String,
@@ -103,8 +104,50 @@ pub(crate) fn without_progress(link: &str) -> String {
     format!("{path}?{}", fields.collect::<Vec<_>>().join("&"))
 }
 
+/// Only plain text from the entry itself. Feed authors are often the server software.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub(crate) struct Details {
+    creator: String,
+    summary: String,
+    genres: String,
+}
+
+fn details(entry: Node) -> Box<Details> {
+    let plain = |n: Node| {
+        if n.children().any(|c| c.is_element()) || n.attribute("type").is_some_and(|t| t != "text") {
+            return None;
+        }
+        n.text().filter(|s| s.len() <= 4096).map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+    };
+    let names = child(entry, "author")
+        .filter_map(|a| child(a, "name").next())
+        .filter_map(plain)
+        .filter(|s| crate::correct::title(s))
+        .take(3)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let creator = if crate::correct::title(&names) { names } else { String::new() };
+    let summary = child(entry, "summary")
+        .next()
+        .and_then(plain)
+        .filter(|s| s.len() <= 500 && !s.chars().any(char::is_control))
+        .unwrap_or_default();
+    let genres = child(entry, "category")
+        .filter_map(|n| n.attribute("label").or_else(|| n.attribute("term")))
+        .filter(|s| s.len() <= 500)
+        .filter_map(crate::shelf::liked::tag)
+        .take(12)
+        .collect::<Vec<_>>()
+        .join(", ");
+    Box::new(Details { creator, summary, genres })
+}
+
 /// Nothing, if it isn't a catalogue.
 pub(crate) fn read(raw: &[u8]) -> Option<Feed> {
+    catalogue(raw, false)
+}
+
+pub(crate) fn catalogue(raw: &[u8], search: bool) -> Option<Feed> {
     let page = page(raw)?;
     let root = page.root_element();
     if root.tag_name().name() != "feed" {
@@ -124,6 +167,7 @@ pub(crate) fn read(raw: &[u8]) -> Option<Feed> {
         if title.is_empty() {
             continue;
         }
+        let metadata = || (search && out.books.len() < 5).then(|| details(entry));
         // Only what's free to take. A shop says so with another word at the end.
         let file = |l: &Link| l.rel.ends_with("/acquisition") || l.rel.ends_with("/acquisition/open-access");
         let mut files: Vec<(Link, Holds)> =
@@ -136,7 +180,7 @@ pub(crate) fn read(raw: &[u8]) -> Option<Feed> {
                 (node.attribute("rel")? == "http://vaemendis.net/opds-pse/stream" && href.len() < 4000)
                     .then(|| (href.to_owned(), pages))
             });
-            out.books.push(Book { title, link: link.to.into(), holds, stream });
+            out.books.push(Book { details: metadata(), title, link: link.to.into(), holds, stream });
             continue;
         }
         let inside = |l: &Link| {
@@ -144,7 +188,13 @@ pub(crate) fn read(raw: &[u8]) -> Option<Feed> {
         };
         let Some(link) = links(entry).find(inside) else { continue };
         if link.kind.contains("type=entry") {
-            out.books.push(Book { title, link: link.to.into(), holds: Holds::Nothing, stream: None });
+            out.books.push(Book {
+                details: metadata(),
+                title,
+                link: link.to.into(),
+                holds: Holds::Nothing,
+                stream: None,
+            });
         } else {
             out.folders.push((title, link.to.into()));
         }
@@ -223,6 +273,28 @@ mod tests {
         assert!(suwayomi.books.iter().all(|b| b.holds == Holds::Nothing) && suwayomi.folders.is_empty());
         assert!(read(&real("komga-all")).unwrap().next.is_some());
     }
+    #[test]
+    fn only_search_results_offer_bounded_plain_entry_details() {
+        let entry = r#"<entry><title>Bay</title><author><name>Ann Lee</name></author>
+            <summary>A  ferry
+            rides.</summary><category term="Trip" label="Travel"/><category term="bad,tag"/>
+            <link rel="http://opds-spec.org/acquisition" href="/a.cbz"/></entry>"#;
+        let data = format!("<feed><author><name>Server</name></author>{}</feed>", entry.repeat(6));
+        assert!(read(data.as_bytes()).unwrap().books.iter().all(|b| b.details.is_none()));
+        let page = catalogue(data.as_bytes(), true).unwrap();
+        assert_eq!(page.books.len(), 6);
+        assert!(page.books[5].details.is_none());
+        let fields = page.books[0].details.as_ref().unwrap();
+        assert_eq!(fields.creator, "Ann Lee");
+        assert_eq!(fields.summary, "A ferry rides.");
+        assert_eq!(fields.genres, "Travel");
+        let markup =
+            data.replace("<summary>", "<summary type='html'>").replace("<author><name>Ann Lee</name></author>", "");
+        let books = catalogue(markup.as_bytes(), true).unwrap().books;
+        let fields = books[0].details.as_ref().unwrap();
+        assert!(fields.summary.is_empty() && fields.creator.is_empty());
+    }
+
     #[test]
     fn a_search_has_the_words_in_it() {
         for name in ["komga-search", "kavita-search", "suwayomi-search"] {

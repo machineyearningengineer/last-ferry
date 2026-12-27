@@ -77,6 +77,25 @@ test "empty views keep the same toolbar and actions on a Mac":
   clock settle
   expect tree has "no-devices"
 
+test "Mac More opens Feedback and discarding clears the text":
+  size 1120x760
+  clock data
+  tap "other"
+  expect tree has "shelf-menu"
+  tap "feedback-open"
+  clock settle
+  expect tree missing "shelf-menu"
+  expect disabled "feedback-review"
+  type "feedback-observed" "The focus moved"
+  expect enabled "feedback-review"
+  tap "feedback-discard"
+  clock settle
+  expect state draft_observed == ""
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect disabled "feedback-review"
+
 test "a narrow shelf slides the list over the covers":
   size 800x700
   clock data

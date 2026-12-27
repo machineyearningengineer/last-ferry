@@ -23,6 +23,7 @@ const NOTE: Need = may("note", Kind::Text, "What you fixed, like \"Fixed a typo 
 const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, translator:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
+    crate::feedback::DRAFT,
     Action {
         name: "look",
         says: "What's in the folder, without unpacking anything",
@@ -215,7 +216,7 @@ pub const ALL: &[Action] = &[
     sites::ALLOW,
     Action {
         name: "pair",
-        says: "Make a link that adds another device of yours. What you've read goes between them, and nobody else can read it",
+        says: "Leave `ferry share --network FOLDER` running. In a second terminal, run `ferry pair FOLDER` to share your library and reading history with another device of yours",
         needs: &[may("again", Kind::Yes, "Start again, so only the devices you pair from now on are yours")],
         does: Does::Keys,
         run: pair,
@@ -224,7 +225,7 @@ pub const ALL: &[Action] = &[
         name: "join",
         says: "Make this one of your devices",
         needs: &[
-            Need { name: "link", kind: Kind::Text, must: true, says: "The link that `ferry pair` printed" },
+            Need { name: "link", kind: Kind::Text, must: true, says: "The link that `ferry pair FOLDER` printed" },
             may("again", Kind::Yes, "Leave the devices this one is already paired with"),
         ],
         does: Does::Keys,

@@ -605,9 +605,23 @@ export async function lookup(title: string, source: string): Promise<{ matches: 
   if (source.startsWith("server:")) {
     const at = source.slice(7);
     if (!at || !(await servers(0)).some(h => h.at === at)) throw new Error("Select a connected server.");
-    const page = await browse(at + " " + title);
-    if (page.why) throw new Error(page.why);
-    return { matches: page.things.filter(t => t.at).slice(0, 5).map(t => ({ id: t.id, title: t.title, year: "", creator: "", summary: "", genres: "" })) };
+    // A search may return only acquisition entries. Read the supplied fields
+    // without opening a folder, downloading a book or contacting another site.
+    const page = await act("browse", { at, words: title.trim() });
+    type Hit = { book: string; title: string; details?: Pick<Suggestion, "creator" | "summary" | "genres"> };
+    const matches: Suggestion[] = [];
+    const add = (id: string, title: string, fields?: Hit["details"]) => {
+      if (!id || matches.some(m => m.id === id)) return;
+      matches.push({ id, title, year: "", creator: fields?.creator ?? "", summary: fields?.summary ?? "", genres: fields?.genres ?? "" });
+    };
+    // Keep both series and books reachable in a mixed catalogue.
+    for (let i = 0; i < Math.max(page.books.length, page.folders.length) && matches.length < 5; i++) {
+      const book: Hit | undefined = page.books[i];
+      const folder: Host | undefined = page.folders[i];
+      if (book) add(book.book, book.title, book.details);
+      if (folder && matches.length < 5) add(folder.at, folder.title);
+    }
+    return { matches };
   }
   throw new Error("Choose where to find details.");
 }
@@ -756,4 +770,8 @@ type ImportJob = {
 export async function mihonHistory(skip: number): Promise<{ jobs: ImportJob[]; next: number }> {
   const { jobs, next } = await act("mihon", { list: true, most: 20, skip });
   return { jobs, next };
+}
+
+export async function feedbackDraft(category: string, observed: string, expected: string, reproduction: string, workaround: string): Promise<string> {
+  return JSON.stringify(await act("feedback", { category, observed, expected, reproduction, workaround }), null, 2);
 }

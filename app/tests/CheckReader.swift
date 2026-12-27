@@ -22,6 +22,8 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     stage.held = { menu = $0 }
     stage.middle = { controls += 1 }
     stage.beyond = { next = $0 }
+    var shortcuts: [String] = []
+    stage.shortcut = { shortcuts.append($0) }
     func tree(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { tree($0) } }
     var look = Stage.Look(rows: """
       [[{"at":1,"print":"cover","alt":"A moonlit pier.","wide":400,"tall":600,"opens":true}],
@@ -32,9 +34,9 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
       stage.show(look, taps: true, go: (1, 0))
       stage.layoutSubtreeIfNeeded()
     }
-    func key(_ text: String, _ flags: NSEvent.ModifierFlags = []) {
+    func key(_ text: String, _ flags: NSEvent.ModifierFlags = [], repeated: Bool = false) {
       let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
-        windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)!
+        windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: repeated, keyCode: 0)!
       stage.keyDown(with: event)
     }
     show()
@@ -42,6 +44,36 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     let cover = tree(stage).first { $0.accessibilityIdentifier() == "page-1" }!
     precondition(cover.accessibilityRole() == .image && cover.accessibilityLabel() == "Page 1. A moonlit pier.")
     precondition(on == 1 && stage.accessibilityPerformShowMenu() && menu == 1, "The cover is on the right")
+    for digit in 0...9 { key(String(digit)) }
+    key("4", repeated: true)
+    key("f", .command)
+    key("g", .command)
+    key("\r", .command)
+    precondition(shortcuts == (0...9).map(String.init) + ["contents", "page", "return"])
+    precondition(on == 1 && controls == 0)
+    // A chapter shortcut must never turn a page, even at either end of a series.
+    key("\u{f703}", [.shift, .function])
+    precondition(next == 1 && on == 1, "Shift-Right should request the next chapter")
+    next = 0
+    key("\u{f703}", [.shift, .function], repeated: true)
+    key("\u{f702}", [.shift, .function])
+    precondition(next == 0 && on == 1, "Ignore a held key and a missing previous chapter")
+    look.rtl = true
+    look.before = true
+    show()
+    key("\u{f703}", [.shift, .function])
+    precondition(next == -2 && on == 1, "Previous chapter should open normally, not at its end")
+    key("\u{f702}", [.shift, .function])
+    precondition(next == 1 && on == 1, "Shift-Left goes forward in a right-to-left book")
+    look.after = false
+    show()
+    next = 0
+    key("\u{f702}", [.shift, .function])
+    precondition(next == 0 && on == 1, "No next chapter")
+    look.rtl = false
+    look.before = false
+    look.after = true
+    show()
     key(" ")
     precondition(on == 2 && !stage.accessibilityPerformShowMenu(), "Unavailable pages have no menu")
     key(" ", .shift)

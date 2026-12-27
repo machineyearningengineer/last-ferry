@@ -38,10 +38,17 @@ pub(crate) fn one(a: &Action) -> String {
         a.needs.iter().filter(|n| n.must && !asks(n)).map(|n| format!("{} ", n.name.to_uppercase())).collect();
     let mut out = format!("  {:<17} {}\n", format!("{} {musts}", a.name).trim_end(), a.says);
     for n in a.needs.iter().filter(asks) {
+        if a.name == "feedback" {
+            out += "    ferry feedback . --json
+    Enter what happened first. Add one line per selected answer in the order shown.
+";
+            continue;
+        }
         out += &format!("    It asks for the {}, so that stays out of the command. {}\n", n.name, n.says);
     }
     for n in a.needs.iter().filter(|n| !n.must) {
-        out += &format!("    --{:<14}{}\n", n.name, n.says);
+        let suffix = if a.name == "feedback" && n.kind == Kind::Text { " NAME" } else { "" };
+        out += &format!("    --{:<14}{}\n", format!("{}{suffix}", n.name), n.says);
     }
     out
 }

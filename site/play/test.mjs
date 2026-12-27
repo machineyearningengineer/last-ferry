@@ -39,7 +39,7 @@ const store = {
   }
 }
 const indexedDB = { open: () => request(() => ({ transaction: () => ({ objectStore: () => store }) })) }
-class BroadcastChannel { postMessage() {} }
+class BroadcastChannel { postMessage() {} close() {} }
 const element = () => ({
   append() {}, replaceChildren(...rows) { this.rows = rows },
   classList: { toggle(key, value) { draws++; this[key] = value } },
@@ -100,3 +100,58 @@ await test("the friend step tracks arrivals, departures and sleeping tabs", asyn
   assert.equal(step.here, true)
   assert.equal($("#places").rows.length, 2)
 })
+
+await test("only a new visit at least 24 hours after publication clears the stored comic", async t => {
+  const network = t.mock.method(globalThis, "fetch", () => { throw Error("unexpected upload") })
+  const visit = () => new run(...Object.keys(env), source)(...Object.values(env))
+  const day = 86400000
+  time = 0
+  await click("#sample")
+  await click("#carry")
+  const by = disk.get("about by")
+  assert.ok(by && disk.get("about who"))
+  time = day - 1
+  await visit()
+  assert.equal(disk.get("about by"), by)
+  assert.equal($("#carry").textContent, "You have every page")
+  time = day
+  tick()
+  assert.equal(disk.get("about by"), by)
+  await visit()
+  assert.equal(disk.size, 0)
+  assert.equal(network.mock.callCount(), 0)
+})
+
+for (const failed of [false, true]) {
+  await test(failed ? "a failed deletion offers recovery without claiming success" : "blocked deletion waits for completion before reloading", async () => {
+    let deleted, reloads = 0, removed = false
+    const page = {
+      ...env, location: { ...env.location, reload() { reloads++ } },
+      navigator: { storage: { estimate: async () => ({ usage: 3 * 1048576 }) } },
+      sessionStorage: { removeItem(key) { assert.equal(key, "ferry"); removed = true } },
+      indexedDB: {
+        open: () => request(() => ({ close() {}, transaction: () => ({ objectStore: () => store }) })),
+        deleteDatabase(name) { assert.equal(name, "last-ferry-play"); return deleted = {} }
+      }
+    }
+    await new run(...Object.keys(page), source)(...Object.values(page))
+    assert.match($("#room").textContent, /This site is using about 3 MB/)
+    const clearing = click("#clear")
+    await Promise.resolve()
+    deleted.onblocked()
+    assert.match($("#deletion").textContent, /Close the other Play tabs/)
+    assert.equal(reloads, 0)
+    assert.equal(removed, false)
+    if (failed) deleted.onerror()
+    else deleted.onsuccess()
+    await clearing
+    assert.equal(removed, !failed)
+    assert.equal(reloads, failed ? 0 : 1)
+    if (failed) {
+      assert.match($("#deletion").textContent, /couldn’t delete/)
+      assert.equal($("#clear").disabled, false)
+      await click("#clear")
+      assert.equal(reloads, 1)
+    }
+  })
+}

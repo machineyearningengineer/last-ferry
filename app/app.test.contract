@@ -348,6 +348,105 @@ test "a chapter can be marked as read without opening it":
   clock settle
   expect state undoable == ""
 
+test "feedback stays here until copied and goes away on discard":
+  answer call "feedbackDraft" with "Reviewed draft"
+  size 390x844
+  clock data
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect disabled "feedback-review"
+  tap "feedback-kind-idea"
+  type "feedback-observed" "An idea"
+  type "feedback-expected" "Better"
+  type "feedback-steps" "Open"
+  type "feedback-workaround" "Try again"
+  expect enabled "feedback-review"
+  tap "feedback-review"
+  clock data
+  expect text "feedback-preview" == "Reviewed draft"
+  tap "feedback-edit"
+  expect tree missing "feedback-copy"
+  expect enabled "feedback-review"
+  type "feedback-observed" "Updated"
+  answer call "feedbackDraft" with "New draft"
+  tap "feedback-review"
+  clock data
+  expect text "feedback-preview" == "New draft"
+  tap "feedback-copy"
+  expect text "feedback-copy" == "Copied to clipboard"
+  tap "feedback-discard"
+  clock settle
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect tree missing "feedback-copy"
+  expect disabled "feedback-review"
+  expect state draft_category == "bug"
+  expect state draft_observed == ""
+  expect state draft_expected == ""
+  expect state draft_steps == ""
+  expect state draft_workaround == ""
+  expect state draft_preview == ""
+  expect state draft_copied == false
+
+test "feedback clears reviewed text on Back and unsaved text on reload":
+  answer call "feedbackDraft" with "Old draft"
+  size 1120x740
+  clock data
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  type "feedback-observed" "Original"
+  tap "feedback-review"
+  clock data
+  tap "feedback-edit"
+  type "feedback-observed" "Replacement"
+  clock data
+  expect tree missing "feedback-copy"
+  expect state draft_preview == ""
+  expect state draft_observed == "Replacement"
+  tap "feedback-review"
+  back
+  clock settle
+  clock data
+  expect state draft_observed == ""
+  expect state draft_preview == ""
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect tree missing "feedback-copy"
+  expect disabled "feedback-review"
+  type "feedback-observed" "Do not save"
+  reload
+  clock data
+  expect state draft_observed == ""
+  expect state draft_preview == ""
+
+test "feedback keeps rejected text editable and clears it on close":
+  fail call "feedbackDraft" as unavailable times 1
+  size 320x568
+  clock data
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  type "feedback-observed" "An address"
+  tap "feedback-review"
+  clock data
+  expect tree has "feedback-error"
+  expect tree missing "feedback-copy"
+  expect state draft_observed == "An address"
+  type "feedback-observed" "No address"
+  expect tree missing "feedback-error"
+  answer call "feedbackDraft" with "Safe draft"
+  tap "feedback-review"
+  clock data
+  expect text "feedback-preview" == "Safe draft"
+  tap "close"
+  clock settle
+  expect state draft_observed == ""
+  expect state draft_preview == ""
+
 test "how you like to read is remembered":
   size 466x678
   clock data
@@ -751,18 +850,35 @@ test "another device of yours joins with a link, and no account":
   tap "devices-open"
   clock settle
   expect tree has "no-devices"
+  expect text "pair-share" == "ferry share --network ~/Comics"
+  expect text "pair-command" == "ferry pair ~/Comics"
   expect disabled "pair-go"
   type "pair-link" "ferry://192.168.1.4:7077/?pair=ab#key"
+  expect tree missing "pair-share"
+  expect tree missing "pair-command"
+  expect tree has "no-devices"
   answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"k2","name":"Phone","link":null,"heard":null,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
   tap "pair-go"
   clock data
   clock settle
   clock data
   expect tree missing "no-devices"
+  expect text "device-status-k1" == "Reading history synced"
+  expect text "device-status-k2" == "Connects when open. Last seen today"
   expect tree missing "pair-link"
   expect state pairing == ""
   tap "devices-more"
   expect tree has "pair-link"
+
+test "a device seen earlier is not proof of a successful sync or a local copy":
+  size 320x568
+  answer call "devices" with {"all":[{"id":"old","name":"Desk","link":"http://desk","heard":null,"why":"offline","on":3,"unreadable":0,"folder":false},{"id":"partial","name":"Tablet","link":"http://tablet","heard":2,"why":null,"on":1,"unreadable":1,"folder":false}],"news":0}
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  expect text "device-status-old" == "Couldn’t sync. Last seen 3 days ago"
+  expect text "device-status-partial" == "History synced. 1 item unavailable"
 
 test "joining somebody else's devices asks before it leaves yours":
   answer call "join" with {"with":null,"heard":0,"others":["Desk","Tablet"]}
@@ -2095,6 +2211,31 @@ test "reading from About it goes straight back to the shelf":
   clock settle
   expect state subject == ""
 
+test "connected catalogue search waits for consent and forgets results on source change":
+  size 390x844
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  tap "find-details"
+  clock data
+  tap "source-s1"
+  expect text "lookup-disclosure" == "Server “Attic” will see the title you send."
+  type "lookup-query" "Bay"
+  clock data
+  expect tree missing "match-title"
+  tap "ask-source"
+  clock data
+  expect tree has "match-title"
+  expect tree has "take-summary"
+  tap "change-source"
+  tap "source-library"
+  expect tree missing "match-title"
+  expect tree missing "save-details"
+  expect state changes == 0
+
 test "AniList only sees a title after you ask and you choose what to keep":
   size 390x844
   clock data
@@ -3092,6 +3233,56 @@ test "typing a page checks the range and keeps the way back":
   clock data
   expect state on == 1
   tap "go-back"
+  expect state on == 5
+
+test "percent jumps show the destination and even a short jump offers a return":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "page-entry"
+  clock settle
+  tap "page-unit-percent"
+  expect disabled "page-go"
+  type "page-number" "101"
+  expect disabled "page-go"
+  type "page-number" "40"
+  expect name "page-go" == "Go to page 4"
+  expect state on == 5
+  tap "page-go"
+  clock settle
+  clock data
+  expect state on == 4
+  tap "go-back"
+  expect state on == 5
+  expect tree missing "go-back"
+
+test "percent jumps cover both ends and switching units discards the old value":
+  size 320x660
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "page-entry"
+  clock settle
+  tap "page-unit-percent"
+  type "page-number" "0"
+  expect name "page-go" == "Go to page 1"
+  type "page-number" "100"
+  expect name "page-go" == "Go to page 8"
+  tap "page-unit-page"
+  expect disabled "page-go"
+  type "page-number" "0"
+  expect disabled "page-go"
+  tap "close"
+  clock settle
   expect state on == 5
 
 test "the actions menu keeps the place and only shares an image when asked":

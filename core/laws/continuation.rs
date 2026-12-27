@@ -1,0 +1,100 @@
+//! A restored view is local. A reviewed handoff contains only its public anchor.
+use ferry_continuation::{Checkpoint, MAX_BYTES};
+use ferry_core::Print;
+use serde_json::json;
+
+#[test]
+fn only_the_reviewed_anchor_and_recipient_leave_a_window() -> Result<(), &'static str> {
+    let release = Print::of(b"comic");
+    let to = Print::of(b"recipient");
+    let mut view = json!({"version":1,"intent":"draft","primary":{"release":release,"place":"2"},"draft":"private"});
+    let original = Checkpoint::decode(view.to_string().as_bytes())?;
+    let upgraded = original.encode()?;
+    assert_eq!(Checkpoint::decode(&upgraded)?.encode()?, upgraded);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&upgraded).ok().map(|v| v["version"].clone()),
+        Some(json!(2))
+    );
+    let public = original.project(to)?;
+    for text in ["path /tmp/private", "search", "credential", "quotation"] {
+        view["draft"] = json!(text);
+        assert_eq!(Checkpoint::decode(view.to_string().as_bytes())?.project(to)?, public);
+    }
+    assert_ne!(original.project(release)?, public);
+    let expected = json!({"version":1,"recipient":to,"primary":{"release":release,"place":"2"}});
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&public).ok(), Some(expected));
+    Ok(())
+}
+
+#[test]
+fn unsupported_or_inconsistent_state_cannot_become_a_command() {
+    let anchor = json!({"release": Print::of(b"comic"), "place":"2"});
+    let ok = json!({"version":2,"intent":"preview","primary":anchor});
+    for bad in [
+        json!({"version":3}),
+        json!({"intent":"pair"}),
+        json!({"intent":"draft"}),
+        json!({"intent":"compare"}),
+        json!({"draft":"ignored"}),
+        json!({"secondary":anchor}),
+        json!({"primary":{"release":"not a release","place":"2"}}),
+        json!({"primary":{"release":Print::of(b"x"),"place":"0"}}),
+        json!({"primary":{"release":Print::of(b"x"),"place":"1","selection":[9999,0,10001,10]}}),
+    ] {
+        let mut v = ok.clone();
+        for (key, value) in bad.as_object().into_iter().flatten() {
+            v[key] = value.clone();
+        }
+        assert!(Checkpoint::decode(v.to_string().as_bytes()).is_err());
+    }
+    assert!(Checkpoint::decode(&vec![b' '; MAX_BYTES + 1]).is_err());
+    assert!(Checkpoint::decode(&[b'['; 500]).is_err());
+}
+
+#[test]
+fn published_handoff_reopens_only_as_a_preview() -> Result<(), &'static str> {
+    let cases: serde_json::Value =
+        serde_json::from_str(include_str!("../../spec/continuation/cases.json")).map_err(|_| "cases")?;
+    let parse = |raw: &[u8]| serde_json::from_slice::<serde_json::Value>(raw).map_err(|_| "invalid fixture");
+    let upgrade = Checkpoint::decode(cases["original"].to_string().as_bytes())?;
+    assert_eq!(parse(&upgrade.encode()?)?, cases["upgraded"]);
+    let selected = Checkpoint::decode(cases["selected"].to_string().as_bytes())?;
+    let recipient =
+        Print::read(cases["public"]["recipient"].as_str().ok_or("no recipient")?).ok_or("invalid recipient")?;
+    let bytes = selected.project(recipient)?;
+    assert_eq!(parse(&bytes)?, cases["public"]);
+    let received = Checkpoint::receive(&bytes, recipient)?;
+    assert_eq!(parse(&received.encode()?)?, cases["received"]);
+    assert_eq!(received.project(recipient)?, bytes);
+    assert!(Checkpoint::receive(&bytes, Print::of(b"different")).is_err());
+    for selection in [json!(null), json!([0, 0, 0, 5]), json!([5, 6, 1, 2]), json!([0, 0, 3, 10001])] {
+        let mut bad = cases["public"].clone();
+        bad["primary"]["selection"] = selection;
+        assert!(Checkpoint::receive(bad.to_string().as_bytes(), recipient).is_err());
+    }
+    for place in [" 3", "0", "5001", r#"{"file":3,"private":"draft"}"#] {
+        let mut bad = cases["public"].clone();
+        bad["primary"]["place"] = json!(place);
+        assert!(Checkpoint::receive(bad.to_string().as_bytes(), recipient).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn positional_arrays_are_not_named_records_or_anchors() {
+    let release = Print::of(b"comic");
+    let to = Print::of(b"recipient");
+    let anchor = json!({"release":release,"place":"1"});
+    let tuple = json!([release, "1", [1, 2, 3, 4]]);
+    let misplaced = [
+        json!([2, "read", anchor, null, null]),
+        json!({"version":2,"intent":"read","primary":tuple}),
+        json!({"version":2,"intent":"compare","primary":anchor,"secondary":tuple}),
+    ];
+    for bad in misplaced {
+        assert!(Checkpoint::decode(bad.to_string().as_bytes()).is_err(), "{bad}");
+    }
+    for bad in [json!([1, to, anchor]), json!({"version":1,"recipient":to,"primary":tuple})] {
+        assert!(Checkpoint::receive(bad.to_string().as_bytes(), to).is_err(), "{bad}");
+    }
+}

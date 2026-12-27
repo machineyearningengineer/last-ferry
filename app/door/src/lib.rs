@@ -23,6 +23,9 @@ fn act(name: &str, told: &str) -> R<Value> {
     // The lock is let go first, so a long copy doesn't stop anybody reading.
     let room = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Private::room);
     let room = room.ok_or("Nothing is open")?;
+    if name == "checkpoint" {
+        return room.checkpoint(told);
+    }
     if name == "finder-drop" {
         let (folder, pile, names): (PathBuf, String, Vec<String>) = serde_json::from_str(told)?;
         room.dropped(&folder, &pile, &names)?;
@@ -69,9 +72,17 @@ pub unsafe extern "C" fn ferry_open(folder: *const c_char, home: *const c_char, 
 /// Both are null, or end with a zero byte and outlive this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ferry_ask(name: *const c_char, told: *const c_char) -> *mut c_char {
-    // SAFETY: the caller promised it for both.
-    let (name, told) = (unsafe { words(name) }, unsafe { words(told) });
-    answer(std::panic::AssertUnwindSafe(|| act(&name?, &told?)))
+    answer(|| {
+        if name.is_null() || told.is_null() {
+            return Err("nothing was said".into());
+        }
+        // SAFETY: both strings are valid for this call. Borrow them so the
+        // engine can check request sizes before allocating a copy.
+        let name = unsafe { CStr::from_ptr(name) }.to_str()?;
+        // SAFETY: the same lifetime and termination guarantee applies to told.
+        let told = unsafe { CStr::from_ptr(told) }.to_str()?;
+        act(name, told)
+    })
 }
 /// Gives an answer back once it's been read.
 ///
@@ -122,6 +133,25 @@ mod tests {
         assert!(say(false, "shelf", r#"{"folder": "/"}"#)["error"].is_string());
         assert!(say(false, "delete", "{}")["error"].is_string());
         assert!(say(false, "shelf", "nonsense")["error"].is_string());
+
+        // Window data stays behind the app bridge. Restoring never invokes a command.
+        assert!(find("checkpoint").is_none());
+        let window = |request: Value| say(false, "checkpoint", &request.to_string());
+        let anchor = json!({"release":"a".repeat(64),"place":"3"});
+        let draft = json!({"version":2,"primary":anchor,"intent":"draft","draft":"private text"});
+        let result = window(json!({"op":"save","window":2,"revision":0,"record":draft}));
+        assert_eq!(result["record"], draft);
+        assert_eq!(result["available"], false);
+        for _ in 0..2 {
+            assert_eq!(window(json!({"op":"load","window":2})), result);
+        }
+        let preview = window(json!({"op":"preview","window":2,"revision":1,"recipient":"b".repeat(64)}));
+        assert_eq!(preview, json!({"version":1,"recipient":"b".repeat(64),"primary":anchor}));
+        assert!(window(json!({"op":"share","window":2}))["error"].is_string());
+        assert_eq!(window(json!({"op":"discard","window":2,"revision":1}))["revision"], 2);
+        assert!(
+            window(json!({"op":"preview","window":2,"revision":1,"recipient":"b".repeat(64)}))["error"].is_string()
+        );
 
         // Somebody else's shelf is copied while the app does other things. Nobody waits for it.
         let (theirs, key) = (dir.join("theirs/Blue Hour/Chapter 1"), dir.join("their-data"));

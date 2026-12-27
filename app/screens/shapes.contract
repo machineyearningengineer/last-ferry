@@ -250,5 +250,5 @@ fn mended(pages: number[500]?) -> string = match pages { case some(all) => all.i
 fn who(maker: string, lang: string) -> string = [maker, lang].filter(s => s != "").join(", ")
 fn kept(k: Keeper) -> string = k.yours ? `On ${k.name}, as of ${k.when}.` : `On ${k.name == "" ? "somebody’s shelf" : `“${k.name}”`}, as of ${k.when}. It isn’t yours, so save what you want to keep.`
 // When a device of yours was last on, as far as anybody has said.
-fn ago(days: number?) -> string = match days { case some(n) => n == 0 ? " Last on today" : n == 1 ? " Last on yesterday" : ` Last on ${n} days ago`, case none => "" }
+fn ago(days: number?) -> string = match days { case some(n) => n == 0 ? " Last seen today" : n == 1 ? " Last seen yesterday" : ` Last seen ${n} days ago`, case none => "" }
 fn where(e: Edition) -> string = match e.page { case some(p) => p < e.pages ? `${e.label}, page ${p}` : e.label, case none => e.label }
