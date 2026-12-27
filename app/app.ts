@@ -208,8 +208,9 @@ export async function finishTo(release: string): Promise<Stacked> {
 export async function mark(release: string, page: number, off: boolean): Promise<number[]> {
   return (await act("mark", { release, page, off })).marks;
 }
-export async function marks(_visit: number): Promise<{ title: string; label: string; series: string | null; release: string | null; page: number; print: string }[]> {
-  return (await act("marks", { most: 200 })).marks;
+export async function marks(_visit: number, before: string): Promise<{ items: { title: string; label: string; series: string | null; release: string | null; page: number; print: string }[]; next: string }> {
+  const { marks, next } = await act("marks", before ? { most: 200, before } : { most: 200 });
+  return { items: marks, next: next ?? "" };
 }
 export async function turn(series: string, way: string): Promise<boolean> {
   await act("turn", { series, way });

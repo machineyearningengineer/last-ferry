@@ -25,7 +25,7 @@ answer call "finishTo" with {"id":"r2","says":"Marked 3 chapters as read","undo"
 answer call "keepPrivate" with ""
 answer call "seen" with {"open":false,"all":2,"kept":1,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":0,"shared":false}]}
 answer call "mark" with [5]
-answer call "marks" with [{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}]
+answer call "marks" with {"items":[{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}],"next":""}
 
 answer call "servers" with []
 answer call "tally" with {"fresh":2,"reading":1,"read":1,"lacking":0}
@@ -2498,7 +2498,7 @@ test "bookmarks retry a failed load without claiming the list is empty":
   clock data
   expect tree has "load-error"
   expect tree missing "no-marks"
-  answer call "marks" with []
+  answer call "marks" with {"items":[],"next":""}
   tap "load-retry"
   clock data
   expect tree missing "load-error"
@@ -3739,3 +3739,50 @@ test "a title match waits for an explicit choice before applying":
   clock data
   expect tree missing "match-row-entry"
   expect tree has "trial-go"
+
+test "older bookmarks open the right page and newer returns to the first group":
+  size 390x844
+  clock data
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":3,"print":"p3"}],"next":"123:one:3"}
+  tap "other"
+  tap "marks"
+  clock settle
+  clock data
+  expect tree missing "marks-newer"
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":1,"print":"p1"}],"next":""}
+  tap "marks-older"
+  clock data
+  expect state mark_before == "123:one:3"
+  expect tree has "mark-r2-1"
+  expect tree missing "marks-older"
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":3,"print":"p3"}],"next":"123:one:3"}
+  tap "marks-newer"
+  clock data
+  expect state mark_before == ""
+  tap "mark-r2-3"
+  clock settle
+  clock data
+  expect state on == 3
+
+test "retry an older bookmark page without returning to the newest":
+  size 390x844
+  clock data
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":3,"print":"p3"}],"next":"123:one:3"}
+  tap "other"
+  tap "marks"
+  clock settle
+  clock data
+  fail call "marks" as unavailable times 1
+  tap "marks-older"
+  clock data
+  expect tree has "load-error"
+  expect tree missing "no-marks"
+  expect tree missing "marks-older"
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":1,"print":"p1"}],"next":""}
+  tap "load-retry"
+  clock data
+  expect state mark_before == "123:one:3"
+  tap "mark-r2-1"
+  clock settle
+  clock data
+  expect state on == 1

@@ -1,7 +1,7 @@
 use ImportLog, ImportHistory, Backup, BackupReview from "./screens/backup.contract"
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
-use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain, Problem, Secret from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, standing, stands from "./screens/ways.contract"
@@ -1270,7 +1270,17 @@ component App:
   action flip:
     newest = !newest
 
-  resource marked_pages = marks(visit) as shape Mark[200] else empty() when top(nav).name == "marks"
+  // Keep only cursors in the back stack. A timestamp alone can skip simultaneous bookmarks.
+  state mark_before = ""
+  state mark_history: string[200] = []
+  resource marked_pages = marks(visit, mark_before) as shape MarkPage else empty() when top(nav).name == "marks"
+  action olderMarks:
+    if !pending(marked_pages) && !failed(marked_pages) && marked_pages.next != "":
+      mark_history = mark_history.slice(-199).concat([mark_before])
+      mark_before = marked_pages.next
+  action newerMarks:
+    mark_before = first(mark_history.slice(-1)) ?? ""
+    mark_history = mark_history.slice(0, max(0, mark_history.length - 1))
 
   // The editions of one chapter, from wherever you asked.
   derive aimed = first(params(nav, "edition")) ?? ""
@@ -1508,6 +1518,8 @@ component App:
     adding = false
     nav = push(nav, path("devices"))
   action toMarks:
+    mark_before = ""
+    mark_history = []
     nav = push(nav, path("marks"))
   action toTopics:
     words = ""
@@ -1865,13 +1877,21 @@ component App:
         elif e.name == "marks":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Bookmarks", edge=(20 + gutter), close=back)
+            if mark_before != "" || (!failed(marked_pages) && marked_pages.next != ""):
+              row(padding=`0 ${20 + gutter}px 12px 20px`, gap=12):
+                if mark_before != "":
+                  column(flex=1, min-width=0):
+                    Plain(says=(mark_history.isEmpty() ? "Newest" : "Newer"), press=newerMarks, id="marks-newer")
+                if !failed(marked_pages) && marked_pages.next != "":
+                  column(flex=1, min-width=0):
+                    Plain(says="Older", press=olderMarks, id="marks-older")
             if failed(marked_pages):
               Problem(message="Ferry couldn’t load your bookmarks.", retry=true, press=retryMarks)
-            elif marked_pages.isEmpty() && !pending(marked_pages):
-              text(`${mac ? "Click" : "Tap"} the bookmark while you read, and the page waits here.`, padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-marks")
+            elif marked_pages.items.isEmpty() && !pending(marked_pages):
+              text(mark_before != "" ? "No older bookmarks." : `${mac ? "Click" : "Tap"} the bookmark while you read, and the page waits here.`, padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-marks")
             // A row is 86 tall. Many of them scroll.
-            list(id="marks-list", padding-bottom=20, virtualized=true, listStyle="none", height=(marked_pages.isEmpty() ? 0 : min(tall, 86 * marked_pages.length + 20)), estimated-item-height=86, testId="marks-list"):
-              for m in marked_pages key=`${m.release ?? ""}-${m.page}`:
+            list(id="marks-list", padding-bottom=20, virtualized=true, listStyle="none", height=(marked_pages.items.isEmpty() ? 0 : min(tall, 86 * marked_pages.items.length + 20)), estimated-item-height=86, testId="marks-list"):
+              for m in marked_pages.items key=`${m.release ?? ""}-${m.page}`:
                 button(press=toMark(m.release ?? "", m.page), appearance="none", width="100%", testId=`mark-${m.release ?? ""}-${m.page}`):
                   row(gap=12, padding=`8px ${20 + gutter}px 8px 20px`, align-items="center", width="100%", box-sizing="border-box"):
                     image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")

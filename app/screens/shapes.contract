@@ -178,6 +178,7 @@ type Elsewhere = { name: string, page: number, here: bool }
 // Rows of a long list, where a few of them aren't chapters.
 type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
+type MarkPage = { items: Mark[200], next: string }
 type Mark = { title: string, label: string, series: string?, release: string?, page: number, print: string }
 type Linked = { release: string, page: number }
 type Copied = { from: string, queued: number, coming: number, unreadable: number }
