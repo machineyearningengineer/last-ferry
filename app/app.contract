@@ -674,6 +674,10 @@ component App:
   // The screen stays on while you read, and for ten minutes after you last did anything. Then it may sleep, because so may you.
   state dozed = ""
   derive stirred = `${release} ${on} ${bars}`
+  task stir when dozed != "" && dozed != stirred:
+    after(1, wakeScreen)
+  action wakeScreen:
+    dozed = ""
   task doze when release != "" key=stirred:
     after(600000, drift)
   action drift:
@@ -1162,7 +1166,7 @@ component App:
   derive broken = failed(shelf_open) || failed(shelves) || eyes.why != ""
   derive why = eyes.why != "" ? said(eyes.why) : match failure(shelf_open) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
   // Not while the first look is still going, because then nobody knows.
-  derive empty = opened && !(eyes.on && eyes.done == 0) && moving.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  derive empty = opened && !(eyes.on && eyes.done == 0) && moving.isEmpty() && going.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
   // A part of the shelf with nothing in it. An empty pile says so itself, except in Flow.
   derive nothing = sifted && stock.isEmpty() && (alone != "" ? shape == "flow" && !pending(inner) : !pending(shelves) && !failed(shelves))
   action onward:
@@ -1171,7 +1175,9 @@ component App:
   // The first start, once. Somebody who already has comics here never sees it.
   state welcomed = false persist
   state aboard = false
-  derive onboard = stock.length
+  // Wide shelves already include every continuing series except the first in stock.
+  derive boarding = (beside ? going.slice(0, 1) : going).concat(stock)
+  derive onboard = boarding.length
   derive greeting = !welcomed && !broken && (aboard || onboard == 0)
   derive stage = !aboard ? "hello" : onboard > 0 ? "arrive" : "bring"
   task settled when !welcomed && !aboard && onboard > 0:
@@ -1548,7 +1554,7 @@ component App:
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
-            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
+            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=boarding.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):

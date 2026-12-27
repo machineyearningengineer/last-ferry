@@ -95,53 +95,70 @@ export async function find(words: string, _visit: number): Promise<{ series: Ser
   return { series: series.map(row), guess };
 }
 export async function about(series: string, visit: number): Promise<About> {
-  const credits = refreshCredits(series, visit);
+  const credits = creditsFor(series, visit, "header");
   const it = await act("about", { series });
   const { matched: _, coming: __, job: ___, ...plain } = row(it);
-  const { maker, lang } = await firstCredits(credits);
+  const { maker, lang } = await seriesCredits(credits);
   // Whoever made a chapter is named beside it, or in `usual`. Naming them here too would say it twice.
   const labels = new Map([["title", "Title"], ["creator", "Creator"], ["summary", "Summary"], ["genres", "Tags"]]);
   const sources = Object.entries(it.sources || {}).map(([field, label]) => (labels.get(field) || field) + ", " + label).join("\n");
   return { ...plain, sources: sources || null, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, rating: it.rating ?? null, private: it.private, with: it.with };
 }
-// Keep only the two strings for searches on this visit. A fresh header or list
-// replaces the entry, so a late answer can only update its own visit.
-type Credits = { series: string; visit: number; usual?: { maker: string; lang: string } };
+// The header and list can start together. Share their read, then retain only
+// the two strings for searches. A later refresh gets its own result.
+type Credits = {
+  series: string; visit: number; source: "header" | "list" | "search"; joined?: boolean;
+  usual?: { maker: string; lang: string }; reading?: Promise<Chapter[]>;
+};
 let currentCredits: Credits | undefined;
-function refreshCredits(series: string, visit: number): Credits {
-  currentCredits = { series, visit };
-  return currentCredits;
-}
-async function firstCredits(credits: Credits) {
-  if (!credits.usual) {
-    const { works } = await act("shelf", { series: credits.series, after: "", most: 500 });
-    credits.usual = usually(works);
+function creditsFor(series: string, visit: number, source: Credits["source"]): Credits {
+  const last = currentCredits;
+  if (last?.series === series && last.visit === visit) {
+    if (source === "search") return last;
+    if (!last.joined && last.source !== source && !last.usual && last.source !== "search") {
+      last.joined = true;
+      return last;
+    }
   }
-  return credits.usual;
+  return currentCredits = { series, visit, source };
 }
-// Who made most of a series, and in which language. It's said once at the top, so a row only says what's different about it.
-// Nothing, if a chapter doesn't say, because then the top would be claiming it too.
-function usually(works: Chapter[]) {
-  const shared = (of: (c: Chapter) => string) => {
-    const said: string[] = works.map(of);
-    const most = said.toSorted().at(said.length >> 1) ?? "";
-    return said.every((s) => s) && said.filter((s) => s === most).length * 2 > said.length ? most : "";
+async function allChapters(credits: Credits): Promise<Chapter[]> {
+  // Keep only the visible list, but count credits even beyond its 5,000 rows.
+  const all: Chapter[] = [], makers = new Map<string, number>(), languages = new Map<string, number>();
+  let after = "", total = 0;
+  const count = (tally: Map<string, number>, name: string) => tally.set(name, (tally.get(name) ?? 0) + 1);
+  // An unnamed chapter must never be attributed to the majority.
+  const usual = (tally: Map<string, number>) => {
+    if (!tally.has("")) for (const [name, n] of tally) if (n * 2 > total) return name;
+    return "";
   };
-  return { maker: shared((c) => c.maker), lang: shared((c) => tongue(c.lang)) };
+  do {
+    const { works, next } = await act("shelf", { series: credits.series, after, most: 500 });
+    for (const work of works) {
+      total++;
+      if (all.length < 5000) all.push(work);
+      count(makers, work.maker);
+      count(languages, tongue(work.lang));
+    }
+    after = next ?? "";
+  } while (after);
+  credits.usual = { maker: usual(makers), lang: usual(languages) };
+  return all;
+}
+function unfiltered(credits: Credits) {
+  return credits.reading ??= allChapters(credits).finally(() => { credits.reading = undefined; });
+}
+async function seriesCredits(credits: Credits) {
+  if (!credits.usual) await unfiltered(credits);
+  return credits.usual!;
 }
 // Every chapter, so any of them is one flick away. Each is a few hundred bytes, and only what's on the screen is drawn.
 export async function chapters(series: string, words: string, newest: boolean, visit: number): Promise<Chapter[]> {
-  const credits = words && currentCredits?.series === series && currentCredits.visit === visit
-    ? currentCredits : refreshCredits(series, visit);
-  let all: Chapter[] = [];
-  let after = "";
-  do {
-    const { works, next } = await act("shelf", words ? { series, words, most: 60 } : { series, after, most: 500 });
-    if (!words && !after) credits.usual = usually(works);
-    all = all.concat(works);
-    after = next ?? "";
-  } while (after && all.length < 5000);
-  const { maker, lang } = await firstCredits(credits);
+  const credits = creditsFor(series, visit, words ? "search" : "list");
+  const all: Chapter[] = words
+    ? (await act("shelf", { series, words, most: 60 })).works
+    : await unfiltered(credits);
+  const { maker, lang } = await seriesCredits(credits);
   if (newest && !words) all.reverse();
   const volumes = !words && all.some((c) => c.volume);
   return all.map((c, i) => {

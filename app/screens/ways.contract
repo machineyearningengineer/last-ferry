@@ -93,7 +93,8 @@ component Flow:
           column(width=48, height=48, flex-shrink=0):
             match s.coming:
               some(c):
-                Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
+                if !c.over:
+                  Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
               none:
                 column(width=0)
       if shown.length > 1:
@@ -211,6 +212,7 @@ component Rack:
                 Route(part=s.read, whole=s.chapters, size=12)
             match s.coming:
               some(c):
-                Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
+                if !c.over:
+                  Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
               none:
                 column(width=0)

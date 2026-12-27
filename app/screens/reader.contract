@@ -64,8 +64,8 @@ members App:
   derive on = here > 0 ? here : page
   derive marked = marksNow.includes(on)
   state marksFor = ""
-  state marksNew: number[500] = []
-  derive marksNow = marksFor == release ? marksNew : it.marks.slice(0, 500)
+  state marksNew: number[5000] = []
+  derive marksNow = marksFor == release ? marksNew : it.marks.slice(0, 5000)
 
   mutation place as shape bool queue
   state saving_for = ""
@@ -96,6 +96,7 @@ members App:
     wanting_for = release
     send wanted = resume(release)
   action fresh(from: number):
+    dozed = ""
     linked_open = false
     previewing_link = false
     wanting_for = ""
@@ -249,7 +250,7 @@ members App:
       haptic("impact-light")
   action remark:
     marksFor = marking_for
-    marksNew = (marking ?? []).slice(0, 500)
+    marksNew = (marking ?? []).slice(0, 5000)
   action way(name: string):
     choosing_for = release
     send chosen = turn(it.id ?? "", name)
