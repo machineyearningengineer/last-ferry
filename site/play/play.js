@@ -8,7 +8,7 @@ let me = sessionStorage.ferry ??= name(), MINE = me + ".example"
 const ask = q => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) })
 let db; const files = (how = "readonly") => db.transaction("files", how).objectStore("files")
 const put = (place, path, b) => ask(files("readwrite").put(b, `${place} ${path}`)), take = (place, path) => ask(files().get(`${place} ${path}`)), has = async (place, path) => await ask(files().getKey(`${place} ${path}`)) !== undefined
-const under = place => IDBKeyRange.bound(place + " ", place + " \uffff"), wipe = () => ask(files("readwrite").clear())
+const wipe = () => ask(files("readwrite").clear())
 async function start() {
   const q = indexedDB.open("last-ferry-play", 1); q.onupgradeneeded = () => q.result.createObjectStore("files"); db = await ask(q); db.onversionchange = () => db.close()
   const made = await take("about", "made"); if (made && Date.now() - made > DAY) await wipe() // last week's comic isn't yours to find

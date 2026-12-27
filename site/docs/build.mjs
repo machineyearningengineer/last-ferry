@@ -13,7 +13,7 @@ const id = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""
 const ERRORS = [
   ["No copy can be reached", "Every dock was down, wrong or missing", "Add another dock, or try later"],
   ["This publisher signed two different versions. Its key may be stolen", "Two notices have the same key and number, and point at different releases", "Stop, and ask the publisher another way"],
-  ["Not something this reader can show", "The release lists something that isn’t a picture, or has bad sizes", "Ask the publisher to pack it again"],
+  ["Not something this reader can show", "A file entry, size or sequence of pieces is invalid", "Ask the publisher to pack it again"],
   ["This browser only checks pages on a secure address", "The page was opened over plain HTTP", "Serve it over HTTPS"],
   ["not signed by this publisher", "The list was changed, or it’s somebody else’s", "Nothing. The next dock is tried"],
   ["made for a newer Ferry than this one", "The list is in a later version of the format", "Update"],
@@ -35,7 +35,7 @@ const fill = {
   errors: () => table(["Message", "Why", "What to do"], ERRORS)
 }
 
-const NAMES = { read: "Read a comic", publish: "Publish", follow: "Follow a shelf", keep: "Keep a copy", cbz: "Make and open a CBZ", link: "Make and read a link", trace: "Trace and compare", words: "Sign a translation", comments: "One conversation, any website", vouch: "On your own server", wish: "Ask for a series", news: "Listen", weak: "Carry on after a drop", http: "With curl" }
+const NAMES = { read: "Read a comic", publish: "Publish", follow: "Follow a shelf", keep: "Keep a copy", cbz: "Make and open a CBZ", link: "Make and read a link", trace: "Trace and compare", words: "Build and check a translation", comments: "One conversation, any website", vouch: "On your own server", wish: "Ask for a series", news: "Listen", weak: "Carry on after a drop", http: "With curl" }
 /** Colours for code: c is a comment, s is text, k is a word of the language, n is a number, f is something that's called, p is a name in data. */
 const INKS = {
   html: { c: /<!--[\s\S]*?-->/, s: /"[^"]*"/, k: /<\/?[\w-]+|\/?>/, p: /[\w-]+(?==)/ },

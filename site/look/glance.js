@@ -1,5 +1,5 @@
 // Draws every state a cover, a chapter and a page can be in. The numbers are pretend. The marks are the real ones.
-const GLANCE = (async () => {
+;(async () => {
   const root = document.querySelector(".glance"), $ = s => root.querySelector(s), asked = matchMedia("(prefers-reduced-motion:reduce)")
   const LIGHT = '<svg viewBox="35 3 22 34" aria-hidden="true"><path d="M42 6H54V34H37.5Z"/></svg>', lamp = (lit, id = "") => `<span class="lamp${lit ? " lit" : ""}" ${id && `id="${id}"`}>${LIGHT}</span>`
   const stop = is => `<i class="stop ${is}"></i>`, flex = (kind, n) => `<i class="${kind}" style="flex:${n} 0 0"></i>`

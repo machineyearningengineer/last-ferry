@@ -9,7 +9,7 @@ import { newKey, pack } from "../../prototype/pack.mjs"
 import { share } from "../../prototype/library.mjs"
 
 const here = new URL("examples/", import.meta.url), proto = new URL("../../prototype", import.meta.url).pathname
-/** A small file server that understands Range. `cut` makes it hang up at that byte, once. */
+/** A small file server that understands Range. `cut` makes it hang up at that byte on each /f/ request. */
 const serve = async (dir, cut) => {
   const s = createServer((q, a) => {
     let b; try { b = readFileSync(dir + q.url) } catch { return a.writeHead(404).end() }
