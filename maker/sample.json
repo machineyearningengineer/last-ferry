@@ -1,0 +1,12 @@
+{
+  "$schema": "./preset.schema.json",
+  "contract": 1,
+  "kind": "preset",
+  "id": "org.example.night-train",
+  "version": "1.0.0",
+  "author": "Ferry contributors",
+  "license": "Apache-2.0",
+  "settings": { "layout": "spines", "direction": "rtl", "pages": "two" },
+  "requires": [],
+  "optional": []
+}

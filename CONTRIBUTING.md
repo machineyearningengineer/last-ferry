@@ -6,6 +6,8 @@
 - Tell us how your community handles requests, credits and moderation.
 - Check the example translations. No native speaker has yet.
 
+**To try a reading preset,** follow the [offline example](maker/README.md). It changes only the temporary browser shelf.
+
 **To change a decision,** open an issue. Name the line in [Decisions](docs/decisions.md) and say what you found.
 
 **To change code,** run `cargo gate`, `npm run ferry` and `npm test` first and after. Add a check that fails without your change. Keep the web reader free of packages.

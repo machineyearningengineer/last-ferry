@@ -9,7 +9,7 @@
     "node": ">=24.8"
   },
   "scripts": {
-    "test": "node --test prototype/diagnostics/*.test.mjs && node prototype/check.mjs",
+    "test": "node --test maker/*.test.mjs prototype/diagnostics/*.test.mjs && node prototype/check.mjs",
     "save-latency": "cargo build --release -p ferry-engine --example large_shelf && node ferry/save-latency.mjs",
     "performance": "node ferry/performance.mjs",
     "site": "node site/first/test.mjs && node site/build.mjs && node --test site/demos.test.mjs site/play/test.mjs site/try/*.test.mjs",

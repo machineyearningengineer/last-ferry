@@ -1,5 +1,7 @@
 // Build a single offline document. None of the network experiment's scripts are included.
 import { readFileSync } from "node:fs"
+import { createPresetHost } from "../../maker/host.mjs"
+import schema from "../../maker/preset.schema.json" with { type: "json" }
 import { lettering } from "../lettering.mjs"
 const read = name => readFileSync(new URL(name, import.meta.url), "utf8")
 export function reader(head, lockup, sample) {
@@ -10,5 +12,7 @@ export function reader(head, lockup, sample) {
   const themes = JSON.parse(read("../look/themes.json"))
   return `${top}<style>${lettering}${read("style.css")}</style></head><body>${body}
     <script>"use strict";const SAMPLE=${JSON.stringify(sample)}, THEMES=${JSON.stringify(themes)};
+    const PRESET_SAMPLE = ${JSON.stringify(read("../../maker/sample.json")).replaceAll("<","\\u003c")};
+    const createPresetHost = () => (${createPresetHost})(${JSON.stringify(schema)});
     ${scripts}</script></body></html>`
 }
