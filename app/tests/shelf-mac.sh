@@ -13,6 +13,26 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R assets look screens app.forma app.json app.ts "$work/"
 tar --exclude=Frameworks -cf - modules | tar -xf - -C "$work"
+# Size alone does not select the touch controls on a Mac test host.
+sed 's/derive mac = device.platform == "macos"/derive mac = false/' app.contract > "$work/app.contract"
+sed '/^test "/,$d' app.test.contract > "$work/app.test.contract"
+cat >> "$work/app.test.contract" <<'TEST'
+test "touch commands keep full targets even when the menu scrolls":
+  size 320x480
+  clock data
+  tap "new"
+  expect layout "add" height == 48
+  expect layout "shelf-menu" left >= 16
+  tap "other"
+  expect layout "marks" height == 48
+  expect layout "shelf-menu" right <= 304
+  expect layout "shelf-menu" bottom <= 464
+  tap "privacy-open"
+  clock settle
+  expect tree missing "shelf-menu"
+  expect tree has "privacy-feedback"
+TEST
+(cd "$work" && "$exact" test)
 sed 's/derive mac = device.platform == "macos"/derive mac = true/' app.contract > "$work/app.contract"
 sed '/^test "/,$d' app.test.contract > "$work/app.test.contract"
 cat >> "$work/app.test.contract" <<'TEST'

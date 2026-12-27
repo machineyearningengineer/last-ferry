@@ -404,7 +404,7 @@ test "a chapter can be marked as read without opening it":
   clock settle
   expect state undoable == ""
 
-test "Add and More fit a small phone and close before opening a destination":
+test "Add and More fit a small window and close before opening a destination":
   size 320x480
   clock data
   tap "new"
@@ -416,7 +416,6 @@ test "Add and More fit a small phone and close before opening a destination":
   expect tree missing "shelf-menu"
   tap "other"
   expect tree has "marks"
-  expect layout "marks" height == 48
   expect tree missing "add"
   expect layout "shelf-menu" bottom <= 464
   tap "privacy-open"
