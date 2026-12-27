@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base": "60a14bcb04b7916eee412beeb45c7287d3b4adbe",
+  "changes": [
+    {
+      "id": "reader.chapter-keys",
+      "base": "60a14bcb04b7916eee412beeb45c7287d3b4adbe",
+      "tip": "e969b9c0932d5eb3043fa32f85b81959da8298ae",
+      "intent": "Use Shift and the reading-direction arrow to change chapters.",
+      "author": "yearn",
+      "license": "Apache-2.0",
+      "origin": "https://github.com/machineyearningengineer/last-ferry/pull/131",
+      "upstream": "accepted",
+      "requires": [],
+      "conflicts": [],
+      "permissions": [],
+      "checks": [
+        {
+          "file": "app/modules/ferry/apple/Stage.swift",
+          "contains": "func chapterKey(right: Bool)"
+        }
+      ]
+    },
+    {
+      "id": "catalogue.details",
+      "base": "e969b9c0932d5eb3043fa32f85b81959da8298ae",
+      "tip": "b253e93b892adaef9f122cf10348008ee9868fe7",
+      "intent": "Review book details without downloading the book.",
+      "author": "yearn",
+      "license": "Apache-2.0",
+      "origin": "https://github.com/machineyearningengineer/last-ferry/pull/133",
+      "upstream": "accepted",
+      "requires": [],
+      "conflicts": [],
+      "permissions": [],
+      "checks": [
+        {
+          "file": "engine/src/feed.rs",
+          "contains": "fn details(entry: Node)"
+        }
+      ]
+    }
+  ]
+}
