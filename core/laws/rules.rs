@@ -303,3 +303,18 @@ fn an_old_notice_and_a_stolen_key_are_noticed() {
     assert_eq!(follows(Some(&seen), &with(0, u64::MAX, b"b")), Err(Fault::OldKey));
     assert_eq!(follows(Some(&with(0, u64::MAX, b"b")), &seen), Ok(()));
 }
+
+#[test]
+fn reserved_names_keep_their_prefix_within_the_byte_limit() {
+    for (end, kept) in [
+        ("x".repeat(116), "x".repeat(115)),
+        ("é".repeat(58), "é".repeat(57)),
+        (format!("{} x", "x".repeat(114)), "x".repeat(114)),
+        (format!("{}.x", "x".repeat(114)), "x".repeat(114)),
+    ] {
+        let safe = name::clean(&format!("CON.{end}"));
+        assert_eq!(safe, format!("_CON.{kept}"));
+        assert!(safe.len() <= name::LONGEST);
+        assert_eq!(name::clean(&safe), safe);
+    }
+}

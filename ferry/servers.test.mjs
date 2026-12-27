@@ -1,5 +1,6 @@
 // Comics from a server you've connected, checked from outside. The people you invited never hear of them, and what gets you into
 // the server is never in anything Ferry says. The pages it serves are what a real Komga and Kavita wrote. node ferry/servers.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -9,7 +10,7 @@ import { connect as secure } from "node:tls"
 import { zip } from "../prototype/onefile.mjs"
 import { invite, keyOf, own, proof } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-servers-"), stops = []
 let bad = 0, heard = ""
 process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
@@ -94,7 +95,8 @@ const at = `http://127.0.0.1:${PORT}`
 { const r = await run("ann", "connect", [PASSWORD], ""); T("a password typed into the command is refused, not used", r.code === 2); }
 { const p = spawn(FERRY, ["mcp", `${tmp}/ann`, "--data", `${tmp}/ann-data`], { env: { ...process.env, HOME: tmp } }); let said = ""; p.stdout.on("data", d => said += d); const _meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" }, call = (id, name, args) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args, _meta } })
   p.stdin.end([call(1, "browse", { at: "Kavita" }), call(2, "connect", { address: at }), call(3, "disconnect", { server: "Komga" })].join("\n") + "\n"); await new Promise(ok => p.on("close", ok)); heard += said
-  const [seen, ...no] = said.trim().split("\n").map(l => JSON.parse(l)); T("an agent can look around, but not connect a server or drop one", seen.result.structuredContent.folders.length > 3 && no.every(r => r.error)) }
+  const denied = said.trim().split("\n").map(l => JSON.parse(l))
+  T("server connections stay outside the shelf tools", denied.length === 3 && [1, 2, 3].every(id => denied.filter(r => r.id === id && r.error?.code === -32602).length === 1)) }
 
 // Looking around.
 { const top = await go("Komga"), found = await json("ann", "browse", "--at", "Komga", "--words", "long way"); T("you see what's on it, and nothing that leads to another server", top.folders.map(f => f.title).join() === "Harbour Lights,Long Way,Odd Things" && found.folders[0].title === "Long Way") }

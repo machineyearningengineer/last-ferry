@@ -31,7 +31,7 @@ type Last = (i64, String);
 pub(crate) type Says = (&'static str, i64, String);
 
 /// A thing you remember. It can be several entries that say the same link.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub(crate) struct Entry {
     /// The first of `every`.
     pub(crate) id: Id,
@@ -90,7 +90,7 @@ impl Sets {
 /// The entries in some facts, as they'd be if they were all that's known.
 pub(crate) fn entries_in(all: &[Fact]) -> Vec<Entry> {
     let mut ids = BTreeMap::<Id, One>::new();
-    for fact in all.iter().filter(|fact| fact.what != "joined") {
+    for fact in all {
         let Ok(id) = Id::try_from(fact.about.as_slice()) else { continue };
         let said = &mut ids.entry(id).or_insert_with(|| One { id, said: BTreeMap::new() }).said;
         let (last, old) = ((fact.at, fact.value.clone()), said.entry((fact.what.clone(), fact.spot)).or_default());
@@ -117,7 +117,10 @@ fn gather(all: Vec<One>) -> Vec<Entry> {
     }
     // A device that hadn't heard you removed something can be given a list with it in. That's no reason for it to come back.
     let gone = |all: &Vec<One>| {
-        let only_listed = all.iter().all(|one| one.off().is_none() && one.said.values().all(|(at, _)| *at < LISTS));
+        // A shelf association affects recency but never brings a removed title back.
+        let only_listed = all.iter().all(|one| {
+            one.off().is_none() && one.said.iter().all(|((what, _), (at, _))| what == "joined" || *at < LISTS)
+        });
         only_listed.then(|| all.iter().flat_map(One::links).find_map(|link| off.get(link).copied())).flatten()
     };
     for (n, to) in out.iter().filter_map(|(n, all)| Some((*n, gone(all)?))).collect::<Vec<_>>() {
@@ -132,12 +135,12 @@ fn together(mut all: Vec<One>) -> Option<Entry> {
     let (every, links) = (all.iter().map(|one| one.id).collect(), all.iter().flat_map(One::links).cloned().collect());
     let places =
         all.iter().flat_map(|one| one.said.keys()).filter(|(what, _)| what == "link").map(|(_, n)| *n).collect();
+    let at = all.iter().flat_map(|one| one.said.values()).map(|(at, _)| *at).max().unwrap_or_default();
     let mut said = BTreeMap::<String, Last>::new();
     for ((what, _), last) in all.into_iter().flat_map(|one| one.said).filter(|((_, spot), _)| *spot == 0) {
         let old = said.entry(what).or_default();
         *old = last.max(std::mem::take(old));
     }
-    let at = said.values().map(|(at, _)| *at).max().unwrap_or_default();
     Some(Entry { id, every, links, places, off, at, said })
 }
 
@@ -166,7 +169,7 @@ impl Shelf {
     pub(crate) fn entries(&self) -> R<Vec<Entry>> {
         let ids = self.db.all("select about from yours.fact where what = 'entry'", [], |r| r.get::<_, Vec<u8>>(0))?;
         let ids: BTreeSet<Id> = ids.iter().filter_map(|id| id.as_slice().try_into().ok()).collect();
-        let sql = "select what, spot, value, at from yours.fact where about = ? and what <> 'joined'";
+        let sql = "select what, spot, value, at from yours.fact where about = ?";
         let read = |r: &Row| Ok(((r.get(0)?, r.get(1)?), (r.get(3)?, r.get(2)?)));
         let one = |id| Ok(One { id, said: self.db.all(sql, [id], read)?.into_iter().collect() });
         Ok(gather(ids.into_iter().map(one).collect::<R<_>>()?))
@@ -273,7 +276,9 @@ impl Shelf {
         Ok(())
     }
     fn say_about(&self, series: &Series, entry: &Id, view: &View, yes: bool, at: i64) -> R<()> {
-        let n = view.own(series.id, named(entry, &series.title));
+        let n = view
+            .own(series.id, named(entry, &series.title))
+            .ok_or("This entry already distinguishes 16 series with that title. No changes were saved")?;
         self.note(entry, [("joined", n, if yes { "1" } else { "" }.into())], at)?;
         self.lead(series.id, n, at)
     }

@@ -31,6 +31,18 @@ enum Fate {
     Unreadable(Odd),
 }
 
+impl Fate {
+    /// The space used when the queue finishes and the largest chapter still being assembled.
+    fn account(&self, need: u64, biggest: u64) -> (u64, u64) {
+        let size = match self {
+            Fate::New(raw, list) => weight(raw, list),
+            Fate::Asleep(_, size) => *size,
+            _ => return (need, biggest),
+        };
+        (need.saturating_add(size), size.max(biggest))
+    }
+}
+
 impl Copier<'_> {
     /// Asks for everything on somebody's shelf that isn't here. Nothing is fetched yet.
     pub(crate) fn queue(&self, from: &str, fallback: Option<&str>, done: &mut Done) -> R<()> {
@@ -69,18 +81,15 @@ impl Copier<'_> {
                     Some(fate) => fate,
                     None => self.fate(&mut line, &item)?,
                 };
+                (need, biggest) = fate.account(need, biggest);
                 match fate {
                     Fate::New(raw, list) => {
-                        let size = weight(&raw, &list);
-                        (need, biggest, turn) = (need.saturating_add(size), size.max(biggest), turn + 1);
+                        turn += 1;
                         let (title, series) = (name::clean(&list.title), item.series.map(|s| name::clean(&s)));
                         let (release, by, from) = (item.release, item.from, place.link());
                         new.push((Note { release, by, from, title, series, turn, asleep: false }, raw));
                     }
-                    Fate::Asleep(note, size) => {
-                        need = need.saturating_add(size);
-                        woken.push(note);
-                    }
+                    Fate::Asleep(note, _) => woken.push(note),
                     Fate::Coming => done.coming += 1,
                     Fate::Had => done.had += 1,
                     Fate::Gone => done.gone += 1,
@@ -133,4 +142,22 @@ impl Copier<'_> {
         }
         Ok(if self.shelf.removed(&pages)? { Fate::Gone } else { Fate::New(raw, Box::new(list)) })
     }
+}
+
+#[test]
+fn a_listed_chapter_needs_space_for_its_pages_and_the_finished_file() {
+    let note = Note {
+        release: Print::of(b"listed"),
+        by: ferry_core::SecretKey::from_bytes([[1; 32]; 2]).public(),
+        from: String::new(),
+        title: "Listed".into(),
+        series: None,
+        turn: 1,
+        asleep: true,
+    };
+    let chapter = Fate::Asleep(note, 100);
+    let (need, biggest) = chapter.account(0, 0);
+    assert!(!super::fits(need.saturating_add(biggest), 50, 200));
+    assert_eq!(chapter.account(10, 10), (110, 100));
+    assert_eq!(chapter.account(200, 200), (300, 200));
 }

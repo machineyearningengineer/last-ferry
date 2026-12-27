@@ -366,7 +366,7 @@ ferry follow library.example              # see it, copy nothing
 ferry keep   library.example "Paper Fox"  # copy one work into yours
 ferry share  my-shelf                     # a signed list friends can copy
 ferry copy   r2:my-comics ./usb-stick     # any dock to any dock
-ferry export backup.zip                   # leave with everything</pre><p class="note">This is the plan, not a manual. Three of these work today. <code>share</code> works as shown. With <code>--network</code>, your own devices and people you <code>ferry invite</code> can reach it. <code>check</code> only reads every page again and says if any changed. <code>copy</code> takes a link: <code>ferry copy LINK ~/Comics</code>. The other six don’t exist yet. <a href="docs.html">Get the program</a>, and <code>ferry help</code> lists what it does.</p>
+ferry export backup.zip                   # leave with everything</pre><p class="note">These examples show the plan. Check the command names and arguments before using them. <code>share</code> works as shown. With <code>--network</code>, your own devices and people you <code>ferry invite</code> can reach it. <code>check</code> only reads every page again and says if any changed. <code>copy</code> takes a link: <code>ferry copy LINK ~/Comics</code>. <code>keep</code> copies from a connected server. <code>export</code> writes reading history. Four commands shown here are still proposals. <a href="docs.html">Get the program</a>, and <code>ferry help</code> lists what it does.</p>
 <table><thead><tr><th>For developers</th><th>What it is</th><th>Phase</th></tr></thead><tbody>
 <tr><td>Reader tag</td><td>One script for any website. A first version runs on this page</td><td>1</td></tr>
 <tr><td>TypeScript and Rust SDK</td><td>Open, check, publish and save places</td><td>1, stable in 4</td></tr>
@@ -377,7 +377,7 @@ ferry export backup.zip                   # leave with everything</pre><p class=
 
 <section id="agents"><h2>Agents are first-class users</h2>
 <p>“Find the comics my friend and I both like, and keep the ones that fit in 5 GB.” An agent can do that because everything a person can see is also a plain, signed file or a command.</p>
-<div class="flow"><div><b>MCP: an agent uses Ferry</b><ul><li>From Claude, Codex or any app that speaks it</li><li>Phase 1</li></ul></div><div class="mid"><b>Your library, with your limits</b><code>find</code><span>Search libraries you follow</span><code>compare</code><span>What you have, and what the rest costs</span><code>copy</code><span>Up to the space limit you set</span><code>check</code><span>Test that a copy is really there</span></div><div><b>ACP: Ferry uses an agent</b><ul><li>Your own agent, inside Studio</li><li>Orders pages, drafts alt text and finds gaps</li><li>Phase 3</li></ul></div></div>
+<div class="flow"><div><b>MCP: an agent uses Ferry</b><ul><li>From Claude, Codex or any app that speaks it</li><li>Phase 1</li></ul></div><div class="mid"><b>Your library, with your limits</b><code>find</code><span>Search libraries you follow</span><code>compare</code><span>What you have, and what the rest costs</span><code>copy</code><span>Up to the space limit you set</span><code>check</code><span>Test that a copy is really there</span></div><div><b>Your agent stays in your editor</b><ul><li>Ferry supplies tools over MCP</li><li>You choose what the agent can use</li></ul></div></div>
 <p>Adding a device, moving your spare code, inviting somebody and making a shelf public or private aren’t offered to an agent. Those need a person. Titles and descriptions come from strangers, so agents are told to treat them as data.</p>
 <p><b>Tested here:</b> the four tools work, and going past the space limit was refused. The official MCP inspector listed them and ran a search. <a href="https://modelcontextprotocol.io/specification/2026-07-28/changelog">MCP’s July 2026 version</a> dropped sessions, so each request stands alone. That suits Ferry, because any copy of a library can answer. <a href="https://agentclientprotocol.com">ACP</a> isn’t built.</p></section>
 
@@ -409,14 +409,14 @@ ferry export backup.zip                   # leave with everything</pre><p class=
 <tr><td>Passkeys</td><td>Phase 2</td><td>Unlock sync. A recovery code always exists too</td></tr>
 <tr><td>OPDS, KOReader, Mihon</td><td>Phase 2</td><td>Read in apps people already have</td></tr>
 <tr><td>Postgres, data warehouse</td><td>Dropped</td><td>SQLite is enough. See above</td></tr>
-<tr><td>React, Next.js, WebAssembly</td><td>Dropped</td><td>The browser already does the work</td></tr>
+<tr><td>React, Next.js, WebAssembly for page hashing</td><td>Dropped</td><td>The browser hashes pages. WebAssembly still verifies signatures where needed</td></tr>
 <tr><td>Tokio, Axum</td><td>Later, if needed</td><td>Only when one ferry serves thousands at once</td></tr>
 <tr><td>CBOR, BLAKE3</td><td>Dropped for comics</td><td>JSON and SHA-256 work in every browser</td></tr>
 <tr><td>JPEG XL</td><td>Phase 3</td><td>Smaller storage, tested. Chrome and Firefox open it, Edge doesn’t</td></tr>
 <tr><td>Image and video tools on the server</td><td>Dropped, video in 3</td><td>The server never opens a picture</td></tr>
 <tr><td>TLA+</td><td>In</td><td>Four models pass</td></tr>
 <tr><td>MCP</td><td>In, moved to phase 1</td><td>Agents use Ferry through it. A first version works</td></tr>
-<tr><td>ACP</td><td>Back in, phase 3</td><td>Lets you bring your own agent into Studio. I dropped it too early</td></tr>
+<tr><td>ACP</td><td>Dropped</td><td>Ferry exposes tools over MCP. Your editor hosts the agent</td></tr>
 <tr><td>Manifests</td><td>In</td><td>Three signed lists: library, release and newest</td></tr>
 <tr><td>Events, pub/sub</td><td>In</td><td>A beacon’s news feed. A first version works</td></tr>
 <tr><td>Durable Objects</td><td>Optional host</td><td>We copy the idea of one small owner per room. Nothing depends on Cloudflare</td></tr>

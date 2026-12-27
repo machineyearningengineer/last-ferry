@@ -1,8 +1,5 @@
-//! Who to ask for which page, when several ferries have some of a release.
-//!
-//! It holds no lines, bytes or clock. A program tells it what happened and when, and it says what to do next. So the same
-//! decisions can be tried against thousands of pretend networks, and the ones that run on a phone are the ones that were
-//! tried.
+//! Choose a source for each page. Simulations and phones run the same decisions
+//! by supplying events and times instead of giving this code a network or a clock.
 use crate::Have;
 use alloc::vec::Vec;
 
@@ -19,37 +16,29 @@ pub const FULL: u32 = 16;
 /// How many times quicker somebody has to be before the rest of a page is taken to them.
 const QUICKER: u64 = 3;
 
-/// What somebody said when they were asked what they have.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Said {
-    /// These pages.
-    Has(Have),
-    /// They answered, but can't say. A dock of plain files is like that. They're asked for what nobody else has.
-    Unsure,
-    /// They can't be reached. If they answer later, they count again.
-    Gone,
-    /// No reply in time. Keep their last answer, if any.
-    Quiet,
+cases! {
+    /// What somebody said when they were asked what they have.
+    #[derive(Clone, PartialEq, Eq, Debug)]
+    pub enum Said {
+        Has(Have) => "These pages.",
+        Unsure => "They answered, but can't say. A dock of plain files is like that. They're asked for what nobody else has.",
+        Gone => "They can't be reached. If they answer later, they count again.",
+        Quiet => "No reply in time. Keep their last answer, if any.",
+    }
 }
-/// How asking somebody for a page went. A pace is millionths of a second for each kilobyte.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Went {
-    /// It's here, and its fingerprint is right.
-    Sent(u64),
-    /// Some of it came. The rest can come from anybody.
-    Part(u64),
-    /// We stopped it ourselves.
-    Spared,
-    /// Nothing came before the line closed or timed out.
-    Nothing,
-    /// They answered, and have too many guests just now.
-    Full,
-    /// They don't have this page after all.
-    Missing,
-    /// They can't be reached.
-    Away,
-    /// They sent all of it themselves, and it's wrong.
-    Changed,
+cases! {
+    /// How asking somebody for a page went. A pace is millionths of a second for each kilobyte.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Went {
+        Sent(u64) => "It's here, and its fingerprint is right.",
+        Part(u64) => "Some of it came. The rest can come from anybody.",
+        Spared => "We stopped it ourselves.",
+        Nothing => "Nothing came before the line closed or timed out.",
+        Full => "They answered, and have too many guests just now.",
+        Missing => "They don't have this page after all.",
+        Away => "They can't be reached.",
+        Changed => "They sent all of it themselves, and it's wrong.",
+    }
 }
 /// What to do now.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -70,22 +59,16 @@ pub enum Next {
 }
 
 struct Ferry {
-    /// Nothing until they've answered.
-    have: Option<Have>,
-    /// Pages they turned out not to have, whatever they say.
-    lacks: Have,
+    have: Option<Have>, // Nothing until they've answered.
+    lacks: Have,        // Pages they turned out not to have, whatever they say.
     sure: bool,
     busy: usize,
     pace: Option<u64>,
-    /// Their line dropped in the middle of the last page.
-    broke: bool,
+    broke: bool, // Their line dropped in the middle of the last page.
     downs: u32,
-    /// How often in a row they were full.
-    full: u32,
-    /// Resting until then.
-    until: u64,
-    /// How many pages at once it had room for, and until when we ask for no more than that.
-    room: (usize, u64),
+    full: u32,          // How often in a row they were full.
+    until: u64,         // Resting until then.
+    room: (usize, u64), // How many pages at once it had room for, and until when we ask for no more than that.
 }
 impl Ferry {
     const fn over(&self) -> bool {
@@ -102,16 +85,13 @@ impl Ferry {
 
 /// Everybody who might have one release, and which of its pages still need asking for.
 pub struct Crowd {
-    /// Pages that are here, or on their way.
-    taken: Have,
+    taken: Have, // Pages here or on their way.
     pages: usize,
     ferries: Vec<Ferry>,
     dice: u64,
 }
 impl Crowd {
-    /// For a release with this many pages, when these are here already. `dice` is any number, and a different one each
-    /// time. When a chapter is new, everybody wants all of it at once from the only one who has it. If they all asked for
-    /// the same page first, none of them would ever have something the others need.
+    /// Start with the pages already `here`. Vary `dice` so readers fetch different pages first and can share them.
     pub const fn new(pages: usize, here: Have, dice: u64) -> Crowd {
         Crowd { taken: here, pages, ferries: Vec::new(), dice }
     }
@@ -148,15 +128,14 @@ impl Crowd {
         self.ferries.get(who).is_none_or(Ferry::over)
     }
 
-    /// The next page to ask for, and who would get it here soonest. If somebody is reading, that's the page they need
-    /// next. If nobody is, it's the first page, for a cover, and then whichever the fewest ferries have, so that one of
-    /// them leaving takes nothing with it. Pages with as few copies as each other go in an order of our own.
+    /// First the page being read and the next one, or just the cover if nobody is reading. Use the remaining
+    /// lines for the pages the fewest ferries have, breaking ties in our own order.
     pub fn next(&mut self, now: u64, reading: Option<usize>) -> Next {
         let left = || (0..self.pages).filter(|n| !self.taken.has(*n));
         let order = |n: usize| match reading {
-            Some(at) => (usize::from(n < at), n),
+            Some(at) if n == at || n == at.saturating_add(1) => (0, n),
             None if n == 0 => (0, 0),
-            None => (self.ferries.iter().filter(|f| f.could(n)).count(), self.shuffled(n)),
+            _ => (self.ferries.iter().filter(|f| f.could(n)).count(), self.shuffled(n)),
         };
         let best = left().filter_map(|n| Some((order(n), n, self.soonest(n, now)?))).min();
         if let Some((_, page, who)) = best {

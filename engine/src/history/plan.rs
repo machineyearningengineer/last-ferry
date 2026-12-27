@@ -78,8 +78,15 @@ impl One {
         // What you took back stays that way.
         let taken = |what: &str| self.is(what).is_empty() && self.myself(what);
         let [no_state, no_upto, no_began, no_ended] = ["state", "upto", "began", "ended"].map(taken);
-        let far = (theirs * 1000.0) as i64;
-        if !no_state && onward((was, mine, self.myself(by)), (&row.state, theirs)) {
+        // Valid chapters have at most three decimals. Truncation would give 1 and 1.001 the same clock.
+        let far = (theirs * 1000.0).round() as i64;
+        // An unchanged list state still needs the new chapter's clock when devices compare their lists.
+        let refresh = !no_upto
+            && theirs > mine
+            && !row.state.is_empty()
+            && self.is("state") == row.state
+            && !self.myself("state");
+        if !no_state && (refresh || onward((was, mine, self.myself(by)), (&row.state, theirs))) {
             self.say("state", row.state.clone(), FIRST + 8 * far + rank(&row.state));
         }
         if !no_upto && theirs > mine {
@@ -130,7 +137,7 @@ fn checked(row: Row) -> R<(Row, bool)> {
         return Err("It has no title".into());
     }
     let links: Vec<_> = row.links.iter().filter_map(|one| link(one).ok()).collect();
-    let mut bad = links.len() < all || (row.scored && !super::row::valid_score(&row.score));
+    let mut bad = row.partial || links.len() < all || (row.scored && !super::row::valid_score(&row.score));
     let mut part = |read: R<String>| {
         read.unwrap_or_else(|_| {
             bad = true;
@@ -142,11 +149,6 @@ fn checked(row: Row) -> R<(Row, bool)> {
     let links = links.into_iter().filter(|link| !link.ends_with(':')).collect();
     Ok((Row { title, kind, links, upto, state, began, ended, ..row }, bad))
 }
-/// The number of something without a link, so two devices given the same list make the same thing.
-fn by_name(row: &Row) -> Id {
-    by_link(&format!("name:{}/{}", row.kind, plain(&row.title)))
-}
-
 /// What's known by a link, a name or a number: what's there, and what you removed.
 #[derive(Default)]
 struct Known {
@@ -154,6 +156,10 @@ struct Known {
     name: HashMap<(String, String), Vec<usize>>,
 }
 pub(super) struct Plan {
+    picks: BTreeMap<String, String>,
+    pub(super) review: Vec<Value>,
+    pub(super) uncertain: usize,
+    limit: usize,
     all: Vec<One>,
     here: Known,
     off: Known,
@@ -166,6 +172,10 @@ pub(super) struct Plan {
 impl Plan {
     pub(super) fn new(all: &[Entry]) -> Plan {
         let mut plan = Plan {
+            picks: BTreeMap::new(),
+            review: vec![],
+            uncertain: 0,
+            limit: 0,
             all: vec![],
             here: Known::default(),
             off: Known::default(),
@@ -200,27 +210,26 @@ impl Plan {
         self.all.push(one);
         n
     }
-    /// The one a line is about. A name only counts if just one here has it, or any you removed, and nothing says that's
-    /// something else.
-    fn find(&self, row: &Row) -> Option<usize> {
-        let linked =
-            [&self.here, &self.off].into_iter().find_map(|all| row.links.iter().find_map(|link| all.link.get(link)));
-        let itself = || self.ids.get(&by_name(row)).filter(|_| row.links.is_empty());
-        if let Some(n) = linked.or_else(itself) {
-            return Some(*n);
-        }
-        let name = (row.kind.clone(), plain(&row.title));
-        let fits = |all: &Known| -> Vec<usize> {
-            let same = all.name.get(&name).into_iter().flatten().copied();
-            same.filter(|n| self.all.get(*n).is_some_and(|one| !one.apart(&row.links))).collect()
-        };
-        match fits(&self.here).as_slice() {
-            [] => fits(&self.off).first().copied(),
-            [one] => Some(*one),
-            _ => None,
-        }
+    pub(super) fn resolving(mut self, picks: Option<&str>, limit: usize) -> R<Self> {
+        self.picks =
+            serde_json::from_str(picks.unwrap_or("{}")).map_err(|_| "Expected a JSON object of row choices")?;
+        self.limit = limit;
+        Ok(self)
     }
-    pub(super) fn add(&mut self, row: Row, odd: &mut Vec<(String, String)>) -> R<()> {
+    pub(super) fn answers(&mut self) -> R<Vec<Value>> {
+        if !self.picks.is_empty() {
+            return Err("The list changed. Review it again".into());
+        }
+        Ok(std::mem::take(&mut self.review))
+    }
+    pub(super) fn add(
+        &mut self,
+        row: Row,
+        odd: &mut Vec<(String, String)>,
+        source: &str,
+        index: usize,
+        original: Option<Id>,
+    ) -> R<()> {
         let called = title(&row.title);
         let row = match checked(row) {
             Ok((row, bad)) => {
@@ -232,19 +241,21 @@ impl Plan {
                 return Ok(());
             }
         };
-        if let Some(n) = self.find(&row) {
-            self.update(n, &row);
-            return Ok(());
+        // A replay of the same unlinked row is safe. A changed row sharing its title is a suggestion only.
+        let key = ferry_core::Print::of(&serde_json::to_vec(&(source, index, original, &row))?).to_string();
+        // Older lists used the plain title alone to mint an entry number. It is not an independent match.
+        let original = original.filter(|id| *id != by_link(&format!("name:{}/{}", row.kind, plain(&row.title))));
+        let picked = self.picks.remove(&key);
+        let mut choices = vec![];
+        let show = self.review.len() < self.limit;
+        let id = by_link(&format!("list-row:{key}"));
+        let change = self.reviewed(&row, id, original, picked.as_deref(), show.then_some(&mut choices))?;
+        if matches!(change, "choose" | "conflict") {
+            self.uncertain += 1;
+            if show {
+                self.review.push(json!({"id":key,"title":row.title,"state":row.state,"upto":row.upto,"choices":choices,"separate":change == "choose"}));
+            }
         }
-        let own = row.links.first().map_or_else(|| by_name(&row), |link| by_link(link));
-        let id = if self.ids.contains_key(&own) {
-            let mut id = Id::default();
-            getrandom::fill(&mut id).map_err(|_| "couldn't make a number for it")?;
-            id
-        } else {
-            own
-        };
-        self.fresh(id, &row);
         Ok(())
     }
     fn update(&mut self, n: usize, row: &Row) {

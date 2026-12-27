@@ -18,6 +18,8 @@ Kavita's [image endpoint](https://github.com/Kareadita/Kavita/blob/v0.9.2/Kavita
 
 Ferry now sends one `saveProgress=false` on that route, replacing any existing values. We repeated the Kavita trial above after this change. A server still sees every image request and can keep its own history.
 
+This result covers Kavita 0.9.2.0 in that trial. [Kavita issue 5092](https://github.com/Kareadita/Kavita/issues/5092) describes the older behavior. A catalogue name or matching endpoint does not establish the deployed version. Ferry treats it as unknown and warns before the first image request. The loopback fixture also models a deployment that ignores the flag. In that case opening page one rewinds the server bookmark without a progress API write.
+
 ## Repeating the checks
 
 Use a disposable library with a numbered CBZ. Connect the server and use [the page and progress commands](../docs/fitting-in.md#read-one-page-from-a-server). Compare the stored page in the server's own interface or API after each request. Never reset a real reader's history for this test.

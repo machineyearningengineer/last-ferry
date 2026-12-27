@@ -3,9 +3,7 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::most,
-    disk,
-    find::fold,
-    known,
+    disk, find, known,
     line::Line,
     theirs,
 };
@@ -146,13 +144,14 @@ impl Catalogue {
         disk::secret(&by.join(format!("{}.json", self.latest.1.by)), &self.notice)
     }
     fn show(&self, a: &Asked, previous: Option<&Self>) -> R<Answer> {
-        let query = a.text("words").map(fold).unwrap_or_default();
+        let mut filter = search::Filter::new(a);
         let skip = usize::try_from(a.number("skip").unwrap_or_default()).unwrap_or(usize::MAX);
         let limit = most(a);
         let mut entries = vec![];
         let mut total = 0usize;
         let latest = &self.latest.1;
         let mut text = format!("{} · {}\nList {}", name::clean(&self.name), latest.number, latest.list);
+        let heading = text.len();
         let mut old = HashSet::new();
         let mut seen = HashSet::new();
         let mut unchanged = 0;
@@ -170,7 +169,11 @@ impl Catalogue {
                 }
             }
             let fields = [&item.series, &item.title, &item.label];
-            if !query.is_empty() && !fields.iter().filter_map(|s| s.as_ref()).any(|v| fold(v).contains(&query)) {
+            if !filter.accepts(fields, || {
+                entries.clear();
+                text.truncate(heading);
+                total = 0;
+            }) {
                 continue;
             }
             total += 1;
@@ -197,7 +200,7 @@ impl Catalogue {
             data["unchanged"] = json!(unchanged);
             write!(text, "\n{added} added · {removed} removed · {unchanged} unchanged")?;
         }
-        Ok(Answer::new(data, text))
+        Ok(filter.answer(data, text, total))
     }
 }
 fn catalogue(a: &Asked) -> R<Answer> {

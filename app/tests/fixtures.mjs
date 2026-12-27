@@ -1,7 +1,7 @@
 // Run the same TypeScript as the screens. Only the native bridge changes, from
 // Swift to the local CLI. --sharing adds a loopback guest to this temporary library.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { registerHooks } from "node:module"
 import { tmpdir } from "node:os"
@@ -69,6 +69,14 @@ export { unexpected as bare, unexpected as carried, unexpected as discussion, un
   unexpected as open, unexpected as save, unexpected as uncarry }
 
 async function generate() {
+  // A build in a checkout with URL-sensitive characters must reach the real directory.
+  const checkout = join(dir, "Ferry 100% #海")
+  mkdirSync(join(checkout, "app"), { recursive: true })
+  const builder = join(checkout, "app", "build.mjs")
+  writeFileSync(builder, readFileSync(new URL("../build.mjs", import.meta.url)))
+  writeFileSync(join(checkout, "cargo"), "#!/bin/sh\nexit 47\n", { mode: 0o700 })
+  const probe = spawnSync(process.execPath, [builder, "mac"], { env: { EXACT: checkout, PATH: checkout } })
+  assert.equal(probe.status, 47, probe.stderr.toString())
   const title = "Sea Glass"
   const page = readFileSync(new URL("../../ferry/page.jpg", import.meta.url))
   mkdirSync(join(root, title), { recursive: true })
@@ -175,6 +183,20 @@ async function generate() {
   assert.equal(changed.blurb, "An evening crossing.")
   assert.deepEqual(changed.people, about.people)
   console.log("Local metadata lookup and selective offline attribution passed.")
+  const imported = join(dir, "list.json")
+  const saved = JSON.parse(call("remember", { title: "Crossing", upto: "2" }))
+  writeFileSync(imported, JSON.stringify({ ferry: "list", version: 1, things: [{ title: "Crossing", kind: "comic", upto: 7, links: ["test:23"] }] }))
+  const trial = await app.importList(imported, "", "", true, [], "", "", "")
+  assert.equal(trial.uncertain, 1)
+  assert.equal(trial.review[0].choices[0].id, saved.id)
+  const selected = await app.importList(imported, "", "", true, [], trial.picks, trial.review[0].id, saved.id)
+  assert.equal(selected.uncertain, 0)
+  assert.equal(selected.more, 1)
+  assert.equal(JSON.parse(call("remembered", { words: "Crossing" })).remembered[0].upto, "2")
+  const applied = await app.importList(imported, "", "", false, [], selected.picks, "", "")
+  assert.equal(applied.more, 1)
+  assert.equal(JSON.parse(call("remembered", { words: "Crossing" })).remembered[0].upto, "7")
+  console.log("ok   Title-only matches wait for an explicit choice through the app bridge")
   const backup = join(dir, "test.tachibk")
   const field = (n, bytes) => [n * 8 + 2, bytes.length, ...bytes]
   const comic = [8, 42, ...field(2, Buffer.from("/bay")), ...field(3, Buffer.from("Bay")), 130, 1, 7, 32, 1, 77, 0, 0, 64, 64]

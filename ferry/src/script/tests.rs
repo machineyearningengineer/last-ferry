@@ -130,15 +130,16 @@ fn a_script_never_gets_what_a_person_has_to_do() {
         let with = needs.collect::<Vec<_>>().join(", ");
         for call in [format!("ferry[{:?}]{{{with}}}", action.name), format!("ferry[{:?}]()", action.name)] {
             let said = soon(&format!("return {call}"));
+            let private = actions::for_agent(action.name).is_err();
             let refused = match action.does {
-                Does::Keys => "Only a person can do that",
+                _ if private => "Only a person can do that",
                 Does::LooksFurther => "can take a while",
                 Does::Stays => "keeps running",
                 _ => continue,
             };
             // `call` comes last, so being told too little is the only thing that could come first.
             let e = said.unwrap_err();
-            assert!(e.contains(refused) || (e.contains("needs") && action.does != Does::Keys), "{call}: {e}");
+            assert!(e.contains(refused) || (e.contains("needs") && !private), "{call}: {e}");
         }
     }
 }

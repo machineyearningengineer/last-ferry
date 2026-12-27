@@ -316,7 +316,7 @@ fn browse(a: &Asked) -> R<Answer> {
         };
     }
     if books.iter().any(|book| book["stream_pages"].is_number()) {
-        writeln!(text, "\n`ferry server-page {at} BOOK FILE --page 1 FOLDER` gets one picture")?;
+        writeln!(text, "\n`ferry server-page {at} BOOK FILE --page 1 FOLDER` may change your saved place")?;
     }
     if books.iter().any(|book| book["here"] == true && book["progress"] == true) {
         writeln!(text, "\n`ferry server-progress {at} BOOK FOLDER` compares where you are")?;

@@ -89,7 +89,7 @@ fn what_you_said_yourself_stays_until_a_list_is_further() {
 fn a_link_or_a_day_is_worth_bringing_in() {
     let home = Home::new("filled");
     home.ask("remember", json!({ "title": "Mars Mail & Co", "upto": "50", "state": "reading" })).unwrap();
-    let said = home.ask("import", json!({ "file": home.file("a", xml("12", "Reading").as_bytes()) })).unwrap();
+    let said = home.resolve(xml("12", "Reading").as_bytes(), home.one("mars")["id"].as_str().unwrap());
     assert_eq!((counts(&said), &said["filled"]), ([0, 0, 0, 0], &json!(1)));
     assert_eq!(home.one("mars")["began"], "2019-05");
     assert_eq!(home.import(xml("12", "Reading").as_bytes()), [0, 0, 1, 0]);
@@ -124,7 +124,7 @@ fn a_pause_from_before_you_carried_on_is_over() {
     assert_eq!(home.one("mars")["state"], "paused");
 }
 #[test]
-fn only_a_link_you_removed_or_the_same_name_is_what_you_removed() {
+fn a_removed_link_stays_removed_even_with_another_live_title() {
     let home = Home::new("mars");
     home.ask("remember", json!({ "title": "Mars", "link": "mal/manga:1" })).unwrap();
     home.ask("remember", json!({ "link": "mal/manga:1", "off": true })).unwrap();
@@ -185,4 +185,41 @@ fn a_backup_that_starts_like_words_is_still_a_backup() {
     let long = b(1, [one.clone(), b(5, "x".repeat(60 - one.len() - 2))].concat());
     assert_eq!(long[1], b'<');
     assert_eq!(Home::new("words").import(&long), [1, 0, 0, 0]);
+}
+
+#[test]
+fn advancing_with_the_same_state_keeps_it_with_the_furthest_chapter() {
+    let (a, b) = (Home::new("reading-again"), Home::new("paused-earlier"));
+    a.import(xml("10", "Reading").as_bytes());
+    a.import(xml("30", "Reading").as_bytes());
+    b.import(xml("20", "On-Hold").as_bytes());
+    swap(&a, &b);
+    let now = b.one("mars");
+    assert_eq!([&now["upto"], &now["state"]], ["30", "reading"]);
+    assert_eq!(b.import(xml("30", "Reading").as_bytes()), [0, 0, 1, 0]);
+}
+
+#[test]
+fn advancing_by_one_thousandth_moves_both_clocks() {
+    let (a, b) = (Home::new("fraction-first"), Home::new("fraction-next"));
+    for (home, upto, state) in [(&a, "1", "finished"), (&b, "1.001", "reading")] {
+        let list = json!({"ferry":"list", "version":1, "things":[
+            {"title":"Mars", "kind":"comic", "links":["mal/manga:13"], "upto":upto, "state":state}
+        ]});
+        home.import(list.to_string().as_bytes());
+    }
+    swap(&a, &b);
+    let now = a.one("mars");
+    assert_eq!([&now["upto"], &now["state"]], ["1.001", "reading"]);
+}
+
+#[test]
+fn advancing_with_the_same_state_does_not_rewrite_a_personal_choice() {
+    let home = Home::new("personal-clock");
+    home.ask("remember", json!({"title":"Mars", "link":"mal/manga:13", "state":"reading", "upto":"10"})).unwrap();
+    let state = || home.shelf().facts().unwrap().into_iter().find(|f| f.what == "state").unwrap();
+    let before = state();
+    home.import(xml("30", "Reading").as_bytes());
+    assert_eq!(home.one("mars")["upto"], "30");
+    assert_eq!(state(), before);
 }

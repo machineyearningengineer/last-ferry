@@ -1,0 +1,10 @@
+{
+  "profile": "opds:atom-pse:0",
+  "connection": "https://shelf.invalid/library/",
+  "page": 2,
+  "requests": [
+    {"effect":"catalogue.read","method":"GET","path":"/library/","status":200,"type":"application/atom+xml"},
+    {"effect":"catalogue.read","method":"GET","path":"/library/volumes","status":200,"type":"application/atom+xml"},
+    {"effect":"page.read","method":"GET","path":"/library/fog/page/1","status":200,"type":"image/jpeg"}
+  ]
+}

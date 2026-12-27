@@ -139,7 +139,7 @@ struct Air {
       float2 p = i == 0 ? m.a : i == 1 ? m.b : i == 2 ? m.c : m.d, uv = float2(i & 1, i >> 1);
       return { float4(p.x / air.size.x * 2 - 1, 1 - p.y / air.size.y * 2, 0, 1), uv, m.colour, m.fill, m.more, m.cover, m.spare, m.lit, p };
     }
-    fragment float4 fill(One in [[stage_in]], constant Air &air [[buffer(0)]], array<texture2d<float>, 12> covers [[texture(0)]]) {
+    fragment float4 fill(One in [[stage_in]], constant Air &air [[buffer(0)]], array<texture2d<float>, \(covers)> covers [[texture(0)]]) {
       float much = 1; float3 colour = in.colour.rgb;
       if (in.fill == 1) {
         float2 p = (in.uv * 2 - 1) * float2(in.more + 1, 1);
@@ -152,7 +152,7 @@ struct Air {
       } else if (in.fill >= 3) {
         constexpr sampler s(filter::linear, mip_filter::linear);
         float2 uv = in.fill == 4 ? float2(in.uv.x, mix(in.more, in.spare, in.uv.y)) : in.uv;
-        colour = covers[clamp(in.cover, 0, 11)].sample(s, uv).rgb;
+        colour = covers[clamp(in.cover, 0, \(covers - 1))].sample(s, uv).rgb;
       }
       if (in.lit.z > 0) {
         float d = saturate((length(in.p - in.lit.xy) / in.lit.z - .07) / .93);

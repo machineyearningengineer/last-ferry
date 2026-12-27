@@ -87,6 +87,8 @@ fn group(a: &Asked) -> R<Answer> {
 pub(super) struct History {
     pub(super) policy: Policy,
     all: Vec<Decision>,
+    ignored: usize,
+    candidates: usize,
     tip: Option<Print>,
     _guard: File,
 }
@@ -110,7 +112,9 @@ impl History {
             None
         };
         let start = prefix(f.group);
-        let mut ordered = BTreeMap::new();
+        let mut ordered = BTreeMap::<u64, Vec<Decision>>::new();
+        let mut ignored = 0;
+        let mut candidates = 0;
         for file in fs::read_dir(&f.dir)? {
             let file = file?;
             let name = file.file_name();
@@ -118,27 +122,51 @@ impl History {
             if !name.starts_with(&start) || !name.ends_with(".decision") {
                 continue;
             }
-            if !file.file_type()?.is_file() || ordered.len() >= 4096 {
-                return Err("Check the group decision files".into());
+            candidates += 1;
+            if candidates > super::CANDIDATES {
+                return Err("Too many decision files. Check for duplicate or damaged copies".into());
+            }
+            if !file.file_type()?.is_file() {
+                ignored += 1;
+                continue;
             }
             let mut raw = vec![];
             File::open(file.path())?.take(Decision::MOST + 1).read_to_end(&mut raw)?;
-            let d = list::open_claimed::<Decision>(&raw)?;
+            let Ok(d) = list::open_claimed::<Decision>(&raw) else {
+                ignored += 1;
+                continue;
+            };
             if d.to != f.group || name != format!("{start}{}.decision", id(&d)?) {
-                return Err("This decision is in the wrong place".into());
+                ignored += 1;
+                continue;
             }
-            if ordered.insert(d.number, d).is_some() {
-                return Err("Conflicting group decisions. Restore the agreed history".into());
-            }
+            ordered.entry(d.number).or_default().push(d);
         }
-        let mut out = Self { policy: Policy::new(f.group), all: vec![], tip: None, _guard: guard };
+        let mut out = Self { policy: Policy::new(f.group), all: vec![], ignored, candidates, tip: None, _guard: guard };
         let mut confirmed = expected.is_none();
         let mut seen = known.is_none();
-        for d in ordered.into_values() {
-            if d.number != out.next() || d.previous != out.tip {
+        for candidates in ordered.into_values() {
+            // Siblings have exactly the same starting policy. A grant at this
+            // position cannot turn its recipient into an authorised sibling.
+            let mut chosen = None;
+            let contested = candidates.len() > 1;
+            for d in candidates {
+                if !out.policy.can_review(d.by) || (contested && out.policy.clone().apply(&d).is_err()) {
+                    out.ignored += 1;
+                    continue;
+                }
+                if chosen.replace(d).is_some() {
+                    return Err("Conflicting group decisions. Restore the agreed history".into());
+                }
+            }
+            let Some(d) = chosen else { continue };
+            if out.policy.apply(&d).is_err() {
+                out.ignored += 1;
+                continue;
+            }
+            if d.number != out.next() || d.previous != out.tip || out.all.len() >= super::ADMISSION {
                 return Err("Missing or conflicting group decision".into());
             }
-            out.policy.apply(&d)?;
             out.tip = Some(id(&d)?);
             seen |= known == out.tip;
             confirmed |= expected == out.tip;
@@ -161,7 +189,10 @@ impl History {
         self.all.len() as u64 + 1
     }
     fn append(&mut self, f: &Folder, mut d: Decision) -> R<()> {
-        if self.all.len() >= 4096 {
+        if self.candidates >= super::CANDIDATES {
+            return Err("Too many decision files. Check for duplicate or damaged copies".into());
+        }
+        if self.all.len() >= super::ADMISSION {
             return Err("The group has reached 4,096 decisions".into());
         }
         let key = existing(&f.identity)?;
@@ -173,6 +204,7 @@ impl History {
         disk::secret(&file, &raw)?;
         disk::secret(&f.identity.join("latest-decision"), head.to_string().as_bytes())?;
         self.tip = Some(head);
+        self.candidates += 1;
         self.all.push(d);
         Ok(())
     }
@@ -224,11 +256,14 @@ fn rules(a: &Asked) -> R<Answer> {
     if let Some(head) = h.tip {
         write!(text, "\nLatest decision · {head}")?;
     }
+    if h.ignored > 0 {
+        write!(text, "\nIgnored {} invalid or unauthorised decision files", h.ignored)?;
+    }
     for d in &h.all {
         write!(text, "\n{} · {} · {} {}", d.number, d.by, d.action, d.target.as_deref().unwrap_or(""))?;
     }
     Ok(Answer::new(
-        json!({"preset":preset,"blocked":blocked.lines().collect::<Vec<_>>(),"pause":pause,"off":off,"history":h.all,"latest":h.tip}),
+        json!({"ignored":h.ignored,"preset":preset,"blocked":blocked.lines().collect::<Vec<_>>(),"pause":pause,"off":off,"history":h.all,"latest":h.tip}),
         text,
     ))
 }
@@ -249,4 +284,55 @@ fn moderate(a: &Asked) -> R<Answer> {
     }
     h.append(&f, d)?;
     Ok(Answer::new(json!({"action":action,"target":target,"latest":h.tip}), format!("Signed {action} for {target}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use super::super::tests::Local;
+
+    #[test]
+    fn outsiders_cannot_manufacture_a_fork_or_a_gap() -> R<()> {
+        let root = std::env::temp_dir().join(format!("ferry-govern-{}", getrandom::u64()?));
+        fs::create_dir(&root)?;
+        let tmp = Local(root);
+        let identity = tmp.0.join("owner");
+        disk::make(&identity)?;
+        let owner = disk::key(&identity)?;
+        let f = Folder { group: owner.public(), dir: tmp.0.join("talk"), identity };
+        fs::create_dir(&f.dir)?;
+        let mut h = History::read(&f)?;
+        let mut d = h.draft(&f, "rules");
+        d.preset = Some("quiet".into());
+        h.append(&f, d.clone())?;
+        let first = h.tip;
+        drop(h);
+        let outsider = SecretKey::from_bytes([[17; 32], [6; 32]]);
+        d.by = outsider.public();
+        for n in [1, 9000] {
+            d.number = n;
+            let path = f.dir.join(format!("{}{}.decision", prefix(f.group), id(&d)?));
+            fs::write(path, list::seal(&d, &outsider)?)?;
+        }
+        let mut h = History::read(&f)?;
+        assert_eq!(h.tip, first);
+        assert_eq!(h.ignored, 2);
+        let mut grant = h.draft(&f, "grant");
+        grant.target = Some(outsider.public().to_string());
+        h.append(&f, grant)?;
+        // A moderator can review posts but cannot change the group rules.
+        let mut next = h.draft(&f, "rules");
+        next.preset = Some("lively".into());
+        let mut forbidden = next.clone();
+        forbidden.by = outsider.public();
+        let path = f.dir.join(format!("{}{}.decision", prefix(f.group), id(&forbidden)?));
+        fs::write(path, list::seal(&forbidden, &outsider)?)?;
+        h.append(&f, next)?;
+        drop(h);
+        let h = History::read(&f)?;
+        assert_eq!(h.ignored, 3);
+        assert_eq!(h.all.len(), 3);
+        Ok(())
+    }
 }

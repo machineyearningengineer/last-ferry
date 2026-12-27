@@ -445,7 +445,7 @@ export async function keepFrom(at: string, book: string): Promise<boolean> {
 }
 // What you remember, whether or not it's here.
 type Kept = { id: string; title: string; kind: string; along: string; upto: string; score: string; here: boolean; maybe: { id: string; title: string } | null };
-type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; score?: string | null; links: string[]; series?: unknown[]; maybe?: { id: string; title: string }[] };
+type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; score?: string | null; series?: unknown[]; maybe?: { id: string; title: string }[] };
 const told = (e: Told, n: number): Kept => ({
   id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", score: e.score ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
 });
@@ -469,7 +469,7 @@ export async function matchUp(id: string, series: string, yes: boolean): Promise
   await act("remember", yes ? { id, series } : { id, not: series });
   return true;
 }
-type Trial = { source: string; whole: boolean; fresh: number; more: number; filled: number; same: number; removed: number; lost: number; parts: number; hides: number; scores: number; notes: number; odd: string[]; rows: Kept[] };
+type Trial = { picks: string; uncertain: number; review: (BackupChoice & { choices: BackupChoice[]; separate: boolean })[]; source: string; whole: boolean; fresh: number; more: number; filled: number; same: number; removed: number; lost: number; parts: number; hides: number; scores: number; notes: number; odd: string[]; rows: Kept[] };
 type MatchedField = { key: string; name: string; heading: string };
 export async function csvHeadings(file: string): Promise<{ names: string[]; fields: MatchedField[] }> {
   const { headers, fields } = await act("import", { file, headings: true });
@@ -478,12 +478,14 @@ export async function csvHeadings(file: string): Promise<{ names: string[]; fiel
   return { names: headers, fields: Object.entries(labels).map(([key, name]) => ({ key, name, heading: suggestions.get(key) ?? "" })) };
 }
 // A list from somewhere else: a file, or your name at a place that can be asked. `only` says what it would bring, and changes nothing.
-export async function importList(file: string, from: string, name: string, only: boolean, fields: MatchedField[]): Promise<Trial> {
+export async function importList(file: string, from: string, name: string, only: boolean, fields: MatchedField[], previous: string, row: string, choice: string): Promise<Trial> {
+  const picks = previous ? JSON.parse(previous) : {};
+  const resolve = JSON.stringify(row ? { ...picks, ...Object.fromEntries([[row, choice]]) } : picks);
   const columns = fields.length ? { columns: JSON.stringify(Object.fromEntries(fields.map(f => [f.key, f.heading]))) } : {};
-  const it = await act("import", { ...(file ? { file, ...columns } : { from, name }), try: only, most: 50 });
+  const it = await act("import", { ...(file ? { file, ...columns } : { from, name }), try: only, most: 50, resolve });
   const odd = it.odd.map((o: { title: string; why: string }) => `${o.title}. ${o.why}`);
   return {
-    source: it.from, whole: it.whole, fresh: it.new, more: it.more, filled: it.filled, same: it.same, removed: it.removed, lost: it.left, parts: it.parts, hides: it.private, scores: it.scores, notes: it.notes, odd: [...new Set<string>(odd)], rows: it.rows.map(told),
+    picks: resolve, uncertain: it.uncertain, review: it.review, source: it.from, whole: it.whole, fresh: it.new, more: it.more, filled: it.filled, same: it.same, removed: it.removed, lost: it.left, parts: it.parts, hides: it.private, scores: it.scores, notes: it.notes, odd: [...new Set<string>(odd)], rows: it.rows.map(told),
   };
 }
 // The engine writes it, and then you choose where it goes.
@@ -495,7 +497,7 @@ export async function exportAll(): Promise<boolean> {
 
 // Piles: comics you put together. Each change says what it did, and how to take it back.
 type Heap = { id: string; name: string; title: string; note: string; count: number; here: number; covers: string[] };
-type Comic = Series & { number: number; face: boolean };
+type Comic = Series & { number: number };
 type Stacked = { id: string; says: string; undo: string };
 const heap = (h: Heap & { first_title?: string }): Heap => ({ id: h.id, name: h.name, title: h.name || (h.count > 1 && h.first_title ? `${h.first_title} + ${h.count - 1}` : h.title), note: h.note, count: h.count, here: h.here, covers: h.covers });
 const stacked = (id: string, says: string, ...back: [string, object][]): Stacked => ({ id, says, undo: back.length ? JSON.stringify(back) : "" });
@@ -509,7 +511,7 @@ export async function pilesWith(series: string, _turn: number): Promise<string[]
 export async function inPile(id: string, _at: string) {
   const { pile, removed } = await act("piles", { id });
   const none = { here: 0, chapters: 0, missing: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
-  const all = pile.comics.slice(0, 500).map((c: Comic) => ({ number: c.number, face: c.face, s: c.id ? row(c) : { ...none, id: "", title: c.title } }));
+  const all = pile.comics.slice(0, 500).map((c: Comic) => ({ number: c.number, s: c.id ? row(c) : { ...none, id: "", title: c.title } }));
   return { id: removed ? "" : pile.id, name: pile.name, note: pile.note, tags: pile.tags ?? [], all };
 }
 // One cover on another.

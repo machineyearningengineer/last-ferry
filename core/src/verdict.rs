@@ -3,15 +3,14 @@ use crate::{Fault, Print, PublicKey, Sure, format::Latest, format::Release};
 use alloc::{collections::BTreeSet, vec::Vec};
 use core::cmp::Ordering;
 
-/// What reading a file again showed.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Verdict {
-    /// Every page is what it was.
-    Same,
-    /// Somebody changed the file on purpose.
-    Edited,
-    /// Nobody touched the file, but these pages aren't what they were. They can be fetched again.
-    Damaged(Vec<usize>),
+cases! {
+    /// What reading a file again showed.
+    #[derive(Clone, PartialEq, Eq, Debug)]
+    pub enum Verdict {
+        Same => "Every page is what it was.",
+        Edited => "Somebody changed the file on purpose.",
+        Damaged(Vec<usize>) => "Nobody touched the file, but these pages aren't what they were. They can be fetched again.",
+    }
 }
 
 /// `touched` is whether the disk says the file was written since last time.

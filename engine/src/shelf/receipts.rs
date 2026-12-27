@@ -1,6 +1,7 @@
 //! A Mihon import and its receipt live beside the same facts in yours.db. Each batch commits both or neither.
 //! Only the proposed fields are staged. The backup, its original addresses and receipt never go into sync.
 mod list;
+mod preconditions;
 
 use super::{Entry, Fact, Id, Says, Shelf};
 use crate::R;
@@ -21,6 +22,8 @@ pub(crate) struct Item {
     id: Id,
     group: Vec<Id>,
     edits: Vec<Edit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    before: Option<String>,
 }
 impl Item {
     pub(crate) fn new(id: Id, prior: Option<&Entry>, changes: Vec<(Says, i64)>) -> Self {
@@ -32,7 +35,7 @@ impl Item {
                 Edit { what: what.into(), spot, value, at, old }
             })
             .collect();
-        Self { id, group, edits }
+        Self { id, group, edits, before: None }
     }
     fn write(&self, shelf: &Shelf) -> R<()> {
         for e in &self.edits {
@@ -113,7 +116,7 @@ impl Shelf {
         Ok(ferry_core::Print::of(&serde_json::to_vec(&rows)?).to_string())
     }
 
-    pub(crate) fn start_history(&self, key: &str, items: &[Item], skipped: usize, snapshot: String) -> R<Receipt> {
+    pub(crate) fn start_history(&self, key: &str, items: &mut [Item], skipped: usize) -> R<Receipt> {
         self.db.run(
             "create table if not exists yours.mihon_job(
             operation text primary key, shelf text not null, receipt text not null, expires integer, unique(expires,operation)) without rowid",
@@ -138,13 +141,16 @@ impl Shelf {
             undone: 0,
             conflicts: 0,
             started: Some(self.next_start()?),
-            snapshot,
+            snapshot: preconditions::VERSION.into(),
         };
         let sql = "insert or ignore into yours.mihon_job values(?,?,?,null)";
         if self.db.run(sql, params![key, self.folder(), serde_json::to_string(&receipt)?])? == 0 {
             return Err("This import was already started. Check its status before continuing".into());
         }
-        for (n, item) in items.iter().enumerate() {
+        let entries = self.entries()?;
+        let index = preconditions::Index::new(&entries);
+        for (n, item) in items.iter_mut().enumerate() {
+            item.before = Some(index.fingerprint(item)?);
             self.db.run(
                 "insert into yours.mihon_item values(?,?,?)",
                 params![key, n as i64, serde_json::to_string(item)?],
@@ -199,7 +205,8 @@ impl Shelf {
         if !undo && job.state != "partial" {
             return Err("This import was cancelled or undone".into());
         }
-        if !undo && self.history_snapshot()? != job.snapshot {
+        let legacy = job.snapshot != preconditions::VERSION;
+        if !undo && legacy && self.history_snapshot()? != job.snapshot {
             return Err("Reading history changed. Review the remaining titles again, or undo this import".into());
         }
         let (from, to) = ferry_integrations::batch(job.total, job.committed, job.undone, batch, undo)
@@ -209,18 +216,25 @@ impl Shelf {
         if rows.len() != to - from {
             return Err("Part of the saved import is missing".into());
         }
+        let entries = self.entries()?;
+        let index = (!undo && !legacy).then(|| preconditions::Index::new(&entries));
         let current = if undo {
             rows.reverse();
-            self.entries()?.into_iter().map(|e| (e.id, e)).collect::<BTreeMap<_, _>>()
+            entries.iter().map(|e| (e.id, e)).collect::<BTreeMap<_, _>>()
         } else {
             BTreeMap::new()
         };
         for raw in rows {
             let item: Item = serde_json::from_str(&raw)?;
             if undo {
-                job.conflicts += usize::from(!item.undo(self, current.get(&item.id))?);
+                job.conflicts += usize::from(!item.undo(self, current.get(&item.id).copied())?);
                 job.undone += 1;
             } else {
+                if let Some(index) = &index
+                    && item.before.as_ref() != Some(&index.fingerprint(&item)?)
+                {
+                    return Err("A pending title changed. Review the backup again, or undo this import".into());
+                }
                 item.write(self)?;
                 job.committed += 1;
             }
@@ -230,7 +244,7 @@ impl Shelf {
             job.state = if job.undone == job.committed { "undone" } else { "undoing" }.into();
         } else if job.committed == job.total {
             job.state = "complete".into();
-        } else {
+        } else if legacy {
             job.snapshot = self.history_snapshot()?;
         }
         self.checkpoint(key, job)
@@ -244,21 +258,40 @@ mod tests {
     use std::{env, path::Path, process::Command};
 
     #[test]
+    fn legacy_receipts_still_require_the_whole_snapshot() -> R<()> {
+        let temp = Temp::new();
+        let shelf = Shelf::open(&temp.0, Path::new("/comics"))?;
+        let change = shelf.begin()?;
+        let mut items = [Item::new([1; 16], None, vec![(("entry", 0, "comic".into()), 1)])];
+        let mut job = shelf.start_history("old", &mut items, 0)?;
+        items[0].before = None;
+        shelf.db.run("update yours.mihon_item set body = ?", [serde_json::to_string(&items[0])?])?;
+        assert!(shelf.advance_history("old", &mut job, "resume", 1).is_err());
+        job.snapshot = shelf.history_snapshot()?;
+        shelf.note(&[2; 16], [("entry", 0, "comic".into())], 1)?;
+        assert!(shelf.advance_history("old", &mut job, "resume", 1).is_err());
+        job.snapshot = shelf.history_snapshot()?;
+        shelf.advance_history("old", &mut job, "resume", 1)?;
+        assert_eq!(job.committed, 1);
+        change.finish()
+    }
+
+    #[test]
     fn only_finished_receipts_expire() -> R<()> {
         let temp = Temp::new();
         let shelf = Shelf::open(&temp.0, Path::new("/comics"))?;
         let change = shelf.begin()?;
-        let items = [Item::new([1; 16], None, vec![(("entry", 0, "comic".into()), 1)])];
-        let mut done = shelf.start_history("one", &items, 0, shelf.history_snapshot()?)?;
+        let mut items = [Item::new([1; 16], None, vec![(("entry", 0, "comic".into()), 1)])];
+        let mut done = shelf.start_history("one", &mut items, 0)?;
         shelf.advance_history("one", &mut done, "resume", 1)?;
-        shelf.start_history("two", &items, 0, shelf.history_snapshot()?)?;
+        shelf.start_history("two", &mut items, 0)?;
         shelf.db.run("update yours.mihon_job set expires = 1 where expires is not null", [])?;
         assert!(shelf.history_receipt("one").is_err());
         let jobs = shelf.history_jobs(0, 10)?;
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].0, "two");
         assert_eq!(shelf.history_receipt("two")?.state, "partial");
-        shelf.start_history("three", &items, 0, shelf.history_snapshot()?)?;
+        shelf.start_history("three", &mut items, 0)?;
         let exists = |key: &str| shelf.db.one("select 1 from yours.mihon_item where operation = ?", [key], |_| Ok(()));
         assert!(exists("one")?.is_none());
         assert!(exists("two")?.is_some());
@@ -292,10 +325,10 @@ mod tests {
         let home = temp.0.canonicalize()?;
         let shelf = open(&home)?;
         let change = shelf.begin()?;
-        let items = [1, 2].map(|n| {
+        let mut items = [1, 2].map(|n| {
             Item::new([n; 16], None, vec![(("entry", 0, "comic".into()), 1), (("title", 0, format!("Title {n}")), 1)])
         });
-        shelf.start_history("trial", &items, 0, shelf.history_snapshot()?)?;
+        shelf.start_history("trial", &mut items, 0)?;
         change.finish()?;
         drop(shelf);
         for (phase, applied, undone) in [
