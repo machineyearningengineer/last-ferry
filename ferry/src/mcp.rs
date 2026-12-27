@@ -1,4 +1,4 @@
-//! Ferry for AI agents, over MCP. The person who starts it chooses one folder, and an agent can't reach any other.
+//! Ferry for AI agents, over MCP. The person chooses a shelf. Both modes use the same reviewed shelf actions.
 //!
 //! It speaks 2026-07-28, answers apps on older versions, and has the Events extension (SEP-3415) for what's new.
 use crate::short::{self, Back};
@@ -94,7 +94,11 @@ fn answer(m: &Value, folder: &Path, home: &Path, few: bool) -> Said {
         "tools/list" => lasting(json!({ "tools": if few { short::tools() } else { offered().map(tool).collect() } })),
         "tools/call" => {
             let name = p["name"].as_str().unwrap_or("");
-            let told = p["arguments"].as_object().cloned().unwrap_or_default();
+            let told = match p.get("arguments") {
+                None => Map::new(),
+                Some(Value::Object(told)) => told.clone(),
+                Some(_) => return Err(Wrong::told("Tool arguments must be an object")),
+            };
             let back = if few {
                 short::answer(name, &told, folder, home).map_err(Wrong::told)?
             } else {
@@ -141,7 +145,7 @@ pub(crate) fn tool(a: &Action) -> Value {
         "name": a.name,
         "description": a.says,
         "inputSchema": { "type": "object", "properties": properties, "required": must, "additionalProperties": false },
-        "annotations": { "readOnlyHint": matches!(a.does, Does::Looks | Does::LooksFurther), "destructiveHint": matches!(a.name, "repair" | "remove" | "empty"), "openWorldHint": matches!(a.name, "copy" | "repair" | "browse" | "keep" | "lookup" | "import") }
+        "annotations": { "readOnlyHint": matches!(a.does, Does::Looks | Does::LooksFurther), "destructiveHint": matches!(a.name, "repair" | "remove" | "empty"), "openWorldHint": a.name == "resume" }
     })
 }
 /// News of one kind since a cursor. The cursor is the number of the last news seen, so nothing is remembered here.
@@ -157,7 +161,7 @@ fn poll(p: &Value, shelf: &Shelf) -> Said {
         c => c.as_str().and_then(|c| c.parse().ok()).ok_or_else(|| Wrong::told("That cursor isn't one of ours"))?,
     };
     // Older news than we keep, or a cursor from an index that was thrown away.
-    let truncated = after + 1 < first || after > last;
+    let truncated = after.saturating_add(1) < first || after > last;
     let after = if after > last { last } else { after };
     let most = p["maxEvents"].as_u64().map_or(50, |n| n.clamp(1, 500) as usize);
     let all = shelf.news(after, most).map_err(failed)?;

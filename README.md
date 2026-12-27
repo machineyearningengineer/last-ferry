@@ -52,7 +52,7 @@ curl -fsSL https://lastferry.page/install.sh | sh
 ```sh
 ferry share ~/Comics    # then open the address it prints
 ferry help              # everything it can do
-ferry mcp ~/Comics      # the same, for an AI agent
+ferry mcp ~/Comics      # let an AI agent work on this shelf
 ```
 
 Your files stay as they are. [Read the installer](site/online/install.sh) first if you like, or [do it by hand](docs/downloads.md). To build it yourself, get [Rust](https://rustup.rs) and run `cargo build --release`.
