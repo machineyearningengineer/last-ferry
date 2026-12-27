@@ -34,7 +34,6 @@ def run(a):
         for h in range(H):
             k = r.poisson(o['friends']); f = np.where(r.random(k) < .8, r.choice(by[zone[h] // 8], k), r.integers(0, H, k))
             f = f[helps[f] & (f != h)][:o['n1']]; near[h, :len(f)] = f; isf[h, :len(f)] = True
-    agreed = isf.any(1)
     if o['near'] != 'friend only': near = np.where(near < 0, new(near.shape), near)
     caught, narrowed = np.zeros(H, bool), np.zeros(H, bool); among = []; load = np.zeros(T); waits = seen = byf = 0; me = np.arange(H)
     awake = lambda who, hour: (who >= 0) & (steady[who] | ((hour[:, None] - z[who] - 16) % 24 < 8))
