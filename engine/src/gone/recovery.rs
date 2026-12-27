@@ -210,3 +210,44 @@ fn a_late_file_in_the_hidden_folder_survives_and_restored_files_are_indexed() {
     settle(&shelf).unwrap();
     books.check(&shelf);
 }
+
+#[test]
+fn undo_with_a_lost_or_unreadable_manifest_is_retryable() -> R<()> {
+    for damaged in [false, true] {
+        let books = Books::new(1);
+        let shelf = books.open();
+        let same = books.all[0].0;
+        settle(&shelf)?;
+        let dir = place(&books.root, &same);
+        let manifest = dir.join("about.json");
+        let original = fs::read(&manifest)?;
+        fs::remove_file(&manifest)?;
+        if damaged {
+            fs::write(&manifest, b"{")?;
+        }
+        let id = shelf.move_version(&same)?.unwrap().0;
+        let told = json!({"id": id.to_string()});
+        let ask = Asked { folder: &books.root, home: &books.home, told: told.as_object().unwrap(), say: &|_| {} };
+        assert!(undo(&ask).is_err(), "a hidden chapter was reported as restored");
+        assert_eq!(fs::read(dir.join("0"))?, comic(0));
+        assert_eq!(shelf.removal(id)?.len(), 1);
+        fs::write(manifest, original)?;
+        assert_eq!(undo(&ask)?.data["back"], 1);
+        books.check(&ask.shelf()?);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_manifest_without_a_local_copy_does_not_count_as_restored() -> R<()> {
+    let books = Books::new(1);
+    let shelf = books.open();
+    let same = books.all[0].0;
+    settle(&shelf)?;
+    fs::remove_file(place(&books.root, &same).join("0"))?;
+    let id = shelf.move_version(&same)?.unwrap().0;
+    let told = json!({"id": id.to_string()});
+    let ask = Asked { folder: &books.root, home: &books.home, told: told.as_object().unwrap(), say: &|_| {} };
+    assert_eq!(undo(&ask)?.data, json!({"back": 0, "elsewhere": 1}));
+    Ok(())
+}
