@@ -57,7 +57,7 @@ That proves GitHub built the file from this repository. `SHA256SUMS` only proves
 | Rule | Kept by |
 |---|---|
 | Nothing ships untested, twice, or with the wrong version | [`gate/src/ship.rs`](../gate/src/ship.rs), which has its own tests |
-| The file you download passed the tests, not just the code | [`ship.yml`](../.github/workflows/ship.yml) runs them on that file, on each kind of computer |
+| The file you download passed the tests, not just the code | [`ship.yml`](../.github/workflows/ship.yml) checks the version and runs the program, line and script suites on that file for each target |
 | Nobody can swap a file afterwards, including us | GitHub’s immutable releases. Everything is attached to a draft first |
 | A borrowed step can’t change under us | `cargo gate` refuses one that isn’t named by its exact commit |
 | Everyone uses the same compiler | [`rust-toolchain.toml`](../rust-toolchain.toml) |

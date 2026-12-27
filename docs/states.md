@@ -12,7 +12,8 @@ Hidden state is where bugs live. Anything that can be in more than one state get
 | Claimed | Open | Nothing arrives in 30 days |
 | Claimed | Filled | The person who claimed it, or a moderator, names the release |
 | Claimed | Expired | Nobody asks again for 90 days |
-| Filled, Expired | Nothing | It’s finished. Asking again starts a new one |
+| Filled | Nothing | The request is complete |
+| Expired | Nothing | Asking again starts a new request |
 
 Requests and comments run in the [community prototype](../prototype/community.mjs) only. The request table is called `WISH`.
 
@@ -71,7 +72,7 @@ One record for each ferry, kept while a chapter is copied. It’s [`core/src/cro
 | New, Ready | Away | It can’t be reached |
 | Ready | Resting | Nothing came. The wait doubles each time, and one good page ends the count |
 | Resting | Ready | The wait is over |
-| Away | Ready | It answers when everybody is asked again, every 5 seconds |
+| Away | Ready | It answers when eligible sources are checked again, about every two seconds during copying |
 | Ready, Resting, Away | Over | It let us down 4 times in a row, or sent a whole page that’s wrong. For this chapter only |
 
 A page is asked of one ferry at a time. If that goes wrong, it goes back for anybody to send, with the bytes that did come.
@@ -90,6 +91,6 @@ A page is asked of one ferry at a time. If that goes wrong, it goes back for any
 
 ## Do we need the lists?
 
-Yes. A fingerprint says what a page is. Only a list says the order, what’s missing and who published it. A list is written once and never edited, and for 40 pages it’s 0.06% of the size of the pages.
+Yes. A fingerprint says what a page is. Only a list says the order, what’s missing and who published it. A list is written once and never edited. Its share of the transfer depends on the signature, the number of entries and the size of the pages.
 
 One long shelf would be the wasteful part, because it changes every day. A shelf that points at other shelves fixes that. With 200,000 works, one new chapter costs 83 KB, where the flat list costs 7.8 MB. That’s arithmetic from `prototype/tree.mjs`. The real shelf isn’t built yet.

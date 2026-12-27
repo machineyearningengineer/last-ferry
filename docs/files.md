@@ -12,7 +12,7 @@ The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](
 | A short queue between them | If writing falls behind, reading waits, so memory stays flat | **Tested** by the 17 MB it used sharing 2.5 GB |
 | Biggest file first | Nobody is left finishing a huge file alone | Built |
 | One hand on a spinning disk | It has one arm, and several readers make it jump about | Built, not tried on a real one |
-| On Linux, the disk hands a page straight to the network | Sending 600 MB used a quarter of a second of processor, in a container on the same Mac | Measured |
+| On Linux, plain file transfers can send a page straight from disk to the network | Sending 600 MB used a quarter of a second of processor, in a container on the same Mac | Measured |
 | Check everything fits, and leave 2 GB free | Refuse before touching anything | **Tested** |
 | Keep every byte as it arrives, in one hidden folder | Stop halfway through a page and only the rest is sent | **Tested** |
 | Write under a hidden name, save, check, then name it | Killed 29 times mid-copy, and no half-finished CBZ was ever visible | **Tested** |
