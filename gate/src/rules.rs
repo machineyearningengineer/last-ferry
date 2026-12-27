@@ -31,6 +31,35 @@ const RUN_EVERYWHERE: [&str; 10] = [
     "prototype/mldsa/make.sh check",
 ];
 
+/// Only exclude the annotated item. A test module can sit above production code.
+fn production(text: &str) -> Any<usize> {
+    use syn::spanned::Spanned;
+    let mut lines = text.lines().count();
+    if !text.contains("#[cfg(") {
+        return Ok(lines);
+    }
+    for item in syn::parse_file(text)?.items {
+        let attrs = match &item {
+            syn::Item::Mod(m) => &m.attrs,
+            syn::Item::Impl(i) => &i.attrs,
+            syn::Item::Fn(f) => &f.attrs,
+            _ => continue,
+        };
+        if attrs.iter().any(|a| {
+            a.path().is_ident("cfg") && a.parse_args::<syn::Ident>().is_ok_and(|id| id == "test" || id == "kani")
+        }) {
+            let span = item.span();
+            let range = span.byte_range();
+            let before = text[..range.start].rsplit('\n').next().unwrap_or_default();
+            let after = text[range.end..].split('\n').next().unwrap_or_default();
+            if before.trim().is_empty() && after.trim().is_empty() {
+                lines -= span.end().line - span.start().line + 1;
+            }
+        }
+    }
+    Ok(lines)
+}
+
 pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
     let files = tracked(root)?;
     let read = |path: &str| fs::read_to_string(root.join(path));
@@ -39,8 +68,7 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
     let mut core = 0;
     for path in files.iter().filter(|p| p.ends_with(".rs") && !p.starts_with("research/")) {
         let text = read(path)?;
-        let lines =
-            text.lines().take_while(|l| !l.starts_with("#[cfg(test)]") && !l.starts_with("#[cfg(kani)]")).count();
+        let lines = production(&text).map_err(|e| format!("{path}: {e}"))?;
         if path.starts_with("core/src/") {
             core += lines;
         }
@@ -188,6 +216,14 @@ fn days(date: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn production_after_tests_and_proofs_counts() {
+        let source = "fn first() {}\n#[cfg(test)]\nmod tests;\n#[cfg(kani)]\nimpl A {\n}\nfn last() {}";
+        assert_eq!(production(source).unwrap(), 2);
+        assert_eq!(production("#[cfg(test)] mod tests; fn live() {}").unwrap(), 1);
+        assert_eq!(production("#[cfg(not(test))]\nfn live() {}").unwrap(), 2);
+    }
 
     #[test]
     fn each_rule_notices_when_it_is_broken() {
