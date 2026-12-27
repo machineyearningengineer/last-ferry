@@ -3111,6 +3111,56 @@ test "typing a page checks the range and keeps the way back":
   tap "go-back"
   expect state on == 5
 
+test "percent jumps show the destination and even a short jump offers a return":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "page-entry"
+  clock settle
+  tap "page-unit-percent"
+  expect disabled "page-go"
+  type "page-number" "101"
+  expect disabled "page-go"
+  type "page-number" "40"
+  expect name "page-go" == "Go to page 4"
+  expect state on == 5
+  tap "page-go"
+  clock settle
+  clock data
+  expect state on == 4
+  tap "go-back"
+  expect state on == 5
+  expect tree missing "go-back"
+
+test "percent jumps cover both ends and switching units discards the old value":
+  size 320x660
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "page-entry"
+  clock settle
+  tap "page-unit-percent"
+  type "page-number" "0"
+  expect name "page-go" == "Go to page 1"
+  type "page-number" "100"
+  expect name "page-go" == "Go to page 8"
+  tap "page-unit-page"
+  expect disabled "page-go"
+  type "page-number" "0"
+  expect disabled "page-go"
+  tap "close"
+  clock settle
+  expect state on == 5
+
 test "the actions menu keeps the place and only shares an image when asked":
   size 390x844
   clock data

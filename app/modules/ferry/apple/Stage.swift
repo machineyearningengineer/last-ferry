@@ -2,6 +2,14 @@ import CoreGraphics
 
 /// Reader behaviour shared by the Mac and phone stages.
 extension Stage {
+  // Local to the paged reader. Text fields keep their normal responder chain.
+  static let readerKeys: [(input: String, command: Bool, action: String, title: String)] = [
+    ("f", true, "contents", "Find a chapter"),
+    ("g", true, "page", "Go to page"),
+    ("\r", true, "return", "Return after a jump"),
+  ] + (0...9).map { (String($0), false, String($0), "Go to \($0 * 10)%") }
+
+
   func show(_ new: Look, taps: Bool, go: (page: Int, jump: Double)) {
     self.taps = taps
     // Another chapter always starts where it's told to. Folding and new settings keep your page.
@@ -12,6 +20,17 @@ extension Stage {
       build()
     } else if moved {
       turn(to: leaf(with: at), animated: false)
+    }
+  }
+
+  // Shift follows the same physical direction as a page turn. Previous chapter
+  // uses the toolbar action (-2), not a swipe onto its final page (-1).
+  func chapterKey(right: Bool) {
+    guard !leaves.isEmpty else { return }
+    if right != look.rtl {
+      if look.after { beyond(1) }
+    } else if look.before {
+      beyond(-2)
     }
   }
 
