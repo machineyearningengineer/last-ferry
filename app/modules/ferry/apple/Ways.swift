@@ -1,6 +1,5 @@
 import CoreImage
 import CoreText
-import ExactAppModules
 import QuartzCore
 
 #if os(macOS)
@@ -16,7 +15,7 @@ import QuartzCore
 /// The theme's colours arrive as they're written: `#rrggbb`, or `light-dark(#rrggbb, #rrggbb)`.
 enum Paint {
   static func read(_ said: String, dark: Bool) -> CGColor {
-    let found = said.split(separator: "#").dropFirst().compactMap { UInt32($0.prefix(6), radix: 16) }
+    let found = said.split(separator: "#", omittingEmptySubsequences: false).dropFirst().compactMap { UInt32($0.prefix(6), radix: 16) }
     // Before the engine has answered there's only a name, so the device's own two do.
     guard let one = dark ? found.last : found.first else {
       let page = ["bg", "panel", "pale"].contains(said)
@@ -252,8 +251,9 @@ final class Turned: CALayer {
     behind.forEach { $0.close() }
     layer.removeFromSuperlayer()
   }
+  private var missing: Bool { !now.cover.isEmpty && art.contents == nil && load == nil }
   func show(_ it: FlowCover, base: String, size: CGSize, calm: Bool) {
-    if it == now && size == self.size { return }
+    if it == now && size == self.size && !missing && !behind.contains(where: { $0.missing }) { return }
     let (old, grew) = (now, size != self.size)
     (now, self.size) = (it, size)
     layer.bounds.size = size
@@ -299,18 +299,26 @@ final class Turned: CALayer {
       line.addLines(between: [CGPoint(x: 12, y: 7), CGPoint(x: size.width - 12, y: 7)])
       wave.path = line
     }
-    guard old.cover != it.cover || art.contents == nil && load == nil else { return }
-    load?.cancel()
-    guard !it.cover.isEmpty else { return art.contents = nil }
+    if old.cover != it.cover {
+      load?.cancel()
+      load = nil
+      art.contents = nil
+    }
+    guard missing else { return }
     let from = "\(base)/f/\(it.cover)"
     if let ready = Prints.shared.now(from, most: 800) { return art.contents = ready.image }
     load = Task { [weak self] in
       // Somebody rushing past a thousand covers doesn't need any of them.
       try? await Task.sleep(for: .milliseconds(60))
-      guard !Task.isCancelled, let ready = await Prints.shared.get(from, most: 800), !Task.isCancelled else { return }
+      guard !Task.isCancelled else { return }
+      let ready = await Prints.shared.get(from, most: 800)
+      // A cancelled request may already have a replacement. Leave its handle alone.
+      guard !Task.isCancelled, let self else { return }
+      self.load = nil
+      guard let ready else { return }
       CATransaction.begin()
       CATransaction.setDisableActions(true)
-      self?.art.contents = ready.image
+      self.art.contents = ready.image
       CATransaction.commit()
     }
   }
@@ -344,15 +352,19 @@ struct SpineLook: Equatable {
   var again: () -> Void = {}
 
   func show(_ new: SpineLook) {
-    guard new != look else { return }
+    let retry = !new.cover.isEmpty && print == nil && load == nil
+    guard new != look || retry else { return }
     let old = look.cover
     look = new
-    if old != new.cover { fetch() }
+    if old != new.cover || retry { fetch() }
     again()
   }
-  func close() { load?.cancel() }
-  private func fetch() {
+  func close() {
     load?.cancel()
+    load = nil
+  }
+  private func fetch() {
+    close()
     print = nil
     let from = look.cover
     guard !from.isEmpty else { return }
@@ -361,6 +373,8 @@ struct SpineLook: Equatable {
     load = Task { [weak self] in
       let ready = await Prints.shared.get(from, most: 240)
       guard !Task.isCancelled, let self else { return }
+      self.load = nil
+      guard let ready else { return }
       self.print = ready
       self.again()
     }
