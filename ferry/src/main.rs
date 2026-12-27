@@ -30,12 +30,10 @@ pub(crate) const VERSION: &str = match option_env!("FERRY_VERSION") {
     None => concat!(env!("CARGO_PKG_VERSION"), "-dev"),
 };
 
-const MCP: &[Need] = &[Need {
-    name: "short",
-    kind: Kind::Yes,
-    must: false,
-    says: "Five tools in place of one for each action, with scripts",
-}];
+const MCP: &[Need] = &[
+    Need { name: "short", kind: Kind::Yes, must: false, says: "Six tools, including scripts" },
+    Need { name: "full", kind: Kind::Yes, must: false, says: "One tool for each shelf action" },
+];
 
 /// Strangers name their own comics, and a terminal obeys some letters. Those never reach it.
 fn tame(text: &str) -> String {
@@ -100,9 +98,12 @@ fn run() -> R<ExitCode> {
     let usual = || disk::home().inspect(|home| disk::shut(home));
     let (folder, home) = (PathBuf::from(folder), home.map_or_else(usual, Ok)?);
     let Some(action) = actions::find(&name) else {
+        if told.contains_key("short") && told.contains_key("full") {
+            return Err("Choose either --short or --full".into());
+        }
         let folder = folder.canonicalize().map_err(|_| format!("I can't find {}", folder.display()))?;
         Shelf::keep_open(true);
-        let done = mcp::run(&folder, &home, told.contains_key("short"));
+        let done = mcp::run(&folder, &home, !told.contains_key("full"));
         Shelf::keep_open(false);
         return done.map(|()| ExitCode::SUCCESS);
     };

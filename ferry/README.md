@@ -80,7 +80,14 @@ ferry mcp ~/Comics
 
 MCP does not accept paths for packing, unpacking, import, export, RSS, pile files or folder sync. Device-wide remembered entries, saved views, pile management, themes, server browsing, new connections and new copy sources stay with you. Use the regular CLI for those tasks. It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
 
-`ferry mcp ~/Comics --short` gives the agent five tools in place of one for each action: `library` and `page` to look, `actions` and `do` for one thing, and `script` for many. [We gave the same ten jobs to both](agents.txt).
+You get six tools by default. Existing setups with `--short` still work. `library` searches your shelf, `page` shows a picture and `actions` tells the agent which tool to use and what it needs. `script` lets you review a batch before anything changes.
+
+**Choose what the agent can do without asking.** The old `do` tool is gone. Refresh the tools in your app and check its permissions.
+
+- `record` changes your reading place, bookmarks, direction or preferred edition straight away. One call can mark several chapters read. For a chapter already downloading, the page you choose gets priority. This won’t start a download.
+- `manage` runs other shelf actions, including scans, ratings, tags, downloads, removals and resuming access for existing guests. Leave this on “ask every time”. Allowing it to check your shelf also allows it to empty the bin.
+
+If your app calls actions like `find` directly, start Ferry with `ferry mcp ~/Comics --full`. You get one tool per shelf action without scripts. That lets your app ask separately about each action. [How the two lists did on the same ten jobs](agents.txt).
 
 ### Many things in one script
 
@@ -117,7 +124,7 @@ If anything on this computer that the list depends on changed since, or while th
 
 Looking is cheap and changes nothing, so a script can do it 2,000 times. Your own records can be put back, so they get as many. Everything else is 20, because that’s about as many as anybody really reads before saying yes. A script gets 20 seconds, 64 MB, and 32 KB for its answer. It can’t reach files, the network, or other code, and it runs in a process of its own, so it can always be stopped.
 
-**Some things to know.** `do`, and every tool in the long list, still makes its one change at once. Your app may ask you first, and “always allow” for `do` allows every action there. An agent that can type commands as you can run `ferry approve` itself, like anything else you can. What a link leads to is on somebody else’s computer, so it can change between the list and your yes. And a bookmark that `--undo` puts back is at the top of your bookmarks again. If a chapter was fixed, your place goes along to the fixed one, so the list names both, and undo puts both back. If you've read on in either since, undo leaves your place in that chapter alone. One chapter can be in several series, and then which way one reads, or whose edition it stays with, counts for all of them, so the list names each. If one of those was chosen again since, or a chapter with such a choice came or went, undo leaves it alone and says so. Another folder of yours with the same chapter gets that choice too, but isn’t on the list, and after undo it can be back on auto. Undo only knows the versions this shelf knows: another device with a version this one never had can end up on the page undo put back, even if you were on a different page there.
+**Some things to know.** Only an approved script gets `ferry approve --undo`. For changes made directly with `record` or the full list, you have to change the record back yourself. An agent that can type commands as you can run `ferry approve` itself, like anything else you can. What a link leads to is on somebody else’s computer, so it can change between the list and your yes. And a bookmark that `--undo` puts back is at the top of your bookmarks again. If a chapter was fixed, your place goes along to the fixed one, so the list names both, and undo puts both back. If you've read on in either since, undo leaves your place in that chapter alone. One chapter can be in several series, and then which way one reads, or whose edition it stays with, counts for all of them, so the list names each. If one of those was chosen again since, or a chapter with such a choice came or went, undo leaves it alone and says so. Another folder of yours with the same chapter gets that choice too, but isn’t on the list, and after undo it can be back on auto. Undo only knows the versions this shelf knows: another device with a version this one never had can end up on the page undo put back, even if you were on a different page there.
 
 ## How it’s put together
 

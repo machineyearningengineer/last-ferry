@@ -25,7 +25,7 @@ class Shelf:
         for i, n in enumerate(names):
             with zipfile.ZipFile(f"{self.dir}/c/{n}.cbz", "w") as z: z.writestr("1.png", PNG + i.to_bytes(4, "big"))
         subprocess.run([FERRY, "look", self.dir + "/c", "--data", self.dir + "/d"], check=True, stdout=subprocess.DEVNULL)
-        self.p = subprocess.Popen([FERRY, "mcp", self.dir + "/c", "--data", self.dir + "/d"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); self.took = []
+        self.p = subprocess.Popen([FERRY, "mcp", "--full", self.dir + "/c", "--data", self.dir + "/d"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); self.took = []
     def find(self, words):
         ask = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "find", "arguments": {"words": words, "most": 10}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}}
         at = time.time(); self.p.stdin.write(json.dumps(ask) + "\n"); self.p.stdin.flush(); got = json.loads(self.p.stdout.readline()); self.took.append(time.time() - at)

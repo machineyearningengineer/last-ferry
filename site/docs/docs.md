@@ -213,4 +213,6 @@ This page also exists as [plain Markdown](docs.md), with the same examples and o
 
 `ferry mcp ~/Comics` lets an assistant read private titles and pages, edit records and remove works. Some changes reach paired devices. Check the [allowed actions and limits](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md#for-ai-agents) before connecting it.
 
-Add `--short` for five tools, including a [batch script](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md#many-things-in-one-script). Review a script’s proposed changes with `ferry approve ~/Comics` before approving them. Individual actions can take effect immediately.
+You get six tools by default. The `--short` flag still works. You can allow `record` to change your reading place, bookmarks, direction and edition. Keep `manage` set to ask each time. It can remove files and change guest access. Both act straight away. For separate permission on each shelf action, use `--full`.
+
+Review a [batch script’s](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md#many-things-in-one-script) proposed changes with `ferry approve ~/Comics`. Nothing on that list happens until you approve it.
