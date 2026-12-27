@@ -35,18 +35,18 @@ The Mac build isn’t signed with Apple yet. If you fetch it with a browser, you
 
 | | |
 |---|---|
-| Password or administrator | Never |
-| Your files | Only the folder you name. It reads them, and only adds new ones when you copy |
-| Network | Installation and updates contact GitHub and the verifier’s trust services. Sharing, copying, pairing and syncing also use the network. `share` is for this computer alone until you add `--network`. Then your own devices and people you invite can come in, and nobody else |
+| Administrator access | Never. If you connect to a server that requires a password, you can supply its credentials |
+| Your files | Ferry reads the folders you choose and adds copies there. It can replace damaged files during repair. Removing or deleting a comic can move or delete files |
+| Network | Installation and updates contact GitHub and the verifier’s trust services. Sharing, copying, pairing, syncing, checking for updates, browsing servers and requesting AniList data use the network. Sharing starts locally. With `--network`, invited readers can connect. A public shelf lets anyone who can reach it read it |
 | Running by itself | Never. It stops when you stop it |
-| Calling home | Never. It doesn’t even look for updates |
+| Calling home | No automatic update checks. Run `ferry update` to request one |
 
 ## Everything else
 
 | You are | You get | Now |
 |---|---|---|
 | Reading somebody’s shelf | A link. Nothing to install | Works |
-| A site owner | One small file, `ferry.js`, and one tag | [A test version](https://lastferry.page/docs) |
+| A site owner | Serve `ferry.js`, `keys.js` and `mldsa.js` together. Reference only `ferry.js` in the page | [A test version](https://lastferry.page/docs) |
 | Reading on an iPhone or iPad | An app | Works, and isn’t in the App Store yet |
 | Reading on Android | An app | Not started |
 | On Windows | `ferry.exe` | Doesn’t build yet. Nine files in the engine use calls only Mac and Linux have |
