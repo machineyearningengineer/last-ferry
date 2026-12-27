@@ -1,4 +1,5 @@
 // Breaks a copy in every way we can think of, and checks that it carries on from the same byte. node ferry/arrive.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs"
@@ -11,7 +12,7 @@ import { newKey, pack, seal, sha } from "../prototype/pack.mjs"
 import { certificate } from "./certificate.mjs"
 import { own } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-arrive-"), nap = ms => new Promise(r => setTimeout(r, ms))
 let bad = 0
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok   " : "FAIL "}${name}${more && ` (${more})`}`) }

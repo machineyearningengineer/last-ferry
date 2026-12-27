@@ -1,9 +1,10 @@
 // Runs every suite that tests the finished program, four at a time. Build it first, or say where it is with FERRY.
 // `--at-once 1` runs them one after another. page.test.mjs isn't here, because it needs the website built first.
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { existsSync, readdirSync } from "node:fs"
 
-const here = new URL(".", import.meta.url).pathname, FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const here = fileURLToPath(new URL(".", import.meta.url)), FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 // Each makes its own folders and lets the system pick its ports, so these can share the computer. The slowest go first.
 const together = ["portable.test.mjs", "forget-history.test.mjs", "catalogue.test.mjs", "survival.test.mjs", "consent.test.mjs", "moderation.test.mjs", "discussion.test.mjs", "script.test.mjs", "mcp-scope.test.mjs", "fresh.test.mjs", "private.test.mjs", "mend.test.mjs", "line.test.mjs", "guests.test.mjs", "parts.test.mjs", "gone.test.mjs", "fix.test.mjs", "devices.test.mjs", "room.test.mjs", "home.test.mjs", "shelves.test.mjs", "pack.test.mjs", "listed.test.mjs", "changed.test.mjs", "kinds.test.mjs", "servers.test.mjs", "kavita.test.mjs", "mihon.test.mjs", "progress.test.mjs", "rss.test.mjs", "away.test.mjs"]
 // These can't. `update` opens thousands of connections, which could take a port another suite is about to use again.

@@ -6,6 +6,8 @@ While you’re sharing, whatever you add to the folder, change or take out reach
 
 **If your comics are on a drive or a network share that isn’t there, your shelf stays as it was.** `ferry look` and `ferry check` say so and change nothing. `ferry share` goes on showing the shelf, and the pages open again when the drive is back. Meanwhile your other devices don’t count on this one, so they keep their copies. There’s nothing to repair. If you really emptied the folder, tell Ferry with `ferry look --again`. If you deleted it, make an empty one there first. If you moved it, use the new place, such as `ferry look ~/New/Comics`. Connect the drive before you copy anything into its folder, or keep a comic from a server.
 
+The installer and updater use GitHub CLI (`gh`) and `jq` to verify the build. You don’t need to sign in.
+
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
 ferry

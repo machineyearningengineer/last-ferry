@@ -70,7 +70,8 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | Apache 2.0 | Free for anyone to use, change and build on |
 | Read comics inside their CBZ | Unpacking 300 GB would need another 300 GB. Sharing and checking never change your files |
 | Leave 2 GB free, and refuse before starting | A full disk halfway through is the worst time to find out |
-| Sharing is on by default, for things you’ve kept | It’s what keeps everything alive. The first run will say so, with a switch. It goes to people you invited, or to anybody if you make the shelf public. **Not built yet:** today nothing is shared until you run `ferry share` |
+| Sharing is on by default, for things you’ve kept | It’s what keeps everything alive. Explain it at first run with a switch. Private items stay private. Habit and shutdown trials do not delay this default. Strangers must never see a home address. No new stranger access until Owen reviews the measurements. It goes to people you invited, or to anybody if you make the shelf public. **Not built yet:** today nothing is shared until you run `ferry share` |
+| Communities start with Lively and choose their own moderation filters | First comments appear immediately unless the community changes its rules. Planned controls let communities choose, order, remove and replace filters, including their own text scanner. See [community rules](communities.md). |
 | `ferry update` only runs when you ask, and a running ferry takes over from itself | A program that changes by itself has to be trusted twice. Nothing needs starting again, so asking costs one line |
 | Computers serve, phones post | Phones aren’t allowed to wait in the background for strangers. They can send pages to something that’s always on |
 | A website is one client of many | Say “source” for where something comes from. Anything can be one |

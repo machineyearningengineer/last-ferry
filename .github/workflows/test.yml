@@ -6,8 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# A newer push makes the last one's run pointless, and Macs are scarce.
-concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: true }
+# A newer push to a branch makes the last one's run pointless, and Macs are scarce. On main a run finishes, or a busy day leaves nothing tested.
+# While it does, only the newest push waits.
+concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }
 jobs:
   rules:
     runs-on: ubuntu-latest
@@ -30,22 +31,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup
-      - run: cargo kani -p ferry-core && cargo kani -p ferry-integrations
+      - run: cargo kani -p ferry-core --jobs 4 --output-format terse && cargo kani -p ferry-integrations --jobs 4 --output-format terse
   models:
-    # The two slowest take most of the time, so each gets its own machine.
+    # Three models take most of the time, so each gets its own machine.
     strategy:
-      matrix: { part: [0/2, 1/2] }
-    runs-on: ubuntu-latest
+      matrix: { part: [0/4, 1/4, 2/4, 3/4] }
+    # Not ubuntu-latest, where the slowest model takes 4 minutes or 8, depending on the machine you get. Here it's 3 to 4 and a half.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
-    env: { LEAN_VERSION: 4.37.1, LEAN_SUM: dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1 }
+    env: { LEAN_VERSION: 4.37.1, LEAN_SUM: 58a922df91f3ffb084639f0cacc2cf370716c520a41d26c2a4da7e22fc31078f }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch Lean, and check it's the one we expect
+        # Its proofs are all in the first part.
+        if: startsWith(matrix.part, '0/')
         run: |
-          curl -sSfLo "$RUNNER_TEMP/lean.tar.zst" "https://github.com/leanprover/lean4/releases/download/v$LEAN_VERSION/lean-$LEAN_VERSION-linux.tar.zst"
+          curl -sSfLo "$RUNNER_TEMP/lean.tar.zst" "https://github.com/leanprover/lean4/releases/download/v$LEAN_VERSION/lean-$LEAN_VERSION-linux_aarch64.tar.zst"
           echo "$LEAN_SUM  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
-      - run: JAVA="$JAVA_HOME_17_X64/bin/java" LEAN="$RUNNER_TEMP/lean-$LEAN_VERSION-linux/bin/lean" research/proofs/check.sh ${{ matrix.part }}
+      - run: JAVA="$JAVA_HOME_17_arm64/bin/java" LEAN="$RUNNER_TEMP/lean-$LEAN_VERSION-linux_aarch64/bin/lean" research/proofs/check.sh ${{ matrix.part }}
   paper:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -61,17 +65,33 @@ jobs:
         run: |
           PATH="$RUNNER_TEMP:$PATH" typst compile --root . --ignore-system-fonts --creation-timestamp 0 paper/last-ferry.typ "$RUNNER_TEMP/last-ferry.pdf"
           cmp "$RUNNER_TEMP/last-ferry.pdf" paper/last-ferry.pdf || { echo "Make it again. paper/README.md says how"; exit 1; }
-  ferry:
+  rust:
     strategy:
       # GitHub often has no Apple-chip Mac to spare. Those are kept for ship.yml, which tests the finished program on one.
       matrix: { os: [ubuntu-latest, macos-15-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: 0 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 26 }
-      - run: npm run ferry
+      # Other people's crates, already built. Ours are left out, so they're always built from what's here. Shipping never uses this.
+      # This file is part of the name, because a setting changed here can mean building them all again.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: &built |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/debug/build/*
+            target/release/build/*
+            target/x86_64-unknown-linux-musl/release/build/*
+            !target/debug/build/ferry*
+            !target/debug/build/gate
+            !target/release/build/ferry*
+            !target/x86_64-unknown-linux-musl/release/build/ferry*
+          key: rust-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/test.yml') }}
+          restore-keys: rust-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-
+      - run: npm run ferry:rust
       - name: Read a generated PDF as a comic
         if: runner.os == 'macOS'
         run: app/tests/pdf.sh
@@ -81,18 +101,57 @@ jobs:
       - name: Check temporary server pages and image limits
         if: runner.os == 'macOS'
         run: sh app/tests/stream.sh
+      # Never from a pull request, so nobody else's code can leave something behind for main.
+      - if: github.event_name != 'pull_request' && steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: *built, key: "${{ steps.built.outputs.cache-primary-key }}" }
+  program:
+    strategy:
+      matrix: { os: [ubuntu-latest, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: 0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: *built
+          key: program-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/test.yml') }}
+          restore-keys: program-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-
+      - run: npm run ferry:program
       - name: Read generated CBR and CB7 comics and link both iOS targets
         if: runner.os == 'macOS'
         run: app/tests/archive.sh
       - name: What the program does is something the model allows
         if: matrix.os == 'ubuntu-latest'
         run: research/proofs/trace/check.sh
+      - if: github.event_name != 'pull_request' && steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: *built, key: "${{ steps.built.outputs.cache-primary-key }}" }
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { CARGO_INCREMENTAL: 0, TARGET: x86_64-unknown-linux-musl }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: *built
+          key: download-ubuntu-latest-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/test.yml') }}
+          restore-keys: download-ubuntu-latest-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-
       - name: The Linux program people download is built this way
-        if: matrix.os == 'ubuntu-latest'
-        env: { TARGET: x86_64-unknown-linux-musl }
         run: |
           ferry/linux.sh "$TARGET"; export FERRY="$PWD/target/$TARGET/release/ferry"
           node ferry/line.test.mjs && node ferry/script.test.mjs
+      - if: github.event_name != 'pull_request' && steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: *built, key: "${{ steps.built.outputs.cache-primary-key }}" }
   prototype:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -109,7 +168,7 @@ jobs:
         with: { path: site/dist }
   website:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    # Not `ferry`, because the site doesn't carry the program and Macs can take an hour to come free.
+    # Not `rust` or `program`, because the site doesn't carry the program and Macs can take an hour to come free.
     needs: [rules, proofs, models, paper, prototype]
     runs-on: ubuntu-latest
     timeout-minutes: 10

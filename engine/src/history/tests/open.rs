@@ -182,3 +182,75 @@ fn ten_thousand_with_one_link_are_quick() {
     assert_eq!(home.shelf().entries().unwrap().len(), 1);
     assert!(start.elapsed().as_secs() < 3, "it took {:?}", start.elapsed());
 }
+
+#[test]
+fn title_only_import_needs_a_choice_before_progress_can_change() {
+    let home = Home::new("review-title");
+    let old = home.ask("remember", json!({"title":"Rain","upto":"2"})).unwrap()["id"].clone();
+    let row = list(json!([{"title":"Rain","kind":"comic","upto":"7","links":["test:23"]}]));
+    let file = home.file("list", &row);
+    for trial in [true, false] {
+        let result = home.ask("import", json!({"file":file,"try":trial})).unwrap();
+        assert_eq!(result["more"], 0);
+        assert_eq!(result["uncertain"], 1);
+        assert_eq!(result["review"][0]["choices"][0]["id"], old);
+        assert_eq!(home.one("Rain")["upto"], "2");
+    }
+    let preview = home.ask("import", json!({"file":file,"try":true})).unwrap();
+    let key = preview["review"][0]["id"].as_str().unwrap();
+    let selected = json!({key:old}).to_string();
+    assert_eq!(home.ask("import", json!({"file":file,"resolve":selected})).unwrap()["more"], 1);
+    assert_eq!(home.one("Rain")["upto"], "7");
+    assert_eq!(home.import(&row), [0, 0, 1, 0]);
+}
+
+#[test]
+fn title_only_restore_does_not_merge_unrelated_entry_ids() {
+    let home = Home::new("review-restore");
+    home.ask("remember", json!({"title":"Rain","upto":"2"})).unwrap();
+    let id = hex(&[7; 16]);
+    let data = facts(json!([[id, "entry", 0, "comic", 1], [id, "title", 0, "Rain", 1], [id, "upto", 0, "7", 1]]));
+    let result = home.ask("import", json!({"file":home.file("restore",&data)})).unwrap();
+    assert_eq!(home.one("Rain")["upto"], "2");
+    assert_eq!(result["uncertain"], 1);
+}
+
+#[test]
+fn title_only_import_does_not_claim_the_first_removed_entry() {
+    let home = Home::new("review-removed");
+    for _ in 0..2 {
+        let id = home.ask("remember", json!({"title":"Rain","another":true})).unwrap()["id"].clone();
+        home.ask("remember", json!({"id":id,"off":true})).unwrap();
+    }
+    let data = list(json!([{"title":"Rain","kind":"comic","upto":"9"}]));
+    let result = home.ask("import", json!({"file":home.file("list",&data)})).unwrap();
+    assert_eq!(result["removed"], 0);
+    assert_eq!(result["uncertain"], 1);
+    assert_eq!(home.ask("remembered", json!({})).unwrap()["all"], 0);
+}
+
+#[test]
+fn an_old_number_made_from_the_title_is_not_proof_of_identity() {
+    let home = Home::new("legacy-title");
+    let id = hex(&crate::shelf::by_link("name:comic/rain"));
+    for (upto, expected) in [("2", 0), ("7", 1)] {
+        let data = facts(json!([[id, "entry", 0, "comic", 1], [id, "title", 0, "Rain", 1], [id, "upto", 0, upto, 1]]));
+        let result = home.ask("import", json!({"file":home.file("restore",&data)})).unwrap();
+        assert_eq!(result["uncertain"], expected);
+        assert_eq!(home.one("Rain")["upto"], "2");
+    }
+}
+
+#[test]
+fn a_changed_unlinked_row_needs_a_new_decision() {
+    let home = Home::new("changed-title");
+    let row = |upto| list(json!([{"title":"Rain","kind":"comic","upto":upto}]));
+    assert_eq!(home.import(&row(2)), [1, 0, 0, 0]);
+    let file = home.file("list", &row(7));
+    let trial = home.ask("import", json!({"file":file,"try":true})).unwrap();
+    let key = trial["review"][0]["id"].as_str().unwrap();
+    let resolve = json!({key:home.one("Rain")["id"]}).to_string();
+    home.file("list", &row(9));
+    assert!(home.ask("import", json!({"file":file,"resolve":resolve})).is_err());
+    assert_eq!(home.one("Rain")["upto"], "2");
+}

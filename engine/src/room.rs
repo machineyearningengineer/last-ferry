@@ -5,6 +5,7 @@
 //! chapter any more before it asks, and one that isn't finished here never counts as all of it. research/proofs/Room.tla
 //! shows why that's enough for four devices and one chapter, if each has its own folder. `alone` looks for the ones that
 //! don't. Whenever something can't be known for sure, the chapter stays.
+mod verify;
 use crate::{
     R, about,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
@@ -22,7 +23,7 @@ use crate::{
     size, whoami,
 };
 use ferry_core::{
-    Have, Print,
+    Print,
     archive::{self, SEAL, Source},
     format::Release,
     http::Thing,
@@ -35,6 +36,7 @@ use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
 };
+pub(crate) use verify::verified;
 
 fn mark(release: &Print) -> String {
     format!("{LEAVING}{release}")
@@ -123,14 +125,9 @@ struct Other {
 }
 impl Other {
     /// Whether every page of it is there right now.
-    fn has(&mut self, release: &Print, list: &Release) -> bool {
-        let pages = list.files.len();
-        let bits = self.line.get(Thing::Have(*release), pages.div_ceil(8) as u64);
-        let all = bits.ok().and_then(|bits| Have::read(&bits, pages)).is_some_and(|have| have.count() == pages);
-        // An older Ferry says that without looking at its disk, so one page has to come and be right. One from the middle,
-        // because many chapters can start or end with the same page. It can still send one it only kept for a cover.
-        let page = list.files.get(pages / 2).filter(|_| all);
-        page.is_some_and(|p| self.line.get(Thing::File(p.print), p.bytes).is_ok_and(|b| Print::of(&b) == p.print))
+    fn has(&mut self, release: &Print) -> bool {
+        // A legacy bitmap or one readable page cannot authorize deletion.
+        self.line.get(Thing::Verified(*release), 32).is_ok_and(|reply| reply == release.as_bytes())
     }
 }
 /// Only your own devices count. Anybody else can go dark. An older Ferry can't tell that its folder is ours too, so it
@@ -254,7 +251,7 @@ fn let_go(shelf: &Shelf, home: &Path, work: &Work, others: &mut [Other], none: &
     let none = others.iter().find_map(|o| used(&o.key)).map_or(none.into(), |s| left(&s.dir, none));
     let mut others = others.iter_mut().filter(|o| used(&o.key).is_none());
     shelf.set(&mark(&release), "1")?;
-    let from = others.find_map(|o| o.has(&release, &list).then(|| (o.key.clone(), o.link.clone())));
+    let from = others.find_map(|o| o.has(&release).then(|| (o.key.clone(), o.link.clone())));
     let done = from.map_or(Ok(Some(none)), |(key, from)| {
         // That took a while. The other one said its number is in its folder before it said yes, so now it can be seen.
         let Ok(seen) = alone(shelf, home, &files, true) else { return stays(UNSURE) };

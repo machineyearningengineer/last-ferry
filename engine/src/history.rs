@@ -54,6 +54,7 @@ pub(crate) const IMPORT: Action = Action {
             "Somewhere to ask instead of a file: `anilist`. It gives the list that anyone can see there",
         ),
         may("name", Kind::Text, "Your name there"),
+        may("resolve", Kind::Text, "JSON from review row id to a matching entry id, new or skip"),
         may("try", Kind::Yes, "Only say what it would do"),
         may("most", Kind::Number, "How many to name, up to 500. 50 unless you say otherwise"),
     ],
@@ -132,10 +133,10 @@ fn import(a: &Asked) -> R<Answer> {
                 return csv::headings(&raw, file);
             }
             if let Some(found) = csv::read(&raw, file, a.text("columns"))? {
-                return bring(&shelf, found, only, most(a));
+                return bring(&shelf, found, only, most(a), a.text("resolve"));
             }
             match if raw.len() <= WORDS { out::read(&raw)? } else { None } {
-                Some(out::Says::All(all)) => return taken(&shelf, all, only, most(a)),
+                Some(out::Says::All(all)) => return taken(&shelf, all, only, most(a), a.text("resolve")),
                 Some(out::Says::Read(found)) => found,
                 None => read(&raw)?,
             }
@@ -153,16 +154,16 @@ fn import(a: &Asked) -> R<Answer> {
         }
         _ => return Err("Say which `file`, or where it's `from` and your `name` there".into()),
     };
-    bring(&shelf, found, only, most(a))
+    bring(&shelf, found, only, most(a), a.text("resolve"))
 }
-fn bring(shelf: &Shelf, found: Found, only: bool, most: usize) -> R<Answer> {
+fn bring(shelf: &Shelf, found: Found, only: bool, most: usize, picks: Option<&str>) -> R<Answer> {
     let Found { from, rows, odd } = found;
     let [scores, notes] = [rows.iter().filter(|row| row.scored).count(), rows.iter().filter(|row| row.noted).count()];
     // Nothing else can change what's remembered between looking at it and adding to it.
     let (change, mut odd) = (shelf.begin()?, odd);
-    let mut plan = Plan::new(&shelf.entries()?);
-    for row in rows {
-        plan.add(row, &mut odd)?;
+    let mut plan = Plan::new(&shelf.entries()?).resolving(picks, most)?;
+    for (i, row) in rows.into_iter().enumerate() {
+        plan.add(row, &mut odd, &from, i, None)?;
     }
     let brought = Brought { from, plan, odd, scores, notes, facts: None };
     let answer = brought.say(shelf, only, most)?;
@@ -172,9 +173,9 @@ fn bring(shelf: &Shelf, found: Found, only: bool, most: usize) -> R<Answer> {
     Ok(answer)
 }
 /// What `export` wrote goes back in whole where nothing is yet. Where something is, it only adds to it.
-fn taken(shelf: &Shelf, all: Vec<Fact>, only: bool, most: usize) -> R<Answer> {
+fn taken(shelf: &Shelf, all: Vec<Fact>, only: bool, most: usize, picks: Option<&str>) -> R<Answer> {
     let (change, mut odd) = (shelf.begin()?, vec![]);
-    let mut plan = Plan::new(&shelf.entries()?);
+    let mut plan = Plan::new(&shelf.entries()?).resolving(picks, most)?;
     let facts = out::sort(shelf, all, &mut plan, &mut odd)?;
     shelf.heard(&facts)?;
     let brought = Brought { from: "Ferry".into(), plan, odd, scores: 0, notes: 0, facts: Some(facts) };
@@ -198,7 +199,8 @@ struct Brought {
 impl Brought {
     /// Writes it down, and says what that did.
     fn say(self, shelf: &Shelf, only: bool, most: usize) -> R<Answer> {
-        let Brought { from, plan, odd, scores, notes, facts } = self;
+        let Brought { from, mut plan, odd, scores, notes, facts } = self;
+        let (review, uncertain) = (plan.answers()?, plan.uncertain);
         let (parts, done) = (plan.parts, plan.done());
         let count = |did: Did| done.iter().filter(|one| one.did == did).count();
         let [new, more, filled, same, removed] = [Did::New, Did::More, Did::Filled, Did::Same, Did::Removed].map(count);
@@ -217,6 +219,15 @@ impl Brought {
             (.., true) => format!("This list from {from} would add {new} and move {more} on. Leave out --try to do it"),
             _ => format!("Added {new} from {from}, and moved {more} on"),
         };
+        if uncertain > 0 {
+            if new + more + filled == 0 {
+                text = format!("Review this list from {from}");
+            }
+            write!(
+                text,
+                "\n  {uncertain} left out for review. Use --json to see matches and --resolve to choose an entry, new or skip"
+            )?;
+        }
         let asides = [
             (filled, "here already, and got a link, date or score"),
             (same, "already here"),
@@ -244,7 +255,7 @@ impl Brought {
         let left = odd.len();
         let odd: Vec<Value> = odd.iter().take(most).map(|(title, why)| json!({ "title": title, "why": why })).collect();
         let data = json!({
-            "from": from, "whole": whole, "tried": only, "new": new, "more": if whole { 0 } else { more },
+            "uncertain": uncertain, "review": review, "from": from, "whole": whole, "tried": only, "new": new, "more": if whole { 0 } else { more },
             "filled": if whole { 0 } else { filled }, "same": same, "removed": removed, "left": left, "parts": parts,
             "private": hides, "scores": scores, "notes": notes, "rows": rows, "odd": odd
         });

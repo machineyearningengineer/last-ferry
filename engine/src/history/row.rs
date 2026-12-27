@@ -18,7 +18,7 @@ pub(super) fn onward((mine, my_last, myself): (&str, f64, bool), (theirs, their_
 }
 
 /// Something you read, watched or want to.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
 pub(crate) struct Row {
     pub(super) title: String,
     pub(super) kind: String,
