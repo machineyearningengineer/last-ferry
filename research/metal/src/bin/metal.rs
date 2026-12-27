@@ -9,7 +9,7 @@ fn sys(r: libc::c_long) -> io::Result<libc::c_long> { if r < 0 { Err(io::Error::
 fn show<T>(name: &str, r: io::Result<T>, ok: impl Fn(T) -> String) { match r { Ok(v) => println!("{name}: {}", ok(v)), Err(e) => println!("{name}: FAILED {e}") } }
 fn cpu() -> f64 { unsafe { let mut u: libc::rusage = std::mem::zeroed(); libc::getrusage(libc::RUSAGE_THREAD, &mut u); let s = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6; s(u.ru_utime) + s(u.ru_stime) } }
 
-/// Write a file nobody can see, check it, make it durable, then give it its name in one step.
+/// Write a file nobody can see, make it durable, then give it its name in one step.
 fn publish(bytes: &[u8], name: &str) -> io::Result<()> { unsafe {
     let dir = CString::new(DIR).unwrap();
     let mut f = File::from_raw_fd(sys(libc::open(dir.as_ptr(), libc::O_TMPFILE | libc::O_RDWR, 0o644) as _)? as i32);

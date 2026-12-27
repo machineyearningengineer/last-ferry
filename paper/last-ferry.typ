@@ -413,8 +413,7 @@ What we don’t know yet:
 = Every list
 
 Read from `spec/format.json`, which the code is made from. A `?` means it can be left out.
-#for kind in ("latest", "library", "item", "release", "file") {
-  let list = format.lists.at(kind)
+#for list in format.lists.values() {
   [== #list.name]
   [#list.what.#if "most" in list [ At most #if list.most < 1048576 [#(list.most / 1024) KB] else [#(list.most / 1048576) MB].]]
   table(
@@ -426,7 +425,7 @@ Read from `spec/format.json`, which the code is made from. A `?` means it can be
     )).flatten(),
   )
 }
-Each signed list is sent as `{ "body": "…", "sig": "…" }`. The signature covers the exact bytes of `body`, so check it before you read what’s inside.
+Each signed list is sent as `{ "body": "…", "key": "…", "sig": "…" }`. The signature covers the exact bytes of `body`, so check it before you read what’s inside.
 
 = Claims and evidence
 

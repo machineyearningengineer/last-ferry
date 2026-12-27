@@ -4,7 +4,7 @@ Why a copy can come from anybody, in any order, and still be exactly what was pu
 `core/src/crowd.rs` and `engine/src/crowd.rs` do this for real. These proofs are about the idea, for any number of pages of
 any size. The tests in `core/laws` and `ferry/arrive.test.mjs` are what tie the programs to it.
 
-Run it with `lean research/proofs/Copy.lean`. It says nothing if every proof holds.
+Run it with `lean research/proofs/Copy.lean`. Successful checks report the axioms used by the proofs.
 -/
 namespace Ferry
 variable {Bytes Print : Type} [DecidableEq Print]

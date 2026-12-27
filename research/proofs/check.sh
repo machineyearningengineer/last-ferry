@@ -19,7 +19,7 @@ done
 
 if [ "$part" != 0 ]; then echo "the Lean proofs are in part 0"
 elif [ -n "${LEAN:-}" ]; then
-  # A proof with a hole in it only gives a warning, so any words at all are a failure.
+  # Allow axiom reports. Reject other output and any report that uses sorryAx.
   for proof in *.lean; do
     said=$("$LEAN" "$proof" 2>&1) && [ -z "$(echo "$said" | grep -v 'axioms')" ] && ! echo "$said" | grep -q sorryAx && echo "ok   $proof" || { bad=1; echo "FAIL $proof"; echo "$said"; }
   done

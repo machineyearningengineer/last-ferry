@@ -1,6 +1,6 @@
 # Can the real program find a name that was typed badly, in eight languages, and does a bigger shelf make it slower?
 # The titles are made up. cargo build --release -p ferry && python3 research/search.py > research/search.txt
-import json, os, random, shutil, subprocess, sys, tempfile, time, zipfile
+import json, os, random, shutil, subprocess, tempfile, time, zipfile
 FERRY = os.path.join(os.path.dirname(__file__), "../target/release/ferry"); random.seed(2)
 V={"English":"tide paper fox night garden lamplighter salt iron hours harbour cinder road whale moth season shore silver crane winter letter tower storm crown amber river signal ghost market velvet knife copper moon thunder valley ember witch orchard".split(),
 "Vietnamese":"đêm vườn biển trăng rừng sông núi gió mưa lửa kiếm rồng hoa chim tuyết bóng đường thành phố ngọn đèn thuyền cáo giấy muối sắt mùa đông thư tháp bão".split(),
