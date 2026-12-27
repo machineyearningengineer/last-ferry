@@ -204,7 +204,7 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             if let (Some(thing), Some(said)) =
                 (asked.thing, ours.inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten())
             {
-                let (head, from) = http::reply(&asked, thing, "application/octet-stream", said.len() as u64, &[]);
+                let (head, from) = http::device_reply(&asked, thing, caller, said.len() as u64);
                 s.write_all(head.as_bytes())?;
                 if !asked.only_head {
                     Body::Bytes(said).send(from, s, &mut |_| ())?;

@@ -206,3 +206,26 @@ fn a_private_door_only_opens_with_its_pass() {
         assert_eq!(through(&wrong).unwrap().thing, None, "{wrong}");
     }
 }
+
+#[test]
+fn compact_push_requires_the_exact_advertisement() {
+    let head = |value: &str| format!("HTTP/1.1 200 OK\r\n{value}\r\n\r\n");
+    assert!(http::compact_push(head("Ferry-Push: cbor-2").as_bytes()));
+    for wrong in ["", "ferry-push: cbor-20", "other: ferry-push: cbor-2", "ferry-push: json"] {
+        assert!(!http::compact_push(head(wrong).as_bytes()));
+    }
+}
+
+#[test]
+fn only_our_private_history_replies_advertise_compact_pushes() {
+    let thing = Thing::File(Print::of(b"piece"));
+    let ask = http::ask(thing, "localhost", 0);
+    let request = http::request(ask.as_bytes(), None, false).unwrap();
+    for caller in [Caller::Mine, Caller::Pairing, Caller::Guest, Caller::Owner] {
+        let (head, _) = http::device_reply(&request, thing, caller, 12);
+        assert_eq!(http::compact_push(head.as_bytes()), caller == Caller::Mine);
+        assert_eq!(http::answer(head.as_bytes(), 0, 12).unwrap(), Heard::Here(0, 12));
+    }
+    let (head, _) = http::reply(&request, thing, "application/octet-stream", 12, &[]);
+    assert!(!http::compact_push(head.as_bytes()));
+}
