@@ -95,7 +95,7 @@ const kept = await json("ann", "keep", lit.at), prints = lights.flat().map(sha);
 await nap(1500); on = false; await listening
 T("a whole series is kept", kept.kept === 4 && kept.series.length === 1 && kept.series[0].private && files("ann").length === 6, JSON.stringify(kept.series))
 T("beside the folder you share, not in it", files("ann").filter(f => f.startsWith("Harbour Lights (Komga)/")).length === 4 && files("ann").filter(f => f.startsWith("Harbour Lights/")).length === 2, files("ann").at(0))
-T("a guest who listened all along heard nothing", same && times > 20, `asked ${times} times`)
+T("a guest who listened all along heard nothing", same && times > 20, `asked ${times} times, ${same ? "always the same answer" : "and the answer changed"}`)
 T("and one who knows its prints hears what they'd hear about nothing", (await prints.reduce(async (all, p) => [...await all, await g.ask(`/f/${p}`)], [])).every(said => said === nothing) && await near(prints[7]) === 200)
 { const again = await json("ann", "keep", lit.at), other = await go("Kavita", "On Deck", "Harbour Lights"), same = await json("ann", "keep", other.at), now = await go("Komga", "Harbour Lights")
   T("keeping it twice, or from another server, adds nothing", again.had === 4 && same.had === 4 && again.kept + same.kept === 0 && files("ann").length === 6 && now.books.every(b => b.here)) }

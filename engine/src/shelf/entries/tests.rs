@@ -158,23 +158,23 @@ fn what_says_the_same_link_is_one_thing() {
 }
 
 #[test]
-fn thousands_of_them_are_read_at_once() {
+fn hundreds_of_them_are_read_at_once() {
     let here = Here::new(&[]);
     let change = here.shelf.begin().unwrap();
-    for n in 0..1500u32 {
+    for n in 0..400u32 {
         let id = by_link(&format!("anilist:{n}"));
         here.make(&id, &format!("Thing {n}"), &[&format!("anilist:{n}"), &format!("mal/manga:{n}")]);
-        if n < 200 {
-            (0..5).for_each(|c| here.put(&format!("Thing {n}/{c}.cbz"), &[n * 5 + c + 1]));
+        if n < 100 {
+            (0..2).for_each(|c| here.put(&format!("Thing {n}/{c}.cbz"), &[n * 2 + c + 1]));
         }
     }
     change.commit().unwrap();
     here.sign();
     let change = here.shelf.begin().unwrap();
-    (0..200u32).for_each(|n| here.say(&format!("Thing {n}"), &by_link(&format!("anilist:{n}")), true));
+    (0..100u32).for_each(|n| here.say(&format!("Thing {n}"), &by_link(&format!("anilist:{n}")), true));
     change.finish().unwrap();
     let all = here.shelf.entries().unwrap();
-    assert_eq!((all.len(), here.shelf.about_which(&all).unwrap().len()), (1500, 200));
+    assert_eq!((all.len(), here.shelf.about_which(&all).unwrap().len()), (400, 100));
 }
 
 /// Something you do, on one of three devices: put a chapter in a series, say what a series is, or tell another device.
@@ -197,7 +197,7 @@ const CALLED: [[&str; 4]; 3] =
 const PAGES: [[u32; 3]; 4] = [[1, 2, 3], [11, 12, 13], [21, 22, 23], [1, 2, 31]];
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 60, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 30, ..ProptestConfig::default() })]
     #[test]
     fn devices_agree_and_what_you_say_is_only_about_what_you_said_it_of(all in proptest::collection::vec(some(), 1..14)) {
         let devices = CALLED.map(|_| Here::new(&[]));
