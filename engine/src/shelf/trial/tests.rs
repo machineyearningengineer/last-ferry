@@ -7,6 +7,7 @@ use crate::shelf::{
 };
 use proptest::prelude::*;
 mod choices;
+mod clock;
 
 /// One thing somebody does: to which version, what, and on which page.
 type Did = (usize, u8, u32);
