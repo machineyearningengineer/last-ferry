@@ -67,22 +67,34 @@ fn only_text_is_a_script() {
 
 #[test]
 fn it_always_ends() {
-    for (code, says) in [
-        ("while true do end", "out of time"),
-        ("while true do pcall(function() while true do end end) end", "out of time"),
-        ("return string.find(string.rep('a', 30000), string.rep('.-', 12) .. 'b')", "out of time"),
-        ("while true do pcall(string.find, string.rep('a', 30000), string.rep('.-', 12) .. 'b') end", "out of time"),
-        ("local t = {} for i = 1, 200000 do t[i] = i % 7 end while true do table.sort(t) end", "out of time"),
-        ("while true do pcall(ferry.series) end", "out of time"),
-        ("return setmetatable({}, {__index = function() while true do end end}).x", "out of time"),
-        ("local t = {} while true do t[#t + 1] = string.rep('x', 1000000) .. #t end", "memory"),
-        ("local s = 'x' while true do s = s .. s end", "memory"),
-        ("return #string.rep('x', 2000000000)", ""),
-        ("local function f() return f() + 1 end return f()", "stack overflow"),
-        ("return table.create(1e9, 1)", ""),
+    for code in [
+        "while true do end",
+        "while true do pcall(function() while true do end end) end",
+        "return string.find(string.rep('a', 30000), string.rep('.-', 12) .. 'b')",
+        "while true do pcall(string.find, string.rep('a', 30000), string.rep('.-', 12) .. 'b') end",
+        "local t = {} for i = 1, 200000 do t[i] = i % 7 end while true do table.sort(t) end",
+        "while true do pcall(ferry.series) end",
+        "return setmetatable({}, {__index = function() while true do end end}).x",
     ] {
         let from = Instant::now();
         let e = within(code, Duration::from_secs(1)).unwrap_err();
+        assert!(e.contains("out of time"), "{code}: {e}");
+        assert!(from.elapsed() < Duration::from_secs(8), "{code} took {:?}", from.elapsed());
+    }
+}
+
+#[test]
+fn memory_and_stack_limits_report_the_cause() {
+    // On a busy runner, filling the heap can take longer than the short deadline above.
+    for (code, says) in [
+        ("local t = {} while true do t[#t + 1] = string.rep('x', 1000000) .. #t end", "memory"),
+        ("local s = 'x' while true do s = s .. s end", "memory"),
+        ("return #string.rep('x', 2000000000)", "resulting string too large"),
+        ("local function f() return f() + 1 end return f()", "stack overflow"),
+        ("return table.create(1e9, 1)", "table overflow"),
+    ] {
+        let from = Instant::now();
+        let e = why(code);
         assert!(e.contains(says), "{code}: {e}");
         assert!(from.elapsed() < Duration::from_secs(8), "{code} took {:?}", from.elapsed());
     }
