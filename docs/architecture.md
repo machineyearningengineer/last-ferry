@@ -17,7 +17,11 @@ Sync is part of the engine. Imagine a saved place and a bookmark on the same pag
 
 For a matching key, devices keep the larger pair of time and value, comparing time first. A reading edit advances past the previous time for its key. Saving a place also accounts for related facts for that chapter. A clock set years ahead on another chapter cannot push this one into the future. An empty value records a withdrawal. Replaying an older bookmark cannot bring it back. A deliberate return to an earlier page can win.
 
-The result is deterministic. Two offline devices can still disagree about what you meant. Ferry keeps a separate recent place per device so it can offer the alternative. See the [merge rule](https://github.com/machineyearningengineer/last-ferry/blob/main/spec/README.md#your-own-devices) and [proof](https://github.com/machineyearningengineer/last-ferry/blob/main/research/proofs/Sync.lean).
+The result is deterministic. Two offline devices can still disagree about what you meant. Ferry keeps a separate recent place per device so it can offer the alternative. See the [merge rule](https://github.com/machineyearningengineer/last-ferry/blob/main/spec/README.md#your-own-devices).
+
+**When devices agree.** Once edits stop, each device must eventually receive the winning change for every key, including withdrawals. A later snapshot can carry those changes. A permanently missing piece can leave a device behind. Two windows can still show different pages or drafts because their local checkpoints never enter the exchange.
+
+The [Lean proof](https://github.com/machineyearningengineer/last-ferry/blob/main/research/proofs/Sync.lean) covers arbitrary finite lists of accepted changes and equivalent snapshots. The [clock model](https://github.com/machineyearningengineer/last-ferry/blob/main/research/proofs/Sync.tla) checks three devices, one key and up to three edits. It assumes devices keep exchanging current snapshots when a transfer would change a device. The [storage test](https://github.com/machineyearningengineer/last-ferry/blob/main/engine/src/shelf/checkpoint/tests/sync.rs) delays one batch across a restart and repeats older changes. A separate [folder test](https://github.com/machineyearningengineer/last-ferry/blob/main/engine/src/ours.rs) restores a missing piece while each device keeps its own draft.
 
 ## Resuming a task
 
