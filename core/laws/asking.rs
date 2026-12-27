@@ -24,6 +24,7 @@ fn requests_are_read_exactly() {
         Thing::Work(print),
         Thing::File(print),
         Thing::Have(print),
+        Thing::Verified(print),
     ] {
         for from in [0, 7] {
             let asked = http::request(http::ask(thing, "localhost", from).as_bytes(), None, true).unwrap();
@@ -81,7 +82,7 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
     let owner_only = |thing: Thing| match thing {
         Thing::State | Thing::Works | Thing::Places | Thing::Work(_) => true,
         Thing::Home | Thing::Part(_) | Thing::Who | Thing::Line(_) | Thing::Newest(_) => false,
-        Thing::File(_) | Thing::Have(_) | Thing::Pair(_) => false,
+        Thing::File(_) | Thing::Have(_) | Thing::Verified(_) | Thing::Pair(_) => false,
     };
     let all = [
         Thing::Home,
@@ -96,6 +97,7 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
         Thing::Work(print),
         Thing::File(print),
         Thing::Have(print),
+        Thing::Verified(print),
         Thing::Pair(print),
     ];
     for thing in all {
@@ -107,6 +109,12 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
                 continue;
             };
             let may = |caller| asked.may(caller).is_some();
+            if matches!(thing, Thing::Verified(_)) {
+                for caller in [Caller::Mine, Caller::Guest, Caller::Owner, Caller::Pairing, Caller::Stranger] {
+                    assert_eq!(may(caller), caller == Caller::Mine && method == "GET");
+                }
+                continue;
+            }
             let (line, pair) = (matches!(thing, Thing::Line(_)), matches!(thing, Thing::Pair(_)));
             assert!(!may(Caller::Stranger), "{head}");
             assert_eq!(may(Caller::Pairing), line || pair, "{head}");

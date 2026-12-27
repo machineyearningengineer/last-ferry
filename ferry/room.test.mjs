@@ -106,11 +106,14 @@ T("each has what it was told to fetch", [lone, volume, loose, wet].every(n => ha
 // Straight after, before the desk has looked at its folder again.
 { rmSync(`${tmp}/desk2/Loose/Chapter 1/1.png`); const r = await drop(pad, loose)
   T("a chapter stays if one of the desk's loose pictures is gone", r.is.removed === 0 && has(pad, loose), r.is.kept?.[0]?.why ?? "it was deleted") }
-// A disk that went bad says nothing. The file has the size and the times the desk remembers, but another byte in page 3.
-{ const f = `${tmp}/desk2/Damp/Chapter 1.cbz`, b = readFileSync(f), at = b.indexOf(damp[2]) + 9000; b[at] ^= 1; writeFileSync(f, b)
+// A disk that went bad says nothing. The file has the size and the times the desk remembers, but another byte in one page. Try a non-middle page first.
+for (const index of [0, 2]) {
+  const f = `${tmp}/desk2/Damp/Chapter 1.cbz`, b = readFileSync(f), at = b.indexOf(damp[index]) + 9000; b[at] ^= 1; writeFileSync(f, b)
   const s = statSync(f, { bigint: true }), home = `${tmp}/desk2-data`, db = new DatabaseSync(`${home}/${readdirSync(home).find(x => /^[0-9a-f]+-.*\.db$/.test(x))}`)
   const n = db.prepare("update file set size = ?, changed = ?, touched = ?, inode = ? where cast(path as text) = 'Damp/Chapter 1.cbz'").run(s.size, s.mtimeNs, s.ctimeNs, s.ino).changes; db.close()
-  const r = await drop(pad, wet); T("a chapter stays if the page the desk sends is wrong", Number(n) === 1 && r.is.removed === 0 && has(pad, wet), r.is.kept?.[0]?.why ?? "it was deleted") }
+  const r = await drop(pad, wet); T(`a chapter stays if keeper page ${index + 1} is wrong`, Number(n) === 1 && r.is.removed === 0 && has(pad, wet), r.is.kept?.[0]?.why ?? "it was deleted")
+  b[at] ^= 1; writeFileSync(f, b)
+}
 
 // From here on, only these two have them.
 await share(pad); await share(lap)

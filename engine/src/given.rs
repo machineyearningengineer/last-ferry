@@ -105,9 +105,14 @@ pub(crate) fn answer(
             Some(chapter) => text(&chapter.to_string(), JSON),
             None => Ok(None),
         },
-        // Half a chapter is worth sharing too. Whoever asks can see which pages are here, and checks each one.
-        // One that's leaving this device doesn't count as here, and neither does one that can't be read now. Your other
-        // devices let go of theirs when this one has it.
+        Thing::Verified(print) => {
+            if all && !only_head && site.with(|s| room::verified(s, &site.home, &print)).unwrap_or(false) {
+                Ok(Some((Body::Bytes(print.as_bytes().to_vec()), "application/octet-stream")))
+            } else {
+                Ok(None)
+            }
+        }
+        // A complete map can still trigger removal on a legacy paired device.
         Thing::Have(print) => Ok(site
             .with(|s| {
                 let here =
@@ -119,7 +124,10 @@ pub(crate) fn answer(
                 // thrown away, and your other devices let go of theirs when this one has it. This is asked last, because
                 // the chapter may have left in the meantime.
                 let all_of_it = have.count() == pages.len();
-                Ok((!all_of_it || room::counts(s, &site.home, &print, all)?).then_some(have))
+                if all_of_it && all {
+                    return Ok(room::verified(s, &site.home, &print)?.then_some(have));
+                }
+                Ok((!all_of_it || room::counts(s, &site.home, &print, false)?).then_some(have))
             })?
             .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
         Thing::File(print) => {
