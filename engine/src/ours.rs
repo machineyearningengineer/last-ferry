@@ -20,11 +20,7 @@ use ferry_core::{
     http::{Caller, Thing},
     list::{self, List},
 };
-use std::{
-    collections::HashSet,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashSet, fs, path::Path};
 
 /// The most one note may be. Finishing ten thousand chapters makes about an eighth of this.
 pub(crate) const MOST: u64 = 16 << 20;
@@ -62,6 +58,7 @@ impl Closed {
 struct Heard {
     /// Facts that may be new to us.
     said: Vec<Fact>,
+    missing: bool,
     /// Every note it's made of. We didn't ask for the ones we have too.
     notes: Vec<Print>,
 }
@@ -207,12 +204,13 @@ impl Ours {
         let mut heard = Heard { notes: vec![top], ..Heard::default() };
         let (mut turn, mut next) = (0, Some(top));
         while let Some(print) = next {
-            let note = if mine.note(&print).is_some() { None } else { with.get(Thing::File(print), MOST)? };
+            let local = mine.note(&print).is_some();
+            let note = if local { None } else { with.get(Thing::File(print), MOST)? };
             match note.filter(|note| Print::of(note) == print).map(|note| self.look_in(note)).transpose()? {
                 Some(Inside::Facts(facts)) => heard.said.extend(facts),
                 Some(Inside::Notes(some)) if turn == 0 => heard.notes.extend(some),
                 Some(Inside::Notes(_)) => return Err(Fault::BadList.into()),
-                None => {} // it's lost, or we have it
+                None => heard.missing |= !local,
             }
             turn += 1;
             next = heard.notes.get(turn).copied();
@@ -231,10 +229,30 @@ impl Ours {
         };
         let facts = shelf.facts()?;
         let mine = self.close(&facts)?;
+        // A folder can deliver the notice before its files. Only a shelf that already had
+        // the complete snapshot can safely replace it when one of those files is absent.
+        let folder = with.folder().is_some();
+        let last = if folder { shelf.own("complete note")? } else { None };
+        let remember = |print: Print| -> R<()> {
+            if folder {
+                let value = print.to_string();
+                if last.as_ref() != Some(&value) {
+                    shelf.set("complete note", &value)?;
+                }
+            }
+            Ok(())
+        };
         if theirs == Some(mine.print) {
+            remember(mine.print)?;
             return Ok(0);
         }
-        let Heard { said, notes } = theirs.map_or(Ok(Heard::default()), |top| self.fetch(top, &mine, with))?;
+        if let Some(f) = with.folder() {
+            f.load(shelf)?;
+        }
+        let Heard { said, notes, missing } = theirs.map_or(Ok(Heard::default()), |top| self.fetch(top, &mine, with))?;
+        if folder && missing && theirs.map(|p| p.to_string()) != last {
+            return Err("Part of the shared folder is missing. Try again when it arrives, or sync from a device with the complete history.".into());
+        }
         let news = shelf.hear(&said)?;
         let now = shelf.facts()?;
         let all = self.close(&now)?;
@@ -245,12 +263,19 @@ impl Ours {
             let new = self.shut_facts(now.iter().filter(|f| !known.contains(f)))?.1;
             with.put(name, &all, &new, &notes)?;
         }
+        if let Some(f) = with.folder() {
+            f.save(shelf, &all)?;
+        }
+        remember(all.print)?;
         Ok(news)
     }
 }
 
 /// Somewhere a note can be: another of your devices, or a folder that something else carries about.
 pub(crate) trait Spot {
+    fn folder(&mut self) -> Option<&mut Folder> {
+        None
+    }
     fn get(&mut self, thing: Thing, most: u64) -> R<Option<Vec<u8>>>;
     /// Gives `all` of it, or only what's `new` there. `old` is the notes it takes over from.
     fn put(&mut self, name: Thing, all: &Closed, new: &[u8], old: &[Print]) -> R<()>;
@@ -278,42 +303,8 @@ impl Spot for Device {
         self.0.give(name, new)
     }
 }
-/// A folder, laid out like any dock. iCloud, Dropbox or a USB stick can carry it, and none of them can read it.
-pub(crate) struct Folder(pub(crate) PathBuf);
-impl Folder {
-    fn at(&self, thing: Thing) -> PathBuf {
-        self.0.join(thing.path().trim_start_matches('/'))
-    }
-}
-impl Spot for Folder {
-    fn get(&mut self, thing: Thing, most: u64) -> R<Option<Vec<u8>>> {
-        let at = self.at(thing);
-        match fs::metadata(&at) {
-            Ok(m) if m.len() > most => Err(Fault::TooBig.into()),
-            Ok(_) => Ok(Some(fs::read(at)?)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && self.0.is_dir() => Ok(None),
-            Err(e) => Err(e.into()),
-        }
-    }
-    fn put(&mut self, name: Thing, all: &Closed, _: &[u8], old: &[Print]) -> R<()> {
-        let notes = all.notes.iter().map(|(print, note)| (Thing::File(*print), note));
-        for (thing, bytes) in notes.chain([(name, &all.notice)]) {
-            let at = self.at(thing);
-            if !fs::read(&at).is_ok_and(|was| was == *bytes) {
-                fs::create_dir_all(at.parent().unwrap_or(&self.0))?;
-                disk::secret(&at, bytes)?;
-            }
-        }
-        // Only the notes this one takes over from. Another device may be in the middle of leaving one.
-        for print in old.iter().filter(|print| all.note(print).is_none()) {
-            match fs::remove_file(self.at(Thing::File(*print))) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-}
+mod folder;
+pub(crate) use folder::Folder;
 
 #[cfg(test)]
 mod tests {
@@ -361,6 +352,9 @@ mod tests {
     /// Counts what goes over the line.
     struct Counted(Folder, usize, usize);
     impl Spot for Counted {
+        fn folder(&mut self) -> Option<&mut Folder> {
+            Some(&mut self.0)
+        }
         fn get(&mut self, thing: Thing, most: u64) -> R<Option<Vec<u8>>> {
             let got = self.0.get(thing, most)?;
             self.1 += got.as_ref().map_or(0, Vec::len);
@@ -379,18 +373,34 @@ mod tests {
             |n: u32| Fact { about: Print::of(&n.to_le_bytes()).as_bytes().into(), ..fact(0, "123", 1_800_000_000_000) };
         let all: Vec<Fact> = (0..20_000).map(some).collect();
         a.hear(&all).unwrap();
-        let mut notes = Counted(Folder(desk.0.join("notes")), 0, 0);
+        let mut notes = Counted(Folder::new(desk.0.join("notes")), 0, 0);
         ours.swap(&a, &mut notes).unwrap();
         assert_eq!(ours.swap(&b, &mut notes).unwrap(), all.len());
         assert_eq!(notes.2, ours.shut_facts(&a.facts().unwrap()).unwrap().1.len(), "the second had nothing to give");
-        (notes.1, notes.2) = (0, 0);
+        // Reopen both the shelf and the folder. No in-memory cache survives.
+        drop(b);
+        let b = desk.shelf(2);
+        let mut notes = Counted(Folder::new(desk.0.join("notes")), 0, 0);
         b.hear(&[Fact { value: "124".into(), at: 1_800_000_000_001, ..some(5) }]).unwrap();
         ours.swap(&b, &mut notes).unwrap();
+        let (read, written) = notes.0.traffic;
+        eprintln!("one edit: {read} folder bytes read, {written} written");
+        assert!(read < 50_000 && written < 50_000);
         assert_eq!(ours.swap(&a, &mut notes).unwrap(), 1);
         assert_eq!(a.facts().unwrap(), b.facts().unwrap());
         assert!(notes.1 < 100_000 && notes.2 < 1000, "{} came and {} went", notes.1, notes.2);
         let kept = || fs::read_dir(desk.0.join("notes/f")).unwrap().count();
         assert_eq!(kept(), 257, "nothing old is left behind");
+        // Replacing an unchanged piece with equally many wrong bytes invalidates its stamp.
+        let closed = ours.close(&b.facts().unwrap()).unwrap();
+        let (p, bytes) = &closed.notes[0];
+        let at = notes.0.at(Thing::File(*p));
+        disk::secret(&at, &vec![0; bytes.len()]).unwrap();
+        let other = (0..20_000).find(|&n| some(n).about[0] == 255).unwrap();
+        b.hear(&[Fact { value: "126".into(), at: 1_800_000_000_002, ..some(other) }]).unwrap();
+        ours.swap(&b, &mut notes).unwrap();
+        assert_eq!(fs::read(&at).unwrap(), *bytes);
+        assert_eq!(ours.swap(&a, &mut notes).unwrap(), 1);
         // A piece and the list of them are lost. Whoever has something to say puts them back.
         let mut files: Vec<_> = fs::read_dir(desk.0.join("notes/f")).unwrap().map(|f| f.unwrap().path()).collect();
         files.sort_by_key(|f| fs::metadata(f).unwrap().len());
@@ -405,7 +415,7 @@ mod tests {
     fn what_a_newer_app_says_is_passed_on() {
         let desk = Desk::new("newer");
         let (ours, old, last) = (Ours::from(&[5; 32]).unwrap(), desk.shelf(1), desk.shelf(2));
-        let mut notes = Folder(desk.0.join("notes"));
+        let mut notes = Folder::new(desk.0.join("notes"));
         let new = Fact { what: "not-known-yet".into(), ..fact(1, "anything", 7) };
         old.hear(std::slice::from_ref(&new)).unwrap();
         ours.swap(&old, &mut notes).unwrap();
@@ -416,7 +426,7 @@ mod tests {
     fn a_clock_that_is_years_wrong_changes_nothing() {
         let desk = Desk::new("clock");
         let (ours, ahead, right) = (Ours::from(&[6; 32]).unwrap(), desk.shelf(1), desk.shelf(2));
-        let mut notes = Folder(desk.0.join("notes"));
+        let mut notes = Folder::new(desk.0.join("notes"));
         let (now, year) = (right.tick().unwrap(), 365 * 24 * 60 * 60 * 1000);
         ahead.hear(&[fact(1, "30", now + 9 * year)]).unwrap();
         ours.swap(&ahead, &mut notes).unwrap();
@@ -430,10 +440,64 @@ mod tests {
         assert_eq!(ahead.facts().unwrap(), [next]);
     }
     #[test]
+    fn a_new_notice_arriving_during_publication_survives() -> R<()> {
+        let desk = Desk::new("racing");
+        let ours = Ours::from(&[8; 32])?;
+        let mut folder = Folder::new(desk.0.join("notes"));
+        let name = Thing::Newest(ours.name());
+        let a = ours.close(&[fact(1, "1", 10)])?;
+        let b = ours.close(&[fact(2, "2", 11)])?;
+        assert!(folder.get(name, Latest::MOST)?.is_none());
+        folder.put(name, &a, &[], &[])?;
+        assert!(folder.get(name, Latest::MOST)?.is_some());
+        let mut other = Folder::new(folder.root.clone());
+        other.get(name, Latest::MOST)?;
+        other.put(name, &b, &[], &[])?;
+        assert!(folder.put(name, &a, &[], &[b.print]).is_err());
+        assert_eq!(folder.get(name, Latest::MOST)?, Some(b.notice));
+        assert!(folder.at(Thing::File(b.print)).exists());
+        Ok(())
+    }
+    #[test]
+    fn a_late_piece_cannot_replace_the_complete_history() -> R<()> {
+        let desk = Desk::new("late");
+        let (ours, a, b) = (Ours::from(&[8; 32])?, desk.shelf(1), desk.shelf(2));
+        let mut folder = Folder::new(desk.0.join("notes"));
+        let facts: Vec<_> = (0u32..300)
+            .map(|n| Fact { about: Print::of(&n.to_le_bytes()).as_bytes().into(), ..fact(1, "4", 10) })
+            .collect();
+        a.hear(&facts)?;
+        ours.swap(&a, &mut folder)?;
+        let notice = folder.at(Thing::Newest(ours.name()));
+        let original = fs::read(&notice)?;
+        let late = folder.at(Thing::File(ours.close(&a.facts()?)?.notes[0].0));
+        let piece = fs::read(&late)?;
+        fs::remove_file(&late)?;
+        b.hear(&[fact(2, "6", 20)])?;
+        let result = ours.swap(&b, &mut folder);
+        assert!(fs::read(&notice)? == original, "a partial download replaced the complete notice");
+        assert!(result.is_err());
+        fs::write(&late, piece)?;
+        ours.swap(&b, &mut folder)?;
+        let c = desk.shelf(3);
+        assert_eq!(ours.swap(&c, &mut folder)?, 301);
+        assert_eq!(b.facts()?, c.facts()?);
+        // The cache is local and disposable. A damaged cache cannot change the facts.
+        c.set("note stamps", "incomplete")?;
+        folder.traffic = (0, 0);
+        assert_eq!(ours.swap(&c, &mut folder)?, 0);
+        assert_eq!(folder.traffic, (fs::metadata(&notice)?.len() as usize, 0));
+        c.hear(&[fact(2, "8", 21)])?;
+        ours.swap(&c, &mut folder)?;
+        assert_eq!(ours.swap(&b, &mut folder)?, 1);
+        assert_eq!(b.facts()?, c.facts()?);
+        Ok(())
+    }
+    #[test]
     fn a_folder_mends_itself_and_keeps_one_note() {
         let desk = Desk::new("folder");
         let (ours, a, b) = (Ours::from(&[3; 32]).unwrap(), desk.shelf(1), desk.shelf(2));
-        let mut notes = Folder(desk.0.join("notes"));
+        let mut notes = Folder::new(desk.0.join("notes"));
         a.hear(&[fact(1, "3", 10)]).unwrap();
         ours.swap(&a, &mut notes).unwrap();
         assert_eq!(ours.swap(&b, &mut notes).unwrap(), 1);
@@ -441,27 +505,27 @@ mod tests {
         ours.swap(&b, &mut notes).unwrap();
         assert_eq!(ours.swap(&a, &mut notes).unwrap(), 1);
         assert_eq!(a.facts().unwrap(), [fact(1, "", 11)]);
-        let kept = || fs::read_dir(notes.0.join("f")).unwrap().map(|f| f.unwrap().path()).collect::<Vec<_>>();
+        let kept = || fs::read_dir(notes.root.join("f")).unwrap().map(|f| f.unwrap().path()).collect::<Vec<_>>();
         assert_eq!(kept().len(), 1);
         // Half a file came across, then none of it, then a notice that's nonsense.
         let note = kept().remove(0);
         fs::write(&note, b"half").unwrap();
-        assert_eq!(ours.swap(&a, &mut Folder(notes.0.clone())).unwrap(), 0);
+        assert_eq!(ours.swap(&a, &mut Folder::new(notes.root.clone())).unwrap(), 0);
         b.hear(&[fact(2, "7", 20)]).unwrap();
         fs::remove_file(&note).unwrap();
-        assert_eq!(ours.swap(&b, &mut Folder(notes.0.clone())).unwrap(), 0);
-        assert_eq!(ours.swap(&a, &mut Folder(notes.0.clone())).unwrap(), 1);
+        assert_eq!(ours.swap(&b, &mut Folder::new(notes.root.clone())).unwrap(), 0);
+        assert_eq!(ours.swap(&a, &mut Folder::new(notes.root.clone())).unwrap(), 1);
         let notice = notes.at(Thing::Newest(ours.name()));
         fs::write(notice, b"{}").unwrap();
-        ours.swap(&a, &mut Folder(notes.0.clone())).unwrap();
-        assert_eq!(ours.swap(&b, &mut Folder(notes.0.clone())).unwrap(), 0);
-        assert!(ours.swap(&b, &mut Folder(desk.0.join("unplugged"))).is_err());
+        ours.swap(&a, &mut Folder::new(notes.root.clone())).unwrap();
+        assert_eq!(ours.swap(&b, &mut Folder::new(notes.root.clone())).unwrap(), 0);
+        assert!(ours.swap(&b, &mut Folder::new(desk.0.join("unplugged"))).is_err());
     }
     #[test]
     fn a_newer_notice_is_left_alone() -> R<()> {
         let desk = Desk::new("newer");
         let ours = Ours::from(&[3; 32])?;
-        let mut folder = Folder(desk.0.join("notes"));
+        let mut folder = Folder::new(desk.0.join("notes"));
         let at = folder.at(Thing::Newest(ours.name()));
         fs::create_dir_all(at.parent().ok_or("missing parent")?)?;
         let body = serde_json::json!({"v": list::VERSION + 1}).to_string();
@@ -479,6 +543,9 @@ mod tests {
     fn changes_during_the_swap_reach_the_other_device() -> R<()> {
         struct Changing<'a>(&'a Shelf, Folder, &'a Ours);
         impl Spot for Changing<'_> {
+            fn folder(&mut self) -> Option<&mut Folder> {
+                Some(&mut self.1)
+            }
             fn get(&mut self, thing: Thing, most: u64) -> R<Option<Vec<u8>>> {
                 let got = self.1.get(thing, most)?;
                 let n = if matches!(thing, Thing::Newest(_)) { 2 } else { 3 };
@@ -492,7 +559,7 @@ mod tests {
         }
         let desk = Desk::new("changing");
         let (ours, a, b) = (Ours::from(&[3; 32])?, desk.shelf(1), desk.shelf(2));
-        let mut notes = Changing(&a, Folder(desk.0.join("notes")), &ours);
+        let mut notes = Changing(&a, Folder::new(desk.0.join("notes")), &ours);
         b.hear(&[fact(1, "3", 9)])?;
         ours.swap(&b, &mut notes.1)?;
         assert_eq!(ours.swap(&a, &mut notes)?, 1);
@@ -512,7 +579,7 @@ mod tests {
             // Sometimes there's enough already for a note in pieces, and one more makes it so.
             let many: Vec<Fact> = (0..before).map(|n| Fact { spot: 1 + n, ..fact((n % 251) as u8, "1", 1) }).collect();
             all[0].hear(&many).unwrap();
-            let mut notes = Folder(desk.0.join("notes"));
+            let mut notes = Folder::new(desk.0.join("notes"));
             let mut latest = std::collections::BTreeMap::<Vec<u8>, (i64, String)>::new();
             for (who, swap, about, value, at) in steps {
                 if swap {

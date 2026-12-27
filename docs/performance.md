@@ -13,6 +13,12 @@ Choose by what could go wrong. A proof that each request is correct still allows
 | Can a reader finish a copy after a dropped connection? | End-to-end tests | [Run the real program](../ferry/arrive.test.mjs) with `npm run ferry` |
 | How long does a page take to appear on an older phone? | Hardware benchmarks | [Measure the whole action](#targets-to-aim-for), including memory and battery use |
 
+### One reading change in a shared folder
+
+Run `cargo test -p ferry-engine one_change_among -- --nocapture`. After pairing two local shelves with 20,000 entries, the test reopens the second shelf, changes one position and counts the file contents read and written by its folder sync. Reusing verified file metadata reduced reads from 2,009,951 to 32,912 bytes on the Mac fixture. Both runs wrote 32,912 bytes. The test allows 50,000 bytes in each direction. It counts neither filesystem metadata nor local database work. A cloud provider can transfer a different amount.
+
+Each device keeps the last complete history fingerprint and a local cache of file identity, size and timestamps. A changed stamp triggers a byte comparison. Losing the cache costs extra reads on the next edit. A newly paired device that sees a notice before all its pieces arrive waits for the missing files. A device that already held that exact history can repair it when publishing a change.
+
 For a regression, reproduce it first. Keep a test that fails on the old code. If the fix crosses a boundary, test both sides together.
 
 ## While editing
