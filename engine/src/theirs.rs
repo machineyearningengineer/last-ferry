@@ -11,7 +11,6 @@ use ferry_core::{
     http::Thing,
     list::{self, List},
     name,
-    verdict::follows,
 };
 use std::{
     collections::HashSet,
@@ -100,17 +99,12 @@ pub(crate) fn chapter(line: &mut Line, item: &Item) -> R<Result<(Vec<u8>, Releas
 }
 
 /// The newest thing this key has signed, a whole shelf or one release: what it's called, and what's on it.
-pub(crate) fn newest(
-    line: &mut Line,
-    home: &Path,
-    key: PublicKey,
-    seen: Option<&(u8, Latest)>,
-) -> R<((u8, Latest), String, Vec<Item>)> {
+pub(crate) fn newest(line: &mut Line, home: &Path, key: PublicKey) -> R<((u8, Latest), String, Vec<Item>)> {
     let mut tries = 0..TRIES;
     loop {
         let notice = line.get(Thing::Newest(key), Latest::MOST)?;
         let signed: (u8, Latest) = list::open_with(&notice, key)?;
-        follows(seen, &signed)?;
+        crate::known::check(home, &signed)?;
         crate::catalogue::check_pin(home, key, &signed)?;
         let mut kept = Kept { dir: kept(home, key), used: HashSet::new() };
         match whole(key, signed.1.list, |print, most| kept.get(line, print, most)) {

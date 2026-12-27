@@ -40,7 +40,7 @@ fn saved_sources_survive_another_copy() -> R<()> {
     let by = SecretKey::from_bytes([[42; 32]; 2]).public();
     let place = link(&format!("http://127.0.0.1:1/#{by}"))?;
     damaged("sources.json", |home| {
-        known::remember(home, &place, &(0, Latest { by, number: 1, list: Print::of(b"list") }))
+        known::remember(home, &place, &(0, Latest { shelf: None, by, number: 1, list: Print::of(b"list") }))
     })
 }
 #[test]

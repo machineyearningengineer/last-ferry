@@ -59,13 +59,21 @@ impl Copier<'_> {
         done: &mut Done,
     ) -> R<()> {
         let mut source = from.to_owned();
-        let (mut line, reached) = loop {
+        let (mut line, reached, now, title, items) = loop {
             let place = known::place(self.home, &source)?;
             let mut line = Line::new(place.clone());
             match line.wait_for_a_place(self.say, fallback.or(place.fallback.as_deref())) {
                 Ok(reached) => {
                     done.fallback_used = source != from || place.host != reached.host;
-                    break (line, reached);
+                    let (now, title, items) = newest(&mut line, self.home, reached.by)?;
+                    // The publisher can answer from a different shelf. Ask only for its signed list.
+                    if !items.iter().any(|i| i.release == target.release && i.from == target.author)
+                        && let Some(next) = mirrors.next()
+                    {
+                        source = next;
+                        continue;
+                    }
+                    break (line, reached, now, title, items);
                 }
                 Err(e) if line.dial_failed => {
                     let Some(next) = mirrors.next() else {
@@ -77,7 +85,7 @@ impl Copier<'_> {
             }
         };
         let key = reached.by;
-        let (now, title, items) = newest(&mut line, self.home, key, known::seen(self.home, key)?.as_ref())?;
+        let scope = now.1.shelf.map(|p| p.to_string()).unwrap_or_default();
         let release = target.release;
         let item = items
             .iter()
@@ -90,7 +98,7 @@ impl Copier<'_> {
         scan::scan(self.shelf, Look::New, None)?;
         self.shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
         known::remember(self.home, &reached, &now)?;
-        self.shelf.lists(&key.to_string(), &items.iter().map(|i| i.release).collect::<Vec<_>>())?;
+        self.shelf.lists(&key.to_string(), &scope, &items.iter().map(|i| i.release).collect::<Vec<_>>())?;
         if self.shelf.here(&release)? {
             done.had = 1;
             return Ok(());
