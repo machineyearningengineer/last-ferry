@@ -54,7 +54,14 @@ await sleep(2500); ferry("look")
   T("trying any action in a script changes no file and no record", tried.length === 61 && everything() === before, `${tried.length} actions`); T("and leaves no copy behind", !readdirSync(home).some(f => f.startsWith("trial"))) }
 
 // What a script calls a record has to be one, or undo would miss something.
-{ const was = rows(); tools(["do", { action: "read", with: { release: one, page: 2 } }], ["do", { action: "mark", with: { release: one } }], ["do", { action: "turn", with: { series: tide, way: "rtl" } }], ["do", { action: "stay", with: { series: fox, maker: "Moth" } }]); const now = changed(was, rows())
+{ const was = rows(); tools(["do", { action: "read", with: { release: one, page: 2 } }], ["do", { action: "mark", with: { release: one } }], ["do", { action: "turn", with: { series: tide, way: "rtl" } }], ["do", { action: "stay", with: { series: fox, maker: "Moth" } }]); const after = rows()
+  // Only the local ordering counter can advance outside the records and their indexes.
+  // Keep the complete snapshot for trial isolation and compare every other own row here.
+  const own = snapshot => snapshot["index.db own"].split("\n").filter(Boolean).map(line => JSON.parse(line))
+  const clock = snapshot => Number(own(snapshot).find(row => row.name === "reading clock")?.value ?? 0)
+  const settings = snapshot => JSON.stringify(own(snapshot).filter(row => row.name !== "reading clock"))
+  T("only the reading clock advances in local settings", Number.isSafeInteger(clock(after)) && clock(after) > clock(was) && settings(after) === settings(was))
+  const now = changed(was, after).filter(name => name !== "index.db own")
   T("reading, marking, turning and staying only write what can be put back", now.includes("yours.db fact") && now.every(n => ["yours.db fact", "index.db work", "index.db series"].includes(n)), now.join(", "))
   tools(["do", { action: "read", with: { release: one, off: true } }], ["do", { action: "mark", with: { release: one, page: 2, off: true } }], ["do", { action: "turn", with: { series: tide, way: "auto" } }], ["do", { action: "stay", with: { series: fox } }]) }
 
