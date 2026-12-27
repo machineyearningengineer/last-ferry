@@ -5,7 +5,7 @@ pub(super) fn meet(address: &str, login: Option<(&str, &str)>, kavita: bool) -> 
     let first = Line::new(address, login)?.connected(kavita);
     if kavita {
         kavita::check(&first)?;
-        let feed = kavita::read(&first, first.path(), true)?;
+        let feed = kavita::read(&first, first.path(), true, false)?;
         return Ok((first, feed));
     }
     let asked = |line: Line| -> R<Option<(Line, Feed)>> {
