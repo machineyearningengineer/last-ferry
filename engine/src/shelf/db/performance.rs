@@ -10,13 +10,26 @@ use crate::{
 use std::{cell::Cell, fs, path::Path};
 
 thread_local! {
+    static ROWS: Cell<(usize, i32)> = const { Cell::new((0, 0)) };
     static WORK: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
 }
 
-pub(super) fn count(ask: &Statement<'_>) {
+pub(super) fn count(ask: &Statement<'_>, rows: usize) {
+    let (returned, scans) = ROWS.get();
+    ROWS.set((returned + rows, scans + ask.get_status(StatementStatus::FullscanStep)));
     let steps = ask.reset_status(StatementStatus::VmStep);
     let (calls, total) = WORK.get();
     WORK.set((calls + 1, total + steps as u64));
+}
+
+/// Result rows alone miss a scan or a long walk through an index. Count both kinds of work.
+pub(in crate::shelf) fn reads<T>(run: impl FnOnce() -> R<T>) -> R<(T, [u64; 4])> {
+    WORK.set((0, 0));
+    ROWS.set((0, 0));
+    let value = run()?;
+    let (calls, steps) = WORK.get();
+    let (rows, scans) = ROWS.get();
+    Ok((value, [calls, steps, rows as u64, scans as u64]))
 }
 
 fn measure(shelf: &Shelf, name: &str, run: impl FnOnce() -> R<()>) -> R<[u64; 3]> {

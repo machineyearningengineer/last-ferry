@@ -102,6 +102,22 @@ The scanner hands off after at most 128 files per batch. The [database](../engin
 
 On 26 December 2026 the release build on an Apple M5 Max (macOS 27.2.1, Rust 1.100.1, Node 26.12.1, checkout `6cb00ff` with local changes) passed with 730 saves and no failed actions. Median 10.10 ms, 95th 36.60 ms, 99th 73.79 ms, worst 324.35 ms. The first readable chapter arrived in 326 ms. Indexing and signing finished in 51.08 s. Peak resident memory was 183 MiB. The index started empty, source files were freshly written and the filesystem cache could be warm. Other work ran on the machine. No network requests were made.
 
+## Reopen one private window
+
+Use a fresh directory for each size. The [generator](../research/large-shelf.mjs) writes 100 chapters per series. Try one series and then 100. The [benchmark](../engine/examples/window_restore.rs) indexes the files, signs them and saves page two of a chapter in the last series. Run the measurement in a new process so its peak memory excludes the import.
+
+```sh
+where=$(mktemp -d)
+node research/large-shelf.mjs "$where/books" 100
+cargo build --locked -p ferry-engine --example window_restore
+target/debug/examples/window_restore "$where" --prepare
+/usr/bin/time -l target/debug/examples/window_restore "$where"
+```
+
+On Linux use `/usr/bin/time -v`. Record the machine, build profile and peak resident memory. The first load includes opening the shelf. Each of the next 200 calls also goes through the app engine and checks the entire returned view. The benchmark leaves the temporary shelf available for another run. It skips rendering and app startup.
+
+Run `cargo test -p ferry-engine repeated_restoration -- --nocapture` to isolate the storage work. It checks statement count, result rows, full scan steps and SQLite instructions before and after adding unrelated chapters. Repeating an identical save must leave the row change count at zero.
+
 ## A local shelf with 100,000 chapters
 
 Run the [generator](../research/large-shelf.mjs) with Node 26 and the [app engine benchmark](../engine/examples/large_shelf.rs) in a fresh directory. Allow 4 GB of storage. The benchmark refuses to reuse a home.
