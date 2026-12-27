@@ -16,7 +16,7 @@
 
 **This is about something that isn’t built.** Today a ferry only answers people it invited, or anybody if its shelf is public. [Privacy](../docs/privacy.md) has both, kept apart.
 
-[`near-ferry-test.py`](near-ferry-test.py) compares ways of getting a chapter from a stranger’s home through other ferries, to see how often a watcher could link addresses to chapters. [`near-ferry-test.results.txt`](near-ferry-test.results.txt) is what it printed.
+[`near-ferry-test.py`](near-ferry-test.py) compares ways of getting a chapter from a stranger’s home through other ferries, to see how often a watcher could link addresses to chapters. The [current results](near-ferry-pieces.results.txt) differ from the [original run](near-ferry-test.results.txt) in two rows, “second -1” and “2” in section J. In those cases, each piece gets a fresh second ferry. The earlier run charged a whole chapter to a single ferry. The correction changes the sequence of random draws too.
 
 | What | In this test |
 |---|---|
@@ -49,12 +49,12 @@
 - Whether a helper could match page sizes or timing to a public chapter. The model uses no real traffic, and even a single helper could learn more than it predicts.
 
 ```sh
-python3 -m venv /tmp/near && /tmp/near/bin/pip install numpy
-/tmp/near/bin/python research/near-ferry-test.py | diff research/near-ferry-test.results.txt -
+python3 -m venv /tmp/near && /tmp/near/bin/pip install numpy==2.5.5
+/tmp/near/bin/python research/near-ferry-test.py | diff research/near-ferry-pieces.results.txt -
 /tmp/near/bin/python research/near-ferry-test.py --limits | diff research/near-ferry-limits.results.txt -
 ```
 
-The original run used Python 3.14.6. The extra runs used Python 3.15.2. Both used NumPy 2.5.5.
+Both commands were verified with Python 3.14.6 and NumPy 2.5.5. The extra runs also matched on Python 3.15.2.
 
 **Still to read in full.** We’ve only seen summaries of these, so [the paper](../paper/last-ferry.pdf) doesn’t cite them yet:
 

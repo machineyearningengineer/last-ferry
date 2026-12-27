@@ -195,7 +195,7 @@ They’d be told what it means. The friend: “Their downloads will look like th
 
 ## What a pretend network says
 
-These are from [a pretend network](../research/README.md#passing-things-on-for-strangers) of 4,000 made-up homes with made-up habits. **It isn’t the real core, and it isn’t a promise.** Somebody watching runs 30 ferries, about 1 in 20 of those that pass things on. Each run uses one setting. Homes have four friends on average unless marked otherwise, and try to fetch ten chapters a month for three years. [All the numbers](../research/near-ferry-test.results.txt).
+These are from [a pretend network](../research/README.md#passing-things-on-for-strangers) of 4,000 made-up homes with made-up habits. **It isn’t the real core, and it isn’t a promise.** Somebody watching runs 30 ferries, about 1 in 20 of those that pass things on. Each run uses one setting. Homes have four friends on average unless marked otherwise, and try to fetch ten chapters a month for three years. [All the numbers](../research/near-ferry-pieces.results.txt).
 
 | | Caught at least once | Neighbour linked at least once | Chapters that wait | Sent each month by a home that passes on |
 |---|---|---|---|---|
