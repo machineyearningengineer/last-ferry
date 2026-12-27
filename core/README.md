@@ -9,7 +9,9 @@ It has no files, network, clock or threads, and it can’t get them: it’s buil
 | [`src/`](src) | The rules |
 | [`laws/`](laws) | What has to be true, kept apart from the code. Thousands of random cases each run |
 
-The proofs sit under the code they’re about, in `mod proofs`. A proof covers every possible input up to its size, not a sample.
+Kani checks selected Rust functions under the conditions in each `mod proofs`. For example, the [byte reader](src/bytes.rs) checks all offsets and lengths against an eight-byte array. The [picture checks](src/picture.rs) use ten bytes for JPEG and thirty for PNG and WebP. They leave AVIF and image decoding outside their scope.
+
+The [ZIP overlap check](src/archive/read.rs) uses two spans. A separate [Lean proof](../research/proofs/Overlap.lean) shows why checking neighbours suffices for a list of any length under the model’s offset bound.
 
 ```sh
 cargo test -p ferry-core      # the laws
