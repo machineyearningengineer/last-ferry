@@ -73,6 +73,10 @@ pub(super) fn yours(about: &Value) -> Vec<Fact> {
     let read = |v: &Value| {
         let (about, what) = (unhex(v[0].as_str()?)?, v[1].as_str().filter(|what| goes(what))?.to_string());
         let (spot, value) = (v[2].as_i64()?, v[3].as_str()?.to_string());
+        // Unreading and removing a bookmark are local choices, never additions from a pack.
+        if value.is_empty() && matches!(what.as_str(), "place" | "done" | "mark") {
+            return None;
+        }
         // Somebody else's pack can't share what you keep private, or say which choice your folders go by.
         let choice = about == b"private";
         let fits = what != "private" || (spot > 0 && !value.is_empty() && (!choice || value == "1"));

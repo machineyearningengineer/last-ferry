@@ -46,6 +46,13 @@ impl Home {
     fn import(&self, raw: &[u8]) -> [u64; 4] {
         counts(&self.ask("import", json!({ "file": self.file("list", raw) })).unwrap())
     }
+    fn resolve(&self, raw: &[u8], choice: &str) -> Value {
+        let file = self.file("list", raw);
+        let trial = self.ask("import", json!({"file":file,"try":true})).unwrap();
+        assert_eq!(trial["uncertain"], 1);
+        let key = trial["review"][0]["id"].as_str().unwrap();
+        self.ask("import", json!({"file":file,"resolve":json!({key:choice}).to_string()})).unwrap()
+    }
     /// What's remembered under this name.
     fn one(&self, words: &str) -> Value {
         let all = self.ask("remembered", json!({ "words": words })).unwrap();
@@ -151,16 +158,17 @@ fn an_older_list_never_takes_back_what_you_did() {
     assert_eq!(home.ask("remembered", json!({})).unwrap()["all"], 0);
 }
 #[test]
-fn a_name_alone_only_joins_two_when_nothing_says_they_differ() {
+fn a_name_alone_only_joins_two_when_you_say_so() {
     let home = Home::new("names");
     home.ask("remember", json!({ "title": "Mars Mail & Co", "upto": "2" })).unwrap();
-    assert_eq!(home.import(xml("5", "Reading").as_bytes()), [0, 1, 0, 0]);
+    let id = home.one("mars")["id"].as_str().unwrap().to_owned();
+    assert_eq!(counts(&home.resolve(xml("5", "Reading").as_bytes(), &id)), [0, 1, 0, 0]);
     // Another number at the same place is another comic.
     let other = xml("7", "Reading").replace(">13<", ">14<");
     assert_eq!(home.import(other.as_bytes()), [1, 0, 0, 0]);
-    // Two have the name now, so a third place can't say which it means, and gets its own.
+    // Two have the name now, and the reader can keep a third separate.
     let third = b(1, [n(1, 7), b(2, "/m/x"), b(3, "Mars Mail & Co"), chapter(1.0, true)].concat());
-    assert_eq!((home.import(&third), home.import(&third)), ([1, 0, 0, 0], [0, 0, 1, 0]));
+    assert_eq!((counts(&home.resolve(&third, "new")), home.import(&third)), ([1, 0, 0, 0], [0, 0, 1, 0]));
 }
 #[test]
 fn two_devices_given_the_same_list_remember_it_once() {
@@ -283,7 +291,7 @@ fn anilist_is_asked_until_it_has_said_everything() {
     });
     let found = lists::anilist(&line, "mira").unwrap();
     let home = Home::new("anilist");
-    assert_eq!(counts(&bring(&home.shelf(), found, false, 50).unwrap().data), [3, 0, 0, 0]);
+    assert_eq!(counts(&bring(&home.shelf(), found, false, 50, None).unwrap().data), [3, 0, 0, 0]);
     let mars = home.one("mars");
     assert_eq!(
         (&mars["links"], &mars["began"], &mars["upto"]),

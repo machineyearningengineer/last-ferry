@@ -184,7 +184,7 @@ No site can ever have your reading place, your bookmarks or your list of damaged
 
 Under **Add to shelf**, choose **From a server**, then **Kavita**. In Kavita’s settings copy your private OPDS link. Keep it out of screenshots and shell history. Paste it into the private field and choose **Review address**. This checks the address locally. Check the server name and port before choosing **Connect**. Ferry reads the catalogue and saves the connection on this device. Choose **Browse** to look around.
 
-This experimental [Atom profile](../spec/integrations/README.md) accepts a direct HTTPS link ending in `/api/opds/KEY`. A redirect stops the request. Check the original link in Kavita if it fails. Only synthetic loopback tests use HTTP. Streamed pages request `saveProgress=false`. Keep makes a private copy. Sending progress and sharing are separate decisions. Forgetting the server stops transfers and leaves saved books on the shelf.
+This experimental [Atom profile](../spec/integrations/README.md) accepts a direct HTTPS link ending in `/api/opds/KEY`. A redirect stops the request. Check the original link in Kavita if it fails. Only synthetic loopback tests use HTTP. Streamed pages request `saveProgress=false`. Older or modified servers can ignore this and move your bookmark. Keep makes a private copy. Sending progress and sharing are separate decisions. Forgetting the server stops transfers and leaves saved books on the shelf.
 
 ### Review a Mihon backup
 
@@ -196,7 +196,9 @@ The same local operation is available to a person on the command line. Start wit
 
 ### Read one page from a server
 
-In **From a server**, press **Read** beside a book to open the first page. Use the arrows to turn pages. Moving the slider shows a page number. Let go to fetch that page. **Try again** asks for the same page after a failure. Leaving the book takes you back to its listing. Choose **Keep** to read offline or remember your place.
+**Streaming can change your bookmark on the server.** Ferry cannot verify the installed server version from its catalogue. [Kavita 0.9.2.0 honored the opt-out in our trial](../research/server-pages.md). A different deployment may move your saved place forward or backward when it serves a page.
+
+In **From a server**, press **Read** beside a book. Choose **Continue streaming** to request the first image, or go back without requesting it. Use the arrows to turn pages. Moving the slider shows a page number. Let go to fetch that page. **Try again** asks for the same page after a failure. Leaving the book takes you back to its listing. Choose **Keep** to read offline or remember your place.
 
 On the command line, use `ferry browse --at NAME ~/Comics --json`. For a book with a `stream_pages` count, use the catalogue’s `at` and the book’s `book` to ask for one picture.
 
@@ -206,7 +208,7 @@ ferry server-page AT BOOK ~/Desktop/sample --page 3 --width 1200 ~/Comics
 
 Ferry checks the current catalogue and asks for page 3 without downloading the archive. Leave off `--page` for page 1. Servers with a width option get a request for up to 1600 pixels unless you choose another width. Give a new filename outside your shelf and Ferry’s data folder. Ferry adds the picture’s extension if you omit it.
 
-This needs a book with a download link and a compatible [OPDS page stream](https://vaemendis.net/opds-pse/) on the same server. Ferry checks the picture header and size. There’s no publisher signature for the picture. The server sees which page you request and may record it. Ferry sends no progress update and leaves your shelf and reading place alone. The Apple apps can stream pictures up to 16 MiB each. For a larger page, keep the book.
+This needs a book with a download link and a compatible [OPDS page stream](https://vaemendis.net/opds-pse/) on the same server. Ferry checks the picture header and size. There’s no publisher signature for the picture. The server sees which page you request and may record it. Ferry leaves your shelf and local reading place alone. The Apple apps can stream pictures up to 16 MiB each. For a larger page, keep the book.
 
 ### Compare reading progress
 
@@ -220,7 +222,7 @@ ferry server-progress AT BOOK ~/Comics --take
 ferry server-progress AT BOOK ~/Comics --send
 ```
 
-Ferry checks the IDs and page count again before changing anything. Only **Send my place** tells the server your saved place. Streaming reveals which pages you request. Ferry asks Kavita to leave your place alone with `saveProgress=false`. If the server is older, lacks the usual catalogue links, or refuses access to the progress API, read locally as before. Kavita uses zero for both the first page and an unread chapter, so Ferry waits until page two to send a place there. The server may record when you made the change.
+Ferry checks the IDs and page count again before changing anything. Only **Send my place** sends your local reading place. The server may separately update its own bookmark when you stream a page. Ferry asks Kavita to leave your place alone with `saveProgress=false`. If the server is older, lacks the usual catalogue links, or refuses access to the progress API, read locally as before. Kavita uses zero for both the first page and an unread chapter, so Ferry waits until page two to send a place there. The server may record when you made the change.
 
 We [tested Komga 1.30.3 and Kavita 0.9.2.0](../research/server-pages.md) on one computer. The automated tests use a local copy of each API. Komga documents [reading a book’s progress](https://komga.org/docs/openapi/get-book-by-id/) and [updating it](https://komga.org/docs/openapi/mark-book-read-progress/). Kavita uses its [OPDS auth key](https://wiki.kavitareader.com/guides/features/opds/) to [read progress](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/get-progress/get) and [save it](https://skmtc.dev/kareadita/apis/kavita/docs/api/Reader/progress/post).
 

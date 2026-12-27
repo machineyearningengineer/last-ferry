@@ -97,3 +97,13 @@ proptest! {
         fs::remove_file(at).unwrap();
     }
 }
+
+#[test]
+fn restoring_a_pack_cannot_clear_reading_progress() {
+    for what in ["place", "done", "mark"] {
+        let row = |value: &str| json!(["00".repeat(32), what, 1, value, 42]);
+        let kept = yours(&json!({"yours": [row(""), row("1")]}));
+        assert_eq!(kept.len(), 1, "{what}");
+        assert_eq!(kept[0].value, "1");
+    }
+}

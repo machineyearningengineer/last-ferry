@@ -1,6 +1,6 @@
 // One real CLI, a disposable shelf and two loopback catalogues. Never use a configured server.
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { readFileSync, realpathSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { createServer } from "node:http"
@@ -11,8 +11,8 @@ const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.met
 const root = mkdtempSync(tmpdir() + "/ferry-progress-")
 const key = randomBytes(16).toString("hex"), pass = randomBytes(12).toString("hex")
 const basic = "Basic " + Buffer.from("reader:" + pass).toString("base64")
-async function ask(folder, name, args = [], input = "", ok = true) {
-  const p = spawn(ferry, [name, ...args, root + "/" + folder, "--data", root + "/" + folder + "-data", "--json"], { env: { ...process.env, HOME: root } })
+async function ask(folder, name, args = [], input = "", ok = true, json = true) {
+  const p = spawn(ferry, [name, ...args, root + "/" + folder, "--data", root + "/" + folder + "-data", ...(json ? ["--json"] : [])], { env: { ...process.env, HOME: root } })
   let out = "", err = ""
   p.stdin.on("error", () => {})
   p.stdin.end(input)
@@ -21,7 +21,7 @@ async function ask(folder, name, args = [], input = "", ok = true) {
   const code = await new Promise(resolve => p.on("close", resolve))
   assert.ok(![pass, key, basic].some(s => (out + err).includes(s)), "A secret appeared in a reply")
   assert.equal(code === 0, ok, name + " failed")
-  return ok ? JSON.parse(out) : null
+  return ok ? (json ? JSON.parse(out) : out) : null
 }
 
 async function check(kavita) {
@@ -40,7 +40,7 @@ async function check(kavita) {
   const read = kavita ? api + "/Reader/get-progress?chapterId=6" : api + "/v1/books/AB6"
   const write = kavita ? api + "/Reader/progress" : read + "/read-progress"
   const ids = { libraryId: 3, seriesId: 4, volumeId: 5, chapterId: 6 }
-  let page = 2, finished = false, redirect = false, wrong = false, requests = 0
+  let page = 2, ignoresOptOut = false, finished = false, redirect = false, wrong = false, requests = 0
   const writes = []
   const server = createServer(async (req, res) => {
     const pathOnly = req.url
@@ -50,7 +50,10 @@ async function check(kavita) {
     if (pathOnly.startsWith(top + "/image?") || pathOnly.startsWith("/books/pages/")) {
       images.push(pathOnly)
       // Kavita records the requested page by default, even without a separate progress request.
-      if (kavita && new URL(pathOnly, "http://localhost").searchParams.get("saveProgress") !== "false") page = 99
+      if (kavita) {
+        const fields = new URL(pathOnly, "http://localhost").searchParams
+        if (ignoresOptOut || fields.get("saveProgress") !== "false") page = Number(fields.get("pageNumber"))
+      }
       if (pathOnly.includes("pages/2?") || pathOnly.includes("pageNumber=2")) return res.end("<html>Sign in</html>")
       return res.end(image)
     }
@@ -78,6 +81,8 @@ async function check(kavita) {
     mkdirSync(root + "/" + name)
     await call("connect", ["--name", name, ...(kavita ? [] : ["--user", "reader", "--password"])], address + "\n" + (kavita ? "" : pass + "\n"))
     const list = await call("browse", ["--at", name])
+    const hint = await call("browse", ["--at", name], "", true, false)
+    assert.match(hint, /may change your saved place/i)
     const args = [list.at, list.books[0].book]
     // Saved IDs predate the query handling. They hashed a literal replacement, including substrings.
     const old = archive.replaceAll("markAsRead=true", "markAsRead=false")
@@ -142,6 +147,17 @@ async function check(kavita) {
     assert.equal(requests, 0)
     assert.equal((await call("shelf")).works.length, 0)
     console.log("ok  " + name + " streams one picture within current page and width limits, without keeping or marking it read")
+    if (kavita) {
+      // An older or modified deployment can ignore the opt-out without changing the feed.
+      ignoresOptOut = true
+      await call("server-page", [...args, file + "-older", "--page", "1"])
+      assert.equal(new URL(images.at(-1), address).searchParams.get("saveProgress"), "false")
+      assert.equal(page, 0)
+      assert.equal(writes.length, 0)
+      ignoresOptOut = false
+      page = 2
+      console.log("ok  An image request can move a server bookmark even with the opt-out")
+    }
     await call("server-progress", args, "", false)
     await call("keep", [list.at, "--book", list.books[0].book])
     assert.equal(archiveRequest, path + "?MarkAsRead=false&markAsRead=false&markAsRead=false&bookmarkAsRead=true")
@@ -187,6 +203,9 @@ async function check(kavita) {
   }
 }
 try {
+  const help = execFileSync(ferry, ["help", "server-page"], { encoding: "utf8", env: { ...process.env, HOME: root } })
+  assert.match(help, /may change your saved place/i)
+  assert.match(help, /Kavita/i)
   await check(false)
   await check(true)
 } finally {

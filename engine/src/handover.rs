@@ -87,7 +87,8 @@ fn stamp(at: &Path) -> Option<Stamp> {
 /// Watches this program's own file, for as long as it runs.
 pub(crate) fn watch(desk: &Desk, door: &TcpListener, folder: &Path, home: &Path) {
     let Ok(me) = env::current_exe() else { return };
-    let (mut known, mut last) = (stamp(&me), stamp(&me));
+    let known = stamp(&me);
+    let mut last = known;
     // We look for the folder's drive ourselves. A new version that keeps another index has never seen this folder, so it
     // would take one that's away for an empty shelf, and share that.
     let away = || Shelf::open(home, folder).and_then(|shelf| scan::plugged(&shelf)).err();
@@ -96,7 +97,11 @@ pub(crate) fn watch(desk: &Desk, door: &TcpListener, folder: &Path, home: &Path)
         sleep(wait);
         let now = stamp(&me);
         // Two looks that agree, so half a file is never tried.
-        if now.is_some() && now != known && now == last {
+        if now != last {
+            (last, wait, said) = (now, OFTEN, None);
+            continue;
+        }
+        if now.is_some() && now != known {
             if let Some(why) = away() {
                 if said != now {
                     eprintln!("ferry: there's a new version, but {why}. It's tried again by itself");
@@ -104,17 +109,18 @@ pub(crate) fn watch(desk: &Desk, door: &TcpListener, folder: &Path, home: &Path)
                 (said, wait) = (now, (wait * 2).min(LATER));
                 continue;
             }
-            wait = OFTEN;
             let done = tried(&me, folder, home);
-            if away().is_some() {
+            if stamp(&me) != now || away().is_some() {
                 continue; // it left while the new one was reading, which isn't the new one's fault
             }
-            known = now;
+            // A successful exec never returns. A failure leaves the candidate eligible for retry.
             if let Err(e) = done.and_then(|()| become_it(&me, desk, door)) {
-                eprintln!("ferry: there's a new version, but {e}. Carrying on with this one");
+                if said != now {
+                    eprintln!("ferry: there's a new version, but {e}. Carrying on with this one and trying again");
+                }
+                (said, wait) = (now, (wait * 2).min(LATER));
             }
         }
-        last = now;
     }
 }
 /// Has the new one read the folder. A program that can't do that doesn't get to share it.

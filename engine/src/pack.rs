@@ -158,7 +158,7 @@ fn pack(a: &Asked) -> R<Answer> {
     if made.is_err() {
         let _ = fs::remove_file(&part);
     }
-    let Made { packed, facts, marks, long, trouble } = made?;
+    let Made { packed, facts, marks, remembered, long, trouble } = made?;
     let (bytes, away) = (packed.iter().map(|p| p.bytes).sum::<u64>(), coming::lists(&shelf.root).len());
     let mut text = format!(
         "Packed {} into {}, {}{}{}\nEvery byte was read back and matches. It says what you've read, so keep it to yourself. \
@@ -169,6 +169,9 @@ fn pack(a: &Asked) -> R<Answer> {
         if long < bytes { format!(", down from {}", size(bytes)) } else { String::new() },
         if marks > 0 { format!(", and where you are in {}", many(marks, "chapter")) } else { String::new() },
     );
+    if remembered > 0 {
+        text += &format!("\nRemembered works outside this pack: {remembered}. Use `ferry export` to take them too");
+    }
     if away > 0 {
         let are = if away == 1 { " is" } else { " are" };
         text += &format!("\n{} only listed on this device, so not in the pack", many(away as u64, "chapter") + are);
@@ -180,7 +183,7 @@ fn pack(a: &Asked) -> R<Answer> {
         text += &format!("\nNot in it, because Ferry can't read them: {some}{more}. Move those yourself");
     }
     let data = json!({ "to": to, "files": packed.len(), "bytes": bytes, "packed": long, "facts": facts, "away": away, "other": other.len(),
-        "trouble": trouble });
+        "rememberedOutsidePack": remembered, "trouble": trouble });
     Ok(tell(data, text, &trouble))
 }
 /// What went in.
@@ -188,6 +191,7 @@ struct Made {
     packed: Vec<Packed>,
     facts: usize,
     marks: u64,
+    remembered: usize,
     long: u64,
     trouble: Vec<String>,
 }
@@ -207,6 +211,7 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R
         }
     }
     let mut facts = shelf.facts()?;
+    let remembered = crate::shelf::entries_in(&facts).iter().filter(|e| !e.off).count();
     facts.retain(|f| goes(&f.what));
     let marks = facts.iter().filter(|f| f.what == "place" && !f.value.is_empty()).count() as u64;
     let about = json!({
@@ -231,7 +236,7 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R
         show.at("Checking", n + 1);
         p.out(&out, &mut |_| Ok(())).map_err(|_| "It wasn't written properly, so it was deleted. Try another disk")?;
     }
-    Ok(Made { packed, facts: facts.len(), marks, long, trouble })
+    Ok(Made { packed, facts: facts.len(), marks, remembered, long, trouble })
 }
 fn one(zip: &mut zip::Zip, at: &Path, inside: &Path, stamp: &Stamp, small: bool) -> R<Packed> {
     let path =
