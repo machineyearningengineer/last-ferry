@@ -146,7 +146,7 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
         all.push(Met { id: key, name, link, heard, on, listed: done.queued, unreadable: done.unreadable.len() });
     }
     if let Some(folder) = shelf.own("notes")?.filter(|f| !f.is_empty()) {
-        let heard = Some(ours.swap(shelf, &mut Folder(folder.clone().into())));
+        let heard = Some(ours.swap(shelf, &mut Folder::new(folder.clone().into())));
         all.push(Met { id: folder.clone(), name: folder, link: None, heard, on: None, listed: 0, unreadable: 0 });
     }
     settle(shelf, home)?;
