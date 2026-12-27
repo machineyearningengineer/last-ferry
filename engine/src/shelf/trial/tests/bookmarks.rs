@@ -18,3 +18,16 @@ fn a_later_bookmark_can_share_the_time_of_another_script_edit() {
     assert_eq!(marks(live, &all[0]), [2]);
     assert_eq!(marks(live, &all[1]), [3, 4]);
 }
+
+#[test]
+fn a_bookmark_is_the_same_one_on_another_page() {
+    let old = made(5, &[1, 2, 3], 1, None);
+    let all = [old.clone(), made(5, &[1, 9, 2, 3], 2, Some(old.print()))];
+    let reader = Reader::with(&[&all[0], &all[1]]);
+    let live = &reader.shelf;
+    runs(live, &all, &[(0, 4, 2), (0, 4, 3)]);
+    assert_eq!(marks(live, &all[1]), [3, 4]);
+    does(live, &all[1], (1, 5, 3)); // page 2 of the old one
+    live.put_back_all().unwrap();
+    assert_eq!((marks(live, &all[0]), marks(live, &all[1])), (vec![2], vec![]));
+}
