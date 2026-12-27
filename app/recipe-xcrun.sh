@@ -7,6 +7,22 @@ if [[ ${1-} == swiftc || ( ${1-} == --sdk && ${2-} == macosx && ${3-} == swiftc 
   inputs=()
   for input in "$@"; do
     case "$input" in
+      */host/macos/swift/Field.swift)
+        # Until 2027-06-27: revisit when Exact supports form traversal in multiline fields.
+        # Ferry uses these for prose. Leave Return and composed text to AppKit.
+        copy="${0%/*}/Field.swift"
+        /usr/bin/sed '/^class SceneTextAreaView: NSTextView {/a\
+  override func insertTab(_ sender: Any?) {\
+    guard !hasMarkedText(), let window else { return super.insertTab(sender) }\
+    window.selectKeyView(following: self)\
+  }\
+  override func insertBacktab(_ sender: Any?) {\
+    guard !hasMarkedText(), let window else { return super.insertBacktab(sender) }\
+    window.selectKeyView(preceding: self)\
+  }
+' "$input" > "$copy"
+        /usr/bin/grep -qF 'window.selectKeyView(following: self)' "$copy" || { echo "Check Exact’s Mac note editor" >&2; exit 1; }
+        input="$copy" ;;
       */host/macos/swift/Borders.swift)
         copy="${0%/*}/Borders.swift"
         /usr/bin/sed '/^    if radius > 0 && target.cornerCurve != curve /i\
