@@ -67,7 +67,8 @@ export async function streamPage(args) {
 }
 function unexpected() { throw Error("Unexpected native call in this fixture") }
 export { unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
-  unexpected as open, unexpected as save, unexpected as uncarry }
+  unexpected as open, unexpected as save }
+export async function uncarry() { return false }
 
 async function generate() {
   const title = "Sea Glass"
@@ -85,6 +86,7 @@ async function generate() {
     },
   })
   const app = await import("../app.ts").finally(() => hook.deregister())
+  await assert.rejects(app.stopCarrying(), /stop using the folder/)
   const listing = await app.browse("opds-fixture")
   assert.deepEqual(listing.things.map(t => t.stream), [0, 0, 0, 0, 0, 0, 0, 0, 1, 6000, 4294967295])
   assert.equal(listing.things[2].progress, true)

@@ -265,6 +265,27 @@ test "a bookmark stays with the page":
   expect state marked == true
   expect name "bookmark" == "Remove bookmark"
 
+test "opening the same chapter again uses its fresh bookmarks":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "bookmark"
+  clock data
+  expect state marked == true
+  back
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  expect state ready == true
+  expect state marked == false
+
 test "every bookmark is in one list, and opens its page":
   size 466x678
   clock data

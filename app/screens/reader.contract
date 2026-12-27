@@ -81,10 +81,12 @@ members App:
     if unsaved:
       savePage(saving_page, saving_jump)
   state marking_for = ""
+  state marking_opening = 0
   state mark_problem = ""
   mutation marking as shape number[] then remark
     on failed(e):
-      mark_problem = marking_for
+      if marking_opening == opening:
+        mark_problem = marking_for
   state choosing_for = ""
   derive way_wrong = choosing_for == release && failed(chosen) && !pending(chosen)
   mutation chosen as shape bool refreshes it, story
@@ -105,6 +107,7 @@ members App:
     mark_problem = ""
     share_problem = ""
     target = from
+    marksFor = ""
     opening = opening + 1
     jumps = jumps + 1
     here = 0
@@ -246,11 +249,13 @@ members App:
     if ready && !pending(marking):
       mark_problem = ""
       marking_for = release
+      marking_opening = opening
       send marking = mark(release, on, marked)
       haptic("impact-light")
   action remark:
-    marksFor = marking_for
-    marksNew = (marking ?? []).slice(0, 5000)
+    if marking_opening == opening:
+      marksFor = marking_for
+      marksNew = (marking ?? []).slice(0, 5000)
   action way(name: string):
     choosing_for = release
     send chosen = turn(it.id ?? "", name)
