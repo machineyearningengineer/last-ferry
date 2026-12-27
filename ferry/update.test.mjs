@@ -130,6 +130,28 @@ exec "${FERRY}" "$@"`
 else
   exec "${FERRY}" "$@"
 fi`))
+  for (const [edit, condition] of [
+    ["moving back a page", '[ "$1" = read ]'],
+    ["removing a bookmark", '[ "$1" = mark ] && [ "$5" = --off ]'],
+    ["saving a new bookmark", '[ "$1" = mark ] && [ "$5" != --off ]'],
+  ]) {
+    T("recovery refuses a reader that silently skips " + edit, broken(`if ${condition}; then echo '{}'; exit 0; fi
+exec "${FERRY}" "$@"`))
+  }
+  T("a saved reader must reopen its own edits", broken(`case "$1" in
+  read) touch "$HOME/changed" ;;
+  pages) if [ -f "$HOME/changed" ]; then exit 3; fi ;;
+esac
+exec "${FERRY}" "$@"`))
+  // This candidate reports the expected post-edit state to itself while the
+  // installed reader still has the original place and bookmark.
+  T("both readers must see edits made after recovery", broken(`case "$1" in
+  read|mark) touch "$HOME/changed"; echo '{}'; exit 0 ;;
+  pages) if [ -f "$HOME/changed" ]; then
+    "${FERRY}" "$@" | jq '.page = 1 | .marks = [2]'; exit $?
+  fi ;;
+esac
+exec "${FERRY}" "$@"`))
   executable(saved, reader("0.1.0", 'echo ready >"$HOME/ready"; n=0; while [ ! -f "$HOME/go" ]; do n=$((n+1)); [ "$n" -lt 160 ] || exit 2; sleep 0.05; done'))
   const a = spawn("sh", [SH], {env, stdio:"ignore"})
   const done = new Promise(resolve => a.once("exit", resolve))

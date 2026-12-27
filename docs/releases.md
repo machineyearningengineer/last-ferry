@@ -52,7 +52,7 @@ Use `--stable` to request a full release or `--edge` to include previews. These 
 
 On an update, Ferry copies the verified program beside the installed command, compares the bytes and runs its version check there. Only one writer can activate a build at a time. On filesystems that cannot keep a hard link to the existing program, replacement stops. After a successful update, `.ferry-previous` holds the prior program.
 
-Use `ferry update --restore` to return to that build offline. You need `jq`. Before switching, Ferry uses a temporary two-page comic to check that the saved command can read the current command’s chapter, reading position and bookmark. It runs the same check when you install a pinned older build. A failed check leaves both programs in place. The test uses its own data folder and covers only this sample.
+Use `ferry update --restore` to return to that build offline. You need `jq`. Before switching, Ferry makes a two-page comic in a temporary folder. The current command saves a page and a bookmark. The saved command has to read both, turn back a page and replace the bookmark. Both commands then reopen the comic and check those edits. Installing a pinned older build runs the same check. If it fails, both programs stay in place. The check never opens your library. It covers only the sample.
 
 Restoring replaces only the command. It does not restore earlier library data or undo a migration. If the command itself cannot start, run `~/.local/bin/.ferry-previous version` to check the saved program. You can run that file directly or reinstall a verified compatible release. A fresh install has no recovery copy.
 
