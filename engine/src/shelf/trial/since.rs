@@ -66,11 +66,18 @@ impl Shelf {
             return Ok(false);
         }
         // A version that came since has the time of the one it was brought from, until you read on in it.
-        let sql = "select at from yours.fact where about = ? and what in ('place', 'done') and spot = 0 and +at > ?";
-        for about in self.in_line(&put.about)? {
-            let later: Vec<i64> = self.db.all(sql, params![about, put.at], |r| r.get(0))?;
-            if later.iter().any(|at| all.iter().all(|p| p.at != *at)) {
-                return Ok(true);
+        // A bookmark or another chapter can have the same timestamp as a later read.
+        // Only the same kind of progress in this line of editions can be inherited from the script.
+        let sql =
+            "select what, at from yours.fact where about = ? and what in ('place', 'done') and spot = 0 and +at > ?";
+        let line = self.in_line(&put.about)?;
+        for about in &line {
+            let later =
+                self.db.all(sql, params![about, put.at], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+            for (what, at) in later {
+                if !all.iter().any(|p| p.at == at && p.what == what && line.contains(&p.about)) {
+                    return Ok(true);
+                }
             }
         }
         Ok(false)
