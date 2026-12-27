@@ -1,7 +1,10 @@
 //! Views contain data only. There is no restore action that performs a command.
 #![no_std]
 extern crate alloc;
-use alloc::{string::String, vec::Vec};
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
 use ferry_core::{Place, Print};
 use serde::{
     Deserialize, Serialize,
@@ -143,6 +146,35 @@ impl Checkpoint {
         }
         Ok(Self { version: 2, intent, primary, secondary, draft })
     }
+    /// A choice for a missing comic page. Never replace the saved anchor.
+    /// A repeated page has no unique correspondence, even at the old ordinal.
+    pub fn alternative(&self, original: &[u8], candidate: &[u8]) -> Option<Anchor> {
+        use ferry_core::{format::Release, list, verdict::line};
+        if !matches!(self.intent, Intent::Read) || self.primary.selection.is_some() {
+            return None;
+        }
+        let old: Release = list::open_claimed(original).ok()?;
+        if Print::of(original) != self.primary.release {
+            return None;
+        }
+        let new: Release = list::open(candidate, old.by).ok()?;
+        let release = Print::of(candidate);
+        if old.number >= new.number || line(&old, self.primary.release).0 != line(&new, release).0 {
+            return None;
+        }
+        if old.files.iter().chain(&new.files).any(|f| f.whole.is_some() || f.kind.picture().is_none()) {
+            return None;
+        }
+        let ordinal = usize::try_from(self.primary.page()?).ok()?.checked_sub(1)?;
+        let page = old.files.get(ordinal)?;
+        let unique = |list: &Release| {
+            let mut hits = list.files.iter().enumerate().filter(|(_, f)| f.print == page.print);
+            let (index, found) = hits.next()?;
+            (hits.next().is_none() && found.bytes == page.bytes).then_some(index)
+        };
+        unique(&old)?;
+        Some(Anchor { release, place: unique(&new)?.checked_add(1)?.to_string(), selection: None })
+    }
     /// The primary anchor and, for comparison, the other release.
     pub fn anchors(&self) -> impl Iterator<Item = &Anchor> {
         core::iter::once(&self.primary).chain(self.secondary.iter())
@@ -177,4 +209,36 @@ impl Checkpoint {
         }
         Ok(bytes)
     }
+}
+
+/// Resolve a private passage in the supplied release, file and part. Try the saved
+/// release first, where the quotation must start at the saved Unicode scalar offset.
+/// In an explicitly selected revision it must occur exactly once in the same part.
+pub fn passage(
+    place: &Place,
+    saved: Print,
+    selected_revision: Option<Print>,
+    release: Print,
+    file: u64,
+    part: &str,
+    text: &str,
+) -> Option<usize> {
+    if file != place.file || part != place.part.as_deref()? {
+        return None;
+    }
+    place.write()?;
+    let words = place.words.as_deref()?;
+    if release == saved {
+        let at = usize::try_from(place.characters?).ok()?;
+        let (byte, _) = text.char_indices().nth(at)?;
+        return text.get(byte..)?.starts_with(words).then_some(at);
+    }
+    if selected_revision != Some(release) {
+        return None;
+    }
+    // Check each scalar boundary so overlapping matches also count.
+    let mut matches =
+        text.char_indices().enumerate().filter_map(|(n, (byte, _))| text.get(byte..)?.starts_with(words).then_some(n));
+    let first = matches.next()?;
+    matches.next().is_none().then_some(first)
 }

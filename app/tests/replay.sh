@@ -23,7 +23,7 @@ cat >> "$work/app.test.contract" <<'TEST'
 test "two repeated deliveries keep a single local page open":
   size 375x667
   clock data
-  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":true,"revision":1}
+  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":true,"revision":1,"alternative":null}
   tap "other"
   tap "marks"
   clock settle

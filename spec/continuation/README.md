@@ -46,9 +46,28 @@ upgrades the stored record. Version 1 has no selections. Unknown fields,
 future versions and damaged records fail closed and stay untouched.
 
 Missing, replaced or unavailable files leave the original activity intact.
-The resolver checks the release and page at the recorded ordinal. It does
-not try to match different editions or fetch missing media. A recent scan
-may lack a reliable timestamp, in which case it checks the page bytes.
+Ferry checks the saved signed release and page number first. Two identical
+pictures at different positions in that release stay distinct. If a scan
+lacks a reliable timestamp, Ferry checks the page bytes.
+
+If the original page is unavailable, a plain reading window can offer
+**Preview page**. The original record stays unchanged and `available` stays
+false. The local load result can include an `alternative` with a different
+release and page number. No alternative travels in a handoff.
+
+Ferry checks at most two other entries in that chapter and requires exactly
+one. Both signed lists must still be indexed. The same publisher must have
+signed a later revision of this chapter. The picture must occur exactly once
+in each version and be available locally in the newer one. An altered page,
+a missing list or a second candidate leaves the original unresolved.
+Tapping the preview checks both positions again. A different result asks
+the reader to choose again. No recovery step downloads a file.
+
+For text readers, `ferry_continuation::passage` checks the original file, part, scalar
+offset and quotation. Only an explicitly selected revision can move the
+quotation, and only to one exact match in that file and part. Overlapping
+matches count separately. Public links retain their nearest-match rule.
+The comic window format still accepts only page anchors.
 
 ## Portable preview
 

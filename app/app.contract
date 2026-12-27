@@ -1343,21 +1343,34 @@ component App:
   state checking_screen = ""
   mutation checked_page as shape LocalPage then showLocalPage
   action checkAgain:
+    checking_screen = ""
     refresh local_page
   action reopenPage:
     if !pending(checked_page) && !pending(local_page):
       checking_screen = active_screen
       send checked_page = localPage(active_screen)
+  action previewLocal(book: string, page: number):
+    toMark(book, page)
+    linked_open = true
+    previewing_link = true
   action showLocalPage:
     if checking_screen == active_screen && top(nav).name == "marks" && mark_before == "":
       match checked_page:
         some(item):
-          if item.available && item.revision == local_page.revision && item.release == local_page.release && item.page == local_page.page:
-            toMark(item.release, item.page)
-            linked_open = true
-            previewing_link = true
-          else:
+          if item.revision != local_page.revision || item.release != local_page.release || item.page != local_page.page || item.available != local_page.available:
             checkAgain()
+          elif item.available:
+            previewLocal(item.release, item.page)
+          else:
+            match item.alternative:
+              some(next):
+                let same = match local_page.alternative { case some(chosen) => next.release == chosen.release && next.page == chosen.page, case none => false }
+                if same:
+                  previewLocal(next.release, next.page)
+                else:
+                  checkAgain()
+              none:
+                checkAgain()
         none:
           checkAgain()
   action olderMarks:
@@ -1991,13 +2004,18 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Bookmarks", edge=(20 + gutter), close=back)
             if mark_before == "" && !pending(local_page) && local_page.release != "":
-              column(padding=`0 ${20 + gutter}px 12px 20px`, gap=8):
+              column(padding=`0 ${20 + gutter}px 12px 20px`, gap=12):
                 if local_page.caption != "":
                   text(local_page.caption, class=Strong, line-clamp=2, testId="reopen-title")
                 if local_page.available:
                   Plain(says=`Reopen page ${local_page.page} on this device`, press=reopenPage, id="reopen-page")
                 else:
-                  text(`Page ${local_page.page} is missing here. Add the same chapter back to your shelf, then check again.`, color=look.sub, testId="page-missing")
+                  match local_page.alternative:
+                    some(next):
+                      text(`Page ${local_page.page} is missing from this copy. A newer version has the same page.`, color=look.sub, testId="page-missing")
+                      Go(says=`Preview page ${next.page}`, press=reopenPage, off=pending(checked_page), id="preview-page")
+                    none:
+                      text(`Page ${local_page.page} is missing here. Add the same chapter back to your shelf, then check again.`, color=look.sub, testId="page-missing")
                   Plain(says="Check again", press=checkAgain, id="check-page")
             if mark_before != "" || (!failed(marked_pages) && marked_pages.next != ""):
               row(padding=`0 ${20 + gutter}px 12px 20px`, gap=12):

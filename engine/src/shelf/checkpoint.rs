@@ -21,7 +21,7 @@ const STALE: &str = "This window changed. Reopen it before saving";
 
 impl Shelf {
     fn available_here(&self, anchor: &Anchor, work: &Work) -> R<bool> {
-        if !work.here() {
+        if !work.here() || work.release != Some(anchor.release) {
             return Ok(false);
         }
         let Some(page) = anchor.page().filter(|n| *n <= work.pages) else { return Ok(false) };
@@ -75,6 +75,21 @@ impl Shelf {
         Ok(entry.bytes(&crate::disk::Bytes(&input, meta.len())).is_ok_and(|bytes| Print::of(&bytes) == file.print))
     }
 
+    // A missing file can still have its signed list in the index. Look only
+    // within this chapter. More than one alternative needs a separate choice.
+    fn other_page(&self, saved: &Checkpoint, work: &Work) -> R<Option<Anchor>> {
+        let (Some(chapter), Some(old)) = (work.chapter, work.release) else { return Ok(None) };
+        let sql = format!("{} where chapter = ? and id <> ? limit 2", super::rows::WORK);
+        let others = self.db.all(&sql, params![chapter, work.id], Work::read)?;
+        let [other] = others.as_slice() else { return Ok(None) };
+        let Some(next) = other.release.filter(|_| other.here()) else { return Ok(None) };
+        let (Some(original), Some(candidate)) = (self.release(&old)?, self.release(&next)?) else {
+            return Ok(None);
+        };
+        let Some(page) = saved.alternative(&original, &candidate) else { return Ok(None) };
+        Ok(self.available_here(&page, other)?.then_some(page))
+    }
+
     pub(crate) fn window_state(&self, raw: &str) -> R<Value> {
         if raw.len() > MAX_BYTES + 256 {
             return Err("Window request too large".into());
@@ -114,6 +129,7 @@ impl Shelf {
         let mut available = view.is_some();
         // Only the local view has a caption. Keep it out of saved bytes and recipient previews.
         let mut caption = String::new();
+        let mut alternative = None;
         if let Some(v) = &view {
             for (index, anchor) in v.anchors().enumerate() {
                 let Some(work) = self.work_of(&anchor.release)? else {
@@ -122,6 +138,10 @@ impl Shelf {
                 };
                 available &= self.available_here(anchor, &work)?;
                 if index == 0 {
+                    if !saving && !available {
+                        // Damage to an optional alternative must never hide the original window.
+                        alternative = self.other_page(v, &work).ok().flatten();
+                    }
                     caption = match work.series {
                         Some(series) if !work.label.is_empty() => format!("{series} · {}", work.label),
                         Some(series) => series,
@@ -153,7 +173,11 @@ impl Shelf {
             }
         }
         let record: Option<Value> = encoded.as_deref().map(serde_json::from_slice).transpose()?;
-        Ok(json!({"revision":next,"record":record,"available":available,"caption":caption}))
+        let mut result = json!({"revision":next,"record":record,"available":available,"caption":caption});
+        if let Some(page) = alternative {
+            result["alternative"] = serde_json::to_value(page)?;
+        }
+        Ok(result)
     }
 }
 

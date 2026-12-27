@@ -262,6 +262,7 @@ fn repeated_restoration_and_identical_saves_cost_zero_writes_on_a_large_shelf() 
 }
 
 mod crash;
+mod identity;
 mod sync;
 
 #[test]

@@ -1,5 +1,5 @@
 //! A restored view is local. A reviewed handoff contains only its public anchor.
-use ferry_continuation::{Checkpoint, MAX_BYTES};
+use ferry_continuation::{Checkpoint, MAX_BYTES, passage};
 use ferry_core::Print;
 use serde_json::json;
 
@@ -186,4 +186,108 @@ fn a_fixed_public_anchor_has_identical_bytes_across_private_activities() -> Resu
         }
     }
     Ok(())
+}
+
+#[test]
+fn only_a_unique_unchanged_page_in_a_newer_signed_revision_can_be_offered() {
+    use ferry_core::{
+        SecretKey,
+        format::{File, Release},
+        list,
+    };
+    let seal = |who, pages: &[u8], number, replaces| {
+        let key = SecretKey::from_bytes([[who; 32]; 2]);
+        let files = pages
+            .iter()
+            .map(|n| File {
+                print: Print::of(&[*n]),
+                bytes: 1,
+                kind: ferry_core::Kind::read("image/png").unwrap(),
+                wide: Some(12),
+                tall: Some(16),
+                whole: None,
+                alt: None,
+            })
+            .collect();
+        list::seal(
+            &Release {
+                by: key.public(),
+                title: "Revisions".into(),
+                files,
+                number,
+                replaces,
+                note: None,
+                was: None,
+                docks: vec![],
+                about: None,
+            },
+            &key,
+        )
+        .unwrap()
+    };
+    let old = seal(1, &[2, 7, 2], 1, None);
+    let root = Some(Print::of(&old));
+    let revised = seal(1, &[7, 2, 8], 2, root);
+    let view = |intent: &str, page: &str| {
+        Checkpoint::decode(
+            json!({"version":2,"intent":intent,
+            "primary":{"release":root,"place":page}})
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap()
+    };
+    let saved = view("read", "2");
+    let found = saved.alternative(&old, &revised).unwrap();
+    assert_eq!(found.release, Print::of(&revised));
+    assert_eq!(found.page(), Some(1));
+    assert!(saved.alternative(&revised, &old).is_none());
+    assert!(view("read", "1").alternative(&old, &revised).is_none());
+    assert!(view("read", "4").alternative(&old, &revised).is_none());
+    assert!(view("preview", "2").alternative(&old, &revised).is_none());
+    for wrong in [
+        seal(1, &[7, 7], 2, root),
+        seal(1, &[8, 9], 2, root),
+        seal(2, &[7], 2, root),
+        seal(1, &[7], 2, Some(Print::of(b"unrelated"))),
+        seal(1, &[7], 1, None),
+        old.clone(),
+        revised[..revised.len() - 1].to_vec(),
+    ] {
+        assert!(saved.alternative(&old, &wrong).is_none());
+    }
+}
+
+#[test]
+fn a_private_passage_requires_its_original_offset_or_one_selected_revision() {
+    let place = ferry_core::Place::read(r#"{"file":2,"part":"Text/一.xhtml","characters":3,"words":"船出"}"#).unwrap();
+    let (saved, revised, other) = (Print::of(b"old"), Print::of(b"revised"), Print::of(b"other"));
+    let find = |selected, release, text| passage(&place, saved, selected, release, 2, "Text/一.xhtml", text);
+    // A crab, an e and a combining accent are three scalar values.
+    assert_eq!(find(None, saved, "🦀e\u{301}船出、船出"), Some(3));
+    assert_eq!(find(Some(revised), saved, "🦀e\u{301}船出、船出"), Some(3));
+    assert_eq!(find(None, saved, "🦀é船出"), None);
+    assert_eq!(find(Some(saved), saved, "🦀é船出"), None);
+    assert_eq!(find(None, revised, "🦀e\u{301}船出"), None);
+    assert_eq!(find(Some(revised), other, "🦀é船出"), None);
+    assert_eq!(find(Some(revised), revised, "🦀é船出"), Some(2));
+    assert_eq!(find(Some(revised), revised, "🦀e\u{301}船出、船出"), None);
+    assert_eq!(find(Some(revised), revised, "岸"), None);
+    for release in [saved, revised] {
+        assert_eq!(passage(&place, saved, Some(revised), release, 1, "Text/一.xhtml", "abc船出"), None);
+        assert_eq!(passage(&place, saved, Some(revised), release, 2, "text/一.xhtml", "abc船出"), None);
+    }
+}
+
+#[test]
+fn overlapping_quotations_are_ambiguous_only_for_private_relocation() {
+    let saved = Print::of(b"old");
+    let next = Print::of(b"new");
+    let place = ferry_core::Place::read(r#"{"file":1,"part":"p","characters":1,"words":"船船"}"#).unwrap();
+    assert_eq!(passage(&place, saved, None, saved, 1, "p", "船船船"), Some(1));
+    assert_eq!(passage(&place, saved, Some(next), next, 1, "p", "船船船"), None);
+    assert_eq!(place.find("船船船"), Some(1));
+    assert_eq!(place.find("船船船船"), Some(1));
+    let picture = ferry_core::Place::read("1").unwrap();
+    assert_eq!(passage(&picture, saved, None, saved, 1, "p", "船船船"), None);
 }
