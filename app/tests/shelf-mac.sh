@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 exact="${EXACT:?Set EXACT to the Exact checkout}/target/release/exact"
 "$exact" check ios
 "$exact" check macos
+sh tests/replay.sh
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R assets look screens app.forma app.json app.ts "$work/"

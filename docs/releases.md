@@ -34,6 +34,10 @@ If Edge build `a76dac8` stops with “bundle file extension not supported”, it
 3. It gives active transfers up to 30 seconds to finish. Longer downloads may need to resume.
 4. It becomes the new version: the same process and the same port.
 
+If the new program fails, the running server keeps sharing. It tries the same file again after two seconds, then after four more. After three failures it stops trying that file and tells you why. Replace it with a working copy or [restore the previous command](#recover-the-command) before restarting the server. Ferry remembers failed attempts only while that server is running. Time spent waiting for a disconnected drive does not count as a failed start.
+
+If you replace the program while the check is running, Ferry stops that check and tries the replacement. Each check can run for up to 15 minutes and return up to 16 MiB of JSON. If a large shelf reaches either limit, run `ferry look` on that folder to finish indexing it before trying the update again.
+
 [A test](../ferry/update.test.mjs) does it twice with eight people asking non-stop and one on a slow line. None of over 20,000 calls failed. It works however the file got there, so a package manager is fine too. [`handover.rs`](../engine/src/handover.rs) has all of it.
 
 An update never goes backwards by itself, even when a fix for an older version came out last. `ferry update --only v0.1.0` does when you ask, and `--edge` gets last night’s work.

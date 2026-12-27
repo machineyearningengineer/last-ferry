@@ -37,8 +37,23 @@ const got = await slow; T("somebody halfway through a page gets all of it", got 
 const attempts = `${tmp}/attempts`
 swap(at => writeFileSync(at, `#!/bin/sh\necho tried >> "${attempts}"\necho no; exit 3\n`))
 T("one that can't open your folder never takes over, and it says so", await until(() => /can't open this folder/.test(moaned)) && times() === 1 && !!await ask("/works"))
-T("the same failed build is retried while the old one still serves", await until(() => existsSync(attempts) && readFileSync(attempts, "utf8").trim().split("\n").length >= 2, 7000) && times() === 1 && !!await ask("/works"))
-swap(at => copyFileSync(FERRY, at)); T("and the next good one does", await until(() => times() === 2))
+const count = () => existsSync(attempts) ? readFileSync(attempts, "utf8").trim().split("\n").length : 0
+T("the same failed build is retried while the old one still serves", await until(() => count() >= 2, 7000) && times() === 1 && !!await ask("/works"))
+T("three failed starts stop retries and explain how to recover", await until(() => /replace the file to try again/i.test(moaned), 8000) && count() === 3 && times() === 1 && !!await ask("/works"))
+// A stuck check must not block a replacement that arrives while it is running.
+const checking = `${tmp}/checking`
+swap(at => writeFileSync(at, `#!/bin/sh\necho $$ > "${checking}"\nexec sleep 20\n`))
+T("a stalled check leaves the old server available", await until(() => existsSync(checking) && readFileSync(checking, "utf8").trim(), 5000) && times() === 1 && !!await ask("/works"))
+// A replacement gets a fresh budget. This one recovers on its second try without another file change.
+const transient = `${tmp}/first-start`
+swap(at => writeFileSync(at, `#!/bin/sh\nif [ ! -e "${transient}" ]; then touch "${transient}"; exit 3; fi\nexec "${FERRY}" "$@"\n`))
+T("replacing a stalled check reaps it promptly", await until(() => {
+  if (!existsSync(checking)) return false
+  const pid = Number(readFileSync(checking, "utf8"))
+  if (!Number.isSafeInteger(pid) || pid < 1) return false
+  try { process.kill(pid, 0); return false } catch (error) { return error.code === "ESRCH" }
+}, 5000))
+T("a replacement can recover from a transient failure on the same port", await until(() => times() === 2, 12000) && existsSync(transient) && count() === 3 && !!await ask("/works"))
 await nap(300); on = false; await Promise.all(crowd)
 T("nobody who called while it happened was turned away", failed === 0 && asked > 100, `${asked} calls, ${failed} failed, the longest took ${longest} ms`)
 p.kill("SIGTERM"); T("it stops when it's told to", await until(() => p.exitCode !== null || p.signalCode !== null, 3000))
