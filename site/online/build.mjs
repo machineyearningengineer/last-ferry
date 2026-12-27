@@ -1,7 +1,7 @@
 // What only the live site needs: how a link to it looks when it's shared, a page for lost addresses, the installer and the lists that search engines and AI agents read.
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs"
 const here = f => new URL(f, import.meta.url), SITE = "https://lastferry.page"
-const PAGES = ["", "play", "how", "docs", "map", "look", "first"]
+const PAGES = ["", "try", "play", "how", "docs", "map", "look", "first"]
 
 /** Where a page lives, and its card when somebody shares it. */
 export const where = (title, about, page) => {
