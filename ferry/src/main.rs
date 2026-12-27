@@ -1,4 +1,4 @@
-//! ferry: opens, checks, shares and copies a folder of comics. Looking, checking and sharing never change your files.
+//! ferry: opens, checks, shares and copies a folder of comics. Looking and checking leave files alone. Sharing can automatically repair a damaged file.
 //!
 //! This file turns words into one of the actions in `actions.rs` and prints the answer.
 mod code;

@@ -2,7 +2,7 @@
 
 <h3 align="center">Sites go dark. You stay lit.</h3>
 
-**Your library is yours. Nobody can take it from you.** When a site shuts down, readers can keep and verify their personal libraries.
+**Keep your comics on your own device and read them offline.** Share a shelf by invitation and verify the pages you receive.
 
 <img src="brand/crossing.svg" width="100%" alt="A website sends pages to eight ferries. It goes dark, and the ferries finish by sharing with each other.">
 
@@ -19,7 +19,7 @@ To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md
 | | |
 |---|---|
 | **Dock** | Where pages sit. A folder, a cloud bucket or a USB stick |
-| **Ferry** | Carries copies, checks them and replaces lost ones |
+| **Ferry** | Checks copies and fetches missing pages when another source has them |
 | **Beacon** | A prototype directory that shows what exists. It holds no pages |
 
 ## Where to go next

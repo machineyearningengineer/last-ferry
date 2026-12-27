@@ -1,5 +1,5 @@
 //! What to type. The start is short, and everything else is one step away.
-use ferry_engine::actions::{ALL, Action, Kind, Need};
+use ferry_engine::actions::{self, ALL, Action, Kind, Need};
 use std::{env, io::IsTerminal};
 
 const SAIL: &str = "\u{1b}[38;5;221m";
@@ -24,7 +24,7 @@ pub(crate) fn hello() -> String {
     let (sail, quiet, plain) = if colours() { (SAIL, QUIET, PLAIN) } else { ("", "", "") };
     let start: String = START.iter().map(|(what, why)| format!("  ferry {what:<24}{quiet}{why}{plain}\n")).collect();
     format!(
-        "\n   █████▌{sail}▐██{plain}\n   █████ {sail}███{plain}\n  ▄▄▄▄▄▄▄▄▄▄▄   Your library is yours.\n  ▜█████████▛   Nobody can take it from you.\n\n\
+        "\n   █████▌{sail}▐██{plain}\n   █████ {sail}███{plain}\n  ▄▄▄▄▄▄▄▄▄▄▄   Your library is yours.\n  ▜█████████▛   Read saved comics offline.\n\n\
          {start}\n  ferry {:<24}{quiet}Everything it can do{plain}\n\n\
          Your files stay where they are. Nothing leaves this computer until you say so.\n",
         "help"
@@ -51,7 +51,7 @@ pub(crate) fn all() -> String {
     let each: Vec<String> = ALL.iter().map(one).collect();
     format!(
         "ferry ACTION FOLDER\n\n{}\n  mcp               Let an AI agent work in one folder, over MCP. It can't pair devices, let anybody in, connect a server, exchange reading progress, approve a script or touch your spare code\n    --short         Five tools in place of one for each action. One of them runs a script, and you approve what it changes\n  \
-         help ACTION       One action on its own\n  version           Which build this is\n  update            Get the newest one. Whatever you're sharing carries on with it by itself\n    --edge          Last night's work, even if there's a steadier one\n    --only TAG      One particular build, such as v0.1.0. It can be an older one\n\n  \
+         help ACTION       One action on its own\n  version           Which build this is\n  update            Get the newest one. Whatever you're sharing carries on with it by itself\n    --check         Compare versions without downloading a build\n    --edge          Include Edge previews\n    --stable        Stable only. Stay put if unavailable or older\n    --restore       Return to the saved CLI offline\n    --only TAG      One particular build, such as v0.1.0. It can be an older one\n\n  \
          --json            Answer with JSON\n  --data FOLDER     Where Ferry keeps its key and index\n",
         each.join("\n")
     )
@@ -59,7 +59,7 @@ pub(crate) fn all() -> String {
 
 /// What to say after somebody got one wrong. Only the part they need.
 pub(crate) fn after(name: &str) -> String {
-    ALL.iter().find(|a| a.name == name).map_or_else(|| "`ferry help` lists everything it can do".into(), one)
+    actions::find(name).map_or_else(|| "`ferry help` lists everything it can do".into(), one)
 }
 
 #[cfg(test)]

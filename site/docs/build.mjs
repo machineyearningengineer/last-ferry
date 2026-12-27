@@ -67,7 +67,7 @@ const inline = s => s.split(/(`[^`]+`)/).map(x => x.startsWith("`") ? `<code>${e
 /** Just enough Markdown for docs.md. Code goes to the right-hand column, everything else stays on the left. */
 function render(md, side) {
   return md.trim().split(/\n{2,}(?![^`]*\n```(?:\n|$)(?!\w))/).flatMap(b => {
-    const f = /^```(\w+)\n([\s\S]*?)\n```$/.exec(b); if (f) { side.push(block("On your website", f[2], f[1])); return [] }
+    const f = /^```(\w+)\n([\s\S]*?)\n```$/.exec(b); if (f) { side.push(block(f[1] === "sh" ? "In your terminal" : "On your website", f[2], f[1])); return [] }
     if (b.startsWith("### ")) return `<h3 id="${id(b.slice(4))}">${inline(b.slice(4))}</h3>`
     if (b.startsWith("> ")) return `<blockquote><p>${inline(b.replace(/^> ?/gm, ""))}</p></blockquote>`
     if (b.startsWith("|")) { const [h, , ...r] = b.split("\n").map(l => l.slice(2, -2).split(" | ")); return `<table><thead><tr>${h.map(x => `<th scope="col">${inline(x)}</th>`).join("")}</tr></thead><tbody>${r.map(c => `<tr>${c.map((x, i) => `<td data-l="${esc(h[i])}"${i === 1 && h[1] === "Type" ? ' class="t"' : ""}>${inline(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>` }
@@ -86,10 +86,10 @@ export async function docs({ css, head, mark, code }) {
   const talk = `<div class="talk"><div class="sites"><div class="one"><b>big-comics.example</b><div id="talk1"></div></div><div class="two"><b>small-fan-site.example</b><div id="talk2"></div></div></div><div class="mod place"><b>The moderator’s list</b><div id="waiting"></div></div></div>`
   const used = new Set, md = read("docs.md").replace(/\{\{(\w+)\}\}/g, (all, k) => fill[k]?.() ?? all).replace(/\{\{results line\}\}/g, fill.results), nav = [], out = [], copy = []
   for (const part of md.split(/^# /m).slice(1)) {
-    const [title, ...rest] = part.split("\n"); nav.push(`<b>${title}</b>`); out.push(`<h1 class="part${out.length ? " water" : ""}">${title === "Start" ? "Build with Last Ferry" : title}</h1>`); copy.push(`# ${title}`)
+    const [title, ...rest] = part.split("\n"); nav.push(`<b>${title}</b>`); out.push(`<h1 class="part${out.length ? " water" : ""}">${title === "Start" ? "Using Last Ferry" : title}</h1>`); copy.push(`# ${title}`)
     for (const s of rest.join("\n").split(/^## /m).slice(1)) {
       const [name, ...text] = s.split("\n"), side = [], here = id(name); nav.push(`<a href="#${here}">${name}</a>`)
-      let raw = text.join("\n").trim(); copy.push(`## ${name}\n\n${raw.replace(/\{\{(live|talk)\}\}/, "*The page has a live version of this here.*").replace(/\{\{example (\w+)\}\}/g, (_, e) => `\`\`\`${ran[e].lang}\n${ran[e].code}\n\`\`\`\n\nIt prints:\n\n\`\`\`\n${ran[e].out}\n\`\`\``)}`)
+      let raw = text.join("\n").trim(); copy.push(`## ${name}\n\n${raw.replace(/\{\{(live|talk)\}\}/, `[Try the live example](https://lastferry.page/docs.html#${here})`).replace(/\{\{example (\w+)\}\}/g, (_, e) => `\`\`\`${ran[e].lang}\n${ran[e].code}\n\`\`\`\n\nIt prints:\n\n\`\`\`\n${ran[e].out}\n\`\`\``)}`)
       raw = raw.replace(/\{\{example (\w+)\}\}/g, (_, e) => { if (!ran[e]) throw Error("No example called " + e); used.add(e); side.push(block(NAMES[e], ran[e].code, ran[e].lang, ran[e].out)); return "" })
       const html = render(raw.replace(/\n{3,}/g, "\n\n").replace("{{live}}", live).replace("{{talk}}", talk), side); if (/\{\{/.test(html)) throw Error("Something in docs.md wasn't filled in: " + html.match(/\{\{.*?\}\}/)[0])
       out.push(`<section id="${here}"${side.length ? "" : ' class="wide"'}><div><h2><a href="#${here}">${name}</a></h2>${html}</div>${side.length ? `<div class="side">${side.join("")}</div>` : ""}</section>`)

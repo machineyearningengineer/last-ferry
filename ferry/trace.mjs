@@ -73,11 +73,11 @@ async function tell(n) {
 }
 /** Things the program must never do, made out of things it did. */
 const twist = ({ passer, steps }, how) => {
-  const at = (test, from = 0) => steps.findIndex((s, i) => i >= from && test(s)), change = (i, more) => i < 0 ? null : { passer, steps: steps.map((s, n) => n === i ? { ...s, ...more } : s) }
+  const change = (i, more) => i < 0 ? null : { passer, steps: steps.map((s, n) => n === i ? { ...s, ...more } : s) }
   return [
-    () => change(at(s => s.saw === "ask" && s.from === 1), { from: 0 }), // forgets what it had
-    () => change(at(s => s.saw === "ask" && s.who !== "passer" && !passer.includes(s.page)), { who: "passer" }), // asks somebody who hasn't got it
-    () => { const i = at(s => s.saw === "ask"); return { passer, steps: [...steps.slice(0, i + 1), steps[i], ...steps.slice(i + 1)] } }, // asks twice
+    () => change(steps.findIndex(s => s.saw === "ask" && s.from === 1), { from: 0 }), // forgets what it had
+    () => change(steps.findIndex(s => s.saw === "ask" && s.who !== "passer" && !passer.includes(s.page)), { who: "passer" }), // asks somebody who hasn't got it
+    () => { const i = steps.findIndex(s => s.saw === "ask"); return { passer, steps: [...steps.slice(0, i + 1), steps[i], ...steps.slice(i + 1)] } }, // asks twice
     () => { const i = steps.findLastIndex(s => s.saw === "sent" && s.who !== "liar"); return { passer, steps: steps.filter((_, n) => n !== i) } }, // finishes without a piece
   ][how]()
 }

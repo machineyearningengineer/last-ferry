@@ -4,7 +4,7 @@ use { first-sea } from "local/ferry"
 use Switch from "../look/choice.contract"
 use Screen from "./shapes.contract"
 use Go, Pale, Said from "../look/parts.contract"
-use Look, Strong, Touch from "../look/style.contract"
+use Face, Look, Strong, Touch from "../look/style.contract"
 
 component First:
   props:
@@ -30,6 +30,10 @@ component First:
     retry: action
     aboard: action
     add: action
+    toServers: action
+    toElsewhere: action
+    openLink: action
+    toList: action
     copy: action
     done: action
   inject:
@@ -54,7 +58,7 @@ component First:
           // Leaving is one quick fade. Each step's own words and buttons rise after it.
           column(width="100%", gap=12, align-items=(wide ? "flex-start" : "center"), pointer-events=(ripe ? "auto" : "none"), opacity=(step == shown ? 1 : 0), transition="opacity 250ms ease"):
             if shown == "hello":
-              Said(big="Your library is yours.", small="Nobody can take it from you.", wide=wide, large=large, said=here)
+              Said(big="Your library is yours.", small="Read saved comics offline.", wide=wide, large=large, said=here)
               column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 700ms ease 1s, translate 700ms ease-out 1s"):
                 if unknown:
                   Pale(says="Retry sharing settings", press=retry, id="first-sharing-retry")
@@ -71,7 +75,7 @@ component First:
               column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 250ms, translate 500ms ease-out 250ms"):
                 if wrong != "":
                   text(wrong, role="alert", class=Strong, color=look.pale, testId="first-error")
-                Go(says=(progress != "" ? progress : adding ? "Adding…" : "From this device"), press=add, off=adding, id="first-add")
+                AddButton(progress=progress, adding=adding, add=add, toServers=toServers, toElsewhere=toElsewhere, toCopy=copy, openLink=openLink, toList=toList)
                 Pale(says="Copy a shelf", press=copy, id="first-copy")
                 // Nobody has to have a comic to come in.
                 button(press=done, appearance="none", class=Touch, width="100%", display="flex", align-items="center", justify-content="center", testId="first-look"):
@@ -80,3 +84,33 @@ component First:
               Said(big=(all >= 900 ? "All aboard" : `${all} aboard`), small="Yours to keep.", wide=wide, large=large, said=here)
               column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 250ms, translate 500ms ease-out 250ms"):
                 Go(says="Open my shelf", press=done, off=false, id="first-done")
+
+component AddButton:
+  props:
+    add: action
+    toServers: action
+    toElsewhere: action
+    toCopy: action
+    openLink: action
+    toList: action
+    progress: string
+    adding: bool
+  inject:
+    look: Look
+  view:
+    row(width="100%", border-radius=look.pill_corner, background-color=look.lamp, opacity=(adding ? 0.45 : 1)):
+      button(popovertarget="bring-menu", aria-haspopup="menu", disabled=adding, buttonStyle="plain", color=look.on, width="100%", min-height=54, padding="0 24px", testId="first-add"):
+        text((progress != "" ? progress : adding ? "Adding…" : "Add to shelf"), class=Face, font-weight=600, color=look.on)
+      column(id="bring-menu", popover="auto", role="menu", aria-label="Add to shelf"):
+        button(press=add, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-add"):
+          text("From this device")
+        button(press=toServers, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-servers-open"):
+          text("From a server")
+        button(press=toElsewhere, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-add-another"):
+          text("From another app")
+        button(press=toCopy, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-copy-shelf"):
+          text("Copy a shelf")
+        button(press=openLink, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-copy"):
+          text("Open a link")
+        button(press=toList, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-pile-open"):
+          text("Open a list")

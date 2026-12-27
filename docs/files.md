@@ -27,6 +27,21 @@ The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](
 | Mend by itself only when nothing would be left out | A damaged note beside the pages can’t be proved, so that file waits until you ask | **Tested** |
 | Check past the computer’s own memory | Otherwise a check can miss a failing disk | Built |
 
+## Which chapters need another copy?
+
+Run `ferry copies ~/Comics` on the device that holds the files. It checks ten shelf entries at a time. Use `--most 50` for a larger batch and pass the printed `--after` cursor to continue. With `--json`, keep going until `next` is null, even if `short` is empty. The `checked` count excludes chapters that are only listed here.
+
+Ferry reads the local pages and asks paired devices to verify the same release. The check can spin up disks and refresh the device markers used to identify shared folders. It never removes a chapter or grants access. Two devices pointing at the same folder cannot vouch for each other.
+
+| State in `short` | What to do |
+|---|---|
+| `unsigned` | The local chapter has no signed release to compare. Keep the original. |
+| `unverified` | Check the local files and whether the folder is shared. |
+| `unreachable` | A paired device could not answer. Reconnect it and retry. |
+| `unconfirmed` | No independent second copy was confirmed. Keep a copy on another device. |
+
+A warning does not prove a copy is lost. A clean result covers only the checked chapters at that moment. It cannot establish that two disks are in different homes or count pieces held by strangers. Making room always runs its own checks.
+
 ## Next, if measuring says so
 
 | Idea | Worth it when |

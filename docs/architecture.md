@@ -55,9 +55,11 @@ A page stays in its original image format. SQLite answers local queries. JSON ca
 
 Large histories split by the first part of the subject fingerprint. Above 256 facts, there are up to 16 groups. Above 8,192, there are up to 256. On a paired device, a page turn updates the chapter’s `place` and the device’s `now`. Those usually land in two different groups. The list that names the groups changes too. Crossing a boundary can regroup many facts at once.
 
-**The remaining cost is local.** The [sync code](https://github.com/machineyearningengineer/last-ferry/blob/main/engine/src/ours.rs) still reads and seals the history to compare notices. After a merge it can do that again. The [shared-folder test](https://github.com/machineyearningengineer/last-ferry/blob/main/docs/performance.md#one-reading-change-in-a-shared-folder) changes only one `place` fact and measures file contents read and written. Cloud traffic, database reads and processor time are separate measurements.
+**Comparing histories also costs work on the device.** The [sync code](https://github.com/machineyearningengineer/last-ferry/blob/main/engine/src/ours.rs) still reads and seals the history to compare notices. After a merge it can do that again. The [shared-folder test](https://github.com/machineyearningengineer/last-ferry/blob/main/docs/performance.md#one-reading-change-in-a-shared-folder) changes only one `place` fact and measures file contents read and written. Cloud traffic, database reads and processor time are separate measurements.
 
-The direct push path currently puts all missing facts into one request. The receiver accepts at most 16 MiB. A large first sync can exceed that limit even when the same history fits in a shared folder. Smaller requests would address this independently of encoding.
+**A first sync can take several requests.** The sender packs whole facts into sealed batches of at most 16 MiB each, including the authentication tag. It waits for the receiver to acknowledge each batch before sending the next. If a reply is lost, the next sync compares the two histories again and skips facts the receiver already kept. The [one-way transfer test](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/bigpush.test.mjs) checks both the titles and a removed bookmark.
+
+The size of a stored history and the cost of sending changes are different measurements. The [folder comparison](https://github.com/machineyearningengineer/last-ferry/tree/main/research/encodings) counts unsealed rows. The [direct upload experiment](https://github.com/machineyearningengineer/last-ferry/blob/d570e3c6bfcda8103689a154854a21b7d1ed1172/docs/performance.md#direct-push-measurements) also measures sealed batches and bytes sent between two running programs. A pair can agree on a more compact upload without changing the signed lists or the files in a shared folder.
 
 ### When a different format earns its keep
 
@@ -71,4 +73,4 @@ The direct push path currently puts all missing facts into one request. The rece
 
 An event log would keep each page turn. Ferry generally needs the latest place. A collaborative editor might need to merge simultaneous changes to a passage. That is a different decision from how to encode the bytes.
 
-Start with the [reproducible comparison](https://github.com/machineyearningengineer/last-ferry/tree/main/research/encodings). Keep the existing format until a compatible alternative improves a measured reader task.
+A useful compatibility check is to pair a new reader with an older one in both directions. Both should agree on the saved page, bookmarks and withdrawals, whichever encoding they use.

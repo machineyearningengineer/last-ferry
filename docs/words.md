@@ -1,14 +1,14 @@
 # How we talk about it
 
 **In one breath:** Sites go dark. You stay lit.
-**In one sentence:** Your library is yours. Nobody can take it from you.
+**In one sentence:** Keep your comics on your own device and read them offline.
 
 | Part | Say this | Not this |
 |---|---|---|
 | Dock | Where the pages sit | Object store |
-| Ferry | Carries copies and replaces lost ones | Node, peer |
+| Ferry | Checks copies and fetches missing pages from available sources | Node, peer |
 | Beacon | Shows what exists | Indexer, relay |
-| Seal | Anyone can deliver the letter, nobody can change it | Signature |
+| Seal | Ferry can tell if a page differs from the signed list | Signature |
 | Fingerprint | Change one dot and it’s different | Hash |
 | Shelf | Your library, as a list you can share | Collection manifest |
 | Fleet | Everyone carrying the same release | Swarm |
