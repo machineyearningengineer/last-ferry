@@ -29,3 +29,11 @@ draw()
     $("#keep").disabled = !listed || !big.checked
     $("#keepsay").textContent = (!listed ? have ? `You hold ${kept.size} ${kept.size > 1 ? "works" : "work"}, ${mb(have)}. ${big.checked ? "Pick more whenever you like." : "The big library is gone and yours still opens. A friend can copy from you."}` : "Nothing yet. Pick something from the shelf." : !big.checked ? "The big library is offline, so these need another copy. What you kept still opens." : `${listed} pages picked. ${free ? `You already have or share ${free}, so ` : ""}${need} to fetch, ${mb(need)}.`); return { want, listed } }
   box.forEach(b => b.onchange = () => show()); big.onchange = () => show(); $("#keep").onclick = () => { const { want } = show(); Object.assign(own, want); box.forEach(b => b.checked && kept.add(b)); show() }; show() }
+
+// Existing links into the technical appendix still land on the relevant paragraph.
+function revealNote() {
+  const target = document.getElementById(location.hash.slice(1)), note = target?.closest("details.study")
+  if (note && !note.open) { note.open = true; target.scrollIntoView() }
+}
+addEventListener("hashchange", revealNote)
+revealNote()

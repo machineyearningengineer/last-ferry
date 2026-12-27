@@ -2,50 +2,64 @@
 
 ## Overview
 
-Last Ferry keeps a library readable after whoever published it is gone. This page shows how to read, publish and carry one from your own code.
+Last Ferry lets you read a folder of comics, share selected titles and keep a copy on another device. If the original goes offline, you can still read the pages you saved.
 
-The examples are comics. The format only sees files in an order.
-
-You need two ideas. A **dock** is a set of plain files on any web host. A **signed list** says which pages belong to a release, in what order, and who published it. Because every page is named by its fingerprint, you can take it from anyone and still know it’s right.
-
-> **It’s early.** The examples below are small test programs. They run on Node 24.8 or newer with no packages to install, and their names will change before the first release.
-
-<ul class="where"><li><b>Dock</b>Where pages sit. A folder, a cloud bucket or a USB stick</li><li><b>Ferry</b>Carries copies, checks them and replaces lost ones</li><li><b>Beacon</b>Shows what exists. It holds no pages</li></ul>
+[Try the reader](play.html) with a sample comic, [open your own folder](#get-the-program) or [add the reader to a website](#try-it).
 
 ## Get the program
 
-`ferry` opens, checks, shares and copies a folder of comics on Mac and Linux. It never changes your files.
+The **Edge** download installs the `ferry` command on Mac or Linux. It’s a preview. Keep your originals backed up. For the native Apple app, follow the [source build instructions](https://github.com/machineyearningengineer/last-ferry/blob/main/app/README.md).
 
-The installer and updater use GitHub CLI (`gh`) and `jq` to verify the build. You don’t need to sign in.
+Install [GitHub CLI](https://cli.github.com/) and [jq](https://jqlang.org/download/) first. Ferry uses them to verify downloads. You can leave GitHub signed out.
 
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
-ferry share ~/Comics    # then open the address it prints
-ferry help              # everything it can do
 ```
 
-[Other ways to get it](https://github.com/machineyearningengineer/last-ferry/blob/main/docs/downloads.md), and [what every command does](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md).
+If your terminal can’t find `ferry`, try `~/.local/bin/ferry help`. See [manual installation, updates and removal](https://github.com/machineyearningengineer/last-ferry/blob/main/docs/downloads.md).
+
+## Open your folder
+
+Replace `~/Comics` with your folder. Open the address Ferry prints in a browser on the same computer. Leave the terminal running while you read. Press **Control-C** to stop.
+
+```sh
+ferry share ~/Comics
+```
+
+Despite its name, `share` only answers this computer unless you add `--network`.
+
+## Share or copy a shelf
+
+**For a friend**, [send a private invitation](https://github.com/machineyearningengineer/last-ferry/blob/main/docs/fitting-in.md#i-want-to-send-someone-a-link). Check which titles are visible first. Anyone with the invitation can copy them. Closing it stops future access but leaves existing copies intact.
+
+**For your own devices**, [pair them and sync your place](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md). Keep pairing links to yourself. A [chapter or page link](https://github.com/machineyearningengineer/last-ferry/blob/main/docs/fitting-in.md#portable-comic-links) points to a reading location without giving anyone access.
+
+# Build a website
 
 ## Try it
 
-This is the real web client, reading from two docks that live inside this page. Switch one off, or damage its pages, and keep reading.
+A **dock** is a folder of files on a web host. The publisher signs a list of pages in reading order. The reader checks each page against that list, so another dock can supply the same page.
+
+Switch off the first dock or damage a page. The sample reader will try the second copy. Both docks run inside this page.
 
 {{live}}
 
-One tag puts a comic on any website.
+To embed the reader, serve `ferry.js`, `keys.js` and `mldsa.js` together over HTTPS from the [prototype folder](https://github.com/machineyearningengineer/last-ferry/tree/main/prototype). Replace `KEY` with the publisher’s identifier and the example addresses with your docks.
 
 ```html
 <script type="module" src="ferry.js"></script>
 <ferry-reader from="KEY" at="https://dock.example https://spare.example"></ferry-reader>
 ```
 
-`from` is the publisher’s key. `at` lists the docks to try, in order. The client is {{size}} KB before compression.
+The reader is {{size}} KB before compression.
 
 ## Publish a release
 
-`pack` turns pictures into a dock: a folder you can upload anywhere that serves files. It writes the pages, the signed release and the notice that says this one is newest.
+These are **developer prototypes**. Run the JavaScript examples from the [repository root](https://github.com/machineyearningengineer/last-ferry) with Node 24.8 or newer. The examples use sample keys and addresses. The browser demo doesn’t publish your files.
 
-Keep the key safe. Whoever holds it can publish as you, and nobody can give you a new copy.
+`pack` writes the pages, a signed list and a notice naming the newest release. Upload the resulting folder to a web host.
+
+> This example generates a fresh key each time. For a real publication, save the private key securely and reuse it for updates. Anyone who has it can publish under that identity.
 
 {{example publish}}
 
@@ -61,13 +75,13 @@ The reader can try another dock if one is down, slow or sends a bad copy. Confli
 
 ## Use plain HTTP
 
-There’s nothing special on the other end. A dock is only files, so any language that can fetch a URL and check a signature can read one.
+Use `curl` to inspect the files on a dock over HTTPS. A download alone doesn’t verify the publisher or the page. A reader must also [check the signed list](#signed-lists) and the page fingerprint.
 
 {{example http}}
 
 ## Weak connections
 
-`pull` gets one page over a bad line. It gives up only when nothing has arrived for a while, so slow is fine. If the connection drops, it asks for the rest from the next dock instead of starting again.
+`pull` gets one page over a bad line. If a transfer stalls, it asks the next dock for the missing bytes. A dock that doesn’t support partial downloads may send the whole page again. Retries and transfer time are limited.
 
 {{results line}}
 
@@ -75,7 +89,7 @@ There’s nothing special on the other end. A dock is only files, so any languag
 
 ## Links
 
-A Ferry link can name a publisher, so it keeps leading to the newest release, or one exact release for ever. In a web link everything sits after the `#`, which browsers never send to the server.
+Link to a publisher for the latest release or to a specific release for a fixed edition. The browser leaves the part after `#` out of the initial request. The reader still contacts docks to fetch the files.
 
 {{example link}}
 
@@ -125,11 +139,11 @@ A beacon passes on each publisher’s signed notice as it arrives. Listeners che
 
 ## Comments on your site
 
-One tag puts a conversation on any page. Nobody needs an account. The first time someone comments, their browser makes a key for your site and signs with it.
+Try posting in the sample community and approving the comment as a moderator. Both sites display the same thread because they use the same community and release.
 
 {{talk}}
 
-A comment belongs to the release, not to a web address. Two sites that use the same community show the same conversation, and it’s still there if one of them closes.
+Serve `comments.js` alongside the [three reader files](#try-it). Supply the release fingerprint, community key and server address. The browser creates a signing key for the site when someone first comments.
 
 ```html
 <script type="module" src="comments.js"></script>
@@ -138,9 +152,7 @@ A comment belongs to the release, not to a web address. Two sites that use the s
 
 The reader checks up to 100 comments at a time. **Show more** loads the next page. For a custom reader, call `thread(at, about, story, start, limit)` with a starting offset of zero and a limit from 1 to 100. Pass the returned `next` as the next offset until it is null. Hidden messages can leave gaps in the offsets.
 
-**Make it look like yours.** Style the parts, such as `ferry-comments::part(comment)`. Or skip the tag: `thread()` gives you checked data and `say()` sends, and you draw the rest.
-
-**Choose who gets in.**
+Style comments with `ferry-comments::part(comment)`. For a custom interface, use `thread()` to read and `say()` to post.
 
 | Door | Who can comment |
 |---|---|
@@ -148,9 +160,9 @@ The reader checks up to 100 comments at a time. **Show more** loads the next pag
 | `pass` | People signed in to your site. Your server vouches for them, and your user list never leaves it |
 | `invite` | People a member has asked in |
 
-**Stay in charge.** Your moderators can hide a comment or ban a key, and a ban hides everything that key wrote. Writers can take their own words back. Everything is plain text, so a comment can’t run code on your page.
+Moderators can hide a comment or ban a key, and a ban hides everything that key wrote. Writers can take their own words back. Everything is plain text, so a comment can’t run code on your page.
 
-**What it can’t do yet.** A key lives in one browser, so clearing it means starting again as someone new. It has never met a real crowd or a real spammer.
+Clearing browser storage loses the local identity. The prototype hasn’t been tested at public scale.
 
 {{example comments}}
 
@@ -162,9 +174,9 @@ A community is one list of members with its own rules. Members sign requests, cl
 
 {{states}}
 
-**Ratings are three answers, not five stars.** For a story: loved it, liked it, or not for me. Your page can then say “92% liked it, 40% loved it”. Nothing shows until five members have answered.
+Five members must rate a story before the results appear. Each chooses **Loved it**, **Liked it** or **Not for me**.
 
-**A copy gets a different question:** is anything wrong with it? Good, missing pages, wrong order, blurry, or bad words. Two people reporting the same fault is enough to show it, so the publisher can fix it.
+Members can also report missing, misordered or blurry pages and translation problems. A fault appears after two people report it.
 
 {{example wish}}
 
@@ -174,9 +186,7 @@ A community is one list of members with its own rules. Members sign requests, cl
 
 Each list is stored as `{ "body": "…", "key": "…", "sig": "…" }`. The signature covers the exact text of `body`, so check it before you read what’s inside.
 
-`key` and `sig` are each two in one: ML-DSA-65, which a quantum computer can’t forge, then Ed25519. Both have to be right. They’re joined the way [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) says, as `MLDSA65-Ed25519-SHA512`. The publisher’s name is the root of the ordered key chain defined in the format specification.
-
-These tables come from the same file our tests check the programs against. A field that isn’t here fails the build.
+Verify both signatures, ML-DSA-65 and Ed25519. See the [format specification](https://github.com/machineyearningengineer/last-ferry/blob/main/spec/README.md) for the exact encoding and how to identify a publisher across key changes.
 
 {{lists}}
 
@@ -201,6 +211,6 @@ These tables come from the same file our tests check the programs against. A fie
 
 This page also exists as [plain Markdown](docs.md), with the same examples and outputs. [llms.txt](https://lastferry.page/llms.txt) lists the rest.
 
-`ferry mcp ~/Comics` gives an assistant the same actions as the command line, except adding a device, inviting somebody and moving your spare code. Those need you. You choose the folder, and it can’t reach any other.
+`ferry mcp ~/Comics` lets an assistant read private titles and pages, edit records and remove works. Some changes reach paired devices. Check the [allowed actions and limits](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md#for-ai-agents) before connecting it.
 
-With `--short` it gets five tools, and one of them runs a script for bulk work. A script changes nothing until you’ve read its list and said yes, with `ferry approve`. [What a script can do](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md#many-things-in-one-script).
+Add `--short` for five tools, including a [batch script](https://github.com/machineyearningengineer/last-ferry/blob/main/ferry/README.md#many-things-in-one-script). Review a script’s proposed changes with `ferry approve ~/Comics` before approving them. Individual actions can take effect immediately.
