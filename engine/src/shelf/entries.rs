@@ -31,7 +31,7 @@ type Last = (i64, String);
 pub(crate) type Says = (&'static str, i64, String);
 
 /// A thing you remember. It can be several entries that say the same link.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub(crate) struct Entry {
     /// The first of `every`.
     pub(crate) id: Id,
