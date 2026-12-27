@@ -6,6 +6,7 @@ use crate::shelf::{
     fixes::tests::{Made, Reader, made, three},
 };
 use proptest::prelude::*;
+mod bookmarks;
 mod choices;
 
 /// One thing somebody does: to which version, what, and on which page.
