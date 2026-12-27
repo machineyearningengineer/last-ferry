@@ -148,15 +148,14 @@ impl Crowd {
         self.ferries.get(who).is_none_or(Ferry::over)
     }
 
-    /// The next page to ask for, and who would get it here soonest. If somebody is reading, that's the page they need
-    /// next. If nobody is, it's the first page, for a cover, and then whichever the fewest ferries have, so that one of
-    /// them leaving takes nothing with it. Pages with as few copies as each other go in an order of our own.
+    /// First the page being read and the next one, or just the cover if nobody is reading. Use the remaining
+    /// lines for the pages the fewest ferries have, breaking ties in our own order.
     pub fn next(&mut self, now: u64, reading: Option<usize>) -> Next {
         let left = || (0..self.pages).filter(|n| !self.taken.has(*n));
         let order = |n: usize| match reading {
-            Some(at) => (usize::from(n < at), n),
+            Some(at) if n == at || n == at.saturating_add(1) => (0, n),
             None if n == 0 => (0, 0),
-            None => (self.ferries.iter().filter(|f| f.could(n)).count(), self.shuffled(n)),
+            _ => (self.ferries.iter().filter(|f| f.could(n)).count(), self.shuffled(n)),
         };
         let best = left().filter_map(|n| Some((order(n), n, self.soonest(n, now)?))).min();
         if let Some((_, page, who)) = best {

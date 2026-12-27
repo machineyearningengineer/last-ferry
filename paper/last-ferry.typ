@@ -190,7 +190,7 @@ When several ferries list the same release, we ask all of them at once, for diff
 + Ask only ferries whose shelf listed the release. Asking tells them what you’re after, and whoever listed it could already guess. #sure("asked-listed")
 + Ask each of those what it has, and again every few seconds. Somebody whose copy is damaged or half gone says so.
 + Give each page to one ferry: whoever should get it here soonest, counting what they’re already sending. #sure("asked-once")
-+ If somebody’s reading, fetch the page they need next. If nobody is, fetch the page with the fewest copies, as BitTorrent does #cite(<rarest>). #sure("rarest") Everybody breaks ties in an order of their own, or they’d all ask for the same page and have nothing to swap.
++ Start with the page being read and the one after it, or just the cover when nobody’s reading. Then fetch the pages with the fewest copies, as BitTorrent does #cite(<rarest>). #sure("rarest") Everybody breaks ties in an order of their own, or they’d all ask for the same page and have nothing to swap.
 + If somebody free would be much quicker, let them send the rest of the page. #sure("handover")
 + If nothing came, leave that ferry alone for a quarter of a second, then twice as long each time. After four in a row, stop asking it for this release.
 + If a whole page came from one ferry and it’s wrong, stop asking it at once. #sure("liars")
@@ -289,7 +289,7 @@ No one outside the project has reviewed it yet.
   caption: [Time for a chapter of #results.pages pages in the pretend network, where each page takes #results.page_ms ms. Past four ferries nothing gets quicker, because we stop at sixteen pages at once.],
 )
 
-Fetching the rarest page first matters when ferries leave. We made up #results.leaving.tried small networks where four ferries each had about half of a chapter, and one left for good partway through. Reading order saved the whole chapter in #results.leaving.reading_order of them. Rarest first saved it in #results.leaving.rarest_first. These numbers come from the real decisions on a pretend network, not from people’s homes. We haven’t measured those yet.
+Fetching the rarest page first matters when ferries leave. We made up #results.leaving.tried small networks where four ferries each had about half of a chapter, and one left for good partway through. Starting with two pages for a reader saved the whole chapter in #results.leaving.reading_window of them. Starting with the cover alone saved it in #results.leaving.rarest_first. These numbers come from the real decisions on a pretend network, not from people’s homes. We haven’t measured those yet.
 
 == When everybody wants it at once
 
