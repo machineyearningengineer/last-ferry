@@ -15,6 +15,7 @@ pub(crate) const MIHON: Action = Action {
     name: "mihon",
     says: "Review reading history from a local Mihon backup, bring it in, continue, or undo. No comics are copied",
     needs: &[
+        may("list", Kind::Yes, "Show saved Mihon imports for this shelf, newest first"),
         may("file", Kind::Text, "A local Mihon backup to review"),
         may("resolve", Kind::Text, "JSON from row id to a choice id, new or skip. Review again before confirming"),
         may("most", Kind::Number, "Rows to show, up to 500. The default is 50"),
@@ -57,22 +58,26 @@ fn receipt(operation: &str, effect: &str, job: Receipt) -> Answer {
 
 fn journey(a: &Asked) -> R<Answer> {
     let modes = ["file", "status", "resume", "cancel", "undo"];
-    let selected: Vec<_> = modes.iter().filter_map(|&m| Some((m, a.text(m)?))).collect();
+    let mut selected: Vec<_> = modes.iter().filter_map(|&m| Some((m, a.text(m)?))).collect();
+    if a.yes("list") {
+        selected.push(("list", ""));
+    }
     let &[(mode, value)] = selected.as_slice() else {
-        return Err("Choose a Mihon file or one saved operation".into());
+        return Err("Choose a Mihon file, --list or one saved operation".into());
     };
     let confirm = a.text("confirm");
-    if mode != "file"
-        && (confirm.is_some()
-            || a.text("resolve").is_some()
-            || a.number("skip").is_some()
-            || a.number("most").is_some())
-    {
-        return Err("Only a file review uses choices, confirmation or row numbers".into());
+    if mode != "file" && (confirm.is_some() || a.text("resolve").is_some()) {
+        return Err("Only a file review uses choices or confirmation".into());
+    }
+    if !matches!(mode, "file" | "list") && (a.number("skip").is_some() || a.number("most").is_some()) {
+        return Err("Only a file review or list uses row numbers".into());
+    }
+    if mode == "list" && a.number("batch").is_some() {
+        return Err("Leave out --batch when listing imports".into());
     }
     let effect = match mode {
         "undo" => UNDO,
-        "status" => READ,
+        "status" | "list" => READ,
         "file" if confirm.is_none() => READ,
         _ => APPLY,
     };
@@ -81,6 +86,31 @@ fn journey(a: &Asked) -> R<Answer> {
     }
     let batch = a.number("batch").unwrap_or(500).clamp(1, 5000) as usize;
     let shelf = a.shelf()?;
+    if mode == "list" {
+        let from = a.number("skip").unwrap_or_default();
+        let count = most(a);
+        let mut rows = shelf.history_jobs(from, count + 1)?;
+        let next = if rows.len() > count { from.saturating_add(count as u64) } else { 0 };
+        rows.truncate(count);
+        let mut text = String::from("Saved Mihon imports");
+        let mut jobs = vec![];
+        for (operation, started, job) in rows {
+            write!(
+                text,
+                "\n{operation} {started} {} ({} of {} brought in, {} reviewed for undo)",
+                job.state, job.committed, job.total, job.undone
+            )?;
+            jobs.push(json!({"operation":operation,"started":started,"state":job.state,"total":job.total,
+                "committed":job.committed,"undone":job.undone,"skipped":job.skipped,"conflicts":job.conflicts}));
+        }
+        if jobs.is_empty() {
+            text.push_str("\nNo imports on this page");
+        }
+        if next > 0 {
+            write!(text, "\nMore imports with --list --skip {next}")?;
+        }
+        return Ok(Answer::new(json!({"effect":READ, "jobs":jobs,"next":next}), text));
+    }
     if mode != "file" {
         let change = shelf.begin()?;
         let mut job = shelf.history_receipt(value)?;

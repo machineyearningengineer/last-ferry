@@ -3428,3 +3428,24 @@ test "deliberately pasted private Kavita links enter local setup without a conne
   expect tree has "server-private"
   expect tree missing "server-user"
   expect tree missing "server-go"
+
+test "A fresh session can reopen an older paused import without its backup":
+  size 390x844
+  clock data
+  tap "new"
+  tap "add-another"
+  clock settle
+  clock data
+  expect state backup_id == ""
+  expect tree has "backup-history"
+  answer call "mihonHistory" with {"jobs":[{"operation":"two","started":"2026-12-26 18:00 UTC","state":"complete","total":1,"committed":1,"undone":0,"skipped":0,"conflicts":0},{"operation":"one","started":"","state":"partial","total":3,"committed":1,"undone":0,"skipped":0,"conflicts":0}],"next":0}
+  tap "backup-history"
+  clock data
+  expect tree has "job-two"
+  expect tree has "job-one"
+  expect tree missing "backup-undo"
+  answer call "mihonBackup" with {"operation":"one","state":"partial","confirm":"","total":3,"committed":1,"undone":0,"skipped":0,"conflicts":0,"uncertain":0,"rows":[],"next":0,"picks":"{}"}
+  tap "job-one"
+  clock data
+  expect state backup_id == "one"
+  expect tree has "backup-resume"

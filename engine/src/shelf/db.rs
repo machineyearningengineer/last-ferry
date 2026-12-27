@@ -209,6 +209,16 @@ impl Db {
         fair(&ask, sql, changed);
         Ok(changed)
     }
+    /// Existing imports predate the start time. Like the indexes in fresh(), building this
+    /// once on the first new approval may sort old rows. Ordinary reads still use fair().
+    pub(super) fn index_mihon_receipts(&self) -> R<()> {
+        self.it()?.execute(
+            "create index if not exists yours.mihon_recent on mihon_job(
+                shelf, json_extract(receipt,'$.started') desc, operation)",
+            [],
+        )?;
+        Ok(())
+    }
     /// Writes both files out again somewhere else, as they are at this moment, even while others are writing.
     pub(super) fn copy(&self, to: &Path) -> R<()> {
         for (sql, to) in [("vacuum main into ?", to), ("vacuum yours into ?", &to.with_file_name("yours.db"))] {
