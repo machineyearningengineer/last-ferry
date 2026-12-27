@@ -137,10 +137,19 @@ pub(crate) struct Line {
     /// Whether they picked up last time, even if they said no.
     picked_up: bool,
     pub(crate) dial_failed: bool,
+    pub(crate) compact_push: bool,
 }
 impl Line {
     pub(crate) fn new(to: Place) -> Line {
-        Line { to, on: None, asked: VecDeque::new(), serial: false, picked_up: true, dial_failed: false }
+        Line {
+            to,
+            on: None,
+            asked: VecDeque::new(),
+            serial: false,
+            picked_up: true,
+            dial_failed: false,
+            compact_push: false,
+        }
     }
     /// Opens it. If they're full, this waits for a place. Each wait is longer than the last, and nobody else's is as long,
     /// so people who were turned away together don't all come back together.
@@ -235,7 +244,7 @@ impl Line {
         Ok(())
     }
     /// `long` is whether each piece gets its own time, or all of it has to come in the time that's left.
-    fn over(&self, s: &mut Open, thing: Thing, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
+    fn over(&mut self, s: &mut Open, thing: Thing, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
         let from = to.size();
         if long {
             s.get_mut().give(PIECE);
@@ -243,7 +252,7 @@ impl Line {
         s.get_mut().write_all(http::ask(thing, &self.to.host, from).as_bytes())?;
         self.hear(s, from, most, to, long)
     }
-    fn hear(&self, s: &mut Open, from: u64, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
+    fn hear(&mut self, s: &mut Open, from: u64, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
         let more = |s: &mut Open| {
             if long {
                 s.get_mut().give(PIECE)
@@ -269,6 +278,7 @@ impl Line {
             Heard::Full => return Err(Stop::Full.into()),
             Heard::Missing => return Err(Stop::Missing.into()),
         };
+        self.compact_push = self.to.way.is_some() && !self.to.plain && http::compact_push(&head);
         if start != from {
             to.empty()?;
         }
@@ -300,6 +310,7 @@ impl Line {
     /// We go first, with something only they could have given us that says nothing to anybody else. Then nothing is asked for
     /// until they've proved who they are, so a stranger in the middle doesn't learn what you want.
     fn open(&mut self) -> R<Open> {
+        self.compact_push = false;
         self.picked_up = false;
         // Only a failed dial can switch addresses. Connected refusals and verification errors are final.
         self.dial_failed = true;

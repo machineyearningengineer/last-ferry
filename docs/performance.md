@@ -21,11 +21,29 @@ Run `FERRY_LARGE_SYNC=1 cargo test -p ferry-engine one_change_among -- --nocaptu
 
 For direct pairing, run `node ferry/devices.test.mjs` after a release build. One page turn changes both the chapter position (`place`) and the device’s current location (`now`). This test checks both values, reopening and a repeat sync. The folder measurements above change one fact.
 
-Run `node ferry/bigpush.test.mjs` for a first sync with only the receiving device listening. Set `OLD_FERRY` to an earlier executable to check compatibility. The fixture transfers 32,000 titles and a removed bookmark. The sender fits whole rows into ordinary notes of at most 16 MiB, including punctuation, escaping and the authentication tag. It waits for each reply. If a reply is lost, the next sync compares the receiving shelf again. Run `cargo test -p ferry-engine interrupted_direct_push` for that case.
+Run `node ferry/bigpush.test.mjs` for a first sync with only the receiving device listening. Set `OLD_FERRY` to an earlier executable to check compatibility. The fixture transfers 32,000 titles and a removed bookmark. The sender fits whole rows into notes of at most 16 MiB, including punctuation, escaping and the authentication tag. It waits for each reply. If a reply is lost, the next sync compares the receiving shelf again. Run `cargo test -p ferry-engine interrupted_direct_push` for that case.
 
 Each device keeps the last complete history fingerprint and a local cache of file identity, size and timestamps. A changed stamp triggers a byte comparison. Losing the cache costs extra reads on the next edit. A newly paired device that sees a notice before all its pieces arrive waits for the missing files. A device that already held that exact history can repair it when publishing a change.
 
 For a regression, reproduce it first. Keep a test that fails on the old code. If the fix crosses a boundary, test both sides together.
+
+## Direct push measurements
+
+Run `cargo test --release --locked -p ferry-engine compare_push_formats -- --ignored --nocapture`. The [benchmark](../engine/src/ours/measure.rs) starts from synthetic facts, encodes one batch, seals and fingerprints it, copies it, opens it and rebuilds owned facts. Every round trip checks equality. The Protobuf variants start with prebuilt messages. Both tagged formats replace common names with small integers. The mixed sample includes bookmarks, completion, multiline notes and positions.
+
+These are median times over 21 runs on an arm64 Mac with Rust 1.100.1. The sizes include sealing. This measures neither SQLite nor network latency.
+
+| 20,000 facts | Positions, bytes | Time | Mixed, bytes | Time |
+|---|---:|---:|---:|---:|
+| JSON | 1,972,785 | 34.23 ms | 3,173,207 | 33.09 ms |
+| CBOR with text names | 1,092,781 | 3.87 ms | 2,285,203 | 5.20 ms |
+| CBOR with short codes | 992,781 | 3.47 ms | 2,213,203 | 4.95 ms |
+| Protobuf with text names | 1,072,781 | 4.49 ms | 2,265,203 | 5.54 ms |
+| Protobuf with short codes | 972,781 | 3.48 ms | 2,193,203 | 5.21 ms |
+
+For one position the sealed sizes were 118 bytes for JSON, 65 for compact CBOR and 64 for compact Protobuf. Treat small timing differences as a tie. The CBOR reader bounds each field before copying and can read the existing five fields directly. Protobuf saved one more byte per row on both large samples. Its generated message type stays in the benchmark.
+
+The separate [one-way test](../ferry/bigpush.test.mjs) measures all sender bytes through a loopback proxy, including pairing and transport overhead. In one run with long titles, two updated programs sent 17,200,025 bytes. With either or both programs at `1b9b542`, each pairing sent 18,610,106. All four verified both shelves and a bookmark removal. These titles leave less room for savings than short page positions. This test does not estimate download traffic, real-world latency or battery life.
 
 ## While editing
 

@@ -7,6 +7,7 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | Decision | Why |
 |---|---|
 | Storage and program are separate. A dock is only files | Any cheap storage works, and the files outlive our program |
+| [Compact history uploads](../spec/README.md#direct-pushes) are opt-in between paired devices | [CBOR and Protobuf measured closely](performance.md#direct-push-measurements). CBOR lets us check lengths before allocating and keep one fact type. Existing signatures and folder comparisons stay valid |
 | A page is named by its fingerprint, SHA-256 | Any copy can be checked, whoever sent it |
 | The publisher signs a list, not each page | One check covers a whole chapter |
 | Order comes from the list, never from chapter numbers | “10.5”, “Extra” and “Season 2, 1” just work |
