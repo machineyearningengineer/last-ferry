@@ -2,7 +2,7 @@ use ImportLog, ImportHistory, Backup, BackupReview from "./screens/backup.contra
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
 use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
-use Field, Go, Head, Plain, Problem, Secret from "./look/parts.contract"
+use ShelfCommand, Dashes, Field, Go, Head, Plain, Problem, Secret from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, standing, stands from "./screens/ways.contract"
 use Arriving, Book, Carry from "./screens/shelf.contract"
@@ -67,7 +67,31 @@ routes nav:
   pile "/pile" modal detents="fit-content,large"
   rail "/rail" modal detents="fit-content,large"
 
+// The perforation travels with the sheet, including while it leaves the shelf.
+keyframes leftIn:
+  from translate="-252px 0"
+  to translate="0 0"
+
+keyframes leftOut:
+  to translate="-252px 0"
+
+keyframes rightIn:
+  from translate="364px 0"
+  to translate="0 0"
+
+keyframes rightOut:
+  to translate="364px 0"
+
 component App:
+  // AppKit projects header buttons out of the page. Their page frames cannot anchor a popover.
+  state shelf_menu = ""
+  action closeShelfMenu:
+    shelf_menu = ""
+  action toggleShelfMenu(which: string):
+    shelf_menu = shelf_menu == which ? "" : which
+  action menuKey(key: string):
+    if key == "Escape":
+      closeShelfMenu()
   // Keep a failed change with its screen. A different comic must not inherit the warning.
   state change_wrong = ""
   state change_screen = ""
@@ -249,6 +273,7 @@ component App:
   derive counting = railing || top(nav).name == "rail" || (part != "" && alone == "" && !piled)
   resource counts = tally(at) as shape Tally else empty() when opened && counting
   action openRail:
+    closeShelfMenu()
     if !mac:
       nav = push(nav, path("rail"))
     elif roomy_enough:
@@ -1513,6 +1538,7 @@ component App:
       words = ""
       nav = push(back(nav), path("series", s.id, s.title))
   action toArriving:
+    closeShelfMenu()
     checkSharing()
     nav = push(nav, path("arriving"))
   state shelf_copy = false
@@ -1627,13 +1653,19 @@ component App:
               button(disabled=choosing_theme, press=openRail, aria-label=(railing ? "Close the list" : "Parts of your shelf"), testId="rail-open"):
                 image(mac ? "symbol:sf/sidebar.left" : "symbol:sf/line.3.horizontal")
               text(place_name, role="heading", aria-level=2, flex=1)
-              button(disabled=choosing_theme, press=toArriving, aria-label=(traffic.recent > 0 ? "Transfers, pages recently sent" : traffic.paused ? "Transfers, guest sharing paused" : sharing_here ? "Transfers" : "What’s arriving"), testId="arriving"):
+              button(disabled=choosing_theme, press=toArriving, aria-label=(traffic.recent > 0 ? "Transfers, pages recently sent" : traffic.paused ? "Transfers, guest sharing paused" : sharing_here || mac ? "Transfers" : "What’s arriving"), testId="arriving"):
                 // A Mac's bar only takes Apple's own pictures.
-                image((mac ? (busy || traffic.recent > 0 ? "symbol:sf/lightbulb.fill" : "symbol:sf/lightbulb") : busy || traffic.recent > 0 ? "symbol:icon.lit" : "symbol:icon.lamp"))
-              button(disabled=choosing_theme, popovertarget="new", aria-label="Add to shelf", testId="new"):
-                image("symbol:add")
-              button(disabled=choosing_theme, popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
-                image("symbol:more")
+                image((mac ? (busy || traffic.recent > 0 ? "symbol:sf/arrow.up.arrow.down.circle.fill" : "symbol:sf/arrow.up.arrow.down") : busy || traffic.recent > 0 ? "symbol:icon.lit" : "symbol:icon.lamp"))
+              if mac:
+                button(disabled=choosing_theme, press=toggleShelfMenu("new"), aria-expanded=(shelf_menu == "new"), aria-label="Add to shelf", testId="new"):
+                  image("symbol:add")
+                button(disabled=choosing_theme, press=toggleShelfMenu("other"), aria-expanded=(shelf_menu == "other"), aria-label="Bookmarks and settings", testId="other"):
+                  image("symbol:more")
+              else:
+                button(disabled=choosing_theme, popovertarget="new", aria-label="Add to shelf", testId="new"):
+                  image("symbol:add")
+                button(disabled=choosing_theme, popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
+                  image("symbol:more")
               if mac || !empty:
                 input(type="search", disabled=choosing_theme, value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if change_wrong != "" && change_screen == `${e.id}`:
@@ -1649,9 +1681,11 @@ component App:
               Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
             row(flex=1, min-height=0):
               if docked:
-                column(width=236, flex-shrink=0, min-height=0, box-sizing="border-box", padding=`${undoable != "" && undoable != "pile" ? 0 : bar_top}px 0 0`, background-color=look.bg, border-right-width=1, border-right-style="solid", border-right-color=look.rule, testId="docked"):
+                column(width=236, flex-shrink=0, min-height=0, box-sizing="border-box", padding=`${undoable != "" && undoable != "pile" ? 0 : bar_top}px 0 0`, background-color=look.bg, position="relative", animation=(reduced ? "none" : "leftIn 240ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms ease-in both"), testId="docked")
+                  column(position="absolute", top=0, bottom=0, right=0, width=2, pointer-events="none", aria-hidden=true):
+                    Dashes(color=look.rule, down=true, up=false)
                   Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
-              column(flex=1, min-width=0, min-height=0, background-color=look.bg, pointer-events=(crossing ? "none" : "auto")):
+              column(flex=1, min-width=0, min-height=0, background-color=look.bg, -exact-layout-transition=(mac && !reduced ? "240ms ease-out" : "none"), pointer-events=(crossing ? "none" : "auto")):
                 if piled && !broken && !empty:
                   Filters(it=looked_for, view=(first(views_kept.filter(v => v.where == query.trim()).map(v => v.id)) ?? ""), side=side, top=(undoable == "" || undoable == "pile" ? bar_top : 0), mac=mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, done=clearFilters)
                 if broken:
@@ -1759,12 +1793,16 @@ component App:
               if reserved > 0:
                 column(width=reserved, flex-shrink=0)
             if inspector:
-              column(position="absolute", top=0, right=0, bottom=0, width=min(364, screen.width), box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.bg, border-left-width=2, border-left-style="solid", border-left-color=look.rule, testId="details-rail"):
+              column(position="absolute", top=0, right=0, bottom=0, width=min(364, screen.width), box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.bg, animation=(reduced ? "none" : "rightIn 240ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "rightOut 240ms ease-in both"), testId="details-rail")
+                column(position="absolute", top=0, bottom=0, left=0, width=2, pointer-events="none", aria-hidden=true):
+                  Dashes(color=look.rule, down=true, up=false)
                 Details(it=detail, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=setPrivate)
             if mac && peek && !docked:
               // Pressing anywhere else puts it away.
               button(press=peekIn, appearance="none", position="absolute", inset=0, aria-label="Close the list", testId="peek-away")
-              column(position="absolute", left=0, top=0, bottom=0, width=252, box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.panel, border-right-width=2, border-right-style="solid", border-right-color=look.rule, testId="peeking"):
+              column(position="absolute", left=0, top=0, bottom=0, width=252, box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.panel, animation=(reduced ? "none" : "leftIn 240ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms ease-in both"), testId="peeking")
+                column(position="absolute", top=0, bottom=0, right=0, width=2, pointer-events="none", aria-hidden=true):
+                  Dashes(color=look.rule, down=true, up=false)
                 Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
             // Take a comic to the edge, and the piles come out to meet it.
             if mac && grabbed != "" && !railing:
@@ -1793,39 +1831,61 @@ component App:
                     text("Use its cover")
                   button(press=takeHeld, popovertarget="cover-piles", popovertargetaction="hide", testId="take-out"):
                     text("Take off this pile")
-            // iOS hangs a menu on a button in the bar only when both belong to this screen.
-            column(id="new", popover="auto", role="menu", aria-label="Add to shelf"):
-              button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):
-                text("From this device")
-              button(press=toServers, popovertarget="new", popovertargetaction="hide", testId="servers-open"):
-                text("From a server")
-              button(press=toElsewhere, popovertarget="new", popovertargetaction="hide", testId="add-another"):
-                text("From another app")
-              button(press=toCopy, popovertarget="new", popovertargetaction="hide", testId="copy-shelf"):
-                text("Copy a shelf")
-              button(press=openLink, popovertarget="new", popovertargetaction="hide", testId="copy"):
-                text("Open a link")
-              button(press=toList, popovertarget="new", popovertargetaction="hide", testId="pile-open"):
-                text("Open a list")
-            column(id="other", popover="auto", role="menu"):
-              button(press=selectSeveral("all"), popovertarget="other", popovertargetaction="hide", testId="batch-open"):
-                text("Edit several")
-              button(press=toMarks, popovertarget="other", popovertargetaction="hide", testId="marks"):
-                text("Bookmarks")
-              button(press=toDevices, popovertarget="other", popovertargetaction="hide", testId="devices-open"):
-                text("Your devices")
-              button(press=toSeen, popovertarget="other", popovertargetaction="hide", testId="seen-open"):
-                text("What others can see")
-              button(press=toElsewhere, popovertarget="other", popovertargetaction="hide", testId="elsewhere-open"):
-                text("Read elsewhere")
-              button(press=toRemoved, popovertarget="other", popovertargetaction="hide", testId="removed-open"):
-                text("Removed")
-              button(press=toDress, popovertarget="other", popovertargetaction="hide", testId="dress-open"):
-                text("Theme and layout")
-              button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
-                text("Reading settings")
-              button(press=toFeedback, popovertarget="other", popovertargetaction="hide", testId="feedback-open"):
-                text("Write feedback")
+            if mac && shelf_menu != "":
+              button(press=closeShelfMenu, appearance="none", position="absolute", inset=0, aria-label="Dismiss menu", testId="dismiss-menu")
+              scroll(position="absolute", top=max(48, bar_top), right=16, width=min(244, screen.width - 32), max-height=max(48, screen.height - max(48, bar_top) - 16), background-color=look.panel, border-radius=look.card_corner, border-width=1, border-color=look.rule, border-style="solid", keydown=menuKey, role="group", aria-label=(shelf_menu == "new" ? "Add to shelf" : "Bookmarks and settings"), testId="shelf-menu"):
+                column(padding=8):
+                  if shelf_menu == "new":
+                    ShelfCommand(id="add", says="From this device", dismiss=closeShelfMenu, run=choose)
+                    ShelfCommand(id="servers-open", says="From a server", dismiss=closeShelfMenu, run=toServers)
+                    ShelfCommand(id="add-another", says="From another app", dismiss=closeShelfMenu, run=toElsewhere)
+                    ShelfCommand(id="copy-shelf", says="Copy a shelf", dismiss=closeShelfMenu, run=toCopy)
+                    ShelfCommand(id="copy", says="Open a link", dismiss=closeShelfMenu, run=openLink)
+                    ShelfCommand(id="pile-open", says="Open a list", dismiss=closeShelfMenu, run=toList)
+                  else:
+                    ShelfCommand(id="batch-open", says="Edit several", dismiss=closeShelfMenu, run=selectSeveral("all"))
+                    ShelfCommand(id="marks", says="Bookmarks", dismiss=closeShelfMenu, run=toMarks)
+                    ShelfCommand(id="devices-open", says="Your devices", dismiss=closeShelfMenu, run=toDevices)
+                    ShelfCommand(id="seen-open", says="What others can see", dismiss=closeShelfMenu, run=toSeen)
+                    ShelfCommand(id="elsewhere-open", says="Read elsewhere", dismiss=closeShelfMenu, run=toElsewhere)
+                    ShelfCommand(id="removed-open", says="Removed", dismiss=closeShelfMenu, run=toRemoved)
+                    ShelfCommand(id="dress-open", says="Theme and layout", dismiss=closeShelfMenu, run=toDress)
+                    ShelfCommand(id="settings-open", says="Reading settings", dismiss=closeShelfMenu, run=toSettings)
+                    ShelfCommand(id="feedback-open", says="Write feedback", dismiss=closeShelfMenu, run=toFeedback)
+            if !mac:
+              // iOS hangs a menu on a button in the bar only when both belong to this screen.
+              column(id="new", popover="auto", role="menu", aria-label="Add to shelf"):
+                button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):
+                  text("From this device")
+                button(press=toServers, popovertarget="new", popovertargetaction="hide", testId="servers-open"):
+                  text("From a server")
+                button(press=toElsewhere, popovertarget="new", popovertargetaction="hide", testId="add-another"):
+                  text("From another app")
+                button(press=toCopy, popovertarget="new", popovertargetaction="hide", testId="copy-shelf"):
+                  text("Copy a shelf")
+                button(press=openLink, popovertarget="new", popovertargetaction="hide", testId="copy"):
+                  text("Open a link")
+                button(press=toList, popovertarget="new", popovertargetaction="hide", testId="pile-open"):
+                  text("Open a list")
+              column(id="other", popover="auto", role="menu"):
+                button(press=selectSeveral("all"), popovertarget="other", popovertargetaction="hide", testId="batch-open"):
+                  text("Edit several")
+                button(press=toMarks, popovertarget="other", popovertargetaction="hide", testId="marks"):
+                  text("Bookmarks")
+                button(press=toDevices, popovertarget="other", popovertargetaction="hide", testId="devices-open"):
+                  text("Your devices")
+                button(press=toSeen, popovertarget="other", popovertargetaction="hide", testId="seen-open"):
+                  text("What others can see")
+                button(press=toElsewhere, popovertarget="other", popovertargetaction="hide", testId="elsewhere-open"):
+                  text("Read elsewhere")
+                button(press=toRemoved, popovertarget="other", popovertargetaction="hide", testId="removed-open"):
+                  text("Removed")
+                button(press=toDress, popovertarget="other", popovertargetaction="hide", testId="dress-open"):
+                  text("Theme and layout")
+                button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
+                  text("Reading settings")
+                button(press=toFeedback, popovertarget="other", popovertargetaction="hide", testId="feedback-open"):
+                  text("Write feedback")
         elif e.name == "series":
           column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(!beside ? "auto" : undoable != "" ? "top left" : "left"), position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):

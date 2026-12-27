@@ -6,6 +6,7 @@ const focus = id => (document.getElementById(id) || main).focus()
 const announce = s => { $("#status").textContent = s }
 const fresh = b => ({...b,index:0,opened:false,marks:new Set(),notes:new Map(),tags:[],rating:""})
 let books, book, view, pile, query, spines, spread, rtl, theme, stats, importing, last, step, undoTheme
+let presets, presetReview
 const themes = THEMES.flatMap(t => t.name === "Ferry" ? [t,{name:"Night",light:t.dark}] : [t])
 function paint(n) {
   for (const [k,v] of Object.entries(themes[n].light)) document.documentElement.style.setProperty("--"+k,v)
@@ -13,6 +14,7 @@ function paint(n) {
 function reset() {
   importing?.abort()
   importing = null
+  presets = createPresetHost()
   stats?.dispose()
   stats = new ReadingStats()
   books = makeBooks().map(fresh)
@@ -26,6 +28,7 @@ function reset() {
   shelf()
 }
 function dismiss() {
+  presetReview = null
   importing?.abort();importing=null
   if (modal.open) modal.close()
   if (undoTheme) paint(theme)
@@ -166,10 +169,34 @@ function downloadNotes() {
   a.href="data:text/markdown;charset=utf-8,"+encodeURIComponent("# "+book.title+"\n\n"+rows.join("\n"))
   a.click()
 }
+function readingChoices() {
+  return {layout:spines?"spines":"covers",direction:rtl?"rtl":"ltr",pages:spread?"two":"one"}
+}
+function setChoices(settings,message) {
+  spines=settings.layout==="spines"
+  rtl=settings.direction==="rtl"
+  spread=settings.pages==="two"
+  dismiss();shelf("layout");announce(message)
+}
+function reviewPreset(review) {
+  const labels={layout:"Shelf",direction:"Reading direction",pages:"Page view",spines:"Spines",covers:"Covers",rtl:"Right to left",ltr:"Left to right",one:"One page",two:"Two pages"}
+  const rows=review.changes.map(({field,before,after})=>
+    `<li><strong>${esc(labels[field])}</strong> · ${esc(labels[before])} → ${esc(labels[after])}</li>`).join("")
+  dismiss()
+  presetReview=review
+  dialog("Review reading preset",`<p>${esc(review.id)} · Version ${esc(review.version)}</p>
+    ${review.replacing?`<p>Replaces ${esc(review.replacing)}.</p>`:""}
+    ${rows?`<ul>${rows}</ul>`:"<p>Your settings will stay the same.</p>"}
+    ${review.skipped.length?`<p>Skipped · ${review.skipped.map(esc).join(", ")}</p>`:""}
+    <p>Only this temporary shelf changes. Remove the preset in Help to go back. You’ll keep any settings you change yourself.</p>
+    ${button("applyPreset","Apply preset","primary")}<p role="alert"></p>`)
+  $("#heading").tabIndex=-1
+  focus("heading")
+}
 const actions = {
   unfold(){pile=true;query="";shelf("book-crossing")},
   fold(){pile=false;query="";shelf("book-pile")},
-  layout(){spines=!spines;shelf("layout")},
+  layout(){presets.edited("layout");spines=!spines;shelf("layout")},
   open(el){book=books.find(b=>b.id===el.dataset.id);details("read")},
   read(){read(book.index)},
   home(){shelf("resume-book")},
@@ -185,8 +212,8 @@ const actions = {
   settings(){
     dialog("Reading settings",button("spread","Two pages","","aria-pressed="+spread)+button("rtl","Right to left","","aria-pressed="+rtl)+"<p>Bookmarks and notes apply to the first page of a spread.</p>")
   },
-  spread(){spread=!spread;dismiss();read(book.index)},
-  rtl(){rtl=!rtl;dismiss();read(book.index)},
+  spread(){presets.edited("pages");spread=!spread;dismiss();read(book.index)},
+  rtl(){presets.edited("direction");rtl=!rtl;dismiss();read(book.index)},
   contents(){
     dialog(book.title,`<p>Chapter 1</p>`+book.pages.map((p,i)=>button("jump",`Page ${i+1}${book.marks.has(i)?" · Bookmarked":""}${book.notes.has(i)?" · Note":""}`,"",`data-i="${i}"`)).join(""))
   },
@@ -259,11 +286,51 @@ const actions = {
   },
   reset(){dialog("Reset this shelf?",'<p>Clear imported pages, notes, bookmarks, stats and settings in this tab. Downloaded files stay on your device.</p>'+button("clear","Reset shelf","primary"))},
   clear(){reset();announce("Sample shelf restored.")},
+  samplePreset(){
+    const a=document.createElement("a")
+    a.download="ferry-preset.json"
+    a.href="data:application/json;charset=utf-8,"+encodeURIComponent(PRESET_SAMPLE)
+    a.click()
+  },
+  preset(){
+    dismiss()
+    dialog("Choose a reading preset",`<p>Choose a JSON file up to 64 KiB. It stays in this tab. You can review the settings before applying them.</p>
+      <input type="file" aria-label="Choose reading preset" accept=".json,application/json"><p role="alert"></p>
+      ${button("samplePreset","Save example preset")}`)
+    const input=$("#body input"), error=$("#body [role=alert]")
+    input.onchange=async()=>{
+      const file=input.files[0]
+      if(!file) return
+      const pending=importing=new AbortController()
+      input.disabled=true
+      error.textContent=""
+      try {
+        if(file.size>65536) throw new Error("Choose a file up to 64 KiB.")
+        const bytes=await file.arrayBuffer()
+        if(pending.signal.aborted || !input.isConnected) return
+        const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes)
+        reviewPreset(presets.review(raw,readingChoices()))
+      } catch(err) {
+        if(pending.signal.aborted) return
+        error.textContent=err instanceof TypeError || err instanceof DOMException ? "Choose a readable UTF-8 JSON file." : err.message
+        input.disabled=false
+        input.value=""
+      } finally {if(importing===pending) importing=null}
+    }
+  },
+  applyPreset(){
+    try {setChoices(presets.apply(presetReview,readingChoices()),"Reading preset applied.")}
+    catch(err) {$("#body [role=alert]").textContent=err.message}
+  },
+  removePreset(){setChoices(presets.undo(readingChoices()),"Reading preset removed.")},
   help(){
+    const active=presets.active()
     dialog("Try Ferry",`<p>Open Night journeys, choose a book, start reading and bookmark a page. Return to Shelf and choose Carry on.</p>
       ${button("tour","Take a tour","primary")}
       <p>Tab moves between controls. Use arrows within the shelf or to turn pages. Enter opens a book. Escape goes back or leaves the tour. Press ? for help or ⌘ / Ctrl + K to search.</p>
       <h3>In this tab</h3><p>Try the sample books or open your own images. Notes, bookmarks and reading time disappear when you leave or reload. Downloads and screenshots stay on your device.</p>
+      ${view==="shelf" && step<0?`<div class="actions">${button("preset",active?"Replace reading preset":"Choose reading preset")}
+        ${active?button("removePreset","Remove preset · "+active):""}</div>`:""}
       <h3>In the app</h3><p>Keep your library between visits, open folders, pair devices and share a shelf in the background. The reading report here is a browser experiment.</p>`)
   },
   tour(){dismiss();tourAt(0)},
