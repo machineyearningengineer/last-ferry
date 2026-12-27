@@ -17,7 +17,7 @@ It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a
 | Check without installing | `ferry update --check` shows installed and offered versions, the check time and a link to the release notes |
 | Update | `ferry update` checks the download before replacing the command. [How sharing continues](releases.md#updating) |
 | Check a channel | `ferry update --check --stable` or `ferry update --check --edge`. Omit `--check` to install. Stable stays put if there is no suitable release |
-| Recover offline | `ferry update --restore` uses the [previous CLI](releases.md#recover-the-command) saved by a successful update |
+| Recover offline | With `jq` installed, `ferry update --restore` checks a temporary shelf before switching to the [previous CLI](releases.md#recover-the-command) saved by a successful update |
 | Put it somewhere else | `curl -fsSL https://lastferry.page/install.sh \| FERRY_DIR=/some/folder sh` |
 | Get one particular build | The same, with `FERRY_TAG=v0.1.0` |
 | Remove it | Delete `~/.local/bin/ferry` and its saved copy `~/.local/bin/.ferry-previous` if present |
