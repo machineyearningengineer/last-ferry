@@ -123,6 +123,9 @@ test "the first phone tag shares a row with Rate and opens into a full width edi
   clock data
   expect layout "tags-add" top == layout "rate-open" top
   expect layout "tags-add" left >= layout "rate-open" right
+  expect layout "tags-add" width >= 80
+  expect layout "tag-frame" top == layout "rate-frame" top
+  expect layout "tag-frame" height == layout "rate-frame" height
   expect layout "tags-add" right <= 386
   tap "tags-add"
   expect tree has "new-tag"
@@ -2490,6 +2493,11 @@ test "About keeps the whole Rate outline tappable beside Add to pile":
   expect layout "details-piles" left >= layout "rate-open" right
   expect layout "details-piles" right <= 300
   expect layout "details-piles" height == 48
+  expect layout "details-piles" width >= 80
+  expect layout "rate-open" width <= 112
+  expect layout "rate-frame" height == 40
+  expect layout "pile-frame" height == layout "rate-frame" height
+  expect layout "pile-frame" top == layout "rate-frame" top
   expect layout "rate-open" height == 48
   expect name "details-piles" == "Add to a pile"
   tap "details-piles"
