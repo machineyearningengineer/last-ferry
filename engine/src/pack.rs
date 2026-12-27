@@ -15,15 +15,18 @@ use crate::{
 use aws_lc_rs::digest;
 use ferry_core::Print;
 use serde_json::{Value, json};
+#[cfg(test)]
+use std::fs::{self, OpenOptions};
 use std::{
     cell::Cell,
-    fs::{self, File, OpenOptions},
+    fs::File,
     io::Write,
-    os::unix::fs::{FileExt, OpenOptionsExt},
+    os::unix::fs::FileExt,
     path::{Component, Path, PathBuf},
     time::{Duration, Instant},
 };
 mod small;
+mod staging;
 mod unpack;
 mod zip;
 
@@ -148,17 +151,9 @@ fn pack(a: &Asked) -> R<Answer> {
     let (mut files, later, other) = scan::walk(&shelf.root)?;
     files.extend(later);
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    room(&dir, files.iter().map(|(_, s)| s.size as u64).sum(), keep_free(a))?;
-    let part = to.with_added_extension("part");
-    let _ = fs::remove_file(&part);
-    let made = write(a, &shelf, &files, &part).and_then(|made| {
-        fs::rename(&part, &to)?;
-        Ok(made)
-    });
-    if made.is_err() {
-        let _ = fs::remove_file(&part);
-    }
-    let Made { packed, facts, marks, remembered, long, trouble } = made?;
+    let mut stage = staging::Stage::new(&dir)?;
+    let Made { packed, facts, marks, remembered, long, trouble } = write(a, &shelf, &files, &dir, &stage.file)?;
+    stage.publish(&to)?;
     let (bytes, away) = (packed.iter().map(|p| p.bytes).sum::<u64>(), coming::lists(&shelf.root).len());
     let mut text = format!(
         "Packed {} into {}, {}{}{}\nEvery byte was read back and matches. It says what you've read, so keep it to yourself. \
@@ -195,10 +190,37 @@ struct Made {
     long: u64,
     trouble: Vec<String>,
 }
-fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R<Made> {
-    // What you've read is in it, so only you can open it.
-    let out = OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(part)?;
-    let (mut zip, mut packed, mut trouble) = (zip::Zip::new(&out)?, vec![], vec![]);
+/// Count both copies of each ZIP name, the index and the uncompressed file bytes.
+/// Use the same snapshot of the reader's settings and progress as the writer.
+fn space(root: &Path, files: &[(PathBuf, Stamp)], about: &Value) -> R<u64> {
+    let mut total = zip::overhead(ABOUT.len()).saturating_add(about.to_string().len() as u64);
+    let print = Print::of(&[]).to_string();
+    for (at, stamp) in files {
+        let inside = at.strip_prefix(root)?.to_string_lossy();
+        let bytes = stamp.size as u64;
+        let row = json!([inside, print, bytes, LEPTON]);
+        total = total
+            .saturating_add(bytes)
+            .saturating_add(zip::record(PLAIN.len() + inside.len()))
+            .saturating_add(row.to_string().len() as u64 + 1);
+    }
+    Ok(total)
+}
+fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], dir: &Path, out: &File) -> R<Made> {
+    let mut facts = shelf.facts()?;
+    let remembered = crate::shelf::entries_in(&facts).iter().filter(|e| !e.off).count();
+    facts.retain(|f| goes(&f.what));
+    let marks = facts.iter().filter(|f| f.what == "place" && !f.value.is_empty()).count() as u64;
+    let mut about = json!({
+        "ferry": LAYOUT,
+        "files": [],
+        "yours": facts.iter().map(|f| json!([hex(&f.about), f.what, f.spot, f.value, f.at])).collect::<Vec<_>>(),
+        "chose": CHOSE.iter().map(|c| Ok(json!([c, shelf.own(c)?]))).collect::<R<Vec<_>>>()?,
+        "look": dress::kept(a.home),
+    });
+
+    room(dir, space(&shelf.root, files, &about)?, keep_free(a))?;
+    let (mut zip, mut packed, mut trouble) = (zip::Zip::new(out)?, vec![], vec![]);
     let show = progress(a, files.len());
     for (n, (at, stamp)) in files.iter().enumerate() {
         show.at("Packing", n + 1);
@@ -206,21 +228,16 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R
         match one(&mut zip, at, inside, stamp, a.yes("small")) {
             Ok(done) => packed.push(done),
             // A full disk stops it. One bad file doesn't.
-            Err(e) if disk::free(part.parent().unwrap_or(part))? < 1 << 20 => return Err(e),
+            Err(e) if disk::free(dir)? < 1 << 20 => return Err(e),
             Err(e) => trouble.push(format!("{}: {e}", inside.display())),
         }
     }
-    let mut facts = shelf.facts()?;
-    let remembered = crate::shelf::entries_in(&facts).iter().filter(|e| !e.off).count();
-    facts.retain(|f| goes(&f.what));
-    let marks = facts.iter().filter(|f| f.what == "place" && !f.value.is_empty()).count() as u64;
-    let about = json!({
-        "ferry": LAYOUT,
-        "files": packed.iter().map(|p| json!([p.path, p.print.to_string(), p.bytes, if p.small { LEPTON } else { AS_IT_WAS }])).collect::<Vec<_>>(),
-        "yours": facts.iter().map(|f| json!([hex(&f.about), f.what, f.spot, f.value, f.at])).collect::<Vec<_>>(),
-        "chose": CHOSE.iter().map(|c| Ok(json!([c, shelf.own(c)?]))).collect::<R<Vec<_>>>()?,
-        "look": dress::kept(a.home),
-    });
+    about["files"] = Value::Array(
+        packed
+            .iter()
+            .map(|p| json!([p.path, p.print.to_string(), p.bytes, if p.small { LEPTON } else { AS_IT_WAS }]))
+            .collect::<Vec<_>>(),
+    );
     let about = about.to_string();
     if about.len() as u64 > zip::MOST {
         return Err("There are too many files for one pack. Pack a folder inside it".into());
@@ -229,12 +246,12 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R
     let long = zip.finish()?;
     out.sync_all()?;
     // You may be about to wipe this computer. So it's opened the way another one will, from the disk itself.
-    disk::past_the_cache(&out);
-    let (packed, _) = open(&out)?;
+    disk::past_the_cache(out);
+    let (packed, _) = open(out)?;
     let show = progress(a, packed.len());
     for (n, p) in packed.iter().enumerate() {
         show.at("Checking", n + 1);
-        p.out(&out, &mut |_| Ok(())).map_err(|_| "It wasn't written properly, so it was deleted. Try another disk")?;
+        p.out(out, &mut |_| Ok(())).map_err(|_| "It wasn't written properly, so it was deleted. Try another disk")?;
     }
     Ok(Made { packed, facts: facts.len(), marks, remembered, long, trouble })
 }
