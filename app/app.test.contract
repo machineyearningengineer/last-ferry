@@ -2740,6 +2740,18 @@ test "read one server page at a time without keeping the book":
   tap "stream-b1"
   clock settle
   clock data
+  expect tree has "stream-warning"
+  back
+  clock settle
+  expect tree has "keep-b1"
+  tap "stream-b1"
+  clock settle
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
+  clock data
   expect tree has "stream-image"
   expect text "stream-count" == "1 of 3"
   expect state stream_source == "s1"
@@ -2759,6 +2771,12 @@ test "read one server page at a time without keeping the book":
   tap "stream-b1"
   clock settle
   clock data
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
+  clock data
   expect text "stream-count" == "1 of 3"
 
 test "a failed server page hides the old image and retries that page":
@@ -2776,6 +2794,12 @@ test "a failed server page hides the old image and retries that page":
   clock data
   tap "stream-b1"
   clock settle
+  clock data
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
   clock data
   fail call "streamed" as unavailable times 1
   tap "stream-next"
@@ -2805,6 +2829,12 @@ test "a one-page stream needs no slider or next button":
   tap "stream-b1"
   clock settle
   clock data
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
+  clock data
   expect tree has "stream-image"
   expect tree missing "slider"
   expect tree missing "stream-next"
@@ -2825,6 +2855,12 @@ test "moving the dial previews a number without requesting that page":
   clock data
   tap "stream-b1"
   clock settle
+  clock data
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
   clock data
   type "slider" "3"
   expect text "stream-count" == "3 of 3"
