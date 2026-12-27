@@ -66,11 +66,45 @@ older() {
 # the directory can clean it up. Never break another running installer's lock.
 cleanup() {
   if [ -n "${stage:-}" ]; then
+    rm -rf "$stage/test"
     rm -f "$stage/new" "$stage/previous"
     rmdir "$stage"
   fi
   if [ -n "${tmp:-}" ]; then rm -rf "$tmp"; fi
 }
+
+# Exercise only a disposable shelf. Older builds must see both the chapter and
+# the reading changes written by this build before either executable moves.
+check_reader() (
+  mkdir "$stage/test" && cd "$stage/test" || exit 1
+  home=$(pwd -P) || exit 1
+  probe() {
+    if command -v timeout >/dev/null 2>&1; then set -- timeout -k 2 10 "$@"; fi
+    env -i PATH="$PATH" HOME="$home" CFFIXED_USER_HOME="$home" XDG_DATA_HOME="$home" TMPDIR="$home" \
+      "$@" "$home/books" --data "$home/data" --json </dev/null
+  }
+  mkdir -p "books/Probe/Chapter 1" || exit 1
+  # Two one-pixel pages. The second is deliberately identical.
+  for n in 1 2; do
+    {
+      printf '\211\120\116\107\015\012\032\012'
+      printf '\000\000\000\015\111\110\104\122\000\000\000\001\000\000\000\001\010\000\000\000\000\072\176\233\125'
+      printf '\000\000\000\012\111\104\101\124\170\234\143\140\000\000\000\002\000\001\110\257\244\161'
+      printf '\000\000\000\000\111\105\116\104\256\102\140\202'
+    } >"books/Probe/Chapter 1/$n.png" || exit 1
+  done
+  probe ../../ferry look >/dev/null || exit 1
+  probe ../../ferry shelf >shelf || exit 1
+  release=$(jq -er '.works[0].release | select(test("^[0-9a-f]{64}$"))' shelf) || exit 1
+  probe ../../ferry read "$release" --page 2 >/dev/null || exit 1
+  probe ../../ferry mark "$release" --page 1 >/dev/null || exit 1
+  probe ../new shelf >shelf || exit 1
+  jq -es --arg id "$release" 'length == 1 and (.[0].works | length == 1 and
+    (.[0] | .release == $id and .page == 2 and .pages == 2))' shelf >/dev/null || exit 1
+  probe ../new pages "$release" >pages || exit 1
+  jq -es --arg id "$release" 'length == 1 and
+    (.[0] | .release == $id and .page == 2 and .marks == [1])' pages >/dev/null
+)
 
 activate() {
   mkdir -p "$dir" && [ -w "$dir" ] || stop "I can't write in $dir. Update it the way it was installed"
@@ -87,6 +121,13 @@ activate() {
   cmp -s "$1" "$stage/new" || stop "the staged program differs from the original. Check the disk"
   chmod 755 "$stage/new"
   "$stage/new" version >/dev/null || stop "it doesn't run on this computer, so nothing was installed"
+  # A pinned build may also be older when the installed version is unknown.
+  if [ -n "${FERRY_RESTORE:-}" ] || {
+    [ -n "${FERRY_TAG:-}" ] && [ -f "$dir/ferry" ] && { [ -z "$have" ] || ! older "$have" "${tag#v}"; }
+  }; then
+    command -v jq >/dev/null || stop "install jq to check the test shelf. Your installed program is unchanged"
+    check_reader 2>/dev/null || stop "couldn't verify reading progress on a test shelf. Your installed program is unchanged"
+  fi
   if [ -z "${FERRY_RESTORE:-}" ] && [ -n "$have" ] && [ -f "$dir/ferry" ] && ! [ "$dir/ferry" -ef "$dir/.ferry-previous" ]; then
     # A hard link costs no second copy of the installed binary. A failed
     # rename leaves the installed program available at its original path.

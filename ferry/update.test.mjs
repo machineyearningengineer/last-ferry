@@ -76,7 +76,16 @@ out(["v0.1.2", last], ["v0.3.0-edge.202701021900.gabc1234", "2027-01-02T19:00:00
   mkdirSync(bin)
   const executable = (path, body) => { writeFileSync(path, "#!/bin/sh\n" + body + "\n"); chmodSync(path, 0o755) }
   const current = "0.2.0-edge.20270102.gabc1234"
-  executable(live, "echo ferry " + current)
+  const reader = (version, onVersion = "") => `if [ "$1" = version ]; then
+${onVersion}
+echo ferry ${version}
+exit 0
+fi
+[ "$HOME" = "$(pwd -P)" ] && [ "$HOME" = "$TMPDIR" ] && [ "$HOME" = "$XDG_DATA_HOME" ] || exit 3
+case "$HOME" in */.ferry-update/test) ;; *) exit 4 ;; esac
+[ -z "$LOG" ] || exit 5
+exec "${FERRY}" "$@"`
+  executable(live, reader(current))
   const initial = readFileSync(live, "utf8")
   const log = tmp + "/restore-requests"
   const env = { HOME: tmp, PATH: tmp + "/bin:" + process.env.PATH, FERRY_DIR: bin, FERRY_RUNNING: current, FERRY_HAVE: current, FERRY_RESTORE: "1", LOG: log }
@@ -85,13 +94,28 @@ out(["v0.1.2", last], ["v0.3.0-edge.202701021900.gabc1234", "2027-01-02T19:00:00
   T("no recovery copy leaves the install alone", run().status !== 0 && intact())
   executable(saved, "exit 2")
   T("a failed startup leaves the install alone", run().status !== 0 && intact())
-  executable(saved, "echo ferry 0.1.0")
+  executable(saved, reader("0.1.0"))
   T("another writer finishing first invalidates the old version", run({FERRY_RUNNING:"0.1.0"}).status !== 0 && intact())
   executable(tmp + "/bin/cp", "exit 1")
   const low = run()
   rmSync(tmp + "/bin/cp")
   T("a failed staging copy explains disk space and keeps both programs", low.status !== 0 && /free space/.test(low.stderr) && intact() && existsSync(saved))
-  executable(saved, 'echo ready >"$HOME/ready"; while [ ! -f "$HOME/go" ]; do sleep 0.05; done; echo ferry 0.1.0')
+  const broken = why => {
+    executable(saved, 'if [ "$1" = version ]; then echo ferry 0.1.0; exit 0; fi\n' + why)
+    const before = readFileSync(saved)
+    const failed = run()
+    const safe = failed.status === 1 && /test shelf/.test(failed.stderr) && intact() && readFileSync(saved).equals(before)
+    executable(live, reader(current))
+    return safe
+  }
+  T("a saved program that starts but refuses the test shelf cannot replace the reader", broken("exit 3"))
+  T("a successful exit with lost progress cannot replace the reader", broken(`echo '{"works":[]}'`))
+  T("a reader that loses a bookmark fails even when the chapter is intact", broken(`if [ "$1" = pages ]; then
+  "${FERRY}" "$@" | jq '.marks = []'
+else
+  exec "${FERRY}" "$@"
+fi`))
+  executable(saved, reader("0.1.0", 'echo ready >"$HOME/ready"; n=0; while [ ! -f "$HOME/go" ]; do n=$((n+1)); [ "$n" -lt 160 ] || exit 2; sleep 0.05; done'))
   const a = spawn("sh", [SH], {env, stdio:"ignore"})
   const done = new Promise(resolve => a.once("exit", resolve))
   const ready = await until(() => existsSync(tmp + "/ready"), 5000)
@@ -99,9 +123,9 @@ out(["v0.1.2", last], ["v0.3.0-edge.202701021900.gabc1234", "2027-01-02T19:00:00
   writeFileSync(tmp + "/go", "")
   const result = await done
   T("only one recovery publishes and the other leaves its lock alone", ready && other.status !== 0 && /another update/.test(other.stderr) && result === 0 && !existsSync(stage))
-  T("offline recovery restores the saved bytes without contacting a server", !existsSync(log) && readFileSync(live).equals(readFileSync(saved)))
-  executable(live, "echo ferry " + current)
-  executable(saved, "echo ferry 0.1.0")
+  T("offline recovery uses an isolated home and restores only the saved bytes", !existsSync(log) && readFileSync(live).equals(readFileSync(saved)))
+  executable(live, reader(current))
+  executable(saved, reader("0.1.0"))
   executable(tmp + "/bin/mv", "exit 1")
   const refusedMove = run()
   rmSync(tmp + "/bin/mv")
@@ -112,7 +136,7 @@ out(["v0.1.2", last], ["v0.3.0-edge.202701021900.gabc1234", "2027-01-02T19:00:00
   const blocked = run()
   T("a hard stop leaves the original intact and a later writer reports the lock", interrupted.signal === "SIGKILL" && existsSync(stage) && readFileSync(live,"utf8") === initial && /interrupted install/.test(blocked.stderr))
   renameSync(stage, bin + "/abandoned")
-  executable(saved, "echo ferry 0.1.0")
+  executable(saved, reader("0.1.0"))
   T("moving the abandoned stage aside permits recovery", run().status === 0 && readFileSync(live).equals(readFileSync(saved)))
   const check = more => run({FERRY_RESTORE:"", FERRY_CHECK:"1", LATEST:"v0.1.1", ...more})
   writeFileSync(tmp + "/list", JSON.stringify([{ published_at:last, tag_name:"v8.0.0", draft:true },
@@ -190,6 +214,17 @@ T("a first install and an update check provenance before extraction", once.statu
 T("the last program stays available beside the new one", digest(tmp + "/new/.local/bin/.ferry-previous") === digest(FERRY))
 const nightly = install({ FERRY_TAG: edge })
 T("Edge checks the source commit of its generated tag", nightly.status === 0 && steps() === "verify extract ", nightly.stderr)
+// A pinned older release also needs to read a shelf from the installed build.
+const pin = { FERRY_TAG: "v0.1.1", FERRY_HAVE: edge.slice(1) }
+const previous = tmp + "/new/.local/bin/.ferry-previous", beforePin = digest(previous)
+const installed = readFileSync(put)
+writeFileSync(put, "#!/bin/sh\nexit 3\n")
+const refusedPin = install(pin)
+T("a downgrade stops before touching either executable if the test shelf cannot be made",
+  refusedPin.status === 1 && /test shelf/.test(refusedPin.stderr) && readFileSync(put, "utf8") === "#!/bin/sh\nexit 3\n" && digest(previous) === beforePin)
+writeFileSync(put, installed)
+const compatiblePin = install(pin)
+T("a compatible downgrade can read the generated shelf", compatiblePin.status === 0 && digest(put) === digest(FERRY), compatiblePin.stderr)
 // Exercise refusal even if the first install failed before creating its directory.
 mkdirSync(tmp + "/new/.local/bin", { recursive: true })
 const refused = (scenario, tag = "v0.1.1") => {
