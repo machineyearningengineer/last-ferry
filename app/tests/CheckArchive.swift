@@ -23,6 +23,18 @@ import Foundation
         precondition(got == wanted)
       }
     }
+    let solid = root.appending(path: "Solid.cbr")
+    let original = try Data(contentsOf: solid)
+    do {
+      _ = try await addComics([solid], into: shelf, copies: false) { _, _ in false }
+      // A newer system reader might support solid RAR4.
+      try fm.removeItem(at: shelf.appending(path: "Solid"))
+    } catch let error as ArchiveComic.Trouble {
+      precondition(error.localizedDescription.contains("solid RAR") && error.localizedDescription.contains("CBZ"))
+      precondition(!fm.fileExists(atPath: shelf.appending(path: "Solid").path))
+    }
+    let after = try Data(contentsOf: solid)
+    precondition(original == after)
     for name in ["Traversal.cbr", "Damaged.cbr", "TooMany.cbr", "Empty.cbr", "Duplicate.cbr",
                  "BadCRC.cbr", "Linked.cb7", "Wrong.cbr", "Large.cb7"] {
       let file = root.appending(path: name)

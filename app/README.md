@@ -37,7 +37,7 @@ The linked page opens without changing the saved position. Turn to another page 
 
 Choose **Add to shelf**, then **From this device**. Select the file itself on a Mac or iPhone. Ferry makes a folder of numbered pictures in natural filename order, so page 2 comes before page 10. JPEG, PNG, WebP and AVIF pictures keep their original bytes. The original archive stays where it is. Other files inside it stay behind. A CBR or CB7 inside a folder you add stays untouched.
 
-Choose an unlocked, single-volume comic the system archive reader can open. Each archive can be up to 128 MiB, with at most 32 MiB per entry. One selection shares a limit of 256 MiB of archives, 384 MiB unpacked, 2,000 entries, 500 pictures and 1.2 billion pixels. A failed import leaves no partial book.
+Choose an unlocked, single-volume comic the system archive reader can open. If a solid RAR4 comic fails, use an archive app to make a CBZ or non-solid RAR copy. Changing the filename alone won’t convert it. Each archive can be up to 128 MiB, with at most 32 MiB per entry. One selection shares a limit of 256 MiB of archives, 384 MiB unpacked, 2,000 entries, 500 pictures and 1.2 billion pixels. A failed import leaves no partial book.
 
 ## Adding a PDF
 
