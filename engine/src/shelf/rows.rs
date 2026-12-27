@@ -12,7 +12,7 @@ use std::{
 };
 
 /// If none of these moved, the file hasn't been touched, so there's no need to read it again.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Stamp {
     pub(crate) size: i64,
     pub(crate) changed: i64,

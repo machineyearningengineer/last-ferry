@@ -60,7 +60,7 @@ fn an_unplugged_folder_skips_the_reading_history() -> R<()> {
         sync()?;
         let ours = crate::ours::ours(&t.0)?.ok_or("missing pairing")?;
         let other = Shelf::open(&t.0.join("other"), &root)?;
-        ours.swap(&other, &mut crate::ours::Folder(folder))?;
+        ours.swap(&other, &mut crate::ours::Folder::new(folder))?;
         assert_eq!(other.facts()?, shelf.facts()?);
     }
     Ok(())
