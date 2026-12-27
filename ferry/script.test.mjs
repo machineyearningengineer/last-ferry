@@ -1,4 +1,4 @@
-// An agent with the short list: five tools, and a script that changes nothing until somebody says yes. node ferry/script.test.mjs
+// An agent with the short list: six tools, and a script that changes nothing until somebody says yes. node ferry/script.test.mjs
 import { fileURLToPath } from "node:url"
 import { shelfActions } from "./mcp-scope.mjs"
 import { spawn, spawnSync } from "node:child_process"; import { createHash, randomBytes } from "node:crypto"; import { once } from "node:events"; import { setTimeout as sleep } from "node:timers/promises"; import { closeSync, openSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"; import { DatabaseSync } from "node:sqlite"; import { tmpdir } from "node:os"
@@ -33,14 +33,14 @@ ferry("look"); const series = Object.fromEntries(json("series").series.map(s => 
 
 // Treat bookmark cursors as opaque values across the CLI, both MCP interfaces and Luau.
 {
-  const schema = mcp([["tools/list", {}]])[0].result.tools.find(t => t.name === "marks").inputSchema
+  const schema = mcp([["tools/list", {}]], "--full")[0].result.tools.find(t => t.name === "marks").inputSchema
   const detail = said(tools(["actions", { name: "marks" }])[0]).with
   T("both bookmark schemas accept new cursors and old timestamps", [schema, detail].every(s => String(s.properties.before.type) === "string,integer"))
   for (const page of ["1", "2"]) json("mark", one, "--page", page)
   const first = json("marks", "--most", "1"), next = first.next
   const rest = json("marks", "--before", String(next))
   T("the command line takes a bookmark cursor unchanged", typeof next === "string" && rest.marks.length === 1 && rest.marks[0].page !== first.marks[0].page)
-  const pages = mcp([next, 0].map(before => ["tools/call", { name: "marks", arguments: { before } }])).map(said)
+  const pages = mcp([next, 0].map(before => ["tools/call", { name: "marks", arguments: { before } }]), "--full").map(said)
   T("MCP accepts both cursor formats", pages[0].marks?.length === 1 && pages[1].marks?.length === 0)
   const result = script("local first = ferry.marks{most=1} return {page=ferry.marks{before=first.next}.marks[1].page, old=#ferry.marks{before=0}.marks}")
   T("a script can turn a bookmark page", result.result?.page === rest.marks[0].page && result.result.old === 0)
@@ -48,8 +48,8 @@ ferry("look"); const series = Object.fromEntries(json("series").series.map(s => 
 }
 
 // The list.
-{ const [short] = mcp([["tools/list", {}]], "--short"), [long] = mcp([["tools/list", {}]]), names = short.result.tools.map(t => t.name)
-  T("the short list has five tools, and the long one is still what you get", names.join() === "library,page,actions,do,script" && long.result.tools.map(t => t.name).sort().join() === shelfActions.join(), `${JSON.stringify(short.result.tools).length} letters against ${JSON.stringify(long.result.tools).length}`)
+{ const [short] = mcp([["tools/list", {}]], "--short"), [long] = mcp([["tools/list", {}]], "--full"), names = short.result.tools.map(t => t.name)
+  T("the short list has six tools, and --full has every shelf action", names.join() === "library,page,actions,record,manage,script" && long.result.tools.map(t => t.name).sort().join() === shelfActions.join(), `${JSON.stringify(short.result.tools).length} letters against ${JSON.stringify(long.result.tools).length}`)
   const [all, found, low, first, picture, lost] = tools(["library"], ["library", { words: "tide" }], ["library", { series: tide }], ["library", { release: one }], ["page", { release: one, page: 2 }], ["page", { release: one, page: 9 }])
   T("an agent can look, find and read about something", said(all).series.length === 3 && said(found).series[0].id === tide && said(low).title === "Low Tide" && said(low).works.length === 12 && said(first).pages.length === 3)
   T("and see a page", picture.result.content[1].type === "image" && picture.result.content[1].mimeType === "image/png" && Buffer.from(picture.result.content[1].data, "base64").subarray(1, 4).toString() === "PNG" && picture.result.content[0].text === "Low Tide, Chapter 1, page 2 of 3" && lost.result.isError) }
@@ -58,7 +58,7 @@ ferry("look"); const series = Object.fromEntries(json("series").series.map(s => 
 const offered = said(tools(["actions"])[0]), everyone = [...ferry("help").said.matchAll(/^  ([a-z][a-z-]*)\b.*\S/gm)].map(m => m[1]).filter(n => !["mcp", "help", "version", "update"].includes(n)), keys = everyone.filter(n => !offered[n])
 { const before = everything(), args = { link: "ferry://127.0.0.1:1/?pair=x#y", to: `${tmp}/code`, from: `${tmp}/code`, name: "Ben", series: tide, code: "x", undo: true }, luau = JSON.stringify
   T("short actions are exactly the reviewed shelf actions", Object.keys(offered).sort().join() === shelfActions.join(), keys.join(" "))
-  for (const k of keys) { const all = [...tools([k, args], [k], ["do", { action: k, with: args }], ["do", { action: k }], ["actions", { name: k }], ["script", { code: `return ferry[${luau(k)}]{series = ${luau(tide)}, name = "Ben", to = "x"}` }], ["script", { code: `return ferry[${luau(k)}]()` }]), ...mcp([["tools/call", { name: k, arguments: args }], ["tools/call", { name: k }]])].map(said)
+  for (const k of keys) { const all = [...tools([k, args], [k], ...["record", "manage"].flatMap(name => [[name, { action: k, with: args }], [name, { action: k }]]), ["actions", { name: k }], ["script", { code: `return ferry[${luau(k)}]{series = ${luau(tide)}, name = "Ben", to = "x"}` }], ["script", { code: `return ferry[${luau(k)}]()` }]), ...mcp([["tools/call", { name: k, arguments: args }], ["tools/call", { name: k }]], "--full")].map(said)
     const caught = script(`local fine, why = pcall(ferry[${luau(k)}]) return {fine, why}`); T(`\`${k}\` can't be done from any tool or a script`, all.every(e => /Only a person can do that/.test(e)) && caught.result[0] === false && /Only a person/.test(caught.result[1]) && !caught.changes) }
   T("and trying did nothing", everything() === before && !existsSync(`${tmp}/code`)) }
 
@@ -72,7 +72,7 @@ await sleep(2500); ferry("look")
   T("trying any action in a script changes no file and no record", tried.sort().join() === shelfActions.join() && everything() === before, `${tried.length} actions`); T("and leaves no copy behind", !readdirSync(home).some(f => f.startsWith("trial"))) }
 
 // What a script calls a record has to be one, or undo would miss something.
-{ const was = rows(); tools(["do", { action: "read", with: { release: one, page: 2 } }], ["do", { action: "mark", with: { release: one } }], ["do", { action: "turn", with: { series: tide, way: "rtl" } }], ["do", { action: "stay", with: { series: fox, maker: "Moth" } }]); const after = rows()
+{ const was = rows(); tools(["record", { action: "read", with: { release: one, page: 2 } }], ["record", { action: "mark", with: { release: one } }], ["record", { action: "turn", with: { series: tide, way: "rtl" } }], ["record", { action: "stay", with: { series: fox, maker: "Moth" } }]); const after = rows()
   // Only the local ordering counter can advance outside the records and their indexes.
   // Keep the complete snapshot for trial isolation and compare every other own row here.
   const own = snapshot => snapshot["index.db own"].split("\n").filter(Boolean).map(line => JSON.parse(line))
@@ -81,7 +81,7 @@ await sleep(2500); ferry("look")
   T("only the reading clock advances in local settings", Number.isSafeInteger(clock(after)) && clock(after) > clock(was) && settings(after) === settings(was))
   const now = changed(was, after).filter(name => name !== "index.db own")
   T("reading, marking, turning and staying only write what can be put back", now.includes("yours.db fact") && now.every(n => ["yours.db fact", "index.db work", "index.db series"].includes(n)), now.join(", "))
-  tools(["do", { action: "read", with: { release: one, off: true } }], ["do", { action: "mark", with: { release: one, page: 2, off: true } }], ["do", { action: "turn", with: { series: tide, way: "auto" } }], ["do", { action: "stay", with: { series: fox } }]) }
+  tools(["record", { action: "read", with: { release: one, off: true } }], ["record", { action: "mark", with: { release: one, page: 2, off: true } }], ["record", { action: "turn", with: { series: tide, way: "auto" } }], ["record", { action: "stay", with: { series: fox } }]) }
 
 // One job, all the way: try, read the list, say yes, change your mind.
 const JOB = `local series, n = ferry.find{words = "low tide"}.series[1], 0
@@ -121,8 +121,16 @@ const places = () => JSON.stringify([chapters().map(w => [w.page, w.done]), json
 // Everything a reviewer broke once. Each of these did harm.
 { const yes = () => { const { code } = json("approve"); return ferry("approve", "--code", code) }
   // A search that never comes up for air, and one text handed over a thousand times. Its own process ends, and the one an agent talks to goes on.
-  const alone = (code, seconds) => { const from = performance.now(), r = spawnSync(FERRY, ["--script", shelf, home, String(seconds)], { input: code, encoding: "utf8", timeout: 30000 }); return { code: r.status, out: r.stdout, took: performance.now() - from } }
-  const stuck = alone(`local a = string.rep("a", 30000000) return string.find(a, string.rep("a", 15000000) .. "b", 1, true)`, 1); T("a search nothing can interrupt is ended with its process", stuck.code === 3 && stuck.took < 9000, `${(stuck.took / 1000).toFixed(1)} s, asked for 1`)
+  const alone = (code, seconds) => {
+    const from = performance.now()
+    const r = spawnSync(FERRY, ["--script", shelf, home, String(seconds)], { input: code, encoding: "utf8", timeout: 30000 })
+    return { code: r.status, out: r.stdout, took: performance.now() - from, why: r.error?.message || r.signal || r.stderr || r.stdout }
+  }
+  // Get into the native search before Luau's one-second interrupt. The last letter still forces
+  // four million comparisons of four million bytes each, long enough to need the process watchdog.
+  const stuck = alone(`local a = string.rep("a", 4000000) return string.find(a .. a, a .. "b", 1, true)`, 1)
+  T("a search nothing can interrupt is ended with its process", stuck.code === 3 && stuck.took < 9000,
+    `${(stuck.took / 1000).toFixed(1)} s, asked for 1, exit ${stuck.code} ${stuck.why.trim()}`.trim())
   // Only the search above tests the one-second deadline. Give input validation the normal script budget.
   const greedy = alone(`local s, t = string.rep("x", 30000000), {} for i = 1, 1000 do t["k" .. i] = s end return ferry.series(t)`, 20); T("a long text can't be handed over a thousand times", greedy.code === 0 && /longer than/.test(greedy.out), greedy.out.trim())
   const none = () => { script(`ferry.limit{gigabytes = 3}`); yes(); ferry("limit", "--off") }; none()

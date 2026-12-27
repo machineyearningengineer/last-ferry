@@ -58,6 +58,11 @@ const [one, two, three] = await chapters("tablet")
   T("a chapter leaves, and says how much room that made", r.code === 0 && r.is.removed === 1 && r.is.bytes === one.bytes && files("tablet") === "Low Tide/Chapter 2.cbz,Low Tide/Chapter 3.cbz", r.said.trim().slice(0, 90))
   T("it's still on the shelf, in its place, with your page", now.length === 3 && now[0].release === one.release && now[0].away === "asleep" && now[0].page === 3)
   T("the series still has its cover", (await ferry("tablet", "pages", one.release)).is.missing.length === 3) }
+{ const input = [1, 3].map(page => JSON.stringify({ jsonrpc: "2.0", id: page, method: "tools/call",
+    params: { name: "record", arguments: { action: "read", with: { release: one.release, page } } } })).join("\n") + "\n"
+  const replies = spawnSync(FERRY, ["mcp", `${tmp}/tablet`, "--data", `${tmp}/tablet-data`, "--short"], { input, encoding: "utf8" })
+  const pages = replies.stdout.trim().split("\n").map(line => JSON.parse(line).result?.structuredContent?.page)
+  T("record can change a missing chapter’s page without resuming its download", pages.join() === "1,3" && (await chapters("tablet"))[0].away === "asleep" && !files("tablet").includes("Chapter 1.cbz")) }
 { const r = await ferry("tablet", "resume", "--id", one.release); T("opening it brings the same one back", r.code === 0 && files("tablet").includes("Chapter 1.cbz") && (await chapters("tablet"))[0].release === one.release && (await chapters("tablet"))[0].page === 3) }
 { const r = await ferry("desk", "remove", await id("desk")); T("a file you added yourself is never deleted", r.code !== 0 && r.is.removed === 0 && r.is.kept.length === 3 && files("desk").split(",").length === 3, r.is.kept?.[0].why) }
 { const r = await ferry("tablet", "remove", await id("tablet")); T("a whole series can leave, and its place on the shelf stays", r.is.removed === 3 && files("tablet") === "" && !existsSync(`${tmp}/tablet/Low Tide`) && (await chapters("tablet")).every(w => w.away === "asleep"))
