@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs ferry on Mac or Linux:  curl -fsSL https://lastferry.page/install.sh | sh
-# It fetches one program from GitHub, checks its SHA-256 and puts it in ~/.local/bin. It never asks for a password.
+# It fetches one program from GitHub, checks its SHA-256 and build attestation, then puts it in ~/.local/bin. It never asks for a password.
 #   FERRY_DIR=/some/folder   puts it somewhere else
 #   FERRY_TAG=v0.1.0         picks a build. Otherwise it's the newest release, or last night's build until there is one
 #   FERRY_EDGE=1             picks last night's build
@@ -11,6 +11,37 @@ stop() { echo "ferry: $*" >&2; exit 1; }
 # Colours only for a person at a terminal who hasn't asked for none.
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then sail=$(printf '\033[38;5;221m') quiet=$(printf '\033[2m') plain=$(printf '\033[0m'); else sail='' quiet='' plain=''; fi
 get() { curl -fsSL --proto '=https' --retry 3 "$@"; }
+
+# GitHub's public API needs no login. Pass the public bundle to gh so verification
+# never depends on the reader's saved GitHub account or on a token from the shell.
+verify() (
+  repo=machineyearningengineer/last-ferry
+  api=https://api.github.com/repos/$repo
+  command -v gh >/dev/null || stop "install GitHub CLI (gh) to verify this build. No sign-in is needed"
+  get -o "$tmp/proofs" "$api/attestations/sha256:$want?predicate_type=provenance" || stop "couldn't fetch the build attestation"
+  if ! jq -ce '.attestations[0].bundle | objects' "$tmp/proofs" >"$tmp/bundle"; then
+    # The API can also return a temporary HTTPS URL. Keep it out of command arguments.
+    jq -er '.attestations[0].bundle_url | strings | select(startswith("https://")) | "url = " + @json' "$tmp/proofs" >"$tmp/url" ||
+      stop "no build attestation was found"
+    get --config "$tmp/url" -o "$tmp/bundle" || stop "couldn't fetch the build attestation bundle"
+  fi
+  case "$tag" in
+    *-edge.*)
+      # Ship builds Edge from a branch and creates a lightweight tag only afterwards.
+      get -o "$tmp/ref" "$api/git/ref/tags/$tag" || stop "couldn't check the Edge tag"
+      commit=$(jq -er '.object | select(.type == "commit") | .sha | strings | select(test("^[0-9a-f]{40}$"))' "$tmp/ref") ||
+        stop "couldn't identify the Edge commit"
+      case "$commit" in "${tag##*.g}"*) ;; *) stop "the Edge tag and commit disagree" ;; esac
+      set -- --source-digest "$commit" ;;
+    *) set -- --source-ref "refs/tags/$tag" ;;
+  esac
+  unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+  GH_HOST=github.com GH_CONFIG_DIR="$tmp/gh" GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1 \
+    gh attestation verify "$tmp/ferry.tar.gz" --bundle "$tmp/bundle" --repo "$repo" \
+      --signer-workflow "$repo/.github/workflows/ship.yml" --cert-oidc-issuer https://token.actions.githubusercontent.com \
+      --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners "$@" </dev/null ||
+    stop "couldn't verify the Ship workflow for $tag. Nothing was installed"
+)
 
 # Whether $1 is an older build than $2. Only the number counts, and an edge build comes before the release with its number.
 older() {
@@ -31,6 +62,7 @@ main() {
     *) stop "there's no build for $(uname -s) on $(uname -m) yet. You can build it yourself: $code" ;;
   esac
   command -v curl >/dev/null || stop "this needs curl"
+  command -v jq >/dev/null || stop "install jq to read the public release information"
 
   tag=${FERRY_TAG:-}
   have=${FERRY_HAVE:-}
@@ -50,7 +82,8 @@ main() {
           n = substr(tag, 2); sub(/-.*/, "", n); split(n, v, "."); print v[1], v[2], v[3], !edge, $4, tag }' |
       sort -k1,1n -k2,2n -k3,3n -k4,4n -k5 | tail -n 1 | sed 's/.* //')
   fi
-  case "$tag" in v[0-9]*) ;; *) stop "couldn't find a build. Look at $code/releases" ;; esac
+  printf '%s' "$tag" | jq -eRs 'test("^v[0-9]+[.][0-9]+[.][0-9]+(-edge[.][0-9]{8,12}[.]g[0-9a-f]{7})?\\z")' >/dev/null ||
+    stop "couldn't identify the build tag. Check $code/releases"
 
   if [ "${tag#v}" = "$have" ]; then echo "You already have $have"; return; fi
   if [ -z "${FERRY_TAG:-}" ] && [ -n "$have" ] && older "${tag#v}" "$have"; then echo "Staying on $have. All I found was ${tag#v}, which is older"; return; fi
@@ -67,6 +100,7 @@ main() {
   if command -v sha256sum >/dev/null; then came=$(sha256sum "$tmp/ferry.tar.gz"); else came=$(shasum -a 256 "$tmp/ferry.tar.gz"); fi
   [ -n "$want" ] && [ "$want" = "${came%% *}" ] || stop "the download isn't what was published, so nothing was installed"
 
+  verify
   tar -xzf "$tmp/ferry.tar.gz" -C "$tmp"
   "$tmp/$name/ferry" version >/dev/null || stop "it doesn't run on this computer, so nothing was installed"
   mkdir -p "$dir" && [ -w "$dir" ] || stop "I can't write in $dir. Somebody else put it there, so update it the way they did"
@@ -84,7 +118,7 @@ main() {
   here=$dir; case "$dir" in "$HOME"/*) here="~${dir#"$HOME"}" ;; esac
   size=$(wc -c <"$dir/ferry" | awk '{ printf "%.1f MB", $1 / 1000000 }')
   echo "  It's aboard: one file, $size, at $here/ferry"
-  echo "  ${quiet}Checked against its SHA-256. Nothing else was added, and nothing is running.$plain"
+  echo "  ${quiet}Verified SHA-256 and the Ship workflow. Nothing else was added, and nothing is running.$plain"
   echo
   case ":$PATH:" in
     *":$dir:"*) run=ferry ;;

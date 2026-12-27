@@ -18,6 +18,7 @@ const picture = n => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0
 /* Taking over. */
 mkdirSync(`${tmp}/bin`); mkdirSync(`${tmp}/ann`); writeFileSync(`${tmp}/ann/Low Tide.cbz`, zip([["1.png", picture(BIG)], ["2.png", picture(20000)]]))
 const me = `${tmp}/bin/ferry`, swap = make => { make(`${me}-new`); chmodSync(`${me}-new`, 0o755); renameSync(`${me}-new`, me) }
+if (!process.argv.includes("--installer-only")) {
 swap(at => copyFileSync(FERRY, at)); let said = "", moaned = ""
 p = spawn(me, ["share", `${tmp}/ann`, "--port", "0", "--data", `${tmp}/data`]); p.stdout.on("data", d => said += d); p.stderr.on("data", d => moaned += d)
 await until(() => own(said)); const page = own(said), { port, pathname: way } = new URL(page), times = () => said.split("Now ferry").length - 1
@@ -40,6 +41,8 @@ swap(at => copyFileSync(FERRY, at)); T("and the next good one does", await until
 await nap(300); on = false; await Promise.all(crowd)
 T("nobody who called while it happened was turned away", failed === 0 && asked > 100, `${asked} calls, ${failed} failed, the longest took ${longest} ms`)
 p.kill("SIGTERM"); T("it stops when it's told to", await until(() => p.exitCode !== null || p.signalCode !== null, 3000))
+
+}
 
 /* Choosing a build. A pretend curl says what's out there. GitHub once put the older of two builds from one day first, and what somebody writes about a build is only words. */
 const listed = builds => builds.map(([tag_name, published_at]) => ({ tag_name, created_at: "2028-01-01T00:00:00Z", assets: [{ created_at: "2028-01-01T00:00:00Z" }], published_at, body: '"tag_name": "v9.9.9", "published_at": "2029-01-01T00:00:00Z"' }))
@@ -67,11 +70,79 @@ out(["v0.1.2", last], ["v0.3.0-edge.202701021900.gabc1234", "2027-01-02T19:00:00
 // A whole install, first the one that was published and then one that isn't.
 const [os, cpu] = spawnSync("uname", ["-sm"], { encoding: "utf8" }).stdout.trim().split(" "), kind = `${/arm64|aarch64/.test(cpu) ? "aarch64" : "x86_64"}-${os === "Darwin" ? "apple-darwin" : "unknown-linux-musl"}`, name = `ferry-0.1.1-${kind}`
 mkdirSync(`${tmp}/out/${name}`, { recursive: true }); copyFileSync(FERRY, `${tmp}/out/${name}/ferry`); spawnSync("tar", ["-czf", `${tmp}/out/${name}.tar.gz`, "-C", `${tmp}/out`, name])
-writeFileSync(`${tmp}/out/SHA256SUMS`, `${createHash("sha256").update(readFileSync(`${tmp}/out/${name}.tar.gz`)).digest("hex")}  ./${name}.tar.gz\n`)
-writeFileSync(`${tmp}/bin/curl`, `#!/bin/sh\nfor a; do case "$last" in -o) to=$a ;; esac; last=$a; done\ncase "$last" in */latest) echo "https://x/releases/tag/v0.1.1" ;; *) cp "${tmp}/out/\${last##*/}" "$to" ;; esac\n`, { mode: 0o755 })
-const install = (more = {}) => spawnSync("sh", [SH], { encoding: "utf8", env: { PATH: `${tmp}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: `${tmp}/new`, SHELL: "/bin/zsh", ...more } }), put = `${tmp}/new/.local/bin/ferry`
-const once = install(), again = install({ FERRY_HAVE: "0.1.0" }); T("a first install says where it went, and an update says what you had", once.status === 0 && /It's aboard: one file, [\d.]+ MB, at ~\/\.local\/bin\/ferry/.test(once.stdout) && !/You had/.test(once.stdout) && /You had 0\.1\.0\./.test(again.stdout) && existsSync(put), once.stderr)
-rmSync(put); writeFileSync(`${tmp}/out/SHA256SUMS`, `${"0".repeat(64)}  ./${name}.tar.gz\n`); const wrong = install(); T("one that isn't what was published is never installed", wrong.status === 1 && /isn't what was published/.test(wrong.stderr) && !existsSync(put))
+{
+// The archive and checksum both come from the release. Only the simulated verifier knows which
+// digest, repository, workflow and source GitHub actually attested. No GitHub login or network.
+const repo = "machineyearningengineer/last-ferry"
+const workflow = repo + "/.github/workflows/ship.yml"
+const digest = path => createHash("sha256").update(readFileSync(path)).digest("hex")
+const edge = "v0.2.0-edge.202701021900.gabc1234", commit = "abc1234" + "8".repeat(33)
+const edgeName = `ferry-${edge.slice(1)}-${kind}`
+const out = tmp + "/out", timeline = tmp + "/steps"
+mkdirSync(`${out}/${edgeName}`)
+copyFileSync(FERRY, `${out}/${edgeName}/ferry`)
+spawnSync("tar", ["-czf", `${out}/${edgeName}.tar.gz`, "-C", out, edgeName])
+const archive = `${out}/${name}.tar.gz`
+const trusted = digest(archive), edgeDigest = digest(`${out}/${edgeName}.tar.gz`)
+const sums = () => writeFileSync(out + "/SHA256SUMS", [name, edgeName].map(n => digest(`${out}/${n}.tar.gz`) + "  ./" + n + ".tar.gz\n").join(""))
+sums()
+const stub = (cmd, code) => writeFileSync(tmp + "/bin/" + cmd, `#!${process.execPath}\n${code}`, { mode: 0o755 })
+stub("curl", `
+const fs = require("node:fs"), a = process.argv.slice(2), url = a.at(-1)
+const dest = a[a.indexOf("-o") + 1], air = process.env.SCENARIO
+const put = value => fs.writeFileSync(dest, JSON.stringify(value))
+if (url.endsWith("/latest")) console.log("https://x/releases/tag/v0.1.1")
+else if (url.includes("/git/ref/tags/")) put({ object: { type:"commit", sha:air === "wrong-edge" ? "a".repeat(40) : "${commit}" } })
+else if (url.includes("/attestations/sha256:")) {
+  if (!url.startsWith("https://api.github.com/repos/${repo}/attestations/sha256:")) process.exit(22)
+  if (air === "offline") process.exit(22)
+  const edge = url.includes("${edgeDigest}")
+  const b = { repo:air === "repo" ? "other/fork" : "${repo}", workflow:air === "workflow" ? "other.yml" : "${workflow}",
+    digest:edge ? "${edgeDigest}" : "${trusted}", ref:air === "tag" ? "refs/tags/v0.1.0" : "refs/tags/v0.1.1", commit:"${commit}" }
+  fs.writeFileSync("${tmp}/proof", JSON.stringify(b))
+  put({ attestations:air === "missing" ? [] : air === "inline" ? [{bundle:b}] : [{bundle_url:"https://fixture.invalid/proof?sig=temporary"}] })
+} else if (a.includes("--config")) {
+  const config = a[a.indexOf("--config")+1]
+  if (!fs.readFileSync(config === "-" ? 0 : config, "utf8").includes("https://fixture.invalid/proof?sig=temporary")) process.exit(22)
+  fs.copyFileSync("${tmp}/proof", dest)
+} else fs.copyFileSync("${out}/" + url.split("/").at(-1), dest)
+`)
+stub("gh", `
+const fs = require("node:fs"), a = process.argv.slice(2), flag = k => a.includes(k) ? a[a.indexOf(k)+1] : ""
+fs.appendFileSync("${timeline}", "verify ")
+if (a[0] !== "attestation" || a[1] !== "verify" || !flag("--bundle") || process.env.SCENARIO === "unavailable") process.exit(1)
+const b = JSON.parse(fs.readFileSync(flag("--bundle")))
+const actual = require("node:crypto").createHash("sha256").update(fs.readFileSync(a[2])).digest("hex")
+if (actual !== b.digest || flag("--repo") !== b.repo || flag("--signer-workflow") !== b.workflow ||
+  flag("--cert-oidc-issuer") !== "https://token.actions.githubusercontent.com" || !a.includes("--deny-self-hosted-runners") ||
+  flag("--predicate-type") !== "https://slsa.dev/provenance/v1" || process.env.GH_PROMPT_DISABLED !== "1" ||
+  (actual === "${edgeDigest}" ? flag("--source-digest") !== b.commit : flag("--source-ref") !== b.ref)) process.exit(1)
+`)
+writeFileSync(tmp + "/bin/tar", `#!/bin/sh\nprintf 'extract ' >> "${timeline}"\nexec /usr/bin/tar "$@"\n`, {mode:0o755})
+const jq = spawnSync("sh", ["-c", "command -v jq"], { encoding: "utf8" }).stdout.trim()
+if (!jq) throw new Error("The installer fixtures need jq")
+const install = (more = {}) => {
+  writeFileSync(timeline, "")
+  return spawnSync("sh", [SH], { encoding: "utf8", env: { PATH: `${tmp}/bin:/usr/bin:/bin:/usr/sbin:/sbin:${jq.slice(0, jq.lastIndexOf("/"))}`, HOME: `${tmp}/new`, SHELL: "/bin/zsh", ...more } })
+}
+const put = `${tmp}/new/.local/bin/ferry`
+const steps = () => readFileSync(timeline, "utf8")
+const once = install(), firstSteps = steps(), again = install({ FERRY_HAVE: "0.1.0", SCENARIO: "inline" })
+T("a first install and an update check provenance before extraction", once.status === 0 && firstSteps === "verify extract " && /It's aboard: one file, [\d.]+ MB, at ~\/\.local\/bin\/ferry/.test(once.stdout) && !/You had/.test(once.stdout) && /You had 0\.1\.0\./.test(again.stdout) && existsSync(put) && steps() === "verify extract ", once.stderr + again.stderr)
+const nightly = install({ FERRY_TAG: edge })
+T("Edge checks the source commit of its generated tag", nightly.status === 0 && steps() === "verify extract ", nightly.stderr)
+const refused = (scenario, tag = "v0.1.1") => {
+  writeFileSync(put, "previous")
+  const r = install({ FERRY_TAG: tag, FERRY_HAVE: "0.1.0", SCENARIO: scenario })
+  T("stops before extraction and preserves the current program for " + scenario, r.status !== 0 && !steps().includes("extract") && readFileSync(put, "utf8") === "previous", r.stderr.trim())
+}
+for (const scenario of ["repo", "workflow", "tag", "missing", "unavailable", "offline"]) refused(scenario)
+refused("wrong-edge", edge)
+writeFileSync(archive, Buffer.concat([readFileSync(archive), Buffer.from([0])]))
+sums()
+refused("changed archive and matching checksum")
+rmSync(put); writeFileSync(`${tmp}/out/SHA256SUMS`, `${"0".repeat(64)}  ./${name}.tar.gz\n`); const wrong = install(); T("one that isn't what was published is never installed", wrong.status === 1 && /isn't what was published/.test(wrong.stderr) && !existsSync(put) && steps() === "")
+}
 // With the pretend curl first and on a copy, so it can't fetch a real build or replace this one.
 swap(at => copyFileSync(FERRY, at)); const mine = spawnSync(me, ["update"], { encoding: "utf8", env: { ...process.env, PATH: `${tmp}/bin:${process.env.PATH}` } }); T("one you built yourself is left alone", !/-dev/.test(spawnSync(FERRY, ["version"], { encoding: "utf8" }).stdout) || mine.status === 2 && /git pull/.test(mine.stderr))
 console.log(bad ? `${bad} failed` : "Every update went through"); process.exit(bad ? 1 : 0)

@@ -1,6 +1,6 @@
 # Edge and releases
 
-There are two channels, and both come from `main`.
+There are two channels. Routine Edge builds come from `main`. Maintenance builds can come from a release branch.
 
 | | Edge | Release |
 |---|---|---|
@@ -25,7 +25,7 @@ Before publication, [Town](../research/town/README.md) copies a chapter to 100 s
 
 ## Updating
 
-`ferry update` fetches the newest build, checks it and swaps it in. **Whatever you’re sharing carries on with it by itself.** Nobody is cut off, and you don’t start anything again.
+`ferry update` uses the installer embedded in the running program. The current installer needs [GitHub CLI](https://cli.github.com/) and [jq](https://jqlang.org/download/), with no GitHub login. It verifies the build before extraction and swaps it in. Older binaries carry their original checks. To get the new verification on that first upgrade, use the [current installer](downloads.md#mac-and-linux). **Whatever you’re sharing carries on with it by itself.** Nobody is cut off, and you don’t start anything again.
 
 1. A ferry that’s sharing notices that its own file changed.
 2. It has the new one read your folder first, while it carries on serving. A version that can’t do that never takes over.
@@ -46,11 +46,22 @@ To fix a release after `main` has moved on, branch from its tag, raise the versi
 
 ## Checking a download
 
+The [installer](../site/online/install.sh) checks the archive against `SHA256SUMS`, then requests its [public attestation by digest](https://docs.github.com/en/rest/repos/attestations#list-attestations). It passes the bundle to [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) using a temporary configuration. GitHub CLI verifies the archive and SLSA provenance, including the repository, the [Ship workflow](../.github/workflows/ship.yml), the GitHub Actions issuer and a hosted runner. A checksum alone cannot establish who built a file.
+
+For releases, the source must be the pushed tag. For Edge, Ship creates the tag after the build. The installer resolves that tag to a full commit, checks the short commit in its name and requires the same full commit in the attestation. A missing attestation, unavailable verifier, API failure or mismatch stops the install before unpacking. An existing installation stays in place.
+
+To verify a single downloaded release by hand with an authenticated GitHub CLI, set `archive` to its path and `tag` to its release tag. For a login-free check, use the installer above.
+
 ```sh
-gh attestation verify ferry-*.tar.gz --repo machineyearningengineer/last-ferry
+repo=machineyearningengineer/last-ferry
+gh attestation verify "$archive" --repo "$repo" \
+  --signer-workflow "$repo/.github/workflows/ship.yml" \
+  --cert-oidc-issuer https://token.actions.githubusercontent.com \
+  --predicate-type https://slsa.dev/provenance/v1 \
+  --deny-self-hosted-runners --source-ref "refs/tags/$tag"
 ```
 
-That proves GitHub built the file from this repository. `SHA256SUMS` only proves it arrived whole.
+For a manual Edge check, replace `--source-ref "refs/tags/$tag"` with `--source-digest "$commit"`, using the full commit you expect. Verification establishes where the archive came from. It still requires trust in the installer, the verifier and the workflow at the selected revision.
 
 ## Rules, and what keeps each one
 
