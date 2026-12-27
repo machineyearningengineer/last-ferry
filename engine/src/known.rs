@@ -4,16 +4,30 @@
 use crate::{R, copy::link, disk, line::Place, ours, way::Way};
 use ferry_core::{Print, PublicKey, format::Latest, http::Caller};
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::path::Path;
 
 /// Enough for anybody, and it keeps asking all of them quick. Whoever invited you is kept as well, however many there are,
 /// because their link is only shown once.
 const MOST: usize = 50;
 const FILE: &str = "sources.json";
 
-fn rows(home: &Path) -> Vec<Value> {
-    let read = || serde_json::from_slice::<Vec<Value>>(&fs::read(home.join(FILE)).ok()?).ok();
-    read().unwrap_or_default().into_iter().filter(|s| key(s).is_some()).collect()
+fn rows(home: &Path) -> R<Vec<Value>> {
+    disk::saved(&home.join(FILE), "source list", |s| {
+        key(s).is_some()
+            && s.get("invites").is_none_or(|all| {
+                all.as_array().is_some_and(|items| {
+                    items.iter().all(|one| {
+                        one.as_array().is_some_and(|parts| matches!(parts.len(), 2 | 3))
+                            && one[0].is_string()
+                            && one[1].as_str().and_then(Print::read).is_some()
+                            && one.get(2).is_none_or(Value::is_string)
+                    })
+                })
+            })
+            && s.get("key").is_none_or(|lock| lock.as_u64().is_some_and(|n| u8::try_from(n).is_ok()))
+            && (s.get("number").is_none() && s.get("list").is_none()
+                || s["number"].is_u64() && s["list"].as_str().and_then(Print::read).is_some())
+    })
 }
 fn key(row: &Value) -> Option<PublicKey> {
     link(row["link"].as_str()?).ok().map(|place| place.by)
@@ -30,7 +44,7 @@ fn invites<'a>(row: &'a Value, host: &str) -> impl Iterator<Item = (&'a str, Pri
 /// Where a link leads, with what we know about whoever's there: the newest of their keys, and what lets us in. If the link
 /// says nothing about that, it's the invitation they gave us before, or that we're one of their devices.
 pub(crate) fn place(home: &Path, text: &str) -> R<Place> {
-    Ok(met(link(text)?, &rows(home), ours::way(home)?.as_ref()))
+    Ok(met(link(text)?, &rows(home)?, ours::way(home)?.as_ref()))
 }
 fn met(place: Place, rows: &[Value], ours: Option<&Way>) -> Place {
     let row = rows.iter().find(|s| key(s) == Some(place.by));
@@ -46,21 +60,23 @@ fn met(place: Place, rows: &[Value], ours: Option<&Way>) -> Place {
 }
 /// Everybody to ask, with whoever you chose first. A plain server is asked in the open, so it never hears about something
 /// that came over a private line.
-pub(crate) fn askable(home: &Path, chosen: Option<Place>) -> Vec<Place> {
-    let (rows, ours) = (rows(home), ours::way(home).ok().flatten());
+pub(crate) fn askable(home: &Path, chosen: Option<Place>) -> R<Vec<Place>> {
+    let (rows, ours) = (rows(home)?, ours::way(home).ok().flatten());
     let open = chosen.as_ref().is_some_and(|place| place.plain);
     let known = rows.iter().filter_map(|s| link(s["link"].as_str()?).ok());
     let mut all: Vec<Place> = chosen.into_iter().chain(known).map(|to| met(to, &rows, ours.as_ref())).collect();
     if !open && all.iter().any(|place| !place.plain) {
         all.retain(|place| !place.plain);
     }
-    all
+    Ok(all)
 }
 /// The newest thing we've seen from this key, so nobody can show us an older one and say it's new.
-pub(crate) fn seen(home: &Path, by: PublicKey) -> Option<(u8, Latest)> {
-    let row = rows(home).into_iter().find(|s| key(s) == Some(by))?;
-    let lock = u8::try_from(row["key"].as_u64().unwrap_or(0)).ok()?;
-    Some((lock, Latest { by, number: row["number"].as_u64()?, list: Print::read(row["list"].as_str()?)? }))
+pub(crate) fn seen(home: &Path, by: PublicKey) -> R<Option<(u8, Latest)>> {
+    let row = rows(home)?.into_iter().find(|s| key(s) == Some(by));
+    Ok(row.and_then(|row| {
+        let lock = u8::try_from(row["key"].as_u64().unwrap_or(0)).ok()?;
+        Some((lock, Latest { by, number: row["number"].as_u64()?, list: Print::read(row["list"].as_str()?)? }))
+    }))
 }
 fn write(home: &Path, rows: &[Value]) -> R<()> {
     disk::secret(&home.join(FILE), &serde_json::to_vec_pretty(&rows)?)
@@ -69,7 +85,7 @@ fn write(home: &Path, rows: &[Value]) -> R<()> {
 /// shown us who they are, so a link that doesn't work never replaces one that does.
 pub(crate) fn remember(home: &Path, to: &Place, (lock, now): &(u8, Latest)) -> R<()> {
     let _turn = disk::turn(home, FILE)?;
-    let mut rows = rows(home);
+    let mut rows = rows(home)?;
     // The one that worked, before any others they gave us.
     let used = to
         .way
@@ -104,7 +120,7 @@ pub(crate) fn remember(home: &Path, to: &Place, (lock, now): &(u8, Latest)) -> R
 /// It turned out to be one of your own devices, so you aren't its guest any more.
 pub(crate) fn not_a_guest(home: &Path, by: PublicKey) -> R<()> {
     let _turn = disk::turn(home, FILE)?;
-    let mut rows = rows(home);
+    let mut rows = rows(home)?;
     let mut was = rows.iter_mut().filter(|s| key(s) == Some(by) && invites(s, "").next().is_some());
     let Some(row) = was.next() else { return Ok(()) };
     row["invites"] = json!([]);
@@ -112,24 +128,25 @@ pub(crate) fn not_a_guest(home: &Path, by: PublicKey) -> R<()> {
 }
 
 /// Try the named publisher first. Other addresses qualify only through their own signed listings.
-pub(crate) fn routes(home: &Path, by: PublicKey, release: Option<Print>) -> impl Iterator<Item = String> + '_ {
-    let sources = rows(home);
+pub(crate) fn routes(home: &Path, by: PublicKey, release: Option<Print>) -> R<impl Iterator<Item = String> + '_> {
+    let sources = rows(home)?;
     let direct = sources.iter().find(|s| key(s) == Some(by)).and_then(|s| s["link"].as_str()).map(str::to_owned);
     let private = direct.as_deref().and_then(|s| link(s).ok()).is_some_and(|p| !p.plain);
     // A working publisher should cost no reads of other shelves, however large they are.
-    direct.into_iter().chain(sources.into_iter().filter_map(move |source| {
+    Ok(direct.into_iter().chain(sources.into_iter().filter_map(move |source| {
         let id = release?;
         let text = source["link"].as_str()?;
         let place = link(text).ok()?;
         (place.by != by && !(private && place.plain) && crate::catalogue::offers(home, place.by, by, id))
             .then(|| text.to_owned())
-    }))
+    })))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use ferry_core::SecretKey;
+    use std::fs;
 
     /// An invitation is shown once, so it can't be the thing that makes room.
     #[test]
@@ -147,7 +164,7 @@ mod tests {
         for n in 2..60 {
             met(n, None);
         }
-        assert_eq!(rows(&home).len(), MOST + 1);
+        assert_eq!(rows(&home).unwrap().len(), MOST + 1);
         assert!(place(&home, &link(1)).unwrap().way == Some(way));
         assert!(place(&home, &link(2)).unwrap().way.is_none());
         not_a_guest(&home, super::link(&link(1)).unwrap().by).unwrap();
