@@ -33,6 +33,7 @@ test "two repeated deliveries keep a single local page open":
   clock settle
   clock data
   expect state opening == 1
+  expect state jumps == 1
   tap "replay"
   clock data
   expect state wakes == 1
@@ -41,8 +42,42 @@ test "two repeated deliveries keep a single local page open":
   clock data
   expect state wakes == 2
   expect state opening == 1
+  expect state jumps == 1
   expect state release == "r2"
   expect state on == 3
+  expect state previewing_link == true
+  expect state saving_for == ""
+  back
+  clock settle
+  clock data
+  expect state release == ""
+  expect tree has "other"
+test "a redelivered handoff previews once and leaves the shelf one step away":
+  size 390x844
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "ferry:key/release?page=print"
+  answer call "openComic" with {"release":"r2","page":4}
+  tap "copy-go"
+  clock data
+  clock settle
+  clock data
+  expect state opening == 1
+  expect state jumps == 1
+  expect state on == 4
+  tap "replay"
+  clock data
+  expect state wakes == 1
+  tap "replay"
+  clock settle
+  clock data
+  expect state wakes == 2
+  expect state opening == 1
+  expect state jumps == 1
+  expect state release == "r2"
+  expect state on == 4
   expect state previewing_link == true
   expect state saving_for == ""
   back
