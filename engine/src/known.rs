@@ -14,6 +14,7 @@ const FILE: &str = "sources.json";
 fn rows(home: &Path) -> R<Vec<Value>> {
     disk::saved(&home.join(FILE), "source list", |s| {
         key(s).is_some()
+            && s.get("shelf").is_none_or(|id| id.is_null() || id.as_str().and_then(Print::read).is_some())
             && s.get("invites").is_none_or(|all| {
                 all.as_array().is_some_and(|items| {
                     items.iter().all(|one| {
@@ -49,7 +50,11 @@ pub(crate) fn place(home: &Path, text: &str) -> R<Place> {
 fn met(place: Place, rows: &[Value], ours: Option<&Way>) -> Place {
     let row = rows.iter().find(|s| key(s) == Some(place.by));
     let lock = row.and_then(|s| u8::try_from(s["key"].as_u64()?).ok()).unwrap_or(0);
-    let kept = row.and_then(|r| invites(r, &place.host).next());
+    let kept = rows
+        .iter()
+        .filter(|s| key(s) == Some(place.by))
+        .flat_map(|s| invites(s, &place.host))
+        .min_by_key(|(at, ..)| *at != place.host);
     let guest = kept.map(|(_, key, _)| Way::new(Caller::Guest, key));
     let way = place.way.clone().or_else(|| guest.clone()).or_else(|| ours.cloned()).filter(|_| !place.plain);
     let fallback = kept
@@ -70,29 +75,46 @@ pub(crate) fn askable(home: &Path, chosen: Option<Place>) -> R<Vec<Place>> {
     }
     Ok(all)
 }
-/// The newest thing we've seen from this key, so nobody can show us an older one and say it's new.
-pub(crate) fn seen(home: &Path, by: PublicKey) -> R<Option<(u8, Latest)>> {
-    let row = rows(home)?.into_iter().find(|s| key(s) == Some(by));
-    Ok(row.and_then(|row| {
-        let lock = u8::try_from(row["key"].as_u64().unwrap_or(0)).ok()?;
-        Some((lock, Latest { by, number: row["number"].as_u64()?, list: Print::read(row["list"].as_str()?)? }))
-    }))
+/// Key replacement applies to every shelf. Sequence numbers apply to just one.
+fn check_rows(rows: &[Value], now: &(u8, Latest)) -> R<()> {
+    let by = now.1.by;
+    for row in rows.iter().filter(|s| key(s) == Some(by)) {
+        let lock = u8::try_from(row["key"].as_u64().unwrap_or(0))?;
+        if lock > now.0 {
+            return Err(ferry_core::Fault::OldKey.into());
+        }
+        if !matches_shelf(row, &now.1) {
+            continue;
+        }
+        if let (Some(number), Some(list)) = (row["number"].as_u64(), row["list"].as_str().and_then(Print::read)) {
+            let old = Latest { by, number, list, shelf: now.1.shelf };
+            ferry_core::verdict::follows(Some(&(lock, old)), now)?;
+        }
+    }
+    Ok(())
+}
+pub(crate) fn check(home: &Path, now: &(u8, Latest)) -> R<()> {
+    check_rows(&rows(home)?, now)
+}
+fn matches_shelf(row: &Value, now: &Latest) -> bool {
+    key(row) == Some(now.by) && row["shelf"] == json!(now.shelf)
 }
 fn write(home: &Path, rows: &[Value]) -> R<()> {
     disk::secret(&home.join(FILE), &serde_json::to_vec_pretty(&rows)?)
 }
-/// Puts this one first. Somebody with the same key has only moved, so their old address goes. It's only written once they've
+/// Replace the address for this shelf alone. Save only after the publisher has
 /// shown us who they are, so a link that doesn't work never replaces one that does.
 pub(crate) fn remember(home: &Path, to: &Place, (lock, now): &(u8, Latest)) -> R<()> {
     let _turn = disk::turn(home, FILE)?;
     let mut rows = rows(home)?;
+    check_rows(&rows, &(*lock, now.clone()))?;
     // The one that worked, before any others they gave us.
     let used = to
         .way
         .as_ref()
         .filter(|way| way.caller == Caller::Guest)
         .map(|way| (to.host.as_str(), way.key(), to.fallback.as_deref()));
-    let had = rows.iter().find(|s| key(s) == Some(now.by)).into_iter().flat_map(|s| invites(s, &to.host));
+    let had = rows.iter().find(|s| matches_shelf(s, now)).into_iter().flat_map(|s| invites(s, &to.host));
     let had = had.filter(|(at, key, _)| used.is_none_or(|(host, new, _)| *at != host && *key != new));
     let all: Vec<_> = used
         .into_iter()
@@ -102,12 +124,11 @@ pub(crate) fn remember(home: &Path, to: &Place, (lock, now): &(u8, Latest)) -> R
             None => json!([at, key.to_string()]),
         })
         .collect();
-    let row =
-        json!({ "link": to.link(), "invites": all, "key": lock, "number": now.number, "list": now.list.to_string() });
+    let row = json!({ "shelf": now.shelf, "link": to.link(), "invites": all, "key": lock, "number": now.number, "list": now.list.to_string() });
     if rows.first() == Some(&row) {
         return Ok(());
     }
-    rows.retain(|s| key(s) != Some(now.by));
+    rows.retain(|s| !matches_shelf(s, now));
     rows.insert(0, row);
     let mut others = 0;
     rows.retain(|s| {
@@ -123,23 +144,28 @@ pub(crate) fn not_a_guest(home: &Path, by: PublicKey) -> R<()> {
     let mut rows = rows(home)?;
     let mut was = rows.iter_mut().filter(|s| key(s) == Some(by) && invites(s, "").next().is_some());
     let Some(row) = was.next() else { return Ok(()) };
-    row["invites"] = json!([]);
+    for one in std::iter::once(row).chain(was) {
+        one["invites"] = json!([]);
+    }
     write(home, &rows)
 }
 
 /// Try the named publisher first. Other addresses qualify only through their own signed listings.
 pub(crate) fn routes(home: &Path, by: PublicKey, release: Option<Print>) -> R<impl Iterator<Item = String> + '_> {
     let sources = rows(home)?;
-    let direct = sources.iter().find(|s| key(s) == Some(by)).and_then(|s| s["link"].as_str()).map(str::to_owned);
-    let private = direct.as_deref().and_then(|s| link(s).ok()).is_some_and(|p| !p.plain);
+    let direct: Vec<_> =
+        sources.iter().filter(|s| key(s) == Some(by)).filter_map(|s| s["link"].as_str().map(str::to_owned)).collect();
+    let private = direct.first().and_then(|s| link(s).ok()).is_some_and(|p| !p.plain);
     // A working publisher should cost no reads of other shelves, however large they are.
-    Ok(direct.into_iter().chain(sources.into_iter().filter_map(move |source| {
-        let id = release?;
-        let text = source["link"].as_str()?;
-        let place = link(text).ok()?;
-        (place.by != by && !(private && place.plain) && crate::catalogue::offers(home, place.by, by, id))
-            .then(|| text.to_owned())
-    })))
+    Ok(direct.into_iter().filter(move |s| !private || link(s).is_ok_and(|p| !p.plain)).chain(
+        sources.into_iter().filter_map(move |source| {
+            let id = release?;
+            let text = source["link"].as_str()?;
+            let place = link(text).ok()?;
+            (place.by != by && !(private && place.plain) && crate::catalogue::offers(home, place.by, by, id))
+                .then(|| text.to_owned())
+        }),
+    ))
 }
 
 #[cfg(test)]
@@ -150,13 +176,32 @@ mod tests {
 
     /// An invitation is shown once, so it can't be the thing that makes room.
     #[test]
+    fn shelf_numbers_are_independent_but_replacement_keys_are_shared() {
+        let by = SecretKey::from_bytes([[17; 32]; 2]).public();
+        let old = Print::of(b"first");
+        let row = json!({"link": format!("http://127.0.0.1:7/#{by}"), "shelf": old, "key": 1,
+                         "number": 20, "list": Print::of(b"known")});
+        let check = |lock, id, number| {
+            check_rows(
+                std::slice::from_ref(&row),
+                &(lock, Latest { by, shelf: Some(id), number, list: Print::of(b"new") }),
+            )
+        };
+        let other = Print::of(b"second");
+        assert!(check(1, other, 1).is_ok());
+        assert!(check(1, old, 19).is_err());
+        assert!(check(1, old, 20).is_err());
+        assert!(check(1, old, 21).is_ok());
+        assert!(check(0, other, 100).is_err());
+    }
+    #[test]
     fn an_invitation_is_never_dropped_to_make_room() {
         let home = std::env::temp_dir().join(format!("ferry-known-{}", std::process::id()));
         fs::create_dir_all(&home).unwrap();
         let link = |n: u8| format!("http://10.0.0.{n}:7077/#{}", SecretKey::from_bytes([[n; 32]; 2]).public());
         let met = |n: u8, way| {
             let to = Place { way, ..super::link(&link(n)).unwrap() };
-            let now = Latest { by: to.by, number: 1, list: Print::of(b"list") };
+            let now = Latest { shelf: None, by: to.by, number: 1, list: Print::of(b"list") };
             remember(&home, &to, &(0, now)).unwrap();
         };
         let way = Way::from_link(Caller::Guest, Print::of(b"secret"));
@@ -179,7 +224,9 @@ mod tests {
         let original = format!("ferry://127.0.0.1:1/?invite={}#{by}", Print::of(b"one"));
         let second = format!("ferry://127.0.0.1:2/?invite={}#{by}", Print::of(b"two"));
         let first = Place { fallback: Some("127.0.0.1:3".into()), ..link(&original).unwrap() };
-        let save = |to: &Place| remember(&home, to, &(0, Latest { by, number: 1, list: Print::of(b"list") })).unwrap();
+        let save = |to: &Place| {
+            remember(&home, to, &(0, Latest { shelf: None, by, number: 1, list: Print::of(b"list") })).unwrap()
+        };
         save(&first);
         save(&link(&second).unwrap());
         let other = original.replace(&Print::of(b"one").to_string(), &Print::of(b"new").to_string());
@@ -200,7 +247,7 @@ mod tests {
         let by = SecretKey::from_bytes([[7; 32]; 2]).public();
         let went = |at: &str, way| {
             let to = Place { way, ..link(&format!("http://{at}#{by}")).unwrap() };
-            remember(&home, &to, &(0, Latest { by, number: 1, list: Print::of(b"list") })).unwrap();
+            remember(&home, &to, &(0, Latest { shelf: None, by, number: 1, list: Print::of(b"list") })).unwrap();
         };
         let way = |secret: &[u8]| Some(Way::from_link(Caller::Guest, Print::of(secret)));
         let kept = |at: &str| place(&home, &format!("http://{at}#{by}")).unwrap().way;

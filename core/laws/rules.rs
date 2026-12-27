@@ -191,7 +191,7 @@ fn every_list_can_be_signed_and_a_huge_one_cant() {
     let item = Item { from: by, release, title: None, series: None, label: None, date: None, docks: None };
     let library = Library { by, name: "Shelf".into(), number: 1, items: vec![item], parts: None };
     assert_eq!(list::open::<Library>(&list::seal(&library, &key).unwrap(), by), Ok(library));
-    let latest = Latest { by, number: 1, list: release };
+    let latest = Latest { shelf: None, by, number: 1, list: release };
     let mut raw = list::seal(&latest, &key).unwrap();
     raw.resize(8192, b' ');
     assert_eq!(list::open::<Latest>(&raw, by), Ok(latest));
@@ -287,8 +287,13 @@ fn only_plain_names_get_in() {
 #[test]
 fn an_old_notice_and_a_stolen_key_are_noticed() {
     let by = SecretKey::from_bytes([[1; 32]; 2]).public();
-    let with = |lock, number, page: &[u8]| (lock, Latest { by, number, list: Print::of(page) });
+    let with = |lock, number, page: &[u8]| (lock, Latest { shelf: None, by, number, list: Print::of(page) });
     let seen = with(1, 3, b"a");
+    let mut scoped = seen.clone();
+    scoped.1.shelf = Some(Print::of(b"one folder"));
+    let raw = list::seal(&scoped.1, &SecretKey::from_bytes([[1; 32]; 2])).unwrap();
+    assert_eq!(list::open::<Latest>(&raw, by), Ok(scoped.1.clone()));
+    assert_eq!(follows(Some(&scoped), &scoped), Ok(()));
     assert_eq!(follows(None, &seen), Ok(()));
     assert_eq!(follows(Some(&seen), &seen), Ok(()), "the same one again is fine");
     assert_eq!(follows(Some(&seen), &with(1, 4, b"b")), Ok(()));
