@@ -35,7 +35,7 @@ export async function examples() {
     // Links only carry HTTPS addresses, so that example keeps its stand-in address.
     const code = readFileSync(new URL(file, here), "utf8"), real = file === "link.mjs" ? code.replaceAll("KEY", key.id) : inward(code), sh = file.endsWith(".sh"); writeFileSync(`${tmp}/${file}`, real)
     const kid = spawn(sh ? "sh" : process.execPath, [file], { cwd: tmp, timeout: 60000 }); let out = "", err = ""; kid.stdout.on("data", d => out += d); kid.stderr.on("data", d => err += d)
-    const [exit] = await once(kid, "close"); if (exit || !out.trim()) throw Error(`The docs example ${file} doesn't work\n${err || "It printed nothing"}`)
+    const [exit, signal] = await once(kid, "close"); if (exit !== 0 || !out.trim()) throw Error(`The docs example ${file} doesn't work\n${signal || err || "It printed nothing"}`)
     if (/127\.0\.0\.1|ferry-docs-|undefined/.test(outward(out))) throw Error(`The docs example ${file} shows something it shouldn't:\n${outward(out)}`)
     const said = brief(outward(out).trim()); if (said.length > 600 || said.split("\n").length > 12) throw Error(`The docs example ${file} prints too much to read:\n${said}`)
     return [file.split(".")[0], { code: code.trim(), out: said, lang: sh ? "sh" : "js" }]
