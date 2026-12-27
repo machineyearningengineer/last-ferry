@@ -7,10 +7,23 @@ const button = (text, name, run) => Object.assign(el("button", text, name), { ty
 
 /* Lists and pages */
 const lists = new Map
-/** A chapter's signed list. Asked for once. */
-const open = i => { if (!lists.has(i.release)) lists.set(i.release, (async () => { const raw = await get(`${here}/f/${i.release}`, 4 << 20); if (await sha(raw) !== i.release) throw Error("This list was changed"); const r = await signed(raw, i.from); if (!sound(r.files)) throw Error("This list is broken"); return { ...r, docks: [here] } })()); return lists.get(i.release) }
+/** Share a request with the cover. A failed request can be tried again. */
+const open = i => {
+  if (!lists.has(i.release)) {
+    const pending = (async () => {
+      const raw = await get(`${here}/f/${i.release}`, 4 << 20)
+      if (await sha(raw) !== i.release) throw Error("This list was changed")
+      const r = await signed(raw, i.from)
+      if (!sound(r.files)) throw Error("This list is broken")
+      return { ...r, docks: [here] }
+    })()
+    lists.set(i.release, pending)
+    pending.catch(() => lists.delete(i.release))
+  }
+  return lists.get(i.release)
+}
 const draw = async (r, n, into) => {
-  const [blob] = await page(r, n), img = new Image; img.src = URL.createObjectURL(blob); img.alt = r.files[n].alt ?? ""; await img.decode()
+  const [blob] = await page(r, n), img = new Image; img.src = URL.createObjectURL(blob); img.alt = r.files[n].alt ?? ""; try { await img.decode() } catch (error) { URL.revokeObjectURL(img.src); throw error }
   if (!into.isConnected) return URL.revokeObjectURL(img.src)
   // Some lists don't say how tall a page is. Keep the same picture in view as earlier ones arrive.
   const bottom = into.classList.contains("page") ? into.getBoundingClientRect().bottom : Infinity
@@ -69,7 +82,14 @@ async function read(i, raw) {
       if (!/^[1-9][0-9]{0,3}$/.test(file) || file > r.files.length || r.files.some(f => f.whole) || !opens(r.files[file - 1])) throw Error("This link doesn’t point to a picture in this chapter.")
       start = file - 1
     }
-    const load = near("1800px", e => !opens(r.files[e.n]) ? e.textContent = `Page ${e.n + 1}. ${CANT}.` : draw(r, e.n, e).catch(x => { e.textContent = `Page ${e.n + 1}: ${x.message}` }))
+    // Observe reading progress only after a page is on screen. A placeholder can also intersect.
+    const load = near("1800px", async e => {
+      if (!opens(r.files[e.n])) { e.textContent = `Page ${e.n + 1}. ${CANT}.`; return }
+      try {
+        await draw(r, e.n, e)
+        if (mine === turn && e.classList.contains("in")) seen.observe(e)
+      } catch (x) { e.textContent = `Page ${e.n + 1}: ${x.message}` }
+    })
     const seen = new IntersectionObserver(all => all.forEach(e => { if (e.isIntersecting && mine === turn) { $("#bar output").textContent = `${e.target.n + 1} of ${r.files.length}`; keep(i, e.target.n + 1, r.files.length) } }), { rootMargin: "-45% 0px -45% 0px" }); free = [() => load.disconnect(), () => seen.disconnect()]
     for (const [n, { wide, tall }] of r.files.entries()) {
       const e = el("div", "", "page"); e.n = n
@@ -80,9 +100,9 @@ async function read(i, raw) {
       $("#pages").append(e)
     }
     // Start from the page you were on, with it at the top, and only then watch where you are.
-    $("#pages").children[start].scrollIntoView(); for (const e of $("#pages").children) { load.observe(e); seen.observe(e) }
+    $("#pages").children[start].scrollIntoView(); for (const e of $("#pages").children) load.observe(e)
     $("#after").replaceChildren(el("h2", after ? "Next" : "That’s all of it"), ...after ? [button(after.title, "go", () => location.replace(`#/${after.release}`))] : [], button("Back to the shelf", after ? "plain" : "go", () => go(""))); $("#after").hidden = false
-  } catch (e) { $("#pages").replaceChildren(el("div", e.message, "page")) }
+  } catch (e) { if (mine === turn) $("#pages").replaceChildren(el("div", e.message, "page")) }
 }
 /** Shows whatever the address says. */
 function follow() {
