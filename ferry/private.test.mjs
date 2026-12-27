@@ -1,5 +1,6 @@
 // What you keep private, checked from outside: a guest who knows exactly what to ask for hears the same as if it had never been
 // there, and your own devices still get all of it. node ferry/private.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -8,7 +9,7 @@ import { connect as secure } from "node:tls"
 import { zip } from "../prototype/onefile.mjs"
 import { invite, keyOf, own, proof } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-private-"), stops = []
 let bad = 0
 process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

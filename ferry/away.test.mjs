@@ -1,4 +1,5 @@
 // A drive or a network share that isn't there, checked from outside: nothing is taken off the shelf, sharing carries on, and when it's back there's nothing to repair. node ferry/away.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
@@ -7,7 +8,7 @@ import { DatabaseSync } from "node:sqlite"
 import { zip } from "../prototype/onefile.mjs"
 import { own as page } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-away-"), up = []
 let bad = 0
 process.on("exit", () => { for (const p of up) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

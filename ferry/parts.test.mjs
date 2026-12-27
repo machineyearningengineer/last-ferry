@@ -1,4 +1,5 @@
 // A long shelf, checked from outside: it's sent in parts, a small change stays small, and other programs can read it. node ferry/parts.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -8,7 +9,7 @@ import { share as shelf, visit } from "../prototype/library.mjs"
 import { newKey, seal, sha } from "../prototype/pack.mjs"
 import { link as invited, near, keyOf } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-parts-"), up = []
 let bad = 0
 process.on("exit", () => { for (const p of up) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
