@@ -101,9 +101,19 @@ check_reader() (
   probe ../new shelf >shelf || exit 1
   jq -es --arg id "$release" 'length == 1 and (.[0].works | length == 1 and
     (.[0] | .release == $id and .page == 2 and .pages == 2))' shelf >/dev/null || exit 1
-  probe ../new pages "$release" >pages || exit 1
-  jq -es --arg id "$release" 'length == 1 and
-    (.[0] | .release == $id and .page == 2 and .marks == [1])' pages >/dev/null
+  check_page() {
+    probe "$1" pages "$release" >pages || return 1
+    jq -es --arg id "$release" --argjson page "$2" --argjson mark "$3" 'length == 1 and
+      (.[0] | .release == $id and .page == $page and .marks == [$mark])' pages >/dev/null
+  }
+  check_page ../new 2 1 || exit 1
+  # A reader can understand existing facts but fail to save new ones. Move
+  # backwards and replace a mark, then reopen the result in both versions.
+  probe ../new read "$release" --page 1 >/dev/null || exit 1
+  probe ../new mark "$release" --page 1 --off >/dev/null || exit 1
+  probe ../new mark "$release" --page 2 >/dev/null || exit 1
+  check_page ../new 1 2 || exit 1
+  check_page ../../ferry 1 2
 )
 
 activate() {
