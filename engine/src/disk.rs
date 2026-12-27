@@ -91,13 +91,10 @@ pub(crate) fn turn(home: &Path, name: &str) -> R<File> {
 }
 /// Writes something only you can read. It's either all there or not there at all.
 pub(crate) fn secret(at: &Path, what: &[u8]) -> R<()> {
-    let part = at.with_added_extension("part");
-    let _ = fs::remove_file(&part);
-    let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&part)?;
-    f.write_all(what)?;
-    f.sync_all()?;
-    Ok(fs::rename(part, at)?)
+    durable::replace(at, what, sync)
 }
+mod durable;
+pub(crate) use durable::{sync, unsupported};
 pub(crate) fn free(dir: &Path) -> R<u64> {
     let v = rustix::fs::statvfs(dir)?;
     Ok(v.f_bavail.saturating_mul(v.f_frsize))

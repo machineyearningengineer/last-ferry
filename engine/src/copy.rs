@@ -195,7 +195,7 @@ impl Copier<'_> {
                 }
                 fs::remove_file(&part)?; // a page went bad while it waited, so fetch that one again
             };
-            File::open(&dir)?.sync_all()?; // the name survives a power cut too
+            disk::sync(&File::open(&dir)?)?; // the name survives a power cut too
             if !scan::add(shelf, &to)? {
                 return Err("what was saved isn't what was sent".into());
             }
@@ -220,7 +220,7 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
     add(about::INSIDE, about::inside(list, &note.title).as_bytes())?;
     add(archive::SEAL, raw)?;
     out.write_all(&writer.finish()?)?;
-    out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+    disk::sync(&out.into_inner().map_err(|e| e.into_error())?)?;
     Ok(true)
 }
 /// Gives a finished file its name in one step, without ever replacing something that's already there.
