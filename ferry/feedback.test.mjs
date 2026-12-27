@@ -25,10 +25,10 @@ function run(args, input, success = true) {
 }
 
 function call(short, fields) {
-  const params = short ? { name: "do", arguments: { action: "feedback", with: fields } }
+  const params = short ? { name: "manage", arguments: { action: "feedback", with: fields } }
     : { name: "feedback", arguments: fields }
   const input = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }) + "\n"
-  return JSON.parse(run(["mcp", root, "--data", join(root, "data"), ...(short ? ["--short"] : [])], input))
+  return JSON.parse(run(["mcp", root, "--data", join(root, "data"), ...(short ? [] : ["--full"])], input))
 }
 
 try {
