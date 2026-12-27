@@ -20,9 +20,12 @@ There are three ways, from a minute’s work to as much as you like. They mix.
 
 That’s a whole theme. Ferry works out the other colours from those three. It’s only data, so opening somebody else’s is harmless, and the same file works in the app and on the page you share.
 
-On a phone, choose **Theme and layout**, then **Open a theme file**. Or:
+In **Theme and layout**, choose a swatch or **Open a theme file**. Compare colours on your own shelf with the left and right arrows. **Keep** (Enter) saves the choice. **Cancel** (Escape) leaves your shelf as it was. A file that fails the contrast checks stays out of your themes.
+
+From Terminal, preview the file before saving it.
 
 ```sh
+ferry theme --preview "$(cat sea.json)" ~/Comics
 ferry restyle --theme "$(cat sea.json)" ~/Comics
 ferry restyle --theme Kelp ~/Comics          # one Ferry comes with
 ferry theme ~/Comics                         # what you’re wearing, and the others

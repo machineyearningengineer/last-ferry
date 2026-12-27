@@ -92,7 +92,14 @@ fn says(kept: &Wardrobe) -> R<Answer> {
     Ok(Answer::new(data, text))
 }
 pub(crate) fn theme(a: &Asked) -> R<Answer> {
-    says(&Wardrobe::open(a.home))
+    let mut kept = Wardrobe::open(a.home);
+    if let Some(file) = a.text("preview") {
+        kept.wearing = add(&mut kept, file)?;
+        let mut answer = says(&kept)?;
+        answer.text = answer.text.replacen("Wearing ", "Previewing ", 1);
+        return Ok(answer);
+    }
+    says(&kept)
 }
 pub(crate) fn restyle(a: &Asked) -> R<Answer> {
     let mut kept = Wardrobe::open(a.home);
