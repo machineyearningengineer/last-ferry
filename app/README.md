@@ -90,6 +90,10 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 
 **How far you are** is a ferry route, and it’s the same one everywhere: under a cover for the series, down the side for its chapters, and along the bottom while you read. Solid is behind you, amber is where you are and dashes are ahead. Nothing shows one until you’ve started.
 
+## Keeping a source change
+
+If you maintain your own version of Ferry, [replay a source profile](profiles.md) in an isolated Git repository. The normal reader needs none of these tools.
+
 ## Build it
 
 You need Xcode, Rust, Node 24.8 or newer and a checkout of [Exact](https://github.com/expo/exact).
