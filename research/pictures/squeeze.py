@@ -17,7 +17,6 @@ def best(ref,k):
         if s>=GOAL: ans=(n,q,s); hi=q-1
         else: lo=q+1
     return ans
-jobs=[]
 with cf.ThreadPoolExecutor(6) as ex:
     refs=[]
     for i in (1,2,3,4):

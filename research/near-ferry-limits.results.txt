@@ -1,0 +1,10 @@
+Synthetic relay paths, four seeds (0 to 3), 360 planned chapters per home. No traffic or page sizes.
+Final four rows target 5% watching relays, rounded to whole ferries. Other rows use 30 watchers.
+Case                       watching   caught    seen  severity   alone    hits
+Fast                           4.7%    10.6%    5.5%     52.0%   90.6%  565870
+Friends only                   4.7%     0.0%    0.0%       n/a   94.3%  317870
+Friends only, 5% hostile       4.7%     4.5%    2.6%     57.2%   94.2%  302930
+Fast, 300 homes                5.2%    12.5%    6.6%     52.8%   90.7%   47230
+Fast, 1000 homes               4.8%     9.7%    4.9%     50.5%   91.5%  147270
+Fast, 4000 homes               5.0%    11.1%    5.7%     51.4%   90.8%  585310
+Fast, 12000 homes              5.0%    10.8%    5.6%     51.7%   90.8% 1775930

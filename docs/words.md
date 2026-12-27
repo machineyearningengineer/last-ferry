@@ -14,6 +14,10 @@
 | Fleet | Everyone carrying the same release | Swarm |
 | Release | One chapter, exactly as published | Immutable artifact |
 
+## Privacy choices
+
+Name who can see or do something. For example, “Only people you invite can copy this shelf” tells a reader who has access. Avoid “private mode” or “anonymous”. Explain what a source still sees before asking somebody to share or download.
+
 ## Comparisons that help
 
 - **Podcasts.** Anyone can host, any app can play. Here, the show survives its host.

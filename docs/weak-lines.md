@@ -17,6 +17,8 @@ Use `ferry hold Books` to pause downloads and keep what’s arrived. Ask for the
 
 A page link tells your reader where to start. Ferry doesn’t send the page parameter to the source. A source may still infer which page you’re reading from the order of requests.
 
+To avoid sending a fresh request each time you start a chapter, save the series before you read. On the series page, choose **Save all** or **Save … more**. For a listed series you can also run `ferry resume Books --id SERIES_ID`. This uses more space. Sources can still see which files you fetched and when. Reading a saved chapter offline needs no page request.
+
 Several sources can send different pages at once. That can shorten the wait, and each source you contact can see your address, the files you request and when. Ferry checks [which shelves listed the chapter](../ferry/listed.test.mjs) before asking for its pages. A private line protects the transfer from people along the way. It still tells the source what to send.
 
 If a publisher is unreachable, an exact link can use a [saved mirror](../research/portable-copy.md) that listed that release by that publisher. The mirror then sees the request. A failed check of the publisher’s answer stops the copy. See [who learns what](privacy.md#portable-comic-links).
