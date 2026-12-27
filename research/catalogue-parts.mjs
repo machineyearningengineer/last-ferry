@@ -1,4 +1,5 @@
 // The JavaScript publisher writes a dock. A fresh release CLI process reads it on each turn.
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { execFile, spawnSync } from "node:child_process"
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
@@ -7,7 +8,7 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { newKey, pack, put, sha } from "../prototype/pack.mjs"
 
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const root = mkdtempSync(join(tmpdir(), "ferry-catalogue-"))
 const books = join(root, "Books"), home = join(root, "home"), dock = join(root, "dock")
 const file = print => join(dock, "f", print)

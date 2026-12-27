@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/container.yml'
       - 'ferry/container/**'
+      # A new crate has to be let into the build too, or it stops here first.
+      - '**/Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
   push:

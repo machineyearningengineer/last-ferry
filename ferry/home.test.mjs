@@ -1,5 +1,6 @@
 // The folder Ferry keeps its things in: only you can open it, and several programs can start in it at once.
 //   cargo build --release -p ferry && node ferry/home.test.mjs
+import { fileURLToPath } from "node:url"
 import { own } from "./invited.mjs"
 import { once } from "node:events"
 import { spawn } from "node:child_process"
@@ -8,7 +9,7 @@ import { randomBytes } from "node:crypto"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, tmp = mkdtempSync(tmpdir() + "/ferry-home-"); let bad = 0
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url)), tmp = mkdtempSync(tmpdir() + "/ferry-home-"); let bad = 0
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }))
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
 const picture = n => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(n)])

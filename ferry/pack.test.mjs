@@ -1,11 +1,12 @@
 // Moving house, checked from outside: a shelf goes into one file, comes out on a computer that has never seen it, and nothing is lost or changed. node ferry/pack.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync, writeSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { onefile, zip } from "../prototype/onefile.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-pack-"), at = n => `${tmp}/${n}`
 let bad = 0
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }))
@@ -25,8 +26,11 @@ ferry("old", "look"); const night = who => ferry(who, "series").is.series.find(s
 const [one, two] = of("old"); ferry("old", "read", one.release); ferry("old", "read", two.release, "--page", "3"); ferry("old", "mark", two.release, "--page", "2"); ferry("old", "turn", night("old").id, "rtl"); ferry("old", "restyle", "--shelf", "list"); ferry("old", "limit", "--gigabytes", "7"); ferry("old", "allow", "https://reader.example")
 const before = prints("old"), kept = before.split("\n").filter(l => !l.startsWith("diary")).join("\n")
 
+writeFileSync(at("list.xml"), "<myanimelist><manga><manga_mangadb_id>12</manga_mangadb_id><manga_title>Only remembered</manga_title><my_read_chapters>3</my_read_chapters></manga></myanimelist>")
+ferry("old", "import", "--file", at("list.xml"))
 const plain = ferry("old", "pack", at("shelf.ferry")), small = ferry("old", "pack", at("small.ferry"), "--small"), raw = readFileSync(at("shelf.ferry"))
 T("a shelf goes into one file, and the folder isn't touched", plain.code === 0 && small.code === 0 && plain.is.files === 8 && prints("old") === before, plain.said.trim())
+T("it counts remembered works that need a separate export", plain.is.rememberedOutsidePack === 1, plain.said.trim())
 T("it says what it couldn't take", plain.is.other === 1)
 T("--small is smaller", statSync(at("small.ferry")).size < statSync(at("shelf.ferry")).size * .95, `${statSync(at("shelf.ferry")).size} to ${statSync(at("small.ferry")).size}`)
 { mkdirSync(at("scans")); copyFileSync(`${at("old")}/later.pdf`, `${at("scans")}/later.pdf`); ferry("scans", "pack", at("scans.ferry"), "--small"); ferry("scanned", "unpack", at("scans.ferry")); const [was, now] = [`${at("scans")}/later.pdf`, at("scans.ferry")].map(f => statSync(f).size); T("pages inside a PDF get smaller too, and come back the same", now < was * .9 && prints("scanned") === prints("scans"), `${was} to ${now}`) }

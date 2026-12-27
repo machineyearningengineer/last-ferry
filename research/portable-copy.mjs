@@ -1,4 +1,5 @@
 // Independent loopback shelves. Only the release CLI reads from the local servers.
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -9,7 +10,7 @@ import { fromCbz } from "../prototype/cbz.mjs"
 import { link, webLink } from "../prototype/link.mjs"
 import { newKey, pack, put, sha } from "../prototype/pack.mjs"
 
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const root = mkdtempSync(join(tmpdir(), "ferry-portable-"))
 const check = (label, condition) => { assert.ok(condition, label); console.log("ok  " + label) }
 const servers = new Set()

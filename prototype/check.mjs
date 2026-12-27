@@ -1,9 +1,10 @@
 // Runs every test and saves what they said. The website reads its numbers from these files.
 // The sharing tests measure time, so each of those runs alone after the others finish.
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { writeFileSync } from "node:fs"
 
-const here = new URL(".", import.meta.url).pathname
+const here = fileURLToPath(new URL(".", import.meta.url))
 const together = [["dock", "test.mjs"], ["library", "library.test.mjs"], ["extras", "extras.test.mjs"], ["open", "open.test.mjs"], ["format", "format.test.mjs"], ["community", "community.test.mjs"], ["community-rules", "community-rules.test.mjs"], ["community-store", "community-store.test.mjs"], ["community-migration", "../research/community-migration.mjs"], ["discussion-pages", "discussion-pages.test.mjs"], ["supporters", "../research/supporters.mjs"], ["line", "line.test.mjs"], ["shelf", "shelf.test.mjs"], ["tree", "tree.mjs"], ["budget", "budget.test.mjs"], ["scale", "scale.mjs"], ["pieces", "../research/shards.test.mjs"]]
 const run = (file, ...args) => new Promise(done => {
   let said = ""; const kid = spawn(process.execPath, [here + file, ...args], { timeout: 300000 })

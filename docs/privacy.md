@@ -99,7 +99,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
 | Copy from a plain file server, with `?plain` | The same as any website. **Anybody on the way can read it too,** because it isn’t a private line |
 | Connect to a server, browse or save chapters | The server sees your address, any sign-in you supply and which lists and files you request. Ferry saves connection details on this device |
-| Read one page from a server | The server can see each page you request and when. It may record those requests. Ferry sends no progress update. The Apple apps retain up to three recent images as temporary files and clear them when the app next starts |
+| Read one page from a server | The server can see each page you request and when. It may record those requests and move your bookmark, even when Ferry asks Kavita to leave it alone. Ferry does not send your local reading place when streaming. The Apple apps retain up to three recent images as temporary files and clear them when the app next starts |
 | Compare places or use the server’s place | The Komga or Kavita server gets your usual sign-in, the catalogue request and the ID of the book or chapter you asked about. It doesn’t get your local page |
 | Send my place | That same server also gets the page or that you’ve finished. Kavita gets the library, series and volume IDs too. [Only when you ask](fitting-in.md#compare-reading-progress) |
 | Ask AniList for details | AniList sees your address and the title you send, even for a private series. You choose which details to keep on your own devices |

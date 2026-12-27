@@ -226,7 +226,7 @@ pub(super) fn sort(shelf: &Shelf, all: Vec<Fact>, plan: &mut Plan, odd: &mut Vec
                 ended: told("ended"),
                 ..Row::default()
             };
-            plan.add(row, odd)?;
+            plan.add(row, odd, "Ferry", 0, Some(one.id))?;
         }
     }
     let (now, have) = (shelf.tick()?, shelf.facts()?);
