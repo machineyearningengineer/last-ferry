@@ -27,16 +27,30 @@ Before publication, [Town](../research/town/README.md) copies a chapter to 100 s
 
 If Edge build `a76dac8` stops with “bundle file extension not supported”, its embedded installer gave the verification file no extension. The existing program and library stay in place. From an updated checkout, run `FERRY_EDGE=1 sh site/online/install.sh` to install the current Edge build with the corrected verifier. Set `FERRY_DIR` to the existing program’s directory if you installed outside `~/.local/bin`. Use the same command for the next Edge update if the installed build is still `a76dac8`.
 
-`ferry update` uses the installer embedded in the running program. The current installer needs [GitHub CLI](https://cli.github.com/) and [jq](https://jqlang.org/download/), with no GitHub login. It verifies the build before extraction and swaps it in. Older binaries carry their original checks. To get the new verification on that first upgrade, use the [current installer](downloads.md#mac-and-linux). **Whatever you’re sharing carries on with it by itself.** Nobody is cut off, and you don’t start anything again.
+`ferry update` uses the installer embedded in the running program. The current installer needs [GitHub CLI](https://cli.github.com/) and [jq](https://jqlang.org/download/), with no GitHub login. It verifies the build before extraction and swaps it in. Older binaries carry their original checks. To get the new verification on that first upgrade, use the [current installer](downloads.md#mac-and-linux). When a running server notices the change, it tries to hand over the open connection.
 
 1. A ferry that’s sharing notices that its own file changed.
 2. It has the new one read your folder first, while it carries on serving. A version that can’t do that never takes over.
-3. It lets the people inside finish, and keeps the door open for the next ones to queue.
+3. It gives active transfers up to 30 seconds to finish. Longer downloads may need to resume.
 4. It becomes the new version: the same process and the same port.
 
 [A test](../ferry/update.test.mjs) does it twice with eight people asking non-stop and one on a slow line. None of over 20,000 calls failed. It works however the file got there, so a package manager is fine too. [`handover.rs`](../engine/src/handover.rs) has all of it.
 
 An update never goes backwards by itself, even when a fix for an older version came out last. `ferry update --only v0.1.0` does when you ask, and `--edge` gets last night’s work.
+
+### Check before installing
+
+Updates are manual. Run `ferry update --check` to compare the installed version with the public release information. The check contacts GitHub and may use api.github.com. Those services can see your network address. The request does not include your installed version, identity, shelf or reading history. Ferry compares versions locally. It does not download a build or send an installation receipt during a check.
+
+Use `--stable` to request a full release or `--edge` to include previews. These options apply to this command. A Stable check reports when no release exists. If the offer is older, Ferry keeps the current installation. Use `--only TAG` only after checking that the older program can read your data. Release notes and version checks do not verify an archive. Installation verifies the download separately.
+
+### Recover the command
+
+On an update, Ferry copies the verified program beside the installed command, compares the bytes and runs its version check there. Only one writer can activate a build at a time. On filesystems that cannot keep a hard link to the existing program, replacement stops. After a successful update, `.ferry-previous` holds the prior program.
+
+Use `ferry update --restore` to return to that build without a network connection. This replaces only the command. It does not restore earlier library data or undo a migration. If the command itself cannot start, run `~/.local/bin/.ferry-previous version` to check the saved program. You can run that file directly or reinstall a verified compatible release. A fresh install has no recovery copy.
+
+If an interrupted update left `.ferry-update` in the install folder, first confirm no installer is running. Move that directory aside before retrying. Leave the installed command and `.ferry-previous` in place.
 
 ## Making a release
 
