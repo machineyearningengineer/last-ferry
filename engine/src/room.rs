@@ -5,6 +5,7 @@
 //! chapter any more before it asks, and one that isn't finished here never counts as all of it. research/proofs/Room.tla
 //! shows why that's enough for four devices and one chapter, if each has its own folder. `alone` looks for the ones that
 //! don't. Whenever something can't be known for sure, the chapter stays.
+pub(crate) mod copies;
 mod verify;
 use crate::{
     R, about,
