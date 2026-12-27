@@ -617,6 +617,18 @@ mod tests {
             .map(|n| Fact { about: Print::of(&n.to_le_bytes()).as_bytes().into(), ..fact(1, "4", 10) })
             .collect();
         a.hear(&facts)?;
+        // Both devices use the same window number. Neither draft belongs to the shared history.
+        let draft = |text: &str| {
+            serde_json::json!({
+                "op": "save", "window": 1, "revision": 0,
+                "record": {"version": 2, "intent": "draft", "draft": text,
+                           "primary": {"release": "a".repeat(64), "place": "1"}}
+            })
+            .to_string()
+        };
+        let load = r#"{"op":"load","window":1}"#;
+        let mine = a.window_state(&draft("Desk only"))?;
+        let other = b.window_state(&draft("Phone only"))?;
         ours.swap(&a, &mut folder)?;
         let notice = folder.at(Thing::Newest(ours.name()));
         let original = fs::read(&notice)?;
@@ -627,6 +639,7 @@ mod tests {
         let result = ours.swap(&b, &mut folder);
         assert!(fs::read(&notice)? == original, "a partial download replaced the complete notice");
         assert!(result.is_err());
+        assert_eq!(b.window_state(load)?, other);
         fs::write(&late, piece)?;
         ours.swap(&b, &mut folder)?;
         let c = desk.shelf(3);
@@ -641,6 +654,11 @@ mod tests {
         ours.swap(&c, &mut folder)?;
         assert_eq!(ours.swap(&b, &mut folder)?, 1);
         assert_eq!(b.facts()?, c.facts()?);
+        ours.swap(&a, &mut folder)?;
+        assert_eq!(a.facts()?, c.facts()?);
+        assert_eq!(a.window_state(load)?, mine);
+        assert_eq!(b.window_state(load)?, other);
+        assert!(c.window_state(load)?["record"].is_null());
         Ok(())
     }
     #[test]

@@ -242,6 +242,7 @@ fn repeated_restoration_and_identical_saves_cost_zero_writes_on_a_large_shelf() 
 }
 
 mod crash;
+mod sync;
 
 #[test]
 fn previews_are_recipient_specific_and_never_include_private_text_or_cause_writes() -> R<()> {
