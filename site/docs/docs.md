@@ -16,6 +16,8 @@ You need two ideas. A **dock** is a set of plain files on any web host. A **sign
 
 `ferry` opens, checks, shares and copies a folder of comics on Mac and Linux. It never changes your files.
 
+The installer and updater use GitHub CLI (`gh`) and `jq` to verify the build. You don’t need to sign in.
+
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
 ferry share ~/Comics    # then open the address it prints

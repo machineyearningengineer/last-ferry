@@ -1,4 +1,5 @@
 // Private lines between ferries, checked from outside: Node's OpenSSL on one end, our program on the other. node ferry/line.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -11,7 +12,7 @@ import { signed } from "../prototype/ferry.js"
 import { zip } from "../prototype/onefile.mjs"
 import { keyOf, link as invited, near, proof } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-line-"), stops = []
 let bad = 0
 process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

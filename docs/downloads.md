@@ -4,11 +4,13 @@
 
 ## Mac and Linux
 
+Install a current [GitHub CLI](https://cli.github.com/) (`gh`) and [jq](https://jqlang.org/download/) first. The installer and updater use them alongside `curl`, `tar` and a SHA-256 utility. You do not need a GitHub account. Ferry itself runs without these installation tools.
+
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
 ```
 
-It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a Raspberry Pi. [The script](../site/online/install.sh) fetches the newest build from GitHub, checks its SHA-256 and puts it in `~/.local/bin`.
+It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a Raspberry Pi. [The script](../site/online/install.sh) fetches the newest build from GitHub, checks its SHA-256, [verifies the Ship workflow](releases.md#checking-a-download) before unpacking it and puts it in `~/.local/bin`.
 
 | To | Do this |
 |---|---|
@@ -24,7 +26,7 @@ Until `v0.1.0`, you get [an edge build](releases.md): last night’s work, with 
 ## By hand
 
 1. Fetch the file for your computer from [Releases](https://github.com/machineyearningengineer/last-ferry/releases).
-2. Check that GitHub built it from this repository: `gh attestation verify ferry-*.tar.gz --repo machineyearningengineer/last-ferry`
+2. Follow the [provenance checks](releases.md#checking-a-download) for that archive and version. Stop if verification fails.
 3. Unpack it, and run `./ferry`.
 
 The Mac build isn’t signed with Apple yet. If you fetch it with a browser, your Mac will refuse to open it. The line above doesn’t have that problem.
@@ -35,7 +37,7 @@ The Mac build isn’t signed with Apple yet. If you fetch it with a browser, you
 |---|---|
 | Administrator access | Never. If you connect to a server that requires a password, you can supply its credentials |
 | Your files | Ferry reads the folders you choose and adds copies there. It can replace damaged files during repair. Removing or deleting a comic can move or delete files |
-| Network | Sharing, copying, pairing, syncing, checking for updates, browsing servers and requesting AniList data use the network. Sharing starts locally. With `--network`, invited readers can connect. A public shelf lets anyone who can reach it read it |
+| Network | Installation and updates contact GitHub and the verifier’s trust services. Sharing, copying, pairing, syncing, checking for updates, browsing servers and requesting AniList data use the network. Sharing starts locally. With `--network`, invited readers can connect. A public shelf lets anyone who can reach it read it |
 | Running by itself | Never. It stops when you stop it |
 | Calling home | No automatic update checks. Run `ferry update` to request one |
 

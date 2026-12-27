@@ -1,7 +1,8 @@
 // An agent with the short list: five tools, and a script that changes nothing until somebody says yes. node ferry/script.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync } from "node:child_process"; import { createHash, randomBytes } from "node:crypto"; import { once } from "node:events"; import { setTimeout as sleep } from "node:timers/promises"; import { closeSync, openSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"; import { DatabaseSync } from "node:sqlite"; import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, tmp = realpathSync(mkdtempSync(tmpdir() + "/ferry-script-")), home = tmp + "/it's home", shelf = tmp + "/Ann's comics"
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url)), tmp = realpathSync(mkdtempSync(tmpdir() + "/ferry-script-")), home = tmp + "/it's home", shelf = tmp + "/Ann's comics"
 let bad = 0; const T = (n, ok, x = "") => { bad += !ok; console.log((ok ? "ok   " : "FAIL ") + n + (x ? ` (${x})` : "")) }
 const ferry = (...a) => { const r = spawnSync(FERRY, [...a, shelf, "--data", home], { encoding: "utf8" }); return { code: r.status, said: r.stdout + r.stderr, out: r.stdout } }, json = (...a) => JSON.parse(ferry(...a, "--json").out)
 // A batch has a definite end. A regular file gives Ferry EOF even when the parent is busy
