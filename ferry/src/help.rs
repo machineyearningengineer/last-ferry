@@ -57,7 +57,7 @@ pub(crate) fn one(a: &Action) -> String {
 pub(crate) fn all() -> String {
     let each: Vec<String> = ALL.iter().map(one).collect();
     format!(
-        "ferry ACTION FOLDER\n\n{}\n  mcp               Let an AI agent work in one folder, over MCP. It can't pair devices, let anybody in, connect a server, exchange reading progress, approve a script or touch your spare code\n    --short         Five tools in place of one for each action. One of them runs a script, and you approve what it changes\n  \
+        "ferry ACTION FOLDER\n\n{}\n  mcp               Let an AI agent work in one folder, over MCP. It can't pair devices, invite someone, connect a server, exchange reading progress, approve a script or touch your spare code\n    --short         Six tools (the default). Allow reading records separately from removals and downloads. You approve a script’s changes\n    --full          One tool per shelf action, without scripts\n  \
          help ACTION       One action on its own\n  version           Which build this is\n  update            Get the newest one. Whatever you're sharing carries on with it by itself\n    --check         Compare versions without downloading a build\n    --edge          Include Edge previews\n    --stable        Stable only. Stay put if unavailable or older\n    --restore       Return to the saved CLI offline\n    --only TAG      One particular build, such as v0.1.0. It can be an older one\n\n  \
          --json            Answer with JSON\n  --data FOLDER     Where Ferry keeps its key and index\n",
         each.join("\n")

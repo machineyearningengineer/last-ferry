@@ -58,7 +58,7 @@ T("the publisher's own seal is passed on", list.items.some(i => i.from === pub.i
 }
 
 // Agents. The reviewed shelf subset uses the same actions as the command line.
-const agent = (who, folder, asks) => { const r = spawnSync(FERRY, ["mcp", folder, "--data", dir(who + "-data")], { encoding: "utf8", input: asks.map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } })).join("\n") + "\n" }); return r.stdout.trim().split("\n").map(l => JSON.parse(l)) }
+const agent = (who, folder, asks) => { const r = spawnSync(FERRY, ["mcp", "--full", folder, "--data", dir(who + "-data")], { encoding: "utf8", input: asks.map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } })).join("\n") + "\n" }); return r.stdout.trim().split("\n").map(l => JSON.parse(l)) }
 { const steady = ({ bytes_free, last_check, ...o }) => JSON.stringify(o), json = (...a) => JSON.parse(run("ann", ...a, "--json").said), calls = [["look", {}], ["state", {}], ["shelf", { most: 2 }], ["series", {}], ["news", {}], ["check", {}]]
   const [found, tools, ...said] = agent("ann", ANN, [["server/discover"], ["tools/list"], ...calls.map(([name, args]) => ["tools/call", { name, arguments: args }])]), names = tools.result.tools.map(t => t.name), help = run("ann", "help").said
   T("MCP offers exactly the reviewed shelf actions", found.result.supportedVersions[0] === "2026-07-28" && names.slice().sort().join() === shelfActions.join() && names.every(n => new RegExp(`^  ${n}\\b`, "m").test(help)), names.join(" "))

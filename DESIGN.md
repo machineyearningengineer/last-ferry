@@ -207,3 +207,9 @@ Use [the shared timings](app/look/motion.contract) as starting values. Tune them
 Open from the control that was touched. Reverse the same path on close. A second tap reverses from the current position. Keep neighbours in the same transition, without bounce, stagger or a jump at the end. Keep the same editor mounted as its width changes. Focus belongs in the field while editing and returns to the trigger on dismissal. Move with the keyboard. Reduce Motion settles the layout immediately. Apply these rules to tags, filters, ratings, piles, search, corrections, reader bars and panels. Check rapid reversal and intermediate frames as well as the result.
 
 Yellow marks the primary action or current choice. Solid routes and filled stops are complete. Dashes and hollow stops show what remains in a sequence. Never use a dashed border as decoration. A stack means a group. Use an outlined pill for a secondary action, an anchored menu for a choice and an inline field for editing content.
+
+### Changing shelf views
+
+Keep the search field, sidebar and reading surface in place when a reader changes the sort or switches between Everything, Reading now, Not started and Finished. The selected stop changes immediately. Keep the previous shelf visible until the new rows or empty message are ready. Do not animate unrelated covers into each other. Reserve the sliding rows for opening and closing a pile.
+
+A shelf with no books offers one amber Add to shelf button. Copy a shelf and Pair a device are quieter alternatives. When the library has books but the selected view has none, say which view is empty and keep the same navigation. A pending count is never evidence of an empty library.

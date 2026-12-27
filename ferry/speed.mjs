@@ -17,7 +17,7 @@ try {
   }
   let began = performance.now(); spawnSync(FERRY, ["look", shelf, ...data])
   console.log(`${cpus()[0].model}, ${process.platform}. 10,000 chapters in 200 series\nread and sign all of it, the first time: ${((performance.now() - began) / 1000).toFixed(1)} s`)
-  const p = spawn(FERRY, ["mcp", shelf, ...data]), waits = []; let id = 0
+  const p = spawn(FERRY, ["mcp", "--full", shelf, ...data]), waits = []; let id = 0
   createInterface({ input: p.stdout }).on("line", line => waits.shift()(JSON.parse(line)))
   const ask = (name, args) => new Promise((ok, no) => {
     waits.push(r => r.result && !r.result.isError ? ok(r.result.structuredContent) : no(Error(`${name}: ${JSON.stringify(r)}`)))

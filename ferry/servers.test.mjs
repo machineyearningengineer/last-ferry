@@ -80,7 +80,7 @@ const at = `http://127.0.0.1:${PORT}`
   T("Komga is found by its address, and Kavita by its link", r.code === 0 && k.code === 0 && all.servers.map(s => s.title).join() === "Komga,Kavita", r.said)
   T("only you can read what gets you in", (statSync(`${tmp}/ann-data/servers.json`).mode & 0o777) === 0o600) }
 { const r = await run("ann", "connect", [PASSWORD], ""); T("a password typed into the command is refused, not used", r.code === 2); }
-{ const p = spawn(FERRY, ["mcp", `${tmp}/ann`, "--data", `${tmp}/ann-data`], { env: { ...process.env, HOME: tmp } }); let said = ""; p.stdout.on("data", d => said += d); const _meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" }, call = (id, name, args) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args, _meta } })
+{ const p = spawn(FERRY, ["mcp", "--full", `${tmp}/ann`, "--data", `${tmp}/ann-data`], { env: { ...process.env, HOME: tmp } }); let said = ""; p.stdout.on("data", d => said += d); const _meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" }, call = (id, name, args) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args, _meta } })
   p.stdin.end([call(1, "browse", { at: "Kavita" }), call(2, "connect", { address: at }), call(3, "disconnect", { server: "Komga" })].join("\n") + "\n"); await new Promise(ok => p.on("close", ok)); heard += said
   const denied = said.trim().split("\n").map(l => JSON.parse(l))
   T("server connections stay outside the shelf tools", denied.length === 3 && [1, 2, 3].every(id => denied.filter(r => r.id === id && r.error?.code === -32602).length === 1)) }

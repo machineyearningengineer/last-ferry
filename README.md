@@ -32,6 +32,7 @@ To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md
 | Know how a build is made and checked | [Edge and releases](docs/releases.md) |
 | Know what was chosen, and what was turned down | [Decisions](docs/decisions.md) |
 | Use it with my site, app or community | [Fitting in](docs/fitting-in.md) |
+| Follow a page turn through the engine and sync | [Inside Ferry](docs/architecture.md) |
 | Write code with it | [The docs](https://lastferry.page/docs) |
 | Write my own version | [The format](spec/README.md) |
 | Know about phones and desktops | [Clients](docs/clients.md) |
