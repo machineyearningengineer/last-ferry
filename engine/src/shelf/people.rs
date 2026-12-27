@@ -18,15 +18,33 @@ pub(crate) struct Person {
 }
 
 impl Shelf {
+    /// Only withdraw chapters previously listed here and absent from every sibling shelf.
+    pub(crate) fn unique_to(&self, key: &str, scope: &str) -> R<HashSet<Print>> {
+        let sql = "select a.release from yours.listed a where a.shelf=?1 and a.who=?2 and a.scope=?3
+                   and not exists (select 1 from yours.listed b where b.shelf=?1 and b.who=?2
+                                   and b.release=a.release and b.scope<>?3)";
+        let rows = self.db.all(sql, [self.folder(), key, scope], |r| r.get::<_, [u8; 32]>(0))?;
+        Ok(rows.into_iter().map(Print::from_bytes).collect())
+    }
     /// Writes down everything on somebody's shelf, in place of what they had before.
-    pub(crate) fn lists(&self, key: &str, all: &[Print]) -> R<()> {
-        let mut has = HashSet::new();
+    pub(crate) fn lists(&self, key: &str, scope: &str, all: &[Print]) -> R<()> {
+        let change = self.begin()?;
+        let here = [self.folder(), key, scope];
+        self.db.run("delete from yours.listed where shelf=? and who=? and scope=?", here)?;
         for release in all {
+            self.db.run(
+                "insert or ignore into yours.listed values(?,?,?,?)",
+                params![self.folder(), key, scope, release.as_bytes()],
+            )?;
+        }
+        let sql = "select release from yours.listed where shelf=? and who=?";
+        let releases = self.db.all(sql, [self.folder(), key], |r| r.get::<_, [u8; 32]>(0))?;
+        let mut has = HashSet::new();
+        for release in releases.iter().copied().map(Print::from_bytes) {
             let sql = "select same from work where release = ? and same is not null";
             let here = self.db.one(sql, [release.as_bytes()], |r| r.get::<_, Vec<u8>>(0))?;
-            has.extend(here.or(self.twin(release)?.map(|same| same.as_bytes().to_vec())));
+            has.extend(here.or(self.twin(&release)?.map(|same| same.as_bytes().to_vec())));
         }
-        let change = self.begin()?;
         self.db.run("delete from yours.theirs where shelf = ? and who = ?", [self.folder(), key])?;
         for same in has {
             self.db.run("insert into yours.theirs values(?, ?, ?)", params![self.folder(), key, same])?;

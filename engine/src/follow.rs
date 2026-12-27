@@ -25,16 +25,17 @@ impl Copier<'_> {
     /// since last time, that's one small question.
     pub(crate) fn follow(&self, from: &str, fallback: Option<&str>, done: &mut Done) -> R<()> {
         let (shelf, place) = (self.shelf, known::place(self.home, from)?);
-        let (key, seen) = (place.by, known::seen(self.home, place.by)?);
+        let key = place.by;
         let mut line = Line::new(place.clone());
         let reached = line.wait_for_a_place(self.say, fallback)?;
         done.fallback_used = place.host != reached.host;
         let place = reached;
-        let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
+        let (now, name, items) = newest(&mut line, self.home, key)?;
+        let scope = now.1.shelf.map(|p| p.to_string()).unwrap_or_default();
         devices::hear_first(self.shelf, self.home, from)?;
         done.name = name::clean(&name);
         shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
-        let (mark, list) = (format!("follow {key}"), now.1.list.to_string());
+        let (mark, list) = (format!("follow {key} {scope}"), now.1.list.to_string());
         // Before we stop, because they may have sent a new invitation when nothing on their shelf had changed.
         known::remember(self.home, &place, &now)?;
         // The list and its missing covers move together, including when unfollow clears the mark.
@@ -58,12 +59,16 @@ impl Copier<'_> {
             shelf.unset(&mark)?;
         }
         // They're dropped last, so where you were in one can come along to the one that's there now.
+        let previous = shelf.unique_to(&key.to_string(), &scope)?;
         let mut leaving = shelf.asleep()?;
         leaving.retain(|p| {
             if theirs.contains(p) {
                 if saved.is_none() {
                     pending.insert(*p);
                 }
+                return false;
+            }
+            if !previous.contains(p) {
                 return false;
             }
             let note = coming::find(&shelf.root, p);
@@ -102,7 +107,7 @@ impl Copier<'_> {
             done.queued += new.len();
             pending.extend(new.iter().map(|(note, _)| note.release));
         }
-        shelf.lists(&key.to_string(), &items.iter().map(|item| item.release).collect::<Vec<_>>())?;
+        shelf.lists(&key.to_string(), &scope, &items.iter().map(|item| item.release).collect::<Vec<_>>())?;
         self.leave(&leaving)?;
         let list = self.covers(&mut line, key, &pending, &theirs, list)?;
         done.any()?;

@@ -79,10 +79,10 @@ pub(super) fn together(a: &Asked, key: PublicKey, path: PathBuf, expected: Optio
     for (id, (now, _)) in &notices {
         locks.push(disk::turn(&pins, id)?);
         check_pin(a.home, now.1.by, now)?;
-        follows(known::seen(a.home, now.1.by)?.as_ref(), now)?;
+        known::check(a.home, now)?;
     }
-    for (id, (_, bytes)) in notices {
-        disk::secret(&pins.join(id), &bytes)?;
+    for (id, (now, bytes)) in notices {
+        save_pin(&pins.join(id), &now.1, &bytes)?;
     }
     let total = seen.len();
     let end = skip.saturating_add(page.len());

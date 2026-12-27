@@ -35,13 +35,14 @@ impl Copier<'_> {
     /// Asks for everything on somebody's shelf that isn't here. Nothing is fetched yet.
     pub(crate) fn queue(&self, from: &str, fallback: Option<&str>, done: &mut Done) -> R<()> {
         let (root, place) = (&self.shelf.root, known::place(self.home, from)?);
-        let (key, seen) = (place.by, known::seen(self.home, place.by)?);
+        let key = place.by;
         scan::scan(self.shelf, Look::New, None)?;
         let mut line = Line::new(place.clone());
         let reached = line.wait_for_a_place(self.say, fallback)?;
         done.fallback_used = place.host != reached.host;
         let place = reached;
-        let (now, name, items) = newest(&mut line, self.home, key, seen.as_ref())?;
+        let (now, name, items) = newest(&mut line, self.home, key)?;
+        let scope = now.1.shelf.map(|p| p.to_string()).unwrap_or_default();
         devices::hear_first(self.shelf, self.home, from)?;
         done.name = name::clean(&name);
         self.shelf.heard_from(&key.to_string(), &done.name, answers::now())?;
@@ -96,7 +97,7 @@ impl Copier<'_> {
         done.queued = new.len() + woken.len();
         woken.iter().try_for_each(|note| note.wake(self.shelf))?;
         self.save(&new)?;
-        self.shelf.lists(&key.to_string(), &theirs)?;
+        self.shelf.lists(&key.to_string(), &scope, &theirs)?;
         done.any()
     }
 

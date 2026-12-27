@@ -21,7 +21,7 @@ const run = (who, name, ...a) => new Promise(ok => {
   const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--data", `${tmp}/${who}-data`]); let said = ""
   for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("close", code => ok({ code, said }))
 })
-const share = who => { const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${who}-data`]); return invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`) }
+const share = (who, owner = who) => { const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${owner}-data`]); return invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${owner}-data`) }
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL") })
 const file = (who, name) => `${tmp}/${who}/${name}.cbz`, sources = `${tmp}/ben-data/sources.json`
 const whole = async name => { const c = await fromCbz(readFileSync(file("ben", name))).catch(() => null); return !!c?.release && c.missing === 0 }
@@ -73,4 +73,20 @@ T("with them away it stays damaged, and still nobody else is asked", alone.code 
 // The same caller is noticed when it's about something Cat did list. Otherwise the tests above would prove nothing.
 rot("Night Garden"); await run("ben", "check"); await run("ben", "repair", "--keep-free", "0")
 T("somebody who did list it is asked", calls > 0, `${calls} calls`)
+// A publisher can share more than one folder. Both notices use the same key.
+for (const who of ["north", "south", "both", "download"]) mkdirSync(`${tmp}/${who}`)
+for (const title of ["north", "south"]) writeFileSync(file(title, title), zip(pages()))
+const north = await share("north"), south = await share("south", "north")
+T("the two shelves have one publisher", keyOf(north) === keyOf(south))
+for (const who of ["both", "download"]) {
+  const flags = who === "both" ? ["--opened"] : ["--keep-free", "0"]
+  for (const source of [north, south, north, south]) {
+    const result = await run(who, "copy", source, ...flags)
+    T("alternating shelves keeps both histories for " + who, result.code === 0)
+  }
+  for (const title of ["north", "south"]) {
+    const found = await run(who, "find", title, "--json")
+    T(who + " still has " + title, found.code === 0 && JSON.parse(found.said).series.length === 1)
+  }
+}
 process.exit(bad ? 1 : 0)

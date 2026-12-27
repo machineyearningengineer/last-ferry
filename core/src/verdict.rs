@@ -40,9 +40,7 @@ pub fn line(release: &Release, print: Print) -> ((PublicKey, Print), (u64, Print
     ((release.by, release.replaces.unwrap_or(print)), (release.number, print))
 }
 
-/// Whether a notice can be believed after the newest one we've seen from the same key. An older one means somebody is
-/// hiding what's new. A different list with the same number means the key was stolen. Each comes with which of their keys
-/// signed it, and that counts before the number does. Otherwise a thief could sign the highest number there is.
+/// Compare notices for one shelf. Key replacement takes precedence over its sequence number.
 pub fn follows(seen: Option<&(u8, Latest)>, now: &(u8, Latest)) -> Sure<()> {
     let Some((was, seen)) = seen else { return Ok(()) };
     let (lock, now) = now;
@@ -67,8 +65,12 @@ mod proofs {
     /// Whoever has an old key can't undo its replacement, or stand in its way, whatever number they sign.
     #[kani::proof]
     fn a_replaced_key_never_counts_again() {
-        let notice =
-            || (kani::any(), Latest { by: kani::any(), number: kani::any(), list: Print::from_bytes(kani::any()) });
+        let notice = || {
+            (
+                kani::any(),
+                Latest { shelf: None, by: kani::any(), number: kani::any(), list: Print::from_bytes(kani::any()) },
+            )
+        };
         let (seen, now): ((u8, Latest), (u8, Latest)) = (notice(), notice());
         let fine = follows(Some(&seen), &now).is_ok();
         assert!(if now.0 == seen.0 { !fine || now.1.number >= seen.1.number } else { fine == (now.0 > seen.0) });

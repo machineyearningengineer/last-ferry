@@ -242,6 +242,9 @@ fn catalogue(a: &Asked) -> R<Answer> {
     } else {
         local(key, &path, expected, false, poll)?
     };
+    if before.as_ref().is_some_and(|c| c.latest.1.shelf.is_some() && c.latest.1.shelf != catalogue.latest.1.shelf) {
+        return Err("Choose a previous catalogue from the same shelf".into());
+    }
     follows(before.as_ref().map(|c| &c.latest), &catalogue.latest)?;
     // Serialize the comparison and update, without holding the lock during a network request.
     let pins = a.home.join("catalogues");
@@ -249,18 +252,28 @@ fn catalogue(a: &Asked) -> R<Answer> {
     let _guard = disk::turn(&pins, &key.to_string())?;
     let pin = pins.join(key.to_string());
     check_pin(a.home, key, &catalogue.latest)?;
-    follows(known::seen(a.home, key)?.as_ref(), &catalogue.latest)?;
+    known::check(a.home, &catalogue.latest)?;
     if save {
         catalogue.save(&path)?;
     }
-    disk::secret(&pin, &catalogue.notice)?;
+    save_pin(&pin, &catalogue.latest.1, &catalogue.notice)?;
     catalogue.show(a, before.as_ref())
+}
+fn save_pin(pin: &Path, latest: &Latest, notice: &[u8]) -> R<()> {
+    let scope = latest.shelf.map_or_else(|| "legacy".into(), |id| id.to_string());
+    disk::secret(&pin.with_extension(scope), notice)?;
+    disk::secret(pin, notice)
 }
 pub(crate) fn check_pin(home: &Path, key: PublicKey, now: &(u8, Latest)) -> R<()> {
     let pin = home.join("catalogues").join(key.to_string());
-    if pin.try_exists()? {
-        let old = list::open_with::<Latest>(&limited(&pin, Latest::MOST)?, key)?;
-        follows(Some(&old), now)?;
+    let scope = now.1.shelf.map_or_else(|| "legacy".into(), |id| id.to_string());
+    for path in [pin.with_extension(scope), pin] {
+        if path.try_exists()? {
+            let old = list::open_with::<Latest>(&limited(&path, Latest::MOST)?, key)?;
+            if old.0 > now.0 || old.1.shelf == now.1.shelf {
+                follows(Some(&old), now)?;
+            }
+        }
     }
     Ok(())
 }
@@ -299,7 +312,7 @@ pub(crate) fn offers(home: &Path, key: PublicKey, author: PublicKey, id: Print) 
         let notice = limited(&cache.join("latest"), Latest::MOST)?;
         let c = Catalogue::read(key, None, notice, false, |p, n| limited(&cache.join(p.to_string()), n))?;
         check_pin(home, key, &c.latest)?;
-        follows(known::seen(home, key)?.as_ref(), &c.latest)?;
+        known::check(home, &c.latest)?;
         Ok(c.items.iter().any(|item| item.release == id && item.from == author))
     };
     check().unwrap_or(false)
