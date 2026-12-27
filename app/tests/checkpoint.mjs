@@ -6,7 +6,7 @@ import { registerHooks } from "node:module"
 const release = "a".repeat(64)
 const primary = { release, place: "2" }
 const record = { version: 2, intent: "read", primary }
-const empty = { caption: "", release: "", page: 0, available: false, revision: 0 }
+const empty = { caption: "", release: "", page: 0, available: false, revision: 0, alternative: null }
 const calls = []
 let saved, rejected, outbound = 0, writes = 0
 function unexpected() { outbound++; throw Error("Unexpected bridge call") }
@@ -48,7 +48,14 @@ async function check() {
   const expect = (...names) => assert.deepEqual(calls.splice(0), names)
   saved = { revision: 7, record, available: false, caption: "River · Chapter 1" }
   const missing = await localPage("bookmarks")
-  assert.deepEqual(missing, { release, page: 2, caption: "River · Chapter 1", available: false, revision: 7 })
+  assert.deepEqual(missing, { release, page: 2, caption: "River · Chapter 1", available: false, revision: 7, alternative: null })
+  expect("load")
+  const newer = "c".repeat(64)
+  saved.alternative = { release: newer, place: "4" }
+  assert.deepEqual(await localPage("bookmarks"), { ...missing, alternative: { release: newer, page: 4 } })
+  expect("load")
+  saved.alternative = { release: newer, place: "5" }
+  assert.deepEqual(await localPage("bookmarks"), { ...missing, alternative: { release: newer, page: 5 } })
   expect("load")
   saved.available = true
   for (let i = 0; i < 3; i++) {

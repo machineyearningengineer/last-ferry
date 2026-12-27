@@ -1,7 +1,10 @@
 //! Views contain data only. There is no restore action that performs a command.
 #![no_std]
 extern crate alloc;
-use alloc::{string::String, vec::Vec};
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
 use ferry_core::{Place, Print};
 use serde::{
     Deserialize, Serialize,
@@ -142,6 +145,35 @@ impl Checkpoint {
             return Err(INVALID);
         }
         Ok(Self { version: 2, intent, primary, secondary, draft })
+    }
+    /// A choice for a missing comic page. Never replace the saved anchor.
+    /// A repeated page has no unique correspondence, even at the old ordinal.
+    pub fn alternative(&self, original: &[u8], candidate: &[u8]) -> Option<Anchor> {
+        use ferry_core::{format::Release, list, verdict::line};
+        if !matches!(self.intent, Intent::Read) || self.primary.selection.is_some() {
+            return None;
+        }
+        let old: Release = list::open_claimed(original).ok()?;
+        if Print::of(original) != self.primary.release {
+            return None;
+        }
+        let new: Release = list::open(candidate, old.by).ok()?;
+        let release = Print::of(candidate);
+        if old.number >= new.number || line(&old, self.primary.release).0 != line(&new, release).0 {
+            return None;
+        }
+        if old.files.iter().chain(&new.files).any(|f| f.whole.is_some() || f.kind.picture().is_none()) {
+            return None;
+        }
+        let ordinal = usize::try_from(self.primary.page()?).ok()?.checked_sub(1)?;
+        let page = old.files.get(ordinal)?;
+        let unique = |list: &Release| {
+            let mut hits = list.files.iter().enumerate().filter(|(_, f)| f.print == page.print);
+            let (index, found) = hits.next()?;
+            (hits.next().is_none() && found.bytes == page.bytes).then_some(index)
+        };
+        unique(&old)?;
+        Some(Anchor { release, place: unique(&new)?.checked_add(1)?.to_string(), selection: None })
     }
     /// The primary anchor and, for comparison, the other release.
     pub fn anchors(&self) -> impl Iterator<Item = &Anchor> {

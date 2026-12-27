@@ -202,12 +202,18 @@ async function readerWindow() {
       record.primary.selection === undefined && record.secondary === undefined && record.draft === undefined)) return null;
   return state;
 }
-export async function localPage(_screen: string): Promise<{ release: string; page: number; caption: string; available: boolean; revision: number }> {
+export async function localPage(_screen: string): Promise<{
+  release: string; page: number; caption: string; available: boolean; revision: number;
+  alternative: { release: string; page: number } | null;
+}> {
   const state = await readerWindow();
   const anchor = state?.record?.primary;
-  // The bridge has checked this is a canonical whole comic page.
-  return anchor ? { release: anchor.release, page: Number(anchor.place), caption: state.caption ?? "", available: state.available, revision: state.revision }
-    : { release: "", page: 0, caption: "", available: false, revision: 0 };
+  if (!anchor) return { release: "", page: 0, caption: "", available: false, revision: 0, alternative: null };
+  // Only the shelf can resolve the same page in a newer release. Keep the original
+  // separate so checking the preview never promotes it to the saved position.
+  const original = { release: anchor.release, page: Number(anchor.place), caption: state.caption ?? "", available: state.available, revision: state.revision };
+  const next = state.alternative;
+  return { ...original, alternative: !state.available && next ? { release: next.release, page: Number(next.place) } : null };
 }
 export async function readTo(release: string, page: number, skipped: boolean): Promise<boolean> {
   const [state, saved] = await Promise.all([readerWindow(), act("read", { release, page, skipped })]);

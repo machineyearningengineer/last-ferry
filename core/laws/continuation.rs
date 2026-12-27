@@ -163,3 +163,73 @@ fn a_fixed_public_anchor_has_identical_bytes_across_private_activities() -> Resu
     }
     Ok(())
 }
+
+#[test]
+fn only_a_unique_unchanged_page_in_a_newer_signed_revision_can_be_offered() {
+    use ferry_core::{
+        SecretKey,
+        format::{File, Release},
+        list,
+    };
+    let seal = |who, pages: &[u8], number, replaces| {
+        let key = SecretKey::from_bytes([[who; 32]; 2]);
+        let files = pages
+            .iter()
+            .map(|n| File {
+                print: Print::of(&[*n]),
+                bytes: 1,
+                kind: ferry_core::Kind::read("image/png").unwrap(),
+                wide: Some(12),
+                tall: Some(16),
+                whole: None,
+                alt: None,
+            })
+            .collect();
+        list::seal(
+            &Release {
+                by: key.public(),
+                title: "Revisions".into(),
+                files,
+                number,
+                replaces,
+                note: None,
+                was: None,
+                docks: vec![],
+                about: None,
+            },
+            &key,
+        )
+        .unwrap()
+    };
+    let old = seal(1, &[2, 7, 2], 1, None);
+    let root = Some(Print::of(&old));
+    let revised = seal(1, &[7, 2, 8], 2, root);
+    let view = |intent: &str, page: &str| {
+        Checkpoint::decode(
+            json!({"version":2,"intent":intent,
+            "primary":{"release":root,"place":page}})
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap()
+    };
+    let saved = view("read", "2");
+    let found = saved.alternative(&old, &revised).unwrap();
+    assert_eq!(found.release, Print::of(&revised));
+    assert_eq!(found.page(), Some(1));
+    assert!(saved.alternative(&revised, &old).is_none());
+    assert!(view("read", "1").alternative(&old, &revised).is_none());
+    assert!(view("read", "4").alternative(&old, &revised).is_none());
+    assert!(view("preview", "2").alternative(&old, &revised).is_none());
+    for wrong in [
+        seal(1, &[7, 7], 2, root),
+        seal(1, &[8, 9], 2, root),
+        seal(2, &[7], 2, root),
+        seal(1, &[7], 2, Some(Print::of(b"unrelated"))),
+        seal(1, &[7], 1, None),
+        old.clone(),
+        revised[..revised.len() - 1].to_vec(),
+    ] {
+        assert!(saved.alternative(&old, &wrong).is_none());
+    }
+}

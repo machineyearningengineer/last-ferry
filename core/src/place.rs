@@ -1,5 +1,5 @@
 //! One place inside a release, shared by bookmarks, links, comments and reading progress.
-use crate::{Place, format::File, kind::things};
+use crate::{Place, Print, format::File, kind::things};
 use alloc::string::{String, ToString};
 
 impl Place {
@@ -44,9 +44,40 @@ impl Place {
     pub fn find(&self, text: &str) -> Option<usize> {
         self.write()?;
         let (at, words) = (usize::try_from(self.characters?).ok()?, self.words.as_deref()?);
-        text.char_indices()
-            .enumerate()
-            .filter_map(|(n, (byte, _))| text.get(byte..)?.starts_with(words).then_some(n))
-            .min_by_key(|n| n.abs_diff(at))
+        occurrences(text, words).min_by_key(|n| n.abs_diff(at))
     }
+    /// Resolve a private passage in the supplied release, file and part. Try the saved
+    /// release first, where the quotation must start at the saved Unicode scalar offset.
+    /// In an explicitly selected revision it must occur exactly once in the same part.
+    pub fn passage(
+        &self,
+        saved: Print,
+        selected_revision: Option<Print>,
+        release: Print,
+        file: u64,
+        part: &str,
+        text: &str,
+    ) -> Option<usize> {
+        if file != self.file || part != self.part.as_deref()? {
+            return None;
+        }
+        self.write()?;
+        let words = self.words.as_deref()?;
+        if release == saved {
+            let at = usize::try_from(self.characters?).ok()?;
+            let (byte, _) = text.char_indices().nth(at)?;
+            return text.get(byte..)?.starts_with(words).then_some(at);
+        }
+        if selected_revision != Some(release) {
+            return None;
+        }
+        let mut matches = occurrences(text, words);
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first)
+    }
+}
+
+// Test each scalar boundary so adjacent matches can overlap.
+fn occurrences<'a>(text: &'a str, words: &'a str) -> impl Iterator<Item = usize> + 'a {
+    text.char_indices().enumerate().filter_map(move |(n, (byte, _))| text.get(byte..)?.starts_with(words).then_some(n))
 }

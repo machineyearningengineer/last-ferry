@@ -29,7 +29,9 @@ Folding or unfolding keeps your page, and what you were searching for.
 
 ## Reopen a page offline
 
-Choose **⋯ → Bookmarks → Reopen page** to return to the page you last saved on this device, even if you read further on another one. Ferry checks that the same copy is still here. If it’s missing, add the same chapter back to your shelf and choose **Check again**, or close Bookmarks to return to your shelf. Opening the page leaves your shared reading position alone until you turn a page.
+Choose **⋯ → Bookmarks → Reopen page** to return to the last page you saved on this device, even if you read further on another one. Opening it leaves your shared reading position alone until you turn a page.
+
+If that page is missing, Ferry may find the same page in a newer version of the chapter. Choose **Preview page** to see it at its new page number. To open the original, put that copy back on your shelf and choose **Check again**.
 
 ## Share a chapter or page
 

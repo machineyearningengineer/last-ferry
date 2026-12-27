@@ -18,12 +18,12 @@ cat >> "$work/app.test.contract" <<'TEST'
 test "a missing page on a Mac stays in Bookmarks until you close it":
   size 1120x760
   clock data
-  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":true,"revision":1}
+  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":true,"revision":1,"alternative":null}
   tap "other"
   tap "marks"
   clock settle
   clock data
-  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":false,"revision":1}
+  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":false,"revision":1,"alternative":null}
   tap "reopen-page"
   clock data
   clock settle
