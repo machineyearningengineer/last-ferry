@@ -9,6 +9,7 @@ import { gzipSync } from "node:zlib"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { newKey, seal, sha } from "../../prototype/pack.mjs"
+import { validateFeedback } from "../../prototype/diagnostics/schema.mjs"
 import { zip } from "../../prototype/onefile.mjs"
 
 const ferry = process.env.FERRY ?? fileURLToPath(new URL("../../target/release/ferry", import.meta.url))
@@ -37,6 +38,13 @@ const serverCalls = []
 const keptSeries = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), title: "Tide " + i, private: i % 2 === 0 }))
 export function ask({ name, told }) {
   const args = JSON.parse(told)
+  if (name === "feedback") {
+    assert.deepEqual(Object.keys(args).sort(), ["category", "expected", "observed", "reproduction", "workaround"])
+    return execFileSync(ferry, [name, root, "--category", args.category, "--expected", "--reproduction", "--workaround", "--json"], {
+      encoding: "utf8", timeout: 30000, env: { ...process.env, HOME: dir, DO_NOT_TRACK: "1" },
+      input: [args.observed, args.expected, args.reproduction, args.workaround].join("\n") + "\n",
+    })
+  }
   if (name === "connect") {
     assert.deepEqual(args, { address: "https://shelf.example/api/opds/synthetic", profile: "opds:kavita-atom:0" })
     return JSON.stringify({ at: "opds-fixture", server: "Shelf" })
@@ -94,6 +102,13 @@ async function generate() {
     },
   })
   const app = await import("../app.ts").finally(() => hook.deregister())
+  const feedbackText = await app.feedbackDraft("accessibility", "Lost focus", "On the heading", "Close", "Tab")
+  const report = validateFeedback(JSON.parse(feedbackText))
+  assert.deepEqual(report, {
+    id: report.id, build: report.build, category: "accessibility", observed: "Lost focus",
+    expected: "On the heading", reproduction: "Close", workaround: "Tab",
+  })
+  assert.equal(feedbackText, JSON.stringify(report, null, 2))
   await assert.rejects(app.stopCarrying(), /stop using the folder/)
   const listing = await app.browse("opds-fixture")
   assert.deepEqual(listing.things.map(t => t.stream), [0, 0, 0, 0, 0, 0, 0, 0, 1, 6000, 4294967295])

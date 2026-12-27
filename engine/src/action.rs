@@ -91,6 +91,7 @@ fn on_shelf(action: &Action) -> bool {
         && matches!(
             action.name,
             "look"
+                | "feedback"
                 | "check"
                 | "state"
                 | "series"

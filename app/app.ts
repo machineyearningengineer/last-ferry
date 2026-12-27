@@ -757,3 +757,7 @@ export async function mihonHistory(skip: number): Promise<{ jobs: ImportJob[]; n
   const { jobs, next } = await act("mihon", { list: true, most: 20, skip });
   return { jobs, next };
 }
+
+export async function feedbackDraft(category: string, observed: string, expected: string, reproduction: string, workaround: string): Promise<string> {
+  return JSON.stringify(await act("feedback", { category, observed, expected, reproduction, workaround }), null, 2);
+}

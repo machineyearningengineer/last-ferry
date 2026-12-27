@@ -97,7 +97,10 @@ fn run() -> R<ExitCode> {
     let (Some(folder), None) = (plain.next(), plain.next()) else {
         return Err(format!("{name} needs one folder\n\n{}", help::after(&name)).into());
     };
-    let usual = || disk::home().inspect(|home| disk::shut(home));
+    // A draft needs no library. Even looking up the default home can change its permissions.
+    let usual = || {
+        if name == "feedback" { Ok(PathBuf::new()) } else { disk::home().inspect(|home| disk::shut(home)) }
+    };
     let (folder, home) = (PathBuf::from(folder), home.map_or_else(usual, Ok)?);
     let Some(action) = actions::find(&name) else {
         let folder = folder.canonicalize().map_err(|_| format!("I can't find {}", folder.display()))?;
@@ -107,7 +110,7 @@ fn run() -> R<ExitCode> {
         return done.map(|()| ExitCode::SUCCESS);
     };
     for need in needs.iter().filter(|n| n.kind == Kind::Secret && (n.must || secrets.iter().any(|s| s == n.name))) {
-        told.insert(need.name.into(), secret::ask(need.name)?.into());
+        told.insert(need.name.into(), secret::ask(need.name, (name == "feedback").then_some(need.says))?.into());
     }
     // Nobody may be reading any more, as in `ferry pack … | head`. The work still gets finished.
     let say = |line: &str| {

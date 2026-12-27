@@ -13,6 +13,7 @@ use Discussion from "./screens/discussion.contract"
 use StoryRating from "./screens/tags.contract"
 use timing from "./look/motion.contract"
 use Bars, PageEntry, Reader from "./screens/reader.contract"
+use Feedback from "./screens/feedback.contract"
 use Settings from "./screens/settings.contract"
 use Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
@@ -45,6 +46,7 @@ routes nav:
   contents "/contents" modal detents="medium,large"
   // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
   editions "/editions/:edition" modal detents="fit-content,large"
+  feedback "/feedback" modal detents="large"
   settings "/settings" modal detents="fit-content,large"
   // The same settings while you read. It stays low and clear, so you can see the page change.
   how "/how" modal detents="45%,large" undimmed="45%"
@@ -110,6 +112,7 @@ component App:
   members "./screens/lookup.contract"
   members "./screens/covers.contract"
   members "./screens/batch.contract"
+  members "./screens/feedback.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
   state worn: string[16] = [] persist
@@ -1505,6 +1508,8 @@ component App:
     nav = push(nav, path("dress"))
   // Somebody opened a link that belongs to this app.
   action follow(url: string):
+    if top(nav).name == "feedback":
+      clearFeedback()
     // A second visit may reuse the same route id.
     copy_screen = ""
     if top(nav).name == "copy" && url.startsWith("/join?"):
@@ -1544,6 +1549,8 @@ component App:
     else:
       leave()
   action leave:
+    if top(nav).name == "feedback":
+      clearFeedback()
     if top(nav).name == "servers":
       address = ""
       user = ""
@@ -1767,6 +1774,8 @@ component App:
                 text("Theme and layout")
               button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
                 text("Reading settings")
+              button(press=toFeedback, popovertarget="other", popovertargetaction="hide", testId="feedback-open"):
+                text("Write feedback")
         elif e.name == "series":
           column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(!beside ? "auto" : undoable != "" ? "top left" : "left"), position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -1866,6 +1875,10 @@ component App:
               Problem(message="Ferry couldn’t load these editions.", retry=true, press=retryEditions)
             else:
               Editions(tall=tall, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
+        elif e.name == "feedback":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Feedback"):
+            Head(says="Feedback", edge=(20 + gutter), close=back)
+            Feedback(tall=tall, edge=(20 + gutter), close=back, busy=pending(draft_prepared), category=draft_category, observed=draft_observed, expected=draft_expected, steps=draft_steps, workaround=draft_workaround, preview=draft_preview, copied=draft_copied, wrong=draft_wrong, review=draft_review, edit=draft_edit, choose=draft_choose, describe=draft_describe, expectInstead=draft_expectInstead, reproduce=draft_reproduce, worked=draft_worked, copyDraft=draft_copyDraft)
         elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)
