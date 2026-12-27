@@ -81,7 +81,7 @@ pub(crate) struct Site {
     private: Arc<rustls::ServerConfig>,
     door: Mutex<Door>,
     guests: Mutex<Guests>,
-    day: Mutex<Day>,
+    day: Mutex<Option<Day>>,
     turns: Turns,
     desk: Desk,
     pub(crate) pass: Pass,
@@ -104,19 +104,25 @@ impl Site {
     /// Whether there's enough of the day left to send them this. With no `who` it isn't counted.
     fn may_send(&self, who: Option<IpAddr>, n: u64) -> Option<u64> {
         let Some(who) = who else { return Some(0) };
-        let most = self.with(limit::most).inspect_err(|e| eprintln!("ferry: {e}")).ok()?;
-        lock(&self.day).take(answers::now(), who, n, most)
+        self.with(|shelf| {
+            let most = limit::most(shelf)?;
+            let mut day = lock(&self.day);
+            if day.is_none() {
+                *day = Some(Day::last(shelf)?);
+            }
+            Ok(day.as_mut().and_then(|d| d.take(answers::now(), who, n, most)))
+        })
+        .inspect_err(|e| eprintln!("ferry: {e}"))
+        .ok()
+        .flatten()
     }
     /// Writes down what was sent. They never got the last `left` bytes of it.
-    fn sent(&self, day: u64, who: Option<IpAddr>, left: u64) {
+    fn sent(&self, day: u64, who: Option<IpAddr>, requested: u64, left: u64) {
         let Some(who) = who else { return };
-        let news = {
-            let mut all = lock(&self.day);
-            all.back(day, who, left);
-            all.news(answers::now())
-        };
-        if let Some(news) = news {
-            let _ = self.with(|s| s.set("sent", &news)).inspect_err(|e| eprintln!("ferry: {e}"));
+        if let Some(all) = lock(&self.day).as_mut()
+            && let Err(e) = all.finish(&lock(&self.first), day, who, requested, left)
+        {
+            eprintln!("ferry: {e}");
         }
     }
 }
@@ -255,7 +261,7 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             let done = s
                 .write_all(head.as_bytes())
                 .and_then(|()| if asked.only_head { Ok(()) } else { body.send(from, s, &mut gone) });
-            site.sent(day, counted, n.saturating_sub(s.sent() - before));
+            site.sent(day, counted, n, n.saturating_sub(s.sent() - before));
             drop(turn);
             done?;
             if let (Thing::File(page), true) = (thing, page) {
@@ -288,7 +294,6 @@ pub(crate) fn run(
     pass: Pass,
 ) {
     let door = Mutex::new(Door::new(GUESTS, EACH, FEW, KNOWN));
-    let day = Mutex::new(Day::last(&shelf).unwrap_or_default());
     let site = Arc::new(Site {
         first: Mutex::new(shelf),
         spare: Mutex::default(),
@@ -297,7 +302,7 @@ pub(crate) fn run(
         private,
         door,
         guests: Mutex::default(),
-        day,
+        day: Mutex::new(None),
         turns: Turns::default(),
         desk: Desk::default(),
         pass,
