@@ -16,7 +16,7 @@
 
 **This is about something that isn’t built.** Today a ferry only answers people it invited, or anybody if its shelf is public. [Privacy](../docs/privacy.md) has both, kept apart.
 
-[`near-ferry-test.py`](near-ferry-test.py) compares ways of getting a chapter from a stranger’s home through other ferries, so that nobody on the way knows both who you are and what you’re reading. [`near-ferry-test.results.txt`](near-ferry-test.results.txt) is what it printed.
+[`near-ferry-test.py`](near-ferry-test.py) compares ways of getting a chapter from a stranger’s home through other ferries, to see how often a watcher could link addresses to chapters. [`near-ferry-test.results.txt`](near-ferry-test.results.txt) is what it printed.
 
 | What | In this test |
 |---|---|
@@ -28,24 +28,33 @@
 
 **What the words mean**
 
-- **Caught:** at least once in three years, the ferry next to you was theirs, and so was the one at the far end. They know your address and the chapter.
-- **Narrowed:** they know the chapter, and that you’re one of a few homes.
-- **Waits:** the chapter can’t start, because every ferry you keep is asleep.
-- **Fast** and **private** are the two settings. “Private” is now called “Friends only”.
+- **Caught** counts readers whose nearest helper was watching and could match at least two pieces of a chapter at the far end, at least once in three years. **Seen** counts those chapters out of all 360 planned per home, including ones that waited.
+- **Narrowed** counts readers for whom a watching second relay linked a chapter to the nearest helper’s address at least once. The original **among** column counts homes using that helper during one chapter round of about three days. It says nothing about who was online at the same moment.
+- **Waits** counts chapters that cannot start because either relay stage lacks an available helper.
+- **Fast** and **Friends only** are proposed settings. The earlier output labels Friends only as “private”.
+
+### How much the assumptions matter
+
+[The extra runs](near-ferry-limits.results.txt) use the same four seeds. Percentages pool the counts from all four runs, except **watching**, the mean share of listed relays controlled by the watcher.
+
+- **Severity** is the fraction of planned chapters seen among readers caught at least once. On Fast this was 52.0%. It is undefined when nobody was caught.
+- **Hits** counts requests linked to a neighbour by the second relay. **Alone** counts the share of those hits with no other home on that neighbour in the same hour. We assign each home an independent day of the three-day round and keep its simulated hour. On Fast, 90.6% stood alone. The watcher still sees the helper’s address.
+- **Friends only** originally assumes every friend is trustworthy. In a separate run, each home independently has a 5% chance of reporting to the watcher whenever used as a friend for the entire run. The result was 4.5% of readers caught.
+- **Network size** changes the watcher’s share when its six ferries are fixed. The last four rows instead add one watcher per 19 listed homes, rounded to whole ferries. Across 300 to 12,000 homes the share caught ranged from 9.7% to 12.5%. Four seeds per size cannot establish a trend.
 
 **What it can’t tell you**
 
-- How fast anything downloads. It counts waiting and sending, not speed.
+- How fast anything downloads. The eight-hour head start repeats the same availability as zero because all homes in a time zone share a waking schedule. A full day can reach another time zone.
 - What a publisher’s own dock sees. On Fast you’d go straight to it, and it sees you.
-- That “friends only” is safe. Its 0% follows from what “caught” means: only a stranger’s ferry next to you can catch you, and there isn’t one. Friends still see when you fetch and how much.
-- What a real network would do. With 100 homes instead of 4,000, six watching ferries caught nearly half of all readers.
+- Whether a helper could match page sizes or timing to a public chapter. The model uses no real traffic, and even a single helper could learn more than it predicts.
 
 ```sh
 python3 -m venv /tmp/near && /tmp/near/bin/pip install numpy
 /tmp/near/bin/python research/near-ferry-test.py | diff research/near-ferry-test.results.txt -
+/tmp/near/bin/python research/near-ferry-test.py --limits | diff research/near-ferry-limits.results.txt -
 ```
 
-It takes a minute or two. Run again on 25 December 2026 with Python 3.14.6 and numpy 2.5.5, it printed exactly the saved results.
+The original run used Python 3.14.6. The extra runs used Python 3.15.2. Both used NumPy 2.5.5.
 
 **Still to read in full.** We’ve only seen summaries of these, so [the paper](../paper/last-ferry.pdf) doesn’t cite them yet:
 

@@ -120,7 +120,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Somebody running many ferries, to watch | Waits for you to ask one of them | You only ask people who invited you, public shelves and docks you chose. Any of those could be watching |
 | A publisher marking copies | Gives you a version nobody else has, and waits for it to appear | **Open.** `ferry` notices only if it’s shown both versions, and it asks one place. The [web reader](../prototype/ferry.js) compares every dock it was given |
 | A publisher’s own server | Writes down your address, each chapter, and when you look for news | **Open.** The same as any website |
-| Somebody on the way: your provider, school or work | Watches the line | On a private line they see which address you talk to, when, and how much. Not what |
+| Somebody on the way: your provider, school or work | Watches the line | A private line hides the contents. Addresses, timing and volume remain visible. Someone with a public chapter list could recognise a chapter by its page sizes |
 | Somebody holding your phone or laptop | Opens the app | **Open.** There’s no lock in the app. The `forget-history` command can clear current reading progress after a preview. Bookmarks and previously saved backups remain |
 | Another account on your computer | Reads Ferry’s files | **Closed,** for Ferry’s own folder. Your comics are as open as you left them |
 | Another program on your computer | Opens your own page | **Closed** to a program that isn’t you, because the link has a secret in it. A program running as you can read the file it’s in, just as it can read your comics |
@@ -133,7 +133,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 ## What we can’t stop
 
 - **Somebody you invited** sees what you shared and your address, and could pass both on.
-- **Your internet provider** sees that you use Ferry, when, and how much.
+- **Your internet provider** can see the addresses, times and amount of traffic. Public page sizes may give away the title.
 - **A page’s name is its fingerprint,** so anybody with the same page can recognise it. Hiding the name wouldn’t help, because they can work it out too.
 - **What’s been copied stays copied.**
 
@@ -151,10 +151,10 @@ The [relay rules](../core/integrations/src/relay.rs) and [tests](../core/laws/re
 
 Two things in every home, kept apart:
 
-- **Your shelf** is what you keep and read. Only your devices and people you invited can ask about it, as now.
+- **Your shelf** is what you keep and read. Your devices and invited guests could ask about it. Public shelves would still be visible to anyone who can reach them.
 - **Your cargo** would be a set amount of space, filled with sealed pieces of other people’s public comics. You don’t choose them. So what a stranger can learn from your home is what it was given to carry, and that says nothing about what you read.
 
-Homes would never hand anything straight to a stranger. Other ferries would pass it on, so that **no single stranger’s computer knows both your address and which comic.** The ferry next to you would know your address and how much you fetch. The one at the far end would know which carrier was asked, and not who’s asking.
+The proposal routes cargo through helpers. The nearest helper sees your address, timing and traffic volume. A helper at the far end sees which carrier was asked. **Even one helper might recognise a chapter.** Public lists include page sizes, and a sequence of transfers could match one list. The model below doesn’t test that risk.
 
 ## Two settings
 
@@ -167,7 +167,7 @@ Homes would never hand anything straight to a stranger. Other ferries would pass
 | When your home carries cargo | One ferry meets strangers for you | Two, so the one that meets strangers doesn’t know your address |
 | Passing things on for strangers | You’re asked once | Off |
 
-**What Fast gives up.** The one ferry that meets strangers for your home would know its address and its throwaway key, and so which pieces it holds. It wouldn’t learn what you read, or who’s asking.
+**What Fast gives up.** The one ferry that meets strangers for your home would know its address and its throwaway key, and so which pieces it holds. The design aims to keep the reader’s identity separate from that information. Traffic patterns could still link them.
 
 **A ferry that passes things on for others has to be findable,** so its address would be on a list. That’s why carrying and passing on are two switches.
 
@@ -187,22 +187,24 @@ They’d be told what it means. The friend: “Their downloads will look like th
 
 ## What a pretend network says
 
-These are from [a pretend network](../research/README.md#passing-things-on-for-strangers) of 4,000 made-up homes with made-up habits. **It isn’t the real core, and it isn’t a promise.** Somebody watching runs 30 ferries, about 1 in 20 of those that pass things on. Everybody uses the same setting, has 4 friends, and reads 10 chapters a month for three years. [All the numbers](../research/near-ferry-test.results.txt).
+These are from [a pretend network](../research/README.md#passing-things-on-for-strangers) of 4,000 made-up homes with made-up habits. **It isn’t the real core, and it isn’t a promise.** Somebody watching runs 30 ferries, about 1 in 20 of those that pass things on. Each run uses one setting. Homes have four friends on average unless marked otherwise, and try to fetch ten chapters a month for three years. [All the numbers](../research/near-ferry-test.results.txt).
 
-| | Caught at least once | Narrowed to a few homes | Chapters that wait | Sent each month by a home that passes on |
+| | Caught at least once | Neighbour linked at least once | Chapters that wait | Sent each month by a home that passes on |
 |---|---|---|---|---|
 | Fast | 10.6% | 15.7% | 8.2% | 2.0 GB |
 | Fast, fetched up to a day ahead | 11.1% | 16.0% | 0.2% | 2.3 GB |
 | Friends only | 0.0% | 10.5% | 48.9% | 1.6 GB |
 | Friends only, with 8 friends | 0.0% | 13.8% | 28.5% | 2.2 GB |
 
-**Caught** means they learnt your address and the chapter. **Narrowed** means they learnt the chapter, and that you’re one of a few homes.
+**Caught** means the watcher could match a reader’s address to a chapter under the model’s assumptions. **Neighbour linked** means the watcher saw a chapter and the address of the helper next to the reader. That address belongs to the helper.
 
-- **“Caught” leaves out the publisher’s dock.** On Fast, you go straight to it and it sees you.
-- **0% comes from what the word means.** Only a stranger’s ferry next to you can catch you, and there isn’t one. Your friends still see when you fetch, and how much.
-- **A small network is much worse.** Somebody with only 6 ferries caught 46.5% of readers among 100 homes, and 2.4% among 4,000. So it would stay off for strangers until the network is big.
-- **Somebody who can watch every line at once beats both settings.**
-- **Speed isn’t measured.** The test counts waiting and sending, not how long a chapter takes.
+[Extra simulations](../research/near-ferry-limits.results.txt) test how much the assumptions matter.
+
+- **How much was seen?** On Fast, 10.6% of readers were caught at least once. The watcher saw 5.5% of all planned chapters, or 52.0% of those planned by caught readers. Direct visits to a publisher’s dock are outside that count. The dock sees them.
+- **Who else was there?** The original model counted homes using one neighbour over a whole round of about three days. Spread across those days, 90.6% of Fast requests linked to a neighbour had no other home using it in the same hour. This doesn’t identify the reader or measure simultaneous transfers.
+- **Friends only assumes trusted friends.** Its zero follows from that assumption. When each friend’s ferry had a 5% chance of reporting its observations to the watcher, 4.5% of readers were caught.
+- **The watcher’s share matters.** With six watching ferries, the share of readers caught fell from 46.5% at 100 homes to 2.4% at 4,000. The watcher’s share of public relays also fell from 28% to 1%. With the watcher’s share near 5%, 9.7% to 12.5% were caught across networks of 300 to 12,000 homes.
+- **Speed and traffic patterns are unmeasured.** The model counts delays before a request can start, not transfer times. It offers no protection against someone watching both ends.
 
 ## Still open
 
