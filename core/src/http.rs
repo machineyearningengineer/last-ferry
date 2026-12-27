@@ -278,3 +278,17 @@ pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Heard> {
     start.checked_add(long).filter(|end| *end <= most).ok_or(Fault::TooBig)?;
     Ok(Heard::Here(start, long))
 }
+
+/// Whether the other end of a private device line accepts compact pushes.
+pub fn compact_push(head: &[u8]) -> bool {
+    core::str::from_utf8(head).ok().and_then(|s| field(s, "ferry-push")) == Some("cbor-2")
+}
+
+/// A paired reader can send compact facts after asking for the notice or one of its pieces.
+pub fn device_reply(asked: &Request, thing: Thing, caller: Caller, size: u64) -> (String, u64) {
+    let (mut head, from) = reply(asked, thing, "application/octet-stream", size, &[]);
+    if caller == Caller::Mine && asked.gives.is_none() && matches!(thing, Thing::Newest(_) | Thing::File(_)) {
+        head.insert_str(head.len().saturating_sub(2), "ferry-push: cbor-2\r\n");
+    }
+    (head, from)
+}

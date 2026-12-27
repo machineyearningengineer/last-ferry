@@ -181,9 +181,14 @@ impl Ours {
         let notice = list::seal(&Latest { shelf: None, by, number, list: print }, &self.key)?;
         Ok(Closed { notice, print, notes: all })
     }
-    fn look_in(&self, mut note: Vec<u8>) -> R<Inside> {
+    fn unseal<'a>(&self, note: &'a mut [u8]) -> R<&'a [u8]> {
         let nonce = Nonce::assume_unique_for_key([0; NONCE_LEN]);
-        let said = self.seal.open_in_place(nonce, Aad::empty(), &mut note).map_err(|_| Fault::NotSigned)?;
+        Ok(self.seal.open_in_place(nonce, Aad::empty(), note).map_err(|_| Fault::NotSigned)?)
+    }
+    fn look_in(&self, mut note: Vec<u8>) -> R<Inside> {
+        Self::json_note(self.unseal(&mut note)?)
+    }
+    fn json_note(said: &[u8]) -> R<Inside> {
         let (shape, inside): (u32, Vec<serde_json::Value>) = serde_json::from_slice(said)?;
         if shape != SHAPE {
             return Err(Fault::Newer.into());
@@ -197,8 +202,12 @@ impl Ours {
         Ok(Inside::Facts(rows.into_iter().filter_map(fact).collect()))
     }
     /// What another of your devices gave us, which is only ever what's new to us.
-    pub(crate) fn open(&self, note: Vec<u8>) -> R<Vec<Fact>> {
-        match self.look_in(note)? {
+    pub(crate) fn open(&self, mut note: Vec<u8>) -> R<Vec<Fact>> {
+        let said = self.unseal(&mut note)?;
+        if let Some(rows) = said.strip_prefix(&[compact::VERSION]) {
+            return compact::read(rows);
+        }
+        match Self::json_note(said)? {
             Inside::Facts(facts) => Ok(facts),
             Inside::Notes(_) => Err(Fault::BadList.into()),
         }
@@ -271,7 +280,7 @@ impl Ours {
             if folder {
                 with.put(name, &all, &self.shut_facts(new)?.1, &notes)?;
             } else {
-                self.push(new, limit, |bytes| with.put(name, &all, bytes, &notes))?;
+                self.push(new, limit, with.push_format(), |bytes| with.put(name, &all, bytes, &notes))?;
             }
         }
         if let Some(f) = with.folder() {
@@ -284,6 +293,9 @@ impl Ours {
 
 /// Somewhere a note can be: another of your devices, or a folder that something else carries about.
 pub(crate) trait Spot {
+    fn push_format(&self) -> PushFormat {
+        PushFormat::Json
+    }
     fn folder(&mut self) -> Option<&mut Folder> {
         None
     }
@@ -300,6 +312,9 @@ impl Device {
     }
 }
 impl Spot for Device {
+    fn push_format(&self) -> PushFormat {
+        if self.0.compact_push { PushFormat::Cbor } else { PushFormat::Json }
+    }
     fn get(&mut self, thing: Thing, most: u64) -> R<Option<Vec<u8>>> {
         match self.0.get(thing, most) {
             Err(e) if matches!(e.downcast_ref(), Some(Stop::Missing)) => match thing {
@@ -314,9 +329,13 @@ impl Spot for Device {
         self.0.give(name, new)
     }
 }
+mod compact;
 mod folder;
+#[cfg(test)]
+mod measure;
 mod push;
 pub(crate) use folder::Folder;
+use push::PushFormat;
 
 #[cfg(test)]
 mod tests {
@@ -332,7 +351,7 @@ mod tests {
         let facts = (1..=5).map(|n| Fact { what: "note".into(), ..fact(n, "海\n\"\\", 9) }).collect::<Vec<_>>();
         let limit = ours.shut_facts(&facts[..2])?.1.len();
         let mut received = vec![];
-        ours.push(facts.iter(), limit, |bytes| {
+        ours.push(facts.iter(), limit, PushFormat::Json, |bytes| {
             assert!(bytes.len() <= limit);
             received.push(bytes.to_vec());
             Ok(())
@@ -343,13 +362,39 @@ mod tests {
             assert_eq!(ours.open(bytes.clone())?, expected);
         }
         let small = ours.shut_facts(&facts[..1])?.1.len() - 1;
-        assert!(ours.push(facts.iter(), small, |_| panic!("oversized request")).is_err());
-        ours.push([].iter(), limit, |_| panic!("empty request"))
+        assert!(ours.push(facts.iter(), small, PushFormat::Json, |_| panic!("oversized request")).is_err());
+        ours.push([].iter(), limit, PushFormat::Json, |_| panic!("empty request"))
+    }
+
+    #[test]
+    fn only_the_shelf_decides_whether_a_page_makes_sense() -> R<()> {
+        let desk = Desk::new("push-meaning");
+        let ours = Ours::from(&[3; 32])?;
+        let facts = [fact(1, "0", 9), fact(2, "4", 9)];
+        assert!(!facts[0].fits());
+        for (n, format) in [PushFormat::Json, PushFormat::Cbor].into_iter().enumerate() {
+            let shelf = desk.shelf(n);
+            ours.push(facts.iter(), 250, format, |bytes| {
+                let received = ours.open(bytes.to_vec())?;
+                assert_eq!(received, facts);
+                shelf.hear(&received)?;
+                Ok(())
+            })?;
+            assert_eq!(shelf.facts()?, facts[1..]);
+        }
+        Ok(())
     }
 
     #[test]
     fn interrupted_direct_push_retries_only_missing_facts_and_keeps_removals() -> R<()> {
+        for format in [PushFormat::Json, PushFormat::Cbor] {
+            interrupted_push(format)?;
+        }
+        Ok(())
+    }
+    fn interrupted_push(format: PushFormat) -> R<()> {
         struct Direct<'a> {
+            format: PushFormat,
             ours: &'a Ours,
             peer: &'a Shelf,
             snapshot: Option<Closed>,
@@ -357,6 +402,9 @@ mod tests {
             interrupt: bool,
         }
         impl Spot for Direct<'_> {
+            fn push_format(&self) -> PushFormat {
+                self.format
+            }
             fn get(&mut self, thing: Thing, _: u64) -> R<Option<Vec<u8>>> {
                 Ok(match thing {
                     Thing::Newest(_) => {
@@ -368,6 +416,8 @@ mod tests {
             }
             fn put(&mut self, _: Thing, _: &Closed, new: &[u8], _: &[Print]) -> R<()> {
                 assert!(new.len() as u64 <= MOST);
+                let marker = if self.format == PushFormat::Cbor { 2 } else { b'[' };
+                assert_eq!(self.ours.unseal(&mut new.to_vec())?.first(), Some(&marker));
                 let facts = self.ours.open(new.to_vec())?;
                 self.peer.hear(&facts)?;
                 self.sent.extend(facts);
@@ -382,7 +432,7 @@ mod tests {
         let facts = (1..=12).map(|n| fact(n, if n == 1 || n == 12 { "" } else { "4" }, 9)).collect::<Vec<_>>();
         here.hear(&facts)?;
         there.hear(&[fact(1, "8", 2), fact(12, "8", 2)])?;
-        let mut direct = Direct { ours: &ours, peer: &there, snapshot: None, sent: vec![], interrupt: true };
+        let mut direct = Direct { format, ours: &ours, peer: &there, snapshot: None, sent: vec![], interrupt: true };
         assert!(ours.swap_limit(&here, &mut direct, 250).is_err());
         assert!(!direct.sent.is_empty() && direct.sent.len() < facts.len());
         direct.interrupt = false;

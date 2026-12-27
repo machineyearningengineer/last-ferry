@@ -91,10 +91,10 @@ impl Fact {
             "order" => super::piles::order::sound(&self.value),
             _ => true,
         };
-        page && self.about.len() <= 64
-            && self.what.len() <= 16
-            && self.value.len() <= 500
-            && (0..1 << 53).contains(&self.at)
+        page && Self::within_limits(&self.about, &self.what, &self.value, self.at)
+    }
+    pub(crate) fn within_limits(about: &[u8], what: &str, value: &str, at: i64) -> bool {
+        about.len() <= 64 && what.len() <= 16 && value.len() <= 500 && (0..1 << 53).contains(&at)
     }
 }
 
