@@ -1,4 +1,5 @@
 // A new version takes over while people are being served, checked from outside. node ferry/update.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
@@ -8,7 +9,7 @@ import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 import { own } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, SH = new URL("../site/online/install.sh", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url)), SH = fileURLToPath(new URL("../site/online/install.sh", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-update-"), nap = ms => new Promise(ok => setTimeout(ok, ms)); let bad = 0, p, why = ""
 process.on("exit", () => { p?.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }

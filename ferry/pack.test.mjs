@@ -1,11 +1,12 @@
 // Moving house, checked from outside: a shelf goes into one file, comes out on a computer that has never seen it, and nothing is lost or changed. node ferry/pack.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync, writeSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { onefile, zip } from "../prototype/onefile.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-pack-"), at = n => `${tmp}/${n}`
 let bad = 0
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }))
