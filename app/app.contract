@@ -1,7 +1,7 @@
 use ImportLog, ImportHistory, Backup, BackupReview from "./screens/backup.contract"
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
-use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, LocalPage, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use ShelfCommand, Dashes, Field, Go, Head, Plain, Problem, Secret from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, standing, stands from "./screens/ways.contract"
@@ -13,7 +13,7 @@ use Discussion from "./screens/discussion.contract"
 use StoryRating from "./screens/tags.contract"
 use timing from "./look/motion.contract"
 use Bars, PageEntry, Reader from "./screens/reader.contract"
-use Feedback from "./screens/feedback.contract"
+use Feedback, Privacy from "./screens/feedback.contract"
 use Settings from "./screens/settings.contract"
 use ThemePreview, Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
@@ -46,6 +46,7 @@ routes nav:
   contents "/contents" modal detents="medium,large"
   // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
   editions "/editions/:edition" modal detents="fit-content,large"
+  privacy "/privacy" modal detents="large"
   feedback "/feedback" modal detents="large"
   settings "/settings" modal detents="fit-content,large"
   // The same settings while you read. It stays low and clear, so you can see the page change.
@@ -83,7 +84,8 @@ keyframes rightOut:
   to translate="364px 0"
 
 component App:
-  // AppKit projects header buttons out of the page. Their page frames cannot anchor a popover.
+  // Both hosts project toolbar buttons outside the page. Keep a single menu
+  // in the page so it needs neither a button frame nor conditional anchors.
   state shelf_menu = ""
   action closeShelfMenu:
     shelf_menu = ""
@@ -1336,6 +1338,28 @@ component App:
   state mark_before = ""
   state mark_history: string[200] = []
   resource marked_pages = marks(visit, mark_before) as shape MarkPage else empty() when top(nav).name == "marks"
+  // Only an explicit tap can reopen the last page. Recheck the file and revision before leaving the sheet.
+  resource local_page = localPage(active_screen) as shape LocalPage else empty() when top(nav).name == "marks" && mark_before == ""
+  state checking_screen = ""
+  mutation checked_page as shape LocalPage then showLocalPage
+  action checkAgain:
+    refresh local_page
+  action reopenPage:
+    if !pending(checked_page) && !pending(local_page):
+      checking_screen = active_screen
+      send checked_page = localPage(active_screen)
+  action showLocalPage:
+    if checking_screen == active_screen && top(nav).name == "marks" && mark_before == "":
+      match checked_page:
+        some(item):
+          if item.available && item.revision == local_page.revision && item.release == local_page.release && item.page == local_page.page:
+            toMark(item.release, item.page)
+            linked_open = true
+            previewing_link = true
+          else:
+            checkAgain()
+        none:
+          checkAgain()
   action olderMarks:
     if !pending(marked_pages) && !failed(marked_pages) && marked_pages.next != "":
       mark_history = mark_history.slice(-199).concat([mark_before])
@@ -1657,16 +1681,10 @@ component App:
               button(disabled=choosing_theme, press=toArriving, aria-label=(traffic.recent > 0 ? "Transfers, pages recently sent" : traffic.paused ? "Transfers, guest sharing paused" : sharing_here || mac ? "Transfers" : "What’s arriving"), testId="arriving"):
                 // A Mac's bar only takes Apple's own pictures.
                 image((mac ? (busy || traffic.recent > 0 ? "symbol:sf/arrow.up.arrow.down.circle.fill" : "symbol:sf/arrow.up.arrow.down") : busy || traffic.recent > 0 ? "symbol:icon.lit" : "symbol:icon.lamp"))
-              if mac:
-                button(disabled=choosing_theme, press=toggleShelfMenu("new"), aria-expanded=(shelf_menu == "new"), aria-label="Add to shelf", testId="new"):
-                  image("symbol:add")
-                button(disabled=choosing_theme, press=toggleShelfMenu("other"), aria-expanded=(shelf_menu == "other"), aria-label="Bookmarks and settings", testId="other"):
-                  image("symbol:more")
-              else:
-                button(disabled=choosing_theme, popovertarget="new", aria-label="Add to shelf", testId="new"):
-                  image("symbol:add")
-                button(disabled=choosing_theme, popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
-                  image("symbol:more")
+              button(disabled=choosing_theme, press=toggleShelfMenu("new"), aria-expanded=(shelf_menu == "new"), aria-label="Add to shelf", testId="new"):
+                image("symbol:add")
+              button(disabled=choosing_theme, press=toggleShelfMenu("other"), aria-expanded=(shelf_menu == "other"), aria-label="Bookmarks and settings", testId="other"):
+                image("symbol:more")
               if mac || !empty:
                 input(type="search", disabled=choosing_theme, value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if change_wrong != "" && change_screen == `${e.id}`:
@@ -1832,9 +1850,9 @@ component App:
                     text("Use its cover")
                   button(press=takeHeld, popovertarget="cover-piles", popovertargetaction="hide", testId="take-out"):
                     text("Take off this pile")
-            if mac && shelf_menu != "":
+            if shelf_menu != "":
               button(press=closeShelfMenu, appearance="none", position="absolute", inset=0, aria-label="Dismiss menu", testId="dismiss-menu")
-              scroll(position="absolute", top=max(48, bar_top), right=16, width=min(244, screen.width - 32), max-height=max(48, screen.height - max(48, bar_top) - 16), background-color=look.panel, border-radius=look.card_corner, border-width=1, border-color=look.rule, border-style="solid", keydown=menuKey, role="group", aria-label=(shelf_menu == "new" ? "Add to shelf" : "Bookmarks and settings"), testId="shelf-menu"):
+              scroll(position="absolute", box-sizing="border-box", top=max(48, bar_top), right=16, width=min(244, screen.width - 32), max-height=max(48, screen.height - max(48, screen.safeAreaTop) - screen.safeAreaBottom - 16), background-color=look.panel, border-radius=look.card_corner, border-width=1, border-color=look.rule, border-style="solid", keydown=menuKey, role="group", aria-label=(shelf_menu == "new" ? "Add to shelf" : "Bookmarks and settings"), testId="shelf-menu"):
                 column(padding=8):
                   if shelf_menu == "new":
                     ShelfCommand(id="add", says="From this device", dismiss=closeShelfMenu, run=choose)
@@ -1852,41 +1870,8 @@ component App:
                     ShelfCommand(id="removed-open", says="Removed", dismiss=closeShelfMenu, run=toRemoved)
                     ShelfCommand(id="dress-open", says="Theme and layout", dismiss=closeShelfMenu, run=toDress)
                     ShelfCommand(id="settings-open", says="Reading settings", dismiss=closeShelfMenu, run=toSettings)
+                    ShelfCommand(id="privacy-open", says="Privacy", dismiss=closeShelfMenu, run=toPrivacy)
                     ShelfCommand(id="feedback-open", says="Write feedback", dismiss=closeShelfMenu, run=toFeedback)
-            if !mac:
-              // iOS hangs a menu on a button in the bar only when both belong to this screen.
-              column(id="new", popover="auto", role="menu", aria-label="Add to shelf"):
-                button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):
-                  text("From this device")
-                button(press=toServers, popovertarget="new", popovertargetaction="hide", testId="servers-open"):
-                  text("From a server")
-                button(press=toElsewhere, popovertarget="new", popovertargetaction="hide", testId="add-another"):
-                  text("From another app")
-                button(press=toCopy, popovertarget="new", popovertargetaction="hide", testId="copy-shelf"):
-                  text("Copy a shelf")
-                button(press=openLink, popovertarget="new", popovertargetaction="hide", testId="copy"):
-                  text("Open a link")
-                button(press=toList, popovertarget="new", popovertargetaction="hide", testId="pile-open"):
-                  text("Open a list")
-              column(id="other", popover="auto", role="menu"):
-                button(press=selectSeveral("all"), popovertarget="other", popovertargetaction="hide", testId="batch-open"):
-                  text("Edit several")
-                button(press=toMarks, popovertarget="other", popovertargetaction="hide", testId="marks"):
-                  text("Bookmarks")
-                button(press=toDevices, popovertarget="other", popovertargetaction="hide", testId="devices-open"):
-                  text("Your devices")
-                button(press=toSeen, popovertarget="other", popovertargetaction="hide", testId="seen-open"):
-                  text("What others can see")
-                button(press=toElsewhere, popovertarget="other", popovertargetaction="hide", testId="elsewhere-open"):
-                  text("Read elsewhere")
-                button(press=toRemoved, popovertarget="other", popovertargetaction="hide", testId="removed-open"):
-                  text("Removed")
-                button(press=toDress, popovertarget="other", popovertargetaction="hide", testId="dress-open"):
-                  text("Theme and layout")
-                button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
-                  text("Reading settings")
-                button(press=toFeedback, popovertarget="other", popovertargetaction="hide", testId="feedback-open"):
-                  text("Write feedback")
         elif e.name == "series":
           column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(!beside ? "auto" : undoable != "" ? "top left" : "left"), position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -1986,10 +1971,14 @@ component App:
               Problem(message="Ferry couldn’t load these editions.", retry=true, press=retryEditions)
             else:
               Editions(tall=tall, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
+        elif e.name == "privacy":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Privacy"):
+            Head(says="Privacy", edge=(20 + gutter), close=back)
+            Privacy(tall=tall, edge=(20 + gutter), feedback=toFeedback, audience=toSeen, mac=mac)
         elif e.name == "feedback":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Feedback"):
             Head(says="Feedback", edge=(20 + gutter), close=back)
-            Feedback(tall=tall, edge=(20 + gutter), close=back, busy=pending(draft_prepared), category=draft_category, observed=draft_observed, expected=draft_expected, steps=draft_steps, workaround=draft_workaround, preview=draft_preview, copied=draft_copied, wrong=draft_wrong, review=draft_review, edit=draft_edit, choose=draft_choose, describe=draft_describe, expectInstead=draft_expectInstead, reproduce=draft_reproduce, worked=draft_worked, copyDraft=draft_copyDraft)
+            Feedback(tall=tall, edge=(20 + gutter), close=back, busy=pending(draft_prepared), category=draft_category, observed=draft_observed, expected=draft_expected, steps=draft_steps, workaround=draft_workaround, preview=draft_preview, copied=draft_copied, wrong=draft_wrong, review=draft_review, edit=draft_edit, choose=draft_choose, describe=draft_describe, expectInstead=draft_expectInstead, reproduce=draft_reproduce, worked=draft_worked, copyDraft=draft_copyDraft, saveDraft=draft_save, saving=pending(draft_written), saved=(draft_written ?? false), save_failed=failed(draft_written))
         elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)
@@ -2001,6 +1990,15 @@ component App:
         elif e.name == "marks":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Bookmarks", edge=(20 + gutter), close=back)
+            if mark_before == "" && !pending(local_page) && local_page.release != "":
+              column(padding=`0 ${20 + gutter}px 12px 20px`, gap=8):
+                if local_page.caption != "":
+                  text(local_page.caption, class=Strong, line-clamp=2, testId="reopen-title")
+                if local_page.available:
+                  Plain(says=`Reopen page ${local_page.page} on this device`, press=reopenPage, id="reopen-page")
+                else:
+                  text(`Page ${local_page.page} is missing here. Add the same chapter back to your shelf, then check again.`, color=look.sub, testId="page-missing")
+                  Plain(says="Check again", press=checkAgain, id="check-page")
             if mark_before != "" || (!failed(marked_pages) && marked_pages.next != ""):
               row(padding=`0 ${20 + gutter}px 12px 20px`, gap=12):
                 if mark_before != "":

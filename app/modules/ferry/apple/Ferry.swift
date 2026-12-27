@@ -113,6 +113,13 @@ final class FerryModule: ExactModule {
     defer { try? FileManager.default.removeItem(at: file) }
     return try await device.save(file)
   }
+  func saveFeedback(context: CallContext, args: LocalFerry_SaveFeedbackArgs) async throws -> Bool {
+    #if os(macOS)
+    return try await FeedbackFile.save(args.text, choose: device.saveDestination)
+    #else
+    return try await FeedbackFile.export(args.text, present: device.save)
+    #endif
+  }
   /// The page as it was published. It stays where it's put until the next one, because whoever gets it may take a while.
   func give(context: CallContext, args: LocalFerry_GiveArgs) async throws -> Bool {
     // Only cancelling the share sheet should be silent. A missing page should offer a retry.

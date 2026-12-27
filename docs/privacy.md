@@ -13,11 +13,15 @@ The rule for anything new: say who learns what before it’s built.
 
 # What works today
 
+## In the app
+
+Open **More → Privacy** to check what guests can copy or to write feedback. Automatic reports are off, including on Edge. There is no reporting server or queue. Saving your reading position and checking for command-line updates work independently.
+
 ## Feedback drafts
 
 Ferry never sends feedback automatically. The draft contains your answers, a new random number and the software version. It includes no logs or library details unless you type them. Ferry catches some addresses, paths and codes. Check the whole draft for private details before sharing it.
 
-In the app, choose **More → Write feedback**, then **Review draft**. Edit or discard it, or choose **Copy draft**. Discarding clears the form. A copy can remain on your clipboard, in clipboard history or on devices that share your clipboard.
+In the app, choose **More → Write feedback**, then **Review draft**. **Save draft** writes the reviewed text as a JSON file wherever you choose. Pick a local folder to keep it off cloud services. Cancelling takes you back to the draft. **Copy draft** puts the same text on the clipboard. Closing clears the form and leaves saved files alone. A copy can remain on your clipboard, in clipboard history or on devices that share your clipboard.
 
 Run `ferry feedback .` to review a draft in the terminal. To save one privately, run the following in a folder you control. Choose a new filename. Type what happened first, then what you expected. Press Return after each answer.
 

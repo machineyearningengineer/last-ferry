@@ -88,6 +88,7 @@ export { unexpected as bare, unexpected as carried, unexpected as discussion, un
 export async function uncarry() { return false }
 
 async function generate() {
+  execFileSync(process.execPath, [fileURLToPath(new URL("./checkpoint.mjs", import.meta.url))], { stdio: "inherit" })
   // A build in a checkout with URL-sensitive characters must reach the real directory.
   const checkout = join(dir, "Ferry 100% #海")
   mkdirSync(join(checkout, "app"), { recursive: true })

@@ -192,8 +192,32 @@ export async function editions(release: string, _visit: number): Promise<Edition
   const it = await act("pages", { release });
   return [{ ...it, pages: it.pages.length }, ...it.others].map(edition);
 }
+// The native reader currently has one window. Only a plain reading position belongs to it.
+// A draft, comparison, selection or newer format remains untouched, even when a page turns.
+async function readerWindow() {
+  const state = await act("checkpoint", { op: "load", window: 1 }).catch(() => null);
+  if (!state || !Number.isSafeInteger(state.revision) || state.revision < 0) return null;
+  const { record } = state;
+  if (record !== null && !(record?.version === 2 && record.intent === "read" && record.primary &&
+      record.primary.selection === undefined && record.secondary === undefined && record.draft === undefined)) return null;
+  return state;
+}
+export async function localPage(_screen: string): Promise<{ release: string; page: number; caption: string; available: boolean; revision: number }> {
+  const state = await readerWindow();
+  const anchor = state?.record?.primary;
+  // The bridge has checked this is a canonical whole comic page.
+  return anchor ? { release: anchor.release, page: Number(anchor.place), caption: state.caption ?? "", available: state.available, revision: state.revision }
+    : { release: "", page: 0, caption: "", available: false, revision: 0 };
+}
 export async function readTo(release: string, page: number, skipped: boolean): Promise<boolean> {
-  return (await act("read", { release, page, skipped })).done;
+  const [state, saved] = await Promise.all([readerWindow(), act("read", { release, page, skipped })]);
+  const previous = state?.record?.primary;
+  if (state && saved.place && (previous?.release !== release || previous?.place !== saved.place)) {
+    // Never retry a stale revision. A failed local save must not replay the successful reading edit.
+    const record = { version: 2, intent: "read", primary: { release, place: saved.place } };
+    await act("checkpoint", { op: "save", window: 1, revision: state.revision, record }).catch(() => null);
+  }
+  return saved.done;
 }
 // All of it, or none of it.
 export async function finish(release: string, off: boolean): Promise<boolean> {
