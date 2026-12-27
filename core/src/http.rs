@@ -12,35 +12,24 @@ pub const PARTS: [&str; 5] = ["/shelf.js", "/ferry.js", "/keys.js", "/mldsa.js",
 /// Tells a browser to keep this from every website that isn't let in.
 const ALOOF: &str = "cross-origin-resource-policy: same-origin\r\nvary: origin\r\n";
 
-/// Everything a ferry can be asked for. Adding one here makes the compiler ask every program for an answer.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Thing {
-    /// The page for reading in a browser.
-    Home,
-    /// A part of that page. One of [`PARTS`].
-    Part(&'static str),
-    /// This ferry's key.
-    Who,
-    /// Proof that this ferry is on the other end of a private line. Whoever has to be known first sends their own with it.
-    Line(Option<Print>),
-    /// The newest thing this key has signed. The only file that ever changes.
-    Newest(PublicKey),
-    /// What's kept and what's wrong, for the owner.
-    State,
-    /// One screen of the shelf, for an app on this computer to draw.
-    Works,
-    /// Where you are in everything, for our own page. It gives back where you are now.
-    Places,
-    /// One work's title and pages, for an app on this computer to draw.
-    Work(Print),
-    /// Whatever has this fingerprint: a shelf, a release or a page.
-    File(Print),
-    /// Which pages of a release are here.
-    Have(Print),
-    /// A fresh read of every page before another device lets go.
-    Verified(Print),
-    /// The way in for one more device of yours. It works once.
-    Pair(Print),
+cases! {
+    /// Everything a ferry can be asked for. Adding one here makes the compiler ask every program for an answer.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Thing {
+        Home => "The page for reading in a browser.",
+        Part(&'static str) => "A part of that page. One of [`PARTS`].",
+        Who => "This ferry's key.",
+        Line(Option<Print>) => "Proof that this ferry is on the other end of a private line. Whoever has to be known first sends their own with it.",
+        Newest(PublicKey) => "The newest thing this key has signed. The only file that ever changes.",
+        State => "What's kept and what's wrong, for the owner.",
+        Works => "One screen of the shelf, for an app on this computer to draw.",
+        Places => "Where you are in everything, for our own page. It gives back where you are now.",
+        Work(Print) => "One work's title and pages, for an app on this computer to draw.",
+        File(Print) => "Whatever has this fingerprint: a shelf, a release or a page.",
+        Have(Print) => "Which pages of a release are here.",
+        Verified(Print) => "A fresh read of every page before another device lets go.",
+        Pair(Print) => "The way in for one more device of yours. It works once.",
+    }
 }
 impl Thing {
     /// From the path in a request. Anything that isn't exactly one of ours is nothing.
@@ -88,19 +77,16 @@ impl Thing {
     }
 }
 
-/// Who's asking. It's worked out once, before anything is answered.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Caller {
-    /// Nobody we know. They hear the same no to everything, so they can't tell what's here or whose it is.
-    Stranger,
-    /// Somebody with a pairing link. It's good for one thing.
-    Pairing,
-    /// Somebody who was invited, or anybody at all if the shelf is public.
-    Guest,
-    /// One of your own devices.
-    Mine,
-    /// You, on this computer, with the secret that shows it.
-    Owner,
+cases! {
+    /// Who's asking. It's worked out once, before anything is answered.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Caller {
+        Stranger => "Nobody we know. They hear the same no to everything, so they can't tell what's here or whose it is.",
+        Pairing => "Somebody with a pairing link. It's good for one thing.",
+        Guest => "Somebody who was invited, or anybody at all if the shelf is public.",
+        Mine => "One of your own devices.",
+        Owner => "You, on this computer, with the secret that shows it.",
+    }
 }
 /// One request that made sense.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -142,21 +128,17 @@ impl Request {
 pub fn admit(heard: Result<Request, Refusal>, caller: Caller) -> Result<Request, Refusal> {
     if caller == Caller::Stranger { Err(Refusal::NotHere) } else { heard }
 }
-/// Why a request was turned away. The text is the first line of the reply.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Refusal {
-    /// It isn't HTTP.
-    Nonsense,
-    /// It came through a name that isn't ours.
-    WrongName,
-    /// It tried to send us something.
-    OnlyReading,
-    /// It went on too long.
-    TooMuch,
-    /// We don't have it.
-    NotHere,
-    /// Every place is taken.
-    Busy,
+cases! {
+    /// Why a request was turned away. The text is the first line of the reply.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Refusal {
+        Nonsense => "It isn't HTTP.",
+        WrongName => "It came through a name that isn't ours.",
+        OnlyReading => "It tried to send us something.",
+        TooMuch => "It went on too long.",
+        NotHere => "We don't have it.",
+        Busy => "Every place is taken.",
+    }
 }
 impl Refusal {
     /// A whole reply.
@@ -273,15 +255,14 @@ pub fn ask(thing: Thing, host: &str, from: u64) -> String {
 pub fn give(thing: Thing, host: &str, size: u64) -> String {
     format!("PUT {} HTTP/1.1\r\nhost: {host}\r\ncontent-length: {size}\r\n\r\n", thing.path())
 }
-/// What another ferry's reply says, before any of the bytes.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Heard {
-    /// Where they start, and how many are coming.
-    Here(u64, u64),
-    /// It has too many guests, or it's paused. Ask again soon.
-    Full,
-    /// It doesn't have that.
-    Missing,
+cases! {
+    /// What another ferry's reply says, before any of the bytes.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Heard {
+        Here(u64, u64) => "Where they start, and how many are coming.",
+        Full => "It has too many guests, or it's paused. Ask again soon.",
+        Missing => "It doesn't have that.",
+    }
 }
 /// Read the range and length, bounded by `most`. A full reply always starts at zero.
 pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Heard> {

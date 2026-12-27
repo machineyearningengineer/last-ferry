@@ -6,13 +6,13 @@ use std::{path::Path, sync::Arc, thread, time::Instant};
 
 impl Sources {
     /// Asks everybody who listed it what they have, now and then. Nobody waits for the answers.
-    pub(super) fn look(self: &Arc<Sources>, home: &Path, note: &Note) {
+    pub(super) fn look(self: &Arc<Sources>, home: &Path, note: &Note) -> crate::R<()> {
         if self.state().looked.is_some_and(|at| at.elapsed() < LOOK) {
-            return;
+            return Ok(());
         }
         let from = link(&note.from).ok();
         let by = from.as_ref().map(|place| place.by);
-        let places = known::askable(home, from);
+        let places = known::askable(home, from)?;
         let listed: Vec<Print> = self.twins.iter().copied().chain([self.release]).collect();
         let mut state = self.state();
         state.looked = Some(Instant::now());
@@ -57,5 +57,6 @@ impl Sources {
                 all.moved.notify_all();
             });
         }
+        Ok(())
     }
 }

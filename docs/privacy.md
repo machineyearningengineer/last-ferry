@@ -13,6 +13,14 @@ The rule for anything new: say who learns what before it’s built.
 
 # What works today
 
+## Mac data folders
+
+The Mac app and command use one private data folder by default. A new installation uses `~/Library/Application Support/ferry`. If only the older app has saved data, both keep using `~/Library/Application Support/page.lastferry.app/ferry`. The app’s folder bookmarks can stay in the older location.
+
+If both locations already hold separate data, each keeps its own identity and reading history. Ferry blocks sharing, new invitations and turning on public access in those homes. You can still read locally and turn public access off. Back up **both** folders before choosing which history to keep. With Ferry closed, set the other folder aside outside those locations and review the private series in `ferry shown ~/Comics` before sharing. No choices are merged automatically.
+
+A custom `--data` path is an independent identity. Keep it on a separate shelf. Privacy choices in one data folder do not protect a shelf shared from a custom one.
+
 ## Portable comic links
 
 A [portable link](fitting-in.md#portable-comic-links) identifies the signing key, and can identify one release and page. People who know those fingerprints can tell what you shared. A link cannot grant access. Send invitations separately and keep them out of public posts and shell history.
@@ -55,7 +63,7 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 - **A [saved catalogue](fitting-in.md#save-a-signed-catalogue)** contains the full shelf metadata visible through the link. Even a filtered search saves the whole catalogue when you use `--from`. A private shelf can expose names, titles and release fingerprints this way. Keep the directory and the JSON output private. Ending an invitation doesn’t recall copies. An invitation typed on the command line may also remain in shell history.
 - **An [RSS file](fitting-in.md#follow-new-releases-with-rss)** lists up to 100 public releases. Ferry writes it locally. If you publish it, replace it when you hide a series and take it down when you close the shelf.
 
-**If you connect an [AI agent](../ferry/README.md#for-ai-agents)** with `ferry mcp`, it can read private titles and bookmarks. Check where the agent sends its results. Individual actions can change your library directly. A batch script needs your separate approval before its changes take effect.
+**If you connect an [AI agent](../ferry/README.md#for-ai-agents)** with `ferry mcp`, it can read private titles, pages and bookmarks on the selected shelf. It can resume downloads already queued there. MCP excludes the device-wide remembered list, arbitrary file paths and browsing other servers. Choices for identical chapters may follow them across folders or paired devices. Check where the agent sends its results. Individual actions can change your library directly. A batch script needs your separate approval before its changes take effect.
 
 ## Who can ask your ferry
 
@@ -109,7 +117,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | In the directory you give `ferry catalogue` | The shelf owner’s signed notice in `by/KEY.json` and the root list and parts under `f/`. Anyone with these files can read the metadata. A signature authenticates the list to the key you checked separately. Only local history can flag a return to an older version automatically |
 | In a [discussion folder](communities.md) | Anyone with the files can read the words, including spoilers and retracted comments, see who voted and identify a writer within that group. Your signing keys stay in private data |
 | In a file you made with `ferry export` | Everything you’ve read, marked and remember, your private series too. Nothing in it lets anybody in, but **anyone you give it to can read it** |
-| About people who copy from you | **No record of who read what.** While it runs, Ferry remembers the addresses it’s talking to: for a few seconds, which page each had last, and for a day, how much each was sent. It keeps those in memory. On disk it writes the day’s total, and how many people are being sent something now and which works, with no addresses |
+| About people who copy from you | **No record of who read what.** While it runs, Ferry remembers the addresses it’s talking to: for a few seconds, which page each had last, and for a day, how much each was sent. It keeps those in memory. On disk it writes the day’s total and an upper bound on the most sent to any one guest. After a restart, Ferry counts that upper bound against each guest until the daily reset. This can leave a new guest less to download. Older versions saved only the total, so Ferry uses that if the bound is missing. The index also records how many people are being sent something now and which works, with no addresses |
 | On somebody else’s ferry or dock | Whatever they choose. A changed ferry, or an ordinary web server, can keep a log |
 
 ## Who might attack a reader

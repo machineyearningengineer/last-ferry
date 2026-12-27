@@ -1,5 +1,5 @@
 //! Reuse the existing search index. Original pieces are hex, so a token starting with r can never match one.
-use super::{Fit, filed, fit, pieces};
+use super::{filed, pieces};
 use crate::{R, find::latin};
 use rusqlite::{Connection, TransactionBehavior, params};
 
@@ -7,23 +7,6 @@ pub(super) fn tokens(folded: &str, roman: Option<&str>) -> String {
     let original = pieces(folded).into_iter().map(|p| filed(&p));
     let extra = roman.into_iter().flat_map(pieces).map(|p| format!("r{}", filed(&p)));
     original.chain(extra).collect::<Vec<_>>().join(" ")
-}
-
-/// Avoid adding reading guesses for a number or a single initial.
-pub(super) fn eligible(asked: &str) -> bool {
-    asked.is_ascii() && asked.bytes().filter(u8::is_ascii_alphabetic).take(2).count() == 2
-}
-
-pub(super) fn matches(asked: &str, shown: &str) -> Option<Fit> {
-    if !eligible(asked) {
-        return None;
-    }
-    Some(Fit::Latin(match fit(asked, &latin(shown)?)? {
-        Fit::Whole => 4,
-        Fit::Begins => 3,
-        Fit::Words => 2,
-        _ => 1,
-    }))
 }
 
 // Changing schema.sql would discard an entire shelf index. Instead, queue only names that might need new

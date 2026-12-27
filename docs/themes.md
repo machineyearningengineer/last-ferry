@@ -34,7 +34,7 @@ An AI agent has the same two actions, so you can ask it for “something like an
 
 | Name | Is |
 |---|---|
-| `light`, `dark` | Any colour in [the list](../DESIGN.md#colour), written like `#0a2233`. The names there don’t change. A side you leave out stays Ferry’s |
+| `light`, `dark` | Any colour in [the list](../DESIGN.md#colour), written like `#0a2233`. The names there don’t change. An omitted side uses Ferry’s colours, except that light overlays inherit `night`, `pale` and `mist` from the dark side unless you set them explicitly |
 | `corner` | How round things are: `cover` and `card` up to 28, `pill` up to 99 |
 | `lettering` | `ferry`, `device` or `serif`. They’re already on the device, so a theme never fetches a font |
 

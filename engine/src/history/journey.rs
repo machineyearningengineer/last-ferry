@@ -130,7 +130,7 @@ fn journey(a: &Asked) -> R<Answer> {
     let snapshot = shelf.history_snapshot()?;
     let from = usize::try_from(a.number("skip").unwrap_or_default()).unwrap_or(usize::MAX);
     let page = from..from.saturating_add(most(a));
-    let review = select(&shelf.entries()?, found.rows, source, picks.clone(), page)?;
+    let mut review = select(&shelf.entries()?, found.rows, source, picks.clone(), page)?;
     let home = a.home.canonicalize()?;
     let scope = (
         PROFILE,
@@ -149,7 +149,7 @@ fn journey(a: &Asked) -> R<Answer> {
         if token.is_empty() || said != token {
             return Err("This backup, the choices or reading history changed. Review the backup again".into());
         }
-        let mut job = shelf.start_history(&operation, &review.items, review.skipped, snapshot)?;
+        let mut job = shelf.start_history(&operation, &mut review.items, review.skipped)?;
         shelf.advance_history(&operation, &mut job, "resume", batch)?;
         change.finish()?;
         return Ok(receipt(&operation, effect, job));

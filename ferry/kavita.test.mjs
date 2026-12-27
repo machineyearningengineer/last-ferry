@@ -1,4 +1,5 @@
 // Opt-in profile, no real credentials. Plain HTTP is for these two disposable loopback listeners only.
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
@@ -8,7 +9,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { zip } from "../prototype/onefile.mjs"
 
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const profile = "opds:kavita-atom:0", key = randomBytes(24).toString("hex")
 const xml = name => readFileSync(new URL("../spec/integrations/" + name + ".xml", import.meta.url), "utf8").replaceAll("EXAMPLE_KEY", key)
 const journey = JSON.parse(readFileSync(new URL("../spec/integrations/journey.json", import.meta.url), "utf8"))

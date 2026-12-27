@@ -12,12 +12,12 @@ The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](
 | A short queue between them | If writing falls behind, reading waits, so memory stays flat | **Tested** by the 17 MB it used sharing 2.5 GB |
 | Biggest file first | Nobody is left finishing a huge file alone | Built |
 | One hand on a spinning disk | It has one arm, and several readers make it jump about | Built, not tried on a real one |
-| On Linux, the disk hands a page straight to the network | Sending 600 MB used a quarter of a second of processor, in a container on the same Mac | Measured |
+| On Linux, plain file transfers can send a page straight from disk to the network | Sending 600 MB used a quarter of a second of processor, in a container on the same Mac | Measured |
 | Check everything fits, and leave 2 GB free | Refuse before touching anything | **Tested** |
 | Keep every byte as it arrives, in one hidden folder | Stop halfway through a page and only the rest is sent | **Tested** |
 | Write under a hidden name, save, check, then name it | Killed 29 times mid-copy, and no half-finished CBZ was ever visible | **Tested** |
 | Mend a damaged file by writing a whole new one beside it, proving every page, then swapping them in one step | It’s the only time Ferry replaces a file of yours. Killed again and again halfway, and the file was always the old one or a whole new one | **Tested** |
-| Read a thirtieth of the shelf each day while sharing, and at least 64 MB | Pages rot quietly, and the people who could mend them drift away. A small shelf is read whole every day, and a terabyte takes a few minutes | **Tested** on a small one |
+| Read a thirtieth of the shelf each day while open, with a daily minimum of 64 MB. Reopening catches up on missed days. After 30 days away it finishes the current round once | A weekly reader still gets through the shelf in about a month. A small shelf is checked in full each day it opens. `ferry state` shows when the last full check began | **Tested** after 7, 30 and 90 days away |
 | Look for new files every five seconds while sharing, and never for more than a hundredth of the time | A network drive never tells anybody that something changed. Asking works everywhere, and a slow drive is asked less often | **Tested** on one Mac. A look at 20,000 chapters took less than a tenth of a second |
 | Wait until a folder has been still for two looks before signing what’s in it | Half a chapter should never go out as a whole one | **Tested**, one picture every two seconds |
 | Leave the shelf as it was if the folder is missing, empty or can’t be read | A drive that isn’t plugged in looks just like that. If you emptied the folder yourself, `ferry look --again` says so | **Tested**, also with a disk image that was taken out |

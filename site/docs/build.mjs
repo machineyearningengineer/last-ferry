@@ -12,8 +12,8 @@ const id = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""
 // What people can run into. The build stops if a message here is no longer in the code.
 const ERRORS = [
   ["No copy can be reached", "Every dock was down, wrong or missing", "Add another dock, or try later"],
-  ["This publisher signed two different versions. Its key may be stolen", "Two notices have the same key and number, and point at different releases", "Stop, and ask the publisher another way"],
-  ["Not something this reader can show", "The release lists something that isn’t a picture, or has bad sizes", "Ask the publisher to pack it again"],
+  ["This publisher signed two different versions. Its key may be stolen", "Two notices for the same shelf have the same key and number but name different lists", "Stop, and ask the publisher another way"],
+  ["Not something this reader can show", "A file entry, size or sequence of pieces is invalid", "Ask the publisher to pack it again"],
   ["This browser only checks pages on a secure address", "The page was opened over plain HTTP", "Serve it over HTTPS"],
   ["not signed by this publisher", "The list was changed, or it’s somebody else’s", "Nothing. The next dock is tried"],
   ["made for a newer Ferry than this one", "The list is in a later version of the format", "Update"],
@@ -22,8 +22,14 @@ const ERRORS = [
 ]
 const source = ["ferry.js", "keys.js", "link.mjs"].map(f => read("../../prototype/" + f)).join(); for (const [m] of ERRORS) if (!source.includes(m)) throw Error(`The docs explain an error the code no longer has: ${m}`)
 
-const TYPE = { text: "text", count: "whole number", key: "key", print: "fingerprint", web: "address", any: "object", picture: "picture type" }
-const typeOf = t => Array.isArray(t) ? `list of ${{ page: "page entries", item: "shelf entries", web: "addresses" }[t[0]]}` : TYPE[t.replace("?", "")]
+const TYPE = { text: "text", count: "whole number", key: "key", print: "fingerprint", web: "address", any: "any JSON value", kind: "media type" }
+const plural = { text: "strings", print: "fingerprints", web: "addresses", file: "file entries", item: "shelf entries" }
+function typeOf(t) {
+  const list = Array.isArray(t), key = list ? t[0] : t.replace(/\?$/, "")
+  const label = TYPE[key] ?? LISTS[key]?.name
+  if (!label) throw Error(`Unknown format field type: ${key}`)
+  return list ? `list of ${plural[key] ?? label}` : label
+}
 const table = (heads, rows) => `| ${heads.join(" | ")} |\n|${heads.map(() => "---").join("|")}|\n${rows.map(r => `| ${r.join(" | ")} |`).join("\n")}`
 const line = read("../../prototype/results/line.txt"), slow = line.match(/took ([\d.]+) s\. An 8/)[1], drops = line.match(/(\d+) connections, (\d+) KB sent[^,]*, ([\d.]+) s/)
 const fill = {
@@ -35,7 +41,7 @@ const fill = {
   errors: () => table(["Message", "Why", "What to do"], ERRORS)
 }
 
-const NAMES = { read: "Read a comic", publish: "Publish", follow: "Follow a shelf", keep: "Keep a copy", cbz: "Make and open a CBZ", link: "Make and read a link", trace: "Trace and compare", words: "Sign a translation", comments: "One conversation, any website", vouch: "On your own server", wish: "Ask for a series", news: "Listen", weak: "Carry on after a drop", http: "With curl" }
+const NAMES = { read: "Read a comic", publish: "Publish", follow: "Follow a shelf", keep: "Keep a copy", cbz: "Make and open a CBZ", link: "Make and read a link", trace: "Trace and compare", words: "Build and check a translation", comments: "One conversation, any website", vouch: "On your own server", wish: "Ask for a series", news: "Listen", weak: "Carry on after a drop", http: "With curl" }
 /** Colours for code: c is a comment, s is text, k is a word of the language, n is a number, f is something that's called, p is a name in data. */
 const INKS = {
   html: { c: /<!--[\s\S]*?-->/, s: /"[^"]*"/, k: /<\/?[\w-]+|\/?>/, p: /[\w-]+(?==)/ },

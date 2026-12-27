@@ -62,7 +62,7 @@ def run(a):
                 if o.get('limits'):
                     # A compromised helper reports only when used as a friend.
                     bad |= isf[me, i] & compromised[x] & far
-            if o['second'] == -1: up2 = np.ones((H, 1), bool); spy = r.binomial(PIECES, p * q, H) >= 2; s = new(H)
+            if o['second'] == -1: up2 = np.ones((H, 1), bool); spy = r.binomial(PIECES, p * q, H) >= 2
             else: up2 = awake(two, hour); s = two[me, up2.argmax(1)]; spy = (s >= H) & (r.binomial(PIECES, q, H) >= 2)
             ok = up1.any(1) & up2.any(1); waits += (~ok).sum(); bad &= ok; caught |= bad; seen += bad.sum()
             if o['near'] != 'new each time':
@@ -77,8 +77,13 @@ def run(a):
                     hits += len(size); solo += (size == 1).sum()
                 else:
                     among.append(np.bincount(x[ok], minlength=T)[x[hit]])
-            np.add.at(load, x[ok], PIECES); np.add.at(load, s[ok], PIECES)
-    n = H * MONTHS * CHAPTERS; load[pub] += (n - waits) * PIECES * o['tail'] / len(pub); g = np.concatenate(among) if among else np.array([])
+            np.add.at(load, x[ok], PIECES)
+            if o['second'] != -1: np.add.at(load, s[ok], PIECES)
+    n = H * MONTHS * CHAPTERS
+    if o['second'] == -1:
+        # Draw once for all delivered pieces. Each one independently picks a public ferry.
+        load[pub] += r.multinomial((n - waits) * PIECES, np.full(len(pub), 1 / len(pub)))
+    load[pub] += (n - waits) * PIECES * o['tail'] / len(pub); g = np.concatenate(among) if among else np.array([])
     if o.get('limits'):
         return p, H, n, caught.sum(), seen, hits, solo
     gb = load[pub[pub < H]] * MB / PIECES / 1000 / MONTHS

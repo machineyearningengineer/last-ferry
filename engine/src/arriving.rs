@@ -79,8 +79,12 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
             return result(&done, format!("Already here: {}", done.name));
         }
     }
-    let mut routes =
-        portable.filter(|_| via.is_none()).into_iter().flat_map(|p| known::routes(a.home, p.key, p.release));
+    let mut routes = portable
+        .filter(|_| via.is_none())
+        .map(|p| known::routes(a.home, p.key, p.release))
+        .transpose()?
+        .into_iter()
+        .flatten();
     let saved;
     let link = if let Some(p) = portable {
         let route = if let Some(v) = via {
@@ -149,7 +153,7 @@ pub(crate) fn resume(a: &Asked) -> R<Answer> {
     let woken = a.text("id").map(|id| coming::wake(&shelf, id, a.number("ahead"))).transpose()?;
     let waiting = coming::hold(&shelf, a.text("id"), true)?.max(woken.unwrap_or(0));
     let waiting = waiting + keeping::hold(a.home, &shelf, a.text("id"), true)?;
-    let left = || -> R<usize> { Ok(coming::all(&shelf)?.len() + keeping::left(a.home, &shelf)) };
+    let left = || -> R<usize> { Ok(coming::all(&shelf)?.len() + keeping::left(a.home, &shelf)?) };
     if waiting == 0 {
         return Ok(Answer::new(copied(&done, 0), "Nothing is waiting".into()));
     }
@@ -164,7 +168,7 @@ pub(crate) fn resume(a: &Asked) -> R<Answer> {
     if kept > 0 {
         write!(text, ". Kept {} from your servers", many(kept as u64, "comic"))?;
     }
-    let (left, why) = (left()?, keeping::troubles(a.home, &shelf));
+    let (left, why) = (left()?, keeping::troubles(a.home, &shelf)?);
     why.iter().try_for_each(|why| write!(text, "\n  {why}"))?;
     paused(&mut text, left)?;
     let mut data = copied(&done, left);
@@ -196,8 +200,9 @@ pub(crate) fn forget(a: &Asked) -> R<Answer> {
 }
 pub(crate) fn coming(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let mut rows = groups(&shelf, most(a))?;
-    rows.extend(keeping::rows(a.home, &shelf)?);
+    let limit = most(a);
+    let mut rows = groups(&shelf, limit)?;
+    add_jobs(&mut rows, keeping::rows(a.home, &shelf)?, limit);
     let mut text = String::new();
     for r in &rows {
         let series = r["series"].as_str().map(|s| format!("{s}, ")).unwrap_or_default();
@@ -261,4 +266,21 @@ fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
         }))
     };
     firsts.into_iter().take(most).map(row).collect()
+}
+
+fn add_jobs(rows: &mut Vec<Value>, jobs: Vec<Value>, limit: usize) {
+    // A server job that disappears from the app can look finished. Keep the newest jobs first.
+    rows.truncate(limit.saturating_sub(jobs.len()));
+    let skip = jobs.len().saturating_sub(limit);
+    rows.extend(jobs.into_iter().skip(skip));
+}
+
+#[test]
+fn coming_limits_both_kinds_together_and_keeps_recent_jobs() {
+    let mut rows = vec![json!("series")];
+    add_jobs(&mut rows, vec![json!("old"), json!("new")], 1);
+    assert_eq!(rows, [json!("new")]);
+    let mut rows = vec![json!("first"), json!("second")];
+    add_jobs(&mut rows, vec![json!("job")], 2);
+    assert_eq!(rows, [json!("first"), json!("job")]);
 }

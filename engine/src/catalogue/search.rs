@@ -4,6 +4,48 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 
+/// A later shelf may have a direct match. Discard provisional guesses then, even
+/// if they already filled the page. Never reopen a shelf or keep all its items.
+pub(super) struct Filter {
+    asked: String,
+    direct: bool,
+}
+impl Filter {
+    pub(super) fn new(a: &Asked) -> Self {
+        Self { asked: find::query(a.text("words").unwrap_or_default()), direct: false }
+    }
+
+    pub(super) fn answer(&self, mut data: Value, mut text: String, total: usize) -> Answer {
+        if !self.asked.is_empty() && !self.direct && total > 0 {
+            data["guess"] = json!(true);
+            text.insert_str(0, "Showing nearby spellings.\n");
+        }
+        Answer::new(data, text)
+    }
+
+    pub(super) fn accepts(&mut self, fields: [&Option<String>; 3], reset: impl FnOnce()) -> bool {
+        let asked = &self.asked;
+        if asked.is_empty() {
+            return true;
+        }
+        let mut guess = false;
+        for shown in fields.into_iter().flatten() {
+            let folded = find::fold(shown);
+            if find::fit(asked, &folded).or_else(|| find::reading(asked, shown)).is_some() {
+                if !self.direct {
+                    self.direct = true;
+                    reset();
+                }
+                return true;
+            }
+            if !self.direct && !guess {
+                guess = find::guess(asked, &folded, shown).is_some();
+            }
+        }
+        guess
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Source {
@@ -30,7 +72,7 @@ pub(super) fn together(a: &Asked, key: PublicKey, path: PathBuf, expected: Optio
         entry.path = destination(a, dir.to_str().ok_or("Expected a folder name")?, false)?;
         sources.push(entry);
     }
-    let query = a.text("words").map(fold).unwrap_or_default();
+    let mut filter = Filter::new(a);
     let skip = usize::try_from(a.number("skip").unwrap_or_default()).unwrap_or(usize::MAX);
     let limit = most(a);
     let mut page: Vec<Value> = vec![];
@@ -45,7 +87,11 @@ pub(super) fn together(a: &Asked, key: PublicKey, path: PathBuf, expected: Optio
         notices.insert(by.to_string(), (c.latest, c.notice));
         for item in c.items {
             let fields = [&item.series, &item.title, &item.label];
-            if !query.is_empty() && !fields.into_iter().flatten().any(|v| fold(v).contains(&query)) {
+            if !filter.accepts(fields, || {
+                seen.clear();
+                page.clear();
+                text.clear();
+            }) {
                 continue;
             }
             if let Some(&index) = seen.get(&item.release) {
@@ -79,7 +125,7 @@ pub(super) fn together(a: &Asked, key: PublicKey, path: PathBuf, expected: Optio
     for (id, (now, _)) in &notices {
         locks.push(disk::turn(&pins, id)?);
         check_pin(a.home, now.1.by, now)?;
-        follows(known::seen(a.home, now.1.by).as_ref(), now)?;
+        follows(known::seen(a.home, now.1.by)?.as_ref(), now)?;
     }
     for (id, (_, bytes)) in notices {
         disk::secret(&pins.join(id), &bytes)?;
@@ -91,5 +137,5 @@ pub(super) fn together(a: &Asked, key: PublicKey, path: PathBuf, expected: Optio
     if let Some(offset) = next {
         write!(text, " · continue with --skip {offset}")?;
     }
-    Ok(Answer::new(json!({"catalogues":lists,"items":page,"total":total,"next":next}), text))
+    Ok(filter.answer(json!({"catalogues":lists,"items":page,"total":total,"next":next}), text, total))
 }
