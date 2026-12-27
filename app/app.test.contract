@@ -6,7 +6,7 @@ answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","h
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
 answer call "restyle" with true
 answer call "coming" with []
-answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false}
+answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false,"audience":"none"}
 answer call "pauseSharing" with true
 answer call "devices" with {"all":[],"news":0}
 answer call "join" with {"with":"Desk","heard":3,"others":[]}
@@ -621,14 +621,14 @@ test "first start explains the audience and waits for a saved sharing choice":
   answer call "shelf" with {"series":[],"next":null}
   answer call "reading" with []
   clock data
-  expect name "first-sharing" == "Share kept items with guests"
-  expect text "first-sharing-more" == "Invited readers can read them. On a public shelf, anyone can. Private items stay private."
+  expect name "first-sharing" == "Allow guest access"
+  expect text "first-sharing-more" == "If you share your shelf, guests can copy included series. This switch won’t invite anyone."
   fail call "pauseSharing" as unavailable times 1
   tap "first-sharing"
   clock data
   expect tree has "first-sharing-error"
   answer call "pauseSharing" with true
-  answer call "sharing" with {"recent":0,"paused":true,"sent":0,"today":"0 bytes","enabled":true}
+  answer call "sharing" with {"recent":0,"paused":true,"sent":0,"today":"0 bytes","enabled":true,"audience":"shelf"}
   tap "first-sharing"
   clock data
   expect tree missing "first-sharing-error"
@@ -643,7 +643,7 @@ test "first start retries a failed sharing read without claiming it is on":
   fail call "sharing" as unavailable times 1
   clock data
   expect tree missing "first-sharing"
-  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false}
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false,"audience":"none"}
   tap "first-sharing-retry"
   clock data
   expect tree has "first-sharing"
@@ -1315,7 +1315,8 @@ test "one screen shows what others can see, and shares a private one again":
   tap "seen-open"
   clock settle
   clock data
-  expect text "seen-who" == "If you share this shelf, only people you invite can see it. They’d see 2 series."
+  expect text "seen-who" == "A shelf invitation lets someone copy 2 series while you share."
+  expect text "seen-help" == "These switches don’t send invitations. Turning a series off leaves existing copies alone."
   expect name "share-3" == "Moth Season"
   expect text "share-3-more" == "Private"
   answer call "seen" with {"open":false,"all":3,"kept":0,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":4,"shared":true}]}
@@ -2170,6 +2171,67 @@ test "About it keeps progress, source and personal controls on the selected comi
   expect text "details-error" == "This also hides Low Tide."
   expect state subject == "1"
 
+test "About it explains public access before making a private series available":
+  size 320x568
+  answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":true,"with":[]}
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":true,"audience":"public"}
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect name "details-share" == "Include on public shelf"
+  expect text "details-share-more" == "Turn on to let anyone copy this series when your public shelf is online."
+  expect layout "details-share" right <= 320
+
+test "About it explains public access while sharing is available":
+  size 320x568
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":true,"audience":"public"}
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect name "details-share" == "Include on public shelf"
+  expect text "details-share-more" == "Anyone who can reach your public shelf can copy this series."
+  expect layout "details-share" right <= 320
+
+test "About it explains public access while sharing is paused":
+  size 320x568
+  answer call "sharing" with {"recent":0,"paused":true,"sent":0,"today":"0 bytes","enabled":true,"audience":"public"}
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect name "details-share" == "Include on public shelf"
+  expect text "details-share-more" == "Sharing is paused. Anyone can copy this series when you resume."
+  expect layout "details-share" right <= 320
+
+test "About it explains shelf access while sharing is available":
+  size 320x568
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":true,"audience":"shelf"}
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect name "details-share" == "Include on shared shelf"
+  expect text "details-share-more" == "Anyone with a shelf invitation can copy this series while you share."
+  expect layout "details-share" right <= 320
+
+test "About it explains piles access while sharing is available":
+  size 320x568
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":true,"audience":"piles"}
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect name "details-share" == "Include on shared shelf"
+  expect text "details-share-more" == "Pile invitations only cover the chapters you chose when you made each link."
+  expect layout "details-share" right <= 320
+
 test "About it shows the comic without opening its chapter list":
   size 390x844
   clock data
@@ -2181,7 +2243,8 @@ test "About it shows the comic without opening its chapter list":
   expect tree missing "chapters"
   expect text "details-maker" == "Moth, in English"
   expect text "details-membership" == "Rainy days"
-  expect tree has "details-share"
+  expect name "details-share" == "Include on shared shelf"
+  expect text "details-share-more" == "No guests yet. A shelf invitation would let someone copy this series."
   expect tree has "rate-open"
   tap "edit-title"
   expect tree has "your-title"
@@ -2685,7 +2748,7 @@ test "an idle private shelf does not advertise sharing controls":
   expect tree has "all-here"
 
 test "the lamp shows recent uploads and guest pause is separate from downloads":
-  answer call "sharing" with {"recent":1,"paused":false,"sent":1250000,"today":"1.3 MB","enabled":true}
+  answer call "sharing" with {"recent":1,"paused":false,"sent":1250000,"today":"1.3 MB","enabled":true,"audience":"shelf"}
   size 375x667
   clock data
   expect name "arriving" == "Transfers, pages recently sent"
@@ -2696,19 +2759,19 @@ test "the lamp shows recent uploads and guest pause is separate from downloads":
   expect tree missing "hush-all"
   expect tree missing "all-here"
   expect text "pause-sharing" == "Pause guest sharing"
-  answer call "sharing" with {"recent":0,"paused":true,"sent":1250000,"today":"1.3 MB","enabled":true}
+  answer call "sharing" with {"recent":0,"paused":true,"sent":1250000,"today":"1.3 MB","enabled":true,"audience":"shelf"}
   tap "pause-sharing"
   clock data
   expect text "pause-sharing" == "Resume guest sharing"
   expect tree missing "sending-now"
   answer call "pauseSharing" with false
-  answer call "sharing" with {"recent":0,"paused":false,"sent":1250000,"today":"1.3 MB","enabled":true}
+  answer call "sharing" with {"recent":0,"paused":false,"sent":1250000,"today":"1.3 MB","enabled":true,"audience":"shelf"}
   tap "pause-sharing"
   clock data
   expect text "pause-sharing" == "Pause guest sharing"
 
 test "a cover and its chapter light up and go quiet without reopening the book":
-  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":true}
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":true,"audience":"shelf"}
   answer call "reading" with []
   answer call "piles" with []
   answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":3,"chapters":4,"missing":1,"read":2,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
@@ -2716,7 +2779,7 @@ test "a cover and its chapter light up and go quiet without reopening the book":
   clock data
   clock settle
   expect name "series-1" == "Blue Hour, 3 of 4 saved, 2 of 4 read, 1 chapter missing"
-  answer call "sharing" with {"recent":1,"paused":false,"sent":512,"today":"512 bytes","enabled":true}
+  answer call "sharing" with {"recent":1,"paused":false,"sent":512,"today":"512 bytes","enabled":true,"audience":"shelf"}
   answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":3,"chapters":4,"missing":1,"read":2,"cover":"aa","first":"r1","sending":true,"matched":null,"coming":null,"job":"","now":null}],"next":null}
   clock +3000
   clock data
@@ -2729,7 +2792,7 @@ test "a cover and its chapter light up and go quiet without reopening the book":
   clock data
   expect tree has "sending-r1"
   expect layout "others-r1" right <= 375
-  answer call "sharing" with {"recent":0,"paused":false,"sent":512,"today":"512 bytes","enabled":true}
+  answer call "sharing" with {"recent":0,"paused":false,"sent":512,"today":"512 bytes","enabled":true,"audience":"shelf"}
   answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[],"heading":"Volume 1","ends":"top ","credit":"","came":false},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"heading":"","ends":" ","credit":"","came":true},{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":2,"others":[],"heading":"Volume 2","ends":" bottom","credit":"","came":false}]
   clock +3000
   clock data
@@ -2738,7 +2801,7 @@ test "a cover and its chapter light up and go quiet without reopening the book":
   expect tree missing "sending-r1"
 
 test "when pausing sharing fails downloads stay separate and the button still offers pause":
-  answer call "sharing" with {"recent":1,"paused":false,"sent":1200,"today":"1.2 KB","enabled":true}
+  answer call "sharing" with {"recent":1,"paused":false,"sent":1200,"today":"1.2 KB","enabled":true,"audience":"shelf"}
   answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 375x667
   clock data
@@ -3100,7 +3163,7 @@ test "sharing kept series needs a separate preview and a public confirmation":
   expect state access_at == "s1"
   expect state access_mode == ""
   expect text "access-name" == "Attic"
-  expect text "access-who" == "Your shelf is public. Anyone can see shared series."
+  expect text "access-who" == "Anyone who can reach your public shelf can copy shared series."
   expect text "access-state-a" == "Private"
   expect text "access-state-b" == "Shared"
   expect tree missing "access-apply"
@@ -3133,7 +3196,7 @@ test "hiding from guests discards a failed confirmation and requires a fresh rev
   clock data
   tap "sharing-s1"
   clock data
-  expect text "access-who" == "Only people you invite can see shared series."
+  expect text "access-who" == "A shelf invitation lets someone copy shared series while you share."
   expect tree missing "access-share"
   answer call "serverSharing" with {"server":"Attic","public":false,"series":[{"id":"b","title":"Garden","private":false}],"confirm":"hide-checked","applied":false}
   tap "access-hide"

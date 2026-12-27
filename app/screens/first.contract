@@ -67,7 +67,7 @@ component First:
                   text("Checking guest sharing…", class=Strong, color=look.pale, role="status")
                 else:
                   column(width="100%", box-sizing="border-box", padding=16, background-color=look.bg, border-radius=look.card_corner):
-                    Switch(says="Share kept items with guests", more=(sharing ? "Invited readers can read them. On a public shelf, anyone can. Private items stay private." : "Paused. Your own devices can still read."), on=sharing, flip=flip, id="first-sharing")
+                    Switch(says="Allow guest access", more=(sharing ? "If you share your shelf, guests can copy included series. This switch won’t invite anyone." : "Paused. Your own devices can still read."), on=sharing, flip=flip, id="first-sharing")
                 if problem != "":
                   text(problem, role="alert", class=Strong, color=look.pale, testId="first-sharing-error")
                 Go(says="Come aboard", press=aboard, off=waiting, id="aboard")

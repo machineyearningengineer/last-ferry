@@ -73,7 +73,9 @@ export async function sharing(_visit: number) {
   const { guests, public: open } = await act("guests", {});
   const { sent_today: sent, limit } = await act("limit", {});
   const today = limit === null ? amount(sent) : `${amount(sent)} of ${amount(limit)}`;
-  return { recent, paused, sent, today, enabled: paused || open || guests.length > 0 };
+  // An invitation to a pile does not give the reader access to the whole shelf.
+  const audience = open ? "public" : guests.some((g: { limited: boolean }) => !g.limited) ? "shelf" : guests.length ? "piles" : "none";
+  return { recent, paused, sent, today, enabled: paused || open || guests.length > 0, audience };
 }
 export async function pauseSharing(pause: boolean): Promise<boolean> {
   const answer = await act("pause", pause ? {} : { off: true });

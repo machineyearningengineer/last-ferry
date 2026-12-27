@@ -166,7 +166,7 @@ async function generate() {
     { server, hide: true }, { server, hide: true, confirm: "hide-token" }, { server, share: true, confirm: "old" },
   ])
   console.log("ok   server sharing keeps the full list and only applies an explicit preview confirmation")
-  assert.deepEqual(await app.sharing(0), { recent: 0, paused: false, sent: 0, today: "0 bytes", enabled: false })
+  assert.deepEqual(await app.sharing(0), { recent: 0, paused: false, sent: 0, today: "0 bytes", enabled: false, audience: "none" })
   const first = (await app.shelf("", "", "name")).series[0].first
   call("read", { release: first })
   const shelf = await app.shelf("", "", "name")

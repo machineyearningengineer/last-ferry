@@ -392,7 +392,7 @@ component ServerReview:
       elif it.series.isEmpty():
         text("You haven’t kept any series from this server.", color=look.sub, testId="access-empty")
       else:
-        text(it.public ? "Your shelf is public. Anyone can see shared series." : "Only people you invite can see shared series.", color=look.sub, testId="access-who")
+        text(it.public ? "Anyone who can reach your public shelf can copy shared series." : "A shelf invitation lets someone copy shared series while you share.", color=look.sub, testId="access-who")
         text(sharing ? "Share these series?" : hiding ? "Make these series private?" : `${it.series.length} kept from this server`, class=Strong, color=look.ink, testId="access-intent")
         if it.series.length > 30:
           text(`${skipped + 1}–${min(skipped + 30, it.series.length)} of ${it.series.length}`, class=Small, color=look.sub, testId="access-range")
