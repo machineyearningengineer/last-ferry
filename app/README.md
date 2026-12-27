@@ -109,6 +109,24 @@ The fixture check builds three comics in a temporary library, finishes one and r
 
 After an intentional change, run `node app/tests/fixtures.mjs --write` from the repository root. Review `git diff -- app/app.test.contract` and rerun both checks. The generator replaces only the marked answers, leaving the screen assertions alone.
 
+### Check the inputs to a personal Mac build
+
+Start with clean Git checkouts of Ferry and Exact on an Apple silicon Mac. Commit any changes you want to keep in your personal build. Use a separate folder for the recipe. Run these commands from the Ferry checkout.
+
+```sh
+export EXACT=~/dev/exact
+(cd "$EXACT" && cargo build --release --locked -p exact-cli --bin exact)
+node app/build.mjs mac --record-recipe ../ferry-mac.json
+node app/build.mjs mac --check-recipe ../ferry-mac.json
+node app/build.mjs mac --recipe ../ferry-mac.json
+```
+
+The first Node command creates a new file and refuses to overwrite it. The second checks it without building. The third checks again before and after the build. If the final check fails, discard that build. To repeat a build, use the original recipe unchanged and check out the recorded commits. Skip the recording step.
+
+The recipe pins both Git revisions and trees, the lockfiles, Rust toolchains, Exact executable, driver files, Node, Xcode, Swift, SDK build, target and build arguments. This mode fixes deployment targets, locale, time zone and incremental compilation. It drops inherited compiler flags and wrappers. It keeps local paths for finding tools and caches out of the recipe.
+
+Use trusted tools and clean build directories. Git ignores caches and generated files. Local compiler configuration and path differences can still affect output. Matching inputs alone cannot establish that two app bundles match or that an app came from a trusted publisher. The command leaves the locally signed app under `app/.exact/build/macos`. It does not install it.
+
 ## Test a copy and repair on the iPhone simulator
 
 On an Apple Silicon Mac with Xcode, the iPhone 17 simulator profile and an iOS runtime, run these commands from the repository root.
