@@ -35,18 +35,20 @@ impl Jobs {
     fn of(home: &Path, shelf: &Shelf) -> Jobs {
         Jobs { at: home.join(shelf.folder()).with_added_extension(KIND) }
     }
-    fn all(&self) -> Vec<Value> {
-        fs::read(&self.at).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default()
+    fn all(&self) -> R<Vec<Value>> {
+        disk::saved(&self.at, "download queue", |row| {
+            ["id", "at", "server", "from", "title"].iter().all(|field| row[*field].is_string())
+        })
     }
     fn change<T>(&self, how: impl FnOnce(&mut Vec<Value>) -> T) -> R<T> {
         let odd = "there's no folder to remember it in";
         let (home, name) = (self.at.parent().ok_or(odd)?, self.at.file_name().and_then(|n| n.to_str()).ok_or(odd)?);
         let _turn = disk::turn(home, name)?;
-        let was = self.all();
+        let was = self.all()?;
         let mut rows = was.clone();
         let said = how(&mut rows);
-        if rows.is_empty() {
-            let _ = fs::remove_file(&self.at);
+        if rows.is_empty() && !was.is_empty() {
+            fs::remove_file(&self.at)?;
         } else if rows != was {
             disk::secret(&self.at, &serde_json::to_vec(&rows)?)?;
         }
@@ -63,7 +65,7 @@ impl Jobs {
         })
     }
     fn wants(&self, id: &str) -> bool {
-        self.all().iter().any(|row| row["id"] == id && waits(row))
+        self.all().is_ok_and(|rows| rows.iter().any(|row| row["id"] == id && waits(row)))
     }
 }
 /// Whether there's something to do for it.
@@ -107,12 +109,12 @@ fn open(row: &mut Value) {
     }
 }
 /// How many aren't all here yet.
-pub(crate) fn left(home: &Path, shelf: &Shelf) -> usize {
-    Jobs::of(home, shelf).all().iter().filter(|row| row["over"] != true).count()
+pub(crate) fn left(home: &Path, shelf: &Shelf) -> R<usize> {
+    Ok(Jobs::of(home, shelf).all()?.iter().filter(|row| row["over"] != true).count())
 }
 /// Whether trying again would do something.
 pub(crate) fn more(home: &Path, shelf: &Shelf) -> bool {
-    Jobs::of(home, shelf).all().iter().any(waits)
+    Jobs::of(home, shelf).all().is_ok_and(|rows| rows.iter().any(waits))
 }
 /// Pauses one of them, or all. `off` carries on again.
 pub(crate) fn hold(home: &Path, shelf: &Shelf, id: Option<&str>, off: bool) -> R<usize> {
@@ -131,7 +133,7 @@ pub(crate) fn forget(home: &Path, shelf: &Shelf, id: &str) -> R<usize> {
 }
 /// The same for everything on its way to this series, even if none of it is there yet.
 pub(crate) fn forget_series(home: &Path, shelf: &Shelf, id: &str) -> R<usize> {
-    let all = Jobs::of(home, shelf).all();
+    let all = Jobs::of(home, shelf).all()?;
     let mine = all.iter().filter(|row| is(row, id) || goes(shelf, row).is_some_and(|at| hex(&at) == id));
     let mine: HashSet<_> = mine.map(|row| row["id"].to_string()).collect();
     Jobs::of(home, shelf).change(|rows| {
@@ -147,8 +149,13 @@ fn goes(shelf: &Shelf, row: &Value) -> Option<Vec<u8>> {
 }
 /// Changes what was asked for in every folder.
 fn everywhere(home: &Path, how: impl Fn(&mut Vec<Value>)) -> R<()> {
-    let all = fs::read_dir(home)?.flatten().map(|e| e.path()).filter(|at| at.extension().is_some_and(|x| x == KIND));
-    all.into_iter().try_for_each(|at| Jobs { at }.change(&how))
+    for entry in fs::read_dir(home)? {
+        let at = entry?.path();
+        if at.extension().is_some_and(|x| x == KIND) {
+            Jobs { at }.change(&how)?;
+        }
+    }
+    Ok(())
 }
 /// Nothing more comes from a server you've dropped.
 pub(crate) fn leave(home: &Path, server: &str) -> R<()> {
@@ -176,18 +183,18 @@ pub(crate) fn rows(home: &Path, shelf: &Shelf) -> R<Vec<Value>> {
             "paused": row["paused"] == true || row["shut"] == true, "over": row["over"] == true, "refused": row["odd"].as_array().unwrap_or(&vec![])
         }))
     };
-    Jobs::of(home, shelf).all().into_iter().map(row).collect()
+    Jobs::of(home, shelf).all()?.into_iter().map(row).collect()
 }
 
 /// What went wrong with each, for whoever just waited for them.
-pub(crate) fn troubles(home: &Path, shelf: &Shelf) -> Vec<String> {
+pub(crate) fn troubles(home: &Path, shelf: &Shelf) -> R<Vec<String>> {
     let mut all = vec![];
-    for row in Jobs::of(home, shelf).all() {
+    for row in Jobs::of(home, shelf).all()? {
         let title = row["title"].as_str().unwrap_or("");
         all.extend(row["why"].as_str().map(|why| format!("{title}: {why}")));
         all.extend(refused(&row["odd"]).map(|one| format!("Not kept: {one}")));
     }
-    all
+    Ok(all)
 }
 pub(crate) fn refused(all: &Value) -> impl Iterator<Item = String> {
     let all = all.as_array().into_iter().flatten();

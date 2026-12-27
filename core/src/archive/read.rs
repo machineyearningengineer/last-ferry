@@ -92,25 +92,23 @@ struct End {
     size: u64,
     at: u64,
 }
-/// Nearly every CBZ ends with exactly these 22 bytes. Only one with a comment after them costs a longer look.
+/// Nearly every CBZ ends with these 22 bytes. A comment can add up to 65,535 bytes and contain the same signature.
 fn end(from: &(impl Source + ?Sized)) -> Sure<End> {
-    const SHORT: u64 = 22;
-    const LONG: u64 = 65_557; // the longest comment is 65,535
     let all = from.size();
-    for most in [SHORT, LONG] {
-        let look = most.min(all);
+    for look in [22.min(all), 65_557.min(all)] {
         let tail = from.read(all.saturating_sub(look), look).ok_or(Fault::Damaged)?;
-        if let Some(at) = tail.windows(4).rposition(|w| w == END)
-            && let Some(found) = tail.get(at..).and_then(parse_end)
-        {
+        let ends = tail.windows(4).enumerate().rev().filter(|(_, word)| *word == END);
+        if let Some(found) = ends.filter_map(|(at, _)| tail.get(at..)).find_map(parse_end) {
             return found;
         }
     }
     Err(Fault::NotAnArchive)
 }
 fn parse_end(b: &[u8]) -> Option<Sure<End>> {
+    if b.get(22..)?.len() != usize::from(le16(b, 20)?) {
+        return None;
+    }
     let (count, size, at) = (le16(b, 10)?, le32(b, 12)?, le32(b, 16)?);
-    let _comment = le16(b, 20)?;
     Some(if at == u32::MAX || count == u16::MAX {
         Err(Fault::TooLong)
     } else if usize::from(count) > FILES {

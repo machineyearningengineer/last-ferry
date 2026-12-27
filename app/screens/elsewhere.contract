@@ -1,5 +1,5 @@
 use MatchColumns, MatchedField from "./columns.contract"
-use Kept, Trial, along, many, said from "./shapes.contract"
+use Kept, Trial, along, many from "./shapes.contract"
 use Field, Go, Plain from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
 

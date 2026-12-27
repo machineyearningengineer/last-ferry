@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>urn:example:ferry:shelf</id>
+  <title>Island library</title>
+  <updated>2026-12-26T00:00:00Z</updated>
+  <author><name>Island library</name></author>
+  <link rel="self" type="application/atom+xml;profile=opds-catalog;kind=navigation" href="/library/"/>
+  <entry>
+    <id>urn:example:ferry:volumes</id>
+    <title>Crossings</title>
+    <updated>2026-12-26T00:00:00Z</updated>
+    <link rel="subsection" type="application/atom+xml;profile=opds-catalog;kind=acquisition" href="/library/volumes"/>
+  </entry>
+</feed>

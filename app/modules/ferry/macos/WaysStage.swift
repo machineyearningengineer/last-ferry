@@ -11,7 +11,8 @@ class FlowStage: ExactNativeView {
 
   let reel = Reel()
   private let glide = Glide()
-  private var look = FlowLook(), jump = -1.0, told = "", asked = 0
+  private var look = FlowLook(), jump = -1.0
+  var told = "", asked = 0
   private var clock: CADisplayLink?
   private var pulls = false, rest: Task<Void, Never>?
   private var buttons: [FlowButton]?
@@ -65,20 +66,6 @@ class FlowStage: ExactNativeView {
   private func set(_ to: CGFloat) {
     glide.stop()
     reel.at = to
-  }
-  /// The screen around it says what's in the middle, and asks for more before you get to the end.
-  private func tell() {
-    guard !reel.all.isEmpty else { return }
-    let id = reel.all[reel.middle].id
-    if id != told {
-      told = id
-      middle(id)
-      noteFocusRingMaskChanged()
-    }
-    if reel.middle + 20 >= reel.all.count, asked != reel.all.count {
-      asked = reel.all.count
-      near()
-    }
   }
   func move(to index: Int, slowly: Bool = true) {
     let to = CGFloat(min(max(0, index), max(0, reel.all.count - 1)))

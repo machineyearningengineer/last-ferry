@@ -143,3 +143,18 @@ fn it_says_what_is_wrong() {
     assert_eq!(with(end + 10, &[0xff, 0xff]), Fault::TooLong);
     assert_eq!(with(end + 10, &[0x71, 0x17]), Fault::TooMany);
 }
+
+#[test]
+fn a_zip_comment_can_contain_the_end_signature() {
+    let files = [("1.png".into(), vec![7; 100])];
+    let signature = b"PK\x05\x06";
+    for (length, offset) in [(4u16, 0), (22, 0), (u16::MAX, 0), (u16::MAX, 65531)] {
+        let mut cbz = make(&files);
+        let at = cbz.len() - 2;
+        cbz[at..].copy_from_slice(&length.to_le_bytes());
+        let mut comment = vec![b'x'; usize::from(length)];
+        comment[offset..offset + 4].copy_from_slice(signature);
+        cbz.extend(comment);
+        assert_eq!(unpack(&cbz).unwrap(), files);
+    }
+}

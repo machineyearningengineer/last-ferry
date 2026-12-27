@@ -1,4 +1,16 @@
-# Kavita Atom profile 0
+# OPDS interoperability profiles
+
+## Neutral Atom page streaming
+
+`opds:atom-pse:0` is a proposed offline conformance profile for independent implementations of the [OPDS Page Streaming Extension](https://vaemendis.net/opds-pse/). It has no vendor marker, API key, progress operation or account requirement. Ferry’s built-in host still only grants the operations in its reviewed policy. This fixture adds no live server connections.
+
+Run `node spec/integrations/check.mjs neutral-directory` from the repository root with your own copies of [catalogue.xml](neutral/catalogue.xml), [series.xml](neutral/series.xml) and [journey.json](neutral/journey.json). Use the reserved origin `https://shelf.invalid` and a directory path ending in a slash. The checker runs both profiles and their refusal cases when given no argument.
+
+1. Record a GET of the catalogue and a GET of the single entry’s Atom `subsection`. Use one named entry per feed in the fixture. Treat the author as display text.
+2. Offer exactly one `http://vaemendis.net/opds-pse/stream` link on the book. Use JPEG or PNG and a count of 1–5,000 in the PSE namespace. The selected page in the trace starts at 1. The template ends in `/{pageNumber}` or `?page={pageNumber}`. Substitute the selected page minus one.
+3. Browsing stops at two GETs. Only after the reader chooses to stream, record a third GET for the image. All three paths stay below the selected directory and use simple ASCII path segments. No redirects, credentials, extra parameters or archive requests are part of this example. The checker compares recorded requests, not server behaviour. A server might record a page view even on a GET.
+
+## Kavita Atom profile 0
 
 **Experimental.** An independent server can implement this small subset of OPDS 1.2 Atom, the OPDS Page Streaming Extension (PSE) and Kavita 0.9.2.0 conventions. The pinned identifier is `opds:kavita-atom:0`. Select it explicitly on the connection. There is no negotiation request. Refuse an unknown revision or required effect, skip optional capabilities you do not understand and never fall back silently. These examples and the runner use the repository’s [Apache 2.0 licence](../../LICENSE).
 
@@ -28,7 +40,7 @@ Return HTTP 200 with UTF-8 `application/atom+xml` feeds in `http://www.w3.org/20
 | Effect | Request and response |
 |---|---|
 | `catalogue.read` | GET `B`, follow `subsection` to `B/series/S` and `next` to the indicated feed page. Both relations require `application/atom+xml`. End pagination by omitting `next`. Only this effect may run during approved preview. |
-| `page.read` | GET one PSE image. Return a PNG or JPEG matching its link. The server sees the page number. A page request must leave saved progress unchanged. |
+| `page.read` | GET one PSE image. Return a PNG or JPEG matching its link. The server sees the page number. A conforming server must leave saved progress unchanged. A matching catalogue cannot prove this behavior. |
 | `library.keep` | GET the chosen CBZ and keep it privately. Return `application/x-cbz` or `application/zip`. No progress write or sharing follows from this choice. |
 | `progress.read` | Compare explicitly via GET `P/api/Reader/get-progress?chapterId=C`. Send `x-api-key: K`. Return JSON with the four matching IDs and `pageNum`. |
 | `progress.write` | Only on separate confirmation, POST `P/api/Reader/progress` with `x-api-key: K`, `Content-Type: application/json` and those five integer fields. The pinned success response is JSON `true`. |
@@ -38,6 +50,8 @@ For navigation, append at most one `page=N` or `pageNumber=N` query. Ferry also 
 Each book has a link with relation `http://opds-spec.org/acquisition` or `http://opds-spec.org/acquisition/open-access`. Use `B/series/S/volume/V/chapter/C/download/NAME.cbz`. The decoded filename must be a single segment without slash, backslash, percent, question mark or fragment sign. Omit all options except optional `markAsRead`. The reader replaces the entire query with `markAsRead=false`.
 
 For streaming, include relation `http://vaemendis.net/opds-pse/stream`, type `image/png` or `image/jpeg` and a `count` attribute in namespace `http://vaemendis.net/opds-pse/ns` from 1 to 5000 inclusive. Use `B/image` with exactly one each of `seriesId=S`, `volumeId=V`, `chapterId=C`, `libraryId=L` and literal `pageNumber={pageNumber}`. Keep query order. Match the archive IDs. Replace the placeholder with the one-based requested page minus one. Remove every supplied `saveProgress` including mixed case and percent-encoded names, then append one `saveProgress=false`. The archive flag receives the same name normalization.
+
+Ferry [tested this opt-out with Kavita 0.9.2.0](../../research/server-pages.md). Older or modified deployments may change the bookmark while serving an image. Treat the installed version as unknown unless independently verified. Before requesting the first image, warn that streaming may move the saved place. This applies even when the server advertises no progress API.
 
 For progress, zero means no progress or the first page. Do not send an unfinished first page. Otherwise send the zero-based page or the full page count for a completed chapter (`"finished": true` in the trace). For example, page 3 of 4 sends 2 and completion sends 4. A real server can return zero IDs for no progress. The example uses matching IDs throughout.
 

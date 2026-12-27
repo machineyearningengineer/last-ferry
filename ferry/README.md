@@ -6,6 +6,8 @@ While you’re sharing, whatever you add to the folder, change or take out reach
 
 **If your comics are on a drive or a network share that isn’t there, your shelf stays as it was.** `ferry look` and `ferry check` say so and change nothing. `ferry share` goes on showing the shelf, and the pages open again when the drive is back. Meanwhile your other devices don’t count on this one, so they keep their copies. There’s nothing to repair. If you really emptied the folder, tell Ferry with `ferry look --again`. If you deleted it, make an empty one there first. If you moved it, use the new place, such as `ferry look ~/New/Comics`. Connect the drive before you copy anything into its folder, or keep a comic from a server.
 
+The installer and updater use GitHub CLI (`gh`) and `jq` to verify the build. You don’t need to sign in.
+
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
 ferry
@@ -18,6 +20,8 @@ ferry find "nihgt gardn" ~/Comics     # Night Garden (3 works)
 ```
 
 `find` takes any part of a name, who made it or a tag, in any language.
+
+`ferry marks --most 20 --json ~/Comics` returns your latest bookmarks. Pass the exact `next` string to `--before` to continue. Stop when `next` is null. Scripts and MCP clients use the same string as `before`. Older numeric timestamps still work, but can skip bookmarks made in the same millisecond.
 
 ```sh
 ferry share --network ~/Comics        # your own devices can reach it now. Nobody else can
@@ -72,7 +76,9 @@ Add `--json` to any action for an answer a program can read.
 ferry mcp ~/Comics
 ```
 
-An agent gets 60 of the 71 actions on the command line. Eleven need you to prove who you are, manage access, exchange reading progress or approve a script. These are `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private`, `connect`, `disconnect`, `server-progress` and `approve`. **You choose the library folder.** An action that imports or exports a file can also use paths outside it. It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
+**You choose the library folder.** Both MCP interfaces use the same [reviewed shelf actions](../engine/src/action.rs). An agent can read private titles and pages, mark your place, change metadata, manage existing guest access and queued transfers, and remove or restore works on the chosen shelf. Resuming a queued transfer can contact its source. Reading choices for identical chapters can follow them across folders. Removing a work with `everywhere` also affects paired devices.
+
+MCP does not accept paths for packing, unpacking, import, export, RSS, pile files or folder sync. Device-wide remembered entries, saved views, pile management, themes, server browsing, new connections and new copy sources stay with you. Use the regular CLI for those tasks. It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
 
 `ferry mcp ~/Comics --short` gives the agent five tools in place of one for each action: `library` and `page` to look, `actions` and `do` for one thing, and `script` for many. [We gave the same ten jobs to both](agents.txt).
 
@@ -100,14 +106,14 @@ ferry approve --code b7kx2m9q ~/Comics    # do it, once
 ferry approve --undo ~/Comics             # put your records back as they were
 ```
 
-If anything on this computer that the list depends on changed since, or while the script ran, nothing is done. A script can ask for only one kind of thing that can’t be undone, so it can’t pack and then delete: you see how the first went before you say yes to the next. Each of them is looked at again just before it starts. If one goes wrong, needs a look, or isn’t what you said yes to any more, the ones after it aren’t started. A new script’s list replaces the old one, and the code with it. A script that fails, changes nothing or is cut off because Ferry stopped leaves the old one waiting. Names from your comics are in “quotes”, so a title can’t pass for the rest of a line.
+If anything on this computer that the list depends on changed since, or while the script ran, nothing is done. A script can ask for only one kind of thing that can’t be undone, so pausing guest access and removing works require separate approvals. Each of them is looked at again just before it starts. If one goes wrong, needs a look, or isn’t what you said yes to any more, the ones after it aren’t started. A new script’s list replaces the old one, and the code with it. A script that fails, changes nothing or is cut off because Ferry stopped leaves the old one waiting. Names from your comics are in “quotes”, so a title can’t pass for the rest of a line.
 
 | | In a script | Undo |
 |---|---|---|
 | Your place, bookmarks, which way it reads, whose edition you stay with | Tried on a copy, up to 2,000 | `ferry approve --undo`, except what changed again since |
-| Copying, removing, packing, pausing, limits, websites, themes, `remember` and the rest | Only written down, up to 20 of one kind | **No.** The list says so first |
-| `look`, `check`, `share`, and others that take long | Refused. Run them on their own | |
-| `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private`, `connect`, `disconnect`, `server-progress`, `approve` | Refused. Only you can | |
+| Removing works, resuming transfers, pausing, limits and other shelf changes | Only written down, up to 20 of one kind | **No.** The list says so first |
+| `look`, `check` and other long scans | Refused. Run them on their own | |
+| Every action outside the shelf allowlist, including `approve` | Refused. Only you can | |
 
 Looking is cheap and changes nothing, so a script can do it 2,000 times. Your own records can be put back, so they get as many. Everything else is 20, because that’s about as many as anybody really reads before saying yes. A script gets 20 seconds, 64 MB, and 32 KB for its answer. It can’t reach files, the network, or other code, and it runs in a process of its own, so it can always be stopped.
 

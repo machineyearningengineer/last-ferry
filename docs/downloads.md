@@ -4,11 +4,13 @@
 
 ## Mac and Linux
 
+Install a current [GitHub CLI](https://cli.github.com/) (`gh`) and [jq](https://jqlang.org/download/) first. The installer and updater use them alongside `curl`, `tar` and a SHA-256 utility. You do not need a GitHub account. Ferry itself runs without these installation tools.
+
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
 ```
 
-It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a Raspberry Pi. [The script](../site/online/install.sh) fetches the newest build from GitHub, checks its SHA-256 and puts it in `~/.local/bin`.
+It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a Raspberry Pi. [The script](../site/online/install.sh) fetches the newest build from GitHub, checks its SHA-256, [verifies the Ship workflow](releases.md#checking-a-download) before unpacking it and puts it in `~/.local/bin`.
 
 | To | Do this |
 |---|---|
@@ -17,14 +19,14 @@ It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a
 | Get one particular build | The same, with `FERRY_TAG=v0.1.0` |
 | Remove it | Delete `~/.local/bin/ferry` |
 | Move to another computer | `ferry pack shelf.ferry ~/Comics` here, and `ferry unpack shelf.ferry ~/Comics` there. To be the same person there too, move your spare code with `ferry spare` |
-| Make it forget everything | Delete its own folder too: `~/Library/Application Support/ferry` on a Mac, `~/.local/share/ferry` on Linux. **Your key is in there**, so keep your spare code if you want your name back |
+| Make it forget everything | On a Mac, check the [shared data folders](privacy.md#mac-data-folders) first. On Linux, check `~/.local/share/ferry`. **Deleting these files removes your key and saved choices**, including those used by the Mac app. Back up your data and spare code first |
 
 Until `v0.1.0`, you get [an edge build](releases.md): last night’s work, with every test passed.
 
 ## By hand
 
 1. Fetch the file for your computer from [Releases](https://github.com/machineyearningengineer/last-ferry/releases).
-2. Check that GitHub built it from this repository: `gh attestation verify ferry-*.tar.gz --repo machineyearningengineer/last-ferry`
+2. Follow the [provenance checks](releases.md#checking-a-download) for that archive and version. Stop if verification fails.
 3. Unpack it, and run `./ferry`.
 
 The Mac build isn’t signed with Apple yet. If you fetch it with a browser, your Mac will refuse to open it. The line above doesn’t have that problem.
@@ -33,18 +35,18 @@ The Mac build isn’t signed with Apple yet. If you fetch it with a browser, you
 
 | | |
 |---|---|
-| Password or administrator | Never |
-| Your files | Only the folder you name. It reads them, and only adds new ones when you copy |
-| Network | Only when you share, copy, pair or sync. `share` is for this computer alone until you add `--network`. Then your own devices and people you invite can come in, and nobody else |
+| Administrator access | Never. If you connect to a server that requires a password, you can supply its credentials |
+| Your files | Ferry reads the folders you choose and adds copies there. It can replace damaged files during repair. Removing or deleting a comic can move or delete files |
+| Network | Installation and updates contact GitHub and the verifier’s trust services. Sharing, copying, pairing, syncing, checking for updates, browsing servers and requesting AniList data use the network. Sharing starts locally. With `--network`, invited readers can connect. A public shelf lets anyone who can reach it read it |
 | Running by itself | Never. It stops when you stop it |
-| Calling home | Never. It doesn’t even look for updates |
+| Calling home | No automatic update checks. Run `ferry update` to request one |
 
 ## Everything else
 
 | You are | You get | Now |
 |---|---|---|
 | Reading somebody’s shelf | A link. Nothing to install | Works |
-| A site owner | One small file, `ferry.js`, and one tag | [A test version](https://lastferry.page/docs) |
+| A site owner | Serve `ferry.js`, `keys.js` and `mldsa.js` together. Reference only `ferry.js` in the page | [A test version](https://lastferry.page/docs) |
 | Reading on an iPhone or iPad | An app | Works, and isn’t in the App Store yet |
 | Reading on Android | An app | Not started |
 | On Windows | `ferry.exe` | Doesn’t build yet. Nine files in the engine use calls only Mac and Linux have |

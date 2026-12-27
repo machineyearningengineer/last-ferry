@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { share } from "../prototype/library.mjs"
 import { signed } from "../prototype/ferry.js"
 import { zip } from "../prototype/onefile.mjs"
 import { newKey, sha } from "../prototype/pack.mjs"
@@ -106,6 +107,43 @@ async function capture(dir, count, baseline) {
 }
 
 try {
+  const firstKey = newKey(), otherKey = newKey(), firstDir = join(root, "first"), extra = join(root, "also.json")
+  const item = (title, series, label) => ({ title, series, label, from: firstKey.id, release: sha(title) })
+  const night = item("Night Garden"), kana = item("Moon", "さくら"), copy = item("Second", "さくら")
+  share(firstDir, firstKey, { name: "First", number: 1, items: [night, kana, item("Morning", "Sea", "Blue Hour")] })
+  share(join(root, "other"), otherKey, { name: "Other", number: 1, items: [kana, copy, item("Night Gardne")] })
+  writeFileSync(extra, JSON.stringify([{ by: otherKey.id, path: "other" }]))
+  const search = (words, ...opts) => run("search", catalogue(firstKey.id, firstDir, "--words", words, ...opts))
+  const both = (words, ...opts) => search(words, "--also", extra, ...opts)
+  const titles = found => found.items.map(i => i.title)
+  assert.deepEqual(titles(search("garden night")), ["Night Garden"])
+  assert.deepEqual(titles(search("nigth garden")), ["Night Garden"])
+  assert.deepEqual(titles(search("Hour Blue")), ["Morning"])
+  assert.deepEqual(titles(search("sakrua")), ["Moon"])
+  assert.deepEqual(titles(both("night gardne")), ["Night Gardne"])
+  assert.deepEqual(titles(both("sakura")), ["Moon", "Second"])
+  const guess = both("sakkura", "--most", "1")
+  assert.equal(guess.guess, true)
+  assert.equal(both("night gardne").guess, undefined)
+  assert.equal(guess.total, 2)
+  assert.equal(guess.next, 1)
+  assert.deepEqual(guess.items[0].shelves, [firstKey.id, otherKey.id])
+  assert.deepEqual(titles(both("sakkura", "--skip", "1")), ["Second"])
+  // Compare every adjacent swap with the real library index, using the same original series name.
+  const library = join(books("search"), "さくら")
+  mkdirSync(library, { recursive: true })
+  writeFileSync(join(library, "1.cbz"), zip([["1.png", Buffer.from("89504e470d0a1a0a0000000d4948445200000320000004b0", "hex")]]))
+  run("search", ["look"])
+  for (let i = 0; i < 5; i++) {
+    const letters = [..."sakura"]
+    letters.splice(i, 2, letters[i + 1], letters[i])
+    const words = letters.join(""), found = run("search", ["find", words]), page = search(words)
+    assert.deepEqual(found.series.map(s => s.title), ["さくら"], words)
+    assert.deepEqual(page.items.map(it => it.series), ["さくら"], words)
+    assert.equal(page.guess, found.guess, words)
+  }
+  console.log("ok  words, labels, readings and typos across signed catalogues retain exact matches and page boundaries")
+
   // Over 256 public entries forces the publisher to send separate list parts.
   for (let i = 1; i <= 255; i++) put("Crossing", i)
   put("Northbound", 1)

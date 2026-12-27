@@ -60,6 +60,7 @@ pub(super) fn my_anime_list(text: &str) -> R<Option<Found>> {
             ended: their_day(&says("my_finish_date")),
             score: super::row::score(says("my_score").parse().unwrap_or_default(), 10.0),
             scored: says("my_score").parse::<f32>().is_ok_and(|n| n > 0.0),
+            partial: false,
             noted: !says("my_comments").is_empty(),
         })?;
     }
@@ -138,6 +139,7 @@ fn answered(all: &Value, found: &mut Found, seen: &mut HashSet<u64>) -> R<()> {
             ended: when("completedAt"),
             score: super::row::score(one["score"].as_f64().unwrap_or_default(), 100.0),
             scored: one["score"].as_f64().is_some_and(|n| n > 0.0),
+            partial: false,
             noted: one["notes"].as_str().is_some_and(|note| !note.trim().is_empty()),
         })?;
     }

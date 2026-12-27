@@ -1,11 +1,12 @@
 // Only a local export, even when the address points nowhere. Never start a server.
+import { fileURLToPath } from "node:url"
 import { strict as assert } from "node:assert"
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 
-const bin = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const bin = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-rss-"), root = tmp + "/shelf", site = "https://comics.example"
 function run(...args) {
   return spawnSync(bin, [...args, root, "--data", tmp + "/data", "--json"], { encoding: "utf8", env: { ...process.env, HOME: tmp } })

@@ -1,7 +1,8 @@
 // Builds the engine for a phone or a Mac, then the app around it. node app/build.mjs [simulator|device|mac]
 // Exact is built from its own source, so say where that is: EXACT=~/dev/exact
+import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"; import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs"
-const here = new URL(".", import.meta.url).pathname, where = process.argv[2] ?? "simulator", exact = process.env.EXACT
+const here = fileURLToPath(new URL(".", import.meta.url)), where = process.argv[2] ?? "simulator", exact = process.env.EXACT
 if (!exact) throw Error("Set EXACT to a checkout of github.com/expo/exact")
 const [target, sdk, host] = { device: ["aarch64-apple-ios", "iphoneos", "ios"], simulator: ["aarch64-apple-ios-sim", "iphonesimulator", "ios"], mac: ["aarch64-apple-darwin", "macosx", "macos"] }[where] ?? []
 if (!target) throw Error("Say simulator, device or mac")

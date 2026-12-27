@@ -93,8 +93,9 @@ impl Shelf {
     }
     /// Says this device is on this page. One fact for each device, however much you read. Whatever the others were doing,
     /// you've seen it by now.
-    pub(super) fn now_at(&self, same: &[u8], page: u32, at: i64) -> R<()> {
+    pub(super) fn now_at(&self, same: &[u8], page: u32) -> R<()> {
         let Some(me) = self.own("me")? else { return Ok(()) };
+        let at = self.reading_tick(me.as_bytes(), "now", 0)?;
         let value = format!("{} {page}", self.hex(same)?);
         self.keep(&Fact { about: me.clone().into(), what: "now".into(), spot: 0, value, at })?;
         let sql = "insert or replace into own select 'met ' || cast(about as text), at from yours.fact where what = 'now' and about <> ?";

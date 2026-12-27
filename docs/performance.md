@@ -6,7 +6,7 @@ Choose by what could go wrong. A proof that each request is correct still allows
 
 | If you need to know… | Use | Where |
 |---|---|---|
-| Can a rule ever fail under its stated assumptions? | Formal proof or model checking | [Kani](../core/src/verdict.rs) or [protocol models](../research/proofs) |
+| Can a rule fail within the chosen input bounds or model states? | Bounded verification or model checking | [Kani](../core/src/verdict.rs) or [protocol models](../research/proofs) |
 | Does the rule hold across different inputs and orders of events? | Property tests | [Generated cases](../core/laws/crowd.rs) |
 | Does the same action do more work as the shelf grows? | Performance laws | [Count queries, writes](../engine/src/shelf/db/performance.rs) and [requests](../prototype/budget.test.mjs) |
 | Do the scanner, database and reader work together? | Integration tests | [Save a page during a scan](../engine/src/scan/batch.rs) |

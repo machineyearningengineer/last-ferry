@@ -48,13 +48,18 @@ def run(a):
                 up1 = awake(near, hour)
                 if o['asleep'] == 'wait': up1 &= isf | ~agreed[:, None]
                 i = up1.argmax(1); x = near[me, i]; bad = (x >= H) & (r.binomial(PIECES, q, H) >= 2)
-            if o['second'] == -1: up2 = np.ones((H, 1), bool); spy = r.binomial(PIECES, p * q, H) >= 2; s = new(H)
+            if o['second'] == -1: up2 = np.ones((H, 1), bool); spy = r.binomial(PIECES, p * q, H) >= 2
             else: up2 = awake(two, hour); s = two[me, up2.argmax(1)]; spy = (s >= H) & (r.binomial(PIECES, q, H) >= 2)
             ok = up1.any(1) & up2.any(1); waits += (~ok).sum(); bad &= ok; caught |= bad; seen += bad.sum()
             if o['near'] != 'new each time':
                 byf += (isf[me, i] & ok).sum(); hit = ok & ~bad & (x < H) & spy; narrowed |= hit; among.append(np.bincount(x[ok], minlength=T)[x[hit]])
-            np.add.at(load, x[ok], PIECES); np.add.at(load, s[ok], PIECES)
-    n = H * MONTHS * CHAPTERS; load[pub] += (n - waits) * PIECES * o['tail'] / len(pub); g = np.concatenate(among) if among else np.array([])
+            np.add.at(load, x[ok], PIECES)
+            if o['second'] != -1: np.add.at(load, s[ok], PIECES)
+    n = H * MONTHS * CHAPTERS
+    if o['second'] == -1:
+        # Draw once for all delivered pieces. Each one independently picks a public ferry.
+        load[pub] += r.multinomial((n - waits) * PIECES, np.full(len(pub), 1 / len(pub)))
+    load[pub] += (n - waits) * PIECES * o['tail'] / len(pub); g = np.concatenate(among) if among else np.array([])
     gb = load[pub[pub < H]] * MB / PIECES / 1000 / MONTHS
     return p, caught.mean(), seen / n, narrowed.mean() if o['near'] != 'new each time' else np.nan, np.median(g) if len(g) else np.nan, waits / n, byf / max(n - waits, 1), np.median(gb), np.quantile(gb, .99)
 

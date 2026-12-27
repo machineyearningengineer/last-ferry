@@ -30,14 +30,10 @@ use std::{
 
 pub(crate) const JSON: &str = "application/json";
 const GUESTS: usize = 256;
-/// A browser uses about 6 at once and `ferry copy` uses 5.
-const EACH: usize = 32;
-/// The same, for somebody who hasn't shown who they are. It would take a dozen of them to fill the places for anybody.
-const FEW: usize = 16;
-/// Kept for people we know. Everybody else shares what's left, so strangers can't shut your own devices out.
-const KNOWN: usize = 64;
-/// The most that saying where you are may take.
-const SMALL: u64 = 1 << 10;
+const EACH: usize = 32; // Per known guest. A browser uses about six connections and a copy uses five.
+const FEW: usize = 16; // Per unidentified guest.
+const KNOWN: usize = 64; // Reserved for known guests so strangers cannot shut out your devices.
+const SMALL: u64 = 1 << 10; // Maximum size of a reading position.
 const PATIENCE: Duration = Duration::from_secs(15);
 /// From coming in to the end of the first question. A stranger can't hold a place longer than this.
 const FIRST: Duration = Duration::from_secs(10);
@@ -81,7 +77,7 @@ pub(crate) struct Site {
     private: Arc<rustls::ServerConfig>,
     door: Mutex<Door>,
     guests: Mutex<Guests>,
-    day: Mutex<Day>,
+    day: Mutex<Option<Day>>,
     turns: Turns,
     desk: Desk,
     pub(crate) pass: Pass,
@@ -104,19 +100,25 @@ impl Site {
     /// Whether there's enough of the day left to send them this. With no `who` it isn't counted.
     fn may_send(&self, who: Option<IpAddr>, n: u64) -> Option<u64> {
         let Some(who) = who else { return Some(0) };
-        let most = self.with(limit::most).inspect_err(|e| eprintln!("ferry: {e}")).ok()?;
-        lock(&self.day).take(answers::now(), who, n, most)
+        self.with(|shelf| {
+            let most = limit::most(shelf)?;
+            let mut day = lock(&self.day);
+            if day.is_none() {
+                *day = Some(Day::last(shelf)?);
+            }
+            Ok(day.as_mut().and_then(|d| d.take(answers::now(), who, n, most)))
+        })
+        .inspect_err(|e| eprintln!("ferry: {e}"))
+        .ok()
+        .flatten()
     }
     /// Writes down what was sent. They never got the last `left` bytes of it.
-    fn sent(&self, day: u64, who: Option<IpAddr>, left: u64) {
+    fn sent(&self, day: u64, who: Option<IpAddr>, requested: u64, left: u64) {
         let Some(who) = who else { return };
-        let news = {
-            let mut all = lock(&self.day);
-            all.back(day, who, left);
-            all.news(answers::now())
-        };
-        if let Some(news) = news {
-            let _ = self.with(|s| s.set("sent", &news)).inspect_err(|e| eprintln!("ferry: {e}"));
+        if let Some(all) = lock(&self.day).as_mut()
+            && let Err(e) = all.finish(&lock(&self.first), day, who, requested, left)
+        {
+            eprintln!("ferry: {e}");
         }
     }
 }
@@ -187,6 +189,9 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             Ok(asked) => asked,
             Err(no) => return s.write_all(no.reply().as_bytes()),
         };
+        if !(site.pass.app && caller == Caller::Owner) && crate::disk::sharing(&site.home).is_err() {
+            return s.write_all(Refusal::Busy.reply().as_bytes());
+        }
         if matches!(way.as_ref().map(|way| way.caller), Some(Caller::Mine | Caller::Guest)) {
             at.known();
         }
@@ -252,7 +257,7 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             let done = s
                 .write_all(head.as_bytes())
                 .and_then(|()| if asked.only_head { Ok(()) } else { body.send(from, s, &mut gone) });
-            site.sent(day, counted, n.saturating_sub(s.sent() - before));
+            site.sent(day, counted, n, n.saturating_sub(s.sent() - before));
             drop(turn);
             done?;
             if let (Thing::File(page), true) = (thing, page) {
@@ -285,7 +290,6 @@ pub(crate) fn run(
     pass: Pass,
 ) {
     let door = Mutex::new(Door::new(GUESTS, EACH, FEW, KNOWN));
-    let day = Mutex::new(Day::last(&shelf).unwrap_or_default());
     let site = Arc::new(Site {
         first: Mutex::new(shelf),
         spare: Mutex::default(),
@@ -294,7 +298,7 @@ pub(crate) fn run(
         private,
         door,
         guests: Mutex::default(),
-        day,
+        day: Mutex::new(None),
         turns: Turns::default(),
         desk: Desk::default(),
         pass,

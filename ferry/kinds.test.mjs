@@ -1,5 +1,6 @@
 // A release can hold kinds of file this version has never heard of, checked from outside: they're kept, checked and passed on
 // byte for byte, with the publisher's seal, and nothing pretends it can open them. node ferry/kinds.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -12,7 +13,7 @@ import { zip } from "../prototype/onefile.mjs"
 import { newKey, pack, put, sha } from "../prototype/pack.mjs"
 import { link as invited, near } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-kinds-"), up = [], MB = 1 << 20
 let bad = 0
 process.on("exit", () => { for (const p of up) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
