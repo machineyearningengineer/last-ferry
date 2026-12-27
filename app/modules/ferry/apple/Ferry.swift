@@ -182,6 +182,7 @@ final class Book: LocalFerry_BookPages {
       stage.opened = { Taken.open(on: $0) }
     #endif
     stage.turned = { [weak self] at, last in try? self?.emitTurned(Spot(at: Double(at), last: Double(last))) }
+    stage.shortcut = { [weak self] key in try? self?.emitShortcut(key) }
     stage.beyond = { [weak self] way in try? self?.emitBeyond(Double(way)) }
     stage.middle = { [weak self] in try? self?.emitMiddle("") }
     stage.held = { [weak self] in try? self?.emitHeld(Double($0)) }

@@ -2123,7 +2123,7 @@ component App:
                   if !mac:
                     Plain(says="Back", press=back, id="chapter-back")
             elif ready:
-              Reader(discuss=discussHere, it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+              Reader(discuss=discussHere, it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=readerKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
               if dim > 0:
                 column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
               if bars && !tuning:
