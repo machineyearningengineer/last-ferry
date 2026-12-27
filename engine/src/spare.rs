@@ -98,10 +98,12 @@ pub(crate) fn warn(mut answer: Answer, lock: u8) -> Answer {
 fn spare(a: &Asked) -> R<Answer> {
     let (here, to) = (a.home.join("spare"), Path::new(a.text("to").unwrap_or("")));
     let key = disk::key(a.home)?;
-    let kept =
-        fs::read(&here).map_err(|_| "Your spare code isn't here. It was moved already, and only that copy exists")?;
+    let kept = match fs::read(&here) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("Your spare code isn't here".into()),
+        other => other?,
+    };
     let kept: Spare = kept.try_into().map_err(|_| "The spare code is damaged")?;
-    if SecretKey::cut(&kept, key.lock()) != fs::read(a.home.join("key")).ok() {
+    if SecretKey::cut(&kept, key.lock()) != Some(fs::read(a.home.join("key"))?) {
         return Err("The spare code here is for another name. Nothing was moved".into());
     }
     if to.exists() {
@@ -241,6 +243,26 @@ mod tests {
         assert!(restore(true).is_err());
         assert_eq!(fs::read(&code).unwrap(), last);
         assert_eq!(restore(false).unwrap().data["replacements_left"], 0);
+    }
+
+    #[test]
+    fn missing_and_unreadable_spares_are_distinct() {
+        let home = crate::entry::tests::Home::new("spare-errors");
+        let to = home.0.join("copy");
+        let here = home.0.join("spare");
+        disk::key(&home.0).unwrap();
+        let told = json!({ "to": to });
+        let attempt = || {
+            spare(&Asked { folder: &home.0, home: &home.0, told: told.as_object().unwrap(), say: &|_| {} })
+                .err()
+                .unwrap()
+                .to_string()
+        };
+        fs::remove_file(&here).unwrap();
+        assert_eq!(attempt(), "Your spare code isn't here");
+        fs::create_dir(&here).unwrap();
+        assert!(attempt().contains(&fs::read(&here).unwrap_err().to_string()));
+        assert!(here.is_dir() && !to.exists());
     }
 
     proptest! {
