@@ -12,18 +12,32 @@ const schema = read("descriptor.schema.json")
 const examples = ["kavita.json", "mihon.json"].map(read)
 
 // Exactly the keywords used by the pinned schema. Refuse changes this runner cannot check.
-const supported = new Set(["$schema", "title", "enum", "type", "pattern", "minimum", "maximum", "minItems", "maxItems",
+const supported = new Set(["$schema", "$defs", "$ref", "maxProperties", "propertyNames", "maxLength", "title", "enum", "type", "pattern", "minimum", "maximum", "minItems", "maxItems",
   "uniqueItems", "items", "properties", "required", "additionalProperties"])
 function check(rule, value) {
   for (const key of Object.keys(rule)) assert(supported.has(key), "Unsupported schema keyword")
+  if (rule.$ref) {
+    assert.equal(rule.$ref, "#/$defs/descriptions")
+    return check(schema.$defs.descriptions, value)
+  }
   if (rule.enum) return assert(rule.enum.includes(value), "Unknown vocabulary")
   if (rule.type === "integer") return assert(Number.isInteger(value) && value >= rule.minimum && value <= rule.maximum, "Invalid version")
   if (rule.type === "boolean") return assert(typeof value === "boolean", "Expected boolean")
-  if (rule.type === "string") return assert(typeof value === "string" && new RegExp(rule.pattern).test(value), "Invalid identifier")
+  if (rule.type === "string") return assert(typeof value === "string" && new RegExp(rule.pattern).test(value) &&
+    (rule.maxLength === undefined || [...value].length <= rule.maxLength), "Invalid identifier")
   if (rule.type === "array") {
     assert(Array.isArray(value) && value.length >= (rule.minItems ?? 0) && value.length <= rule.maxItems, "Invalid list")
     if (rule.uniqueItems) assert(new Set(value).size === value.length, "Repeated extension")
     for (const item of value) check(rule.items, item)
+    return
+  }
+  if (rule.propertyNames) {
+    assert(rule.type === "object" && value && typeof value === "object" && !Array.isArray(value), "Expected descriptions")
+    assert(Object.keys(value).length <= rule.maxProperties, "Too many descriptions")
+    for (const [name, text] of Object.entries(value)) {
+      check(rule.propertyNames, name)
+      check(rule.additionalProperties, text)
+    }
     return
   }
   assert(rule.type === "object" && rule.additionalProperties === false && value && typeof value === "object" && !Array.isArray(value), "Expected closed object")
@@ -70,6 +84,9 @@ function negotiate(doc) {
   check(schema, doc)
   const { id, contract, input, authentication, help } = doc
   assert(contract.major === 0 && profiles.has(id), "Upgrade or migrate this profile")
+  if (contract.minor === 0) {
+    assert(!doc.descriptions && !doc.capabilities.some(op => op.descriptions), "Descriptions require minor 1")
+  }
   const [source, auth, hint, base] = profiles.get(id)
   assert(input === source && authentication === auth && help === hint, "Wrong source requirements")
   const seen = new Set(), available = [], skipped = []
@@ -99,6 +116,13 @@ for (const doc of examples) {
   assert.deepEqual(available, [...semantics.keys()].filter(effect => rules.get(doc.id + " " + effect).startsWith("true ")))
   const changed = (edit) => { const copy = structuredClone(doc); edit(copy, copy.capabilities); return copy }
   const reject = edit => assert.throws(() => negotiate(changed(edit)))
+  reject(d => d.descriptions = { summary: "Needs a later minor" })
+  for (const invalid of [{ name: 123 }, { path: { endpoint: "x" } }, { text: "x".repeat(513) },
+    { text: "two\nlines" }, { text: "two\u2028lines" }, { "": "bad" }, Object.fromEntries(Array.from({ length: 33 }, (_, i) => ["key" + i, "x"]))]) {
+    reject(d => { d.contract.minor++; d.descriptions = invalid })
+  }
+  reject((d, c) => { d.contract.minor++; c[0].descriptions = { label: "Title" }; c[0].permission = "unknown" })
+  reject((d, c) => { d.contract.minor++; c[0].endpoint = "unapproved" })
   reject(d => d.contract.major++)
   reject(d => d.id = "unknown:provider:0")
   reject(d => d.endpoint = "unapproved")
@@ -115,6 +139,8 @@ for (const doc of examples) {
     d.extensions.push("optional.notes")
     c.push({ ...c[1], effect: "unknown.effect", permission: "unknown.effect" })
   })
+  future.descriptions = { "publisher.label": "Example catalogue" }
+  future.capabilities[0].descriptions = { "new.summary": "Read titles" }
   assert.deepEqual(negotiate(future), { available, skipped: ["unknown.effect"] })
   assert.deepEqual(negotiate(changed((_, c) => c[1].version++)).skipped, [available[1]])
   console.log("ok  " + doc.id + " host descriptor, " + available.length + " effects, version and permission controls")
