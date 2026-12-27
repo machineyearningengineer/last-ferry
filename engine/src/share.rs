@@ -30,14 +30,10 @@ use std::{
 
 pub(crate) const JSON: &str = "application/json";
 const GUESTS: usize = 256;
-/// A browser uses about 6 at once and `ferry copy` uses 5.
-const EACH: usize = 32;
-/// The same, for somebody who hasn't shown who they are. It would take a dozen of them to fill the places for anybody.
-const FEW: usize = 16;
-/// Kept for people we know. Everybody else shares what's left, so strangers can't shut your own devices out.
-const KNOWN: usize = 64;
-/// The most that saying where you are may take.
-const SMALL: u64 = 1 << 10;
+const EACH: usize = 32; // Per known guest. A browser uses about six connections and a copy uses five.
+const FEW: usize = 16; // Per unidentified guest.
+const KNOWN: usize = 64; // Reserved for known guests so strangers cannot shut out your devices.
+const SMALL: u64 = 1 << 10; // Maximum size of a reading position.
 const PATIENCE: Duration = Duration::from_secs(15);
 /// From coming in to the end of the first question. A stranger can't hold a place longer than this.
 const FIRST: Duration = Duration::from_secs(10);
