@@ -100,6 +100,17 @@ and reading positions leave the handshake and tool descriptions unchanged.
 A deliberate shelf query does return titles and progress. Feedback contains
 only the supplied answers, a build number and a fresh ID.
 
+Run `EXACT=/path/to/exact sh app/tests/replay.sh` to check the app.
+Returning to the app cancels a pending confirmation. A draft, link or
+server address stays available for review. A response to an earlier
+request cannot renew approval. A request already sent may still finish.
+
+The [screen tests](../../app/tests/replay.sh) simulate a wake both before
+and after a reply. They trace commands in a temporary copy of the app and
+check the arguments for replacing a device group, fetching a chapter and
+changing server access. They also check that a new confirmation sends one
+command. The test host supplies the replies.
+
 [The bridge test](../../app/door/src/tests/restore.rs) reloads a private
 draft before and after changing progress and posting permission. A restore
 cannot reuse a deletion confirmation or publish the draft. The test checks
