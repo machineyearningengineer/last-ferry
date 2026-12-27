@@ -33,6 +33,7 @@ ferry catalogue KEY PATH Books --expect LISTPRINT --words 'Sea Glass' --most 20 
 
 - `by`, `number`, `list` and `name` identify the shelf and the signed version you read. `--expect` rejects a different list, even a newer one.
 - `items` contains release IDs, publisher keys (`from`), titles and series information. A release can have a different publisher from the shelf owner.
+- `--words` checks each series name, title and chapter label locally. Words can appear in any order. The same Latin readings as library search work here. If none of the selected catalogues has a direct match, Ferry tries nearby spellings, including typos in a Latin reading. These results include `guess: true` and stay in shelf order.
 - `total` counts all matches after `--words` filtering. `--most` returns 50 at a time by default, up to 500. Use `next` as `--skip` for the next page and keep the same filter and list fingerprint.
 
 Rollback detection uses what Ferry has already seen locally. On a first visit, a valid signature alone can’t tell you whether a newer list exists. If you need one particular version, get its fingerprint through a trusted channel too.
