@@ -112,6 +112,8 @@ stub("gh", `
 const fs = require("node:fs"), a = process.argv.slice(2), flag = k => a.includes(k) ? a[a.indexOf(k)+1] : ""
 fs.appendFileSync("${timeline}", "verify ")
 if (a[0] !== "attestation" || a[1] !== "verify" || !flag("--bundle") || process.env.SCENARIO === "unavailable") process.exit(1)
+// gh requires a supported filename extension even if the contents are valid JSON.
+if (![".json", ".jsonl"].includes(require("node:path").extname(flag("--bundle")))) process.exit(1)
 const b = JSON.parse(fs.readFileSync(flag("--bundle")))
 const actual = require("node:crypto").createHash("sha256").update(fs.readFileSync(a[2])).digest("hex")
 if (actual !== b.digest || flag("--repo") !== b.repo || flag("--signer-workflow") !== b.workflow ||
@@ -132,6 +134,8 @@ const once = install(), firstSteps = steps(), again = install({ FERRY_HAVE: "0.1
 T("a first install and an update check provenance before extraction", once.status === 0 && firstSteps === "verify extract " && /It's aboard: one file, [\d.]+ MB, at ~\/\.local\/bin\/ferry/.test(once.stdout) && !/You had/.test(once.stdout) && /You had 0\.1\.0\./.test(again.stdout) && existsSync(put) && steps() === "verify extract ", once.stderr + again.stderr)
 const nightly = install({ FERRY_TAG: edge })
 T("Edge checks the source commit of its generated tag", nightly.status === 0 && steps() === "verify extract ", nightly.stderr)
+// Exercise refusal even if the first install failed before creating its directory.
+mkdirSync(tmp + "/new/.local/bin", { recursive: true })
 const refused = (scenario, tag = "v0.1.1") => {
   writeFileSync(put, "previous")
   const r = install({ FERRY_TAG: tag, FERRY_HAVE: "0.1.0", SCENARIO: scenario })

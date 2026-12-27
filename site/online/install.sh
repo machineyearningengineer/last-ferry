@@ -19,11 +19,11 @@ verify() (
   api=https://api.github.com/repos/$repo
   command -v gh >/dev/null || stop "install GitHub CLI (gh) to verify this build. No sign-in is needed"
   get -o "$tmp/proofs" "$api/attestations/sha256:$want?predicate_type=provenance" || stop "couldn't fetch the build attestation"
-  if ! jq -ce '.attestations[0].bundle | objects' "$tmp/proofs" >"$tmp/bundle"; then
+  if ! jq -ce '.attestations[0].bundle | objects' "$tmp/proofs" >"$tmp/bundle.json"; then
     # The API can also return a temporary HTTPS URL. Keep it out of command arguments.
     jq -er '.attestations[0].bundle_url | strings | select(startswith("https://")) | "url = " + @json' "$tmp/proofs" >"$tmp/url" ||
       stop "no build attestation was found"
-    get --config "$tmp/url" -o "$tmp/bundle" || stop "couldn't fetch the build attestation bundle"
+    get --config "$tmp/url" -o "$tmp/bundle.json" || stop "couldn't fetch the build attestation bundle"
   fi
   case "$tag" in
     *-edge.*)
@@ -37,7 +37,7 @@ verify() (
   esac
   unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
   GH_HOST=github.com GH_CONFIG_DIR="$tmp/gh" GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1 \
-    gh attestation verify "$tmp/ferry.tar.gz" --bundle "$tmp/bundle" --repo "$repo" \
+    gh attestation verify "$tmp/ferry.tar.gz" --bundle "$tmp/bundle.json" --repo "$repo" \
       --signer-workflow "$repo/.github/workflows/ship.yml" --cert-oidc-issuer https://token.actions.githubusercontent.com \
       --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners "$@" </dev/null ||
     stop "couldn't verify the Ship workflow for $tag. Nothing was installed"
