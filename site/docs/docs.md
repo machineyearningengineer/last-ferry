@@ -180,6 +180,14 @@ Members can also report missing, misordered or blurry pages and translation prob
 
 {{example wish}}
 
+{{architecture}}
+
+### Bytes before sealing
+
+{{sizes}}
+
+Each column totals the same facts across all pieces. The binary formats use either hexadecimal text or raw bytes for the same fingerprints. The difference between those two columns comes entirely from how the identifiers are written. These figures measure size, not speed or the cost of one edit.
+
 # Reference
 
 ## Signed lists
