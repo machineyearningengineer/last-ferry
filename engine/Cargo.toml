@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ferry-continuation = { path = "../core/continuation" }
 minicbor = { version = "2.3.1", features = ["std"] } # compact private history pushes
 ferry-discussion = { path = "../core/discussion" }
 ferry-core = { path = "../core" }

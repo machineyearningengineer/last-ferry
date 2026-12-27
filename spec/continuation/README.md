@@ -1,0 +1,80 @@
+# Restore a comic without turning the page
+
+The native bridge accepts `checkpoint` for a local window. It returns a view
+and never runs the action a reader was considering. These calls are private
+to the app. They are absent from the command line, shared shelves and agent
+tools. This contract does not automatically reopen a window.
+
+## What survives
+
+| Concept | Meaning |
+| --- | --- |
+| Identity | The exact signed release. A different edition needs a new decision. |
+| Place | The existing compact position inside that release. A comic uses a one-based file number, so two identical pictures can have different places. |
+| Selection | An optional rectangle in the original picture. Left, top, right and bottom use integers from 0 through 10,000. Width and height must be positive. |
+| Activity | Read, preview, compare two anchors or edit a private draft. Neither layout nor a gesture changes the activity. |
+| Checkpoint | The local activity for a single shelf and window, guarded by a revision. |
+
+A saved position and the device's current chapter still use ordinary facts.
+Reopening a preview does not advance either fact. The local record contains
+no grants, pending commands, layout dimensions or gesture history.
+
+## Native bridge
+
+Requests, records and anchors must be JSON objects with named fields.
+A positional list cannot stand in for any of them.
+
+Send an object with `window` from 1 through 32. Assign different slots to
+concurrent windows on one shelf. A new slot starts at revision 0.
+
+| op | Other fields | Result |
+| --- | --- | --- |
+| load | None | Current revision, record or null, and local availability |
+| save | revision, record | Updated state. Repeating identical bytes leaves the revision alone. |
+| discard | revision | Clear both generations and retain a revision to reject stale saves. |
+| preview | revision, recipient | The fields that could be sent to this recipient. Nothing is transmitted. |
+
+Reload on a stale revision. Never retry an old save against a newer revision
+without checking what changed. A save keeps the preceding generation in the
+same SQLite transaction. A private draft may remain there until another save
+or discard. Discard is logical deletion and makes no secure erasure promise.
+
+The local record is at most 16 KiB, including at most 8 KiB of UTF-8 draft
+text. Only draft activities have text. Only comparison has a second anchor.
+Opening version 1 yields a version 2 view without writing. An explicit save
+upgrades the stored record. Version 1 has no selections. Unknown fields,
+future versions and damaged records fail closed and stay untouched.
+
+Missing, replaced or unavailable files leave the original activity intact.
+The resolver checks the release and page at the recorded ordinal. It does
+not try to match different editions or fetch missing media. A recent scan
+may lack a reliable timestamp, in which case it checks the page bytes.
+
+## Portable preview
+
+[Examples](cases.json) show migration, selection, projection and receipt.
+The [wire schema](handoff.schema.json) describes compact JSON up to 512 bytes.
+Also check rectangle order, the expected recipient and canonical page numbers.
+A recipient fingerprint scopes the preview. It does not authenticate a sender
+or grant access. The receiving application must verify its own permissions.
+The receiver always opens a preview. A shared anchor omits draft text,
+comparison targets, window identity and reading intent.
+
+## Evidence and limits
+
+Run `cargo test -p ferry-continuation`, `cargo test -p ferry-door` and
+`cargo test -p ferry-engine shelf::checkpoint -- --nocapture`. The crash test interrupts migration before and after commit for reading,
+preview, comparison and a private draft. It reopens the shelf, checks the
+original bytes and retries each upgrade without adding a write.
+The last command measures warm loads on a synthetic shelf. It excludes drawing and startup.
+
+[Lean](../../research/proofs/Continuation.lean) operates on decoded records.
+[The recovery model](../../research/proofs/Continuation.tla) checks two windows,
+atomic commits, activation and rollback. The model gives six deliberate fault
+settings. The Rust tests exercise stale revisions, process exit before and
+after a commit, changed files and repeated restores. They do not simulate a
+physical disk losing acknowledged writes or an operating system upgrade.
+
+[Sync](../../research/proofs/Sync.lean) covers merged facts. Convergence assumes
+edits eventually stop and each surviving change, including removals, eventually
+reaches every participating device. Window records are outside that merge.

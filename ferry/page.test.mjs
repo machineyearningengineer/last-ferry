@@ -14,8 +14,35 @@ if (!CHROME) { console.log(process.env.CI ? "FAIL there's no Chrome here" : "ski
 const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url)), tmp = mkdtempSync(tmpdir() + "/ferry-page-"), dir = `${tmp}/shelf`, data = `${tmp}/data`
 let bad = 0, server, chrome; const T = (name, ok) => { bad += ok !== true; console.log(`${ok === true ? "ok  " : "FAIL"} ${name}${ok === true ? "" : ` (${ok})`}`) }
 process.on("exit", () => { server?.kill(); chrome?.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
-const wait = ms => new Promise(ok => setTimeout(ok, ms)); chrome = spawn(CHROME, ["--headless", "--use-mock-keychain", "--no-sandbox", "--disable-gpu", "--no-first-run", `--user-data-dir=${tmp}/chrome`, "--window-size=1200,900", "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" })
-const port = async () => { for (let i = 0; i < 200; i++) { try { return readFileSync(`${tmp}/chrome/DevToolsActivePort`, "utf8").split("\n")[0] } catch { await wait(100) } } throw Error("Chrome didn't start") }, door = await port()
+const wait = ms => new Promise(ok => setTimeout(ok, ms))
+// A runner can lose a browser during startup. Retry only before any page
+// test runs, with a fresh profile so a stale port can never satisfy the retry.
+async function launch() {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const profile = `${tmp}/chrome-${attempt}`
+    chrome = spawn(CHROME, ["--headless", "--use-mock-keychain", "--no-sandbox", "--disable-gpu", "--no-first-run", `--user-data-dir=${profile}`, "--window-size=1200,900", "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] })
+    let diagnostic = "", failure
+    chrome.stderr.on("data", data => { diagnostic = (diagnostic + data).slice(-1500) })
+    chrome.once("error", error => { failure = error })
+    const end = Date.now() + 30000
+    while (!failure && chrome.exitCode === null && chrome.signalCode === null && Date.now() < end) {
+      let port
+      try { port = readFileSync(`${profile}/DevToolsActivePort`, "utf8").split("\n")[0] }
+      catch (error) { if (error.code !== "ENOENT") throw error }
+      if (/^[1-9][0-9]{0,4}$/.test(port) && Number(port) <= 65535) return port
+      await wait(100)
+    }
+    const why = failure?.message ?? chrome.signalCode ?? (chrome.exitCode === null ? "timeout" : `exit ${chrome.exitCode}`)
+    if (!failure && chrome.exitCode === null && chrome.signalCode === null) {
+      const stopped = new Promise(resolve => chrome.once("exit", resolve))
+      chrome.kill("SIGKILL")
+      await stopped
+    }
+    console.error(`Chrome launch ${attempt} failed (${why}). ${diagnostic}`)
+  }
+  throw Error("Chrome did not start after two attempts")
+}
+const door = await launch()
 /** Opens an address, and answers with what `look` says once it's true, or with the last thing it said. */
 async function visit(url, look) {
   const tab = await (await fetch(`http://127.0.0.1:${door}/json/new?${encodeURIComponent(url)}`, { method: "PUT" })).json(), line = new WebSocket(tab.webSocketDebuggerUrl); await new Promise((ok, no) => { line.onopen = ok; line.onerror = no })

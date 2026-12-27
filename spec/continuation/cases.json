@@ -1,0 +1,63 @@
+{
+  "original": {
+    "version": 1,
+    "intent": "draft",
+    "primary": {
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": "3"
+    },
+    "draft": "Private sample"
+  },
+  "upgraded": {
+    "version": 2,
+    "intent": "draft",
+    "primary": {
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": "3"
+    },
+    "draft": "Private sample"
+  },
+  "selected": {
+    "version": 2,
+    "intent": "draft",
+    "primary": {
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": "3",
+      "selection": [
+        0,
+        0,
+        5000,
+        6000
+      ]
+    },
+    "draft": "Private sample"
+  },
+  "public": {
+    "version": 1,
+    "recipient": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "primary": {
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": "3",
+      "selection": [
+        0,
+        0,
+        5000,
+        6000
+      ]
+    }
+  },
+  "received": {
+    "version": 2,
+    "intent": "preview",
+    "primary": {
+      "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": "3",
+      "selection": [
+        0,
+        0,
+        5000,
+        6000
+      ]
+    }
+  }
+}

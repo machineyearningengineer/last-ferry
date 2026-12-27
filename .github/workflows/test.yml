@@ -24,7 +24,7 @@ jobs:
       - run: node spec/host-adapters/check.mjs && node spec/integrations/check.mjs
       - run: npm run performance
       - name: The core works with no operating system at all
-        run: cargo build -p ferry-core -p ferry-discussion -p ferry-integrations --target wasm32v1-none
+        run: cargo build -p ferry-core -p ferry-discussion -p ferry-integrations -p ferry-continuation --target wasm32v1-none
       - name: The ML-DSA that web pages carry was made from the source here
         run: prototype/mldsa/make.sh check
   proofs:

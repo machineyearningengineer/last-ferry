@@ -3,6 +3,7 @@ mod again;
 mod away;
 mod change;
 mod chapters;
+mod checkpoint;
 mod corrections;
 pub(crate) mod covers;
 mod db;
