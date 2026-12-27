@@ -21,6 +21,16 @@ T("a notice matches the format", problems("latest", body(note))); T("a release m
 T("a words layer matches", problems("words", body(seal(key, layer(key.id, print, "ja", "A translator", { [release.files[0].print]: [] }))))); T("a claim matches", problems("claim", body(f.say("claim", print))))
 T("a comment matches", problems("comment", body(speaker(key, key.id)("comment", { about: print, name: "Ana", say: "Hi", page: 1 })))); T("an answer matches", problems("rate", body(speaker(key, key.id)("rate", { about: "story", of: "x", answer: "loved" }))))
 const caught = problems("release", { ...release, colour: "red", files: [{ ...release.files[0], bytes: "12" }], title: undefined }); T("the checker notices a new, a wrong and a missing field", caught.length === 3 ? [] : caught.concat("expected 3"))
+T("only documented fields belong to a release", problems("release", { ...release, constructor: "line" }).length === 1 ? [] : ["extra field accepted"])
+for (const file of [null, [], 42]) {
+  let found = []
+  try { found = problems("release", { ...release, files: [file] }) } catch { /* a thrown error is not a field diagnostic */ }
+  T("invalid records have one indexed diagnostic", found.length === 1 && found[0].includes("files[0]") ? [] : ["missing file diagnostic"])
+}
+for (const n of [0, 1, 5000, 5001]) {
+  const found = problems("release", { ...release, files: Array(n).fill(release.files[0]) })
+  T(`release file count ${n} follows the documented bounds`, found.length === Number(n === 0 || n > 5000) ? [] : ["wrong limit"])
+}
 T("every shape named in the format exists", Object.values(LISTS).flatMap(l => Object.values(l.fields)).map(([t]) => Array.isArray(t) ? t[0] : t.replace("?", "")).filter(t => !["text", "count", "key", "print", "web", "any", "kind"].includes(t) && !LISTS[t]))
 const cases = JSON.parse(readFileSync(new URL("../spec/cases.json", import.meta.url)))
 const groups = { release: cases, ...cases.lists }
