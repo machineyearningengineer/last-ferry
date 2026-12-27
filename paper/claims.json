@@ -39,14 +39,14 @@
   { "id": "handover", "claim": "The rest of a slow page goes to somebody much quicker", "proofs": [
     { "kind": "Core", "file": "core/laws/crowd.rs", "name": "the_rest_of_a_page_goes_to_somebody_much_quicker" },
     { "kind": "Program", "file": "ferry/arrive.test.mjs", "name": "somebody much quicker takes over in the middle of a page" } ] },
-  { "id": "agree", "claim": "Two programs in two languages accept and refuse the same lists", "proofs": [
+  { "id": "agree", "claim": "The two implementations agree on the shared list fixtures", "proofs": [
     { "kind": "Core", "file": "core/laws/cases.rs", "name": "cases.json" },
     { "kind": "Program", "file": "prototype/format.test.mjs", "name": "the web client agrees with the core on every list to" } ] },
   { "id": "ordinary", "claim": "What you keep is an ordinary CBZ, with the publisher’s seal inside", "proofs": [
     { "kind": "Program", "file": "prototype/open.test.mjs", "name": "opening that CBZ gives back the same signed release" } ] },
-  { "id": "space", "claim": "A copy never eats into the disk space you asked it to leave", "proofs": [
+  { "id": "space", "claim": "The space check accepts exactly when the copy and the requested reserve fit in the reported free space", "proofs": [
     { "kind": "Kani", "file": "core/src/verdict.rs", "name": "the_space_left_alone_is_left_alone" } ] },
-  { "id": "hostile", "claim": "A stranger’s bytes can’t crash the reader or name a file outside your folder", "proofs": [
+  { "id": "hostile", "claim": "Byte reads stay within an eight-byte array. Generated names lose path separators when cleaned", "proofs": [
     { "kind": "Kani", "file": "core/src/bytes.rs", "name": "reading_never_leaves_the_bytes" },
     { "kind": "Core", "file": "core/laws/rules.rs", "name": "a_strangers_name_cant_go_anywhere" } ] },
   { "id": "quantum", "claim": "A forger has to break ML-DSA and Ed25519, not just one of them", "proofs": [

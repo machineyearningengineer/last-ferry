@@ -31,7 +31,7 @@ If a publisher is unreachable, an exact link can use a [saved mirror](../researc
 | On a far line, ask for up to six parts of a long shelf at once. On a slow one, one at a time | **Tested** in the web client |
 | Use more than one source and lean on the quickest | [Tested with two](../ferry/arrive.test.mjs) among known sources |
 | Switch to somebody quicker halfway through a page | [Tested](../ferry/arrive.test.mjs). The new source can start where the last one left off |
-| When nobody’s reading, fetch what the fewest sources have first | **Tested**, so one of them leaving takes nothing with it |
+| Ask for the current page and the next one first, or just the cover in the background. Then prefer pages with the fewest sources | [Tested locally](../ferry/arrive.test.mjs) with up to four page requests per source and sixteen per chapter at once |
 | When a source comes back, carry on without being asked | Built into the app. It tries after 5 seconds, then less and less often, up to every 5 minutes |
 | Wait a little longer after each failure, with some randomness | **Tested** |
 | Saved pages open with no signal at all | [Tested in the program](../ferry/survival.test.mjs) and between browser tabs |

@@ -18,7 +18,7 @@
 | `site/docs`, `site/play`, `site/pretend.js` | Docs page, browser demo, and the pretend network both use |
 | `prototype/check.mjs` | Runs checks concurrently, then two swarm runs one at a time. Writes `prototype/results/` |
 | `research/metal` | Linux tests in a container: sending, SQLite, attacks. `run.sh`, about 1.5 GB download |
-| `research/proofs` | TLA+ models and Lean proofs. `check.sh` runs them all, and knows which are meant to fail. `trace/check.sh` compares the real program with `Copy.tla` |
+| `research/proofs` | `check.sh` checks TLA+ configurations, including expected violations. Set `LEAN` to run Lean proofs. `trace/check.sh` checks recorded copies and repairs against `Copy.tla` and `Mend.tla` |
 | `research/shards.mjs`, `carry.mjs` | Any 4 of 12 pieces. Company-aware repair simulation |
 | `research/pictures` | Picture format comparison. The art isn’t in the repo |
 | `site/how` | The long explanation. Sections in `body.html` must match `names` in `build.mjs` |
