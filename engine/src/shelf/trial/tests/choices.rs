@@ -212,6 +212,31 @@ fn undo_says_so_when_it_leaves_choices_that_cancel_out() {
     assert_eq!(live.put_back_all().unwrap(), (0, 1));
 }
 #[test]
+fn undo_leaves_choices_when_a_chapter_switches_between_shared_folders() {
+    let it = Shelves::new(&[("Alpha", &[2]), ("Mid", &[3]), ("Zed", &[3])]);
+    let live = it.live();
+    it.puts("Mid", 1);
+    turns(live, "Mid", "ltr");
+    yes(live, &wants(live, &[("Zed", "auto")])).unwrap();
+    it.puts("Zed", 1);
+    it.takes("Mid", 1);
+    assert_eq!((reads(live, "Mid"), reads(live, "Zed")), ("auto", "auto"));
+    assert_eq!(live.put_back_all().unwrap(), (0, 1));
+    assert_eq!((reads(live, "Mid"), reads(live, "Zed")), ("auto", "auto"));
+}
+#[test]
+fn undo_reads_a_list_saved_before_it_kept_folder_names() {
+    let it = Shelves::new(&[("Alpha", &[1]), ("Zed", &[0, 1])]);
+    let live = it.live();
+    turns(live, "Zed", "ltr");
+    yes(live, &wants(live, &[("Alpha", "rtl")])).unwrap();
+    let mut saved: Value = serde_json::from_str(&live.own("undo").unwrap().unwrap()).unwrap();
+    saved[0].as_object_mut().unwrap().remove("folders").unwrap();
+    live.set("undo", &saved.to_string()).unwrap();
+    assert_eq!(live.put_back_all().unwrap(), (2, 0));
+    assert_eq!((reads(live, "Alpha"), reads(live, "Zed")), ("auto", "ltr"));
+}
+#[test]
 fn undo_still_works_after_a_folder_has_another_name() {
     let it = Shelves::new(&[("Alpha", &[1]), ("Zed", &[0, 1])]);
     let live = it.live();

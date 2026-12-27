@@ -60,7 +60,7 @@ impl Shelf {
             return Ok(true);
         }
         if put.series() {
-            return Ok(self.all_written(put)? != put.then || self.chose_right_after(&put.what, all)?);
+            return Ok(self.choices_changed(put)? || self.chose_right_after(&put.what, all)?);
         }
         if !["place", "done"].contains(&put.what.as_str()) {
             return Ok(false);
