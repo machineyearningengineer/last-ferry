@@ -5,7 +5,7 @@ use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./sh
 use StoryRate, TagAdd, Tags from "./tags.contract"
 use Names, Pick from "../look/choice.contract"
 use Cover, Dashes, Drawn, Go, Lamp, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
-use Body, Look, Name, Small, Strong, Title, Touch from "../look/style.contract"
+use Body, Look, Name, Small, Strong, Touch from "../look/style.contract"
 
 type Said = { says: string, all: string[40] }
 
@@ -205,7 +205,7 @@ component ChapterRow:
               text(news(c), class=Small, color=look.ink, line-clamp=2, text-align="left", testId=`fixed-${c.release ?? ""}`)
         if c.sending:
           column(justify-content="center", testId=`sending-${c.release ?? ""}`):
-            Lamp(lit=true)
+            Lamp()
         button(press=choose(c.release ?? ""), appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", testId=`others-${c.release ?? ""}`, aria-label=(c.others.isEmpty() ? `More about ${c.label}` : `${many(c.others.length + 1, "edition")} of ${c.label}`)):
           if c.others.isEmpty():
             image("symbol:more", aria-hidden=true, width=20, height=20, color=look.sub)
