@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ferry-continuation = { path = "../core/continuation" }
 ferry-discussion = { path = "../core/discussion" }
 ferry-core = { path = "../core" }
 ferry-integrations = { path = "../core/integrations" }

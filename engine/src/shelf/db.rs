@@ -155,6 +155,8 @@ impl Db {
         db.execute_batch(
             "create table if not exists yours.choice(shelf text not null, name text not null, value text not null, \
              primary key(shelf, name)) without rowid;
+             create table if not exists yours.checkpoint(shelf text not null, window integer not null check(window between 1 and 32),
+             revision integer not null, record blob, previous blob, primary key(shelf, window)) without rowid;
              create table if not exists yours.listed(shelf text not null, who text not null, scope text not null, release blob not null,
              primary key(shelf, who, scope, release)) without rowid;
              create table if not exists yours.theirs(shelf text not null, who text not null, same blob not null, \

@@ -426,6 +426,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferry-continuation"
+version = "0.1.0"
+dependencies = [
+ "ferry-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ferry-core"
 version = "0.1.0"
 dependencies = [
@@ -464,6 +473,7 @@ dependencies = [
  "base64",
  "crc32fast",
  "deunicode",
+ "ferry-continuation",
  "ferry-core",
  "ferry-discussion",
  "ferry-integrations",
