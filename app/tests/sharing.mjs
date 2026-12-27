@@ -1,7 +1,7 @@
 // Run with node app/tests/fixtures.mjs --sharing. A private fixture and loopback only.
 // Use a guest URL without the owner's pass. Nothing here needs a guest identity or an invitation.
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
 import { join } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
@@ -32,7 +32,20 @@ export async function exercise({ app, call, dir, root, ferry, page, print }) {
       if (status === 200) assert.deepEqual(bytes, page)
     }
     await guest(404)
+    assert.equal((await app.sharing(0)).audience, "none")
+    const [book] = (await app.shelf("", "", "name")).series
+    const { pile } = JSON.parse(call("pile", { name: "Test pile", series: book.id }))
+    const invite = (...args) => execFileSync(ferry, ["invite", ...args, "--at", new URL(endpoint).host,
+      root, "--data", join(dir, "Index"), "--json"], {
+      env: { ...process.env, HOME: dir }, stdio: "ignore", timeout: 30000,
+    })
+    invite("Pile guest", "--pile", pile.id)
+    assert.equal((await app.sharing(0)).audience, "piles")
+    invite("Shelf guest")
+    assert.equal((await app.sharing(0)).audience, "shelf")
+    await guest(404)
     call("public")
+    assert.equal((await app.sharing(0)).audience, "public")
     assert.equal((await app.sharing(0)).enabled, true)
     await guest(200)
     const until = async n => {
@@ -50,6 +63,7 @@ export async function exercise({ app, call, dir, root, ferry, page, print }) {
     await guest(503)
     const paused = await app.sharing(0)
     assert.equal(paused.paused, true)
+    assert.equal(paused.audience, "public")
     assert.equal(paused.sent, active.sent)
     await until(0)
     assert.equal((await app.shelf("", "", "name")).series[0].sending, false)

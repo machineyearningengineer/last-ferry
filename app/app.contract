@@ -638,7 +638,7 @@ component App:
   // The app never starts a public server. The same shelf can be serving guests from Ferry on this computer.
   resource traffic = sharing(visit) as shape Sharing else empty() when opened
   derive sharing_here = traffic.enabled || traffic.sent > 0 || traffic.recent > 0
-  task watch_sharing when opened && (traffic.enabled || traffic.recent > 0 || top(nav).name == "arriving"):
+  task watch_sharing when opened && (traffic.enabled || traffic.recent > 0 || subject != "" || top(nav).name == "seen" || top(nav).name == "arriving"):
     every(3000, checkSharing)
   action checkSharing:
     if !pending(traffic) && !pending(sharing_changed):
@@ -858,6 +858,7 @@ component App:
     stays = match veiled { case some(why) => why, case none => "" }
     grown = grown + 1
   action toSeen:
+    checkSharing()
     nav = push(nav, path("seen"))
 
   state stopping = ""
@@ -1753,7 +1754,7 @@ component App:
                 column(width=reserved, flex-shrink=0)
             if inspector:
               column(position="absolute", top=0, right=0, bottom=0, width=min(364, screen.width), box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.bg, border-left-width=2, border-left-style="solid", border-left-color=look.rule, testId="details-rail"):
-                Details(it=detail, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=setPrivate)
+                Details(it=detail, traffic=traffic, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=setPrivate)
             if mac && peek && !docked:
               // Pressing anywhere else puts it away.
               button(press=peekIn, appearance="none", position="absolute", inset=0, aria-label="Close the list", testId="peek-away")
@@ -1855,7 +1856,7 @@ component App:
               button(press=toPiles(inside), popovertarget="whole", popovertargetaction="hide", testId="series-pile"):
                 text("Add to a pile")
               button(press=flipPrivate, popovertarget="whole", popovertargetaction="hide", testId="keep-private"):
-                text(story.private ? "Stop keeping it private" : "Keep private")
+                text(story.private ? (traffic.audience == "public" ? "Include on public shelf" : "Include on shared shelf") : "Keep private")
               button(press=removeSeries, popovertarget="whole", popovertargetaction="hide", testId="remove-all"):
                 text(roomy ? "Remove from all your devices" : "Remove")
         elif e.name == "stream":
@@ -1876,7 +1877,7 @@ component App:
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg, testId="details-sheet"):
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
-            Details(it=detail, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=setPrivate)
+            Details(it=detail, traffic=traffic, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=setPrivate)
         elif e.name == "contents":
           column(navigationKey=`${e.id}`, navigationScroll="contents", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg):
             header(padding="8px 16px"):
@@ -2092,7 +2093,7 @@ component App:
         elif e.name == "seen":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="What others can see", edge=(20 + gutter), close=back)
-            Guests(tall=tall, it=guests, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=setPrivate)
+            Guests(tall=tall, it=guests, traffic=traffic, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=setPrivate)
         elif e.name == "copy":
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says=(comic_link ? "Open a chapter" : (portable_name || shelf_copy) ? "Copy a shelf" : "Open a link"), edge=(20 + gutter), close=back)

@@ -1,5 +1,5 @@
 // A quick look from a cover. The full chapter list stays a separate destination.
-use About, Heap, kept from "./shapes.contract"
+use About, Heap, Sharing, kept from "./shapes.contract"
 use ReadingProgress, begin from "./series.contract"
 use Rating from "./tags.contract"
 use Correct from "./correct.contract"
@@ -17,6 +17,7 @@ members App:
   resource detail = about(subject, visit + grown) as shape About else empty() when subject != ""
   action aboutHeld:
     if held_id != "":
+      checkSharing()
       editDetails("")
       stays = ""
       stays_on = ""
@@ -51,9 +52,15 @@ members App:
     haptic("selection")
     send rated = rate(subject, how)
 
+// This changes the list that guests can copy. It does not start a server or create a link.
+fn publicAccess(paused: bool, hidden: bool) -> string = hidden ? "Turn on to let anyone copy this series when your public shelf is online." : paused ? "Sharing is paused. Anyone can copy this series when you resume." : "Anyone who can reach your public shelf can copy this series."
+fn invitedAccess(audience: string) -> string = audience == "none" ? "No guests yet. A shelf invitation would let someone copy this series." : audience == "piles" ? "Pile invitations only cover the chapters you chose when you made each link." : audience == "shelf" ? "Anyone with a shelf invitation can copy this series while you share." : "Check who has access before sharing. Your shelf may be public."
+fn shelfAccess(t: Sharing, hidden: bool) -> string = t.audience == "public" ? publicAccess(t.paused, hidden) : hidden ? "Hidden from guests. Your paired devices still have access." : t.paused ? "Guest sharing is paused. Your paired devices still have access." : invitedAccess(t.audience)
+
 component Details:
   props:
     it: About
+    traffic: Sharing
     subject: string
     at: string
     edge: number
@@ -98,7 +105,7 @@ component Details:
               text(piles.isEmpty() ? "Add to a pile" : "Piles", class=Strong, color=look.ink, text-decoration="underline")
               if !piles.isEmpty():
                 text(piles.join(", "), class=Small, color=look.sub, text-align="left", line-clamp=3, testId="details-membership")
-          Switch(says="Visible to guests", more=(it.private ? "Only on your own devices" : "People you invite can see it"), on=!it.private, flip=share(subject), id="details-share")
+          Switch(says=(traffic.audience == "public" ? "Include on public shelf" : "Include on shared shelf"), more=shelfAccess(traffic, it.private), on=!it.private, flip=share(subject), id="details-share")
           for k in it.with key=`${k.name} ${k.when}`:
             text(kept(k), class=Small, color=look.sub, testId="details-source")
         if wrong != "":

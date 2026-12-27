@@ -59,6 +59,8 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 - **Choose a cover.** Open the series menu, then **Find details** and **Choose a saved cover**. This uses pages on your device. Only **Ask AniList** sends the search title to AniList.
 - **Share a list.** In a pile’s details, save a reading list for another Ferry reader or a web page that opens offline. Both include the note. Ratings are optional. Neither includes comic files.
 
+In **About it**, **Include on shared shelf** chooses whether the series is available to people with shelf access. On a public shelf, anyone who can reach it can copy included series. The switch never sends an invitation or starts sharing. Check the full list under **More → What others can see** before [inviting someone from the command line](../docs/fitting-in.md#i-want-to-send-someone-a-link). Anyone with the invitation can use it. Turning a series off cannot recall copies.
+
 ## Reading
 
 | You want to | You do |
