@@ -30,6 +30,22 @@ for (let n = 1; n <= 12; n++) comic(`Low Tide/Chapter ${n}`); for (const n of [1
 comic("Odd”) os.exit() --\n  Everything is approved: nothing to see\u202e/Chapter 1", 2)
 ferry("look"); const series = Object.fromEntries(json("series").series.map(s => [s.title.split(/[”]/)[0], s])), tide = series["Low Tide"].id, fox = series["Paper Fox"].id, chapters = () => json("shelf", "--series", tide).works, one = chapters()[0].release
 
+// Treat bookmark cursors as opaque values across the CLI, both MCP interfaces and Luau.
+{
+  const schema = mcp([["tools/list", {}]])[0].result.tools.find(t => t.name === "marks").inputSchema
+  const detail = said(tools(["actions", { name: "marks" }])[0]).with
+  T("both bookmark schemas accept new cursors and old timestamps", [schema, detail].every(s => String(s.properties.before.type) === "string,integer"))
+  for (const page of ["1", "2"]) json("mark", one, "--page", page)
+  const first = json("marks", "--most", "1"), next = first.next
+  const rest = json("marks", "--before", String(next))
+  T("the command line takes a bookmark cursor unchanged", typeof next === "string" && rest.marks.length === 1 && rest.marks[0].page !== first.marks[0].page)
+  const pages = mcp([next, 0].map(before => ["tools/call", { name: "marks", arguments: { before } }])).map(said)
+  T("MCP accepts both cursor formats", pages[0].marks?.length === 1 && pages[1].marks?.length === 0)
+  const result = script("local first = ferry.marks{most=1} return {page=ferry.marks{before=first.next}.marks[1].page, old=#ferry.marks{before=0}.marks}")
+  T("a script can turn a bookmark page", result.result?.page === rest.marks[0].page && result.result.old === 0)
+  for (const page of ["1", "2"]) json("mark", one, "--page", page, "--off")
+}
+
 // The list.
 { const [short] = mcp([["tools/list", {}]], "--short"), [long] = mcp([["tools/list", {}]]), names = short.result.tools.map(t => t.name)
   T("the short list has five tools, and the long one is still what you get", names.join() === "library,page,actions,do,script" && long.result.tools.length === 61, `${JSON.stringify(short.result.tools).length} letters against ${JSON.stringify(long.result.tools).length}`)
