@@ -58,7 +58,7 @@ component First:
           // Leaving is one quick fade. Each step's own words and buttons rise after it.
           column(width="100%", gap=12, align-items=(wide ? "flex-start" : "center"), pointer-events=(ripe ? "auto" : "none"), opacity=(step == shown ? 1 : 0), transition="opacity 250ms ease"):
             if shown == "hello":
-              Said(big="Your library is yours.", small="Nobody can take it from you.", wide=wide, large=large, said=here)
+              Said(big="Your library is yours.", small="Read saved comics offline.", wide=wide, large=large, said=here)
               column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 700ms ease 1s, translate 700ms ease-out 1s"):
                 if unknown:
                   Pale(says="Retry sharing settings", press=retry, id="first-sharing-retry")
