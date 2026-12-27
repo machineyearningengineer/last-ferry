@@ -23,6 +23,7 @@ const NOTE: Need = may("note", Kind::Text, "What you fixed, like \"Fixed a typo 
 const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, translator:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
+    crate::feedback::DRAFT,
     Action {
         name: "look",
         says: "What's in the folder, without unpacking anything",

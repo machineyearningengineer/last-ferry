@@ -3,5 +3,5 @@ export const shelfActions = [
   "look", "check", "state", "series", "find", "shelf", "pages", "about", "reading",
   "read", "mark", "marks", "turn", "stay", "news", "guests", "uninvite", "shown",
   "correct", "covers", "rate", "tag", "tags", "people", "duplicates", "pause", "limit",
-  "coming", "hold", "resume", "forget", "remove", "removed", "undo", "empty",
+  "coming", "hold", "resume", "forget", "remove", "removed", "undo", "empty", "feedback",
 ].sort()

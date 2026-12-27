@@ -81,7 +81,7 @@ component Lookup:
           Plain(says="On this shelf", press=selectSource("library", "This shelf"), id="source-library")
           Plain(says="Enter details", press=selectSource("manual", "Manual"), id="source-manual")
           for host in search.servers key=host.at:
-            Plain(says=host.title, press=selectSource(`server:${host.at}`, `Server, ${host.title}`), id=`source-${host.at}`)
+            Plain(says=host.title, press=selectSource(`server:${host.at}`, `Server “${host.title}”`), id=`source-${host.at}`)
           Plain(says="AniList", press=selectSource("anilist", "AniList"), id="source-anilist")
           Plain(says="Cancel", press=edit("", ""), id="cancel-lookup")
         elif source == "manual":

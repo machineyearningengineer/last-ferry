@@ -7,6 +7,7 @@ import { defs } from "./art.mjs"
 import { lettering } from "./lettering.mjs"
 import { how, art, languages } from "./how/build.mjs"
 import { docs } from "./docs/build.mjs"
+import { reader } from "./try/build.mjs"
 import { client } from "./client.mjs"
 import { maps } from "./map/build.mjs"
 import { online, where } from "./online/build.mjs"
@@ -47,6 +48,7 @@ const page = `${head("Last Ferry: sites go dark, you stay lit")}<style>${readdir
 writeFileSync(`${dist}/index.html`, page)
 writeFileSync(`${dist}/how.html`, how.replace("</title>", `</title>${where("How Last Ferry works", about, "how")}`).replace('<nav class="route"', '<a href="index.html" style="display:block;margin:0 0 14px">Back to the start</a><nav class="route"').replace("<style>", `<link rel="icon" href="data:image/svg+xml;base64,${icon}"><style>`))
 const sample = [1, 2, 3].map(n => readFileSync(new URL(`../prototype/page${n}.webp`, import.meta.url)).toString("base64")), differ = read("../prototype/mine.mjs").match(/export function diff[\s\S]*?\n}/)[0]
+writeFileSync(`${dist}/try.html`, reader(head, lockup, sample))
 const playJs = `const SAMPLE=${JSON.stringify(sample)};${read("pretend.js")}\n${read("play/play.js")}\n${client}\n${plain(differ)}\n${read("play/play2.js")}`
 writeFileSync(`${dist}/play.html`, `${head("Play: lose the source, keep the comic", "play")}<style>${base}${read("play/play.css")}</style></head><body><a class="skip" href="#main">Skip to the demo</a>${read("play/page.html").replace("{{lockup}}", lockup).replace("{{code}}", code)}<script type="module">${playJs}</script><script>{${read("hop.js")}}</script></body></html>`)
 const firstJs = ["fog", "first/sea", "first/covers", "first/folder", "first/sound", "first/sharing", "first/first"].map(f => read(`${f}.js`)).join("\n")

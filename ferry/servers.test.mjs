@@ -46,6 +46,9 @@ await new Promise(ok => server.listen(0, "127.0.0.1", ok)); const PORT = server.
 const K = "/opds/v1.2", links = [...real("komga-series").matchAll(/acquisition" href="http:\/\/127.0.0.1:25600([^"]+)"/g)].map(m => decodeURI(m[1])), series = /rel="self" href="http:\/\/127.0.0.1:25600([^"]+)"/.exec(real("komga-series"))[1]
 page[`${K}/catalog`] = folders("Komga OPDS catalog", [["Harbour Lights", series], ["Long Way", `${K}/series/7L`], ["Odd Things", `${K}/series/8O`], ["Elsewhere", `${away}/opds/x`]]).replace("<author>", `<link rel="search" type="application/opensearchdescription+xml" href="${K}/search"/><author>`)
 page[`${K}/search`] = real("komga-search"); page[`${K}/series?search=long way`] = folders("Found", [["Long Way", `${K}/series/7L`]])
+page[`${K}/series?search=bay`] = feed("Found", [["Bay", "/bay.cbz"]]).replace("</title><link", "</title><author><name>Ann Lee</name></author><summary>The crossing.</summary><category term='Travel'/><link")
+let openedBay = false
+file["/bay.cbz"] = s => { openedBay = true; s.writeHead(404); s.end() }
 page[series] = real("komga-series"); links.forEach((link, i) => file[link] = comic(lights[i], NAMED))
 page["/api/opds/KEY"] = real("kavita-root"); page["/api/opds/KEY/series/2"] = real("kavita-series")
 ;[...real("kavita-series").matchAll(/open-access" type="[^"]+" href="([^"]+)"/g)].forEach((m, i) => file[decodeURI(m[1])] = comic(lights[i]))
@@ -87,6 +90,12 @@ const at = `http://127.0.0.1:${PORT}`
 
 // Looking around.
 { const top = await go("Komga"), found = await json("ann", "browse", "--at", "Komga", "--words", "long way"); T("you see what's on it, and nothing that leads to another server", top.folders.map(f => f.title).join() === "Harbour Lights,Long Way,Odd Things" && found.folders[0].title === "Long Way") }
+{
+  const found = await json("ann", "browse", "--at", "Komga", "--words", "bay")
+  const fields = found.books[0]?.details
+  T("search returns book details without downloading the book", !openedBay && fields?.creator === "Ann Lee" && fields.summary === "The crossing." && fields.genres === "Travel")
+}
+
 
 // Keeping a series while a guest listens the whole time.
 const lit = await go("Komga", "Harbour Lights"); let on = true, same = true, times = 0

@@ -55,7 +55,7 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 
 - **Find a translation.** Choose **Language** or **Translator** in the filters. Pick more than one to match any of those choices. Tags work together, so selecting two requires both. Use **Exclude** to leave out several choices. You can also type `lang:ja translator:"Blue Moon" -tag:horror -tag:crime`.
 - **Tag or rate several series.** Open **⋯** and choose **Edit several**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
-- **Find details.** Search **On this shelf** or **Enter details** offline. Select a connected server or AniList to review the title before sending it. Server search supplies folder titles. Select the fields to keep. Ferry remembers the source label for each selected field locally.
+- **Find details.** Search **On this shelf** or **Enter details** offline. Select a connected server or AniList to review the title before sending it. Server results can include series and book titles, authors, plain summaries and tags. Ferry reads the catalogue without downloading a book. Select the fields to keep. Ferry remembers the source label for each selected field locally.
 - **Choose a cover.** Open the series menu, then **Find details** and **Choose a saved cover**. This uses pages on your device. Only **Ask AniList** sends the search title to AniList.
 - **Share a list.** In a pile’s details, save a reading list for another Ferry reader or a web page that opens offline. Both include the note. Ratings are optional. Neither includes comic files.
 
@@ -67,8 +67,9 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 | See the chapters | Tap a cover, including the big one you’re in the middle of |
 | Turn the page | Swipe, or tap a side. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. A long chapter ending scrolls before Space takes you on |
 | See the controls | Tap the middle or press Return on a Mac. Turning a page hides them |
-| Go to a page | Tap the page count and enter a page number, or drag the light along the route. It shows the page before you let go, and offers the way back |
-| Go to a chapter | Use the arrows beside the route, or tap the current chapter and search by number, volume or name |
+| Go to a page | Tap the page count, choose Page or Percent and enter a whole number. A percentage shows the destination before you go. Or drag the light along the route |
+| Jump by keyboard in paged mode | ⌘G opens the page picker. Keys 0–9 jump to 0–90% of the chapter. ⌘Return goes back after a jump. ⌘F opens the chapter list |
+| Go to a chapter | Use the chapter arrows, or tap the current chapter to search by number, volume or name. In paged mode, Shift with Left or Right changes chapters in the book’s reading direction |
 | Look closer | Tap the middle twice, or pinch |
 | Change how it reads | **AA** at the top. The page stays in view and changes as you choose. Tap the page to put it away |
 | Change direction | Left to right, right to left or one long strip. It’s kept for that series |

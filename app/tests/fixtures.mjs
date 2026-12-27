@@ -9,6 +9,7 @@ import { gzipSync } from "node:zlib"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { newKey, seal, sha } from "../../prototype/pack.mjs"
+import { validateFeedback } from "../../prototype/diagnostics/schema.mjs"
 import { zip } from "../../prototype/onefile.mjs"
 
 const ferry = process.env.FERRY ?? fileURLToPath(new URL("../../target/release/ferry", import.meta.url))
@@ -34,9 +35,17 @@ const counts = [undefined, null, 0, -1, 1.5, "3", 4294967296, 1, 6000, 429496729
 const image = "app:/tmp/ferry-stream/00000000-0000-4000-8000-000000000001/page.jpg"
 const requests = []
 const serverCalls = []
+const searches = []
 const keptSeries = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), title: "Tide " + i, private: i % 2 === 0 }))
 export function ask({ name, told }) {
   const args = JSON.parse(told)
+  if (name === "feedback") {
+    assert.deepEqual(Object.keys(args).sort(), ["category", "expected", "observed", "reproduction", "workaround"])
+    return execFileSync(ferry, [name, root, "--category", args.category, "--expected", "--reproduction", "--workaround", "--json"], {
+      encoding: "utf8", timeout: 30000, env: { ...process.env, HOME: dir, DO_NOT_TRACK: "1" },
+      input: [args.observed, args.expected, args.reproduction, args.workaround].join("\n") + "\n",
+    })
+  }
   if (name === "connect") {
     assert.deepEqual(args, { address: "https://shelf.example/api/opds/synthetic", profile: "opds:kavita-atom:0" })
     return JSON.stringify({ at: "opds-fixture", server: "Shelf" })
@@ -48,6 +57,14 @@ export function ask({ name, told }) {
     if (args.confirm) return JSON.stringify({ ...reply, applied: true, confirm: null })
     if (args.share || args.hide) return JSON.stringify({ ...reply, confirm: args.share ? "show-token" : "hide-token" })
     return JSON.stringify(reply)
+  }
+  if (name === "browse" && !args.at) return JSON.stringify({ servers: [{ at: "opds-fixture", title: "Attic" }] })
+  if (name === "browse" && args.words) {
+    searches.push(args)
+    const book = { book: "bay", title: "Bay", details: { creator: "Ann Lee", summary: "A ferry rides.", genres: "Travel" } }
+    const more = Array.from({ length: 9 }, (_, i) => ({ book: "vol" + i, title: "Volume " + i }))
+    return JSON.stringify({ at: "results", folders: args.words === "Bay" ? [] : [{ at: "series", title: "Bay" }],
+      books: args.words === "Bay" ? [book] : [book, book, ...more] })
   }
   if (name === "browse" && args.at === "opds-fixture") {
     assert.deepEqual(args, { at: "opds-fixture" })
@@ -94,7 +111,24 @@ async function generate() {
     },
   })
   const app = await import("../app.ts").finally(() => hook.deregister())
+  const feedbackText = await app.feedbackDraft("accessibility", "Lost focus", "On the heading", "Close", "Tab")
+  const report = validateFeedback(JSON.parse(feedbackText))
+  assert.deepEqual(report, {
+    id: report.id, build: report.build, category: "accessibility", observed: "Lost focus",
+    expected: "On the heading", reproduction: "Close", workaround: "Tab",
+  })
+  assert.equal(feedbackText, JSON.stringify(report, null, 2))
   await assert.rejects(app.stopCarrying(), /stop using the folder/)
+  await assert.rejects(app.lookup("Private", "server:removed"), /connected server/)
+  await assert.rejects(app.lookup(" ", "server:opds-fixture"), /Enter a title/)
+  assert.deepEqual(searches, [])
+  const one = await app.lookup("Bay", "server:opds-fixture")
+  assert.deepEqual(one.matches, [{ id: "bay", title: "Bay", year: "", creator: "Ann Lee", summary: "A ferry rides.", genres: "Travel" }])
+  const mixed = await app.lookup("Low tide", "server:opds-fixture")
+  assert.deepEqual(mixed.matches.map(m => m.id), ["bay", "series", "vol0", "vol1", "vol2"])
+  assert.equal(mixed.matches[1].creator, "")
+  assert.deepEqual(searches, [{ at: "opds-fixture", words: "Bay" }, { at: "opds-fixture", words: "Low tide" }])
+  assert.deepEqual(requests, [])
   const listing = await app.browse("opds-fixture")
   assert.deepEqual(listing.things.map(t => t.stream), [0, 0, 0, 0, 0, 0, 0, 0, 1, 6000, 4294967295])
   assert.equal(listing.things[2].progress, true)
@@ -194,6 +228,13 @@ async function generate() {
   assert.equal(changed.sources, "Summary, Manual")
   assert.equal(changed.blurb, "An evening crossing.")
   assert.deepEqual(changed.people, about.people)
+  await app.saveDetails(book.id, "", "", one.matches[0].summary, "", "Server “Attic”")
+  const reviewed = await app.about(book.id, 2)
+  assert.equal(reviewed.sources, "Summary, Server “Attic”")
+  assert.equal(reviewed.blurb, "A ferry rides.")
+  assert.equal(reviewed.title, about.title)
+  assert.deepEqual(reviewed.people, about.people)
+  assert.deepEqual(reviewed.tags, about.tags)
   console.log("Local metadata lookup and selective offline attribution passed.")
   const imported = join(dir, "list.json")
   const saved = JSON.parse(call("remember", { title: "Crossing", upto: "2" }))
