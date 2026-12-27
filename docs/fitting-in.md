@@ -249,7 +249,7 @@ There’s one importer. Mihon, MyAnimeList, AniList and CSV readers all fill in 
 
 ### A spreadsheet, Goodreads or Letterboxd
 
-In **Read elsewhere**, choose **Goodreads** for a library export or **Letterboxd** for one CSV from an unzipped export. Keep the filenames. `watchlist.csv` marks films you want to watch. `watched.csv` uses its Date column, and `diary.csv` uses Watched Date. A date in `ratings.csv` is when you rated the film, so Ferry leaves the viewing date empty. Import the diary and ratings separately if you have both. The same Letterboxd ID brings them together.
+In **Import reading history**, choose **Goodreads** for a library export or **Letterboxd** for one CSV from an unzipped export. Keep the filenames. `watchlist.csv` marks films you want to watch. `watched.csv` uses its Date column, and `diary.csv` uses Watched Date. A date in `ratings.csv` is when you rated the film, so Ferry leaves the viewing date empty. Import the diary and ratings separately if you have both. The same Letterboxd ID brings them together.
 
 For other spreadsheets, save a comma-separated UTF-8 file with one row of column names. Choose **A CSV file** and match each field to a column. **Title** is required. **Kind** defaults to comic. Use **Stars out of 5** for a rating such as 4.5 or **Score out of 100** for 90. Zero means unrated. These scores stay separate from the ratings you give in Ferry. Notes and reviews are counted and left in the file.
 
@@ -268,7 +268,7 @@ The available fields are `title`, `kind`, `state`, `upto`, `began`, `ended`, `st
 | CBZ | In and out. **Tested** |
 | RSS, OPDS | Export [RSS](#follow-new-releases-with-rss) from a public shelf. Read OPDS from a server. OPDS export is a prototype |
 | Komga, Kavita, Suwayomi | `ferry connect` it, then `browse` and `keep` a series. In the app, press **+**, then **From a server**. It’s private until you share it. **Tested with all three**, but Suwayomi only as far as browsing. Or share the folder they read |
-| What you read in Mihon, on MyAnimeList, on AniList, on Goodreads, on Letterboxd, in a CSV file or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **⋯**, then **Read elsewhere** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
+| What you read in Mihon, on MyAnimeList, on AniList, on Goodreads, on Letterboxd, in a CSV file or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **+**, then **From another app** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
 | Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2. [E-readers today](clients.md#e-readers) |
 | BitTorrent | Export public work as a torrent. Step 3 |
 
