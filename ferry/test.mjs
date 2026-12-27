@@ -1,8 +1,8 @@
 // Runs the real program the way people would: two homes, one shelf, and then one goes away. node ferry/test.mjs
 import { fileURLToPath } from "node:url"
 import { shelfActions } from "./mcp-scope.mjs"
-import { spawn, spawnSync } from "node:child_process"; import { createHash, randomBytes } from "node:crypto"; import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, existsSync } from "node:fs"; import { createServer } from "node:http"; import { connect } from "node:net"; import { networkInterfaces, tmpdir } from "node:os"; import { deflateRawSync } from "node:zlib"
-import { fromCbz, toCbz } from "../prototype/cbz.mjs"; import { audit, copy, share as shelf, visit } from "../prototype/library.mjs"; import { zip } from "../prototype/onefile.mjs"; import { newKey, pack, seal, sha } from "../prototype/pack.mjs"; import { keyOf, link as invited, near, own } from "./invited.mjs"
+import { spawn, spawnSync } from "node:child_process"; import { createHash, randomBytes } from "node:crypto"; import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, existsSync } from "node:fs"; import { createServer } from "node:http"; import { connect } from "node:net"; import { networkInterfaces, tmpdir } from "node:os"; import { deflateRawSync } from "node:zlib"
+import { fromCbz, toCbz } from "../prototype/cbz.mjs"; import { audit, copy, share as shelf, visit } from "../prototype/library.mjs"; import { zip } from "../prototype/onefile.mjs"; import { newKey, pack, sha } from "../prototype/pack.mjs"; import { keyOf, link as invited, near, own } from "./invited.mjs"
 const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url)), tmp = mkdtempSync(tmpdir() + "/ferry-"), dir = n => `${tmp}/${n}`, nap = ms => new Promise(r => setTimeout(r, ms))
 let bad = 0; const T = (n, ok, x = "") => { bad += !ok; console.log((ok ? "ok   " : "FAIL ") + n + (x ? ` (${x})` : "")) }
 const run = (who, ...a) => { const r = spawnSync(FERRY, [...a, "--data", dir(who + "-data")], { encoding: "utf8" }); return { code: r.status, said: r.stdout + r.stderr } }
@@ -95,9 +95,32 @@ const memory = () => +spawnSync("ps", ["-o", "rss=", "-p", ann.pid], { encoding:
 
 // Ben copies it. First with no room, then while being killed again and again.
 const BEN = dir("ben"); mkdirSync(BEN); r = run("ben", "copy", ann.link, BEN, "--keep-free", "9999999"); T("with no room it says so and writes nothing", r.code === 2 && /Nothing was changed/.test(r.said) && !tree(BEN).length)
-let kills = 0, whole = true; for (let i = 0; i < 30; i++) { const p = spawn(FERRY, ["copy", ann.link, BEN, "--keep-free", "0", "--data", dir("ben-data")]), done = new Promise(d => p.on("exit", d)); await nap(6 + i * .8); if (p.exitCode === null) { p.kill("SIGKILL"); kills++ } await done
-  for (const f of tree(BEN).filter(f => f.endsWith(".cbz"))) try { const c = await fromCbz(readFileSync(f)); whole &&= c.release && c.missing === 0 } catch { whole = false } if (i % 6 === 5) { rmSync(BEN, { recursive: true }); mkdirSync(BEN) } }
-r = run("ben", "copy", ann.link, BEN, "--keep-free", "0"); T(`killed ${kills} times while copying, no half-finished CBZ was ever visible`, whole); T("run once more, it finishes and cleans up", r.code === 0 && tree(BEN).length === 6 && tree(BEN).every(f => f.endsWith(".cbz")), r.said.trim().split("\n").at(-1)); T("a page used in many chapters is fetched once", /164 KB already here/.test(r.said)); T("a name like ../../ stays inside the folder", existsSync(`${BEN}/Low Tide.cbz`))
+r = run("ben", "copy", ann.link.replace(/#./, "#" + (ann.key[0] === "A" ? "B" : "A")), BEN); T("with the wrong key it copies nothing", r.code === 2 && !tree(BEN).length)
+let kills = 0, checked = 0, whole = true
+const visible = () => tree(BEN).filter(f => f.endsWith(".cbz"))
+for (let i = 0; i < 30; i++) {
+  const beforeCopy = visible().length
+  const p = spawn(FERRY, ["copy", ann.link, BEN, "--keep-free", "0", "--data", dir("ben-data")])
+  const done = new Promise(ok => p.on("close", (_, signal) => ok(signal)))
+  // Watch the first archive land. Stopping before startup proves nothing about publication.
+  const end = Date.now() + 10000
+  let progress = beforeCopy
+  while (p.exitCode === null && progress === beforeCopy && Date.now() < end) {
+    // A completed chapter can remove its staging directory during readdir.
+    try { progress = visible().length } catch (e) { if (e.code !== "ENOENT") throw e }
+    if (progress === beforeCopy) await nap(1)
+  }
+  if (p.exitCode === null) p.kill("SIGKILL")
+  const signal = await done
+  if (signal === "SIGKILL" && progress > beforeCopy && progress < 6) kills++
+  for (const f of visible()) {
+    checked++
+    try { const c = await fromCbz(readFileSync(f)); if (!c.release || c.missing !== 0) whole = false }
+    catch { whole = false }
+  }
+  if (i % 6 === 5) { rmSync(BEN, { recursive: true }); mkdirSync(BEN) }
+}
+r = run("ben", "copy", ann.link, BEN, "--keep-free", "0"); T(`killed ${kills} times while copying, no half-finished CBZ was ever visible`, kills > 0 && checked > 0 && whole); T("run once more, it finishes and cleans up", r.code === 0 && tree(BEN).length === 6 && tree(BEN).every(f => f.endsWith(".cbz")), r.said.trim().split("\n").at(-1)); T("a page used in many chapters is fetched once", /164 KB already here/.test(r.said)); T("a name like ../../ stays inside the folder", existsSync(`${BEN}/Low Tide.cbz`))
 T("copying again fetches nothing", /Copied 0 works.*6 works you already had/.test(run("ben", "copy", ann.link, BEN).said)); T("Ann's files were never changed", prints(ANN) === before)
 
 // A publisher signs a program and calls it a picture. The signature is real. The claim isn't.

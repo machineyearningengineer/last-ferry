@@ -119,7 +119,7 @@ const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += 
 { const held = Array.from({ length: 40 }, () => { const s = connect(ann.port, "127.0.0.1"); s.on("error", () => {}); s.write("GET /"); return s }); await new Promise(ok => setTimeout(ok, 300)); setTimeout(() => { for (const s of held) s.destroy() }, 3000); const r = await copy(ann.link)
   T("a ferry that's full is waited for, and nobody asks in the open", r.code === 0 && r.said.includes("Waiting for a place") && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
 // Somebody who means to keep a place for ever: one byte now and then, inside a message that never ends.
-const drip = async () => { const drip = await new Promise(ok => { const port = listen(createServer(a => { const b = connect(ann.port, "127.0.0.1"); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b, { end: false }); b.pipe(a); a.up = b; ok.up = b }))
+const drip = async () => { const drip = await new Promise(ok => { const port = listen(createServer(a => { const b = connect(ann.port, "127.0.0.1"); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b, { end: false }); b.pipe(a); ok.up = b }))
     port.then(p => { const s = secure({ port: p, host: "127.0.0.1", rejectUnauthorized: false }, () => ok(ok.up)); s.on("error", () => {}) }) })
   const from = Date.now(), gone = new Promise(ok => drip.on("close", () => ok(Date.now() - from))); drip.write(Buffer.from([0x17, 3, 3, 0x41, 0])); const more = setInterval(() => drip.write(Buffer.from([7])), 2000), took = await Promise.race([gone, new Promise(ok => setTimeout(ok, 25_000, null))]); clearInterval(more)
   T("they get 15 seconds to ask, the same as anybody", took !== null && took < 20_000, `${(took / 1000).toFixed(0)} s`) }

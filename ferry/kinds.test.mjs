@@ -28,8 +28,8 @@ const json = async (who, ...a) => { const r = await run(who, ...a, "--json"); tr
 const share = who => { const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", ...data(who)]); up.push(p); return invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`) }
 const only = who => readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => f.endsWith(".cbz")).map(f => readFileSync(`${tmp}/${who}/${f}`))
 /** Somewhere that only holds files, put together by our other program. */
-const plain = async dir => {
-  const s = createServer((q, a) => { try { const b = readFileSync(dir + q.url); a.setHeader("content-length", b.length); a.end(b) } catch { a.writeHead(404, { "content-length": 0 }).end() } })
+const plain = async (dir, requests = []) => {
+  const s = createServer((q, a) => { requests.push(q.url); try { const b = readFileSync(dir + q.url); a.setHeader("content-length", b.length); a.end(b) } catch { a.writeHead(404, { "content-length": 0 }).end() } })
   await new Promise(ok => s.listen(0, "127.0.0.1", ok)); s.unref(); return `http://127.0.0.1:${s.address().port}/?plain`
 }
 for (const who of ["ann", "ben", "cat", "dan", "eve"]) mkdirSync(`${tmp}/${who}`)
@@ -76,7 +76,7 @@ const yes = await run("dan", "resume", "--id", release, "--keep-free", "0"); con
 // Nobody can make you fetch more than anybody would read.
 { const huge = `${tmp}/huge`, by = newKey(), list = Array.from({ length: 70 }, (_, n) => ({ print: sha(String(n)), type: "application/x-huge", bytes: 64 * MB }))
   const big = put(huge, by, { kind: "release", by: by.id, title: "Huge", number: 1, docks: [], files: list }); shelf(huge, by, { name: "Huge", number: 1, items: [{ from: by.id, title: "Huge", release: big }] })
-  const r = await run("eve", "copy", `${await plain(huge)}#${by.id}`, "--keep-free", "0"); T("over 4 GB is refused before any of it is asked for", r.code === 2 && !only("eve").length, r.said.trim().split("\n").at(-1)) }
+  const requests = [], r = await run("eve", "copy", `${await plain(huge, requests)}#${by.id}`, "--keep-free", "0"); T("over 4 GB is refused before any of it is asked for", r.code === 2 && r.said.includes("over 4 GB") && requests.includes("/f/" + big) && !list.some(p => requests.includes("/f/" + p.print)) && !only("eve").length, r.said.trim().split("\n").at(-1)) }
 
 // What you sign yourself is still only pictures. Other files in your CBZ stay in your CBZ.
 { writeFileSync(`${tmp}/eve/Mine.cbz`, zip([["1.png", picture(9)], ["ComicInfo.xml", Buffer.from("<ComicInfo/>")], [".DS_Store", Buffer.from("x")], ["notes.pdf", book]])); await run("eve", "look")

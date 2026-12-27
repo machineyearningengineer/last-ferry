@@ -1,6 +1,7 @@
 // A chapter is asked for only where it was listed, checked from outside: two people you've copied from, and only one of them ever
 // showed you this chapter. The other mustn't hear that you want it, or that you have it. node ferry/listed.test.mjs
 import { fileURLToPath } from "node:url"
+import { command } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -18,10 +19,7 @@ process.on("exit", () => { for (const p of Object.values(up)) p.kill("SIGKILL");
 const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
 const pages = () => Array.from({ length: 4 }, (_, n) => [`${n + 1}.png`, picture()])
-const run = (who, name, ...a) => new Promise(ok => {
-  const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--data", `${tmp}/${who}-data`]); let said = ""
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("close", code => ok({ code, said }))
-})
+const run = command(FERRY, tmp)
 const share = (who, owner = who) => { const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${owner}-data`]); return invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${owner}-data`) }
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL") })
 const file = (who, name) => `${tmp}/${who}/${name}.cbz`, sources = `${tmp}/ben-data/sources.json`
