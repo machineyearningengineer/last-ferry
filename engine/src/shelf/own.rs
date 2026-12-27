@@ -55,9 +55,11 @@ impl Shelf {
     pub(crate) fn unset(&self, name: &str) -> R<()> {
         self.db.run("delete from own where name = ?", [name]).map(drop)
     }
-    /// Everything whose name starts like this. The same as above: not for choices.
+    /// These groups of keys all end their prefix with a space. The next byte, !,
+    /// bounds an indexed range without scanning unrelated settings.
     pub(crate) fn unset_all(&self, start: &str) -> R<()> {
-        self.db.run("delete from own where substr(name, 1, length(?1)) = ?1", [start]).map(drop)
+        let stem = start.strip_suffix(' ').ok_or("Expected a group of shelf settings")?;
+        self.db.run("delete from own where name >= ? and name < ?", [start, &format!("{stem}!")]).map(drop)
     }
     /// The pages in a list that somebody else signed, if you had them already when it was read.
     pub(crate) fn twin(&self, release: &Print) -> R<Option<Print>> {
@@ -101,6 +103,30 @@ mod tests {
     #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
     use super::*;
     use std::{collections::BTreeSet, fs::File};
+
+    #[test]
+    fn clearing_a_group_leaves_neighbouring_settings_alone() -> R<()> {
+        let home = std::env::temp_dir().join(format!("ferry-settings-{}", getrandom::u64()?));
+        fs::create_dir(&home)?;
+        let shelf = Shelf::open(&home, &home.join("books"))?;
+        for n in 0..80 {
+            shelf.set(&format!("other {n}"), "kept")?;
+        }
+        for key in ["offer x", "offer x ", "offer x chapter", "offer x!", "offer y chapter"] {
+            shelf.set(key, "here")?;
+        }
+        shelf.unset_all("leaving ")?;
+        shelf.unset_all("offer x ")?;
+        for key in ["offer x ", "offer x chapter"] {
+            assert!(shelf.own(key)?.is_none());
+        }
+        for key in ["offer x", "offer x!", "offer y chapter", "other 79"] {
+            assert!(shelf.own(key)?.is_some());
+        }
+        drop(shelf);
+        fs::remove_dir_all(home)?;
+        Ok(())
+    }
 
     #[test]
     fn an_update_forgets_nothing_you_chose() {
