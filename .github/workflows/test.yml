@@ -6,8 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# A newer push makes the last one's run pointless, and Macs are scarce.
-concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: true }
+# A newer push to a branch makes the last one's run pointless, and Macs are scarce. On main a run finishes, or a busy day leaves nothing tested.
+# While it does, only the newest push waits.
+concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }
 jobs:
   rules:
     runs-on: ubuntu-latest
