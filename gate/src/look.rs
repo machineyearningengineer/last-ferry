@@ -1,5 +1,5 @@
 //! How Ferry looks, from `brand/look.json`, written out for the site and for the app.
-use crate::Any;
+use crate::{Any, title};
 use ferry_look::{Look, Theme};
 use std::fmt::Write;
 
@@ -64,14 +64,13 @@ pub(crate) fn drawings(json: &str, svg: impl Fn(&str) -> std::io::Result<String>
 pub(crate) fn styles(json: &str) -> Any<String> {
     let look = read(json)?;
     let mut out = "// Made from brand/look.json by `cargo gate make`. Don't edit it here.\n".to_string();
-    let big = |name: &str| name[..1].to_uppercase() + &name[1..];
     for (name, w) in &look.words {
         let size = f64::from(w.size) / 16.0;
         // In rems, so it grows with the size of text somebody chose for their whole phone.
         writeln!(
             out,
             "style {}\n  font-size=\"{size}rem\" line-height={} font-weight={}\n",
-            big(name),
+            title(name),
             w.line,
             w.weight
         )?;

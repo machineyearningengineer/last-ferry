@@ -65,7 +65,7 @@ impl Shelf {
     fn folder_of(&self, place: &[u8]) -> (Vec<u8>, i64) {
         let about = hash(&[b"private in ", self.called.as_bytes(), b"/", place]);
         // A number that JSON can carry, and never 0.
-        let id = about.iter().take(6).fold(1, |id, byte| id * 256 + i64::from(*byte));
+        let id = super::entries::short_number(&about);
         (about, id)
     }
     fn says(&self, about: &[u8], spot: i64, value: &str, at: i64) -> R<bool> {

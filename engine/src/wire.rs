@@ -39,7 +39,7 @@ pub(crate) trait Wire: Read + Write {
             if k == 0 {
                 break;
             }
-            self.hand(b.get(..k).unwrap_or(&[]), gone)?;
+            self.hand(&b[..k], gone)?;
             sent += k as u64;
         }
         if sent == n { Ok(()) } else { Err(io::ErrorKind::UnexpectedEof.into()) }

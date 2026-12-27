@@ -169,7 +169,9 @@ fn a_website_reads_only_what_it_was_let_read() {
         let (head, _) = http::reply(&from(site, page), page, "x", 1, let_in);
         assert!(head.contains("\r\nvary: origin\r\n"), "one site's answer could be kept and given to another");
         let mut all = head.split("\r\n").filter_map(|l| l.strip_prefix("access-control-allow-origin: "));
-        (all.next().map(String::from), all.next()).0
+        let first = all.next().map(String::from);
+        assert!(all.next().is_none(), "duplicate allow-origin header");
+        first
     };
     assert_eq!(named("https://reader.example", &let_in).as_deref(), Some("https://reader.example"));
     assert_eq!(named("https://reader.example", &[]), None, "nobody is let in to start with");

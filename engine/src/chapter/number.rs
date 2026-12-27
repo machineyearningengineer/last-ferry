@@ -53,7 +53,7 @@ fn sort(word: &str, near: bool, after_digit: bool) -> Sort {
         }
         "e" if near => Sort::Chapter("Episode"),
         "ep" | "episode" => Sort::Chapter("Episode"),
-        "issue" | "#" => Sort::Chapter("Issue"),
+        "issue" => Sort::Chapter("Issue"),
         "part" => Sort::Chapter("Part"),
         "ver" | "version" | "rev" => Sort::Again,
         _ => Sort::Bare,

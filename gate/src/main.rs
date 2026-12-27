@@ -19,7 +19,12 @@ use std::{
 
 type Any<T> = Result<T, Box<dyn Error>>;
 
-/// Files made from something else. Editing one by hand does nothing, because the next check puts it back.
+fn title(words: &str) -> String {
+    let mut all = words.chars();
+    all.next().map_or_else(String::new, |first| first.to_uppercase().chain(all).collect())
+}
+
+/// A check reports differences in generated files. `cargo gate make` writes them again.
 fn made(root: &Path) -> Any<Vec<(&'static str, String)>> {
     let format = fs::read_to_string(root.join("spec/format.json"))?;
     let look = fs::read_to_string(root.join("brand/look.json"))?;

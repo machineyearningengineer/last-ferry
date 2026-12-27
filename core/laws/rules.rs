@@ -7,7 +7,7 @@
     clippy::unwrap_used
 )] // a crash in a test is a failed test
 use ferry_core::{
-    Fault, Kind, Picture, Print, PublicKey, SecretKey,
+    Fault, Picture, Print, PublicKey, SecretKey,
     format::{File, Item, Latest, Library, Release},
     http::{self, welcome},
     list, name,
@@ -17,17 +17,8 @@ use ferry_core::{
 use proptest::{collection::vec, prelude::*};
 use serde::{Deserialize, Serialize};
 
-fn file(kind: &str, bytes: u64) -> File {
-    File {
-        print: Print::of(b"a"),
-        kind: Kind::read(kind).unwrap(),
-        bytes,
-        wide: None,
-        tall: None,
-        alt: None,
-        whole: None,
-    }
-}
+mod fixture;
+use fixture::file;
 
 proptest! {
     #[test]

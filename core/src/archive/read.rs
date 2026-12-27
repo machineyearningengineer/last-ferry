@@ -217,7 +217,7 @@ mod proofs {
             }
         }
     }
-    /// Three files can't share a byte.
+    /// If two spans contain the same byte, overlap detects it.
     #[kani::proof]
     #[kani::unwind(5)]
     fn sharing_bytes_is_noticed() {

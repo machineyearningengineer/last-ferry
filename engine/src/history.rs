@@ -119,10 +119,6 @@ fn read(raw: &[u8]) -> R<Found> {
     })
 }
 
-/// Where a list can be asked for by a name: what it's called, its address, and how to ask.
-type Ask = fn(&Line, &str) -> R<Found>;
-const PLACES: [(&str, &str, Ask); 1] = [("anilist", lists::ANILIST, lists::anilist)];
-
 fn import(a: &Asked) -> R<Answer> {
     let (shelf, only) = (a.shelf()?, a.yes("try"));
     let found = match (a.text("file"), a.text("from")) {
@@ -145,12 +141,11 @@ fn import(a: &Asked) -> R<Answer> {
             if a.yes("headings") || a.text("columns").is_some() {
                 return Err("CSV columns need a file".into());
             }
-            let all: Vec<&str> = PLACES.iter().map(|(place, ..)| *place).collect();
-            let (_, at, ask) = PLACES.iter().find(|(place, ..)| *place == from.trim()).ok_or_else(|| {
-                format!("`from` can be {}. A list from anywhere else comes in a `file`", all.join(", "))
-            })?;
+            if from.trim() != "anilist" {
+                return Err("`from` can be anilist. A list from anywhere else comes in a `file`".into());
+            }
             let name = a.text("name").map(str::trim).filter(|name| !name.is_empty()).ok_or("Say your `name` there")?;
-            ask(&Line::new(at, None)?, name)?
+            lists::anilist(&Line::new(lists::ANILIST, None)?, name)?
         }
         _ => return Err("Say which `file`, or where it's `from` and your `name` there".into()),
     };

@@ -116,7 +116,7 @@ impl<'a> Zip<'a> {
             return Err("There are too many files for one pack. Pack a folder inside it".into());
         }
         let mut out = self.book;
-        if at >= FULL || size >= FULL || count >= 0xffff {
+        if at >= FULL || count >= 0xffff {
             for piece in [FAR_END, &44u64.to_le_bytes(), &[45, 3, 45, 0], &[0; 8]] {
                 out.extend(piece);
             }

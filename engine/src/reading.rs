@@ -126,7 +126,7 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     } else {
         vec![]
     };
-    let note = work.release.filter(|_| !work.here()).and_then(|p| coming::find(&shelf.root, &p));
+    let note = work.release.filter(|_| !work.here()).and_then(|p| coming::Note::open(&shelf.root, p));
     let with = note.as_ref().map(|note| shelf.device_at(&note.from)).transpose()?.flatten();
     let elsewhere = |e: &Elsewhere| json!({ "name": e.name, "page": e.page, "here": e.here });
     let mut out = link(work);
@@ -168,7 +168,7 @@ fn reached(shelf: &Shelf, work: &Work, page: u32, skipped: bool) -> R<At> {
     let at = shelf.read_to(work, page, skipped)?;
     // A trial writes nothing in the folder.
     if !shelf.is_trial()?
-        && let (Some(page), Some(note)) = (at.page, work.release.and_then(|p| coming::find(&shelf.root, &p)))
+        && let (Some(page), Some(note)) = (at.page, work.release.and_then(|p| coming::Note::open(&shelf.root, p)))
     {
         note.read_to(&shelf.root, page.saturating_sub(1) as usize)?; // so those pages come first
     }

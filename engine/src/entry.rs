@@ -45,7 +45,7 @@ pub(crate) const REMEMBERED: Action = Action {
         may("maybe", Kind::Yes, "Only the ones that could be a series here, so you can say if they are"),
         may("off", Kind::Yes, "The ones you removed instead"),
         may("after", Kind::Text, "Carry on from the `next` in the last answer"),
-        may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
+        crate::actions::MOST,
     ],
     does: Does::Looks,
     run: remembered,
@@ -186,25 +186,16 @@ fn remember(a: &Asked) -> R<Answer> {
     let n = all.iter().position(|one| one.every.contains(&id)).ok_or("it was just here")?;
     let (mut data, text) = row(&shelf, &all, n, &which)?;
     change.finish()?;
-    data["did"] = if new {
-        "made"
+    let (label, did) = if new {
+        ("made", "Remembered")
     } else if off {
-        "removed"
+        ("removed", "Removed")
     } else if back {
-        "back"
+        ("back", "Back")
     } else {
-        "changed"
-    }
-    .into();
-    let did = if new {
-        "Remembered"
-    } else if off {
-        "Removed"
-    } else if back {
-        "Back"
-    } else {
-        "Now"
+        ("changed", "Now")
     };
+    data["did"] = label.into();
     Ok(Answer::new(data, format!("{did}: {text}")))
 }
 

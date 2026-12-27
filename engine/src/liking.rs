@@ -34,7 +34,7 @@ pub(crate) const TAG: Action = Action {
 pub(crate) const TAGS: Action = Action {
     name: "tags",
     says: "Every tag on your shelf and how many series have it, the most used first",
-    needs: &[may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise")],
+    needs: &[crate::actions::MOST],
     does: Does::Looks,
     run: tags,
 };

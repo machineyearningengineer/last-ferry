@@ -1,13 +1,6 @@
 //! A list is old news. It never beats what you did, here or on a device that isn't here to ask.
 use super::*;
 
-/// What two devices know, once each has heard the other.
-fn swap(one: &Home, two: &Home) {
-    let (a, b) = (one.shelf(), two.shelf());
-    a.hear(&b.facts().unwrap()).unwrap();
-    b.hear(&a.facts().unwrap()).unwrap();
-    assert_eq!(a.facts().unwrap(), b.facts().unwrap());
-}
 fn manga(title: &str, link: u64, upto: &str, status: &str) -> String {
     xml(upto, status).replace(">13<", &format!(">{link}<")).replace("Mars Mail & Co", title)
 }

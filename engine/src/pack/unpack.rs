@@ -124,8 +124,7 @@ fn choose(root: &Path, p: &Packed, mut add: impl FnMut(&Path) -> R<bool>) -> R<b
             Err(e) => return Err(e.into()),
         }
     }
-    let (stem, end) = (at.file_stem().unwrap_or_default(), at.extension().unwrap_or_default());
-    let beside = (2..100).map(|n| dir.join(format!("{} ({n}).{}", stem.to_string_lossy(), end.to_string_lossy())));
+    let beside = (2..100).map(|n| crate::shelf::numbered(&at, n));
     for to in std::iter::once(at.clone()).chain(beside) {
         match fs::symlink_metadata(&to) {
             Ok(_) => {}

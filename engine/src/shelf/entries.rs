@@ -4,10 +4,7 @@
 //! `anilist:30013`, are one thing, and that's worked out each time it's read, so nothing has to be joined or taken apart.
 //! Which series here it's about is worked out too, in `goes.rs`. A series has a number for each entry, made from its name,
 //! and its chapters point at that, so another device finds it whatever the folder is called there.
-use super::{
-    Fact, Shelf,
-    rows::{SERIES, Series},
-};
+use super::{Fact, Shelf, rows::Series};
 use crate::{
     R,
     find::{fold, plain},
@@ -145,8 +142,11 @@ fn together(mut all: Vec<One>) -> Option<Entry> {
 }
 
 /// A number that JSON can carry, and never 0.
-fn number(parts: &[&[u8]]) -> i64 {
-    Print::of(&parts.concat()).as_bytes().iter().take(6).fold(1, |id, byte| id * 256 + i64::from(*byte))
+pub(super) fn short_number(bytes: &[u8]) -> i64 {
+    bytes.iter().take(6).fold(1, |id, byte| id * 256 + i64::from(*byte))
+}
+pub(super) fn number(parts: &[&[u8]]) -> i64 {
+    short_number(Print::of(&parts.concat()).as_bytes())
 }
 /// Where a link goes, so an entry has one for each place it's known.
 pub(crate) fn spot(link: &str) -> i64 {
@@ -308,14 +308,11 @@ impl Shelf {
     }
     /// Series that may have new chapters to point, now that another device said something.
     pub(super) fn unfollowed(&self, fact: &Fact) -> R<()> {
-        let sql = match fact.what.as_str() {
-            "is" => "update series set checked = 0 where id in (select part from work where same = ?1) and ?2 is not null",
-            _ => {
-                "update series set checked = 0 where ?1 is not null and id in
-                (select part from yours.fact cross join work on same = about where what = 'is' and yours.fact.spot = ?2)"
-            }
-        };
-        self.db.run(sql, params![fact.about, fact.spot]).map(drop)
+        match fact.what.as_str() {
+            "is" => self.db.run("update series set checked = 0 where id in (select part from work where same = ?)", [&fact.about]),
+            _ => self.db.run("update series set checked = 0 where id in
+                (select part from yours.fact cross join work on same = about where what = 'is' and yours.fact.spot = ?)", [fact.spot]),
+        }.map(drop)
     }
     /// The series an entry is about, and others that have its name and belong to none. Those are never joined by themselves.
     pub(crate) fn series_for(&self, entry: &Entry, n: usize, which: &BTreeMap<i64, usize>) -> R<[Vec<Series>; 2]> {
@@ -324,8 +321,7 @@ impl Shelf {
         let views = entry.every.iter().map(|id| self.view(id)).collect::<R<Vec<_>>>()?;
         let maybe = same.filter(|s| !views.iter().any(|view| view.refused(*s))).collect();
         let read = |ids: Vec<i64>| -> R<Vec<Series>> {
-            let one = |id| self.db.one(&format!("{SERIES} where id = ?"), [id], Series::read);
-            Ok(ids.into_iter().map(one).collect::<R<Vec<_>>>()?.into_iter().flatten().collect())
+            Ok(ids.into_iter().map(|id| self.series_by(id)).collect::<R<Vec<_>>>()?.into_iter().flatten().collect())
         };
         // One can go by two names, its folder's and the one inside it. What it's called here is the better guess.
         let mut maybe = read(maybe)?;

@@ -1,5 +1,5 @@
 //! Turns `spec/format.json` into the types the core uses.
-use crate::Any;
+use crate::{Any, title};
 use serde_json::{Map, Value};
 
 /// The lists the core opens and signs, and what's inside them.
@@ -119,10 +119,6 @@ fn kind(about: &Value) -> Any<String> {
 }
 fn safe(field: &str) -> &str {
     if field == "type" { "kind" } else { field }
-}
-fn title(word: &str) -> String {
-    let (first, rest) = word.split_at(1);
-    first.to_uppercase() + rest
 }
 fn text<'a>(of: &'a Value, field: &str) -> Any<&'a str> {
     of[field].as_str().map(|s| s.trim_end_matches('.')).ok_or_else(|| format!("{field} is missing in {of}").into())

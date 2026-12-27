@@ -13,7 +13,7 @@ const HANDS: usize = 16;
 type Files = Vec<(PathBuf, Stamp)>;
 pub(super) type Contents = (Files, Files, Vec<PathBuf>);
 
-/// Files we can open, ones a later version might, and the rest. Never follow links.
+/// Files we can open, files for a later version, and the paths we cannot use. Never follow links.
 pub(crate) fn walk(root: &Path) -> R<Contents> {
     folders(vec![root.to_path_buf()], Some(1))
 }

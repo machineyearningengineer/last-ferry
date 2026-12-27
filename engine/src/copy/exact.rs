@@ -113,7 +113,7 @@ impl Copier<'_> {
             return Ok(());
         }
         room(&self.shelf.root, weight(&raw, &list).saturating_mul(2), self.keep)?;
-        if let Some(note) = coming::find(&self.shelf.root, &release)
+        if let Some(note) = coming::Note::open(&self.shelf.root, release)
             && note.list(&self.shelf.root).is_ok_and(|(old, _)| old == raw)
         {
             note.wake(self.shelf)?;

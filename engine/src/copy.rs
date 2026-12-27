@@ -189,7 +189,7 @@ impl Copier<'_> {
                 let file = File::create_new(&part)?;
                 if write(root, file, note, &list, &raw).inspect_err(|_| drop(fs::remove_file(&part)))? {
                     // You removed it while it was arriving. Finishing it now would look like you'd put it back.
-                    if coming::find(root, &note.release).is_none() {
+                    if coming::Note::open(root, note.release).is_none() {
                         return Ok(fs::remove_file(&part)?);
                     }
                     break settle(&part, &dir, &note.title)?;
