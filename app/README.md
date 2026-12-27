@@ -61,6 +61,10 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 
 In **About it**, **Include on shared shelf** chooses whether the series is available to people with shelf access. On a public shelf, anyone who can reach it can copy included series. The switch never sends an invitation or starts sharing. Check the full list under **More → What others can see** before [inviting someone from the command line](../docs/fitting-in.md#i-want-to-send-someone-a-link). Anyone with the invitation can use it. Turning a series off cannot recall copies.
 
+## Privacy and feedback
+
+Open **More → Privacy** to review shelf access. To report a problem, choose **Write feedback → Review draft**. Check for private details, then save a JSON file or copy the text. You decide where to share it. [What stays on your device](../docs/privacy.md#feedback-drafts).
+
 ## Reading
 
 | You want to | You do |

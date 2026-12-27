@@ -348,6 +348,64 @@ test "a chapter can be marked as read without opening it":
   clock settle
   expect state undoable == ""
 
+test "Privacy explains local reporting without changing the shelf":
+  size 320x640
+  clock data
+  tap "other"
+  tap "privacy-open"
+  clock settle
+  expect tree has "privacy-reports"
+  expect tree has "privacy-reading"
+  expect tree has "privacy-updates"
+  expect tree has "privacy-feedback"
+  expect tree missing "feedback-preview"
+  tap "privacy-feedback"
+  clock settle
+  expect disabled "feedback-review"
+  tap "feedback-discard"
+  clock settle
+  expect state draft_preview == ""
+
+test "saving a reviewed draft keeps cancellation, failures and success distinct":
+  size 390x844
+  answer call "feedbackDraft" with "First reviewed version"
+  answer call "saveFeedback" with false
+  clock data
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect tree missing "feedback-save"
+  type "feedback-observed" "First"
+  tap "feedback-review"
+  clock data
+  tap "feedback-save"
+  clock data
+  expect text "feedback-preview" == "First reviewed version"
+  expect text "feedback-save" == "Save draft"
+  expect tree missing "feedback-save-error"
+  expect tree missing "feedback-saved"
+  fail call "saveFeedback" as unavailable times 1
+  tap "feedback-save"
+  clock data
+  expect tree has "feedback-save-error"
+  expect tree has "feedback-preview"
+  answer call "saveFeedback" with true
+  tap "feedback-save"
+  clock data
+  expect tree missing "feedback-save-error"
+  expect text "feedback-save" == "Save another copy"
+  expect text "feedback-saved" == "Saved a copy. Nothing sent."
+  tap "feedback-edit"
+  type "feedback-observed" "Second"
+  answer call "feedbackDraft" with "Updated version"
+  tap "feedback-review"
+  clock data
+  expect text "feedback-preview" == "Updated version"
+  expect text "feedback-save" == "Save draft"
+  tap "feedback-discard"
+  clock settle
+  expect state draft_preview == ""
+
 test "feedback stays here until copied and goes away on discard":
   answer call "feedbackDraft" with "Reviewed draft"
   size 390x844

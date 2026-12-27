@@ -13,7 +13,7 @@ use Discussion from "./screens/discussion.contract"
 use StoryRating from "./screens/tags.contract"
 use timing from "./look/motion.contract"
 use Bars, PageEntry, Reader from "./screens/reader.contract"
-use Feedback from "./screens/feedback.contract"
+use Feedback, Privacy from "./screens/feedback.contract"
 use Settings from "./screens/settings.contract"
 use ThemePreview, Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
@@ -46,6 +46,7 @@ routes nav:
   contents "/contents" modal detents="medium,large"
   // These stop below the camera on a closed Duo, so they can use their whole width. `navigationScroll=""` below says so.
   editions "/editions/:edition" modal detents="fit-content,large"
+  privacy "/privacy" modal detents="large"
   feedback "/feedback" modal detents="large"
   settings "/settings" modal detents="fit-content,large"
   // The same settings while you read. It stays low and clear, so you can see the page change.
@@ -1852,6 +1853,7 @@ component App:
                     ShelfCommand(id="removed-open", says="Removed", dismiss=closeShelfMenu, run=toRemoved)
                     ShelfCommand(id="dress-open", says="Theme and layout", dismiss=closeShelfMenu, run=toDress)
                     ShelfCommand(id="settings-open", says="Reading settings", dismiss=closeShelfMenu, run=toSettings)
+                    ShelfCommand(id="privacy-open", says="Privacy", dismiss=closeShelfMenu, run=toPrivacy)
                     ShelfCommand(id="feedback-open", says="Write feedback", dismiss=closeShelfMenu, run=toFeedback)
             if !mac:
               // iOS hangs a menu on a button in the bar only when both belong to this screen.
@@ -1885,6 +1887,8 @@ component App:
                   text("Theme and layout")
                 button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
                   text("Reading settings")
+                button(press=toPrivacy, popovertarget="other", popovertargetaction="hide", testId="privacy-open"):
+                  text("Privacy")
                 button(press=toFeedback, popovertarget="other", popovertargetaction="hide", testId="feedback-open"):
                   text("Write feedback")
         elif e.name == "series":
@@ -1986,10 +1990,14 @@ component App:
               Problem(message="Ferry couldn’t load these editions.", retry=true, press=retryEditions)
             else:
               Editions(tall=tall, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
+        elif e.name == "privacy":
+          column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Privacy"):
+            Head(says="Privacy", edge=(20 + gutter), close=back)
+            Privacy(tall=tall, edge=(20 + gutter), feedback=toFeedback, audience=toSeen, mac=mac)
         elif e.name == "feedback":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Feedback"):
             Head(says="Feedback", edge=(20 + gutter), close=back)
-            Feedback(tall=tall, edge=(20 + gutter), close=back, busy=pending(draft_prepared), category=draft_category, observed=draft_observed, expected=draft_expected, steps=draft_steps, workaround=draft_workaround, preview=draft_preview, copied=draft_copied, wrong=draft_wrong, review=draft_review, edit=draft_edit, choose=draft_choose, describe=draft_describe, expectInstead=draft_expectInstead, reproduce=draft_reproduce, worked=draft_worked, copyDraft=draft_copyDraft)
+            Feedback(tall=tall, edge=(20 + gutter), close=back, busy=pending(draft_prepared), category=draft_category, observed=draft_observed, expected=draft_expected, steps=draft_steps, workaround=draft_workaround, preview=draft_preview, copied=draft_copied, wrong=draft_wrong, review=draft_review, edit=draft_edit, choose=draft_choose, describe=draft_describe, expectInstead=draft_expectInstead, reproduce=draft_reproduce, worked=draft_worked, copyDraft=draft_copyDraft, saveDraft=draft_save, saving=pending(draft_written), saved=(draft_written ?? false), save_failed=failed(draft_written))
         elif e.name == "settings" || e.name == "how":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Reading settings"):
             Head(says="Reading settings", edge=(20 + gutter), close=back)

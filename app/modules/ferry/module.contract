@@ -25,6 +25,8 @@ module:
   // Somewhere to write a file called this before `save`, which lets somebody choose where it goes and says whether they did.
   async draft(name: string) -> string
   async save(file: string) -> bool
+  // Only the reviewed draft. The system picker supplies the destination.
+  async saveFeedback(text: string) -> bool
   // Hands one page to another app, to a person or to a file, however this device does that. `called` is what the file is named.
   async give(from: string, called: string) -> bool
   // Lets somebody choose a folder that carries notes between their devices, and says what it's called, or "/" if it can't be
