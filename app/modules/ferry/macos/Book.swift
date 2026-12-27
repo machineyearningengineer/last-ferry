@@ -20,6 +20,7 @@ final class Stage: NSView {
   }
   var opened: (Stage) -> Void = { _ in }
   var turned: (Int, Int) -> Void = { _, _ in }
+  var shortcut: (String) -> Void = { _ in }
   var beyond: (Int) -> Void = { _ in }
   var middle: () -> Void = {}
   /// Somebody wants to do something with this page.
@@ -275,7 +276,17 @@ final class Stage: NSView {
 
   override var acceptsFirstResponder: Bool { true }
   override func keyDown(with event: NSEvent) {
+    let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+    if flags.isEmpty || flags == .command,
+       let key = Self.readerKeys.first(where: { $0.input == event.charactersIgnoringModifiers && $0.command == flags.contains(.command) }) {
+      if !event.isARepeat && !busy && pull == nil { shortcut(key.action) }
+      return
+    }
     guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return super.keyDown(with: event) }
+    if event.modifierFlags.contains(.shift), event.specialKey == .leftArrow || event.specialKey == .rightArrow {
+      if !event.isARepeat && !busy && pull == nil { chapterKey(right: event.specialKey == .rightArrow) }
+      return
+    }
     switch event.specialKey {
     case .leftArrow: step(look.rtl ? 1 : -1)
     case .rightArrow: step(look.rtl ? -1 : 1)

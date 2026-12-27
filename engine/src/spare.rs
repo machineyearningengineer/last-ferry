@@ -273,7 +273,18 @@ mod tests {
             prop_assert_eq!(read(&code.to_lowercase().replace('0', "o").replace('1', "l").replace('-', " ")), Some((spare, lock)));
             let mut slip = code.clone();
             slip.replace_range(at..=at, &new);
-            prop_assert!(slip == code || read(&slip).is_none_or(|got| got == (spare, lock)) || code.as_bytes()[at] == b'-');
+            // A two-byte check can miss a payload typo. Every accepted spelling
+            // must still round-trip, including the aliases used in handwriting.
+            if let Some((got, key)) = read(&slip) {
+                let canonical = slip.replace('O', "0").replace(['I', 'L'], "1");
+                prop_assert_eq!(write(&got, key), canonical);
+            }
+            // The final symbol contains only check bits. Changing it while
+            // keeping the payload intact must always be rejected.
+            let mut wrong = code.clone();
+            let last = wrong.pop().unwrap();
+            wrong.push(if last == '0' { '1' } else { '0' });
+            prop_assert_eq!(read(&wrong), None);
             prop_assert_eq!(read(&code[..code.len() - 1]), None);
         }
     }
