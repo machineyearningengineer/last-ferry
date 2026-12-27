@@ -10,6 +10,29 @@ tar --exclude=Frameworks -cf - modules | tar -xf - -C "$work"
 sed 's/derive mac = device.platform == "macos"/derive mac = true/' app.contract > "$work/app.contract"
 sed '/^test "/,$d' app.test.contract > "$work/app.test.contract"
 cat >> "$work/app.test.contract" <<'TEST'
+test "a missing page on a Mac stays in Bookmarks until you close it":
+  size 1120x760
+  clock data
+  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":true,"revision":1}
+  tap "other"
+  tap "marks"
+  clock settle
+  clock data
+  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":false,"revision":1}
+  tap "reopen-page"
+  clock data
+  clock settle
+  expect tree has "page-missing"
+  expect tree has "reopen-title"
+  expect tree missing "reopen-page"
+  expect state release == ""
+  tap "close"
+  clock settle
+  clock data
+  expect state release == ""
+  expect tree has "other"
+  expect tree missing "reopen-page"
+
 test "empty views keep the same toolbar and actions on a Mac":
   size 1120x760
   answer call "shelf" with {"series":[],"next":null}

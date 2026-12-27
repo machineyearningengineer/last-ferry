@@ -1,5 +1,5 @@
 //! Private to this shelf and window. No fact, network request or action is created on restore.
-use super::{FOUND, Found, Shelf, Stamp, path};
+use super::{FOUND, Found, Shelf, Stamp, Work, path};
 use crate::R;
 use ferry_continuation::{Anchor, Checkpoint, MAX_BYTES};
 use ferry_core::Print;
@@ -20,8 +20,10 @@ struct Request<'a> {
 const STALE: &str = "This window changed. Reopen it before saving";
 
 impl Shelf {
-    fn available_here(&self, anchor: &Anchor) -> R<bool> {
-        let Some(work) = self.work_of(&anchor.release)?.filter(|w| w.here()) else { return Ok(false) };
+    fn available_here(&self, anchor: &Anchor, work: &Work) -> R<bool> {
+        if !work.here() {
+            return Ok(false);
+        }
         let Some(page) = anchor.page().filter(|n| *n <= work.pages) else { return Ok(false) };
         let Some(list) = self.signed(work.id)? else { return Ok(false) };
         if list.files.iter().any(|f| f.whole.is_some()) {
@@ -110,9 +112,22 @@ impl Shelf {
         };
         let encoded = view.as_ref().map(Checkpoint::encode).transpose()?;
         let mut available = view.is_some();
+        // Only the local view has a caption. Keep it out of saved bytes and recipient previews.
+        let mut caption = String::new();
         if let Some(v) = &view {
-            for anchor in v.anchors() {
-                available &= self.available_here(anchor)?;
+            for (index, anchor) in v.anchors().enumerate() {
+                let Some(work) = self.work_of(&anchor.release)? else {
+                    available = false;
+                    continue;
+                };
+                available &= self.available_here(anchor, &work)?;
+                if index == 0 {
+                    caption = match work.series {
+                        Some(series) if !work.label.is_empty() => format!("{series} · {}", work.label),
+                        Some(series) => series,
+                        None => work.title,
+                    };
+                }
             }
         }
         let mut next = revision;
@@ -138,7 +153,7 @@ impl Shelf {
             }
         }
         let record: Option<Value> = encoded.as_deref().map(serde_json::from_slice).transpose()?;
-        Ok(json!({"revision":next,"record":record,"available":available}))
+        Ok(json!({"revision":next,"record":record,"available":available,"caption":caption}))
     }
 }
 
