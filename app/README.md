@@ -98,6 +98,8 @@ If you maintain your own version of Ferry, [replay a source profile](profiles.md
 
 ## Build it
 
+On Mac, the build uses circular corners for outlined controls. A continuous corner can leave a short vertical stroke at each end of a pill. Tab and Shift-Tab move between fields in notes and feedback. Return adds a line. The Swift adapter compiles temporary copies of Exact’s border renderer and note editor. It leaves the Exact checkout and unoutlined fills alone.
+
 You need Xcode, Rust, Node 24.8 or newer and a checkout of [Exact](https://github.com/expo/exact).
 
 ```sh

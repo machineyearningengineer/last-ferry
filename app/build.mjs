@@ -10,7 +10,7 @@ if (!target) throw Error("Say simulator, device or mac")
 const door = ["build", "--release", "--locked", "-p", "ferry-door", "--target", target]
 const mac = ["build", "macos"]
 const deployment = { IPHONEOS_DEPLOYMENT_TARGET: "17.0", MACOSX_DEPLOYMENT_TARGET: "14.0" }
-let env = { ...process.env, ...deployment }, recheck, exactPath
+let env = { ...process.env, ...deployment }, recheck
 if (process.argv.length > 3) {
   const [mode, path] = process.argv.slice(3)
   if (where !== "mac" || !["--record-recipe", "--check-recipe", "--recipe"].includes(mode) || !path || process.argv.length !== 5)
@@ -20,7 +20,6 @@ if (process.argv.length > 3) {
   if (mode !== "--recipe") process.exit(0)
   env = verified.env
   recheck = verified.recheck
-  exactPath = verified.exactPath
 }
 const run = (cwd, cmd, ...args) => { const r = spawnSync(cmd, args, { cwd, stdio: ["ignore", "inherit", "inherit"], env }); if (r.error) throw r.error; if (r.status !== 0) process.exit(r.status ?? 1) }
 
@@ -42,7 +41,8 @@ copyFileSync(`${here}door/ComicArchive.h`, `${kit}/Headers/ComicArchive.h`)
 copyFileSync(`${here}door/module.modulemap`, `${kit}/Modules/module.modulemap`)
 if (where === "mac") {
   const path = env.PATH
-  if (exactPath) env.PATH = exactPath
+  const { macToolPath } = await import("./recipe.mjs")
+  env.PATH = macToolPath(here, path)
   run(here, `${exact}/target/release/exact`, ...mac)
   env.PATH = path
   icon(`${here}.exact/build/macos/Ferry.app`)
