@@ -8,7 +8,7 @@ use crate::{
 use ferry_core::name;
 use std::{collections::HashSet, fmt};
 
-/// More pages than any series has. A broken server can go on for ever.
+/// Stop a broken server from keeping the caller waiting forever.
 const PAGES: usize = 1000;
 
 /// Trying again wouldn't change this.
@@ -33,7 +33,7 @@ pub(crate) struct Wanted {
 /// Everything that was asked for, from every page of the list, and what can't be kept.
 pub(crate) fn wanted(server: &Server, mut spot: Spot, only: Option<&str>) -> R<(Vec<Wanted>, Vec<Odd>)> {
     let (mut odd, mut wanted, mut been, mut inside) = (vec![], vec![], HashSet::new(), false);
-    for _ in 0..PAGES {
+    for n in 1..=PAGES {
         let page = server.page(&spot)?;
         if only.is_none() && page.series.is_none() {
             return Err(Never("Keep one series at a time. `ferry browse` opens one, and its `at` goes here. Or --book keeps one comic".into()).into());
@@ -51,6 +51,12 @@ pub(crate) fn wanted(server: &Server, mut spot: Spot, only: Option<&str>) -> R<(
         }
         let found = only.is_some() && !(wanted.is_empty() && odd.is_empty());
         match server.after(&page).filter(|to| !found && been.insert(to.path().into())) {
+            Some(_) if n == PAGES => {
+                return Err(Never(format!(
+                    "The server still offers more after {PAGES} pages. Keep a smaller series or one comic at a time"
+                ))
+                .into());
+            }
             Some(to) => spot = to,
             None => break,
         }

@@ -196,8 +196,9 @@ pub(crate) fn forget(a: &Asked) -> R<Answer> {
 }
 pub(crate) fn coming(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
-    let mut rows = groups(&shelf, most(a))?;
-    rows.extend(keeping::rows(a.home, &shelf)?);
+    let limit = most(a);
+    let mut rows = groups(&shelf, limit)?;
+    add_jobs(&mut rows, keeping::rows(a.home, &shelf)?, limit);
     let mut text = String::new();
     for r in &rows {
         let series = r["series"].as_str().map(|s| format!("{s}, ")).unwrap_or_default();
@@ -261,4 +262,21 @@ fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
         }))
     };
     firsts.into_iter().take(most).map(row).collect()
+}
+
+fn add_jobs(rows: &mut Vec<Value>, jobs: Vec<Value>, limit: usize) {
+    // A server job that disappears from the app can look finished. Keep the newest jobs first.
+    rows.truncate(limit.saturating_sub(jobs.len()));
+    let skip = jobs.len().saturating_sub(limit);
+    rows.extend(jobs.into_iter().skip(skip));
+}
+
+#[test]
+fn coming_limits_both_kinds_together_and_keeps_recent_jobs() {
+    let mut rows = vec![json!("series")];
+    add_jobs(&mut rows, vec![json!("old"), json!("new")], 1);
+    assert_eq!(rows, [json!("new")]);
+    let mut rows = vec![json!("first"), json!("second")];
+    add_jobs(&mut rows, vec![json!("job")], 2);
+    assert_eq!(rows, [json!("first"), json!("job")]);
 }

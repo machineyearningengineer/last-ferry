@@ -194,7 +194,7 @@ pub(crate) fn pause(a: &Asked) -> R<Answer> {
 }
 
 pub(crate) fn news(a: &Asked) -> R<Answer> {
-    let after = a.number("after").and_then(|n| i64::try_from(n).ok()).unwrap_or(0);
+    let after = i64::try_from(a.number("after").unwrap_or(0)).map_err(|_| "That news number is too large")?;
     let all = a.shelf()?.news(after, most(a))?;
     let line = |n: &crate::shelf::News| format!("{} {} {} {}\n", n.id, n.at, n.kind, n.about);
     let text = if all.is_empty() { "Nothing new".into() } else { all.iter().map(line).collect::<String>() };
@@ -274,4 +274,12 @@ fn my_address() -> String {
 
 pub(crate) fn keep_free(a: &Asked) -> u64 {
     a.number("keep-free").map_or(KEEP, |gb| gb.saturating_mul(1_000_000_000))
+}
+
+#[test]
+fn news_rejects_a_cursor_above_the_index_range() {
+    let home = crate::entry::tests::Home::new("news-range");
+    assert!(home.ask("news", json!({"after": i64::MAX as u64 + 1})).is_err());
+    assert_eq!(home.ask("news", json!({"after": i64::MAX})).unwrap()["next"], i64::MAX);
+    assert_eq!(home.ask("news", json!({})).unwrap()["next"], 0);
 }
