@@ -14,7 +14,7 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
 
 // Exercise the real AppKit page stage, offscreen. No engine, real library, or app window.
 @main struct CheckReader {
-  @MainActor static func main() async {
+  @MainActor static func checkReader() -> Stage {
     _ = NSApplication.shared
     let stage = Stage(frame: NSRect(x: 0, y: 0, width: 375, height: 470))
     var on = 0, menu = 0, controls = 0, next = 0
@@ -91,6 +91,11 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     precondition(next == 1)
     print("Enlarged chapter endings fit horizontally and scroll before leaving the chapter")
 
+    return stage
+  }
+
+  @MainActor static func main() async {
+    let stage = checkReader()
     precondition(URLProtocol.registerClass(TrimProbe.self))
     defer { URLProtocol.unregisterClass(TrimProbe.self) }
     let unsupported = Stage.Look(rows: """
