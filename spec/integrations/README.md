@@ -1,4 +1,16 @@
-# Kavita Atom profile 0
+# OPDS interoperability profiles
+
+## Neutral Atom page streaming
+
+`opds:atom-pse:0` is a proposed offline conformance profile for independent implementations of the [OPDS Page Streaming Extension](https://vaemendis.net/opds-pse/). It has no vendor marker, API key, progress operation or account requirement. Ferry’s built-in host still only grants the operations in its reviewed policy. This fixture adds no live server connections.
+
+Run `node spec/integrations/check.mjs neutral-directory` from the repository root with your own copies of [catalogue.xml](neutral/catalogue.xml), [series.xml](neutral/series.xml) and [journey.json](neutral/journey.json). Use the reserved origin `https://shelf.invalid` and a directory path ending in a slash. The checker runs both profiles and their refusal cases when given no argument.
+
+1. Record a GET of the catalogue and a GET of the single entry’s Atom `subsection`. Use one named entry per feed in the fixture. Treat the author as display text.
+2. Offer exactly one `http://vaemendis.net/opds-pse/stream` link on the book. Use JPEG or PNG and a count of 1–5,000 in the PSE namespace. The selected page in the trace starts at 1. The template ends in `/{pageNumber}` or `?page={pageNumber}`. Substitute the selected page minus one.
+3. Browsing stops at two GETs. Only after the reader chooses to stream, record a third GET for the image. All three paths stay below the selected directory and use simple ASCII path segments. No redirects, credentials, extra parameters or archive requests are part of this example. The checker compares recorded requests, not server behaviour. A server might record a page view even on a GET.
+
+## Kavita Atom profile 0
 
 **Experimental.** An independent server can implement this small subset of OPDS 1.2 Atom, the OPDS Page Streaming Extension (PSE) and Kavita 0.9.2.0 conventions. The pinned identifier is `opds:kavita-atom:0`. Select it explicitly on the connection. There is no negotiation request. Refuse an unknown revision or required effect, skip optional capabilities you do not understand and never fall back silently. These examples and the runner use the repository’s [Apache 2.0 licence](../../LICENSE).
 
