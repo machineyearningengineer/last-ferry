@@ -21,7 +21,10 @@ pub fn clean(name: &str) -> String {
     }
     match out.trim_matches(['.', ' ']) {
         "" => "Untitled".to_owned(),
-        plain if device(plain) => ["_", plain].concat(),
+        plain if device(plain) => {
+            let kept = plain.get(..plain.floor_char_boundary(LONGEST - 1)).unwrap_or("");
+            ["_", kept.trim_end_matches(['.', ' '])].concat()
+        }
         plain => plain.to_owned(),
     }
 }
