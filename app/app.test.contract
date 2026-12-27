@@ -561,9 +561,9 @@ test "the first start welcomes you, asks for nothing until you press, and lands 
   answer call "add__module" with 1
   expect name "first-add" == "Add to shelf"
   tap "first-add"
-  expect name "add" == "From this device"
-  expect name "copy" == "Open a link"
-  tap "add"
+  expect name "bring-add" == "From this device"
+  expect name "bring-copy" == "Open a link"
+  tap "bring-add"
   clock settle
   clock +1000
   expect tree has "first-done"
@@ -603,9 +603,9 @@ test "somebody with no comics can still come in, once and for good":
   expect tree has "first-devices"
   expect name "first-add" == "Add to shelf"
   tap "first-add"
-  expect name "servers-open" == "From a server"
-  expect name "copy-shelf" == "Copy a shelf"
-  expect name "pile-open" == "Open a list"
+  expect name "bring-servers-open" == "From a server"
+  expect name "bring-copy-shelf" == "Copy a shelf"
+  expect name "bring-pile-open" == "Open a list"
   reload
   clock data
   expect tree missing "aboard"
