@@ -151,7 +151,6 @@ fn pack(a: &Asked) -> R<Answer> {
     let (mut files, later, other) = scan::walk(&shelf.root)?;
     files.extend(later);
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    room(&dir, files.iter().map(|(_, s)| s.size as u64).sum(), keep_free(a))?;
     let mut stage = staging::Stage::new(&dir)?;
     let Made { packed, facts, marks, remembered, long, trouble } = write(a, &shelf, &files, &dir, &stage.file)?;
     stage.publish(&to)?;
@@ -191,7 +190,36 @@ struct Made {
     long: u64,
     trouble: Vec<String>,
 }
+/// Count both copies of each ZIP name, the index and the uncompressed file bytes.
+/// Use the same snapshot of the reader's settings and progress as the writer.
+fn space(root: &Path, files: &[(PathBuf, Stamp)], about: &Value) -> R<u64> {
+    let mut total = zip::overhead(ABOUT.len()).saturating_add(about.to_string().len() as u64);
+    let print = Print::of(&[]).to_string();
+    for (at, stamp) in files {
+        let inside = at.strip_prefix(root)?.to_string_lossy();
+        let bytes = stamp.size as u64;
+        let row = json!([inside, print, bytes, LEPTON]);
+        total = total
+            .saturating_add(bytes)
+            .saturating_add(zip::record(PLAIN.len() + inside.len()))
+            .saturating_add(row.to_string().len() as u64 + 1);
+    }
+    Ok(total)
+}
 fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], dir: &Path, out: &File) -> R<Made> {
+    let mut facts = shelf.facts()?;
+    let remembered = crate::shelf::entries_in(&facts).iter().filter(|e| !e.off).count();
+    facts.retain(|f| goes(&f.what));
+    let marks = facts.iter().filter(|f| f.what == "place" && !f.value.is_empty()).count() as u64;
+    let mut about = json!({
+        "ferry": LAYOUT,
+        "files": [],
+        "yours": facts.iter().map(|f| json!([hex(&f.about), f.what, f.spot, f.value, f.at])).collect::<Vec<_>>(),
+        "chose": CHOSE.iter().map(|c| Ok(json!([c, shelf.own(c)?]))).collect::<R<Vec<_>>>()?,
+        "look": dress::kept(a.home),
+    });
+
+    room(dir, space(&shelf.root, files, &about)?, keep_free(a))?;
     let (mut zip, mut packed, mut trouble) = (zip::Zip::new(out)?, vec![], vec![]);
     let show = progress(a, files.len());
     for (n, (at, stamp)) in files.iter().enumerate() {
@@ -204,17 +232,12 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], dir: &Path, out: 
             Err(e) => trouble.push(format!("{}: {e}", inside.display())),
         }
     }
-    let mut facts = shelf.facts()?;
-    let remembered = crate::shelf::entries_in(&facts).iter().filter(|e| !e.off).count();
-    facts.retain(|f| goes(&f.what));
-    let marks = facts.iter().filter(|f| f.what == "place" && !f.value.is_empty()).count() as u64;
-    let about = json!({
-        "ferry": LAYOUT,
-        "files": packed.iter().map(|p| json!([p.path, p.print.to_string(), p.bytes, if p.small { LEPTON } else { AS_IT_WAS }])).collect::<Vec<_>>(),
-        "yours": facts.iter().map(|f| json!([hex(&f.about), f.what, f.spot, f.value, f.at])).collect::<Vec<_>>(),
-        "chose": CHOSE.iter().map(|c| Ok(json!([c, shelf.own(c)?]))).collect::<R<Vec<_>>>()?,
-        "look": dress::kept(a.home),
-    });
+    about["files"] = Value::Array(
+        packed
+            .iter()
+            .map(|p| json!([p.path, p.print.to_string(), p.bytes, if p.small { LEPTON } else { AS_IT_WAS }]))
+            .collect::<Vec<_>>(),
+    );
     let about = about.to_string();
     if about.len() as u64 > zip::MOST {
         return Err("There are too many files for one pack. Pack a folder inside it".into());
