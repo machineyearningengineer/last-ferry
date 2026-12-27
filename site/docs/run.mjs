@@ -1,5 +1,6 @@
 // Runs every example in the docs for real and returns what each one printed. A broken example stops the build.
 // The code you see is the code that ran. Only stand-in names (KEY, https://dock.example) are swapped for real ones, then swapped back.
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { createServer } from "node:http"
 import { once } from "node:events"
@@ -8,7 +9,7 @@ import { tmpdir } from "node:os"
 import { newKey, pack } from "../../prototype/pack.mjs"
 import { share } from "../../prototype/library.mjs"
 
-const here = new URL("examples/", import.meta.url), proto = new URL("../../prototype", import.meta.url).pathname
+const here = new URL("examples/", import.meta.url), proto = fileURLToPath(new URL("../../prototype", import.meta.url))
 /** A small file server that understands Range. `cut` makes it hang up at that byte on each /f/ request. */
 const serve = async (dir, cut) => {
   const s = createServer((q, a) => {
@@ -41,4 +42,4 @@ export async function examples() {
   }
   try { return Object.fromEntries(await Promise.all(readdirSync(here).map(run))) } finally { good.stop(); gone.stop(); rmSync(tmp, { recursive: true }) }
 }
-if (process.argv[1] === new URL(import.meta.url).pathname) for (const [n, e] of Object.entries(await examples())) console.log(`== ${n}\n${e.out}\n`)
+if (process.argv[1] === fileURLToPath(new URL(import.meta.url))) for (const [n, e] of Object.entries(await examples())) console.log(`== ${n}\n${e.out}\n`)

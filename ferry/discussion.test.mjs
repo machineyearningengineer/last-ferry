@@ -1,4 +1,5 @@
 // Separate homes, one portable discussion folder, and only one reader with the book.
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync } from "node:child_process"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -7,7 +8,7 @@ import { zip } from "../prototype/onefile.mjs"
 import assert from "node:assert/strict"
 const root = mkdtempSync(tmpdir() + "/discussion-")
 process.on("exit", () => rmSync(root, { recursive: true, force: true }))
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const check = (message, condition) => { assert.ok(condition, message); console.log("ok  " + message) }
 const run = (who, ...args) => {
   const r = spawnSync(ferry, [...args, root + "/" + who, "--json", "--data", root + "/" + who + "-data"], { encoding: "utf8" })

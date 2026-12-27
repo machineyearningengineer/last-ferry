@@ -56,11 +56,11 @@ fn round(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
     if scan::plugged(shelf).is_err() {
         return Ok(());
     }
-    read(shelf, home, open)?;
+    read(shelf, home, open, LEAST)?;
     mend(shelf, home)
 }
 /// Reads today's part, from where the last one stopped.
-fn read(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
+fn read(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool, least: u64) -> R<()> {
     // An app may still be reading everything for the first time.
     if !shelf.looked()? {
         return Ok(());
@@ -76,9 +76,11 @@ fn read(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
     if at == 0 {
         began = now();
     }
-    let part = (shelf.total()?.bytes / ROUND).max(LEAST);
-    let mut done = 0;
-    while done < part {
+    // A new shelf and a clock that went backwards both get a normal first day.
+    let days = if day == 0 { 1 } else { today.saturating_sub(day).clamp(1, ROUND) };
+    let part = shelf.total()?.bytes.div_ceil(ROUND).max(least).saturating_mul(days);
+    let mut done = 0u64;
+    loop {
         if !open() {
             return Ok(());
         }
@@ -89,6 +91,11 @@ fn read(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
             at = 0;
             break;
         };
+        // Look for the end first, so a round that fits its budget exactly counts today.
+        // A month away warrants the whole remainder. Archives can exceed their indexed page bytes.
+        if days < ROUND && done >= part {
+            break;
+        }
         at = id;
         if coming::is_list(&path) {
             continue;
@@ -97,7 +104,7 @@ fn read(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) -> R<()> {
         shelf.set("round", &format!("{day} {at} {began}"))?;
         let start = Instant::now();
         scan::again(shelf, &path, stamp)?;
-        done += stamp.size as u64;
+        done = done.saturating_add(stamp.size as u64);
         // Half the time belongs to whoever is reading.
         sleep(start.elapsed());
     }
@@ -153,5 +160,58 @@ mod tests {
         fs::rename(&away, &root).unwrap();
         assert!(read(), "it's back");
         fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn reopening_catches_up_at_most_one_round_from_the_saved_cursor() -> R<()> {
+        let base = crate::entry::tests::Home::new("weekly-check");
+        let (home, root) = (base.0.join("home"), base.0.join("comics"));
+        for i in 0..30u8 {
+            let mut page = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0".to_vec();
+            page.push(i);
+            fs::write(root.join(format!("{i}.png")), page)?;
+        }
+        let shelf = Shelf::open(&home, &root)?;
+        scan::scan(&shelf, scan::Look::New, None)?;
+        let today = now() / DAY;
+        shelf.set("round", &format!("{} 0 0", today - 7))?;
+        drop(shelf);
+        let shelf = Shelf::open(&home, &root)?;
+        // Scale the daily minimum down for this tiny fixture.
+        read(&shelf, &home, &|| true, 1)?;
+        let saved = shelf.own("round")?.unwrap();
+        assert_eq!(saved.split_whitespace().nth(1), Some("7"));
+        read(&shelf, &home, &|| true, 1)?;
+        assert_eq!(shelf.own("round")?.as_ref(), Some(&saved));
+        assert!(shelf.own("checked")?.is_none());
+        let began = saved.split_whitespace().nth(2).unwrap();
+        for (age, cursor, expected) in [(6, 7, "13"), (7, 23, "0")] {
+            shelf.set("round", &format!("{} {cursor} {began}", today - age))?;
+            read(&shelf, &home, &|| true, 1)?;
+            let kept = shelf.own("round")?.unwrap();
+            assert_eq!(kept.split_whitespace().nth(1), Some(expected));
+        }
+        assert_eq!(shelf.own("checked")?.as_deref(), Some(began));
+        for (age, cursor) in [(30, 0), (90, 7)] {
+            shelf.set("round", &format!("{} {cursor} {began}", today - age))?;
+            let visited = std::cell::RefCell::new(Vec::new());
+            let open = || {
+                let kept = shelf.own("round").unwrap().unwrap();
+                visited.borrow_mut().push(kept.split_whitespace().nth(1).unwrap().parse::<u64>().unwrap());
+                true
+            };
+            read(&shelf, &home, &open, 1)?;
+            assert_eq!(*visited.borrow(), (cursor..=30).collect::<Vec<_>>());
+            assert_eq!(shelf.own("round")?.unwrap().split_whitespace().nth(1), Some("0"));
+            read(&shelf, &home, &open, 1)?;
+            assert_eq!(*visited.borrow(), (cursor..=30).collect::<Vec<_>>());
+        }
+        for previous in [0, today + 1] {
+            shelf.set("round", &format!("{previous} 0 0"))?;
+            read(&shelf, &home, &|| true, 1)?;
+            let kept = shelf.own("round")?.unwrap();
+            assert_eq!(kept.split_whitespace().nth(1), Some("1"));
+        }
+        Ok(())
     }
 }

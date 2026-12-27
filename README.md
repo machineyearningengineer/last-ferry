@@ -43,7 +43,7 @@ To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md
 
 ## Get it
 
-For Mac and Linux. It’s one file of about 5 MB. Installing it never asks for a password, and nothing runs until you start it.
+For Mac and Linux. It’s one file of about 5 MB. The [installer and updater](docs/downloads.md) need GitHub CLI (`gh`) and `jq`. No GitHub sign-in is required.
 
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
