@@ -8,10 +8,11 @@ import zlib
 
 struct ArchiveComic {
   enum Trouble: LocalizedError {
-    case unreadable, large, write
+    case unreadable, solid, large, write
     var errorDescription: String? {
       switch self {
       case .unreadable: "A CBR or CB7 couldn’t be read. Choose an unlocked comic with pictures."
+      case .solid: "This device couldn’t open the solid RAR archive. Save a copy as CBZ or a non-solid RAR and try again."
       case .large: "Too much for one import. Try a smaller comic or choose fewer files."
       case .write: "Couldn’t save the comic. Check the space on your device."
       }
@@ -59,6 +60,7 @@ struct ArchiveComic {
       try Task.checkCancellation()
       let status = archive_read_next_header(reader, &entry)
       if status == 1 { break } // ARCHIVE_EOF
+      if status != 0 && checks.solid { throw Trouble.solid }
       guard status == 0, let entry, archive_entry_is_encrypted(entry) == 0,
             archive_entry_symlink(entry) == nil, archive_entry_hardlink(entry) == nil,
             let path = archive_entry_pathname_utf8(entry), strnlen(path, 1025) <= 1024,
@@ -156,6 +158,7 @@ private struct RAR4Checks {
   let fd: Int32
   private var at: Int64 = 0
   private var remaining = 4096
+  private(set) var solid = false
 
   nonisolated init(fd: Int32) {
     self.fd = fd
@@ -185,6 +188,8 @@ private struct RAR4Checks {
         guard length >= 11 else { throw ArchiveComic.Trouble.unreadable }
         at += Int64(word(7))
       }
+      // The classic main header marks solid archives. Let the system try decoding first.
+      if header[2] == 0x73 { solid = flags & 0x0008 != 0 }
       if header[2] == 0x74 {
         // This reader accepts one complete, unencrypted volume. The file CRC starts at byte 16.
         guard length >= 32, flags & 0x8007 == 0x8000 else { throw ArchiveComic.Trouble.unreadable }

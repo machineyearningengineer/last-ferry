@@ -13,17 +13,17 @@ def png(colour):
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
             + chunk(b"IDAT", compress(b"\0" + colour)) + chunk(b"IEND", b""))
 
-def rar(name, entries):
+def rar(name, entries, solid=False):
     # A RAR 4 file in store mode. Each header has its own low 16 bits of CRC32.
     def block(kind, flags, fields):
         body = pack("<BHH", kind, flags, len(fields) + 7) + fields
         return pack("<H", crc32(body) & 65535) + body
     with (root / name).open("wb") as archive:
-        archive.write(b"Rar!\x1a\x07\x00" + block(0x73, 0, bytes(6)))
-        for path, data in entries:
+        archive.write(b"Rar!\x1a\x07\x00" + block(0x73, 8 if solid else 0, bytes(6)))
+        for index, (path, data) in enumerate(entries):
             title = path.encode()
             fields = pack("<IIBIIBBHI", len(data), len(data), 3, crc32(data), 0, 20, 0x30, len(title), 0o100644)
-            archive.write(block(0x74, 0x8000, fields + title) + data)
+            archive.write(block(0x74, 0x8010 if solid and index else 0x8000, fields + title) + data)
         archive.write(block(0x7b, 0, b""))
 
 def rar5(name, entries):
@@ -47,6 +47,7 @@ entries = [("10.png", blue), ("2.png", red), ("note.txt", b"skip me")]
 for name, data in entries:
     (root / name).write_bytes(data)
 rar("Night.CBR", entries)
+rar("Solid.cbr", entries, solid=True)
 rar5("Dusk.cbr", entries)
 rar("Traversal.cbr", [("ok.png", red), ("../escaped.png", blue)])
 rar("Damaged.cbr", [("ok.png", red), ("2.png", b"not a picture")])
