@@ -3824,3 +3824,47 @@ test "a custom tag stays editable after a failed save on a narrow phone":
   expect name "tag-save" == "Add tag Summer"
   tap "tags-done"
   expect tree missing "new-tag"
+
+test "switching views keeps the settled shelf until the destination arrives":
+  size 466x678
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  answer call "shelf" with {"series":[],"next":null}
+  tap "view-read"
+  expect state show == "read"
+  expect state crossing == true
+  expect tree has "going"
+  expect tree has "series-2"
+  expect tree missing "nothing"
+  clock data
+  clock settle
+  expect state crossing == false
+  expect tree has "nothing"
+  expect tree missing "going"
+  expect tree missing "series-2"
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "view-new"
+  expect tree has "nothing"
+  expect state visible_part == "read"
+  clock data
+  clock settle
+  expect state visible_part == "new"
+  expect tree has "nothing"
+
+test "reduced motion makes the first shelf actions available without a long fade":
+  prefer prefers-reduced-motion reduce
+  answer call "shelf" with {"series":[],"next":null}
+  answer call "reading" with []
+  clock data
+  tap "aboard"
+  clock +20
+  expect state shown == "bring"
+  expect state risen == "bring"
+  expect state live == "bring"
+  tap "first-look"
+  clock settle
+  expect tree has "first-add"

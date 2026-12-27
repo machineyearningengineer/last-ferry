@@ -86,6 +86,7 @@ component Cover:
     part: number
     small: bool
   inject:
+    reduced: bool
     look: Look
   // A small picture with big round corners would lose too much of itself.
   derive corner = small && look.cover_corner != "0px" ? "4px" : look.cover_corner
@@ -100,10 +101,10 @@ component Cover:
               path(d="M9 1H141A8 8 0 0 1 149 9V211A8 8 0 0 1 141 219H9A8 8 0 0 1 1 211V9A8 8 0 0 1 9 1Z", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
           // One box slides up as the picture inside it slides down, so the picture stays still and more of it shows.
           if src != "":
-            column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out"):
-              image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition="translate 1s ease-out", aria-label="")
+            column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s ease-out")):
+              image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s ease-out"), aria-label="")
           if part > 0:
-            column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition="translate 1s ease-out", gap=4, aria-hidden=true):
+            column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s ease-out"), gap=4, aria-hidden=true):
               Dashes(color=look.ink, down=false, up=false)
               column(margin="0 8px"):
                 Dashes(color=look.ink, down=false, up=false)
@@ -262,10 +263,11 @@ component Said:
     large: bool
     said: bool
   inject:
+    reduced: bool
     look: Look
   view:
-    text(big, role="heading", aria-level=1, class=Title, font-size=(large ? "3.5rem" : "2.125rem"), color=look.pale, text-align=(wide ? "left" : "center"), opacity=(said ? 1 : 0), translate=(said ? "0 0px" : "0 12px"), transition="opacity 700ms ease, translate 700ms ease-out", testId="first-says")
-    text(small, font-size=(large ? "1.25rem" : "1.0625rem"), color=look.pale, opacity=(said ? 0.8 : 0), transition="opacity 700ms ease 500ms", max-width="24rem", text-align=(wide ? "left" : "center"))
+    text(big, role="heading", aria-level=1, class=Title, font-size=(large ? "3.5rem" : "2.125rem"), color=look.pale, text-align=(wide ? "left" : "center"), opacity=(said ? 1 : 0), translate=(said ? "0 0px" : "0 12px"), transition=(reduced ? "none" : "opacity 700ms ease, translate 700ms ease-out"), testId="first-says")
+    text(small, font-size=(large ? "1.25rem" : "1.0625rem"), color=look.pale, opacity=(said ? 0.8 : 0), transition=(reduced ? "none" : "opacity 700ms ease 500ms"), max-width="24rem", text-align=(wide ? "left" : "center"))
 
 // Retry a read here. A failed edit stays with the controls that made it.
 component Problem:
