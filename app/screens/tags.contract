@@ -31,7 +31,7 @@ component Rating:
     look: Look
   derive label = first(verdicts().filter(v => v.id == is).map(v => v.says)) ?? "Rate"
   view:
-    row(testId="rating", position="relative", height=48, align-items="center"):
+    row(testId="rating", position="relative", height=48, align-self="flex-start", align-items="center"):
       RateFrame(is=is)
       button(popovertarget="rate-menu", aria-haspopup="menu", buttonStyle="plain", min-height=48, min-width=(is == "" ? 112 : 144), padding="0 32px", aria-label=(is == "" ? "Rate this series" : `Your rating: ${label}. Change rating`), testId="rate-open"):
         text(label, class=Face, font-weight=600, color=look.ink, testId="rate-current")

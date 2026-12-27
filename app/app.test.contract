@@ -2348,6 +2348,60 @@ test "About it explains piles access while sharing is available":
   expect text "details-share-more" == "Pile invitations only cover the chapters you chose when you made each link."
   expect layout "details-share" right <= 320
 
+test "About keeps the whole Rate outline tappable beside Add to pile":
+  size 320x640
+  answer call "pilesWith" with []
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect layout "rate-open" width == layout "rating" width
+  expect layout "details-piles" top == layout "rate-open" top
+  expect layout "details-piles" left >= layout "rate-open" right
+  expect layout "details-piles" right <= 300
+  expect layout "details-piles" height == 48
+  expect layout "rate-open" height == 48
+  expect name "details-piles" == "Add to a pile"
+  tap "details-piles"
+  clock settle
+  clock data
+  expect state filing == "1"
+
+test "About wraps a long pile name without shrinking either target":
+  size 320x740
+  prefer root-font-size "26px"
+  answer call "piles" with [{"id":"p1","name":"Holiday","title":"Save for the long train ride home next winter","note":"","count":1,"here":1,"covers":[]}]
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect name "details-piles" == "Change piles. In Save for the long train ride home next winter"
+  expect layout "details-piles" top >= layout "rate-open" bottom
+  expect layout "details-piles" left == layout "rate-open" left
+  expect layout "details-piles" right <= 300
+  expect layout "details-membership" right <= layout "details-piles" right
+  expect layout "details-piles" height >= 48
+  expect layout "details-share" top >= layout "details-piles" bottom
+
+test "About counts several piles beside a long rating":
+  size 364x800
+  answer call "piles" with [{"id":"p1","name":"Rain","title":"Rain","note":"","count":1,"here":1,"covers":[]},{"id":"p2","name":"Snow","title":"Snow","note":"","count":1,"here":1,"covers":[]}]
+  answer call "pilesWith" with ["p1","p2"]
+  answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":[],"makers":[],"maker":null,"way":null,"rating":"no","private":false,"with":[]}
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect text "rate-current" == "Not for me"
+  expect text "details-membership" == "2 piles"
+  expect layout "details-piles" top == layout "rate-open" top
+  expect layout "details-piles" left >= layout "rate-open" right
+  expect layout "details-piles" right <= 344
+  expect layout "details-share" top >= layout "details-piles" bottom
+
 test "About it shows the comic without opening its chapter list":
   size 390x844
   clock data
@@ -2527,6 +2581,7 @@ test "select comics and give them tags and a rating in one change":
   tap "check-2"
   tap "batch-review"
   type "batch-tags" "Blue, Sea"
+  expect layout "rating" width == layout "rate-open" width
   tap "rate-open"
   tap "rate-no"
   expect text "rate-current" == "Not for me"
