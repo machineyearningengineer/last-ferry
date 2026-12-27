@@ -48,7 +48,11 @@ pub(super) fn review(dir: &Path, publisher: &str) {
     let record = json!({"version":2,"intent":"draft","draft":actions.to_string(),
         "primary":{"release":release,"place":"2"}});
     let saved = ask("checkpoint", json!({"op":"save","window":3,"revision":0,"record":record}));
-    assert_eq!(saved, json!({"revision":1,"available":true,"record":record}));
+    assert_eq!(saved, json!({"revision":1,"available":true,"record":record,"caption":"Blue Hour · Chapter 1"}));
+    // Reopening shows the local title. Neither that title nor the draft travels with the page.
+    let recipient = "b".repeat(64);
+    let preview = ask("checkpoint", json!({"op":"preview","window":3,"revision":1,"recipient":recipient}));
+    assert_eq!(preview, json!({"version":1,"recipient":recipient,"primary":record["primary"]}));
     let entries = || fs::read_dir(&chat).unwrap().count();
     let state = || (observe(), entries());
     let wake = || {
