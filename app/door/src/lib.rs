@@ -101,6 +101,7 @@ mod tests {
     #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
     use super::*;
     use ferry_engine::actions::{Asked, find};
+    mod restore;
 
     fn say(open: bool, a: &str, b: &str) -> Value {
         let (a, b) = (CString::new(a).unwrap(), CString::new(b).unwrap());
@@ -174,6 +175,9 @@ mod tests {
         assert!((0..500).any(|_| arrived() || (std::thread::sleep(std::time::Duration::from_millis(20)), false).1));
         assert_eq!(say(false, "shelf", "{}")["works"][0]["pages"], 9);
         assert_eq!(say(false, "resume", "{}")["left"], 0);
+
+        // The app bridge has one process-wide open shelf. Reuse this signed chapter.
+        restore::review(&dir, link.as_str().unwrap().rsplit_once('#').unwrap().1);
 
         // A Finder drop can finish while another series is arriving. Only the chosen folder goes in.
         let id = say(false, "pile", r#"{"name":"Weekend"}"#)["pile"]["id"].clone();
