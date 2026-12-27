@@ -171,7 +171,7 @@ component Tags:
           row(height=40, margin="4px 0", width="100%", testId="tag-editor", -exact-layout-transition=(reduced ? "none" : "240ms ease-out"), animation=(reduced ? "none" : "showTag 200ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "hideTag 200ms ease-in both"), box-sizing="border-box", align-items="center", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.ink, background-color=look.panel):
             input(id="tag-entry", value=draft, input=type, submit=enter, autofocus=true, enterkeyhint="done", placeholder="New tag", aria-label="New tag", autocapitalize="none", autocorrect="off", appearance="none", flex=1, min-width=0, height=36, padding="0 0 0 12px", color=look.ink, class=Small, testId="new-tag")
             if fresh:
-              button(press=enter, disabled=asking, appearance="none", min-height=44, min-width=44, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label=`Add tag ${draft.trim()}`, testId="tag-save"):
+              button(press=enter, disabled=asking, appearance="none", min-height=48, min-width=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label=`Add tag ${draft.trim()}`, testId="tag-save"):
                 text("Add", class=Small, font-weight=600, color=look.ink)
             button(press=begin, appearance="none", class=Touch, width=40, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Stop adding tags", testId="tags-done"):
               image("symbol:close", width=14, height=14, color=look.sub, aria-hidden=true)
