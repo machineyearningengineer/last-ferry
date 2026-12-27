@@ -1,4 +1,5 @@
 // Publish with the independent JavaScript implementation. Search only the folders the reader names.
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { newKey, pack, put, sha } from "../prototype/pack.mjs"
 
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const root = mkdtempSync(join(tmpdir(), "ferry-catalogue-search-"))
 const books = join(root, "Books"), home = join(root, "Home"), club = join(root, "Club")
 const sources = join(club, "sources.json")

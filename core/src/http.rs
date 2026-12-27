@@ -37,6 +37,8 @@ pub enum Thing {
     File(Print),
     /// Which pages of a release are here.
     Have(Print),
+    /// A fresh read of every page before another device lets go.
+    Verified(Print),
     /// The way in for one more device of yours. It works once.
     Pair(Print),
 }
@@ -53,6 +55,7 @@ impl Thing {
         match kind {
             "by" => PublicKey::read(name.strip_suffix(".json")?).map(Thing::Newest),
             "f" => print.map(Thing::File),
+            "verified" => print.map(Thing::Verified),
             "have" => print.map(Thing::Have),
             "work" => print.map(Thing::Work),
             "pair" => print.map(Thing::Pair),
@@ -74,6 +77,7 @@ impl Thing {
             Thing::Places => "/places".into(),
             Thing::Work(print) => format!("/work/{print}"),
             Thing::File(print) => format!("/f/{print}"),
+            Thing::Verified(print) => format!("/verified/{print}"),
             Thing::Have(print) => format!("/have/{print}"),
             Thing::Pair(print) => format!("/pair/{print}"),
         }
@@ -122,6 +126,7 @@ impl Request {
         let owner = caller == Caller::Owner && self.sees_all(caller);
         self.thing.filter(|thing| match thing {
             Thing::State | Thing::Works | Thing::Places | Thing::Work(_) => owner,
+            Thing::Verified(_) => caller == Caller::Mine && !self.only_head && self.from == 0,
             Thing::Pair(_) => caller == Caller::Pairing,
             Thing::Line(_) => caller != Caller::Stranger,
             Thing::Newest(_) if self.gives.is_some() => caller == Caller::Mine,
@@ -180,9 +185,7 @@ fn field<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     fields.find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, value)| value.trim())
 }
 
-/// Another website could point its own name at your computer to read your shelf. Only plain addresses, and names on
-/// your own network, get in. From this computer it's only this computer's own names, because the owner's page is
-/// there.
+/// Accept IP addresses and local names. The owner's page only accepts loopback hosts to prevent DNS rebinding.
 pub fn welcome(host: &str, owner: bool) -> bool {
     let name = match host.strip_prefix('[').and_then(|v6| v6.split_once(']')) {
         Some((inside, _)) => inside,
@@ -195,10 +198,7 @@ pub fn welcome(host: &str, owner: bool) -> bool {
     }
 }
 
-/// Reads the top of a request. The host is checked here, so no program can forget to.
-///
-/// Every path of the owner's starts with a secret `pass`, and so does every path through an app's own door. With none,
-/// anybody may ask. `owner` is whether they're on this computer, which proves nothing by itself.
+/// Check the host and any required path secret. A local connection alone never proves ownership.
 pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, Refusal> {
     let head = core::str::from_utf8(head).map_err(|_| Refusal::Nonsense)?;
     let first: Vec<&str> = head.split("\r\n").next().unwrap_or("").split(' ').collect();
@@ -231,8 +231,7 @@ pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, 
     })
 }
 
-/// The top of a good reply, and the first byte to send. `sites` are the ones the owner lets read this ferry. A browser
-/// keeps the reply from any other.
+/// Reply headers and starting byte. Browsers restrict access to the owner's allowed `sites`.
 pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64, sites: &[String]) -> (String, u64) {
     let from = if asked.from < size { asked.from } else { 0 };
     let long = size.saturating_sub(from);
@@ -284,8 +283,7 @@ pub enum Heard {
     /// It doesn't have that.
     Missing,
 }
-/// Where the bytes start and how many are coming, from the top of another ferry's reply. Never past `most`. A ferry that
-/// can't send part of something sends all of it, and then it starts at 0.
+/// Read the range and length, bounded by `most`. A full reply always starts at zero.
 pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Heard> {
     let head = core::str::from_utf8(head).map_err(|_| Fault::Damaged)?;
     let long: u64 = field(head, "content-length").and_then(|n| n.parse().ok()).ok_or(Fault::Damaged)?;

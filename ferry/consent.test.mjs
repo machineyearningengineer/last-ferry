@@ -1,5 +1,6 @@
 // A source, a reader and a guest, each with an independent private home. Real copies over loopback only.
 // node ferry/consent.test.mjs
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
 import { once } from "node:events"
@@ -9,7 +10,7 @@ import { join } from "node:path"
 import { zip } from "../prototype/onefile.mjs"
 import { keyOf, own } from "./invited.mjs"
 
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const root = mkdtempSync(join(tmpdir(), "ferry-consent-"))
 const services = new Set()
 const folder = who => join(root, who)
