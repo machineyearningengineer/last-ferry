@@ -42,18 +42,18 @@ const route = far => { const e = el("span", "", "route"); e.style.setProperty("-
 let shelf, groups, fine = "", turn = 0, spots = {}, shown = "", free = []
 const label = (name, items) => items.length > 1 ? items.some(done) ? `${items.filter(done).length} of ${items.length} read` : many(items.length, "chapter") : done(items[0]) ? "Read" : name === items[0].title ? "" : items[0].title
 /** What to open next in a series: what you're in the middle of, or else the first you haven't read. */
-const next = items => items.filter(started).sort((a, b) => place(b).when - place(a).when)[0] ?? items.find(i => !done(i)) ?? items[0]
+const latestStarted = items => items.filter(started).sort((a, b) => place(b).when - place(a).when)[0]
 const head = (title, says) => { $("h1").textContent = document.title = title; $("[role=status]").textContent = says }
 const show = reading => { $("#shelf").hidden = reading; $("#read").hidden = !reading }
 
 function home() {
   head(shelf.name, shelf.items.length ? `${groups.size === shelf.items.length ? "" : `${many(groups.size, "series", "series")}, `}${many(shelf.items.length, "chapter")}${fine}` : "Nothing here yet"); $("header").hidden = false; $("#all").replaceChildren()
-  const now = shelf.items.filter(started).sort((a, b) => place(b).when - place(a).when)[0]
+  const now = latestStarted(shelf.items)
   if (now) { const box = el("section"), says = el("div"), at = place(now); box.id = "now"; says.append(el("h2", now.series || now.title), el("small", `${now.series ? `${now.title}, ` : ""}page ${at.at} of ${at.of}`), route(at.at / at.of), button("Carry on", "go", () => go(`/${now.release}`))); box.append(cover(now), says); $("#all").append(box) }
   const row = el("div", "", "row"); for (const [id, items] of groups) { const name = items[0].series || items[0].title, b = button("", "", () => go(items.length > 1 ? encodeURIComponent(id) : `/${items[0].release}`)), read = items.filter(done).length, under = label(name, items); b.append(cover(items[0])); if (read && read < items.length) b.append(route(read / items.length)); b.append(el("b", name)); if (under) b.append(el("small", under)); row.append(b) } $("#all").append(row)
 }
 function series(items) {
-  const name = items[0].series, top = el("div"), says = el("div"), on = next(items), list = el("ol"); document.title = name; $("header").hidden = true; top.id = "top"
+  const name = items[0].series, top = el("div"), says = el("div"), on = latestStarted(items) ?? items.find(i => !done(i)) ?? items[0], list = el("ol"); document.title = name; $("header").hidden = true; top.id = "top"
   says.append(el("h1", name), el("p", label(name, items)), button(started(on) ? "Carry on" : items.some(done) ? `Read ${on.title}` : "Start reading", "go", () => go(`/${on.release}`))); top.append(cover(items[0]), says)
   for (const i of items) { const li = el("li", "", done(i) ? "done" : started(i) ? "on" : ""), b = button("", "", () => go(`/${i.release}`)); b.append(el("i"), el("b", i.title)); if (place(i)) b.append(el("small", done(i) ? "Read" : `Page ${place(i).at} of ${place(i).of}`)); li.append(b); list.append(li) }
   $("#all").replaceChildren(button("Shelf", "plain", () => go("")), top, list)

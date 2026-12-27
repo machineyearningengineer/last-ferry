@@ -131,7 +131,7 @@ mod tests {
         assert_eq!(first, again, "the second try didn't get as far as the first");
         fs::remove_dir(&stuck).unwrap();
         works(&home, &shelf);
-        assert!(coming::find(&shelf.root, &note.release).is_none() && shelf.stamps().unwrap().len() == 2);
+        assert!(coming::Note::open(&shelf.root, note.release).is_none() && shelf.stamps().unwrap().len() == 2);
     }
     #[test]
     fn a_file_that_cant_be_deleted_while_looking_doesnt_lock_the_shelf() {
@@ -145,7 +145,7 @@ mod tests {
         assert!(look(&shelf).is_err());
         fs::remove_dir(&stuck).unwrap();
         works(&home, &shelf);
-        assert!(coming::find(&shelf.root, &note.release).is_none() && shelf.stamps().unwrap().len() == 2);
+        assert!(coming::Note::open(&shelf.root, note.release).is_none() && shelf.stamps().unwrap().len() == 2);
     }
     /// Files don't come back when the index does, so the next look has to notice.
     #[test]

@@ -123,7 +123,7 @@ pub(super) fn save(shelf: &Shelf, look: Look, job: &Job, got: Got, new: Option<i
     if let Some(note) = o.sealed.as_ref().filter(|_| o.away.is_some()).map(|s| Print::of(&s.raw)) {
         // The plug was pulled after the file was finished, and before its list was put away.
         if shelf.here(&note)? {
-            return coming::find(&shelf.root, &note).map_or(Ok(()), |note| coming::drop(shelf, &note));
+            return coming::Note::open(&shelf.root, note).map_or(Ok(()), |note| coming::drop(shelf, &note));
         }
     } else {
         r.read += 1;

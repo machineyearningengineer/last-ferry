@@ -1,4 +1,4 @@
-//! A server of comics that does as it's told, and remembers what it was asked.
+//! A server of comics that does as it's told, and counts how many requests it got.
 use ferry_core::archive::Writer;
 use std::{
     collections::BTreeMap,
@@ -23,7 +23,7 @@ pub(super) enum Says {
 struct Desk {
     files: BTreeMap<String, Says>,
     shut: bool,
-    asked: Vec<String>,
+    asked: usize,
 }
 pub(super) struct Server {
     desk: Arc<Mutex<Desk>>,
@@ -66,7 +66,7 @@ impl Server {
         self.desk.lock().unwrap().shut = yes;
     }
     pub(super) fn asked(&self) -> usize {
-        self.desk.lock().unwrap().asked.len()
+        self.desk.lock().unwrap().asked
     }
 }
 fn feed(title: &str, rows: &str) -> Says {
@@ -78,7 +78,7 @@ fn answer(mut line: TcpStream, desk: &Mutex<Desk>) -> std::io::Result<()> {
     while lines.next().is_some_and(|l| l.is_ok_and(|l| !l.is_empty())) {}
     let says = {
         let mut desk = desk.lock().unwrap();
-        desk.asked.push(path.clone());
+        desk.asked += 1;
         if desk.shut { None } else { Some(desk.files.get(&path).cloned()) }
     };
     let head =

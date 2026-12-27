@@ -66,7 +66,7 @@ impl Copier<'_> {
                 }
                 return false;
             }
-            let note = coming::find(&shelf.root, p);
+            let note = coming::Note::open(&shelf.root, *p);
             note.and_then(|note| link(&note.from).ok()).is_some_and(|place| place.by == key)
         });
 
@@ -115,7 +115,7 @@ impl Copier<'_> {
             return Ok(());
         }
         let change = self.shelf.begin()?;
-        for note in some.iter().filter_map(|p| coming::find(&self.shelf.root, p)) {
+        for note in some.iter().filter_map(|p| coming::Note::open(&self.shelf.root, *p)) {
             coming::drop(self.shelf, &note)?;
             self.shelf.unfollow()?;
         }
@@ -197,7 +197,7 @@ impl Copier<'_> {
             if coming::shows(self.shelf, &cover) {
                 continue;
             }
-            let Some(note) = coming::find(&self.shelf.root, &release) else { continue };
+            let Some(note) = coming::Note::open(&self.shelf.root, release) else { continue };
             if !note.asleep || !link(&note.from).is_ok_and(|place| place.by == key) {
                 continue;
             }

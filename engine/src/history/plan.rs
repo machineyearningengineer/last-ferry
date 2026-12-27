@@ -266,7 +266,7 @@ impl Plan {
         let n = self.put(one, &[id]);
         self.seen.insert(n);
     }
-    /// Everything that was in the list, in its order.
+    /// Entries seen in the list, existing ones in plan order followed by additions.
     pub(super) fn done(self) -> Vec<One> {
         let seen = self.seen;
         self.all.into_iter().enumerate().filter(|(n, _)| seen.contains(n)).map(|(_, one)| one).collect()

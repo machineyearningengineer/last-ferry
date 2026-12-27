@@ -13,7 +13,7 @@ pub(crate) fn key(name: &str) -> Vec<u8> {
     while let Some(first) = rest.chars().next() {
         let numeric = first.is_ascii_digit();
         let cut = rest.find(|c: char| c.is_ascii_digit() != numeric).unwrap_or(rest.len());
-        let (run, after) = rest.split_at_checked(cut).unwrap_or((rest, ""));
+        let (run, after) = rest.split_at(cut);
         if numeric {
             let run = run.trim_start_matches('0');
             out.push(DIGITS);

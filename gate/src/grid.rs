@@ -1,6 +1,6 @@
 //! Everything that can happen to a chapter, in every state it can be in. `spec/grid.json` has a square for each, and this
 //! refuses an empty one. So nobody finds out what happens there from a person whose comics are gone.
-use crate::Any;
+use crate::{Any, title};
 use serde_json::Value;
 use std::fmt::Write;
 
@@ -66,11 +66,6 @@ pub(crate) fn page(grid: &str) -> Any<String> {
     }
     Ok(out)
 }
-fn title(words: &str) -> String {
-    let mut all = words.chars();
-    all.next().map_or_else(String::new, |first| first.to_uppercase().chain(all).collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

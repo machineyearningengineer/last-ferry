@@ -34,6 +34,7 @@ pub(crate) fn every_way(shelf: &Shelf) {
                 let (first, end) = shelf.sifted(&sift, &[], 5).unwrap();
                 assert_eq!(first.len(), if stage.is_none_or(|stage| stage == Stage::New) { 5 } else { 0 }, "{sift:?}");
                 let second = end.map(|end| shelf.sifted(&sift, &end, 5).unwrap().0).unwrap_or_default();
+                assert_eq!(second.len(), first.len(), "{sift:?}");
                 assert!(second.iter().all(|s| first.iter().all(|f| f.id != s.id)), "{sift:?}");
             }
         }

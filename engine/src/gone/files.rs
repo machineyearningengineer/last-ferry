@@ -22,7 +22,7 @@ pub(super) fn put(shelf: &Shelf, same: &Print) -> R<Vec<(PathBuf, Option<Stamp>)
                 lists.push((at.clone(), was));
                 all.push((at, was));
             }
-        } else if let Some(note) = work.release.and_then(|p| coming::find(root, &p)) {
+        } else if let Some(note) = work.release.and_then(|p| coming::Note::open(root, p)) {
             let list = note.at(root);
             all.extend(list.parent().map(|at| (at.to_path_buf(), None)));
             lists.push((list.clone(), shelf.stamp(&list)?));

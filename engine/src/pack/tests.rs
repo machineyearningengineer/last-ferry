@@ -85,7 +85,7 @@ proptest! {
         prop_assert_eq!(&seen, &bytes);
         fs::remove_file(at).unwrap();
     }
-    /// Bytes nobody wrote are refused or read, and never crash it or make it write more than it promised.
+    /// Arbitrary input never crashes grow. A ZIP with no entries cannot open as a pack.
     #[test]
     fn nonsense_is_safe(bytes in prop::collection::vec(any::<u8>(), 0..400), name in "[a-z]{1,8}") {
         let (at, file) = scratch(&format!("odd-{name}"));

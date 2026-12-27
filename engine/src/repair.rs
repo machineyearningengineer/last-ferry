@@ -124,8 +124,8 @@ fn mend(shelf: &Shelf, path: &Path, keep: u64, care: Care, people: &mut People, 
 
     // Read back from the disk, so what's proved is the file itself.
     let new = File::open(&part)?;
-    let prints = |all: &[Found]| all.iter().map(|p| p.print).collect::<Vec<_>>();
-    let same = scan::open(path, &new, new.metadata()?.len()).is_ok_and(|o| prints(&o.pages) == prints(&pages));
+    let same =
+        scan::open(path, &new, new.metadata()?.len()).is_ok_and(|o| scan::prints(&o.pages) == scan::prints(&pages));
     // Somebody may have saved over it while we were busy. Theirs wins.
     if !same || Stamp::of(&fs::metadata(path)?) != Stamp::of(&about) {
         fs::remove_file(&part)?;

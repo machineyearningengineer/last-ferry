@@ -93,8 +93,7 @@ fn put(root: &Path, pack: &File, p: &Packed) -> R<bool> {
     if !dir.canonicalize()?.starts_with(root) {
         return Err("its folder is a link to somewhere else".into());
     }
-    let (stem, end) = (at.file_stem().unwrap_or_default(), at.extension().unwrap_or_default());
-    let beside = (2..100).map(|n| dir.join(format!("{} ({n}).{}", stem.to_string_lossy(), end.to_string_lossy())));
+    let beside = (2..100).map(|n| crate::shelf::numbered(&at, n));
     for to in std::iter::once(at.clone()).chain(beside) {
         if fs::symlink_metadata(&to).is_ok() {
             if is(&to, p)? {

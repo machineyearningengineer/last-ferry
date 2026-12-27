@@ -52,11 +52,11 @@ pub(crate) fn holds_pages(p: &Path) -> bool {
 }
 
 /// What one picture is, or why it can't be shown.
-fn page(b: &[u8], name: &str, start: u64, packed: u64, squeezed: bool) -> Result<Found, Fault> {
+fn page(b: &[u8], print: Print, name: &str, start: u64, packed: u64, squeezed: bool) -> Result<Found, Fault> {
     let (picture, size) = picture::look(b)?;
     let kind = picture.into();
     let (name, bytes) = (name.to_string(), b.len() as u64);
-    Ok(Found { name, print: Print::of(b), kind, size, bytes, start, packed, squeezed })
+    Ok(Found { name, print, kind, size, bytes, start, packed, squeezed })
 }
 pub(crate) fn open(path: &Path, f: &File, len: u64) -> R<Opened> {
     if coming::is_list(path) {
@@ -76,7 +76,7 @@ fn inside(path: &Path, from: &Tried, len: u64) -> R<Opened> {
             return Err("too big for a page".into());
         }
         let b = archive::Source::read(from, 0, len).ok_or(Fault::Damaged)?;
-        o.pages.push(page(&b, "", 0, len, false)?);
+        o.pages.push(page(&b, Print::of(&b), "", 0, len, false)?);
         return Ok(o);
     }
     comic(from)
@@ -113,13 +113,14 @@ fn comic(from: &Tried) -> R<Opened> {
         if !e.intact(&b) {
             o.trouble.push(format!("{}: was already damaged when Ferry first read it", e.name));
         }
-        if let Some((kind, size)) = strange.get(&Print::of(&b)).cloned() {
-            let (name, print, bytes) = (e.name.clone(), Print::of(&b), b.len() as u64);
+        let print = Print::of(&b);
+        if let Some((kind, size)) = strange.get(&print).cloned() {
+            let (name, bytes) = (e.name.clone(), b.len() as u64);
             let (start, packed, squeezed) = (e.start, e.packed, e.squeezed);
             o.pages.push(Found { name, print, kind, size, bytes, start, packed, squeezed });
             continue;
         }
-        match page(&b, &e.name, e.start, e.packed, e.squeezed) {
+        match page(&b, print, &e.name, e.start, e.packed, e.squeezed) {
             Ok(found) => o.pages.push(found),
             Err(Fault::NotAPicture) => {} // notes and lists sit next to the pages, and that's fine
             Err(x) => o.trouble.push(format!("{}: {x}", e.name)),
@@ -287,10 +288,12 @@ fn scan_by(
     r.took = began.elapsed();
     Ok(r)
 }
+pub(crate) fn prints(pages: &[Found]) -> Vec<Print> {
+    pages.iter().map(|f| f.print).collect()
+}
 /// Reads one file from the disk itself, and writes down if it went bad. Twice, so one bad read isn't enough. A file that
 /// somebody changed, or that isn't there, is for the next look.
 pub(crate) fn again(shelf: &Shelf, path: &Path, before: Stamp) -> R<()> {
-    let prints = |pages: &[Found]| pages.iter().map(|f| f.print).collect::<Vec<_>>();
     let (was, mut now) = (prints(&shelf.pages(path)?), Opened::default());
     for _ in 0..2 {
         let Ok(f) = File::open(path) else { return Ok(()) };
@@ -313,7 +316,6 @@ pub(crate) fn again(shelf: &Shelf, path: &Path, before: Stamp) -> R<()> {
 /// what to fetch.
 fn same(shelf: &Shelf, job: &Job, stamp: Stamp, now: &Opened, r: &mut Report) -> R<bool> {
     let before = shelf.pages(&job.path)?;
-    let prints = |pages: &[Found]| pages.iter().map(|f| f.print).collect::<Vec<_>>();
     match judge(job.before != Some(stamp), &prints(&before), &prints(&now.pages)) {
         Verdict::Same => {}
         Verdict::Edited => r.edited.push(job.path.clone()),

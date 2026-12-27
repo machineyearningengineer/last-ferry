@@ -7,7 +7,7 @@ const A: Id = [1; 16];
 const B: Id = [2; 16];
 
 impl Here {
-    fn at(&self, place: &str) -> Series {
+    pub(in crate::shelf) fn at(&self, place: &str) -> Series {
         self.shelf.series_at(format!("{place}/").as_bytes()).unwrap().unwrap()
     }
     /// A chapter, without the time it takes to sign it.
@@ -26,7 +26,7 @@ impl Here {
         let (series, at) = (self.at(place), self.shelf.tick().unwrap());
         if yes { self.shelf.join(&series, id, at) } else { self.shelf.part(&series, &[*id], at) }.unwrap();
     }
-    fn hears(&self, other: &Here) {
+    pub(in crate::shelf) fn hears(&self, other: &Here) {
         self.shelf.hear(&other.shelf.facts().unwrap()).unwrap();
     }
     /// The entry a series goes by here.

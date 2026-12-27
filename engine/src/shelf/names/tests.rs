@@ -50,7 +50,7 @@ fn older_writers_and_an_interrupted_upgrade_keep_original_names_and_progress() -
             params![part, Kind::Also as i64, title, folded],
         )?;
         let id = shelf.db.last_id();
-        let text = pieces(&folded).iter().map(|p| filed(p)).collect::<Vec<_>>().join(" ");
+        let text = pieces(&folded).iter().map(|p| hex(p.as_bytes())).collect::<Vec<_>>().join(" ");
         shelf.db.run("insert into piece(rowid, text) values(?, ?)", params![id, text])?;
         shelf.db.run("insert into said values(?, ?)", params![work.id, id])?;
         Ok(())

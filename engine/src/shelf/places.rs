@@ -95,7 +95,7 @@ impl Shelf {
     /// you've seen it by now.
     pub(super) fn now_at(&self, same: &[u8], page: u32, at: i64) -> R<()> {
         let Some(me) = self.own("me")? else { return Ok(()) };
-        let value = format!("{} {page}", self.hex(same)?);
+        let value = format!("{} {page}", crate::answers::hex(same));
         self.keep(&Fact { about: me.clone().into(), what: "now".into(), spot: 0, value, at })?;
         let sql = "insert or replace into own select 'met ' || cast(about as text), at from yours.fact where what = 'now' and about <> ?";
         self.db.run(sql, [me.as_bytes()]).map(drop)
@@ -147,9 +147,6 @@ impl Shelf {
             where n.what = 'name' and n.value <> ''";
         let all = self.db.all(sql, [], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))?;
         Ok(all.into_iter().find(|(link, _)| is(link)).map(|(_, name)| name))
-    }
-    fn hex(&self, same: &[u8]) -> R<String> {
-        Ok(self.db.one("select lower(hex(?))", [same], |r| r.get(0))?.unwrap_or_default())
     }
 }
 

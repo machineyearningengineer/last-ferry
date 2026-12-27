@@ -1,13 +1,10 @@
 //! What everything is called, and finding it again. The work done depends on what was typed, not on how big the shelf is.
 pub(super) mod letters;
-use super::{
-    Shelf, bytes,
-    chapters::Chapter,
-    rows::{SERIES, Series},
-};
+use super::{Shelf, bytes, chapters::Chapter, rows::Series};
 use crate::{
     R,
     about::{self, About, Kind},
+    answers::hex,
     chapter,
     find::{Fit, close, fit, fold, latin, needed, pieces},
 };
@@ -47,11 +44,6 @@ impl Name {
         Ok(Name { id: r.get(0)?, part: r.get(1)?, kind, shown: r.get(3)?, folded: r.get(4)? })
     }
 }
-/// How a piece is written in the index. In plain letters, so SQLite can't have its own opinion about any language.
-fn filed(piece: &str) -> String {
-    piece.bytes().map(|b| format!("{b:02x}")).collect()
-}
-
 impl Shelf {
     /// Writes down what a work says about itself, in place of what it said before.
     pub(super) fn describe(&self, work: i64, about: Option<&About>) -> R<()> {
@@ -231,7 +223,7 @@ impl Shelf {
         let end = format!("{asked}\u{10ffff}");
         let begins = self.db.all(&sql, params![asked, end, FAR as i64], Name::read)?;
         let mut had: BTreeSet<i64> = begins.iter().map(|n| n.id).collect();
-        let required = needed(asked).iter().map(|p| filed(p)).collect::<Vec<_>>();
+        let required = needed(asked).iter().map(|p| hex(p.as_bytes())).collect::<Vec<_>>();
         let all = required.join(" AND ");
         let rest = self.names(self.with(&all)?.into_iter().filter(|id| !had.contains(id)))?;
         let mut hits: Vec<_> =
@@ -255,7 +247,7 @@ impl Shelf {
     fn guess(&self, asked: &str) -> R<Vec<(Fit, Name)>> {
         let mut score: HashMap<i64, f64> = HashMap::new();
         for piece in pieces(asked).iter().take(200) {
-            let ids = self.with(&filed(piece))?;
+            let ids = self.with(&hex(piece.as_bytes()))?;
             for id in &ids {
                 *score.entry(*id).or_default() += 1.0 / (ids.len() as f64).sqrt();
             }
@@ -283,7 +275,7 @@ impl Shelf {
         let mut seen = BTreeSet::new();
         let mut hits = Vec::new();
         for (_, name) in all.into_iter().filter(|(_, n)| seen.insert(n.part)).take(most) {
-            let series = self.db.one(&format!("{SERIES} where id = ?"), [name.part], Series::read)?;
+            let series = self.series_by(name.part)?;
             let sql = "select release from said join work on work.id = said.work where said.name = ? limit 1";
             let work = if name.kind == Kind::Work { self.db.one(sql, [name.id], |r| r.get(0))? } else { None };
             let work = work.flatten().map(|p| self.work_of(&Print::from_bytes(p))).transpose()?.flatten();

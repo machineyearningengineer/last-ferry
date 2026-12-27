@@ -1,10 +1,6 @@
 use super::*;
 use proptest::prelude::*;
 
-fn says(name: &str) -> (Option<String>, Option<String>, String) {
-    let told = read(name, Some("Night Garden"), None);
-    (told.volume.map(shown), told.number.map(shown), told.label)
-}
 #[test]
 fn names_people_really_use() {
     let table = [
@@ -38,7 +34,8 @@ fn names_people_really_use() {
     ];
     for (name, volume, number) in table {
         let some = |s: &str| (!s.is_empty()).then(|| s.to_string());
-        let (v, n, _) = says(name);
+        let told = read(name, Some("Night Garden"), None);
+        let (v, n) = (told.volume.map(shown), told.number.map(shown));
         assert_eq!((v, n), (some(volume), some(number)), "{name}");
     }
 }

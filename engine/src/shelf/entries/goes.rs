@@ -53,8 +53,8 @@ impl View {
     }
     /// The numbers of its own name that one of its chapters came with.
     fn known(&self, series: i64) -> impl Iterator<Item = &Slot> {
-        let first = self.series.get(&series).map(|(first, _)| *first);
-        self.slots.iter().filter(move |s| Some(s.n - s.n % SLOTS) == first && s.here.contains_key(&series))
+        let name = self.series.get(&series).map(|(first, _)| *first);
+        self.slots.iter().filter(move |s| Some(first(s.n)) == name && s.here.contains_key(&series))
     }
     fn claim(&self, series: i64, slot: &Slot) -> Option<Claim> {
         // The last thing said about any of them counts for the whole series.

@@ -36,7 +36,7 @@ pub(in crate::shelf) fn made(who: u8, pages: &[u32], number: u64, replaces: Opti
     };
     Made { raw: list::seal(&list, &key).unwrap(), list, pages: pages.into() }
 }
-/// Three pages, then one of them fixed twice.
+/// Four pages. The second edition fixes page two and the third also fixes page four.
 pub(in crate::shelf) fn three() -> [Made; 3] {
     let first = made(5, &[1, 2, 3, 4], 1, None);
     let root = Some(first.print());
@@ -101,7 +101,7 @@ impl Reader {
         let (work, _) = self.chapter();
         let carry_on = self.shelf.reading(9).unwrap().into_iter().map(|(_, work)| work.release).next();
         if !work.at.done {
-            assert!(carry_on.is_none_or(|to| to == work.release), "carrying on opens another version");
+            assert_eq!(carry_on, work.at.page.map(|_| work.release), "carrying on opens another version");
         }
         (work.release.unwrap(), work.at.page, work.at.done, work.fix.pages)
     }
