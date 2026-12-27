@@ -1669,7 +1669,7 @@ component App:
               if docked:
                 column(width=236, flex-shrink=0, min-height=0, box-sizing="border-box", padding=`${undoable != "" && undoable != "pile" ? 0 : bar_top}px 0 0`, background-color=look.bg, position="relative", animation=(reduced ? "none" : "leftIn 240ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms ease-in both"), testId="docked")
                   column(position="absolute", top=0, bottom=0, right=0, width=2, pointer-events="none", aria-hidden=true):
-                    Dashes(color=look.rule, down=true, up=false):
+                    Dashes(color=look.rule, down=true, up=false)
                   Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
               column(flex=1, min-width=0, min-height=0, background-color=look.bg, -exact-layout-transition=(mac && !reduced ? "240ms ease-out" : "none"), pointer-events=(crossing ? "none" : "auto")):
                 if piled && !broken && !empty:
@@ -1781,14 +1781,14 @@ component App:
             if inspector:
               column(position="absolute", top=0, right=0, bottom=0, width=min(364, screen.width), box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.bg, animation=(reduced ? "none" : "rightIn 240ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "rightOut 240ms ease-in both"), testId="details-rail")
                 column(position="absolute", top=0, bottom=0, left=0, width=2, pointer-events="none", aria-hidden=true):
-                  Dashes(color=look.rule, down=true, up=false):
+                  Dashes(color=look.rule, down=true, up=false)
                 Details(it=detail, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, close=closeDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=setPrivate)
             if mac && peek && !docked:
               // Pressing anywhere else puts it away.
               button(press=peekIn, appearance="none", position="absolute", inset=0, aria-label="Close the list", testId="peek-away")
               column(position="absolute", left=0, top=0, bottom=0, width=252, box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.panel, animation=(reduced ? "none" : "leftIn 240ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms ease-in both"), testId="peeking")
                 column(position="absolute", top=0, bottom=0, right=0, width=2, pointer-events="none", aria-hidden=true):
-                  Dashes(color=look.rule, down=true, up=false):
+                  Dashes(color=look.rule, down=true, up=false)
                 Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
             // Take a comic to the edge, and the piles come out to meet it.
             if mac && grabbed != "" && !railing:
