@@ -60,17 +60,21 @@ export async function prepare({ mode, path, here, exact, sdk, door, mac, deploym
     throw Error("Mac recipe mismatch in " + (changed.join(", ") || "file format"))
   }
   await recheck()
-  // Supply only the reviewed wrapper to Exact, never put the checkout on PATH.
-  const tools = mkdtempSync(resolve(tmpdir(), "ferry-mac-"))
-  process.once("exit", () => rmSync(tools, { recursive: true, force: true }))
-  const wrapper = resolve(tools, "xcrun")
-  copyFileSync(resolve(here, "recipe-xcrun.sh"), wrapper)
-  chmodSync(wrapper, 0o700)
   async function checkOutput() {
     await recheck()
     const binary = readFileSync(resolve(here, ".exact/build/macos/Ferry.app/Contents/MacOS/Ferry"))
     if (binary.includes(Buffer.from(realpathSync(ferry) + sep)))
       throw Error("The Mac executable still contains its checkout path. Check the Swift build inputs.")
   }
-  return { env, recheck: checkOutput, exactPath: tools + ":" + env.PATH }
+  return { env, recheck: checkOutput }
+}
+
+export function macToolPath(here, path) {
+  // Supply only the reviewed wrapper to Exact, never put the checkout on PATH.
+  const tools = mkdtempSync(resolve(tmpdir(), "ferry-mac-"))
+  process.once("exit", () => rmSync(tools, { recursive: true, force: true }))
+  const wrapper = resolve(tools, "xcrun")
+  copyFileSync(resolve(here, "recipe-xcrun.sh"), wrapper)
+  chmodSync(wrapper, 0o700)
+  return tools + ":" + path
 }

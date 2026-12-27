@@ -104,6 +104,9 @@ jobs:
       - name: Check temporary server pages and image limits
         if: runner.os == 'macOS'
         run: sh app/tests/stream.sh
+      - name: Check feedback export and cancellation
+        if: runner.os == 'macOS'
+        run: sh app/tests/feedback-file.sh
       # Never from a pull request, so nobody else's code can leave something behind for main.
       - if: github.event_name != 'pull_request' && steps.built.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

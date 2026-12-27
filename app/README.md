@@ -27,6 +27,10 @@ A tablet is laid out like an open Duo, with six covers across. Held upright it s
 
 Folding or unfolding keeps your page, and what you were searching for.
 
+## Reopen a page offline
+
+Choose **⋯ → Bookmarks → Reopen page** to return to the page you last saved on this device, even if you read further on another one. Ferry checks that the same copy is still here. If it’s missing, add the same chapter back to your shelf and choose **Check again**, or close Bookmarks to return to your shelf. Opening the page leaves your shared reading position alone until you turn a page.
+
 ## Share a chapter or page
 
 Tap **•••** beside the page count. Choose **Copy chapter link** or the page number you want. A spread offers both pages. A page link identifies a picture by its fingerprint. If the same picture appears twice, send the chapter link instead. Holding a picture still shares the image.
@@ -60,6 +64,10 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 - **Share a list.** In a pile’s details, save a reading list for another Ferry reader or a web page that opens offline. Both include the note. Ratings are optional. Neither includes comic files.
 
 In **About it**, **Include on shared shelf** chooses whether the series is available to people with shelf access. On a public shelf, anyone who can reach it can copy included series. The switch never sends an invitation or starts sharing. Check the full list under **More → What others can see** before [inviting someone from the command line](../docs/fitting-in.md#i-want-to-send-someone-a-link). Anyone with the invitation can use it. Turning a series off cannot recall copies.
+
+## Privacy and feedback
+
+Open **More → Privacy** to review shelf access. To report a problem, choose **Write feedback → Review draft**. Check for private details, then save a JSON file or copy the text. You decide where to share it. [What stays on your device](../docs/privacy.md#feedback-drafts).
 
 ## Reading
 
@@ -98,6 +106,8 @@ If you maintain your own version of Ferry, [replay a source profile](profiles.md
 
 ## Build it
 
+On Mac, the build uses circular corners for outlined controls. A continuous corner can leave a short vertical stroke at each end of a pill. Tab and Shift-Tab move between fields in notes and feedback. Return adds a line. The Swift adapter compiles temporary copies of Exact’s border renderer and note editor. It leaves the Exact checkout and unoutlined fills alone.
+
 You need Xcode, Rust, Node 24.8 or newer and a checkout of [Exact](https://github.com/expo/exact).
 
 ```sh
@@ -109,7 +119,7 @@ node app/tests/fixtures.mjs
 sh app/tests/stream.sh    # temporary image storage and decoding on Mac
 node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
 (cd app && exact test)    # screen tests without a phone
-sh app/tests/shelf-mac.sh  # Mac layout in an isolated copy, with EXACT set
+EXACT=~/dev/exact sh app/tests/shelf-mac.sh  # check both toolbars, then test the Mac layout
 ```
 
 The fixture check builds three comics in a temporary library, finishes one and runs the app’s own TypeScript against the local Ferry binary. It compares the shelf, series details, chapter list and next chapter with the answers in `app.test.contract`. Only the release IDs change with each temporary signing identity. The check verifies their links before giving them stable names. The default check needs no server or personal library. With `--sharing`, a temporary publisher listens only on loopback. A guest fetches a page, waits for the cover lamp to go out, and verifies requests stop and resume when the app changes sharing.

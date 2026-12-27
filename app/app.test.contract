@@ -18,6 +18,7 @@ answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":10,
 answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[],"heading":"Volume 1","ends":"top ","credit":"","came":false},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"heading":"","ends":" ","credit":"","came":true},{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":2,"others":[],"heading":"Volume 2","ends":" bottom","credit":"","came":false}]
 answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
 answer call "readTo" with true
+answer call "localPage" with {"caption":"","release":"","page":0,"available":false,"revision":0}
 answer call "take" with true
 answer call "put" with true
 answer call "finish" with true
@@ -279,6 +280,57 @@ test "opening the same chapter again uses its fresh bookmarks":
   expect state ready == true
   expect state marked == false
 
+test "a missing local page waits for a check and a separate tap to open":
+  size 375x667
+  clock data
+  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":false,"revision":1}
+  tap "other"
+  tap "marks"
+  clock settle
+  clock data
+  expect tree has "page-missing"
+  expect tree has "reopen-title"
+  expect tree missing "reopen-page"
+  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":true,"revision":1}
+  tap "check-page"
+  clock data
+  expect tree missing "page-missing"
+  expect tree has "reopen-page"
+  expect state release == ""
+  tap "reopen-page"
+  clock data
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state on == 3
+  expect state previewing_link == true
+  expect state linked_open == true
+  expect state saving_for == ""
+  back
+  clock settle
+  clock data
+  expect state release == ""
+  expect tree has "other"
+
+test "a changed local page cannot replace the one you chose":
+  size 466x678
+  clock data
+  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":true,"revision":1}
+  tap "other"
+  tap "marks"
+  clock settle
+  clock data
+  answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":4,"available":true,"revision":2}
+  tap "reopen-page"
+  clock data
+  clock settle
+  clock data
+  expect state release == ""
+  expect tree has "reopen-page"
+  back
+  clock settle
+  expect state release == ""
+
 test "every bookmark is in one list, and opens its page":
   size 466x678
   clock data
@@ -347,6 +399,83 @@ test "a chapter can be marked as read without opening it":
   clock data
   clock settle
   expect state undoable == ""
+
+test "Add and More fit a small phone and close before opening a destination":
+  size 320x480
+  clock data
+  tap "new"
+  expect tree has "add"
+  expect tree missing "marks"
+  expect layout "shelf-menu" right <= 304
+  expect layout "shelf-menu" bottom <= 464
+  tap "dismiss-menu"
+  expect tree missing "shelf-menu"
+  tap "other"
+  expect tree has "marks"
+  expect tree missing "add"
+  expect layout "shelf-menu" bottom <= 464
+  tap "privacy-open"
+  clock settle
+  expect tree missing "shelf-menu"
+  expect tree has "privacy-feedback"
+
+test "Privacy explains local reporting without changing the shelf":
+  size 320x640
+  clock data
+  tap "other"
+  tap "privacy-open"
+  clock settle
+  expect tree has "privacy-reports"
+  expect tree has "privacy-reading"
+  expect tree has "privacy-updates"
+  expect tree has "privacy-feedback"
+  expect tree missing "feedback-preview"
+  tap "privacy-feedback"
+  clock settle
+  expect disabled "feedback-review"
+  tap "feedback-discard"
+  clock settle
+  expect state draft_preview == ""
+
+test "saving a reviewed draft keeps cancellation, failures and success distinct":
+  size 390x844
+  answer call "feedbackDraft" with "First reviewed version"
+  answer call "saveFeedback" with false
+  clock data
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect tree missing "feedback-save"
+  type "feedback-observed" "First"
+  tap "feedback-review"
+  clock data
+  tap "feedback-save"
+  clock data
+  expect text "feedback-preview" == "First reviewed version"
+  expect text "feedback-save" == "Save draft"
+  expect tree missing "feedback-save-error"
+  expect tree missing "feedback-saved"
+  fail call "saveFeedback" as unavailable times 1
+  tap "feedback-save"
+  clock data
+  expect tree has "feedback-save-error"
+  expect tree has "feedback-preview"
+  answer call "saveFeedback" with true
+  tap "feedback-save"
+  clock data
+  expect tree missing "feedback-save-error"
+  expect text "feedback-save" == "Save another copy"
+  expect text "feedback-saved" == "Saved a copy. Nothing sent."
+  tap "feedback-edit"
+  type "feedback-observed" "Second"
+  answer call "feedbackDraft" with "Updated version"
+  tap "feedback-review"
+  clock data
+  expect text "feedback-preview" == "Updated version"
+  expect text "feedback-save" == "Save draft"
+  tap "feedback-discard"
+  clock settle
+  expect state draft_preview == ""
 
 test "feedback stays here until copied and goes away on discard":
   answer call "feedbackDraft" with "Reviewed draft"
@@ -2348,6 +2477,60 @@ test "About it explains piles access while sharing is available":
   expect text "details-share-more" == "Pile invitations only cover the chapters you chose when you made each link."
   expect layout "details-share" right <= 320
 
+test "About keeps the whole Rate outline tappable beside Add to pile":
+  size 320x640
+  answer call "pilesWith" with []
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect layout "rate-open" width == layout "rating" width
+  expect layout "details-piles" top == layout "rate-open" top
+  expect layout "details-piles" left >= layout "rate-open" right
+  expect layout "details-piles" right <= 300
+  expect layout "details-piles" height == 48
+  expect layout "rate-open" height == 48
+  expect name "details-piles" == "Add to a pile"
+  tap "details-piles"
+  clock settle
+  clock data
+  expect state filing == "1"
+
+test "About wraps a long pile name without shrinking either target":
+  size 320x740
+  prefer root-font-size "26px"
+  answer call "piles" with [{"id":"p1","name":"Holiday","title":"Save for the long train ride home next winter","note":"","count":1,"here":1,"covers":[]}]
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect name "details-piles" == "Change piles. In Save for the long train ride home next winter"
+  expect layout "details-piles" top >= layout "rate-open" bottom
+  expect layout "details-piles" left == layout "rate-open" left
+  expect layout "details-piles" right <= 300
+  expect layout "details-membership" right <= layout "details-piles" right
+  expect layout "details-piles" height >= 48
+  expect layout "details-share" top >= layout "details-piles" bottom
+
+test "About counts several piles beside a long rating":
+  size 364x800
+  answer call "piles" with [{"id":"p1","name":"Rain","title":"Rain","note":"","count":1,"here":1,"covers":[]},{"id":"p2","name":"Snow","title":"Snow","note":"","count":1,"here":1,"covers":[]}]
+  answer call "pilesWith" with ["p1","p2"]
+  answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":[],"makers":[],"maker":null,"way":null,"rating":"no","private":false,"with":[]}
+  clock data
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  clock data
+  expect text "rate-current" == "Not for me"
+  expect text "details-membership" == "2 piles"
+  expect layout "details-piles" top == layout "rate-open" top
+  expect layout "details-piles" left >= layout "rate-open" right
+  expect layout "details-piles" right <= 344
+  expect layout "details-share" top >= layout "details-piles" bottom
+
 test "About it shows the comic without opening its chapter list":
   size 390x844
   clock data
@@ -2527,6 +2710,7 @@ test "select comics and give them tags and a rating in one change":
   tap "check-2"
   tap "batch-review"
   type "batch-tags" "Blue, Sea"
+  expect layout "rating" width == layout "rate-open" width
   tap "rate-open"
   tap "rate-no"
   expect text "rate-current" == "Not for me"
