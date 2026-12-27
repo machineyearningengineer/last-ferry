@@ -1,11 +1,11 @@
-//! Read one OPDS-PSE image without keeping the archive or recording progress.
+//! Read one OPDS-PSE image without keeping the archive or updating local progress.
 use super::{Action, Answer, Asked, Book, Does, Kind, Need, Page, R, Server, json, may};
 use ferry_core::{archive::PAGE, picture};
 use std::{io::Read, path::Path};
 
 pub(crate) const STREAM: Action = Action {
     name: "server-page",
-    says: "Ask a connected server for one picture. It sees which page you ask for. No progress is sent",
+    says: "Ask for one picture. The server sees the page and may change your saved place. Older or unverified Kavita servers may ignore saveProgress=false",
     needs: &[
         Need { name: "at", kind: Kind::Text, must: true, says: "The catalogue page from browse" },
         Need { name: "book", kind: Kind::Text, must: true, says: "A book on that page with streaming available" },
