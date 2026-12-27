@@ -14,6 +14,8 @@ use std::{
 struct How {
     on: bool,
     again: bool,
+    /// Actions due now, after this look, and after the repeat already requested.
+    actions: [usize; 3],
     /// How many times somebody asked.
     asked: u64,
     /// How many have ended.
@@ -28,6 +30,19 @@ pub(crate) struct Looks {
     how: Mutex<How>,
     over: Condvar,
 }
+/// Later looks stay queued until every action due now has finished.
+#[must_use]
+pub(crate) struct Turn<'a>(&'a Looks);
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        let mut how = self.0.how();
+        how.actions[0] -= 1;
+        if how.actions[0] == 0 {
+            self.0.over.notify_all();
+        }
+    }
+}
+
 impl Looks {
     fn how(&self) -> MutexGuard<'_, How> {
         self.how.lock().unwrap_or_else(PoisonError::into_inner)
@@ -47,6 +62,7 @@ impl Looks {
     }
     fn run(&self, mut look: impl FnMut() -> R<bool>) {
         loop {
+            drop(self.over.wait_while(self.how(), |how| how.actions[0] > 0).unwrap_or_else(PoisonError::into_inner));
             let said = catch_unwind(AssertUnwindSafe(&mut look));
             let said = said
                 .unwrap_or_else(|_| Err("Ferry crashed while it looked. Nothing in your folder was changed".into()));
@@ -55,8 +71,9 @@ impl Looks {
             how.found += u64::from(matches!(said, Ok(true)));
             how.why = said.err().map(|e| e.to_string());
             how.on = std::mem::take(&mut how.again);
+            how.actions.rotate_left(1);
+            self.over.notify_all();
             if !how.on {
-                self.over.notify_all();
                 return;
             }
         }
@@ -65,9 +82,18 @@ impl Looks {
     pub(crate) fn on(&self) -> bool {
         self.how().on
     }
-    /// Waits until none is running.
+    /// Reserve a place before releasing the mutex. A later request can't extend this wait.
+    pub(crate) fn turn(&self) -> Turn<'_> {
+        let mut how = self.how();
+        let ahead = usize::from(how.on) + usize::from(how.again);
+        how.actions[ahead] += 1;
+        let until = how.done + ahead as u64;
+        drop(self.over.wait_while(how, |how| how.done < until).unwrap_or_else(PoisonError::into_inner));
+        Turn(self)
+    }
+    #[cfg(test)]
     pub(crate) fn wait(&self) {
-        drop(self.over.wait_while(self.how(), |how| how.on).unwrap_or_else(PoisonError::into_inner));
+        drop(self.turn());
     }
     /// For the app, which asks now and then while one is running.
     pub(crate) fn said(&self) -> Value {
