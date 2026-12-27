@@ -33,7 +33,7 @@ The pictures have their own colours: night `#1b2450`, coral `#f0604d`, sea green
 
 **Fonts.** Commissioner, in the app, on the website and in the logo. [`DESIGN.md`](../DESIGN.md#lettering) says why. Its space is a little wider than it came, because in bold two words read as one. `words.py` does that to `words.ttf`, and cuts the app’s three weights and the website’s smaller copy. Code is in Atkinson Hyperlegible Mono, from the Braille Institute, where I, l and 1 are hard to mix up.
 
-**The line people remember.** “Sites go dark. You stay lit.” Under it: “Your library is yours. Nobody can take it from you.” Say what it’s for in plain words nearby, and name comics as the start, not the limit.
+**The line people remember.** “Sites go dark. You stay lit.” Under it: “Keep your comics on your own device and read them offline.” Say what it’s for in plain words nearby, and name comics as the start, not the limit.
 
 **The hop.** Every half a minute or so the logo jumps, lands before its cargo does, and only just catches the yellow piece. It lives in `site/hop.js`. Keep it rare: it’s a surprise, not decoration. It never plays for people who turn motion off, or while the sea is paused.
 

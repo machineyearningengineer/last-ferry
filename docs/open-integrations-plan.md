@@ -12,7 +12,7 @@ Read this file, AGENTS.md, DESIGN.md, docs/words.md and spec/README.md. Check th
 
 ## Reader experience
 
-One Add to shelf entry. Offer an explicit Paste a link or invitation action, From this device, From a server, From another app and Open a list. Preserve Copy a shelf and Open a link as discoverable shortcuts into the same flow, including direct invitations and deep links. Recognise supported inputs locally after deliberate paste or selection. No clipboard polling or silent network probes. A drop, share extension, camera QR scan or community catalogue should enter the same resolver as each becomes available.
+One Add to shelf entry. Offer From this device, From a server, From another app, Copy a shelf, Open a link and Open a list. Open a link accepts a pasted link or invitation. Keep Copy a shelf available as a shortcut on an empty shelf. Recognise supported inputs locally after deliberate paste or selection. No clipboard polling or silent network probes. A drop, share extension, camera QR scan or community catalogue should enter the same resolver as each becomes available.
 
 Choose → Identify → Preview → Bring in → Done is the mental model. Skip unnecessary steps. Back edits the last answer, keeps safe input and invalidates dependent results. One local file can stay one action when selection clearly authorises a simple reversible add. Require review for unclear matches, potentially destructive changes, outgoing data or unexpected scope. No five-screen onboarding sequence.
 

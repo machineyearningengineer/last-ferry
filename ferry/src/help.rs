@@ -24,7 +24,7 @@ pub(crate) fn hello() -> String {
     let (sail, quiet, plain) = if colours() { (SAIL, QUIET, PLAIN) } else { ("", "", "") };
     let start: String = START.iter().map(|(what, why)| format!("  ferry {what:<24}{quiet}{why}{plain}\n")).collect();
     format!(
-        "\n   █████▌{sail}▐██{plain}\n   █████ {sail}███{plain}\n  ▄▄▄▄▄▄▄▄▄▄▄   Your library is yours.\n  ▜█████████▛   Nobody can take it from you.\n\n\
+        "\n   █████▌{sail}▐██{plain}\n   █████ {sail}███{plain}\n  ▄▄▄▄▄▄▄▄▄▄▄   Your library is yours.\n  ▜█████████▛   Read saved comics offline.\n\n\
          {start}\n  ferry {:<24}{quiet}Everything it can do{plain}\n\n\
          Your files stay where they are. Nothing leaves this computer until you say so.\n",
         "help"
