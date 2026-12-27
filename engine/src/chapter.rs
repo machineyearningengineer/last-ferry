@@ -277,6 +277,14 @@ pub(crate) fn volume(folder: &str) -> bool {
     let told = read(folder, Some(""), None);
     told.volume.is_some() && told.number.is_none() && told.front.is_empty() && told.only.is_empty()
 }
+/// A whole chapter number or a decimal with up to three places.
+pub(crate) fn written_number(s: &str) -> Option<u32> {
+    if !s.bytes().all(|c| c.is_ascii_digit() || c == b'.') {
+        return None;
+    }
+    let (n, end) = value(&s.chars().collect::<Vec<_>>(), 0)?;
+    (end == s.len()).then_some(n)
+}
 /// 10,500 is "10.5".
 pub(crate) fn shown(n: u32) -> String {
     let text = format!("{}.{:03}", n / ONE, n % ONE);

@@ -5,7 +5,9 @@
 | [`proofs/`](proofs) | Can copying, repair and syncing go wrong, in any order? | Models in TLA+ and Lean |
 | [`carry.mjs`](carry.mjs) | Who replaces a missing copy when nobody’s in charge? | A pretend network |
 | [`shards.mjs`](shards.mjs) | Do any 4 of 12 pieces rebuild a page, and how much safer is that than three copies? | Real arithmetic, made-up losses |
+| [Redundant storage](redundancy.md) | When can six providers restore a chapter after four failures? | TLA+ and a separate [decoder experiment](shards-providers.md) |
 | [`near-ferry-test.py`](near-ferry-test.py) | If ferries passed things on for strangers, how often could somebody watching work out what you read? | A pretend network. [See below](#passing-things-on-for-strangers) |
+| [Server pages](server-pages.md) | Does streaming a page change reading progress? | Local Komga and Kavita servers and an iPhone simulator with a test catalogue |
 | [`search.py`](search.py) | Does the real program find a name that was typed badly? | The real program, made-up titles |
 | [`metal/`](metal) | What can Linux do for storing, checking and sending pages? | Linux, in a virtual machine on one Mac |
 | [`pictures/`](pictures) | Which picture format is smallest when it looks the same? | Real pages from a free comic |
@@ -56,3 +58,11 @@ It takes a minute or two. Run again on 25 December 2026 with Python 3.14.6 and n
 - [Erasure coding or copies](https://pmg.csail.mit.edu/pubs/IPTPS05-abstract.html)
 - [The Anonymity Trilemma](https://eprint.iacr.org/2017/954)
 - [Popcorn](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/gupta-trinabh)
+
+[Distribution](proofs/Distribution.tla) models one edition on three hosts. Two hosts
+must have it online before publication. One host can then go offline while a
+copy remains available. Withdrawal takes effect locally when notice arrives.
+An uninformed host can still share, and a private copy can remain. The model
+checks all 368 reachable states. [The negative control](proofs/Distribution2.cfg)
+forgets withdrawals and lets a delayed listing restore an offer. These are
+protocol rules. The model assumes intact storage and does not test a deployed service.

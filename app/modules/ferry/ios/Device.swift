@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 /// Comics live in the app's own Documents folder. The key and the index are kept where nobody tidies them away.
 @MainActor final class Device {
+  let imports = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+  var progress: @Sendable (String) -> Void { { [out = imports.continuation] text in out.yield(text) } }
   nonisolated static let comics: URL? = URL.documentsDirectory
   nonisolated static let home = URL.applicationSupportDirectory.appending(path: "ferry")
   /// What's said when there's no folder. A phone always has one.
@@ -17,8 +19,9 @@ import UniformTypeIdentifiers
 
   /// Every start needs a stop.
   nonisolated static func reach(_ folder: URL) -> Bool { folder.startAccessingSecurityScopedResource() }
-  func add(_ kinds: [UTType]) async -> Int64 {
-    (try? await choose(kinds, many: true) { files in Int64(files.filter { keep($0, in: .documentsDirectory) }.count) }) ?? 0
+  func add(_ kinds: [UTType]) async throws -> Int64 {
+    let files = try await choose(kinds, many: true) { $0 }
+    return try await addComics(files, into: .documentsDirectory, copies: true, progress: progress, other: keep)
   }
   /// The device's own file chooser. Changing your mind is the same as choosing nothing.
   ///
@@ -47,11 +50,12 @@ import UniformTypeIdentifiers
     hang?.sourceView = front.view
     hang?.permittedArrowDirections = []
     hang?.sourceRect = CGRect(x: front.view.bounds.midX, y: front.view.bounds.midY, width: 0, height: 0)
-    return await withCheckedContinuation { answer in
-      sheet.completionWithItemsHandler = { [weak sheet] _, went, _, _ in
+    return try await withCheckedThrowingContinuation { answer in
+      sheet.completionWithItemsHandler = { [weak sheet] _, went, _, error in
         // It may say so again when it closes.
         sheet?.completionWithItemsHandler = nil
-        answer.resume(returning: went)
+        if let error { answer.resume(throwing: error) }
+        else { answer.resume(returning: went) }
       }
       front.present(sheet, animated: true)
     }
@@ -104,7 +108,7 @@ private final class Picker: NSObject, UIDocumentPickerDelegate {
   }
 }
 /// Moves what was chosen in with the rest. A name that's taken gets a number, so nothing is ever replaced.
-private func keep(_ file: URL, in folder: URL) -> Bool {
+private nonisolated func keep(_ file: URL, in folder: URL) -> Bool {
   let (name, kind) = (file.deletingPathExtension().lastPathComponent, file.pathExtension)
   let names = ["\(name).\(kind)"] + (2...99).map { "\(name) \($0).\(kind)" }
   return names.contains { (try? FileManager.default.moveItem(at: file, to: folder.appending(path: $0))) != nil }

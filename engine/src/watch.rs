@@ -23,21 +23,70 @@ const LATER: Duration = Duration::from_secs(3600);
 /// What was read and still doesn't match the shelf: how it was, when to try again, and how long to wait after that.
 type Tried = HashMap<PathBuf, (Option<Stamp>, Instant, Duration)>;
 
+/// Leave two thirds of the time for complete looks. Each clock pays for its own work, so even if both are
+/// always busy, together they spend at most a hundredth of the time looking. Small shelves always fit a full look.
+struct Next {
+    full: Instant,
+    folders: Instant,
+}
+impl Next {
+    /// Charge the attempt to the clock that started it, including failures and recovery.
+    fn attempt(
+        &mut self,
+        clock: impl Fn() -> Instant,
+        look: impl FnOnce(bool) -> R<Changes>,
+    ) -> (Duration, R<Changes>) {
+        let start = clock();
+        let full = start >= self.full;
+        let seen =
+            catch_unwind(AssertUnwindSafe(|| look(full))).unwrap_or_else(|_| Err("couldn't look at the folder".into()));
+        (self.after(full, start, clock()), seen)
+    }
+
+    fn after(&mut self, full: bool, start: Instant, end: Instant) -> Duration {
+        let took = end.duration_since(start);
+        if full {
+            self.full = end + took * (SHARE * 3 / 2);
+        } else {
+            self.folders = end + took * (SHARE * 3);
+        }
+        self.full.min(self.folders).saturating_duration_since(end).max(OFTEN)
+    }
+}
+
+#[derive(Default)]
+struct Observations {
+    dirs: scan::Folders,
+    last: Changes,
+    consecutive: bool,
+}
+impl Observations {
+    fn look(&mut self, shelf: &Shelf, full: bool) -> R<Changes> {
+        // Keep paths as listing hints across errors and panics, never as evidence for settlement.
+        let consecutive = std::mem::take(&mut self.consecutive);
+        let now = self.dirs.changes(shelf, &self.last, full)?;
+        let ready = if consecutive { settled(&self.last, &now) } else { Changes::new() };
+        self.last = now;
+        self.consecutive = true;
+        Ok(ready)
+    }
+}
+
 /// Looks for as long as it's `open`.
 pub(crate) fn keep(shelf: &Shelf, home: &Path, open: &dyn Fn() -> bool) {
-    let (mut wait, mut last, mut said, mut tried) = (OFTEN, Changes::new(), String::new(), Tried::new());
+    let (mut wait, mut said, mut tried) = (OFTEN, String::new(), Tried::new());
+    let mut looks = Observations::default();
+    let now = Instant::now();
+    let mut next = Next { full: now, folders: now };
     loop {
         sleep(wait);
         if !open() {
             return;
         }
-        let start = Instant::now();
-        let seen = catch_unwind(AssertUnwindSafe(|| scan::changes(shelf)));
-        wait = (start.elapsed() * SHARE).max(OFTEN);
-        let done = seen.unwrap_or_else(|_| Err("couldn't look at the folder".into())).and_then(|now| {
-            let ready = settled(&last, &now);
-            tried.retain(|path, (was, ..)| now.get(path) == Some(was));
-            last = now;
+        let (delay, seen) = next.attempt(Instant::now, |full| looks.look(shelf, full));
+        wait = delay;
+        let done = seen.and_then(|ready| {
+            tried.retain(|path, (was, ..)| looks.last.get(path) == Some(was));
             due(&mut tried, ready, Instant::now, |some| scan::scan_only(shelf, Look::New, None, Some(some)).map(drop))?;
             sign::refresh(shelf, home) // somebody may have copied something into it too
         });
@@ -74,7 +123,7 @@ fn due(
 }
 /// What's finished changing. A folder that's still being filled waits until two looks in a row see the same, so half a
 /// chapter is never signed as a whole one.
-fn settled(last: &Changes, now: &Changes) -> Changes {
+pub(crate) fn settled(last: &Changes, now: &Changes) -> Changes {
     let moved = |a: &Changes, b: &Changes| -> HashSet<_> {
         a.iter()
             .filter(|(at, is)| b.get(*at) != Some(*is))
@@ -91,6 +140,70 @@ mod tests {
     use super::*;
     use proptest::{collection::hash_map, option, prelude::*};
     use std::{cell::Cell, sync::LazyLock};
+
+    #[test]
+    fn complete_and_between_looks_pay_for_their_own_time() {
+        let start = Instant::now();
+        let mut next = Next { full: start, folders: start };
+        let after = |ms| start + Duration::from_millis(ms);
+        assert_eq!(next.after(true, start, after(1000)), OFTEN);
+        assert_eq!(next.full, after(151000));
+        assert_eq!(next.after(false, after(6000), after(6040)), Duration::from_secs(12));
+        assert_eq!(next.after(false, after(18040), after(19040)), Duration::from_millis(131960));
+        assert_eq!(next.after(true, after(151000), after(151010)), OFTEN);
+        assert_eq!(next.folders, after(319040));
+    }
+
+    #[test]
+    fn failed_looks_pay_only_on_their_own_clock() {
+        let start = Instant::now();
+        let mut next = Next { full: start, folders: start };
+        let end = start + Duration::from_secs(2);
+        next.after(true, start, end);
+        let quick = end + OFTEN;
+        let (wait, failed) = next.attempt(
+            || quick,
+            |full| {
+                assert!(!full);
+                Err("unplugged".into())
+            },
+        );
+        assert_eq!(failed.unwrap_err().to_string(), "unplugged");
+        assert_eq!(wait, OFTEN);
+        assert_eq!(next.full, end + Duration::from_secs(300));
+        let retry = quick + OFTEN;
+        assert_eq!(next.after(false, retry, retry + Duration::from_secs(1)), Duration::from_secs(289));
+        let full = next.full;
+        assert_eq!(next.after(true, full, full + Duration::from_secs(2)), Duration::from_secs(9));
+    }
+
+    #[test]
+    fn a_drive_gap_keeps_listing_hints_but_breaks_settlement() -> R<()> {
+        use std::fs;
+        let t = crate::entry::tests::Home::new("drive-gap");
+        let root = t.0.join("books");
+        let dir = root.join("series");
+        let away = t.0.join("away");
+        fs::create_dir_all(&dir)?;
+        fs::create_dir(root.join("other"))?;
+        let shelf = Shelf::open(&t.0.join("data"), &root)?;
+        let mut looks = Observations::default();
+        assert!(looks.look(&shelf, true)?.is_empty());
+        let file = dir.join("new.cbz");
+        fs::write(&file, [])?;
+        looks.dirs.changed(&dir);
+        assert!(looks.look(&shelf, false)?.is_empty());
+        let first = looks.last.clone();
+        assert!(first.contains_key(&file));
+        fs::rename(&root, &away)?;
+        assert!(looks.look(&shelf, false).is_err());
+        fs::rename(&away, &root)?;
+        assert!(looks.look(&shelf, false)?.is_empty());
+        assert_eq!(looks.last, first);
+        assert!(looks.dirs.listed <= 2, "leave the unchanged sibling alone");
+        assert_eq!(looks.look(&shelf, false)?, first);
+        Ok(())
+    }
 
     fn some() -> impl Strategy<Value = Changes> {
         let stamp = option::of((0..3i64).prop_map(|size| Stamp { size, changed: 1, touched: 1, inode: 1 }));

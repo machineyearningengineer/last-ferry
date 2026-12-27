@@ -117,6 +117,19 @@ fn a_changed_name_is_a_fix() {
     let (_, named) = desk.now("Low Tide/Chapter 1", &[1, 2, 3]);
     assert_eq!((says(&named), named.title.as_str()), ((2, Some(first)), "Chapter 1"));
 }
+/// The new name is written down before the old one is forgotten.
+#[test]
+fn a_changed_name_is_a_fix_even_if_an_app_was_looking() {
+    let desk = Desk::new();
+    let (first, _) = desk.now("Low Tide/Chaptre 1", &[1, 2, 3]);
+    desk.shelf.db.run("update series set private = 1", []).unwrap();
+    desk.shelf.set("known", "1").unwrap();
+    desk.put("Low Tide/Chapter 1", &[1, 2, 3]);
+    crate::sign::early(&desk.shelf, &desk.key, &[Path::new("/comics/Low Tide/Chapter 1.cbz")]).unwrap();
+    desk.gone("Low Tide/Chaptre 1");
+    desk.sign();
+    assert_eq!(says(&desk.is("Low Tide/Chapter 1").1), (2, Some(first)));
+}
 #[test]
 fn touching_an_old_try_leaves_the_later_one_newest() {
     let desk = Desk::new();

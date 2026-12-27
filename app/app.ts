@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, draft, folder, open, save, uncarry } from "local/ferry";
+import { ask, bare, carried, discussion, draft, folder, open, save, streamPage, uncarry } from "local/ferry";
 
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;
@@ -7,7 +7,7 @@ type Edition = {
   newer: string | null; fixed: number[] | null; note: string | null; changed: string | null;
 };
 type Series = {
-  id: string; title: string; here: number; chapters: number; read: number; cover: string | null; first: string | null; sending: boolean;
+  id: string; title: string; here: number; chapters: number; missing: number; read: number; cover: string | null; first: string | null; sending: boolean;
   matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null; job: string;
 };
 type Coming = {
@@ -15,7 +15,7 @@ type Coming = {
   from: string | null; why: string; over: boolean; odd: string[];
 };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
-type About = Omit<Series, "matched" | "coming" | "job"> & { rating: string | null; usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
+type About = Omit<Series, "matched" | "coming" | "job"> & { sources: string | null; rating: string | null; usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number; opens: boolean };
 
 function read(text: string) {
@@ -40,13 +40,20 @@ const edition = (e: Edition): Edition => ({
 });
 
 const row = (s: Series): Series => ({
-  id: s.id, title: s.title, here: s.here, chapters: s.chapters, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
+  id: s.id, title: s.title, here: s.here, chapters: s.chapters, missing: s.missing ?? 0, read: s.read, cover: s.cover, first: s.first, sending: s.sending,
   matched: s.matched ?? null, now: s.now ? edition(s.now) : null, coming: null, job: "",
 });
 
 // `_visit` goes up when the folder may have changed, or you've read something, so the answer is asked for again.
-export async function home(_visit: number): Promise<string> {
-  return read(await open());
+// It opens before anybody has looked at what changed. `look` goes up each time somebody is asked to.
+export async function home(_visit: number): Promise<{ at: string; look: number }> {
+  const at = read(await open());
+  return { at, look: (await act("looking", {})).asked };
+}
+// How that's going. `done` is how many looks have ended, and `found` is how many of them found something.
+export async function looking(_look: number): Promise<{ on: boolean; done: number; found: number; why: string }> {
+  const { on, done, found, why } = await act("looking", {});
+  return { on, done, found, why: why ?? "" };
 }
 export async function shelf(after: string, show: string, sort: string): Promise<{ series: Series[]; next: string | null }> {
   // A pile is asked for by itself.
@@ -55,29 +62,66 @@ export async function shelf(after: string, show: string, sort: string): Promise<
   const { series, next } = await act("series", { ...part, sort, after, most: 60 });
   return { series: series.map(row), next };
 }
+// Activity includes paired devices. Only guests count towards the daily allowance or obey the sharing pause.
+function amount(n: number) {
+  if (n < 1000) return n === 1 ? "1 byte" : `${n} bytes`;
+  const unit = n >= 1e9 ? 1e9 : n >= 1e6 ? 1e6 : 1000;
+  return `${Math.round(n * 10 / unit) / 10} ${unit === 1e9 ? "GB" : unit === 1e6 ? "MB" : "KB"}`;
+}
+export async function sharing(_visit: number) {
+  const { sending_to: recent, paused } = await act("state", {});
+  const { guests, public: open } = await act("guests", {});
+  const { sent_today: sent, limit } = await act("limit", {});
+  const today = limit === null ? amount(sent) : `${amount(sent)} of ${amount(limit)}`;
+  return { recent, paused, sent, today, enabled: paused || open || guests.length > 0 };
+}
+export async function pauseSharing(pause: boolean): Promise<boolean> {
+  const answer = await act("pause", pause ? {} : { off: true });
+  if (answer.paused !== pause) throw new Error("Sharing didn’t change");
+  return answer.paused;
+}
+
 // How many comics are in each part of the shelf.
 export async function tally(_at: string): Promise<{ fresh: number; reading: number; read: number; lacking: number }> {
   const { new: fresh, reading, read, lacking } = await act("state", {});
   return { fresh, reading, read, lacking };
 }
-export async function reading(_visit: number): Promise<Series[]> {
-  return (await act("reading", { most: 12 })).series.map(row);
+export async function reading(_visit: number): Promise<{ s: Series; preview: string | null }[]> {
+  const { series } = await act("reading", { most: 12 });
+  return series.map((s: Series & { preview?: string }) => ({ s: row(s), preview: s.preview ?? null }));
 }
 export async function find(words: string, _visit: number): Promise<{ series: Series[]; guess: boolean }> {
   const { series, guess } = await act("find", { words, most: 60 });
   return { series: series.map(row), guess };
 }
-export async function about(series: string, _visit: number): Promise<About> {
+export async function about(series: string, visit: number): Promise<About> {
+  const credits = refreshCredits(series, visit);
   const it = await act("about", { series });
   const { matched: _, coming: __, job: ___, ...plain } = row(it);
-  const { maker, lang } = await usually(series);
+  const { maker, lang } = await firstCredits(credits);
   // Whoever made a chapter is named beside it, or in `usual`. Naming them here too would say it twice.
-  return { ...plain, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, rating: it.rating ?? null, private: it.private, with: it.with };
+  const labels = new Map([["title", "Title"], ["creator", "Creator"], ["summary", "Summary"], ["genres", "Tags"]]);
+  const sources = Object.entries(it.sources || {}).map(([field, label]) => (labels.get(field) || field) + ", " + label).join("\n");
+  return { ...plain, sources: sources || null, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, rating: it.rating ?? null, private: it.private, with: it.with };
+}
+// Keep only the two strings for searches on this visit. A fresh header or list
+// replaces the entry, so a late answer can only update its own visit.
+type Credits = { series: string; visit: number; usual?: { maker: string; lang: string } };
+let currentCredits: Credits | undefined;
+function refreshCredits(series: string, visit: number): Credits {
+  currentCredits = { series, visit };
+  return currentCredits;
+}
+async function firstCredits(credits: Credits) {
+  if (!credits.usual) {
+    const { works } = await act("shelf", { series: credits.series, after: "", most: 500 });
+    credits.usual = usually(works);
+  }
+  return credits.usual;
 }
 // Who made most of a series, and in which language. It's said once at the top, so a row only says what's different about it.
 // Nothing, if a chapter doesn't say, because then the top would be claiming it too.
-async function usually(series: string) {
-  const { works } = await act("shelf", { series, after: "", most: 500 });
+function usually(works: Chapter[]) {
   const shared = (of: (c: Chapter) => string) => {
     const said: string[] = works.map(of);
     const most = said.toSorted().at(said.length >> 1) ?? "";
@@ -86,15 +130,18 @@ async function usually(series: string) {
   return { maker: shared((c) => c.maker), lang: shared((c) => tongue(c.lang)) };
 }
 // Every chapter, so any of them is one flick away. Each is a few hundred bytes, and only what's on the screen is drawn.
-export async function chapters(series: string, words: string, newest: boolean, _visit: number): Promise<Chapter[]> {
+export async function chapters(series: string, words: string, newest: boolean, visit: number): Promise<Chapter[]> {
+  const credits = words && currentCredits?.series === series && currentCredits.visit === visit
+    ? currentCredits : refreshCredits(series, visit);
   let all: Chapter[] = [];
   let after = "";
   do {
     const { works, next } = await act("shelf", words ? { series, words, most: 60 } : { series, after, most: 500 });
+    if (!words && !after) credits.usual = usually(works);
     all = all.concat(works);
     after = next ?? "";
   } while (after && all.length < 5000);
-  const { maker, lang } = await usually(series);
+  const { maker, lang } = await firstCredits(credits);
   if (newest && !words) all.reverse();
   const volumes = !words && all.some((c) => c.volume);
   return all.map((c, i) => {
@@ -104,11 +151,11 @@ export async function chapters(series: string, words: string, newest: boolean, _
     return { ...e, credit, came: Boolean(all.at(newest ? i + 1 : Math.max(0, i - 1))?.done), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet", ends: words ? "top bottom" : `${i === 0 ? "top" : ""} ${i === all.length - 1 ? "bottom" : ""}` };
   });
 }
-export async function chapter(release: string, opening: number) {
+export async function chapter(release: string, opening: number, linked: boolean) {
   const { series_id, rows, pages, before, after, others, way, way_chosen, marks, ...it } = await act("pages", { release });
   // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
-  if (it.away === "asleep") await act("resume", { id: release, ahead: 2 });
-  else if (after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
+  if (!linked && it.away === "asleep") await act("resume", { id: release, ahead: 2 });
+  else if (!linked && after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
   const all: Page[] = pages.map((p: Page, i: number) => ({ at: i + 1, print: p.print, wide: p.wide, tall: p.tall, opens: p.opens }));
   // Which pages sit side by side was decided by the core. This only cuts the list where it said.
   let from = 0;
@@ -174,7 +221,7 @@ export async function stay(series: string, maker: string): Promise<boolean> {
   return true;
 }
 type Moving = {
-  id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; read: number; release: string | null;
+  id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; missing: number; read: number; release: string | null;
   label: string | null; have: number; pages: number; after: number; paused: boolean; stuck: string | null;
   // Only from a server.
   place?: string | null; from?: string; comics?: number; over?: boolean; refused?: { title: string; why: string }[];
@@ -190,7 +237,7 @@ export async function coming(_visit: number): Promise<Series[]> {
     const place = c.from ? c.place : c.id;
     const id = place && !rows.some((r) => r.id === place) ? place : c.id;
     rows.push({
-      id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null, job: c.from ? c.id : "",
+      id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, missing: c.missing ?? 0, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null, job: c.from ? c.id : "",
       coming: {
         release: c.release ?? "", label: c.label ?? "", have: c.have, pages: c.comics ?? c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck),
         from: c.from ?? null, why: c.from ? c.stuck ?? "" : "", over: c.over ?? false, odd: [...new Set((c.refused ?? []).map((o) => `${o.title}: ${o.why}`))].slice(0, 500),
@@ -237,8 +284,28 @@ export async function removed(_visit: number): Promise<(Omit<Removed, "bytes"> &
   const { removed: all } = await act("removed", {});
   return all.map(({ bytes, ...r }: Removed) => ({ ...r, size: bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} KB` : `${Math.round(bytes / 1e6)} MB` }));
 }
-export async function copyFrom(link: string): Promise<{ from: string; queued: number; unreadable: number }> {
-  const { from, queued, unreadable } = await act("copy", { link });
+export async function readerLink(release: string, n: number): Promise<string> {
+  const { portable, pages } = await act("pages", { release, portable: true });
+  if (n === 0) return portable;
+  const page = pages[n - 1];
+  if (!page?.portable || pages.findIndex((p: Page) => p.print === page.print) !== n - 1)
+    throw new Error("This page repeats. Copy the chapter link instead.");
+  return page.portable;
+}
+
+// An incoming link can be inspected locally. Only an explicit second press may look on another shelf.
+export async function openComic(link: string, via: string, fetch: boolean): Promise<{ release: string; page: number }> {
+  if (fetch) {
+    const copy = await act("copy", via ? { link, via } : { link });
+    if (!copy.release || copy.removed) throw new Error("This chapter is unavailable.");
+  }
+  const it = await act("pages", { release: link });
+  if (!fetch && it.away) throw new Error("This chapter is not on this device.");
+  return { release: it.release, page: it.target_page ?? 0 };
+}
+
+export async function copyFrom(link: string, via: string): Promise<{ from: string; queued: number; unreadable: number }> {
+  const { from, queued, unreadable } = await act("copy", via ? { link, via } : { link });
   return { from, queued, unreadable: unreadable.length };
 }
 // A Mac's own window buttons, hidden while you read.
@@ -293,22 +360,49 @@ type Host = { at: string; title: string };
 export async function servers(_visit: number): Promise<Host[]> {
   return (await act("browse", {})).servers.map((s: Host) => ({ at: s.at, title: s.title }));
 }
-export async function connect(address: string, user: string, password: string): Promise<Host> {
+// Parse locally for the confirmation screen. Never echo a private path, query or user info.
+export async function destination(address: string, kind: string) {
+  const match = /^(https?):\/\/(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:\d{1,5})?(?:[/?]|$)/i.exec(address);
+  if (!match || /[\s\\#]/.test(address)) throw new Error("Check the server address.");
+  const plain = match[1].toLowerCase() === "http";
+  const host = match[2].toLowerCase();
+  const port = match[3] || "";
+  const loop = host === "127.0.0.1" || host === "[::1]";
+  const octets = host.split(".");
+  const local = loop || (octets.length === 4 && octets.every(n => /^(0|[1-9][0-9]{0,2})$/.test(n) && +n <= 255) &&
+    (octets[0] === "10" || (octets[0] === "192" && octets[1] === "168") || (octets[0] === "172" && +octets[1] >= 16 && +octets[1] <= 31)));
+  if ((port && (+port.slice(1) > 65535 || +port.slice(1) < 1)) ||
+      (plain && (!local || (kind === "Kavita" && !loop) || (!loop && address.replace(match[0], "") !== "")))) {
+    throw new Error("Use HTTPS for this connection.");
+  }
+  return { origin: (plain ? "http://" : "https://") + host + port, plain };
+}
+export async function connect(address: string, user: string, password: string, kind: string, origin: string): Promise<Host> {
+  const checked = await destination(address, kind);
+  if (origin !== checked.origin || ((checked.plain || kind === "Kavita") && (user || password))) throw new Error("Review this address again.");
   try {
-    const { at, server } = await act("connect", user ? { address, user, password } : { address });
+    const extra = kind === "Kavita" ? { profile: "opds:kavita-atom:0" } : user ? { user, password } : {};
+    const { at, server } = await act("connect", { address, ...extra });
     return { at, title: server };
   } catch (e) {
-    // The command line is told which option to add. Here there's a box for it.
-    if (e instanceof Error && e.message.includes("--user")) throw new Error("The server wants your name and password there. For Kavita, paste the OPDS link from your settings there instead");
-    throw e;
+    if (e instanceof Error && e.message.includes("--user") && !checked.plain && kind !== "Kavita") throw new Error("Sign in to this server.");
+    throw new Error(checked.plain ? "Try a secure HTTPS address." : user ? "Check your name and password." : "Couldn’t connect. Check the address and try again.");
   }
 }
 export async function disconnect(server: string): Promise<boolean> {
   await act("disconnect", { server });
   return true;
 }
+type ServerSharing = { server: string; series: { id: string; title: string; private: boolean }[]; public: boolean; confirm: string; applied: boolean };
+// Keep the entire list visible for review. The engine checks that the confirmation still covers it.
+export async function serverSharing(server: string, mode: string, confirm: string): Promise<ServerSharing> {
+  if (!["", "share", "hide"].includes(mode) || (!mode && confirm)) throw new Error("Choose whether to share or hide these series.");
+  const change = mode === "share" ? { share: true } : mode === "hide" ? { hide: true } : {};
+  const result = await act("server-sharing", { server, ...change, ...(confirm ? { confirm } : {}) });
+  return { server: result.server, series: result.series, public: result.public, confirm: result.confirm ?? "", applied: result.applied ?? false };
+}
 // `on` is the page it's on, which is where to keep it from.
-type Thing = { id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
+type Thing = { stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
 // `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
 // several are asked at once and each has its own trouble.
@@ -320,13 +414,29 @@ export async function browse(leaf: string): Promise<Listing> {
   } catch (e) {
     return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
   }
-  const folders = page.folders.map((f: Host) => ({ id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
-  const books = page.books.map((b: { title: string; book: string; here: boolean; why: string | null; keep: string }) => ({ id: b.book, title: b.title, on: page.at, at: null, here: b.here, why: b.why ?? "", keep: b.keep }));
+  const folders = page.folders.map((f: Host) => ({ stream: 0, progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
+  const books = page.books.map((b: { stream_pages?: number | null; progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({
+    stream: streamCount(b.stream_pages), progress: !!b.progress, id: b.book, title: b.title, on: page.at,
+    at: null, here: b.here, why: b.why ?? "", keep: b.keep,
+  }));
   // A server may list one thing twice, and a list on a screen can't.
   const things: Thing[] = [...folders, ...books];
   const seen = new Set<string>();
   const once = things.filter((t) => !seen.has(t.id) && seen.add(t.id));
   return { leaf, on: page.at, why: "", series: page.series, keep: page.keep, things: once.slice(0, 5000), next: page.next };
+}
+// OPDS counts fit a u32. Only one page is held at a time, regardless of the book’s length.
+function streamCount(n?: number | null): number {
+  return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 4294967295 ? n : 0;
+}
+export async function streamed(at: string, book: string, page: number): Promise<string> {
+  if (!streamCount(page)) throw new Error("Choose a page in this book.");
+  return streamPage({ at, book, page });
+}
+// A comparison never sends the local page. Only the button for that direction includes a flag.
+export async function serverProgress(at: string, book: string, direction: string): Promise<{ server: string; here: string; there: string; ahead: boolean; behind: boolean }> {
+  const result = await act("server-progress", { at, book, ...(direction === "send" ? { send: true } : direction === "take" ? { take: true } : {}) });
+  return { server: result.server, here: result.here, there: result.there, ahead: result.send, behind: result.take };
 }
 // One comic, or everything in a series if you don't say which. It comes by itself, like anything else that's arriving.
 export async function keepFrom(at: string, book: string): Promise<boolean> {
@@ -334,11 +444,16 @@ export async function keepFrom(at: string, book: string): Promise<boolean> {
   return true;
 }
 // What you remember, whether or not it's here.
-type Kept = { id: string; title: string; kind: string; along: string; upto: string; here: boolean; maybe: { id: string; title: string } | null };
-type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; links: string[]; series?: unknown[]; maybe?: { id: string; title: string }[] };
+type Kept = { id: string; title: string; kind: string; along: string; upto: string; score: string; here: boolean; maybe: { id: string; title: string } | null };
+type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; score?: string | null; links: string[]; series?: unknown[]; maybe?: { id: string; title: string }[] };
 const told = (e: Told, n: number): Kept => ({
-  id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
+  id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", score: e.score ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
 });
+// An existing entry keeps its state, dates and progress.
+export async function rememberTitle(title: string): Promise<string> {
+  const entry = await act("remember", { title });
+  return entry.title;
+}
 export async function remembered(words: string, _visit: number): Promise<{ all: Kept[]; count: number }> {
   if (words) {
     const { remembered: all, all: count } = await act("remembered", { words, most: 100 });
@@ -355,9 +470,17 @@ export async function matchUp(id: string, series: string, yes: boolean): Promise
   return true;
 }
 type Trial = { source: string; whole: boolean; fresh: number; more: number; filled: number; same: number; removed: number; lost: number; parts: number; hides: number; scores: number; notes: number; odd: string[]; rows: Kept[] };
+type MatchedField = { key: string; name: string; heading: string };
+export async function csvHeadings(file: string): Promise<{ names: string[]; fields: MatchedField[] }> {
+  const { headers, fields } = await act("import", { file, headings: true });
+  const labels = { title: "Title", kind: "Kind", state: "Status", upto: "Last chapter", began: "Started", ended: "Finished", stars: "Stars out of 5", score: "Score out of 100", link: "External ID", note: "Note (count only)" };
+  const suggestions = new Map(Object.entries(fields as Record<string, string>));
+  return { names: headers, fields: Object.entries(labels).map(([key, name]) => ({ key, name, heading: suggestions.get(key) ?? "" })) };
+}
 // A list from somewhere else: a file, or your name at a place that can be asked. `only` says what it would bring, and changes nothing.
-export async function importList(file: string, from: string, name: string, only: boolean): Promise<Trial> {
-  const it = await act("import", { ...(file ? { file } : { from, name }), try: only, most: 50 });
+export async function importList(file: string, from: string, name: string, only: boolean, fields: MatchedField[]): Promise<Trial> {
+  const columns = fields.length ? { columns: JSON.stringify(Object.fromEntries(fields.map(f => [f.key, f.heading]))) } : {};
+  const it = await act("import", { ...(file ? { file, ...columns } : { from, name }), try: only, most: 50 });
   const odd = it.odd.map((o: { title: string; why: string }) => `${o.title}. ${o.why}`);
   return {
     source: it.from, whole: it.whole, fresh: it.new, more: it.more, filled: it.filled, same: it.same, removed: it.removed, lost: it.left, parts: it.parts, hides: it.private, scores: it.scores, notes: it.notes, odd: [...new Set<string>(odd)], rows: it.rows.map(told),
@@ -374,7 +497,7 @@ export async function exportAll(): Promise<boolean> {
 type Heap = { id: string; name: string; title: string; note: string; count: number; here: number; covers: string[] };
 type Comic = Series & { number: number; face: boolean };
 type Stacked = { id: string; says: string; undo: string };
-const heap = (h: Heap): Heap => ({ id: h.id, name: h.name, title: h.title, note: h.note, count: h.count, here: h.here, covers: h.covers });
+const heap = (h: Heap & { first_title?: string }): Heap => ({ id: h.id, name: h.name, title: h.name || (h.count > 1 && h.first_title ? `${h.first_title} + ${h.count - 1}` : h.title), note: h.note, count: h.count, here: h.here, covers: h.covers });
 const stacked = (id: string, says: string, ...back: [string, object][]): Stacked => ({ id, says, undo: back.length ? JSON.stringify(back) : "" });
 
 export async function piles(_at: string): Promise<Heap[]> {
@@ -385,7 +508,7 @@ export async function pilesWith(series: string, _turn: number): Promise<string[]
 }
 export async function inPile(id: string, _at: string) {
   const { pile, removed } = await act("piles", { id });
-  const none = { here: 0, chapters: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
+  const none = { here: 0, chapters: 0, missing: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
   const all = pile.comics.slice(0, 500).map((c: Comic) => ({ number: c.number, face: c.face, s: c.id ? row(c) : { ...none, id: "", title: c.title } }));
   return { id: removed ? "" : pile.id, name: pile.name, note: pile.note, tags: pile.tags ?? [], all };
 }
@@ -436,6 +559,46 @@ export async function stepBack(undo: string): Promise<boolean> {
 }
 
 // What you made of a comic, and your tags.
+type Candidate = { print: string; title: string; label: string; wide: number; tall: number; small: boolean; page: number; pages: number; release: string };
+export async function coverChoices(series: string, release: string, skip: number, _visit: number): Promise<{ pictures: Candidate[]; current: string | null; picked: boolean; next: number }> {
+  return await act("covers", { series, ...(release ? { release } : {}), skip });
+}
+export async function setCover(series: string, cover: string): Promise<boolean> {
+  await act("correct", { series, cover });
+  return true;
+}
+type Suggestion = { id: string; title: string; year: string; creator: string; summary: string; genres: string };
+export async function lookup(title: string, source: string): Promise<{ matches: Suggestion[] }> {
+  if (!title.trim()) throw new Error("Enter a title.");
+  if (source === "library") {
+    const { series } = await act("find", { words: title, most: 5 });
+    const matches = await Promise.all(series.map(async (s: Series) => {
+      const book = await act("about", { series: s.id });
+      return { id: s.id, title: book.original_title || book.title, year: "", creator: book.people.filter((p: string) => !book.makers.includes(p)).join(", "), summary: book.blurb, genres: book.tags.slice(0, 12).join(", ") };
+    }));
+    return { matches };
+  }
+  if (source === "anilist") {
+    const { matches } = await act("lookup", { from: source, title });
+    return { matches };
+  }
+  if (source.startsWith("server:")) {
+    const at = source.slice(7);
+    if (!at || !(await servers(0)).some(h => h.at === at)) throw new Error("Select a connected server.");
+    const page = await browse(at + " " + title);
+    if (page.why) throw new Error(page.why);
+    return { matches: page.things.filter(t => t.at).slice(0, 5).map(t => ({ id: t.id, title: t.title, year: "", creator: "", summary: "", genres: "" })) };
+  }
+  throw new Error("Choose where to find details.");
+}
+export async function saveDetails(series: string, title: string, creator: string, summary: string, genres: string, source: string): Promise<boolean> {
+  await act("correct", { series, source, ...(title ? { title } : {}), ...(creator ? { creator } : {}), ...(summary ? { summary } : {}), ...(genres ? { genres } : {}) });
+  return true;
+}
+export async function correct(target: string, chapter: boolean, title: string, number: string, reset: boolean): Promise<boolean> {
+  await act("correct", { ...(chapter ? { release: target } : { series: target }), ...(title ? { title } : {}), ...(number ? { number } : {}), reset });
+  return true;
+}
 export async function rate(series: string, how: string): Promise<boolean> {
   await act("rate", { series, as: how });
   return true;
@@ -445,10 +608,14 @@ export async function tags(_visit: number): Promise<{ tag: string; count: number
 }
 // On one comic you see it change where you pressed. On a pile it's said, and only the ones that changed go back.
 export async function tagIt(series: string, pile: string, tag: string, off: boolean): Promise<Stacked> {
-  const { tags, changed } = await act("tag", { ...(pile ? { pile } : { series }), tag, off });
-  if (!pile) return stacked("", "");
-  if (!changed.length) return stacked("", "");
-  return stacked("", `${off ? "Took" : "Put"} ${tags.join(", ")} ${off ? "off" : "on"} ${changed.length} comic${changed.length === 1 ? "" : "s"}`, ["tag", { series: changed.join(","), tag, off: !off }]);
+  if (pile) return batchResult(await act("batch", { pile, tag, off }));
+  await act("tag", { series, tag, off });
+  return stacked("", "");
+}
+const batchResult = (result: { says: string; undo: string }) => result.undo
+  ? stacked("", result.says, ["batch", { undo: result.undo }]) : stacked("", result.says);
+export async function editSeveral(series: string, tag: string, off: boolean, rating: string, replace: boolean): Promise<Stacked> {
+  return batchResult(await act("batch", { series, tag, off, as: rating, replace }));
 }
 
 // What was typed, as pills. The words are ours, and what they mean is the engine's.
@@ -459,13 +626,15 @@ const SAYS = new Map([
   ["added:today", "Added today"], ["added:week", "Added this week"], ["added:month", "Added this month"], ["added:year", "Added this year"],
   ["opened:today", "Opened today"], ["opened:week", "Opened this week"], ["opened:month", "Opened this month"], ["opened:year", "Opened this year"],
 ]);
-const HOW = new Map([["by", "By "], ["pile", "In "], ["from", "From "], ["added", "Added "], ["opened", "Opened "]]);
+const HOW = new Map([["by", "By "], ["translator", "Translated by "], ["pile", "In "], ["from", "From "], ["added", "Added "], ["opened", "Opened "]]);
 const says = (key: string, value: string) => SAYS.get(`${key}:${value}`) ?? (key === "lang" ? tongue(value.toLowerCase()) : `${HOW.get(key) ?? ""}${value}`);
+type Offered = { value: string; text: string; on: boolean; off: boolean; include: string; exclude: string };
+const offers = (all: Offered[], language = false) => all.map(({ value, text, on, off, include, exclude }) =>
+  ({ text, on, off, include, exclude, says: language ? tongue(value.toLowerCase()) : value }));
 export async function sought(where: string, _visit: number) {
-  if (!where) return { all: [], words: "", odd: [], count: 0 };
-  const it = await act("series", { where, most: 1 });
+  const it = await act("series", { where, most: 1, filters: true });
   const all = it.where.slice(0, 100).map((f: Filter) => ({ key: f.key, text: f.text, not: f.not, says: `${f.not ? "Not " : ""}${f.any.map((v) => says(f.key, v)).join(" or ")}` }));
-  return { all, words: it.words, odd: it.odd, count: it.count };
+  return { all, words: it.words, odd: it.odd, count: it.count, tags: offers(it.filters.tags), languages: offers(it.filters.languages, true), translators: offers(it.filters.translators) };
 }
 export async function kept(_visit: number): Promise<{ id: string; name: string; where: string; count: number }[]> {
   return (await act("views", {})).views.map((v: { id: string; name: string; where: string; count: number }) => ({ id: v.id, name: v.name, where: v.where, count: v.count }));
@@ -482,4 +651,89 @@ export async function dropView(id: string, name: string, where: string): Promise
 export async function others(_visit: number): Promise<{ name: string; where: string; count: number }[]> {
   const { people } = await act("people", {});
   return people.filter((p: { yours: boolean }) => !p.yours).map((p: { name: string; where: string; count: number }) => ({ name: p.name, where: p.where, count: p.count }));
+}
+
+// A reading list has no addresses or invitations. Only the recipient decides to keep it.
+export async function writePile(id: string, ratings: boolean, page: boolean): Promise<boolean> {
+  const file = await draft({ name: page ? "Reading list.html" : "Reading list.json" });
+  await act("list-pile", { id, file, ratings, page });
+  return save({ file });
+}
+export async function previewPile(file: string) {
+  const list = await act("open-pile", { file });
+  const comics = list.comics.map((c: { title: string; here: boolean; sources?: string[]; rating: string | null }, i: number) =>
+    ({ id: String(i), title: c.title, here: c.here, source: (c.sources ?? []).join(", "), rating: c.rating ?? "" }));
+  return { name: list.name, note: list.note, print: list.print, here: list.here, comics };
+}
+export async function acceptPile(file: string, print: string): Promise<Stacked> {
+  const { id } = await act("open-pile", { file, keep: print });
+  return stacked(id, "Made a pile", ["pile", { id, off: true }]);
+}
+
+// Native selection keeps folder access separate from private device sync. No path crosses into a link.
+type TalkRoom = { key: string; title: string };
+type TalkMessage = { id: string; by: string; name: string; say: string; page: number | null; votes: number; release: string; state: string };
+const localTalk = async (action: string, group: string, body: object) =>
+  read(await discussion({ action, group, told: JSON.stringify(body) }));
+
+export async function chooseTalk(group: string): Promise<TalkRoom> {
+  const title = await localTalk("attach", group, {});
+  return title ? { key: group, title } : { key: "", title: "" };
+}
+
+export async function readTalk(group: string, release: string, _visit: number) {
+  // The combined view is local and read-only. No folder receives any other group's key.
+  if (group.startsWith("all:")) {
+    const messages: TalkMessage[] = [];
+    let covered = 0;
+    const rooms = group.slice(4).split(",");
+    if (rooms.length > 16) throw new Error("Choose fewer communities.");
+    for (const key of rooms) {
+      const data = await localTalk("comments", key, { release, top: true });
+      covered += data.covered;
+      for (const m of data.comments) {
+        if (m.release !== release || m.state !== "shown" || messages.length >= 4096) throw new Error("Open one community at a time.");
+        messages.push({ ...m, id: key + ":" + m.id });
+      }
+    }
+    messages.sort((a, b) => b.votes - a.votes);
+    return { group, release, messages, covered };
+  }
+  const data = await localTalk("comments", group, { release, top: true });
+  const messages: TalkMessage[] = data.comments;
+  if (messages.length > 4096 || messages.some(m => m.release !== release || m.state !== "shown")) throw new Error("Check this discussion.");
+  return { group, release, messages, covered: data.covered };
+}
+
+export async function writeTalk(group: string, release: string, name: string, say: string, page: number, retract: string) {
+  const result = retract
+    ? await localTalk("respond", group, { release, action: "retract", comment: retract })
+    : await localTalk("comment", group, page > 0 ? { release, name, say, page } : { release, name, say });
+  if (!result?.by || !result?.id) throw new Error("Couldn’t confirm the change.");
+  return { group, by: result.by, release, retracted: Boolean(retract) };
+}
+
+type BackupChoice = { id: string; title: string; state: string; upto: string };
+type BackupRow = BackupChoice & { change: string; choices: BackupChoice[] };
+type Backup = {
+  operation: string; state: string; confirm: string; total: number; committed: number; undone: number;
+  skipped: number; conflicts: number; uncertain: number; rows: BackupRow[]; next: number; picks: string;
+};
+export async function mihonBackup(file: string, previous: string, row: string, choice: string, skip: number, confirm: string, mode: string, operation: string): Promise<Backup> {
+  const picks = previous ? JSON.parse(previous) : {};
+  const resolve = JSON.stringify(row ? { ...picks, ...Object.fromEntries([[row, choice]]) } : picks);
+  if (mode && (!operation || !["status", "resume", "cancel", "undo"].includes(mode))) throw new Error("Check this import.");
+  const result = await act("mihon", mode === "status" ? { status: operation } : mode === "resume" ? { resume: operation } :
+    mode === "undo" ? { undo: operation } : mode === "cancel" ? { cancel: operation } :
+    { file, resolve, skip, most: 20, ...(confirm ? { confirm } : {}) });
+  return { ...result, picks: resolve };
+}
+
+type ImportJob = {
+  operation: string; started: string; state: string; total: number; committed: number;
+  undone: number; skipped: number; conflicts: number;
+};
+export async function mihonHistory(skip: number): Promise<{ jobs: ImportJob[]; next: number }> {
+  const { jobs, next } = await act("mihon", { list: true, most: 20, skip });
+  return { jobs, next };
 }

@@ -11,7 +11,7 @@ use ferry_core::{
 };
 use std::{
     collections::{BTreeSet, HashMap},
-    fs::{self, File},
+    fs::File,
     panic,
     path::{Path, PathBuf},
     sync::{
@@ -19,13 +19,18 @@ use std::{
         mpsc::sync_channel,
     },
     thread,
-    time::{Duration, Instant, SystemTime},
+    time::{Instant, SystemTime},
 };
 
 mod away;
 mod batch;
+mod folders;
+mod walk;
 use away::Tried;
-pub(crate) use away::{changes, plugged, reads, unpack};
+pub(crate) use away::{offline, plugged, reads, unpack};
+pub(crate) use batch::Report;
+pub(crate) use folders::Folders;
+pub(crate) use walk::walk;
 
 const PICTURES: [&str; 5] = ["jpg", "jpeg", "png", "webp", "avif"];
 const LATER: [&str; 6] = ["cbr", "cb7", "cbt", "rar", "pdf", "epub"];
@@ -44,36 +49,6 @@ pub(crate) fn ours(p: &Path) -> bool {
 /// Whether there can be pages in it.
 pub(crate) fn holds_pages(p: &Path) -> bool {
     archive(p) || is(p, &PICTURES)
-}
-
-type Files = Vec<(PathBuf, Stamp)>;
-/// Every file worth opening, the ones a later version might, and how many nobody here can read. Links aren't followed, so a folder can't lead us somewhere else on the disk.
-pub(crate) fn walk(root: &Path) -> R<(Files, Files, Vec<PathBuf>)> {
-    let (mut out, mut later, mut other, mut todo) = (vec![], vec![], vec![], vec![root.to_path_buf()]);
-    while let Some(dir) = todo.pop() {
-        let inside = match fs::read_dir(&dir) {
-            Ok(d) => d,
-            Err(e) if dir == root => return Err(e.into()),
-            Err(_) => continue,
-        };
-        for e in inside.flatten() {
-            let (path, name) = (e.path(), e.file_name());
-            if name.as_encoded_bytes().starts_with(b".") || name == "__MACOSX" {
-                continue;
-            }
-            let Ok(m) = e.metadata() else { continue };
-            if m.is_dir() {
-                todo.push(path);
-            } else if m.is_file() && (holds_pages(&path) || about::beside(&path)) {
-                out.push((path, Stamp::of(&m)));
-            } else if m.is_file() && is(&path, &LATER) {
-                later.push((path, Stamp::of(&m)));
-            } else {
-                other.push(path);
-            }
-        }
-    }
-    Ok((out, later, other))
 }
 
 /// What one picture is, or why it can't be shown.
@@ -188,24 +163,12 @@ pub(crate) fn add(shelf: &Shelf, path: &Path) -> R<bool> {
     Ok(o.sealed.is_some())
 }
 
-#[derive(Default)]
-pub(crate) struct Report {
-    pub(crate) files: usize,
-    pub(crate) read: usize,
-    pub(crate) bytes: u64,
-    pub(crate) later: usize,
-    pub(crate) gone: usize,
-    /// Known, but nobody read it, because it was away for some of the time. The next look decides.
-    pub(crate) missed: usize,
-    pub(crate) hands: usize,
-    pub(crate) took: Duration,
-    pub(crate) edited: Vec<PathBuf>,
-    pub(crate) damaged: Vec<(PathBuf, Vec<String>)>,
-}
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Look {
     /// Only files that changed.
     New,
+    /// Like New, but look in several folders at once before opening the door.
+    Share,
     /// Every file.
     Again,
     /// Every file, from the disk itself, and compare.
@@ -227,18 +190,37 @@ pub(crate) fn scan(shelf: &Shelf, look: Look, hands: Option<usize>) -> R<Report>
 }
 /// The same, for these changes and nothing else. One that has changed again since is left for the next look.
 pub(crate) fn scan_only(shelf: &Shelf, look: Look, hands: Option<usize>, only: Option<&Changes>) -> R<Report> {
-    scan_with(shelf, look, hands, only, open)
+    scan_by(shelf, look, hands, only, open, &|_| Ok(()))
 }
-fn scan_with(
+/// Looks for files that changed. `along` hears which ones are being written down. What it does is part of the same change,
+/// and if it fails the look stops there.
+pub(crate) fn scan_along(shelf: &Shelf, along: &dyn Fn(&[&Path]) -> R<()>) -> R<Report> {
+    scan_by(shelf, Look::New, None, None, open, along)
+}
+fn scan_by(
     shelf: &Shelf,
     look: Look,
     hands: Option<usize>,
     only: Option<&Changes>,
     open: impl Fn(&Path, &File, u64) -> R<Opened> + Sync + panic::RefUnwindSafe,
+    along: &dyn Fn(&[&Path]) -> R<()>,
 ) -> R<Report> {
+    let _turn = shelf.scan_turn()?;
+    if only.is_some() {
+        shelf.complete()?; // a few changes can't finish somebody else's look
+    }
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
-    let (files, later, _) = walk(&shelf.root)?;
+    let requested = if only.is_none() { shelf.requested()? } else { None };
+    let (look, sharing, (files, later, _)) = match look {
+        Look::Share => (Look::New, true, walk::together(&shelf.root)?),
+        _ => (look, false, walk(&shelf.root)?),
+    };
     let mut known = shelf.stamps()?;
+    if only.is_some() && files.is_empty() && known.keys().any(|p| !coming::is_list(p)) {
+        return Err("The folder is empty now, so what you share stays as it was".into());
+    }
+    let was_shared = sharing && !known.is_empty();
+    let first = known.is_empty() && only.is_none() && look == Look::New;
     let slow = disk::spins(&shelf.root);
     let cores = || thread::available_parallelism().map_or(4, |n| n.get()).min(8);
     let hands = hands.unwrap_or_else(|| if slow { 1 } else { cores() }).max(1);
@@ -251,8 +233,7 @@ fn scan_with(
         .filter(|j| only.is_none_or(|only| only.get(&j.path) == Some(&Some(j.now))))
         .filter(|j| (look != Look::New && !coming::is_list(&j.path)) || j.before != Some(j.now))
         .collect();
-    // Biggest first, so nobody is left with a huge file at the end. On a spinning disk, in the order they sit.
-    todo.sort_by_key(|j| if slow { j.now.inode } else { -j.now.size });
+    batch::schedule(&mut todo, slow, hands, first);
 
     let next = AtomicUsize::new(0);
     thread::scope(|s| -> R<()> {
@@ -281,19 +262,27 @@ fn scan_with(
         // Anything newer than this is looked at again next time. `only` has already waited longer than that.
         let new = only.is_none().then_some(now - 2_000_000_000);
         let weight = |(_, got): &(&Job, Got)| got.as_ref().map_or(0, |(o, _)| batch::weight(o));
+        let mut first_batch = true;
         batch::each(hear, weight, |some| {
+            let files: Vec<&Path> = some.iter().map(|(job, _)| job.path.as_path()).collect();
             let change = shelf.begin()?;
+            // A crash leaves this mark exactly when it leaves unfinished work in the index.
+            if first_batch {
+                shelf.set("scanning", "1")?;
+                first_batch = false;
+            }
             for (job, got) in some {
                 batch::save(shelf, look, job, got, new, &mut r)?;
             }
+            along(&files)?;
             change.commit()
         })?;
-        away::left(shelf, r.files > 0)?;
+        away::left(shelf, was_shared || r.files > 0, look)?;
         let gone = known.iter().filter(|(at, _)| only.is_none_or(|only| only.get(*at) == Some(&None)));
         // Somebody may have put one back since we looked.
         let (back, gone): (Vec<_>, Vec<_>) = gone.partition(|(at, _)| batch::here(&shelf.root, at));
         r.missed += back.iter().filter(|(at, _)| !coming::is_list(at)).count();
-        batch::forget(shelf, &gone, &mut r)
+        batch::forget(shelf, &gone, &mut r, requested.as_deref())
     })?;
     r.took = began.elapsed();
     Ok(r)

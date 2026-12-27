@@ -83,7 +83,7 @@ component Here:
     look: Look
   view:
     row(width="100%", box-sizing="border-box", padding=`0 ${side}px`, gap=16, align-items="center", testId="here"):
-      text(says, role="heading", aria-level=2, class=Name, color=look.ink, min-width=0, line-clamp=1)
+      text(says, role="heading", aria-level=2, class=Name, color=look.ink, min-width=0, flex=1, title=says)
       button(press=all(""), appearance="none", min-height=48, flex-shrink=0, testId="show-all"):
         text("Show everything", class=Small, color=look.sub, text-decoration="underline")
 
@@ -102,9 +102,9 @@ component Way:
   inject:
     look: Look
   view:
-    button(press=press, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(on ? look.rule : "transparent"), display="flex", align-items="center", gap=12, aria-current=(on ? "page" : "false"), aria-label=`${says}, ${n}`, testId=id):
+    button(press=press, title=says, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(on ? look.rule : "transparent"), display="flex", align-items="center", gap=12, aria-current=(on ? "page" : "false"), aria-label=`${says}, ${n}`, testId=id):
       if heap:
         column(width=(mac ? 22 : 30), flex-shrink=0):
           Stack(covers=covers, at=at, small=true)
-      text(says, class=Small, font-weight=(on ? 600 : 400), color=look.ink, flex=1, min-width=0, text-align="left", white-space="nowrap", overflow="hidden", text-overflow="ellipsis")
+      text(says, class=Small, font-weight=(on ? 600 : 400), color=look.ink, flex=1, min-width=0, text-align="left", line-clamp=2, overflow="hidden", text-overflow="ellipsis")
       text(`${n}`, class=Small, color=(on ? look.ink : look.sub), font-variant-numeric="tabular-nums")

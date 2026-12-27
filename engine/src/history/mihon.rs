@@ -105,7 +105,7 @@ struct Track {
     which: u64,
     id: u64,
     upto: f32,
-    scored: bool,
+    score: f32,
     status: u64,
     began: i64,
     ended: i64,
@@ -119,7 +119,7 @@ impl Track {
                 // Old backups have it in another field.
                 (3 | 100, Field::Number(n)) if n > 0 => one.id = n,
                 (6, Field::Small(raw)) => one.upto = f32::from_le_bytes(raw),
-                (8, Field::Small(raw)) => one.scored = f32::from_le_bytes(raw) > 0.0,
+                (8, Field::Small(raw)) => one.score = f32::from_le_bytes(raw),
                 (9, Field::Number(n)) => one.status = n,
                 (10, Field::Number(n)) => one.began = n.cast_signed(),
                 (11, Field::Number(n)) => one.ended = n.cast_signed(),
@@ -174,7 +174,10 @@ fn manga(raw: &[u8]) -> Option<Manga> {
         let Some(link) = site(track.which, track.id) else { continue };
         links.push((track.which != 2, link));
         upto = if track.upto < MOST { upto.max(track.upto) } else { upto };
-        one.row.scored |= track.scored;
+        if track.score > 0.0 && track.score <= 100.0 && one.row.score.is_empty() {
+            one.row.scored = true;
+            one.row.score = format!("Mihon {}", track.score);
+        }
         let state = status(track.which, track.status);
         states.insert((super::row::rank(state), state));
         for (to, from) in [(&mut one.row.began, track.began), (&mut one.row.ended, track.ended)] {

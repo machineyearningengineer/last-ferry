@@ -35,11 +35,18 @@ T("the shelf shows one cover for each series, and both are drawn", (await visit(
 const tab = await visit(`${at}/#Night%20Garden`, `${drawn(1)} && document.querySelectorAll("li").length === 2`); T("a series lists its chapters", tab.first)
 await tab.run(`document.querySelector(".go").click()`); T("its one amber button opens the first chapter, with every page drawn", await tab.until(`${drawn(3, "#pages")} && document.querySelector("output").textContent === "1 of 3"`))
 await tab.run(`document.querySelector("#after").scrollIntoView()`); T("scrolling moves where you are", await tab.until(`document.querySelector("output").textContent === "3 of 3"`))
-await tab.run(`document.querySelector("#after .go").click()`); T("the next chapter is one press away", await tab.until(`document.title === "Chapter 2" && ${drawn(4, "#pages")}`))
+await tab.run(`document.querySelector("#after .go").click()`); T("the next chapter is one press away", await tab.until(`document.title === "Chapter 2" && document.querySelector("#bar output").textContent === "1 of 4" && ${drawn(4, "#pages")}`))
 await tab.run(`document.querySelector("#back").click()`); T("and what you read is remembered", await tab.until(`document.querySelectorAll("li.done").length === 1 && document.querySelector("#top p").textContent === "1 of 2 read"`))
 // Your place is the owner's, not the browser's: the program knows it, and a page read somewhere else shows here.
-const cli = (...a) => JSON.parse(spawnSync(FERRY, [...a, dir, "--data", data, "--json"], { encoding: "utf8" }).stdout), one = works.find(w => w.series === "Night Garden" && w.number === "1"), at_ = w => cli("shelf").works.find(x => x.release === w.release)
-{ let now; for (let i = 0; i < 50 && !(now = at_(one)).done; i++) await wait(100); T("the program knows what the browser read", now.done === true || JSON.stringify(now)); cli("read", two.release, "--page", "3")
+const cli = (...a) => JSON.parse(spawnSync(FERRY, [...a, dir, "--data", data, "--json"], { encoding: "utf8" }).stdout), one = works.find(w => w.series === "Night Garden" && w.number === "1")
+{ // The browser sends these positions in separate requests. Let both land before the other device reads.
+  const saved = () => {
+    const rows = cli("shelf").works
+    return rows.find(w => w.release === one.release)?.done && rows.find(w => w.release === two.release)?.page === 1
+  }
+  for (let i = 0; i < 50 && !saved(); i++) await wait(100)
+  T("the program knows what the browser read", saved())
+  cli("read", two.release, "--page", "3")
   const again = await visit(`${at}/`, `document.querySelector("#now small")?.textContent.endsWith("page 3 of 4")`); T("and the browser carries on from where another device got to", again.first)
   await again.run(`localStorage.setItem("ferry-places", JSON.stringify({ "${works.find(w => w.series !== "Night Garden").release}": { at: 2, of: 3, done: false, when: Date.now() + 5000 } })); location.reload()`); T("what a browser kept by itself is handed over once", await again.until(`localStorage.getItem("ferry-places") === null && document.querySelector("#now small")?.textContent.endsWith("page 2 of 3")`))
   // The ferry stops while the shelf is open, and comes back at the same address.
@@ -51,6 +58,14 @@ const cli = (...a) => JSON.parse(spawnSync(FERRY, [...a, dir, "--data", data, "-
   const ask = `document.dispatchEvent(new Event("visibilitychange")), new Promise(ok => setTimeout(ok, 300))`; await again.run(ask); T("a ferry that's full leaves it there too", await again.until(`asked === 1 && document.querySelector("#now small")?.textContent.endsWith("page 2 of 4")`))
   await again.run(ask); await again.run(ask); T("one that says your place isn't its to keep isn't asked again", await again.until(`asked === 2`)); again.close() }
 T("a chapter has its own address", (await visit(`${at}/#/${two.release}`, drawn(4, "#pages"))).first)
+{
+  const link = cli("read", two.release, "--place", "3").fragment
+  cli("read", two.release, "--page", "1")
+  const chapter = await visit(`${at}/${link}`, `${drawn(4, "#pages")} && document.querySelector("output").textContent === "3 of 4"`)
+  T("a comic place opens the exact picture instead of the current one", chapter.first)
+  await chapter.run(`document.querySelector("#back").click()`); T("back from a place returns to the series", await chapter.until(`document.querySelectorAll("li").length === 2`)); chapter.close()
+  T("an absent picture never starts another page", (await visit(`${at}/#/${two.release}/5`, `document.querySelector("#pages").textContent.includes("doesn’t point to a picture") && !document.querySelector("#pages img")`)).first)
+}
 T("an address that leads nowhere is the shelf", (await visit(`${at}/#nowhere`, `document.title === "Quay"`)).first)
 // The tag that puts a comic on any website. Page 1 is 10 wide, page 2 is 20 and page 3 is 30, so the picture itself says which one it is.
 { const part = (name, b) => { const n = Buffer.alloc(4), sum = Buffer.alloc(4), it = Buffer.concat([Buffer.from(name), b]); n.writeUInt32BE(b.length); sum.writeUInt32BE(crc32(it)); return Buffer.concat([n, it, sum]) }

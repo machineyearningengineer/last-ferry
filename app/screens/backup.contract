@@ -1,0 +1,130 @@
+use Go, Plain from "../look/parts.contract"
+use Look, Small, Strong from "../look/style.contract"
+
+type BackupChoice = { id: string, title: string, state: string, upto: string }
+type BackupRow = { id: string, title: string, state: string, upto: string, change: string, choices: BackupChoice[] }
+type Backup = { operation: string, state: string, confirm: string, total: number, committed: number, undone: number, skipped: number, conflicts: number, uncertain: number, rows: BackupRow[], next: number, picks: string }
+
+type ImportJob = { operation: string, started: string, state: string, total: number, committed: number, undone: number, skipped: number, conflicts: number }
+type ImportLog = { jobs: ImportJob[], next: number }
+
+members App:
+  state showing_jobs = false
+  state job_offset = 0
+  mutation import_jobs as shape ImportLog
+  action readJobs(offset: number):
+    if !pending(import_jobs) && !pending(backup_result):
+      showing_jobs = true
+      job_offset = offset
+      send import_jobs = mihonHistory(offset)
+  action openJob(id: string):
+    if !pending(backup_result):
+      backup_id = id
+      showing_jobs = false
+      backup_error = ""
+      backup_open = true
+      send backup_result = mihonBackup("", "", "", "", 0, "", "status", id)
+
+  state backup_id = "" persist
+  state backup_open = false
+  state backup_page = 0
+  state backup_error = ""
+  mutation backup_result as shape Backup then backupReady
+    on failed(e):
+      backup_error = "Couldn’t finish. Check the saved import before trying again, or choose a fresh Mihon backup."
+  action backupReady:
+    match backup_result:
+      some(r):
+        if r.state != "awaiting_approval":
+          changes = changes + 1
+      none:
+        backup_open = false
+  action showBackup(offset: number, row: string, choice: string):
+    if !pending(backup_result) && list_file != "" && list_from == "mihon":
+      let picks = match backup_result { case some(r) => backup_open ? r.picks : "", case none => "" }
+      backup_open = true
+      backup_error = ""
+      backup_page = offset
+      send backup_result = mihonBackup(list_file, picks, row, choice, offset, "", "", "")
+  action approveBackup:
+    match backup_result:
+      some(r):
+        if backup_open && !pending(backup_result) && r.confirm != "" && r.uncertain == 0 && list_file != "" && backup_error == "":
+          backup_id = r.operation
+          send backup_result = mihonBackup(list_file, r.picks, "", "", 0, r.confirm, "", "")
+      none:
+        backup_open = false
+  action savedBackup(mode: string):
+    if backup_id != "" && !pending(backup_result):
+      backup_open = true
+      backup_error = ""
+      send backup_result = mihonBackup("", "", "", "", 0, "", mode, backup_id)
+  action closeBackup:
+    showing_jobs = false
+    backup_open = false
+    list_from = ""
+    list_file = ""
+    backup_error = ""
+
+component BackupReview:
+  props:
+    item: Backup
+    offset: number
+    page: action
+    apply: action
+    saved: action
+  inject:
+    look: Look
+  view:
+    column(width="100%", gap=12):
+      if item.state == "awaiting_approval":
+        text("Review Mihon backup", class=Strong, color=look.ink, testId="backup-title")
+        text(`${item.total} changes, ${item.skipped} skipped, ${item.uncertain} to match`, color=look.sub, testId="backup-count")
+        text("Only your reading history changes. Comics stay where they are.", color=look.sub, class=Small)
+        for r in item.rows key=r.id:
+          column(width="100%", gap=4):
+            text(r.title, class=Strong, color=look.ink)
+            text([r.state, r.upto == "" ? "" : `up to ${r.upto}`, r.change == "choose" ? "Choose a match" : r.change == "more" ? "Update progress" : r.change == "same" ? "Already here" : r.change == "removed" ? "Previously removed" : r.change == "filled" ? "Fill missing details" : r.change == "new" ? "Add title" : "Skip"].filter(v => v != "").join(", "), color=look.sub, class=Small)
+            if r.change == "choose":
+              for c in r.choices key=c.id:
+                Plain(says=[c.title, c.state, c.upto == "" ? "" : `up to ${c.upto}`].filter(v => v != "").join(", "), press=page(offset, r.id, c.id), id=`backup-match-${r.id}-${c.id}`)
+              if !r.choices.isEmpty():
+                Plain(says="Keep separate", press=page(offset, r.id, "new"), id=`backup-new-${r.id}`)
+              Plain(says="Skip this one", press=page(offset, r.id, "skip"), id=`backup-skip-${r.id}`)
+        if offset > 0:
+          Plain(says="Previous titles", press=page(offset - 20, "", ""), id="backup-prev")
+        if item.next > 0:
+          Plain(says="More titles", press=page(item.next, "", ""), id="backup-next")
+        if item.confirm != "" && item.uncertain == 0:
+          Go(says=(item.total == 1 ? "Apply 1 change" : `Apply ${item.total} changes`), press=apply, off=false, id="backup-apply")
+      else:
+        text(`${item.committed} of ${item.total} brought in, ${item.undone} checked for undo`, color=look.ink, class=Strong, testId="backup-receipt")
+        if item.conflicts > 0:
+          text(`Kept later edits on ${item.conflicts} titles.`, color=look.sub, testId="backup-conflicts")
+        if item.state == "partial":
+          Go(says="Continue import", press=saved("resume"), off=false, id="backup-resume")
+          Plain(says="Stop here", press=saved("cancel"), id="backup-cancel")
+        if item.state != "undone" && item.committed > 0:
+          text("Undo keeps later edits. You have 30 days after finishing or stopping the import.", color=look.sub)
+          Plain(says=(item.state == "undoing" ? "Continue undo" : "Undo this import"), press=saved("undo"), id="backup-undo")
+
+component ImportHistory:
+  props:
+    log: ImportLog
+    offset: number
+    page: action
+    inspect: action
+  inject:
+    look: Look
+  view:
+    column(width="100%", gap=8):
+      if log.jobs.isEmpty():
+        text("No saved imports on this shelf.", color=look.sub, testId="jobs-empty")
+      for job in log.jobs key=job.operation:
+        column(width="100%", gap=4):
+          text(job.started == "" ? `Import ${job.operation.slice(0, 8)}` : job.started, class=Small, color=look.sub)
+          Plain(says=`${job.state == "partial" ? "Paused" : job.state == "undoing" ? "Undo paused" : job.state == "cancelled" ? "Stopped" : job.state == "undone" ? "Undo finished" : "Finished"}, ${job.committed} of ${job.total} brought in`, press=inspect(job.operation), id=`job-${job.operation}`)
+      if offset > 0:
+        Plain(says="Newer imports", press=page(offset - 20), id="jobs-prev")
+      if log.next > 0:
+        Plain(says="Older imports", press=page(log.next), id="jobs-next")

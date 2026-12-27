@@ -60,7 +60,7 @@ pub(crate) fn place(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Vec<
     let Some(work) = work else { return Ok(None) };
     shelf.series_of(work.id)?.map_or(Ok(None), |series| shelf.place_of(series.id))
 }
-fn kept(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Print>> {
+pub(crate) fn kept(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Print>> {
     Ok(shelf.own(&format!("kept {}.{book}", server.id))?.and_then(|same| Print::read(&same)))
 }
 fn here(shelf: &Shelf, same: &Print) -> R<bool> {
@@ -97,6 +97,7 @@ pub(crate) struct Keeper<'a> {
 
 fn keep(a: &Asked) -> R<Answer> {
     let (server, spot) = Server::find(a.home, a.text("at").unwrap_or(""))?;
+    server.require("library.keep")?;
     let only = a.text("book");
     if a.yes("later") {
         return keeping::ask(a, &server, &spot, only);
@@ -192,6 +193,7 @@ impl Keeper<'_> {
                 return Ok(());
             }
         }
+        self.server.require("library.keep")?;
         let sent = match self.server.line.file(&book.path) {
             Ok(sent) => sent,
             Err(e @ Fail::Nothing) if !self.again => {
@@ -202,6 +204,7 @@ impl Keeper<'_> {
         };
         let part = self.shelf.root.join(format!("{}{}.part", copy::PART, std::process::id()));
         let title = titled(sent.name.as_deref(), book);
+        self.server.check_title(&title)?;
         let landed = self.arrive(sent, &part).and_then(|()| match opened(&part)? {
             Ok(found) => self.land(book, &found, &part, &title, done),
             Err(why) => {

@@ -44,7 +44,7 @@ pub(crate) fn how(shelf: &Shelf) -> R<(Value, String)> {
     for (file, why) in &troubles {
         write!(text, "\n  ! {}: {}", file.display(), why.replace('\n', "; "))?;
     }
-    let ((people, _), paused) = (guests::sending(shelf)?, shelf.own("paused")?.is_some_and(|p| p == "1"));
+    let ((people, _), paused) = (guests::sending(shelf)?, shelf.guest_pause()?);
     let row = |(file, why): &(PathBuf, String)| json!({ "file": file.display().to_string(), "why": why });
     let ([new, reading, read], lacking) = shelf.staged()?;
     let data = json!({
@@ -59,7 +59,7 @@ pub(crate) fn state(a: &Asked) -> R<Answer> {
         write!(text, "\n{} free", size(free))?;
     }
     if data["paused"] == true {
-        text += "\nSharing is paused. `ferry pause --off` starts it again";
+        text += "\nGuest sharing is paused. Paired devices can still copy. `ferry pause --off` resumes guest sharing";
     } else if let Some(n @ 1..) = data["sending_to"].as_u64() {
         write!(text, "\nSending to {n} {}", if n == 1 { "person" } else { "people" })?;
     }
@@ -97,9 +97,13 @@ pub(crate) fn more(next: &Value, empty: bool) -> String {
 pub(crate) fn sending(shelf: &Shelf) -> R<Vec<i64>> {
     shelf.series_with(&guests::sending(shelf)?.1)
 }
+pub(crate) fn chapter_count(s: &Series) -> String {
+    let count = many(s.chapters, "chapter");
+    if s.missing == 0 { count } else { format!("{count}, {} missing", s.missing) }
+}
 pub(crate) fn one_series(s: &Series, sending: &[i64]) -> Value {
     json!({
-        "id": hex(&s.place), "title": s.title, "works": s.works, "here": s.saved, "chapters": s.chapters, "cover": s.cover.map(|p| p.to_string()),
+        "id": hex(&s.place), "title": s.display(), "works": s.works, "here": s.saved, "chapters": s.chapters, "missing": s.missing, "cover": s.cover.map(|p| p.to_string()),
         "first": s.first.map(|p| p.to_string()), "read": s.done, "rating": s.rating.map(Rating::name), "sending": sending.contains(&s.id)
     })
 }
@@ -139,11 +143,16 @@ pub(crate) fn screen(shelf: &Shelf, after: &str, most: usize) -> R<Value> {
 }
 pub(crate) fn find(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
-    let (hits, guess) = shelf.find(a.text("words").unwrap_or(""), most)?;
+    let words = a.text("words").unwrap_or("");
+    let (hits, guess) = shelf.find(words, most)?;
     let sending = sending(&shelf)?;
     let mut text = String::new();
     if guess {
-        text += if hits.is_empty() { "Nothing is called that" } else { "Nothing is called that. The closest:\n" };
+        if let Some(best) = hits.first() {
+            writeln!(text, "Closest match for “{words}” is “{}”.", best.name)?;
+        } else {
+            text += "Nothing is called that";
+        }
     }
     let mut found = Vec::new();
     for h in &hits {
@@ -152,7 +161,7 @@ pub(crate) fn find(a: &Asked) -> R<Answer> {
             Kind::Work | Kind::Person | Kind::Tag => format!(": {}", h.name),
             Kind::Also => format!(", also called {}", h.name),
         };
-        writeln!(text, "{}{why} ({})", h.series.title, many(h.series.chapters, "chapter"))?;
+        writeln!(text, "{}{why} ({})", h.series.display(), chapter_count(&h.series))?;
         let mut row = one_series(&h.series, &sending);
         row["matched"] = json!({ "kind": h.kind.name(), "name": h.name, "release": h.release.map(|p| p.to_string()) });
         found.push(row);
@@ -176,8 +185,11 @@ pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
 pub(crate) fn pause(a: &Asked) -> R<Answer> {
     let off = a.yes("off");
     a.shelf()?.set("paused", if off { "0" } else { "1" })?;
-    let text =
-        if off { "Sharing again" } else { "Nothing is being sent to anybody. `ferry pause --off` starts it again" };
+    let text = if off {
+        "Guest sharing resumed"
+    } else {
+        "Guest sharing is paused. Paired devices can still copy. `ferry pause --off` resumes guest sharing"
+    };
     Ok(Answer::new(json!({ "paused": !off }), text.into()))
 }
 
@@ -193,11 +205,15 @@ pub(crate) fn news(a: &Asked) -> R<Answer> {
 }
 
 pub(crate) fn share(a: &Asked) -> R<Answer> {
-    let shelf = a.shelf().or_else(|e| Shelf::last(a.home, a.folder)?.ok_or(e))?;
-    let seen = scan::plugged(&shelf).and_then(|()| scan::scan(&shelf, Look::New, None));
-    if shelf.own("known")?.is_none() {
-        seen.as_ref().map_err(|e| e.to_string())?; // there's no shelf from before to share
-    }
+    let shelf = match a.shelf() {
+        Err(e) if !a.folder.try_exists()? => Shelf::last(a.home, a.folder)?.ok_or(e)?,
+        other => other?,
+    };
+    let seen = match scan::offline(&shelf)? {
+        Some(why) if shelf.looked()? => Err(why),
+        Some(why) => return Err(why.into()),
+        None => Ok(scan::scan(&shelf, Look::Share, None)?),
+    };
     let key = disk::key(a.home)?;
     match a.text("name") {
         Some(name) => sign::publish(&shelf, &key, name)?,
@@ -238,13 +254,13 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     );
     let (home, private) = (a.home.to_path_buf(), tls::server()?);
     let pass = owner::Pass { secret: owner::page(a.home)?, app: false };
-    let (mine, name, at) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf());
+    let (mine, name, at, lock) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf(), key.lock());
     let here = move || open.then(|| format!("http://{}:{port}/#{name}", my_address()));
     mine.set("door", &here().unwrap_or_default())?;
     thread::spawn(move || devices::keep_up(&mine, &at, here));
     thread::spawn(move || share::run(shelf, home, key, private, door, pass));
     let data = json!({ "page": page, "link": link, "network": open, "works": data["works"], "pages": data["pages"] });
-    Ok(Answer { stay: true, ..Answer::new(data, text) })
+    Ok(crate::spare::warn(Answer { stay: true, ..Answer::new(data, text) }, lock))
 }
 /// Nothing is sent. This only asks which address the computer would use.
 fn my_address() -> String {

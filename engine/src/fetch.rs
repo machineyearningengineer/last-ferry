@@ -3,6 +3,8 @@
 //! What's in an address may be a password, because Kavita puts one there. So no address is ever in what this says when
 //! something goes wrong, and your name and password only go to the server you gave them for. Other ferries are asked in
 //! `line.rs`, which trusts nobody's certificates.
+mod progress;
+
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{
     fmt,
@@ -129,6 +131,8 @@ pub(crate) struct Line {
     /// The path you connected.
     path: String,
     login: Option<String>,
+    bound: bool,
+    direct: bool,
 }
 impl Line {
     pub(crate) fn new(address: &str, login: Option<(&str, &str)>) -> Result<Line, Fail> {
@@ -163,8 +167,16 @@ impl Line {
             origin: format!("{scheme}://{at}"),
             host: at.host().to_ascii_lowercase(),
             path: to.path_and_query().map_or("/", |p| p.as_str()).to_string(),
+            bound: false,
+            direct: false,
             login: login.map(|(user, password)| format!("Basic {}", STANDARD.encode(format!("{user}:{password}")))),
         })
+    }
+    /// A chosen server may use links on its approved origin only. A direct profile refuses redirects altogether.
+    pub(crate) fn connected(mut self, direct: bool) -> Self {
+        self.bound = direct || self.login.is_some() || self.path.contains("/api/opds/");
+        self.direct = direct;
+        self
     }
     pub(crate) fn origin(&self) -> &str {
         &self.origin
@@ -193,13 +205,17 @@ impl Line {
     pub(crate) fn whole(&self, short: &str) -> String {
         short.strip_prefix(HOME).map_or_else(|| short.into(), |rest| format!("{}{rest}", self.path()))
     }
-    /// Where a link in something from this server leads. Nowhere, if it's to another one. A server behind another often
-    /// gets its own port or http wrong, so only the name counts and the rest is what you connected.
+    /// Credential-bearing connections require the selected scheme, host and port.
+    /// Older public catalogues can advertise a proxy’s internal port. Always send to the chosen origin.
     pub(crate) fn follow(&self, from: &str, link: &str) -> Option<String> {
         let link = link.trim().split('#').next().unwrap_or("");
-        let whole = if link.starts_with("//") { format!("http:{link}") } else { link.to_string() };
+        let current = self.origin.split_once("://")?.0;
+        let whole = if link.starts_with("//") { format!("{current}:{link}") } else { link.to_string() };
         if let Some((scheme, rest)) = whole.split_once("://").filter(|(scheme, _)| !scheme.contains(['/', '?'])) {
             let (at, path) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+            if self.bound && !format!("{scheme}://{at}").eq_ignore_ascii_case(&self.origin) {
+                return None;
+            }
             let host = at.parse::<ureq::http::uri::Authority>().ok()?.host().to_ascii_lowercase();
             let ours = matches!(scheme, "http" | "https") && host == self.host;
             return ours.then(|| clean(if path.is_empty() { "/" } else { path }));
@@ -239,6 +255,9 @@ impl Line {
                 // Suwayomi says this instead when it doesn't know you.
                 404 if header("www-authenticate").is_some() => return Err(Fail::Login),
                 404 | 410 => return Err(Fail::Nothing),
+                301 | 302 | 303 | 307 | 308 if self.direct => {
+                    return Err(said("This catalogue redirected the request. Check the private OPDS link"));
+                }
                 301 | 302 | 303 | 307 | 308 => {
                     let to = header("location").and_then(|to| self.follow(&path, to));
                     path = to.ok_or_else(|| said("The server sent Ferry to another website, so it stopped there"))?;
@@ -322,6 +341,16 @@ mod tests {
 
     fn to(address: &str) -> Line {
         Line::new(address, Some(("mira", "secret"))).unwrap()
+    }
+    #[test]
+    fn signed_in_catalogues_only_accept_the_chosen_origin() {
+        let address = "https://shelf.invalid:8443/api/opds/EXAMPLE_KEY";
+        for line in [to(address).connected(false), Line::new(address, None).unwrap().connected(false)] {
+            for link in ["http://shelf.invalid:8443/a", "//shelf.invalid:8123/a", "https://shelf.invalid/a"] {
+                assert_eq!(line.follow(line.path(), link), None);
+            }
+            assert_eq!(line.follow(line.path(), "//shelf.invalid:8443/a").as_deref(), Some("/a"));
+        }
     }
     #[test]
     fn links_only_lead_to_the_server_you_connected() {

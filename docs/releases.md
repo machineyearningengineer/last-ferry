@@ -13,6 +13,8 @@ There are two channels, and both come from `main`.
 
 `ferry version` says which one you have. A build you made yourself ends in `-dev`.
 
+Before publication, [Town](../research/town/README.md) copies a chapter to 100 simulated homes behind separate routers. Both channels wait for it to pass.
+
 ## The first release
 
 `v0.1.0` waits until all of it works end to end, on real things:
@@ -59,6 +61,7 @@ That proves GitHub built the file from this repository. `SHA256SUMS` only proves
 | Nobody can swap a file afterwards, including us | GitHub’s immutable releases. Everything is attached to a draft first |
 | A borrowed step can’t change under us | `cargo gate` refuses one that isn’t named by its exact commit |
 | Everyone uses the same compiler | [`rust-toolchain.toml`](../rust-toolchain.toml) |
+| The Linux download borrows nothing from the system | [`ferry/linux.sh`](../ferry/linux.sh) builds it in Alpine, and it’s tested on Ubuntu |
 | Edge can’t harm what a release remembers | The index is named after its own shape, so different shapes are different files. The first look after a change reads everything again, and damage found earlier is forgotten until the next check |
 | Half-finished work doesn’t show | An action isn’t in [`actions.rs`](../engine/src/actions.rs) until it works |
 

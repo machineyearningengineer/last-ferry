@@ -13,6 +13,7 @@ use ferry_core::Print;
 use rusqlite::{Row, params};
 use std::collections::BTreeMap;
 
+mod server;
 #[cfg(test)]
 pub(super) mod tests;
 
@@ -102,6 +103,10 @@ impl Shelf {
     /// Keeps a series private, or shares it again.
     pub(crate) fn keep_private(&self, series: &Series, yes: bool) -> R<()> {
         let change = self.begin()?;
+        self.choose_private(series, yes)?;
+        change.commit()
+    }
+    pub(crate) fn choose_private(&self, series: &Series, yes: bool) -> R<()> {
         let (at, series, (about, id)) = (self.tick()?, Known::of(series), self.folder_of(&series.place));
         // It still came from a server, and its next comic belongs with it.
         if let Some((value, at)) = self.goes_by(series.place)?.map_or(Ok(None), |id| self.server_in(id))? {
@@ -119,7 +124,7 @@ impl Shelf {
         }
         self.says(CHOICE, id, if yes { HOLDS } else { "" }, at)?;
         self.says(&about, 0, &id.to_string(), at)?;
-        change.commit()
+        Ok(())
     }
     /// Keeps a folder private before anything from a server is put in it, and remembers which server. If you chose that
     /// for it yourself, there's nothing to add.
@@ -235,8 +240,25 @@ impl Shelf {
         let sql = "select value from yours.choice where shelf = '' and name = 'private'";
         Ok(self.db.one(sql, [], |r| r.get(0))?.unwrap_or_default())
     }
+    /// Whether anybody has looked at all of this folder yet.
+    pub(crate) fn looked(&self) -> R<bool> {
+        Ok(self.own("known")?.is_some())
+    }
+    /// From here on, whatever is private stays private, even once it's signed. Something new is private too, and a chapter
+    /// that wasn't read yet may say that you chose it.
+    pub(crate) fn hold(&self) -> R<()> {
+        if self.held()? { Ok(()) } else { self.set("held", "1") }
+    }
+    pub(crate) fn held(&self) -> R<bool> {
+        Ok(self.own("held")?.is_some())
+    }
+    /// Every work's pages are known, so it's over if all of the folder was looked at too.
+    pub(crate) fn let_go(&self) -> R<()> {
+        if self.held()? && self.looked()? { self.unset("held") } else { Ok(()) }
+    }
     /// Works out again which series are private, wherever something changed. A new one is private until this has seen it.
     pub(crate) fn veil(&self) -> R<()> {
+        let held = self.held()?;
         loop {
             let mark = self.private_mark()?;
             let which = if self.own("veil")?.as_ref() == Some(&mark) { "where checked = 0" } else { "" };
@@ -245,6 +267,12 @@ impl Shelf {
                 Ok((r.get(0)?, r.get::<_, Vec<u8>>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get::<_, bool>(4)?))
             };
             for (id, place, title, was, checked) in self.db.all(&sql, [], read)? {
+                if held && was {
+                    if checked {
+                        self.db.run("update series set checked = 0 where id = ?", [id])?;
+                    }
+                    continue;
+                }
                 if !checked {
                     self.follow(id)?;
                 }
@@ -304,7 +332,8 @@ impl Shelf {
     /// Whether somebody who isn't you may have this: a page, a signed list, or a part of the shelf they see. If they may
     /// not, they hear the same as if it weren't here.
     pub(crate) fn shows(&self, print: &Print) -> R<bool> {
-        let fits = "release is not null and away < 2 and private = 0 limit 1";
+        // A new chapter can make a previously shared series private. Signing clears checked until veil decides.
+        let fits = "release is not null and away < 2 and private = 0 and checked = 1 limit 1";
         let list = format!("select 1 from work join series on series.id = part where release = ? and {fits}");
         let page = format!(
             "select 1 from page join work on work.id = page.work join series on series.id = part where print = ? and {fits}"

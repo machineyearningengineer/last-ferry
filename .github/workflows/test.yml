@@ -16,8 +16,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo gate
       - run: cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - run: node spec/host-adapters/check.mjs && node spec/integrations/check.mjs
+      - run: npm run performance
       - name: The core works with no operating system at all
-        run: cargo build -p ferry-core --target wasm32v1-none
+        run: cargo build -p ferry-core -p ferry-discussion -p ferry-integrations --target wasm32v1-none
       - name: The ML-DSA that web pages carry was made from the source here
         run: prototype/mldsa/make.sh check
   proofs:
@@ -26,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup
-      - run: cargo kani -p ferry-core
+      - run: cargo kani -p ferry-core && cargo kani -p ferry-integrations
   models:
     # The two slowest take most of the time, so each gets its own machine.
     strategy:
@@ -68,15 +72,27 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
       - run: npm run ferry
+      - name: Read a generated PDF as a comic
+        if: runner.os == 'macOS'
+        run: app/tests/pdf.sh
+      - name: Check Mac keyboard shortcuts and Finder drops
+        if: runner.os == 'macOS'
+        run: app/tests/keys.sh
+      - name: Check temporary server pages and image limits
+        if: runner.os == 'macOS'
+        run: sh app/tests/stream.sh
+      - name: Read generated CBR and CB7 comics and link both iOS targets
+        if: runner.os == 'macOS'
+        run: app/tests/archive.sh
       - name: What the program does is something the model allows
         if: matrix.os == 'ubuntu-latest'
         run: research/proofs/trace/check.sh
       - name: The Linux program people download is built this way
         if: matrix.os == 'ubuntu-latest'
-        env: { TARGET: x86_64-unknown-linux-musl, CC: musl-gcc }
+        env: { TARGET: x86_64-unknown-linux-musl }
         run: |
-          sudo apt-get update && sudo apt-get install -y musl-tools && rustup target add "$TARGET"
-          cargo build --release --locked -p ferry --target "$TARGET" && FERRY="$PWD/target/$TARGET/release/ferry" node ferry/line.test.mjs
+          ferry/linux.sh "$TARGET"; export FERRY="$PWD/target/$TARGET/release/ferry"
+          node ferry/line.test.mjs && node ferry/script.test.mjs
   prototype:
     runs-on: ubuntu-latest
     timeout-minutes: 15

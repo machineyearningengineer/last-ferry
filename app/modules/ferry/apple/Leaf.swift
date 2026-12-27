@@ -85,24 +85,6 @@ struct Leaf {
   }
 }
 
-/// A picture that's ready to draw, no bigger than `most` if you say so. Unpacking one takes a while, so it isn't done on the
-/// thread that draws.
-nonisolated func unpack(_ data: Data, most: Int? = nil) async -> CGImage? {
-  await Task.detached(priority: .userInitiated) {
-    guard let file = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-    guard let most else { return CGImageSourceCreateImageAtIndex(file, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
-    let small = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: most, kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-    guard let image = CGImageSourceCreateThumbnailAtIndex(file, 0, small) else { return nil }
-    // A small JPEG comes back with its colours in an order Apple's texture loader misreads: gold sails turned blue. This order it reads right.
-    let order = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-      let paper = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: order)
-    else { return nil }
-    paper.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-    return paper.makeImage()
-  }.value
-}
-
 /// Fetches pages from the engine and gets them ready to draw, so turning never waits for one.
 @MainActor final class Pages {
   var base = ""
@@ -159,8 +141,24 @@ nonisolated func unpack(_ data: Data, most: Int? = nil) async -> CGImage? {
   }
   /// A cover, small enough for a sail.
   func small(_ print: String) async -> CGImage? {
-    guard let data = await bytes(print) else { return nil }
-    return await unpack(data, most: 360)
+    await Prints.shared.get("\(base)/f/\(print)", most: 360)?.image
   }
   func soon(_ prints: [String]) { for print in prints where now(print) == nil { Task { _ = await get(print) } } }
+}
+
+/// What the reader shows: the pages on the screen from left to right, and every page there is.
+struct Spread {
+  var slots: [Leaf.Slot], leaves: [Leaf]
+  var rtl: Bool, light: Bool, base: String
+  /// How much closer pressing twice goes. One page with room beside it fills the width, so its words are as big as they can be
+  /// and you only move down.
+  func closer(in room: CGRect) -> (by: CGFloat, middle: CGFloat?) {
+    guard slots.count == 1, let page = slots.first?.frame(in: room), page.width > 0, room.width / page.width > 1.2 else { return (2, nil) }
+    return (min(4, room.width / page.width), page.midX)
+  }
+  /// The page at a point.
+  func page(at x: CGFloat, of wide: CGFloat) -> Page? {
+    let i = Int(x / max(1, wide) * CGFloat(slots.count))
+    return slots.indices.contains(i) ? slots[i].page : nil
+  }
 }

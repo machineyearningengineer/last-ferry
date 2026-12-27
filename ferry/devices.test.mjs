@@ -69,7 +69,15 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 // Each of them was somewhere else. The latest wins, and the other place is offered once.
 { const at = async who => (await ferry(who, "pages", await release(who, 5))).is.elsewhere; await ferry("tablet", "read", await release("tablet", 5), "--page", "2"); await ferry("desk", "read", await release("desk", 5), "--page", "4"); await both()
   const [desk, tablet] = [await at("desk"), await at("tablet")]; T("the latest place wins on both, and each hears where the other one was", await page("tablet") === 4 && await page("desk") === 4 && desk.length === 1 && desk[0].page === 2 && !desk[0].here && tablet.length === 1 && tablet[0].page === 2 && tablet[0].here, JSON.stringify([desk, tablet]))
-  await ferry("desk", "read", await release("desk", 5), "--page", "3"); T("and once you've read on, it isn't said again", (await at("desk")).length === 0); await ferry("desk", "read", await release("desk", 5), "--off"); await both() }
+  await ferry("desk", "read", await release("desk", 5), "--page", "3"); T("and once you've read on, it isn't said again", (await at("desk")).length === 0)
+  // Both read offline again, this time with the newest position nearer the beginning.
+  await both()
+  await ferry("desk", "read", await release("desk", 5), "--page", "4")
+  await ferry("tablet", "read", await release("tablet", 5), "--page", "1")
+  await both()
+  const previous = await at("tablet")
+  T("rereading wins too, without losing the other device’s later page", await page("desk") === 1 && await page("tablet") === 1 && previous.some(p => !p.here && p.page === 4))
+  await ferry("desk", "read", await release("desk", 5), "--off"); await both() }
 
 // Somebody who can reach the desk but isn't one of its devices.
 { const r = await ferry("tablet", "join", link.replace(/invite=[^#]*/, `pair=${"ab".repeat(32)}`)); T("a guessed link gets nothing, and leaves your devices as they were", r.code === 2 && (await both()).length === 1, r.said.trim().slice(0, 90)) }
@@ -93,6 +101,18 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
 // Losing the tablet.
 { await share("desk", new URL(link).port); const again = await ferry("desk", "pair", "--again"); await ferry("phone", "join", again.is.link); await ferry("desk", "read", await release("desk", 5), "--page", "3"); const lost = await ferry("tablet", "sync"), kept = await ferry("phone", "sync")
   T("starting again leaves the lost one out", lost.code === 1 && await page("tablet") === null && /pair them again/.test(lost.said)); T("and the new one is up to date", kept.code === 0 && await page("phone") === 3) }
+// Even with access to the same notes folder, the lost tablet gets no later bookmarks.
+// Stop the only server so the phone can learn this one only from the folder.
+{ await stops.get("desk")()
+  const notes = `${tmp}/cloud`, marked = async who => (await ferry(who, "pages", await release(who, 5))).is.marks.includes(4)
+  const met = result => result.is.devices.some(d => d.name.endsWith("/cloud") && d.heard !== null)
+  T("neither device has the new bookmark yet", !await marked("tablet") && !await marked("phone"))
+  await ferry("desk", "mark", await release("desk", 5), "--page", "4")
+  const sent = await ferry("desk", "sync", "--folder", notes), lost = await ferry("tablet", "sync"), kept = await ferry("phone", "sync", "--folder", notes)
+  T("the paired phone gets the new bookmark from the folder", met(sent) && met(kept) && await marked("phone"))
+  T("the lost tablet still reaches that folder but gets no new bookmark", met(lost) && !await marked("tablet"))
+  await ferry("phone", "sync", "--folder", "") // The next checks use the direct line again.
+  await share("desk", new URL(link).port) }
 // Nobody presses anything. It reads first, because a page turned just after the first swap waits a minute for the next.
 { await ferry("phone", "read", await release("phone", 5), "--page", "2"); await share("phone"); let took = 0; while (await page("desk") !== 2 && took < 80) { await wait(1000); took++ } T("while they share, it happens by itself", await page("desk") === 2, `${took} s`) }
 // Enough read that the note is in pieces.

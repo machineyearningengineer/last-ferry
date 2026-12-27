@@ -1,11 +1,14 @@
 #!/bin/sh
-# Copies chapters with the real program while everything goes wrong, then asks TLC whether Copy.tla allows what it did.
-# Some of the stories are changed afterwards into things it must never do. Those have to be turned down.
-# Build it first: cargo build --release -p ferry
+# Copy and repair chapters with the real program, then ask TLC which stories the models allow.
+# Changed stories have to be turned down. Build first with cargo build --release -p ferry.
 set -eu
 cd "$(dirname "$0")/.."
 . ./tlc.sh
-told="$work/stories"; mkdir -p "$told"; cp Copy.tla trace/Trace.tla trace/Trace.cfg "$told"
-node ../../ferry/trace.mjs "$told"
-(cd "$told" && tlc -metadir "$told/states" -config Trace.cfg Trace.tla) >"$told/log" 2>&1 || { tail -40 "$told/log"; exit 1; }
-node ../../ferry/trace.mjs "$told" --read
+check() {
+  told="$work/$1"; mkdir -p "$told"; cp "$1.tla" "trace/$2.tla" "trace/$2.cfg" "$told"
+  node "../../ferry/$3.mjs" "$told"
+  (cd "$told" && tlc -metadir "$told/states" -config "$2.cfg" "$2.tla") >"$told/log" 2>&1 || { tail -40 "$told/log"; exit 1; }
+  node ../../ferry/trace.mjs "$told" --read
+}
+check Copy Trace trace
+check Mend MendTrace trace-mend

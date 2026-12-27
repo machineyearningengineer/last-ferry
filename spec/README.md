@@ -5,7 +5,15 @@ This describes what works today. It will change until step 4. Anything marked **
 | File | What it is |
 |---|---|
 | [`format.json`](format.json) | Every list, field, limit and request. The Rust types and the docs page are made from it |
-| [`cases.json`](cases.json) | Lists to accept and lists to refuse. Every program has to agree on all of them |
+| [`cases.json`](cases.json) | Signed examples to accept and refuse for each kind of list |
+
+## Checking a reader
+
+Use the public key in `by` in [cases.json](cases.json). Each pair gives a description and the exact signed bytes as a JSON string. Decode that string once and pass its UTF-8 bytes to your reader without reformatting. The top-level `accept` and `refuse` arrays are for releases. The same two arrays under `lists[KIND]` cover each other signed kind. Test the kind you asked for, even if the message names another one.
+
+Run `cargo gate make` to regenerate the examples. `node prototype/format.test.mjs` checks coverage against [format.json](format.json), verifies signatures and checks release files or the other lists’ fields. The Rust tests open notices, releases, private line proofs and shelves in `ferry-core`, and comments, decisions and responses in `ferry-discussion`. Words, claims and ratings have prototype checks only.
+
+These are tests of one message at a time. A valid message can still be out of date or come from someone without permission. The media examples check file entries, without requiring a viewer or fetching the files.
 
 ## Two names
 
@@ -61,7 +69,20 @@ A release can hold any kind of file, so all four columns work today. What’s mi
 
 **A long file comes in pieces.** One entry holds up to 64 MB. A longer file is cut every 16 MB into entries that follow each other, all with the same `type`, and only the last is shorter. The first also says `whole`: the print and the length of what they make together. So everybody who cuts the same film gets the same pieces, and a list whose pieces don’t add up is refused. That only proves the lengths. Whoever joins the pieces checks `whole.print` before using what they make. A picture is never cut. This version reads releases of up to 4 GB.
 
-**One thing is missing: a place.** A bookmark, a comment, a link and “where I was” all point inside a release, and only comments can today, by page number. A place should be the file’s number, then how far into it: nothing for a picture, a position in text, or seconds. We’ll settle it once and use it for all four.
+### A place inside a release
+
+Bookmarks, links, comments and reading progress use the same place. The release is named separately. Count files in reading order from 1, counting a whole run of pieces once. A picture takes no further position. A viewer checks that the position exists before using it.
+
+| Where | Place |
+|---|---|
+| Third picture | `{"file":3}` |
+| Page 12 of a PDF | `{"file":1,"page":12}` |
+| Half a minute into the second recording | `{"file":2,"seconds":30}` |
+| In a book | `{"file":1,"part":"Text/one.xhtml","characters":3,"words":"the sea"}` |
+
+Use only one row’s fields. Counts are whole numbers. Pages start at 1, seconds and characters at 0. The part is a relative name inside the book, with no backslash, colon, control character, empty segment, `.` or `..`. Look it up by name inside the book. Never open it as an address or a path on disk. Count Unicode scalar values in that part’s plain text. Save a few words starting there. If they moved, use the closest exact match, taking the earlier one in a tie. If none remain, the place is unresolved.
+
+A place fits in 500 bytes of compact UTF-8 JSON. For a bookmark or progress value, keep writing a file alone as its decimal number. A link can carry the same value, percent-encoded in its fragment. A comment carries the object in `place`, or the older `page` number for a picture, never both. Neither means the whole release. A quotation in a shared link or comment is visible to whoever receives it.
 
 ## Signed lists
 
@@ -327,6 +348,31 @@ This works for anybody’s shelf. Your own devices do it for each other.
 
 **Every list says `"v": 1`.** It’s checked straight after the signature. Readers ignore fields they don’t know, and refuse a kind or `v` they don’t know. So a new field is safe to add, and `v` only goes up when an old reader would get something wrong. A published release is never rewritten, so an old comic stays readable by an old app.
 
+**Can an older reader ignore the change?** Remove the proposed field and check what the reader would display, fetch and pass on. If every existing instruction still means the same thing, the field can be optional. A suggested background colour on a page is one example. Keep the original signed bytes when copying a list, including fields the reader ignored.
+
+**A required feature needs a new version.** If a page needs a different decoding step, or a new rule limits who may receive it, publish that change under a new `v`. A field named `requires` in version 1 cannot enforce anything because existing readers ignore it. Never retry an unknown version as version 1. When the feature is inside a shelf part, the signed shelf that names it must carry the new version too.
+
+Before publishing a change, add [shared cases](cases.json) for the old reader and check both the core and the web reader. Keep a version 1 example readable. Include an otherwise valid list that needs the new version and must be refused by the old reader.
+
 **A new kind of file isn’t a new version.** Its name only has to be well formed, so a reader made before it existed keeps it and passes it on.
 
 **Also open:** several series per key, a shelf of shelves, several sizes of one page, the exact form of the withdrawal notice, and what to do when a dock hides a newer notice from somebody who has never seen it.
+
+## Chapter discussion folders
+
+The [local trial](../docs/communities.md) stores one signed envelope per
+`RELEASE-ID.comment` file. RELEASE is the chapter fingerprint. ID is SHA-256
+of the parsed message written as compact UTF-8 JSON by the generated Rust
+type, with fields in schema order, absent optional fields omitted and no
+`v` or `kind` prefix. The signed body still includes both. Readers check
+the signature, the group key and the release before using any fields, then
+compute the ID themselves. Changing envelope whitespace cannot give a
+retracted message a second ID.
+
+A reply names its parent ID and uses the same position. A response names a
+comment ID. Each other writer counts once toward the vote total. Only the
+writer's signed retraction hides a comment. Replaying either operation has
+the same result as doing it once. Arrival order is immaterial when the folder
+is complete. A partial folder can lack a retraction. These local IDs differ
+from the web prototype's fingerprints of raw envelopes. The two transports
+are not interchangeable.

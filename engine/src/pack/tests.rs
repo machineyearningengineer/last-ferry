@@ -24,7 +24,7 @@ fn a_name_can_only_stay_inside() {
 fn a_stranger_can_only_add_what_is_about_comics() {
     let row = |what: &str, at: i64| json!(["00".repeat(32), what, 1, "1", at]);
     let far = 1i64 << 52;
-    let all = ["place", "done", "mark", "private", "gone", "ferry", "name", "on", "new"];
+    let all = ["place", "when", "done", "mark", "private", "gone", "ferry", "name", "on", "new"];
     let kept = yours(&json!({ "yours": all.map(|what| row(what, far)) }));
     assert_eq!(kept.iter().map(|f| f.what.as_str()).collect::<Vec<_>>(), YOURS);
     let rest = [&piles::WHAT[..], &liked::WHAT].concat();

@@ -202,7 +202,7 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
                 let (head, from) = http::reply(&asked, thing, "application/octet-stream", said.len() as u64, &[]);
                 s.write_all(head.as_bytes())?;
                 if !asked.only_head {
-                    Body::Bytes(said).send(from, s)?;
+                    Body::Bytes(said).send(from, s, &mut |_| ())?;
                 }
                 if site.desk.leaving() {
                     return Ok(());
@@ -224,13 +224,17 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         if asked.gives.is_some() {
             return s.write_all(Refusal::NotHere.reply().as_bytes());
         }
-        if caller == Caller::Guest && site.with(|s| s.own("paused")).ok().flatten().is_some_and(|p| p == "1") {
+        // A temporary failure to read the owner's setting must not resume guest delivery.
+        if caller == Caller::Guest && site.with(Shelf::guest_pause).unwrap_or(true) {
             return s.write_all(Refusal::Busy.reply().as_bytes());
         }
         let found = asked.may(caller).and_then(|thing| {
             let found = match (thing, line) {
                 (Thing::Line(_), Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
-                _ => answer(site, thing, &asked.after, asked.sees_all(caller)),
+                _ if let Some(scope) = way.as_ref().and_then(|w| w.scope) => {
+                    crate::given::limited(site, thing, scope, asked.only_head)
+                }
+                _ => answer(site, thing, &asked.after, asked.sees_all(caller), asked.only_head),
             };
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
         });
@@ -242,10 +246,12 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             let counted = (caller == Caller::Guest).then_some(who);
             let Some(day) = site.may_send(counted, n) else { return s.write_all(Refusal::Busy.reply().as_bytes()) };
             let page = matches!(thing, Thing::File(_)) && kind != JSON && caller != Caller::Owner && !asked.only_head;
-            let turn = page.then(|| site.turns.wait(who));
+            let mut turn = page.then(|| site.turns.wait(who, body.size() - from));
+            let mut gone = |n| turn.iter_mut().for_each(|turn| turn.sent(n));
             let before = s.sent();
-            let done =
-                s.write_all(head.as_bytes()).and_then(|()| if asked.only_head { Ok(()) } else { body.send(from, s) });
+            let done = s
+                .write_all(head.as_bytes())
+                .and_then(|()| if asked.only_head { Ok(()) } else { body.send(from, s, &mut gone) });
             site.sent(day, counted, n.saturating_sub(s.sent() - before));
             drop(turn);
             done?;

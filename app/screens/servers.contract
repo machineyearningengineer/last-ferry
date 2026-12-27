@@ -1,13 +1,147 @@
 use Host, Listing, Series, Thing, coming, many, ready, said from "./shapes.contract"
-use Field, Go, Plain, Secret from "../look/parts.contract"
+use Dial from "../look/choice.contract"
+use Field, Go, Plain, Round, Secret from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
+
+type Destination = { origin: string, plain: bool }
+type Comparison = { server: string, here: string, there: string, ahead: bool, behind: bool }
+
+type KeptSeries = { id: string, title: string, private: bool }
+type ServerAccess = { server: string, series: KeptSeries[], public: bool, confirm: string, applied: bool }
+
+members App:
+  state server_kind = ""
+  state server_help = false
+  state server_login = false
+  state server_origin = ""
+  state server_plain = false
+  state server_problem = ""
+  mutation inspected_server as shape Destination then reviewedAddress
+    on failed(e):
+      server_problem = "Check the address. Use HTTPS for private links and sign-in."
+  action pickServerKind(kind: string):
+    if !pending(connected) && !pending(inspected_server):
+      server_kind = kind
+      server_help = false
+      server_login = false
+      server_origin = ""
+      server_problem = ""
+      address = ""
+      user = ""
+      password = ""
+  action showHelp:
+    server_help = !server_help
+  action reviewAddress:
+    if !pending(inspected_server) && !pending(connected) && address.trim() != "" && server_kind != "":
+      server_problem = ""
+      send inspected_server = destination(address.trim(), server_kind)
+  action reviewedAddress:
+    if top(nav).name == "servers":
+      match inspected_server:
+        some(d):
+          server_origin = d.origin
+          server_plain = d.plain
+        none:
+          server_origin = ""
+  action editAddress:
+    if !pending(connected):
+      server_origin = ""
+      server_login = false
+      password = ""
+      user = ""
+      server_problem = ""
+  state access_at = ""
+  state access_mode = ""
+  state access_wrong = ""
+  mutation access_list as shape ServerAccess then reviewedServer
+    on failed(e):
+      access_wrong = said(e.message)
+      access_mode = ""
+  action inspectServer(id: string):
+    if !pending(access_list):
+      dropping = ""
+      access_at = id
+      access_wrong = ""
+      access_mode = ""
+      send access_list = serverSharing(id, "", "")
+  action reviewServer(mode: string):
+    if !pending(access_list) && access_at != "":
+      access_wrong = ""
+      access_mode = mode
+      send access_list = serverSharing(access_at, mode, "")
+  action confirmServer:
+    let token = match access_list { case some(r) => r.confirm, case none => "" }
+    if !pending(access_list) && access_at != "" && access_wrong == "" && access_mode != "" && token != "":
+      send access_list = serverSharing(access_at, access_mode, token)
+  action reviewedServer:
+    if match access_list { case some(r) => r.applied, case none => false }:
+      changes = changes + 1
+      access_mode = ""
+  action closeServerReview:
+    access_at = ""
+    access_mode = ""
+
+  // A page request is a choice. Opening a catalogue, dragging the dial and waking never make one.
+  state stream_source = ""
+  state stream_book = ""
+  state stream_title = ""
+  state stream_total = 0
+  state stream_number = 1
+  state stream_drag = 0
+  mutation server_image as shape string
+  action startStream(t: Thing):
+    if t.stream > 0 && !pending(server_image):
+      stream_source = t.on
+      stream_book = t.id
+      stream_title = t.title
+      stream_total = t.stream
+      stream_number = 1
+      stream_drag = 0
+      nav = push(nav, path("stream"))
+      send server_image = streamed(t.on, t.id, 1)
+  action pickStream(n: number):
+    if !pending(server_image):
+      stream_drag = n
+  action showStream(n: number):
+    stream_drag = 0
+    if top(nav).name == "stream" && !pending(server_image) && n >= 1 && n <= stream_total && (n != stream_number || failed(server_image)):
+      stream_number = n
+      send server_image = streamed(stream_source, stream_book, n)
+
+  state comparing = ""
+  state place_wrong = ""
+  state moving_place = ""
+  mutation compared as shape Comparison then placeCompared
+    on failed(e):
+      place_wrong = said(e.message)
+  action placeCompared:
+    if moving_place == "take":
+      changes = changes + 1
+  action comparePlace(t: Thing, direction: string):
+    if !pending(compared):
+      comparing = t.keep
+      moving_place = direction
+      place_wrong = ""
+      send compared = serverProgress(t.on, t.id, direction)
+  action closePlace:
+    comparing = ""
 
 // A server of comics you already run, such as Komga. What you keep from one is a file of yours, like any other.
 component Servers:
   props:
+    latest: string
     all: Host[100]
     asking: bool
     adding: bool
+    kind: string
+    help: bool
+    origin: string
+    plain: bool
+    login: bool
+    pick_kind: action
+    show_help: action
+    review: action
+    edit: action
     address: string
     user: string
     password: string
@@ -15,10 +149,13 @@ component Servers:
     wrong: string
     // The one you've asked to forget, until you say so twice.
     leaving: string
+    forgetting: bool
+    forget_error: string
     edge: number
     // The most room there is for it. It takes only what it needs.
     tall: number
     open: action
+    inspect: action
     drop: action
     more: action
     set_address: action
@@ -30,30 +167,63 @@ component Servers:
   view:
     scroll(id="servers-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="servers"):
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        if latest != "":
+          text("Connected. Browse when you’re ready. Keeping a comic is private and sending progress is a separate choice.", color=look.sub, testId="server-connected")
         for s in all key=s.at:
           column(width="100%"):
             row(gap=12, width="100%", align-items="center"):
               button(press=open(s.at, s.title), appearance="none", class=Touch, flex=1, min-width=0, display="flex", align-items="center", testId=`server-${s.at}`):
-                text(s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
-              button(press=drop(s.at), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`forget-${s.at}`, aria-label=(leaving == s.at ? `Yes, forget ${s.title}` : `Forget ${s.title}`)):
+                text(s.at == latest ? `Browse ${s.title}` : s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+              button(press=inspect(s.at), disabled=forgetting, appearance="none", class=Touch, display="flex", align-items="center", testId=`sharing-${s.at}`, aria-label=`Sharing for ${s.title}`):
+                text("Sharing", class=Strong, color=look.ink, text-decoration="underline")
+              button(press=drop(s.at), disabled=forgetting, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`forget-${s.at}`, aria-label=(leaving == s.at ? `Yes, forget ${s.title}` : `Forget ${s.title}`)):
                 text(leaving == s.at ? "Yes, forget it" : "Forget", class=Strong, color=look.ink, text-decoration="underline")
+            if forget_error == s.at && leaving != s.at:
+              text("Ferry couldn’t forget this server. Your saved comics stay here. Press Forget to try again.", class=Small, color=look.alarm, role="alert", testId="forget-error")
             if leaving == s.at:
               text("What you kept from it stays. Anything still on its way won’t come.", class=Small, color=look.sub, role="alert", testId="forget-says")
         if adding || (all.isEmpty() && !asking):
-          text("Do you run Komga, Kavita or Suwayomi? Look around in it here, and keep what you like on this device.", color=look.sub, testId="servers-say")
-          Field(value=address, typed=set_address, send=connect, hint="Its address", says="The server’s address", id="server-address")
-          text("For Kavita, paste the OPDS link from your settings there. It needs no name or password.", class=Small, color=look.sub)
-          Field(value=user, typed=set_user, send=connect, hint="Your name there", says="Your name there", id="server-user")
-          Secret(value=password, typed=set_password, send=connect, hint="Password", says="Your password there", id="server-password")
+          if kind == "":
+            text("Which server do you use?", class=Strong, color=look.ink, testId="servers-say")
+            for name in ["Kavita", "Komga", "Suwayomi", "OPDS catalogue", "I have a server address"] key=name:
+              Plain(says=name, press=pick_kind(name), id=`server-kind-${name}`)
+          elif origin == "":
+            text(kind == "Kavita" ? "Your private Kavita link" : "Server address", class=Strong, color=look.ink)
+            if kind == "Kavita":
+              Secret(value=address, typed=set_address, send=review, hint="Private OPDS link", says="Private OPDS link", id="server-private")
+            else:
+              Field(value=address, typed=set_address, send=review, hint="https://…", says="The server’s address", id="server-address")
+            Plain(says="Where do I find this?", press=show_help, id="server-help")
+            if help:
+              text(kind == "Kavita" ? "In Kavita, open your settings and copy your OPDS link. It includes your key. Keep it private." : kind == "OPDS catalogue" ? "Paste the catalogue address your library gave you." : "Copy the address you use to open your server. Leave out your name and password.", class=Small, color=look.sub, testId="server-hint")
+            Go(says="Review address", press=review, off=(busy || address.trim() == ""), id="server-review-address")
+            Plain(says="Change server type", press=pick_kind(""), id="server-back")
+          else:
+            text(origin, class=Strong, color=look.ink, testId="server-origin")
+            text(kind == "Kavita" ? "Your private link will go to this server. Connecting saves the link and reads its catalogue. It won’t share your shelf or send progress." : "Ferry will contact this server and save the connection if it works. Your shelf stays private.", class=Small, color=look.sub)
+            if plain:
+              text("This connection isn’t encrypted. Other people on the network can see what you request. Sign-in is unavailable.", color=look.alarm, testId="server-plain")
+            if login:
+              Field(value=user, typed=set_user, send=connect, hint="Your name there", says="Your name there", id="server-user")
+              Secret(value=password, typed=set_password, send=connect, hint="Password", says="Your password there", id="server-password")
+            Go(says=(busy ? "Connecting…" : plain ? "Connect without encryption" : login ? "Sign in" : "Connect"), press=connect, off=(busy || (login && (user.trim() == "" || password == ""))), id="server-go")
+            Plain(says="Edit address", press=edit, id="server-edit")
           if wrong != "":
             text(wrong, color=look.alarm, role="alert", testId="server-wrong")
-          Go(says=(busy ? "Connecting…" : "Connect"), press=connect, off=(address.trim() == "" || busy), id="server-go")
         elif !all.isEmpty():
           Plain(says="Connect another", press=more, id="servers-more")
 
 // Somewhere on a server. Everywhere you've been to get here stays as it was, so going back finds your place.
 component There:
   props:
+    comparing: string
+    checked: Comparison?
+    checking: bool
+    problem: string
+    stream: action
+    streaming: bool
+    compare: action
+    close_place: action
     // A place, or a place and what you searched it for.
     at: string
     // Every page of it that has been asked for.
@@ -94,7 +264,7 @@ component There:
         text(at.includes(" ") ? "Nothing there is called that" : "There’s nothing here", class=Strong, color=look.sub, text-align="center")
     else:
       list(id=`there-${at}`, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=56, reachend=onward(at), reach-margin="100%", testId="there"):
-        for t in (series ? [Thing(id="top", title="", on="", at=none, here=false, why="", keep="")].concat(things) : things) key=t.id:
+        for t in (series ? [Thing(stream=0, progress=false, id="top", title="", on="", at=none, here=false, why="", keep="")].concat(things) : things) key=t.id:
           // On a wide window what you press stays near what it's about.
           column(width="100%", max-width="44rem"):
             if t.id == "top":
@@ -125,10 +295,119 @@ component There:
                       text(t.title, color=look.ink, line-clamp=2)
                       if t.why != "":
                         text(ready(t.why), class=Small, color=look.sub)
+                    if t.stream > 0 && !t.here && !got.includes(t.keep) && !got.includes(whole):
+                      button(press=stream(t), disabled=streaming, appearance="none", class=Touch, padding="0 8px", testId=`stream-${t.id}`, aria-label=`Read ${t.title} from the server, one page at a time`):
+                        text("Read", class=Strong, color=look.ink, text-decoration="underline")
                     if t.why == "" && on_way.includes(t.keep):
                       text("On its way", class=Small, color=look.sub, testId=`way-${t.id}`)
                     elif t.here || (t.why == "" && (got.includes(whole) || got.includes(t.keep))):
-                      text("Kept", class=Small, color=look.sub, testId=`kept-${t.id}`)
+                      if t.progress:
+                        button(press=compare(t, ""), disabled=checking, class=Touch, appearance="none", aria-label=`Compare reading progress for ${t.title}`, testId=`compare-${t.id}`):
+                          text("Compare places", class=Small, color=look.ink, text-decoration="underline")
+                      else:
+                        text("Kept", class=Small, color=look.sub, testId=`kept-${t.id}`)
                     elif t.why == "" && (mine == none || over.includes(whole)):
                       button(press=keep(t.on, t.id, t.keep), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`keep-${t.id}`, aria-label=`Keep ${t.title}`):
                         text("Keep", class=Strong, color=look.ink, text-decoration="underline")
+                  if comparing != "" && t.keep == comparing:
+                    column(width="100%", box-sizing="border-box", gap=8, padding=`4px ${side}px 16px`, testId="place-comparison"):
+                      if checking:
+                        text("Checking…", class=Small, color=look.sub, role="status")
+                      elif problem != "":
+                        text(problem, class=Small, color=look.alarm, role="alert", testId="compare-error")
+                      else:
+                        match checked:
+                          some(c):
+                            text(`Here: ${c.here}. On ${c.server}: ${c.there}.`, class=Strong, color=look.ink, role="status", testId="both-places")
+                            if c.ahead:
+                              text(`Tell ${c.server} which comic this is and the page you reached or that you finished. Only this once.`, class=Small, color=look.sub)
+                              Plain(says="Send my place", press=compare(t, "send"), id="send-place")
+                            elif c.behind:
+                              Plain(says="Use the server’s place", press=compare(t, "take"), id="take-place")
+                          none:
+                            column(width=0)
+                      button(press=close_place, appearance="none", class=Touch, testId="close-comparison"):
+                        text("Close", class=Small, color=look.sub)
+
+// Only the chosen page comes from the server. No local chapter, progress or prefetch.
+component StreamReader:
+  props:
+    picture: string
+    asking: bool
+    wrong: bool
+    n: number
+    drag: number
+    total: number
+    pick: action
+    show: action
+  inject:
+    look: Look
+  view:
+    column(flex=1, min-height=0, align-items="center", background-color=look.night, testId="stream-reader"):
+      column(flex=1, min-height=0, width="100%", justify-content="center", align-items="center", gap=12):
+        if asking:
+          text(`Loading page ${n}…`, class=Small, color=look.pale, role="status", testId="stream-loading")
+        elif wrong || picture == "":
+          text(`Couldn’t open page ${n} from this server.`, color=look.pale, text-align="center", role="alert", testId="stream-error")
+          button(press=show(n), appearance="none", class=Touch, testId="stream-retry"):
+            text("Try again", class=Strong, color=look.pale, text-decoration="underline")
+        else:
+          image(picture, width="100%", height="100%", object-fit="contain", aria-label=`Page ${n} of ${total}`, testId="stream-image")
+      column(width="100%", max-width="30rem", padding="4px 12px 12px", box-sizing="border-box", align-items="center"):
+        if total > 1:
+          row(width="100%", align-items="center"):
+            Round(icon="symbol:icon.back", says="Previous page", press=show(n - 1), off=(asking || n <= 1), id="stream-before")
+            Dial(n=(drag > 0 ? drag : n), total=total, rtl=false, dragged=pick, dropped=show)
+            Round(icon="symbol:sf/chevron.right", says="Next page", press=show(n + 1), off=(asking || n >= total), id="stream-next")
+        text(`${drag > 0 ? drag : n} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="stream-count")
+
+component ServerReview:
+  props:
+    it: ServerAccess
+    mode: string
+    review: action
+    apply: action
+  inject:
+    look: Look
+  state skipped = 0
+  action pageList(n: number):
+    skipped = n
+  derive sharing = mode == "share"
+  derive hiding = mode == "hide"
+  derive last = skipped + 30 >= it.series.length
+  view:
+    column(gap=12, width="100%"):
+      text(it.server, class=Strong, color=look.ink, testId="access-name")
+      if it.applied:
+        text("Sharing updated.", color=look.ink, role="status", testId="access-done")
+      elif it.series.isEmpty():
+        text("You haven’t kept any series from this server.", color=look.sub, testId="access-empty")
+      else:
+        text(it.public ? "Your shelf is public. Anyone can see shared series." : "Only people you invite can see shared series.", color=look.sub, testId="access-who")
+        text(sharing ? "Share these series?" : hiding ? "Make these series private?" : `${it.series.length} kept from this server`, class=Strong, color=look.ink, testId="access-intent")
+        if it.series.length > 30:
+          text(`${skipped + 1}–${min(skipped + 30, it.series.length)} of ${it.series.length}`, class=Small, color=look.sub, testId="access-range")
+        column(gap=8):
+          for s in it.series.slice(skipped, skipped + 30).slice(0, 30) key=s.id:
+            row(width="100%", gap=12, align-items="center"):
+              text(s.title, color=look.ink, flex=1, min-width=0, testId=`access-title-${s.id}`)
+              text(s.private ? (sharing ? "Will share" : "Private") : (hiding ? "Will hide" : "Shared"), class=Small, color=look.sub, testId=`access-state-${s.id}`)
+        if skipped > 0:
+          Plain(says="Previous", press=pageList(max(0, skipped - 30)), id="access-prev")
+        if !last:
+          Plain(says="Next", press=pageList(skipped + 30), id="access-next")
+        else:
+          text("Later chapters follow these settings. New series stay private. Your paired devices may follow this change.", class=Small, color=look.sub, testId="access-scope")
+          if mode == "":
+            if it.series.some(s => s.private):
+              Plain(says="Preview sharing", press=review("share"), id="access-share")
+            if it.series.some(s => !s.private):
+              Plain(says="Preview making private", press=review("hide"), id="access-hide")
+          elif it.confirm != "":
+            if hiding:
+              text("Copies people already have stay with them.", class=Small, color=look.sub)
+            Go(says=(sharing ? (it.public ? "Share publicly" : "Share with guests") : "Make private"), press=apply, off=false, id="access-apply")
+          else:
+            text("The list changed. Review it again.", color=look.alarm, role="alert")
+      if mode != "" || it.applied:
+        Plain(says=(it.applied ? "Review sharing" : "Back to review"), press=review(""), id="access-review")

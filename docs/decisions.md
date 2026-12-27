@@ -1,6 +1,6 @@
 # Decisions
 
-One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which line and what you found.
+These choices cover both working features and plans. See [Fitting in](fitting-in.md) for what you can use today. To change one, [open an issue](../CONTRIBUTING.md) saying which line and what you found.
 
 ## Yes
 
@@ -31,7 +31,9 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | [Exact for the phone and desktop apps](clients.md#what-we-saw) | One set of screens for phones and computers, on our Rust core. It beat NitroUI on size, memory and screen readers |
 | RustCrypto for signatures and fingerprints | They work in a core with no operating system, and we don’t write our own |
 | One list of actions makes the command line, `--json` and MCP | An agent can do what you can, and neither can fall behind |
-| An agent over MCP can’t `pair`, `join`, `spare`, `restore`, `invite`, `public` or `private` | Those hand over what proves it’s you, or decide who may look. A comic’s name or a comment is written by a stranger, and it could talk an agent into one. Every action says which kind it is, or it doesn’t compile. An agent that can type commands as you can still run them |
+| An agent over MCP can’t `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private` or `approve` | Those hand over what proves it’s you, or decide who may look. A comic’s name or a comment is written by a stranger, and it could talk an agent into one. Every action says which kind it is, or it doesn’t compile. An agent that can type commands as you can still run them |
+| An agent can do many things with one script | Marking 300 chapters took 300 calls, and the agent read every answer. A script is one call, and only what it returns comes back. It’s [Luau](https://luau.org), because it was made to run code from strangers and stops when it’s told to |
+| A script only makes a list, and you say yes to it in a terminal | Not every app that speaks MCP can ask you something, and an app may answer for you. A command works with all of them. `approve` is one an agent isn’t offered, so it can’t say yes to itself |
 | An agent gets one folder, chosen by you | It can’t be talked into another one |
 | MCP Events, by asking | The program that’s started for one agent has nowhere to push to. Pushing can come with an always-on ferry |
 | One small home screen for whoever shares | It says if anything needs you. Only that computer can see it. There’s no dashboard |
@@ -43,10 +45,10 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | `number` is the version. `label` is the chapter | One word was doing two jobs |
 | A fix names the first release of its chapter, and only the same key’s counts | A stranger can’t replace your chapter. Places and bookmarks are copied with their old time, from older to newer only, and [`Carry.tla`](../research/proofs/Carry.tla) checks it |
 | A comic you changed is yours, and [says whose it was](../spec/README.md#changing-somebody-elses) | A publisher’s name only stays on exactly their pages. It’s the word of whoever changed it, because nobody can prove where a picture came from |
-| Requests, ratings and bans belong to a community | Each one has its own members and rules. Nobody runs a global list |
+| Community requests, votes and bans belong to a community | [Prototype](communities.md). Each group would have its own rules. The ratings you give in the app are personal |
 | Three answers, not five stars: loved, liked, not for me | YouTube found almost every rating was five stars. Netflix got about three times as many ratings with thumbs |
 | A copy is checked for faults, not rated for taste | “Two people say page 9 is missing” can be fixed. “3.5 stars” can’t |
-| Comments belong to the release, not a web address | The same conversation shows on every site that uses that community, and outlives any of them |
+| Comments belong to the release, not a web address | In the [community plan](communities.md), one conversation follows the release across sites |
 | A site can vouch for its own signed-in people | They keep their normal login, and we never see the user list |
 | The word is “library” or “work”. Comics are the example | Nothing we build should only fit comics |
 | “Sites go dark. You stay lit.” | It’s about the reader, and it doesn’t tie us to comics |
@@ -61,7 +63,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | There’s one importer, and one list that anything can write | Mihon, MyAnimeList and AniList are readers that fill in [the same lines](../spec/README.md#a-list-from-anywhere) as anybody’s script can. No site is special, and nobody has to wait for us to support theirs |
 | A list from elsewhere only ever moves you forward | An old backup can’t undo what you’ve read since, here or on a device that’s off, and what you removed stays removed. Bringing the same list in twice changes nothing |
 | A list never decides what’s on your shelf | Two comics can have one name. Ferry asks “Is it this one?”, and only you can say |
-| Scores and notes stay where they were | Ferry has nowhere to keep a score yet, and says so. Bring the list in again once it has |
+| Imported scores stay separate from your own ratings | Lists use points out of 100. Mihon backups can omit the scale, so keep the original number. Notes stay at the source |
 | `miniz_oxide` unpacks those lists | It’s Rust all the way down, `flate2` is built on it, and it stops at a size we choose, so a small file can’t fill the memory |
 | Every ferry will serve OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof. **Not built yet:** today it’s a file our prototype makes |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |
@@ -123,7 +125,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | [A release lists `files`](../spec/README.md#two-names), each with a type, not `pages` | A novel, a recording and a film have none. “Page” is a word for the reader. It was free to change before anybody published, and never would be again |
 | A release says who made it, its language, volume and which way it reads | Copies used to lose all of that. Only [these few things](../spec/format.json) are passed on, never the rest of your `ComicInfo.xml`, because your own notes may be in there. A copy gets one too, so other comic apps know as well |
 | Who to ask for what is decided in the core, with no clock and no network in it | So the exact code that runs on a phone also runs against thousands of made-up networks. The first run found a dock being given up on that had pages nobody else had |
-| [Each ferry fetches pages in an order of its own](../core/laws/spread.rs), and sends two at a time while others wait their turn | With 31 people starting at once, sharing used to take as long as if nobody shared: 28 times the shortest time possible. Now it’s about twice |
+| [Each ferry fetches pages in an order of its own](../core/laws/spread.rs), and sends two at a time while others wait their turn. [More go once that shows it isn’t its own line that’s slow](../core/laws/turns.rs) | With 31 people starting at once, sharing used to take as long as if nobody shared: 28 times the shortest time possible. Now it’s about twice. But two friends on slow lines leave most of a quick one empty, and only letting more in for a moment tells the two apart. It made the core about 250 lines longer, so its limit went from 1,700 to 1,950 |
 | The program is checked against its model on every change | [It copies chapters while everything goes wrong](../research/proofs/trace/check.sh), and the model has to be able to do the same. A model nobody compares with the program can be right about something else |
 | Each owner says which websites may read their ferry, and it starts with none | [It’s their computer](fitting-in.md#i-make-an-app-or-a-server). A site you let in still can’t see what you’ve read, even when it’s open on the same computer |
 | No comics included, and no scrapers | You choose who to follow |
@@ -151,7 +153,7 @@ One line each. To change one, [open an issue](../CONTRIBUTING.md) saying which l
 | WebAssembly for checking pages | The browser’s own SHA-256 took 0.33 ms for a 500 KB page. A WebAssembly one took 2.17 ms, measured in Node on one Mac. We’d use it only for something browsers can’t do |
 | Points or payment for keeping copies | Keeping a shelf should be reason enough |
 | One score for a person or a comic across every community | Fake accounts are free, so the number would mean nothing |
-| Lua, or any scripting language inside Ferry | A theme is only data, so opening a stranger’s is harmless. A script wouldn’t be. For everything else, a script in any language can call `ferry … --json`, and agents already do. We’d look again if people want something to happen inside the app that a theme, a layout or a script outside can’t do |
+| Scripts in a theme, a comic, a list, or from anybody else | A theme is only data, so opening a stranger’s is harmless. A script wouldn’t be. [An agent you started can run one](../ferry/README.md#many-things-in-one-script), because it already acts for you, and even that one can’t change anything until you say yes |
 | ACP, the protocol between editors and agents | It’s for programs that are agents. Ferry is something agents use, and that’s MCP |
 | A general backup tool | Copying to another dock already is a backup. Other tools do the rest well |
 | Splitting drawings into layers for you | That’s a drawing tool’s job. Ferry carries the finished layers |

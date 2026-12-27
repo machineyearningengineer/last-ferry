@@ -5,17 +5,20 @@ use crate::{
     wire::{Timed, Wire},
 };
 use ferry_core::{
-    Fault, PublicKey, format,
+    Fault, Print, PublicKey, format,
     http::{self, Heard, Thing},
     list::List,
 };
 use std::{
+    collections::VecDeque,
     fmt,
     io::{self, BufRead, BufReader, Read, Write},
     net::{TcpStream, ToSocketAddrs},
     thread,
     time::{Duration, Instant},
 };
+
+mod batch;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 /// How often to think again while nothing comes. They may be busy sending to somebody else.
@@ -35,8 +38,8 @@ pub(crate) trait Fill {
     fn empty(&mut self) -> R<()>;
     /// The next few.
     fn add(&mut self, some: &[u8]) -> R<()>;
-    /// Nothing came for a moment. An error stops waiting.
-    fn wait(&mut self) -> R<()> {
+    /// Nothing came for a moment. Until the first byte of the reply, pass when the wait began.
+    fn wait(&mut self, _unanswered: Option<Instant>) -> R<()> {
         Ok(())
     }
 }
@@ -65,6 +68,8 @@ pub(crate) enum Stop {
     Missing,
     /// They answered, and have too many guests just now.
     Full,
+    /// The connection went quiet, even though another line to them may still be working.
+    Quiet,
     /// We couldn't save it.
     Disk(String),
 }
@@ -75,13 +80,14 @@ impl fmt::Display for Stop {
             Stop::Slow => "somebody else is quicker",
             Stop::Missing => "it doesn't have that",
             Stop::Full => "it may be busy, or it isn't a ferry",
+            Stop::Quiet => "it stopped answering",
             Stop::Disk(why) => why,
         })
     }
 }
 impl std::error::Error for Stop {}
 
-/// Nothing came for a whole [`PATIENCE`]. Asking the same person again straight away would only take as long again.
+/// The read timed out. Only a batch gets another try, in case the peer expects one question at a time.
 fn quiet(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
 }
@@ -90,6 +96,8 @@ fn quiet(e: &io::Error) -> bool {
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Place {
     pub(crate) host: String,
+    /// Explicit second address, scoped to one invitation.
+    pub(crate) fallback: Option<String>,
     pub(crate) by: PublicKey,
     /// The newest of their keys we've seen. An older one isn't good enough any more.
     pub(crate) lock: u8,
@@ -104,21 +112,40 @@ impl Place {
         format!("http://{}/{}#{}", self.host, if self.plain { "?plain" } else { "" }, self.by)
     }
 }
+fn dial(host: &str) -> R<TcpStream> {
+    let mut last = None;
+    let reach = |at| TcpStream::connect_timeout(&at, RING).map_err(|e| last = Some(e)).ok();
+    let s = host.to_socket_addrs()?.find_map(reach);
+    Ok(s.ok_or_else(|| match last {
+        None => "that address doesn't lead anywhere".into(),
+        // A computer that's on says no straight away. Silence is one that's off, or a firewall.
+        Some(e) if e.kind() == io::ErrorKind::TimedOut => {
+            format!("nothing answered at {}. It may be off, or its firewall may not let Ferry in", host)
+        }
+        Some(e) => format!("can't reach {}: {e}", host),
+    })?)
+}
 type Open = BufReader<Box<dyn Wire + Send>>;
 
 pub(crate) struct Line {
     to: Place,
     on: Option<Open>,
+    /// Files already asked for on this connection, in reply order.
+    asked: VecDeque<Print>,
+    /// After a silent batch, ask one at a time for the rest of this copy or listing.
+    serial: bool,
     /// Whether they picked up last time, even if they said no.
     picked_up: bool,
+    pub(crate) dial_failed: bool,
 }
 impl Line {
     pub(crate) fn new(to: Place) -> Line {
-        Line { to, on: None, picked_up: true }
+        Line { to, on: None, asked: VecDeque::new(), serial: false, picked_up: true, dial_failed: false }
     }
     /// Opens it. If they're full, this waits for a place. Each wait is longer than the last, and nobody else's is as long,
     /// so people who were turned away together don't all come back together.
-    pub(crate) fn wait_for_a_place(&mut self, say: &dyn Fn(&str)) -> R<()> {
+    pub(crate) fn wait_for_a_place(&mut self, say: &dyn Fn(&str), fallback: Option<&str>) -> R<Place> {
+        self.to.fallback = fallback.map(String::from);
         let (began, mut pause) = (Instant::now(), 250);
         loop {
             match self.open() {
@@ -130,11 +157,16 @@ impl Line {
                     pause = (pause * 2).min(8000);
                 }
                 got => {
+                    self.asked.clear();
                     self.on = Some(got?);
-                    return Ok(());
+                    return Ok(self.to.clone());
                 }
             }
         }
+    }
+    /// The whole place must match, including the invitation and the newest key we know.
+    pub(crate) fn to(&self, place: &Place) -> bool {
+        self.to == *place
     }
     /// Whether it's open, with nothing on it.
     pub(crate) fn ready(&self) -> bool {
@@ -150,10 +182,19 @@ impl Line {
     /// it's opened again, once.
     pub(crate) fn carry_on(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
         let kept = self.on.is_some();
+        // A different request or a range restart can't use the replies already on the line.
+        if self.asked.front().is_some_and(|&p| thing != Thing::File(p) || to.size() != 0) {
+            self.discard_pending();
+        }
+        let batched = !self.asked.is_empty();
         match self.ask(thing, most, to) {
-            Err(e) if e.is::<Stop>() => Err(e),
-            Err(e) if e.downcast_ref().is_some_and(quiet) => Err("it stopped answering".into()),
-            Err(_) if kept => {
+            Err(e) if kept && !e.is::<Stop>() => {
+                if e.downcast_ref().is_some_and(quiet) {
+                    if !batched {
+                        return Err(Stop::Quiet.into());
+                    }
+                    self.serial = true;
+                }
                 // Somebody's shelf may have changed since. A page never does.
                 if !thing.forever() {
                     to.empty()?;
@@ -162,9 +203,18 @@ impl Line {
             }
             got => got,
         }
+        .map_err(|e| if e.downcast_ref().is_some_and(quiet) { Stop::Quiet.into() } else { e })
+    }
+    /// An unread reply or part of one must never be mistaken for the next answer.
+    fn discard_pending(&mut self) {
+        if !self.asked.is_empty() {
+            self.asked.clear();
+            self.on = None;
+        }
     }
     /// Gives another ferry of yours what's new, and waits until it's written down there.
     pub(crate) fn give(&mut self, thing: Thing, what: &[u8]) -> R<()> {
+        self.discard_pending();
         let mut s = self.on.take().map_or_else(|| self.open(), Ok)?;
         s.get_mut().give(PIECE);
         s.get_mut().write_all(http::give(thing, &self.to.host, what.len() as u64).as_bytes())?;
@@ -175,11 +225,12 @@ impl Line {
     }
     fn ask(&mut self, thing: Thing, most: u64, to: &mut dyn Fill) -> R<()> {
         // Only a line that finished cleanly is put back.
-        let mut s = match self.on.take() {
-            Some(s) => s,
-            None => self.open()?,
-        };
-        self.over(&mut s, thing, most, to, true)?;
+        let mut s = self.on.take().map_or_else(|| self.open(), Ok)?;
+        if self.asked.pop_front().is_some() {
+            self.hear(&mut s, 0, most, to, true).inspect_err(|_| self.asked.clear())?;
+        } else {
+            self.over(&mut s, thing, most, to, true)?;
+        }
         self.on = Some(s);
         Ok(())
     }
@@ -201,16 +252,16 @@ impl Line {
         let mut head = vec![];
         let mut heard = Instant::now();
         // Whether to go on after a moment with nothing in it. The proof that begins a private line is waited for once.
-        let wait = |e: io::Error, heard: Instant, to: &mut dyn Fill| -> R<()> {
+        let wait = |e: io::Error, heard: Instant, unanswered: bool, to: &mut dyn Fill| -> R<()> {
             let again = long && e.kind() == io::ErrorKind::WouldBlock && heard.elapsed() < PATIENCE;
-            if again { to.wait() } else { Err(e.into()) }
+            if again { to.wait(unanswered.then_some(heard)) } else { Err(e.into()) }
         };
         while http::end(&head, head.len().saturating_sub(4)).is_none() {
             let left = (http::HEAD + 1).saturating_sub(head.len());
             match s.by_ref().take(left as u64).read_until(b'\n', &mut head) {
                 Ok(0) => return Err("it hung up".into()),
                 Ok(_) => heard = Instant::now(),
-                Err(e) => wait(e, heard, to)?,
+                Err(e) => wait(e, heard, head.is_empty(), to)?,
             }
         }
         let (start, size) = match http::answer(&head, from, most)? {
@@ -226,7 +277,7 @@ impl Line {
             more(s);
             let some = match s.fill_buf() {
                 Err(e) => {
-                    wait(e, heard, to)?;
+                    wait(e, heard, false, to)?;
                     continue;
                 }
                 Ok(some) => some,
@@ -250,17 +301,17 @@ impl Line {
     /// until they've proved who they are, so a stranger in the middle doesn't learn what you want.
     fn open(&mut self) -> R<Open> {
         self.picked_up = false;
-        let mut last = None;
-        let reach = |at| TcpStream::connect_timeout(&at, RING).map_err(|e| last = Some(e)).ok();
-        let s = self.to.host.to_socket_addrs()?.find_map(reach);
-        let s = s.ok_or_else(|| match last {
-            None => "that address doesn't lead anywhere".into(),
-            // A computer that's on says no straight away. Silence is one that's off, or a firewall.
-            Some(e) if e.kind() == io::ErrorKind::TimedOut => {
-                format!("nothing answered at {}. It may be off, or its firewall may not let Ferry in", self.to.host)
+        // Only a failed dial can switch addresses. Connected refusals and verification errors are final.
+        self.dial_failed = true;
+        let s = match (dial(&self.to.host), &mut self.to.fallback) {
+            (Err(_), Some(at)) => {
+                let stream = dial(at)?;
+                std::mem::swap(&mut self.to.host, at);
+                stream
             }
-            Some(e) => format!("can't reach {}: {e}", self.to.host),
-        })?;
+            (result, _) => result?,
+        };
+        self.dial_failed = false;
         // Somebody with no room may be gone before we've said a word.
         let s = Timed::new(s, PATIENCE).map_err(|_| Stop::Full).inspect_err(|_| self.picked_up = true)?;
         let wrap = |s| BufReader::with_capacity(64 << 10, s);
@@ -282,5 +333,140 @@ impl Line {
         open.get_mut().hush(MOMENT);
         self.picked_up = true;
         Ok(open)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    fn connected(plain: bool) -> R<(Line, TcpStream)> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let peer = TcpStream::connect(listener.local_addr()?)?;
+        let (client, _) = listener.accept()?;
+        let by = PublicKey::read(&"A".repeat(43)).ok_or(Fault::Damaged)?;
+        let mut line = Line::new(Place { host: "here".into(), fallback: None, by, lock: 0, plain, way: None });
+        line.on = Some(BufReader::new(Box::new(Timed::new(client, MOMENT)?)));
+        Ok((line, peer))
+    }
+
+    fn silent() -> Open {
+        struct Silent;
+        impl Read for Silent {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::TimedOut.into())
+            }
+        }
+        impl Write for Silent {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        impl Wire for Silent {
+            fn give(&mut self, _: Duration) {}
+            fn hush(&mut self, _: Duration) {}
+            fn sent(&self) -> u64 {
+                0
+            }
+        }
+        BufReader::new(Box::new(Silent))
+    }
+
+    #[test]
+    fn a_timeout_reaches_the_copy_as_silence_instead_of_a_departure() -> R<()> {
+        let (mut line, _peer) = connected(false)?;
+        line.on = Some(silent());
+        let got = line.get(Thing::Have(Print::of(b"chapter")), 1);
+        assert!(matches!(got.err().as_deref().and_then(|e| e.downcast_ref()), Some(Stop::Quiet)));
+        assert!(!line.ready());
+        Ok(())
+    }
+
+    #[test]
+    fn silence_after_a_batch_reopens_once_and_keeps_later_lists_serial() -> R<()> {
+        let (mut line, _peer) = connected(false)?;
+        let files = [Print::of(b"a"), Print::of(b"b")];
+        // An invalid address makes any attempt to reopen fail immediately, without dialing out.
+        line.to.host = "no port".into();
+        line.on = Some(silent());
+        line.ahead(&files);
+        assert!(line.get(Thing::File(files[0]), 1).is_err());
+        assert!(!line.answers() && !line.ready() && line.asked.is_empty());
+
+        line.on = Some(silent());
+        line.ahead(&files);
+        assert!(line.asked.is_empty());
+        let got = line.get(Thing::File(files[1]), 1);
+        assert!(matches!(got.err().as_deref().and_then(|e| e.downcast_ref()), Some(Stop::Quiet)));
+        Ok(())
+    }
+
+    #[test]
+    fn lists_are_asked_together_and_read_one_at_a_time() -> R<()> {
+        let (mut line, mut peer) = connected(false)?;
+        let files = [Print::of(b"a"), Print::of(b"bc")];
+        line.ahead(&files);
+        let words: String = files.iter().map(|p| http::ask(Thing::File(*p), "here", 0)).collect();
+        peer.set_read_timeout(Some(MOMENT))?;
+        let mut got = vec![0; words.len()];
+        peer.read_exact(&mut got)?;
+        assert_eq!(got, words.as_bytes());
+        peer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 1\r\n\r\naHTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nbc")?;
+        assert_eq!(line.get(Thing::File(files[0]), 1)?, b"a");
+        assert_eq!(line.get(Thing::File(files[1]), 2)?, b"bc");
+        assert!(line.ready());
+        Ok(())
+    }
+
+    #[test]
+    fn a_bad_reply_discards_the_rest_without_reading_past_the_limit() -> R<()> {
+        let (mut line, mut peer) = connected(false)?;
+        let files = [Print::of(b"a"), Print::of(b"bc")];
+        line.ahead(&files);
+        peer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nab")?;
+        let mut raw = vec![];
+        let got = line.ask(Thing::File(files[0]), 1, &mut raw);
+        assert!(matches!(got.err().as_deref().and_then(|e| e.downcast_ref()), Some(Fault::TooBig)));
+        assert!(raw.is_empty() && line.asked.is_empty() && !line.ready());
+        Ok(())
+    }
+
+    #[test]
+    fn a_cut_keeps_only_the_bytes_of_the_current_file() -> R<()> {
+        let (mut line, mut peer) = connected(false)?;
+        let files = [Print::of(b"ab"), Print::of(b"c")];
+        line.ahead(&files);
+        peer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\na")?;
+        peer.shutdown(std::net::Shutdown::Write)?;
+        let mut raw = vec![];
+        assert!(line.ask(Thing::File(files[0]), 2, &mut raw).is_err());
+        assert_eq!(raw, b"a");
+        assert!(line.asked.is_empty() && !line.ready());
+        Ok(())
+    }
+
+    #[test]
+    fn one_question_that_fits_alone_is_not_a_batch() -> R<()> {
+        let (mut line, _peer) = connected(false)?;
+        line.to.host = "a".repeat(http::HEAD / 2);
+        line.on = Some(silent());
+        let files = [Print::of(b"a"), Print::of(b"b")];
+        line.ahead(&files);
+        let got = line.get(Thing::File(files[0]), 1);
+        assert!(matches!(got.err().as_deref().and_then(|e| e.downcast_ref()), Some(Stop::Quiet)));
+        Ok(())
+    }
+
+    #[test]
+    fn plain_servers_get_one_request_at_a_time() -> R<()> {
+        let (mut line, mut peer) = connected(true)?;
+        line.ahead(&[Print::of(b"a"), Print::of(b"b")]);
+        peer.set_nonblocking(true)?;
+        assert!(matches!(peer.read(&mut [0]), Err(e) if e.kind() == io::ErrorKind::WouldBlock));
+        Ok(())
     }
 }

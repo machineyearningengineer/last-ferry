@@ -1,13 +1,13 @@
 //! The signed list of each work, and the shelf that points at all of them.
 use super::{
     Shelf,
-    rows::{Found, WORK, Work},
+    rows::{Found, WORK, Work, bytes},
     yours::same,
 };
 use crate::R;
 use ferry_core::{Print, PublicKey, format};
 use rusqlite::{Row, params};
-use std::collections::HashSet;
+use std::{collections::HashSet, path::Path};
 
 /// One work on the signed shelf, and the series it's in.
 pub(crate) struct Listed {
@@ -27,6 +27,15 @@ impl Shelf {
     pub(crate) fn unsigned(&self, most: usize) -> R<Vec<Work>> {
         self.db.all(&format!("{WORK} where \"by\" is null order by id limit ?"), [most as i64], Work::read)
     }
+    /// The work in this file, if it can be signed before the rest of the folder is known: nobody else sees its series, and
+    /// it isn't another try at something.
+    pub(crate) fn early_in(&self, at: &Path) -> R<Option<Work>> {
+        let sql = format!(
+            "{WORK} where id = (select work from file where path = ?) and \"by\" is null and revision < 2
+             and exists(select 1 from series where id = part and private = 1)"
+        );
+        self.db.one(&sql, [bytes(self.short(at))], Work::read)
+    }
     /// The signed list for a work. With nothing in it, the work isn't shared.
     pub(crate) fn sign(
         &self,
@@ -37,15 +46,15 @@ impl Shelf {
         raw: Option<&[u8]>,
     ) -> R<()> {
         self.recall(work, &same(pages.iter().map(|f| f.print)))?;
-        let print = raw.map(|raw| *Print::of(raw).as_bytes());
-        let sql = "update work set \"by\" = ?, release = ?, raw = ?, was = ? where id = ?";
+        let print = self.keep_release(raw)?;
+        let sql = "update work set \"by\" = ?, release = ?, was = ? where id = ?";
         self.db
-            .run(sql, params![by.to_string(), print, raw, was.map_or(String::new(), |was| was.to_string()), work])
+            .run(sql, params![by.to_string(), print, was.map_or(String::new(), |was| was.to_string()), work])
             .map(drop)
     }
     /// Everything that's here, for the signed shelf. The people you invited only hear about what isn't private.
     pub(crate) fn items(&self) -> R<Vec<Listed>> {
-        let sql = "select \"by\", release, work.title, work.series, part, private, chapter from work cross join series on series.id = part
+        let sql = "select \"by\", release, work.title, work.series, part, private or not checked, chapter from work cross join series on series.id = part
             where release is not null and away = 0 order by work.spot";
         let read =
             |r: &Row| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?));
@@ -90,8 +99,5 @@ impl Shelf {
     pub(crate) fn unlist(&self) -> R<()> {
         ["newest", "library", "list"].iter().try_for_each(|name| self.unset(name))?;
         self.keep_parts(false, &[])
-    }
-    pub(crate) fn release(&self, print: &Print) -> R<Option<Vec<u8>>> {
-        self.db.one("select raw from work where release = ? limit 1", [print.as_bytes()], |r| r.get(0))
     }
 }

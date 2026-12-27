@@ -5,9 +5,10 @@ use super::{
     rows::{Series, WORK, Work},
     yours::Fact,
 };
-use crate::R;
+use crate::{R, gone::Moved};
 use ferry_core::Print;
 use rusqlite::{Row, params};
+use std::{fs, io::ErrorKind, path::PathBuf};
 
 /// The files of these pages may have to move, because somebody just removed them or brought them back. It's written down
 /// together with the fact, so a pulled plug only makes it later.
@@ -31,6 +32,68 @@ impl Removal {
 }
 
 impl Shelf {
+    // Opening must work even while somebody holds the index for writing. Publish a fresh name beside it
+    // before starting the worker. Other processes see it too, even if this one dies before the first batch.
+    fn request(&self) -> PathBuf {
+        self.db.at.with_extension("look")
+    }
+    pub(crate) fn request_look(&self) -> R<()> {
+        let name = crate::owner::fresh()?;
+        let at = self.request();
+        let part = at.with_added_extension(&name);
+        fs::write(&part, name)?;
+        if let Err(e) = fs::rename(&part, at) {
+            let _ = fs::remove_file(part);
+            return Err(e.into());
+        }
+        Ok(())
+    }
+    pub(crate) fn requested(&self) -> R<Option<String>> {
+        match fs::read_to_string(self.request()) {
+            Ok(name) => Ok(Some(name)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Forget the files and clear their requests together, or retry the whole group after a crash.
+    pub(crate) fn record_moves(&self, done: &[Moved]) -> R<()> {
+        if done.is_empty() {
+            return Ok(());
+        }
+        let change = self.begin()?;
+        let looked = self.looked()?;
+        let pending = self.requested()? != self.own("looked")? || (looked && !self.unsigned(1)?.is_empty());
+        for m in done {
+            // An undo or another removal may have arrived while the files were moving. Leave its request alone.
+            if self.move_version(&m.same)? != m.version {
+                continue;
+            }
+            for (at, was) in &m.files {
+                // Somebody may already have indexed a replacement under the old name.
+                if self.stamp(at)? == *was {
+                    self.forget(at)?;
+                }
+            }
+            // Even if one copy moved, another may still be waiting to be signed. For an empty move,
+            // check again here in case signing finished between finding the files and this change.
+            if (pending || m.files.is_empty())
+                && self.removed(&m.same)?
+                && (pending || !looked || self.like(&m.same)?.iter().any(|work| work.here()))
+            {
+                continue;
+            }
+            self.unset(&format!("{MOVES}{}", m.same))?;
+        }
+        change.commit()
+    }
+
+    /// Sync breaks ties at the same time by value. Include explicit undos too.
+    pub(crate) fn move_version(&self, same: &Print) -> R<Option<(i64, String)>> {
+        let sql = "select at, value from yours.fact where about = ? and what = 'gone' and spot = 0";
+        self.db.one(sql, [same.as_bytes()], |r| Ok((r.get(0)?, r.get(1)?)))
+    }
+
     pub(crate) fn removed(&self, same: &Print) -> R<bool> {
         Ok(self.said_of(same.as_bytes(), "gone")?.is_some())
     }
@@ -86,9 +149,6 @@ impl Shelf {
         let names = self.db.all(sql, [], |r| r.get::<_, String>(0))?;
         Ok(names.iter().filter_map(|name| Print::read(name.strip_prefix(MOVES)?)).collect())
     }
-    pub(crate) fn moved(&self, same: &Print) -> R<()> {
-        self.unset(&format!("{MOVES}{same}"))
-    }
     /// A file with pages you'd removed is here, and nobody has to move it. So you put it back yourself, and that counts.
     pub(super) fn put_back(&self, work: i64, same: &Print) -> R<()> {
         if !self.removed(same)? || self.own(&format!("{MOVES}{same}"))?.is_some() {
@@ -101,4 +161,40 @@ impl Shelf {
         }
         self.moves(same.as_bytes())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn removing_a_series_orders_the_rest_once_per_group() {
+    use super::{
+        Stamp,
+        tests::{Temp, holds},
+    };
+    let t = Temp::new();
+    let root = t.0.join("shelf");
+    std::fs::create_dir_all(root.join("Story")).unwrap();
+    let shelf = Shelf::open(&t.0.join("home"), &root).unwrap();
+    let change = shelf.begin().unwrap();
+    for n in 0..131 {
+        let path = root.join(format!("Story/Chapter {n}.cbz"));
+        std::fs::write(&path, n.to_string()).unwrap();
+        shelf.save(&path, Stamp::of(&path.metadata().unwrap()), &holds(&[n])).unwrap();
+    }
+    change.commit().unwrap();
+    let all = shelf.works(&[], 130).unwrap();
+    let mut gone = vec![];
+    for w in all {
+        let same = Print::of(w.title.as_bytes());
+        shelf.recall(w.id, &same).unwrap();
+        gone.push((same, w.title));
+    }
+    shelf.say_gone(&gone).unwrap();
+    // Saving a page while the batch is pending must only visit device positions.
+    shelf.set("me", "here").unwrap();
+    shelf.now_at(gone[0].0.as_bytes(), 1, shelf.tick().unwrap()).unwrap();
+    shelf.db.run("create temp table orders(n integer)", []).unwrap();
+    shelf.db.run("create temp trigger ordered after update of stale on series when new.stale = 0 begin insert into orders values (new.works); end", []).unwrap();
+    crate::gone::settle(&shelf).unwrap();
+    assert_eq!(shelf.db.all("select n from orders order by rowid", [], |r| r.get::<_, i64>(0)).unwrap(), [3, 1]);
+    assert!(shelf.to_move().unwrap().is_empty());
 }

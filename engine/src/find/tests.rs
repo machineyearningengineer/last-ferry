@@ -99,3 +99,40 @@ fn a_slip_is_close_and_another_name_isnt() {
     assert_eq!(close("paper fox", "night garden"), None);
     assert_eq!(close("wya fox", "the long way home"), None);
 }
+
+#[test]
+fn latin_letters_are_search_only_and_keep_voicing() {
+    for (name, expected) in [
+        ("さくら", "sakura"),
+        ("キツネ", "kitsune"),
+        ("ｶﾞｯｺｳ", "gakkou"),
+        ("りゅう", "ryuu"),
+        ("シャドウ", "shadou"),
+        ("ドラゴン", "doragon"),
+        ("小王子", "xiaowangzi"),
+        ("달빛", "dalbit"),
+        ("서울", "seoul"),
+        ("한국", "hanguk"),
+        ("Море", "more"),
+        ("Δράκος", "drakos"),
+        ("Ｃａｆé 星", "cafe xing"),
+    ] {
+        assert_eq!(latin(name).as_deref(), Some(expected), "{name}");
+        assert_ne!(fold(name), expected);
+    }
+    assert_eq!(latin("Café"), None);
+    assert_eq!(latin("🦊"), None);
+    assert_eq!(latin("トラ"), latin("とら"));
+    assert_ne!(latin("か"), latin("が"));
+}
+
+proptest! {
+    #[test]
+    fn latin_spellings_are_already_folded_and_can_be_found(name in name()) {
+        if let Some(other) = latin(&name) {
+            prop_assert!(!other.is_empty() && other.is_ascii());
+            prop_assert_eq!(fold(&other), other.clone());
+            prop_assert!(needed(&other).is_subset(&pieces(&other)));
+        }
+    }
+}

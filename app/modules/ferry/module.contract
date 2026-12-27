@@ -2,15 +2,20 @@
 type Spot = { at: number, last: number }
 
 // One cover in Flow. `part` is how much of it is here.
-type Shown = { id: string, says: string, cover: string, part: number, sending: bool }
+type Shown = { id: string, says: string, cover: string, layers: string[3], part: number, sending: bool }
 
 // The engine, carried inside the app. Every answer is JSON, straight from the list of actions.
 module:
   // Opens the folder, and says where its pictures are. Do it again after adding comics or coming back to the app.
   async open() -> string
   async ask(name: string, told: string) -> string
+  // Only a local discussion folder the reader picked for this public key during this session.
+  async discussion(action: string, group: string, told: string) -> string
+  // A temporary app:/tmp image for the reader. Asking for a page never sends a reading position.
+  async streamPage(at: string, book: string, page: number) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
+  stream copying: string latest-value
   // Lets somebody choose files, and says how many were added. Not `present`: Exact refuses those from a menu in the bar.
   async add() -> int
   // Lets somebody choose one small text file, and says what's in it. Nothing, if they changed their mind.
@@ -38,6 +43,9 @@ module:
   // Closes the book that's open, and says whether it did. It goes back to where that cover is on the next screen. Leave the
   // reader either way, once this has answered.
   async put(cover: string) -> bool
+  // Where a Finder drop adds the imported series to a pile.
+  view pile-place:
+    prop pile: string
   // Where a cover is. It draws nothing. `round` is how round its corners are.
   view cover-place:
     prop cover: string
@@ -45,6 +53,8 @@ module:
   // A strip is on the screen. It isn't a book, so one that's been taken off the shelf only fades into it.
   view strip-place:
     prop way: string
+  view long-page:
+    prop source: string
   // The sea behind the first start. `step` is hello, bring or arrive, and `covers` are the prints of what sails in. `words`
   // is how much of the screen the words have: the height of a tall one, or the width of a wide one.
   view first-sea:

@@ -258,13 +258,13 @@ One kind of proof isn’t enough, because each has something it can’t see. We 
   caption: [Five kinds of proof. All of them run on every change.],
 )
 
-The decisions live in a core of under 1,600 lines that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
+The decisions live in a Rust core that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
 
 Four models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
 
-We also check that the program does what the model says, a method Microsoft used for a ledger #cite(<traces>). The real program copies chapters from three ferries we play ourselves. We drop its lines, lie to it, kill it and spoil its files, and write down only what those ferries saw. Then the checker has to find a way for the model to do the same. #sure("allowed") It turns down recordings we’ve changed into something forbidden. The first run found that the program forgets who lied when it has to start a second round. That does no harm, and now the model says so too.
+We record what the other end sees during 24 copies and 12 repairs, including bad replies, crashes and files edited during repair. Each model must explain every real recording and reject the altered ones. #sure("allowed") Microsoft used this approach for a ledger #cite(<traces>). The first run showed that a second round forgets who lied. The copy model now allows that.
 
-The pretend network earned its place on its first run. A plain web host can’t say which pages it has, and we were giving up on one after four misses, even though it held a page nobody else had.
+Lean also covers lists of any length. Checking neighbouring file ranges rules out a shared byte anywhere in the archive. #sure("ranges") In the forwarding model, a repair in flight cannot undo a known withdrawal. Before withdrawal each lost original requires a failed ferry. #sure("retire") For a fixed roster where honest witnesses sign once, two versions cannot both reach a threshold greater than half the sum of the roster size and the number of dishonest witnesses. #sure("witnesses")
 
 == What we take on trust
 
@@ -306,7 +306,7 @@ A new chapter starts in one home, and that home’s line is the slowest part. If
 
 This is for a crowd that can ask each other: people who’ve been invited, or whose shelves are public and known. Strangers can’t do that yet. If they all read from one public dock, it serves them alone.
 
-We only learned to do this by measuring it. Our first version took #spread.one_source_alone times the best, exactly as if nobody shared, because everybody asked for the same page in the same order. Two changes fixed it: an order of your own, and sending two pages at a time while the rest wait their turn. Sending thirty pages at once takes as long as sending them one after another, but until the end nobody has a whole one to pass on.
+We only learned to do this by measuring it. Our first version took #spread.one_source_alone times the best, exactly as if nobody shared, because everybody asked for the same page in the same order. Two changes fixed it: an order of your own, and sending two pages at a time while the rest wait their turn. Sending thirty pages at once takes as long as sending them one after another, but until the end nobody has a whole one to pass on. When it’s the others’ lines that are slow, more go at once.
 
 = Who learns what <learns>
 

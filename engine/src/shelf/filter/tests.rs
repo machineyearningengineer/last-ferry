@@ -74,3 +74,45 @@ fn each_filter_does_what_it_says() {
     assert!(odd["odd"][0].as_str().unwrap().starts_with("`is:` can be new"));
     assert_eq!(home.ask("series", json!({})).unwrap().get("where"), None::<&Value>);
 }
+
+#[test]
+fn menus_keep_the_query_and_move_one_choice_between_include_and_exclude() {
+    let home = Home::new("visual-filters");
+    home.put_with(
+        "A/1.cbz",
+        1,
+        Some("<Translator>Blue Moon</Translator><Tags>Sea, Ice</Tags><LanguageISO>en</LanguageISO>"),
+    );
+    home.put_with(
+        "B/1.cbz",
+        2,
+        Some("<Writer>Blue Moon</Writer><Translator>Red</Translator><Tags>Ice</Tags><LanguageISO>ja</LanguageISO>"),
+    );
+    home.put_with("C/1.cbz", 3, Some("<Translator>Red</Translator><Tags>Sun</Tags><LanguageISO>pt-BR</LanguageISO>"));
+    home.series();
+    let query = |where_: &str| home.ask("series", json!({"where":where_,"filters":true,"most":1})).unwrap();
+    let click = |where_: &str, kind: &str, word: &str, how: &str| {
+        let it = query(where_);
+        let option = it["filters"][kind].as_array().unwrap().iter().find(|o| o["value"] == word).unwrap();
+        option[how].as_str().unwrap().to_string()
+    };
+    let translators = click("", "translators", "Blue Moon", "include");
+    assert_eq!(translators, r#"translator:"Blue Moon""#);
+    assert_eq!(query(&translators)["count"], 1, "the writer isn't the translator");
+    let both = click(&translators, "translators", "Red", "include");
+    assert_eq!(query(&both)["count"], 3);
+    let red = click(&both, "translators", "Blue Moon", "exclude");
+    assert_eq!(query(&red)["count"], 2);
+    let langs = click("lang:en", "languages", "ja", "include");
+    assert_eq!(langs, "lang:en,ja");
+    assert_eq!(query(&langs)["count"], 2);
+    let one = click(&langs, "languages", "ja", "exclude");
+    assert_eq!(one, "lang:en -lang:ja");
+    let two = click(&one, "languages", "pt-br", "exclude");
+    assert_eq!(two, "lang:en -lang:ja -lang:pt-br");
+    assert_eq!(query(&two)["count"], 1);
+    let keep = click("-tag:Sun -tag:Sea", "tags", "Ice", "include");
+    assert_eq!(query(&keep)["series"][0]["title"], "B");
+    let text = click("tag:Sea,Ice -tag:Sun Moon", "tags", "Sea", "exclude");
+    assert_eq!(text, "tag:Ice -tag:Sun -tag:Sea Moon");
+}

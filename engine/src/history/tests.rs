@@ -12,6 +12,8 @@ use std::{
 
 mod old;
 mod open;
+mod restore;
+mod tables;
 
 struct Home(PathBuf);
 impl Drop for Home {
@@ -117,6 +119,7 @@ fn a_mihon_backup_says_what_you_read_and_how_far() {
         (&json!("10.5"), &json!("reading"), &json!(["mihon/7:/m/dog"]))
     );
     let mars = home.one("mars mail");
+    assert_eq!(mars["score"], "Mihon 9");
     assert_eq!(
         (&mars["upto"], &mars["began"], &mars["links"][0]),
         (&json!("12"), &json!("2019-05-03"), &json!("anilist:30013"))

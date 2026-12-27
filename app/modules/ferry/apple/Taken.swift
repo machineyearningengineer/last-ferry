@@ -1,6 +1,18 @@
 import ExactAppModules
 import MetalKit
 
+/// A Finder destination follows its pile even when the shelf rearranges.
+final class PilePlace: LocalFerry_PilePlace {
+  #if os(macOS)
+  private let spot = PileSpot()
+  override func update(_ props: Props) { spot.pile = props.pile }
+  #else
+  private let spot = ExactNativeView()
+  override func update(_ props: Props) {}
+  #endif
+  override var view: ExactNativeView { spot }
+}
+
 /// Says where a cover is, so its book can be taken from there. It draws nothing.
 final class CoverPlace: LocalFerry_CoverPlace {
   private let slip = Slip()
@@ -31,23 +43,6 @@ final class StripPlace: LocalFerry_StripPlace {
   /// The newest one that's really there. The shelf is still behind a series, with the same cover on it.
   static func find(_ cover: String) -> Slip? {
     all.allObjects.filter { $0.cover == cover && $0.seen }.max { $0.came < $1.came }
-  }
-}
-
-/// What the reader shows: the pages on the screen from left to right, and every page there is.
-struct Spread {
-  var slots: [Leaf.Slot], leaves: [Leaf]
-  var rtl: Bool, light: Bool, base: String
-  /// How much closer pressing twice goes. One page with room beside it fills the width, so its words are as big as they can be
-  /// and you only move down.
-  func closer(in room: CGRect) -> (by: CGFloat, middle: CGFloat?) {
-    guard slots.count == 1, let page = slots.first?.frame(in: room), page.width > 0, room.width / page.width > 1.2 else { return (2, nil) }
-    return (min(4, room.width / page.width), page.midX)
-  }
-  /// The page at a point.
-  func page(at x: CGFloat, of wide: CGFloat) -> Page? {
-    let i = Int(x / max(1, wide) * CGFloat(slots.count))
-    return slots.indices.contains(i) ? slots[i].page : nil
   }
 }
 

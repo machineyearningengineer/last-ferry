@@ -13,7 +13,7 @@ The same everywhere, so nobody has to guess.
 | A cover, or its name | Opens it. Even while it’s still arriving, paused or damaged, because you can read whatever is here |
 | The amber button | Goes straight to the page you were on |
 | Pause, beside the words | Stops that one arriving. It’s a button of its own, so it never gets in the way of opening |
-| The lamp at the top | Shows everything arriving and being sent, with one pause for all of it |
+| The lamp at the top | Shows downloads and recent uploads. Pause downloads and guest sharing separately. Paired devices can still copy |
 | Hold a cover or a chapter | Everything else you can do with it |
 
 Pausing keeps every page that arrived. Resuming asks only for the rest. Pages arrive in reading order, and one you jump to goes first.
@@ -35,7 +35,13 @@ Every movement takes one of these times. A drawing of the sea keeps its own, and
 <!-- made: pace -->
 | Thousandths of a second | For |
 |---|---|
+| 90 | Press feedback |
+| 160 | Icon or chevron |
+| 200 | Insert or remove a tag |
+| 240 | Reveal and move neighbours |
 | 250 | Leaving, and the wait before the next thing |
+| 280 | Open or fold a pile |
+| 300 | Panel |
 | 500 | Arriving |
 | 700 | Arriving on the first screen |
 | 1000 | A page landing on a cover |
@@ -103,6 +109,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Tag` | A short word that opens something, such as "+2". |
 | `Rail` | One stop's piece of a longer route, running down the side of a list. |
 | `Said` | What the first screen says, over the water. It's bigger on a big window, and it can wait and fade in. |
+| `Problem` | Retry a read here. A failed edit stays with the controls that made it. |
 | `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
 | `Names` | The same choice with no pictures, for names. It wraps, so there can be any number of them. |
 | `Dial` | The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with a screen reader, a keyboard or a thumb. |
@@ -112,6 +119,10 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 <!-- end -->
 
 ## Room
+
+Draw the route once per view. When the chapter list is visible, put the count beside the language and leave the stops to the list. In About, the summary stands alone. Chapter lists and standalone summaries use the same 14-point stops and 2-point line. Leave 4 points between each stop and the next dash. A single chapter needs one stop. For two to six chapters, show each stop when all are unread or all are finished. For longer series, show the ends. While reading, use the progress route. The chapter list alone knows which chapters were skipped.
+
+Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate and Tag share a 40-point outline and a 48-point tap area. Use the same wide chevron for filters and rating choices. Dashes belong to progress, never to a button outline.
 
 Every gap is one of these.
 
@@ -143,7 +154,7 @@ Every gap is one of these.
 
 [How we talk about it](docs/words.md) has the rest. On a screen:
 
-- A button says what it does: “Carry on”, “Add comics”, “Copy”. Never “OK” or “Submit”.
+- A button says what it does: “Carry on”, “Add to shelf”, “Copy”. Never “OK” or “Submit”.
 - Say what every row shares once, above them all: “In English”. A row says only what’s different about it, and most have nothing to add but their name.
 - Two facts on one line have a comma between them, never a dot. A button has one.
 - Numbers come first: “9 of 40 pages”, “3 of 8 read”.
@@ -158,7 +169,7 @@ Three things stay the same in every theme: what the marks mean, words you can re
 
 The shelf has four layouts: covers, a list, Flow and Spines. In Flow and Spines a series that isn’t all here fills from the bottom, like its cover does. A spine takes its colour from the cover, so it’s the one place a colour isn’t the theme’s, and its words are dark or light, whichever is easier to read. It’s thicker the more chapters there are, up to a point. When there are only a few and the window has room, they all stand taller, so a small shelf doesn’t look empty.
 
-Piles come before the comics, in the same rows. One looks like what it is, a few covers in a heap, and opens under its own row, so you never leave the shelf. Whatever you’re about to drop on has a ring round it, and in an open pile a line shows where it goes. Everything you can drag, you can also do from a menu, and every drop has an Undo.
+Piles come before the comics, in the same rows. Opening a pile replaces its stack with the name, controls and covers. Start in its own column when the controls fit. Otherwise use the next full row. The books after it move aside, and closing restores their order. Respect Reduce Motion. Whatever you’re about to drop on has a ring round it, and in an open pile a line shows where it goes. Everything you can drag, you can also do from a menu, and every drop has an Undo.
 
 The parts of your shelf are in one list: what you’re reading, what you haven’t started, what you’ve finished, what’s saved here, and your piles. On a Mac it sits beside the shelf, closed until you open it, and comes out by itself when you drag a comic to the edge. On a phone it’s a sheet. Each part is the same shelf with less on it, so nothing new has to be learned, and the order you pick holds everywhere.
 
@@ -180,3 +191,20 @@ Colours, sizes, corners and icons are in [`brand/look.json`](brand/look.json). C
 Gaps and times are there too, but as a list to pick from. A screen writes the number, and `cargo gate` refuses one that isn’t on the list. It checks the app, not the site.
 
 `cargo gate` refuses words too faint to read, a colour that a theme couldn’t reach, buttons too small to press, a screen that picks its own colour, size, gap, corner or time, a word we don’t say, and a table here that’s out of date.
+
+## Movement and focus
+
+Use [the shared timings](app/look/motion.contract) as starting values. Tune them against real interactions on each device.
+
+| Change | Milliseconds |
+|---|---:|
+| Press feedback | 90 |
+| Icon or chevron | 160 |
+| Insert or remove a tag | 200 |
+| Reveal inline content and shift its neighbours | 240 |
+| Open or fold a pile | 280 |
+| Open a panel | 300 |
+
+Open from the control that was touched. Reverse the same path on close. A second tap reverses from the current position. Keep neighbours in the same transition, without bounce, stagger or a jump at the end. Keep the same editor mounted as its width changes. Focus belongs in the field while editing and returns to the trigger on dismissal. Move with the keyboard. Reduce Motion settles the layout immediately. Apply these rules to tags, filters, ratings, piles, search, corrections, reader bars and panels. Check rapid reversal and intermediate frames as well as the result.
+
+Yellow marks the primary action or current choice. Solid routes and filled stops are complete. Dashes and hollow stops show what remains in a sequence. Never use a dashed border as decoration. A stack means a group. Use an outlined pill for a secondary action, an anchored menu for a choice and an inline field for editing content.

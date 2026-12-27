@@ -1,9 +1,9 @@
-//! Everything Ferry can do, in one list. The command line, MCP and the apps are all made from it, so none of them
-//! can do something the others can't. The one exception is [`Does::Keys`], which an agent isn't given.
-pub use crate::action::{Action, Answer, Asked, Does, Kind, Need};
+//! Actions for the command line, apps and MCP. Agents cannot use [`Does::Keys`].
+pub use crate::action::{Action, Answer, Asked, Does, Kind, Need, for_agent, offered};
 use crate::{
     action::may,
-    answers::{check, find as search, look, mend, news, pause, series, share, state, works},
+    answers::{check, find as search, look, mend, news, series, share, state, works},
+    approve,
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
     dress::{restyle, theme},
@@ -13,14 +13,14 @@ use crate::{
 };
 
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
-const RELEASE: Need =
-    Need { name: "release", kind: Kind::Text, must: true, says: "The `release` from the list of works" };
-pub(crate) const SERIES: Need =
-    Need { name: "series", kind: Kind::Text, must: true, says: "The `id` from the list of series" };
+const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
+const RELEASE: Need = Need { name: "release", kind: Kind::Text, must: true, says: "A `release` from works" };
+pub(crate) const SERIES: Need = Need { name: "series", kind: Kind::Text, must: true, says: "An id from series" };
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
-const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
+const NOTE: Need = may("note", Kind::Text, "What you fixed, like \"Fixed a typo on page 9\"");
+const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, translator:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
     Action {
@@ -28,17 +28,17 @@ pub const ALL: &[Action] = &[
         says: "What's in the folder, without unpacking anything",
         needs: &[
             may("again", Kind::Yes, "Read every file, changed or not, and believe a folder that's empty now"),
-            may("note", Kind::Text, "What you fixed, for whoever read it before, like \"Fixed a typo on page 9\""),
+            NOTE,
             HANDS,
         ],
-        does: Does::Looks,
+        does: Does::LooksFurther,
         run: look,
     },
     Action {
         name: "check",
         says: "Read every page again, and say if any changed",
         needs: &[HANDS],
-        does: Does::Looks,
+        does: Does::LooksFurther,
         run: check,
     },
     Action {
@@ -53,6 +53,11 @@ pub const ALL: &[Action] = &[
         says: "List the series on the shelf, a screen at a time. A work on its own is a series of one",
         needs: &[
             may("where", Kind::Text, WHERE),
+            may(
+                "filters",
+                Kind::Yes,
+                "Offer tags, languages and translators on this shelf, with the words to include or exclude them",
+            ),
             may("only", Kind::Text, "new, reading or read. All of them unless you say"),
             may("saved", Kind::Yes, "Only the ones that are all here"),
             may("sort", Kind::Text, "name, opened or added. The last two put the latest first. By name unless you say"),
@@ -87,7 +92,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "pages",
         says: "The pages of one work, how to lay them out, where you are in it, its other editions, and what's before and after",
-        needs: &[RELEASE],
+        needs: &[RELEASE, may("portable", Kind::Yes, "Include shareable release and page links")],
         does: Does::Looks,
         run: pages,
     },
@@ -111,18 +116,24 @@ pub const ALL: &[Action] = &[
         needs: &[
             RELEASE,
             may("page", Kind::Number, "The page you're on. The first is 1"),
+            PLACE,
             may("skipped", Kind::Yes, "You jumped there, so getting to the end doesn't finish it"),
             may("upto", Kind::Yes, "All of this one, and every chapter before it"),
             may("off", Kind::Yes, "Forget it, as if you'd never opened it"),
         ],
-        does: Does::Changes,
+        does: Does::Records,
         run: read,
     },
     Action {
         name: "mark",
         says: "Bookmark a page. Without one, that's the page you're on",
-        needs: &[RELEASE, may("page", Kind::Number, "The first is 1"), may("off", Kind::Yes, "Take the mark off")],
-        does: Does::Changes,
+        needs: &[
+            RELEASE,
+            may("page", Kind::Number, "The first is 1"),
+            PLACE,
+            may("off", Kind::Yes, "Take the mark off"),
+        ],
+        does: Does::Records,
         run: mark,
     },
     Action {
@@ -139,14 +150,14 @@ pub const ALL: &[Action] = &[
         name: "turn",
         says: "Choose which way a series reads: ltr, rtl, down, or auto for whatever it says",
         needs: &[SERIES, Need { name: "way", kind: Kind::Text, must: true, says: "ltr, rtl, down or auto" }],
-        does: Does::Changes,
+        does: Does::Records,
         run: turn,
     },
     Action {
         name: "stay",
         says: "Stay with one maker's edition in a series, wherever they have one. Without a maker, forget that",
         needs: &[SERIES, may("maker", Kind::Text, "Somebody from `makers` in `about`")],
-        does: Does::Changes,
+        does: Does::Records,
         run: stay,
     },
     Action {
@@ -167,7 +178,7 @@ pub const ALL: &[Action] = &[
             may("name", Kind::Text, "What your shelf is called. Kept until you change it"),
             may("port", Kind::Number, "7077 unless you say otherwise"),
         ],
-        does: Does::Changes,
+        does: Does::Stays,
         run: share,
     },
     invite::INVITE,
@@ -181,21 +192,33 @@ pub const ALL: &[Action] = &[
     pile::PILES,
     pile::PILE,
     pile::PUT,
+    crate::shelf::piles::portable::LIST,
+    crate::shelf::piles::portable::OPEN,
+    crate::correct::CORRECT,
+    crate::shelf::liked::batch::BATCH,
+    crate::shelf::covers::COVERS,
+    crate::history::lookup::LOOKUP,
     liking::RATE,
     liking::TAG,
     liking::TAGS,
     people::PEOPLE,
+    crate::catalogue::CATALOGUE,
+    crate::forget_history::FORGET,
+    crate::discussion::GROUP_ACTION,
+    crate::discussion::RULES,
+    crate::discussion::MODERATE,
+    crate::discussion::COMMENTS,
+    crate::discussion::REPLIES,
+    crate::discussion::COMMENT,
+    crate::discussion::RESPOND,
     view::VIEWS,
     view::VIEW,
     history::IMPORT,
+    history::MIHON,
     history::EXPORT,
-    Action {
-        name: "pause",
-        says: "Stop sending to other people at once. You can still read everything yourself",
-        needs: &[may("off", Kind::Yes, "Start sending again")],
-        does: Does::Changes,
-        run: pause,
-    },
+    crate::shelf::duplicates::DUPLICATES,
+    crate::shelf::rss::RSS,
+    limit::PAUSE,
     limit::LIMIT,
     sites::SITES,
     sites::ALLOW,
@@ -237,9 +260,11 @@ pub const ALL: &[Action] = &[
     },
     Action {
         name: "copy",
-        says: "Copy a shelf somebody is sharing. It only adds files",
+        says: "Copy a shared shelf or one signed release from a portable Ferry link",
         needs: &[
             Need { name: "link", kind: Kind::Text, must: true, says: "The link they gave you" },
+            may("via", Kind::Text, "A shelf link or invitation for a portable link"),
+            may("fallback", Kind::Text, "Another address:port for this invitation if the first cannot be reached"),
             may("later", Kind::Yes, "Only make the queue. `resume` starts it"),
             may("opened", Kind::Yes, "List all of it now, and fetch each chapter when you open it"),
             KEEP_FREE,
@@ -280,6 +305,7 @@ pub const ALL: &[Action] = &[
         does: Does::Changes,
         run: forget,
     },
+    approve::APPROVE,
     room::REMOVE,
     gone::REMOVED,
     gone::UNDO,
@@ -287,6 +313,9 @@ pub const ALL: &[Action] = &[
     servers::CONNECT,
     servers::DISCONNECT,
     servers::BROWSE,
+    servers::PROGRESS,
+    servers::STREAM,
+    servers::SHARING,
     keep::KEEP,
     pack::PACK,
     pack::UNPACK,
@@ -294,7 +323,7 @@ pub const ALL: &[Action] = &[
         name: "theme",
         says: "The theme and layout you're using, the others there are, and the colours a theme can choose",
         needs: &[],
-        does: Does::Looks,
+        does: Does::LooksFurther,
         run: theme,
     },
     Action {

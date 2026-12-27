@@ -7,7 +7,26 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
 };
+
+/// SQLite normally backs off to a tenth of a second. A reader would miss the gaps between imports.
+const RETRY: Duration = Duration::from_millis(2);
+pub(crate) const GAP: Duration = RETRY.saturating_mul(3);
+
+fn retry() -> impl FnMut(i32) -> bool {
+    let mut since = Instant::now();
+    move |tries| {
+        if tries == 0 {
+            since = Instant::now();
+        }
+        if since.elapsed() >= Duration::from_secs(5) {
+            return false;
+        }
+        std::thread::sleep(RETRY);
+        true
+    }
+}
 
 const SCHEMA: &str = include_str!("schema.sql");
 const YOURS: &str = include_str!("yours.sql");
@@ -44,6 +63,11 @@ impl Idle {
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         *all = yes.then(|| all.take().unwrap_or_default());
     }
+    /// Closes the ones in this folder, which is about to go.
+    pub(super) fn close(&self, dir: &Path) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.iter_mut().for_each(|all| all.retain(|(at, ..)| !at.starts_with(dir)));
+    }
     fn take(&self, at: &Path, now: Same) -> Option<Connection> {
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let all = all.as_mut()?;
@@ -62,7 +86,7 @@ impl Idle {
 pub(super) struct Db {
     /// Always there, until it's given back.
     db: Option<Connection>,
-    at: PathBuf,
+    pub(super) at: PathBuf,
     same: Same,
     idle: &'static Idle,
 }
@@ -72,6 +96,14 @@ impl Drop for Db {
         if let Some(db) = self.db.take().filter(Connection::is_autocommit) {
             self.idle.give(std::mem::take(&mut self.at), self.same, db);
         }
+    }
+}
+
+impl super::Shelf {
+    /// Scans and publishers take turns across processes, without holding the SQLite writer between batches.
+    pub(crate) fn scan_turn(&self) -> R<fs::File> {
+        let at = &self.db.at;
+        disk::turn(at.parent().unwrap_or(at), &format!("scan-{}", self.folder()))
     }
 }
 
@@ -90,8 +122,8 @@ impl Db {
     /// can't be held while the way of writing is changed, and a long scan would keep everybody else waiting for it.
     fn fresh(at: &Path) -> R<Connection> {
         let _turn = disk::turn(at.parent().unwrap_or(at), "index")?;
-        let db = Connection::open(at)?;
-        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        let mut db = Connection::open(at)?;
+        db.busy_handler(Some(retry()))?;
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "normal")?;
         db.pragma_update(None, "foreign_keys", true)?;
@@ -100,6 +132,9 @@ impl Db {
         if new {
             db.execute_batch(&format!("begin immediate; {} commit", SCHEMA))?;
         }
+        // Keep the same schema fingerprint so existing shelves gain the index without a rescan.
+        db.execute("create index if not exists work_rtl on work(part) where leftward or lang = 'ja'", [])?;
+        super::names::letters::upgrade(&mut db)?;
         db.execute("attach ? as yours", [at.with_file_name("yours.db").to_string_lossy()])?;
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
         // Somebody's place in a book can't be fetched again, so this waits for the disk.
@@ -118,7 +153,9 @@ impl Db {
              create table if not exists yours.theirs(shelf text not null, who text not null, same blob not null, \
              primary key(shelf, who, same)) without rowid;",
         )?;
+        db.execute("create index if not exists yours.theirs_same on theirs(shelf, same, who)", [])?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
+        db.execute("create index if not exists yours.fact_now on fact(at) where what = 'now'", [])?;
         for (name, on) in [("private_by", "private"), ("fact_is", "is"), ("fact_joined", "joined")] {
             db.execute(&format!("create index if not exists yours.{name} on fact(spot) where what = '{on}'"), [])?;
         }
@@ -128,13 +165,36 @@ impl Db {
                 [],
             )?;
         }
+        // A scan makes many small temporary tables. Let SQLite spill large index builds to disk before switching.
+        db.pragma_update(None, "temp_store", "memory")?;
         Ok(db)
     }
     pub(super) fn all<T>(&self, sql: &str, with: impl Params, read: impl Fn(&Row) -> rusqlite::Result<T>) -> R<Vec<T>> {
-        let mut ask = self.it()?.prepare_cached(sql)?;
-        let out = ask.query_map(with, read)?.collect::<Result<Vec<_>, _>>()?;
-        fair(&ask, sql, out.len());
+        let mut out = Vec::new();
+        self.each(sql, with, |row| {
+            out.push(read(row)?);
+            Ok(())
+        })?;
         Ok(out)
+    }
+    /// Visit rows as they arrive, without keeping a copy of every one.
+    pub(super) fn each(
+        &self,
+        sql: &str,
+        with: impl Params,
+        mut visit: impl FnMut(&Row) -> rusqlite::Result<()>,
+    ) -> R<()> {
+        let mut ask = self.it()?.prepare_cached(sql)?;
+        let mut count = 0;
+        {
+            let mut rows = ask.query(with)?;
+            while let Some(row) = rows.next()? {
+                visit(row)?;
+                count += 1;
+            }
+        }
+        fair(&ask, sql, count);
+        Ok(())
     }
     pub(super) fn one<T>(
         &self,
@@ -151,6 +211,23 @@ impl Db {
         fair(&ask, sql, changed);
         Ok(changed)
     }
+    /// Existing imports predate the start time. Like the indexes in fresh(), building this
+    /// once on the first new approval may sort old rows. Ordinary reads still use fair().
+    pub(super) fn index_mihon_receipts(&self) -> R<()> {
+        self.it()?.execute(
+            "create index if not exists yours.mihon_recent on mihon_job(
+                shelf, json_extract(receipt,'$.started') desc, operation)",
+            [],
+        )?;
+        Ok(())
+    }
+    /// Writes both files out again somewhere else, as they are at this moment, even while others are writing.
+    pub(super) fn copy(&self, to: &Path) -> R<()> {
+        for (sql, to) in [("vacuum main into ?", to), ("vacuum yours into ?", &to.with_file_name("yours.db"))] {
+            self.it()?.execute(sql, [to.to_string_lossy()])?;
+        }
+        Ok(())
+    }
     /// Takes back a change that isn't finished. If there's none, or the disk took it back already, there's nothing to do.
     pub(super) fn undo(&self) {
         if let Some(db) = self.db.as_ref().filter(|db| !db.is_autocommit()) {
@@ -164,6 +241,8 @@ impl Db {
 
 /// Reading rows and throwing them away, or sorting them by hand, means an index is missing. Tests stop here when it happens.
 fn fair(ask: &Statement, sql: &str, rows: usize) {
+    #[cfg(test)]
+    performance::count(ask);
     let (read, sorted) = (ask.reset_status(StatementStatus::FullscanStep), ask.reset_status(StatementStatus::Sort));
     let most = i32::try_from(rows * 2 + 50).unwrap_or(i32::MAX);
     debug_assert!(read <= most && sorted == 0, "read {read} rows to return {rows}, and sorted {sorted} times: {sql}");
@@ -173,6 +252,49 @@ fn fair(ask: &Statement, sql: &str, rows: usize) {
 mod tests {
     #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
     use super::*;
+
+    #[test]
+    fn an_existing_shelf_gains_the_direction_index_in_place() -> R<()> {
+        use crate::shelf::{
+            Shelf,
+            tests::{Temp, holds, stamp},
+        };
+        let home = Temp::new();
+        let root = Path::new("/comics");
+        let shelf = Shelf::open(&home.0, root)?;
+        shelf.db.it()?.execute_batch("drop index work_rtl")?;
+        let change = shelf.begin()?;
+        shelf.save(&root.join("Story/1.cbz"), stamp(1), &holds(&[1, 2]))?;
+        change.commit()?;
+        let book = shelf.works(&[], 1)?.remove(0);
+        shelf.db.run("update work set leftward = 1 where id = ?", [book.id])?;
+        let pages = shelf.pages_of(book.id)?;
+        shelf.recall(book.id, &crate::shelf::same(pages.iter().map(|p| p.print)))?;
+        let book = shelf.works(&[], 1)?.remove(0);
+        shelf.mark(&book, 2, false)?;
+        drop(shelf);
+
+        let shelf = Shelf::open(&home.0, root)?;
+        let sql = "select id from work indexed by work_rtl where leftward or lang = 'ja'";
+        assert_eq!(shelf.db.all(sql, [], |r| r.get::<_, i64>(0))?, [book.id]);
+        assert_eq!(shelf.marks_in(&book)?, [2]);
+        Ok(())
+    }
+
+    #[test]
+    fn only_temporary_work_stays_in_memory() -> R<()> {
+        let dir = crate::shelf::tests::Temp::new();
+        fs::create_dir_all(&dir.0)?;
+        let db = Db::fresh(&dir.0.join("a.db"))?;
+        let number = |sql| db.query_row(sql, [], |r| r.get::<_, i64>(0));
+        assert_eq!(number("pragma temp_store")?, 2); // MEMORY
+        assert_eq!(number("pragma main.synchronous")?, 1); // NORMAL
+        assert_eq!(number("pragma yours.synchronous")?, 2); // FULL
+        for sql in ["pragma main.journal_mode", "pragma yours.journal_mode"] {
+            assert_eq!(db.query_row(sql, [], |r| r.get::<_, String>(0))?, "wal");
+        }
+        Ok(())
+    }
 
     #[test]
     fn an_index_kept_open_is_the_one_on_the_disk() {
@@ -206,3 +328,9 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+#[cfg(test)]
+mod performance;
+
+#[cfg(test)]
+mod signing;

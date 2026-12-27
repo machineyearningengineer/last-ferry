@@ -1,5 +1,5 @@
 // Shows a shelf and reads from it. Every page is checked by ferry.js before it's drawn.
-// Each screen has its own address: #SERIES for a series and #/LIST for a chapter. So Back, bookmarks and a reload all work.
+// Each screen has its own address: #SERIES for a series and #/LIST for a chapter, #/LIST/PLACE for a picture. So Back, bookmarks and a reload all work.
 import { get, shelf as whole, signed, sha, sound, page, opens, CANT } from "./ferry.js"
 const $ = s => document.querySelector(s), here = new URL(".", location.href).href.slice(0, -1), many = (n, one, more = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : more}`
 const el = (tag, text, name) => { const e = document.createElement(tag); if (text) e.textContent = text; if (name) e.className = name; return e }
@@ -9,7 +9,14 @@ const button = (text, name, run) => Object.assign(el("button", text, name), { ty
 const lists = new Map
 /** A chapter's signed list. Asked for once. */
 const open = i => { if (!lists.has(i.release)) lists.set(i.release, (async () => { const raw = await get(`${here}/f/${i.release}`, 4 << 20); if (await sha(raw) !== i.release) throw Error("This list was changed"); const r = await signed(raw, i.from); if (!sound(r.files)) throw Error("This list is broken"); return { ...r, docks: [here] } })()); return lists.get(i.release) }
-const draw = async (r, n, into) => { const [blob] = await page(r, n), img = new Image; img.src = URL.createObjectURL(blob); img.alt = r.files[n].alt ?? ""; await img.decode(); if (!into.isConnected) return URL.revokeObjectURL(img.src); into.replaceChildren(img); into.classList.add("in") }
+const draw = async (r, n, into) => {
+  const [blob] = await page(r, n), img = new Image; img.src = URL.createObjectURL(blob); img.alt = r.files[n].alt ?? ""; await img.decode()
+  if (!into.isConnected) return URL.revokeObjectURL(img.src)
+  // Some lists don't say how tall a page is. Keep the same picture in view as earlier ones arrive.
+  const bottom = into.classList.contains("page") ? into.getBoundingClientRect().bottom : Infinity
+  into.replaceChildren(img); into.classList.add("in"); into.style.removeProperty("aspect-ratio")
+  if (bottom <= 0) scrollBy(0, into.getBoundingClientRect().bottom - bottom)
+}
 const near = (margin, run) => new IntersectionObserver((all, eye) => all.forEach(e => { if (e.isIntersecting) { eye.unobserve(e.target); run(e.target) } }), { rootMargin: margin })
 const covers = near("300px", async e => { try { const r = await open(e.item), n = r.files.findIndex(opens); if (n >= 0) await draw(r, n, e) } catch (x) { e.title = x.message; console.warn(`ferry: no cover for ${e.item.title}: ${x.message}`) } })
 const cover = i => { const e = el("div", "", "cover"); e.item = i; covers.observe(e); return e }
@@ -51,13 +58,27 @@ function series(items) {
   for (const i of items) { const li = el("li", "", done(i) ? "done" : started(i) ? "on" : ""), b = button("", "", () => go(`/${i.release}`)); b.append(el("i"), el("b", i.title)); if (place(i)) b.append(el("small", done(i) ? "Read" : `Page ${place(i).at} of ${place(i).of}`)); li.append(b); list.append(li) }
   $("#all").replaceChildren(button("Shelf", "plain", () => go("")), top, list)
 }
-async function read(i) {
+async function read(i, raw) {
   const mine = ++turn, items = groups.get(i.series || i.release), after = items[items.indexOf(i) + 1]; $("#pages").replaceChildren(); $("#after").hidden = true; $("#bar b").textContent = document.title = i.title; $("#bar small").textContent = i.series ?? ""; $("#bar output").textContent = ""
   try {
     const r = await open(i); if (mine !== turn) return
-    const load = near("1800px", e => !opens(r.files[e.n]) ? e.textContent = `Page ${e.n + 1}. ${CANT}.` : draw(r, e.n, e).catch(x => { e.textContent = `Page ${e.n + 1}: ${x.message}` })), start = started(i) ? place(i).at - 1 : 0
+    // A fragment is a destination, not a hint. Never silently land on another page.
+    let start = started(i) ? place(i).at - 1 : 0
+    if (raw !== undefined) {
+      const file = decodeURIComponent(raw)
+      if (!/^[1-9][0-9]{0,3}$/.test(file) || file > r.files.length || r.files.some(f => f.whole) || !opens(r.files[file - 1])) throw Error("This link doesn’t point to a picture in this chapter.")
+      start = file - 1
+    }
+    const load = near("1800px", e => !opens(r.files[e.n]) ? e.textContent = `Page ${e.n + 1}. ${CANT}.` : draw(r, e.n, e).catch(x => { e.textContent = `Page ${e.n + 1}: ${x.message}` }))
     const seen = new IntersectionObserver(all => all.forEach(e => { if (e.isIntersecting && mine === turn) { $("#bar output").textContent = `${e.target.n + 1} of ${r.files.length}`; keep(i, e.target.n + 1, r.files.length) } }), { rootMargin: "-45% 0px -45% 0px" }); free = [() => load.disconnect(), () => seen.disconnect()]
-    for (const n of r.files.keys()) { const e = el("div", "", "page"); e.n = n; $("#pages").append(e) }
+    for (const [n, { wide, tall }] of r.files.entries()) {
+      const e = el("div", "", "page"); e.n = n
+      // Images arriving above the target mustn't move it after we scroll.
+      if (n < start && Number.isSafeInteger(wide) && Number.isSafeInteger(tall) && wide > 0 && tall > 0 && tall / wide <= 100) {
+        e.style.aspectRatio = `${wide} / ${tall}`; e.style.minHeight = "0"
+      }
+      $("#pages").append(e)
+    }
     // Start from the page you were on, with it at the top, and only then watch where you are.
     $("#pages").children[start].scrollIntoView(); for (const e of $("#pages").children) { load.observe(e); seen.observe(e) }
     $("#after").replaceChildren(el("h2", after ? "Next" : "That’s all of it"), ...after ? [button(after.title, "go", () => location.replace(`#/${after.release}`))] : [], button("Back to the shelf", after ? "plain" : "go", () => go(""))); $("#after").hidden = false
@@ -66,11 +87,12 @@ async function read(i) {
 /** Shows whatever the address says. */
 function follow() {
   const to = location.hash.slice(1); spots[shown] = scrollY; shown = to; turn++; free.forEach(f => f()); free = []; document.querySelectorAll("img").forEach(i => URL.revokeObjectURL(i.src)); $("#pages").replaceChildren()
-  const chapter = to[0] === "/" && shelf.items.find(i => i.release === to.slice(1)); let group; try { group = groups.get(decodeURIComponent(to)) } catch { }
-  show(!!chapter); if (chapter) { scrollTo(0, 0); return read(chapter) }
+  const [, release, raw] = /^\/([^/]+)(?:\/(.*))?$/.exec(to) ?? []
+  const chapter = release && shelf.items.find(i => i.release === release); let group; try { group = groups.get(decodeURIComponent(to)) } catch { }
+  show(!!chapter); if (chapter) { scrollTo(0, 0); return read(chapter, raw) }
   if (group?.length > 1) series(group); else home(); scrollTo(0, spots[to] ?? 0); const title = [...document.querySelectorAll("#shelf h1")].at(-1); title.tabIndex = -1; title.focus({ preventScroll: true })
 }
-$("#back").onclick = () => { const i = shelf.items.find(i => `/${i.release}` === shown), items = groups.get(i?.series); go(items?.length > 1 ? encodeURIComponent(i.series) : "") }
+$("#back").onclick = () => { const i = shelf.items.find(i => i.release === shown.split("/")[1]), items = groups.get(i?.series); go(items?.length > 1 ? encodeURIComponent(i.series) : "") }
 
 /** What needs you, from the owner's own computer. Nobody else gets an answer, so they see the shelf and nothing more. */
 async function health() {

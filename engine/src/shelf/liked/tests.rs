@@ -25,6 +25,20 @@ fn loved() -> (Option<Rating>, String) {
 }
 
 #[test]
+fn signing_a_shared_chapter_applies_its_choices_immediately() {
+    let here = Here::new(FILES);
+    let series = |name: &str| here.shelf.series_at(format!("{name}/").as_bytes()).unwrap().unwrap();
+    here.shelf.turn(&series("B"), Some(super::super::Way::Ltr)).unwrap();
+    here.shelf.turn(&series("A"), Some(super::super::Way::Rtl)).unwrap();
+    here.likes("A");
+    here.put("B/2.cbz", &[1, 2]);
+    here.shelf.settle().unwrap();
+    here.sign();
+    assert_eq!(here.shelf.way(&series("B")).unwrap(), Some(super::super::Way::Rtl));
+    assert_eq!(here.liked("B"), loved());
+}
+
+#[test]
 fn it_outlives_the_index_and_the_chapter_it_was_written_on() {
     let here = Here::new(FILES);
     here.likes("A");
@@ -89,4 +103,40 @@ fn a_tag_is_a_few_plain_words() {
     let long = "a".repeat(LONG + 1);
     assert!(["", "?", "a,b", long.as_str()].into_iter().all(|said| tag(said).is_none()));
     assert_eq!(number(&fold("Café")), number(&fold("cafe")));
+}
+
+#[test]
+fn your_corrections_and_resets_travel_between_devices() {
+    let (desk, phone) = (Here::new(FILES), Here::new(FILES));
+    let series = desk.shelf.series_at(b"A/").unwrap().unwrap();
+    let release = desk
+        .shelf
+        .works(&[], 20)
+        .unwrap()
+        .into_iter()
+        .find(|w| w.series.as_deref() == Some("A"))
+        .unwrap()
+        .release
+        .unwrap();
+    let same = desk.shelf.work_of(&release).unwrap().unwrap().same().unwrap();
+    let set = |here: &Here, name, chapter, number| {
+        let change = here.shelf.begin().unwrap();
+        let series = here.shelf.series_at(b"A/").unwrap().unwrap();
+        here.shelf.rename(&series, name).unwrap();
+        here.shelf.say(same.as_bytes(), "retitle", chapter).unwrap();
+        here.shelf.say(same.as_bytes(), "renumber", number).unwrap();
+        change.commit().unwrap();
+    };
+    let before = desk.shelf.work_of(&release).unwrap().unwrap();
+    set(&desk, "Our series", "Arrival", "7");
+    phone.told_all(&desk);
+    assert_eq!(phone.shelf.series_at(b"A/").unwrap().unwrap().display(), "Our series");
+    let seen = phone.shelf.work_of(&release).unwrap().unwrap();
+    assert_eq!(seen.name, "Arrival");
+    assert_eq!(seen.label, "Chapter 7");
+    set(&phone, "", "", "");
+    desk.told_all(&phone);
+    assert_eq!(desk.shelf.series_at(b"A/").unwrap().unwrap().display(), series.title);
+    let after = desk.shelf.work_of(&release).unwrap().unwrap();
+    assert_eq!((after.label, after.name, after.spot), (before.label, before.name, before.spot));
 }

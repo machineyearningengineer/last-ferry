@@ -25,28 +25,63 @@ A tablet is laid out like an open Duo, with six covers across. Held upright it s
 
 Folding or unfolding keeps your page, and what you were searching for.
 
+## Share a chapter or page
+
+Tap **•••** beside the page count. Choose **Copy chapter link** or the page number you want. A spread offers both pages. A page link identifies a picture by its fingerprint. If the same picture appears twice, send the chapter link instead. Holding a picture still shares the image.
+
+Tap a `ferry:` link, or use **Open a link** in the add menu and paste it. Press **Open** to look on this device. If you need a copy, choose **Copy and open** to use a saved source, or paste a shelf invitation first. This copies the linked chapter. A publisher link offers **Copy shelf** instead. A link containing an invitation grants access, so send it privately.
+
+The linked page opens without changing the saved position. Turn to another page to resume saving. [How portable links work](../docs/fitting-in.md#portable-comic-links).
+
+## Adding a CBR or CB7
+
+Choose **Add to shelf**, then **From this device**. Select the file itself on a Mac or iPhone. Ferry makes a folder of numbered pictures in natural filename order, so page 2 comes before page 10. JPEG, PNG, WebP and AVIF pictures keep their original bytes. The original archive stays where it is. Other files inside it stay behind. A CBR or CB7 inside a folder you add stays untouched.
+
+Choose an unlocked, single-volume comic the system archive reader can open. Each archive can be up to 128 MiB, with at most 32 MiB per entry. One selection shares a limit of 256 MiB of archives, 384 MiB unpacked, 2,000 entries, 500 pictures and 1.2 billion pixels. A failed import leaves no partial book.
+
+## Adding a PDF
+
+Choose **Add to shelf**, then **From this device**. Select the PDF itself. On a Mac or iPhone, Ferry saves the pages as a folder of numbered JPEGs alongside your comics. The original stays where it is. A PDF already inside a folder you bring aboard stays untouched.
+
+Each PDF can be up to 128 MiB and must allow copying. One selection can contain up to 500 PDF pages, 256 MiB of PDFs, 1.2 billion rendered pixels and 384 MiB of JPEGs. The longest side of a saved page is at most 2560 pixels. If a book fails, its partial pages are discarded.
+
+## Organising the shelf
+
+On a Mac, drop a folder, CBZ, ZIP, PDF, CBR or CB7 onto the window. To put the imported series in a pile too, drop them onto its stack or the header of an open pile. The outline shows the destination. If a copied item has no readable comics, the copies stay on the shelf and the pile stays unchanged. When only some files work, the message shows how many arrived and names up to three that failed. Retry just the ones that failed to avoid duplicates.
+
+Press `/` on a Mac to search when you aren’t typing in another field. Close a sheet with Escape or its close button. Clicking behind the sheet keeps your draft open.
+
+- **Find a translation.** Choose **Language** or **Translator** in the filters. Pick more than one to match any of those choices. Tags work together, so selecting two requires both. Use **Exclude** to leave out several choices. You can also type `lang:ja translator:"Blue Moon" -tag:horror -tag:crime`.
+- **Tag or rate several series.** Open **⋯** and choose **Edit several**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
+- **Find details.** Search **On this shelf** or **Enter details** offline. Select a connected server or AniList to review the title before sending it. Server search supplies folder titles. Select the fields to keep. Ferry remembers the source label for each selected field locally.
+- **Choose a cover.** Open the series menu, then **Find details** and **Choose a saved cover**. This uses pages on your device. Only **Ask AniList** sends the search title to AniList.
+- **Share a list.** In a pile’s details, save a reading list for another Ferry reader or a web page that opens offline. Both include the note. Ratings are optional. Neither includes comic files.
+
 ## Reading
 
 | You want to | You do |
 |---|---|
 | Carry on | The amber button, at the top of the shelf and on every series |
 | See the chapters | Tap a cover, including the big one you’re in the middle of |
-| Turn the page | Swipe, or tap a side. The arrow keys and Space work too |
-| See the controls | Tap the middle. Turning a page hides them |
-| Go to a page | Drag the light along the route. It shows the page before you let go, and offers the way back |
-| Go to a chapter | The arrows beside the route, or **Chapters**, which opens at the one you’re on |
+| Turn the page | Swipe, or tap a side. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. A long chapter ending scrolls before Space takes you on |
+| See the controls | Tap the middle or press Return on a Mac. Turning a page hides them |
+| Go to a page | Tap the page count and enter a page number, or drag the light along the route. It shows the page before you let go, and offers the way back |
+| Go to a chapter | Use the arrows beside the route, or tap the current chapter and search by number, volume or name |
 | Look closer | Tap the middle twice, or pinch |
 | Change how it reads | **AA** at the top. The page stays in view and changes as you choose. Tap the page to put it away |
 | Change direction | Left to right, right to left or one long strip. It’s kept for that series |
 | Change how a page turns | Curl, slide, fade or none. If your phone is set to reduce motion, it fades |
 | Open a comic like a book | It’s already on. The cover lifts off the shelf and opens at your page. When you go back it closes, and lands on its cover. A tap skips it, **Open like a book** in the same settings turns it off, and it doesn’t run with reduced motion or VoiceOver. A long strip has no book to open, so its cover only lifts |
-| See what’s arriving | The lamp at the top. It’s lit while something is, and one button pauses all of it |
+| See what’s arriving | The lamp at the top lights for active downloads or recently sent pages. **Pause downloads** stops everything arriving |
+| Check guest sharing | Open the lamp. When the same shelf is shared from the command line, it shows how much went to guests today. **Pause guest sharing** stops new guest requests. Your own paired devices can still copy. Resuming downloads leaves guest sharing alone |
 | Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
 | Change how it looks | **⋯**, then **Theme and layout**. Pick a theme, or open a file somebody sent you. **Shelf** is covers, a list, **Flow** (one cover in front of you) or **Spines** (books standing side by side) |
 | Make room | **⋯** beside a chapter, then **Remove from this device**. It stays on your shelf and comes back when you open it. You only see this if another device of yours could have it, and Ferry asks that device first |
 | Read on several devices | **⋯**, then **Your devices**. On a computer with Ferry, run `ferry pair` and point the phone’s camera at the code, or paste the link. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
 | Bring comics from a server of yours | **+**, then **From a server**. Works with Komga, Kavita and Suwayomi. Look around, then **Keep them all**, or **Keep** beside one. They arrive by themselves while the app is open, a pause or a lost connection loses nothing, and only your own devices see them until you share them |
-| Bring in what you read elsewhere | **⋯**, then **Read elsewhere**. Say where: Mihon, MyAnimeList, AniList, another app or Ferry. Then choose the file, or type your name there. You see what it would bring before anything changes. **Save it all to a file** there writes down everything you did here |
+| Read without keeping the book | Press **Read** beside a book in **From a server**. If the server offers [page streaming](../docs/fitting-in.md#read-one-page-from-a-server), the arrows and slider request one page at a time. Use **Keep** for offline reading |
+| Compare reading progress | In **From a server**, open a comic you kept from Komga or Kavita and press **Compare places**. To advance the side that’s behind, press **Send my place** or **Use the server’s place**. [What goes to the server](../docs/fitting-in.md#compare-reading-progress) |
+| Bring in what you read elsewhere | **⋯**, then **Read elsewhere**. Say where: Mihon, MyAnimeList, AniList, [Goodreads, Letterboxd, a CSV file](../docs/fitting-in.md#a-spreadsheet-goodreads-or-letterboxd), another app or Ferry. Then choose the file, or type your name there. You see what it would bring before anything changes. **Save it all to a file** there writes down everything you did here |
 | Read with no internet | Open a series and press **Save all**. It says how many are saved |
 | Pick whose version you read | “+2” beside a chapter means two more people made it. You can always open one maker’s |
 
@@ -54,14 +89,34 @@ Folding or unfolding keeps your page, and what you were searching for.
 
 ## Build it
 
-You need Xcode, Rust, Node 22 and a checkout of [Exact](https://github.com/expo/exact).
+You need Xcode, Rust, Node 24.8 or newer and a checkout of [Exact](https://github.com/expo/exact).
 
 ```sh
 rustup target add aarch64-apple-ios-sim
 EXACT=~/dev/exact node app/build.mjs simulator
 EXACT=~/dev/exact node app/build.mjs mac      # makes app/.exact/build/macos/Ferry.app
-cd app && exact test      # every screen, without a phone, in under a second
+cargo build --release -p ferry
+node app/tests/fixtures.mjs
+sh app/tests/stream.sh    # temporary image storage and decoding on Mac
+node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
+(cd app && exact test)    # screen tests without a phone
 ```
+
+The fixture check builds three comics in a temporary library, finishes one and runs the app’s own TypeScript against the local Ferry binary. It compares the shelf, series details, chapter list and next chapter with the answers in `app.test.contract`. Only the release IDs change with each temporary signing identity. The check verifies their links before giving them stable names. The default check needs no server or personal library. With `--sharing`, a temporary publisher listens only on loopback. A guest fetches a page, waits for the cover lamp to go out, and verifies requests stop and resume when the app changes sharing.
+
+After an intentional change, run `node app/tests/fixtures.mjs --write` from the repository root. Review `git diff -- app/app.test.contract` and rerun both checks. The generator replaces only the marked answers, leaving the screen assertions alone.
+
+## Test a copy and repair on the iPhone simulator
+
+On an Apple Silicon Mac with Xcode, the iPhone 17 simulator profile and an iOS runtime, run these commands from the repository root.
+
+```sh
+cargo build --release -p ferry
+cargo build --release -p ferry-door --target aarch64-apple-ios-sim
+node app/tests/journey.mjs
+```
+
+The [test](tests/journey.mjs) creates a temporary simulator and a local publisher. It uses the app’s native bridge to copy three generated pictures, decode them and save page two. It then removes the invitation file and simulates silent damage in the temporary copy. A fresh process must fetch just one page, recover the exact bytes and remember the same book and page. A second profile copies just one linked chapter from a two-chapter shelf. After the publisher stops, it resolves the direct and wrapped page links offline, keeps a different saved page and rejects other publishers and pages. The test deletes its simulator afterward. It exercises the bridge without tapping through the screens.
 
 ## Not done yet
 
@@ -71,4 +126,4 @@ cd app && exact test      # every screen, without a phone, in under a second
 
 **Ready for a store, and not in one.** The icons, version, privacy form and network wording are in place, and `node app/build.mjs device` builds it for a real iPhone. Still to do: sign it, use it on a real phone for a while, answer Apple’s question about encryption, and Android. The icons come from [`brand/app-icon.mjs`](../brand/app-icon.mjs).
 
-Tried on a Mac, and on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone or Android. The Mac app isn’t signed by Apple, so there’s no download yet. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. Copying stops while the app is closed, and carries on when you open it. Comics only: no EPUB or PDF yet. It can’t share its own shelf yet, so it calls your other devices and they can’t call it. What you add on the phone stays on the phone for now.
+Tried on a Mac, and on simulators of an iPhone Duo, a small iPhone and a 13-inch iPad. Not on a real phone or Android. The Mac app isn’t signed by Apple, so there’s no download yet. Of the [three marks](../DESIGN.md#three-marks), it draws the line, and the lamp while something’s being sent. A cover fills from the bottom as its pages arrive. It doesn’t yet show what’s shared or damaged. Copying stops while the app is closed, and carries on when you open it. It can’t open EPUB files yet. It can’t share its own shelf yet, so it calls your other devices and they can’t call it. What you add on the phone stays on the phone for now.

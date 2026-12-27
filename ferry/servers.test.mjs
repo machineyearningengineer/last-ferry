@@ -60,18 +60,18 @@ page[`${K}/series/9S`] = feed("Sent On", [["D", "/f/d.cbz"]])
 const start = (who, name, a, typed = "") => { const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--data", `${tmp}/${who}-data`], { env: { ...process.env, HOME: tmp } }); p.stdin.on("error", () => {}); p.stdin.end(typed); for (const out of [p.stdout, p.stderr]) out.on("data", d => heard += d); return p }
 const run = (who, name, a = [], typed) => new Promise(ok => { const p = start(who, name, a, typed); let said = "", out = ""; for (const from of [p.stdout, p.stderr]) from.on("data", d => said += d); p.stdout.on("data", d => out += d); p.on("close", code => ok({ code, out, said: said.trim() })) })
 const json = async (who, name, ...a) => { const r = await run(who, name, [...a, "--json"]); try { return JSON.parse(r.out) } catch { throw Error(`${name}: ${r.said}`) } }
-const share = who => new Promise(ok => { const p = start(who, "share", ["--network", "--port", "0"]); let said = ""; stops.push(() => p.kill("SIGKILL")); p.stdout.on("data", d => { said += d; const page = own(said); if (page && /ferry (invite|copy)/.test(said)) ok({ page, port: new URL(page).port }) }) })
+const share = (who, local = false) => new Promise(ok => { const p = start(who, "share", [...(local ? [] : ["--network"]), "--port", "0"]); let said = ""; stops.push(() => p.kill("SIGKILL")); p.stdout.on("data", d => { said += d; const page = own(said); if (page && (local || /ferry (invite|copy)/.test(said))) ok({ page, port: new URL(page).port }) }) })
 const files = who => readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => /\.(cbz|part)$/.test(f)).sort()
 /** Opens the server and presses each of these in turn. */
 const go = async (at, ...names) => { let now = await json("ann", "browse", "--at", at); for (const name of names) now = await json("ann", "browse", "--at", now.folders.find(f => f.title.startsWith(name)).at); return now }
-const guest = async (port, link) => {
-  const s = await new Promise((ok, no) => { const s = secure({ port, host: lan, rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => ok(s)); s.on("error", no) })
+const guest = async (port, link, host = lan) => {
+  const s = await new Promise((ok, no) => { const s = secure({ port, host, rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => ok(s)); s.on("error", no) })
   const ask = path => new Promise(ok => {
     if (s.destroyed) throw new Error("The test connection closed before the next request")
     let got = Buffer.alloc(0)
     const over = () => { s.off("data", more); s.off("close", over); ok(got.toString("latin1")) }
     const more = d => { got = Buffer.concat([got, d]); const end = got.indexOf("\r\n\r\n"); if (end > 0 && got.length >= end + 4 + +/content-length: (\d+)/.exec(got.toString("latin1"))[1]) over() }
-    s.on("data", more); s.on("close", over); s.write(`GET ${path} HTTP/1.1\r\nhost: ${lan}:${port}\r\n\r\n`)
+    s.on("data", more); s.on("close", over); s.write(`GET ${path} HTTP/1.1\r\nhost: ${host}:${port}\r\n\r\n`)
   })
   await ask(`/line/${proof(link, sha(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))))}`)
   return { ask, end: () => s.destroy() }
@@ -165,6 +165,78 @@ T("and one who knows its prints hears what they'd hear about nothing", (await pr
 
 await run("ann", "disconnect", ["Komga"]); await run("ann", "disconnect", ["Kavita"])
 T("a server you drop leaves nothing behind, and your comics stay", !readFileSync(`${tmp}/ann-data/servers.json`, "utf8").includes(PASSWORD) && files("ann").length === 8 && (await json("ann", "browse")).servers.length === 0, `${files("ann").length}`)
+g.end()
+
+// A separate loopback shelf. Its ordinary folder and the first server series have the same name.
+{
+  const who = "scope", host = "127.0.0.1", ownPage = picture()
+  mkdirSync(`${tmp}/${who}/Harbour Lights`, { recursive: true })
+  writeFileSync(`${tmp}/${who}/Harbour Lights/Chapter 9.cbz`, comic([ownPage]))
+  const { port } = await share(who, true)
+  const visitor = await guest(port, await invite(FERRY, `${tmp}/${who}`, `${tmp}/${who}-data`, `${host}:${port}`), host)
+  const sees = async bytes => (await visitor.ask(`/f/${sha(bytes)}`)).startsWith("HTTP/1.1 200")
+  const visible = async (bytes, want) => {
+    for (let i = 0; i < 40; i++) { if (await sees(bytes) === want) return true; await nap(150) }
+    return false
+  }
+  const connect = await run(who, "connect", ["--user", "mira", "--password"], `${at}\n${PASSWORD}\n`)
+  const catalogue = await json(who, "browse", "--at", "Komga")
+  const keep = async title => (await json(who, "keep", catalogue.folders.find(f => f.title === title).at)).series[0]
+  const harbour = await keep("Harbour Lights"), way = await keep("Long Way")
+  const second = picture()
+  page["/other/catalog"] = folders("Other", [["Dawn", "/other/series/1"]])
+  page["/other/series/1"] = feed("Dawn", [["Chapter 1", "/other/dawn.cbz"]])
+  file["/other/dawn.cbz"] = comic([second])
+  await run(who, "connect", ["--name", "Other", "--user", "mira", "--password"], `${at}/other/catalog\n${PASSWORD}\n`)
+  const other = (await json(who, "browse", "--at", "Other")).folders[0]
+  const dawn = (await json(who, "keep", other.at)).series[0]
+  const report = (...flags) => json(who, "server-sharing", "Komga", ...flags)
+  const rejected = async (...flags) => [1, 2].includes((await run(who, "server-sharing", ["Komga", ...flags])).code)
+  const apply = (flag, preview) => report(flag, "--confirm", preview.confirm)
+  const fromServer = lights[0][0], original = asked.length
+  const before = await report(), preview = await report("--share")
+  T("one server lists just its private folders", connect.code === 0 && before.server === "Komga" && before.public === false &&
+    before.series.length === 2 && [harbour.id, way.id].every(id => before.series.some(s => s.id === id && s.private && s.title)))
+  T("a preview does not share anything", preview.applied === false && /^[a-f0-9]{64}$/.test(preview.confirm) &&
+    await sees(ownPage) && !await sees(fromServer))
+  T("a wrong print or a different decision cannot apply the preview",
+    await rejected("--confirm", preview.confirm) && await rejected("--share", "--hide") &&
+    await rejected("--share", "--confirm", "0".repeat(64)) && await rejected("--hide", "--confirm", preview.confirm) &&
+    (await report()).series.every(s => s.private) && !await sees(fromServer))
+  await invite(FERRY, `${tmp}/${who}`, `${tmp}/${who}-data`, `${host}:${port}`, "Later visitor")
+  T("a new guest invalidates the preview", await rejected("--share", "--confirm", preview.confirm) &&
+    (await report()).series.every(s => s.private) && !await sees(fromServer))
+  const updated = await report("--share")
+  await json(who, "private", way.id, "--off")
+  T("a change to one folder invalidates the preview", await rejected("--share", "--confirm", updated.confirm) &&
+    (await report()).series.find(s => s.id === harbour.id).private && !await sees(fromServer))
+  const shared = await apply("--share", await report("--share"))
+  const oldHide = await report("--hide")
+  T("the guest can read confirmed folders while the shelf stays invite-only", shared.applied === true && shared.public === false &&
+    shared.series.length === 2 && shared.series.every(s => !s.private) && await visible(fromServer, true) && await sees(ownPage))
+  const others = await json(who, "server-sharing", "Other")
+  T("the second server stays private", others.series.length === 1 && others.series[0].id === dawn.id && others.series[0].private && !await sees(second))
+  T("sharing and inspecting never contacted the server", asked.length === original)
+  const latePage = picture()
+  page[`${K}/series/5N`] = feed("Night Garden", [["Night 7", "/f/late.cbz"]])
+  file["/f/late.cbz"] = comic([latePage])
+  const later = await keep("Night Garden"), afterKeep = asked.length
+  const current = await report()
+  T("a new series stays private and invalidates the old folder list", later.private && current.series.length === 3 &&
+    current.series.find(s => s.id === later.id).private && !await sees(latePage) &&
+    await rejected("--hide", "--confirm", oldHide.confirm) && await sees(fromServer))
+  const hidden = await apply("--hide", await report("--hide"))
+  T("hiding withdraws guest access without touching the independent namesake", hidden.applied === true &&
+    hidden.series.length === 3 && hidden.series.every(s => s.private) && await visible(fromServer, false) && await sees(ownPage))
+  const clean = await report("--share"), mixed = picture()
+  writeFileSync(`${tmp}/${who}/Long Way/Chapter 99.cbz`, comic([mixed]))
+  await json(who, "look")
+  T("adding an independent chapter blocks sharing the mixed folder and the rest of the batch",
+    await rejected("--share", "--confirm", clean.confirm) && await rejected("--share") &&
+    (await report()).series.every(s => s.private) && !await sees(mixed) && !await sees(fromServer))
+  T("hiding and checking freshness never contacted the server", asked.length === afterKeep)
+  visitor.end()
+}
 { const left = readdirSync(`${tmp}/ann-data`).filter(f => statSync(`${tmp}/ann-data/${f}`).isFile()).filter(f => { const raw = readFileSync(`${tmp}/ann-data/${f}`); return [KEY, PASSWORD, `:${PORT}`].some(s => raw.includes(s)) })
   T("no key, password or address was ever said or written elsewhere", ![KEY, PASSWORD, `:${PORT}`].some(s => heard.includes(s)) && left.length === 0, left.join()) }
-g.end(); process.exit(bad ? 1 : 0)
+process.exit(bad ? 1 : 0)

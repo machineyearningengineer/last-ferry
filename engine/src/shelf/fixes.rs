@@ -104,8 +104,8 @@ impl Shelf {
     }
     /// What was signed for a work. It was checked before it was written down.
     pub(super) fn signed(&self, work: i64) -> R<Option<Release>> {
-        let raw = self.db.one("select raw from work where id = ?", [work], |r| r.get::<_, Option<Vec<u8>>>(0))?;
-        Ok(raw.flatten().and_then(|raw| parse(&raw)))
+        let raw = self.list_bytes("select release from work where id = ?", [work])?;
+        Ok(raw.and_then(|raw| parse(&raw)))
     }
     fn versions(&self, all: &[Work]) -> R<Vec<Versions>> {
         let mut by: BTreeMap<&str, Vec<&Work>> = BTreeMap::new();
@@ -139,7 +139,7 @@ impl Shelf {
         for w in &mut all {
             w.fix.changed = self.changed(w)?;
             if let (None, Some(page), Some(same)) = (w.fix.opens, w.at.page, &w.same) {
-                let fixed = self.fixed(same, w.seen)?.unwrap_or_default();
+                let fixed = self.fixed(same)?.unwrap_or_default();
                 // Whoever is halfway will see the rest anyway.
                 let read = numbers(&fixed).filter_map(|n| u32::try_from(n).ok()).filter(|n| w.at.done || *n < page);
                 w.fix.pages = read.collect();
@@ -166,16 +166,19 @@ impl Shelf {
             && let Some(first) = self.first_in(series.id)?
         {
             let first = self.latest(first)?;
-            (series.first, series.cover) = (first.release, first.cover.or(series.cover));
+            series.first = first.release;
+            if !series.picked {
+                series.cover = first.cover.or(series.cover);
+            }
         }
         Ok(series)
     }
 
     /// Which pages to say were fixed, if you haven't opened it since.
-    fn fixed(&self, same: &[u8], seen: Option<i64>) -> R<Option<String>> {
-        let sql =
-            "select value from yours.fact where about = ? and what = 'fixed' and spot = 0 and at = ? and value <> ''";
-        self.db.one(sql, params![same, seen], |r| r.get(0))
+    fn fixed(&self, same: &[u8]) -> R<Option<String>> {
+        let sql = "select f.value from yours.fact f join yours.fact p using (about, spot, at)
+            where f.about = ? and f.spot = 0 and f.what = 'fixed' and f.value <> '' and p.what = 'place' and p.value <> ''";
+        self.db.one(sql, [same], |r| r.get(0))
     }
     /// Brings where you were along, in every chapter of a series that has more than one version of something.
     pub(super) fn bring(&self, series: i64) -> R<()> {
@@ -210,7 +213,7 @@ impl Shelf {
     /// Everything you did in one version, done in another one at the very same time. So doing this twice changes nothing, all
     /// your devices end up with the same, and whatever you did later still counts. `tell` says which pages are new to you.
     pub(super) fn carry(&self, from: (&[u8], &[Print]), to: (&[u8], &[Print]), tell: bool) -> R<()> {
-        let sql = "select what, spot, value, at from yours.fact where about = ? and what in ('place', 'done', 'mark', 'way', 'maker', 'rating', 'tag')";
+        let sql = "select what, spot, value, at from yours.fact where about = ? and what in ('place', 'done', 'mark', 'when', 'way', 'maker', 'rating', 'tag', 'nickname', 'retitle', 'renumber', 'byline', 'synopsis', 'jacket')";
         let read = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?));
         let did: Vec<(String, i64, String, i64)> = self.db.all(sql, [from.0], read)?;
         // Another length, and not one page the same: that's another book with the same name.
@@ -231,7 +234,7 @@ impl Shelf {
         {
             let had: HashSet<&Print> = from.1.iter().collect();
             let new = (1..).zip(to.1).filter(|(_, print)| !had.contains(print)).map(|(n, _)| n);
-            let before = self.fixed(from.0, Some(*at))?.unwrap_or_default();
+            let before = self.fixed(from.0)?.unwrap_or_default();
             let all: BTreeSet<i64> = new.chain(numbers(&before).filter_map(|n| to_page(&map, n))).collect();
             let mut value = String::new();
             for n in all.iter().map(i64::to_string) {
@@ -252,7 +255,7 @@ impl Shelf {
             if let Some(page) = (what == "place").then(|| value.parse::<i64>().ok()).flatten() {
                 let end = done && page >= first;
                 let page = if end { last } else { to_page(&map, page).unwrap_or(page.clamp(1, last.max(1))) };
-                value = page.to_string();
+                value = super::places::progress(u64::try_from(page)?);
             }
             self.keep(&Fact { about: to.0.into(), what, spot, value, at })?;
         }
@@ -262,7 +265,7 @@ impl Shelf {
     fn news_to_you(&self, same: &[u8], at: i64) -> R<bool> {
         let sql = "select at from yours.fact where about = ? and what = 'place' and spot = 0 and value <> ''";
         let Some(seen) = self.db.one(sql, [same], |r| r.get::<_, i64>(0))? else { return Ok(true) };
-        Ok(seen < at && self.fixed(same, Some(seen))?.is_some())
+        Ok(seen < at && self.fixed(same)?.is_some())
     }
     /// Where to show a mark: in the version that opens, on the page it's on there. Nothing, if you took it off there.
     pub(super) fn marked(&self, work: Work, page: u32, at: i64) -> R<Option<(Work, u32)>> {
@@ -309,4 +312,5 @@ impl Shelf {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
+mod together;

@@ -22,6 +22,7 @@ pub(crate) struct Book {
     /// Where the file is, as it was written.
     pub(crate) link: String,
     pub(crate) holds: Holds,
+    pub(crate) stream: Option<(String, u32)>,
 }
 /// One page.
 #[derive(Debug, Default, PartialEq)]
@@ -90,6 +91,18 @@ fn holds(link: &Link) -> Holds {
         Holds::Comic
     }
 }
+/// A fragment never reaches the server. Strip it before looking for the page number.
+/// Some catalogues ask the server to update progress along with a file. Decline that option only.
+pub(crate) fn without_progress(link: &str) -> String {
+    let link = link.split_once('#').map_or(link, |(before, _)| before);
+    let Some((path, query)) = link.split_once('?') else { return link.into() };
+    let fields = query.split('&').map(|field| {
+        let name = field.split_once('=').map_or(field, |(name, _)| name);
+        if name.eq_ignore_ascii_case("markAsRead") { format!("{name}=false") } else { field.to_owned() }
+    });
+    format!("{path}?{}", fields.collect::<Vec<_>>().join("&"))
+}
+
 /// Nothing, if it isn't a catalogue.
 pub(crate) fn read(raw: &[u8]) -> Option<Feed> {
     let page = page(raw)?;
@@ -117,9 +130,13 @@ pub(crate) fn read(raw: &[u8]) -> Option<Feed> {
             links(entry).filter(file).map(|l| (holds(&l), l)).map(|(h, l)| (l, h)).collect();
         files.sort_by_key(|(_, holds)| *holds != Holds::Comic);
         if let Some((link, holds)) = files.into_iter().next() {
-            // Looking isn't reading, and neither is keeping.
-            let link = link.to.replace("markAsRead=true", "markAsRead=false");
-            out.books.push(Book { title, link, holds });
+            let stream = child(entry, "link").find_map(|node| {
+                let href = node.attribute("href")?;
+                let pages = node.attribute(("http://vaemendis.net/opds-pse/ns", "count"))?.parse().ok()?;
+                (node.attribute("rel")? == "http://vaemendis.net/opds-pse/stream" && href.len() < 4000)
+                    .then(|| (href.to_owned(), pages))
+            });
+            out.books.push(Book { title, link: link.to.into(), holds, stream });
             continue;
         }
         let inside = |l: &Link| {
@@ -127,7 +144,7 @@ pub(crate) fn read(raw: &[u8]) -> Option<Feed> {
         };
         let Some(link) = links(entry).find(inside) else { continue };
         if link.kind.contains("type=entry") {
-            out.books.push(Book { title, link: link.to.into(), holds: Holds::Nothing });
+            out.books.push(Book { title, link: link.to.into(), holds: Holds::Nothing, stream: None });
         } else {
             out.folders.push((title, link.to.into()));
         }

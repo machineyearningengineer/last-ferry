@@ -51,3 +51,35 @@ impl Have {
         (0..self.pages).filter(|n| self.has(*n)).count()
     }
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    // Two bytes cross the first page boundary. The claimed page count can be any machine word.
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn two_bytes_claim_only_pages_that_exist() {
+        let bytes: [u8; 2] = kani::any();
+        let pages: usize = kani::any();
+        let parsed = Have::read(&bytes, pages);
+        let fits = (9..=16).contains(&pages) && (u32::from(u16::from_le_bytes(bytes)) >> pages) == 0;
+        assert_eq!(parsed.is_some(), fits);
+    }
+
+    // Every possible starting subset of 16 pages, including requests far beyond the end.
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn changing_one_page_leaves_every_other_page_alone() {
+        let bytes: [u8; 2] = kani::any();
+        let (page, other): (usize, usize) = (kani::any(), kani::any());
+        let Some(mut have) = Have::read(&bytes, 16) else { unreachable!() };
+        let before = have.has(other);
+        have.add(page);
+        assert_eq!(have.has(page), page < 16);
+        assert_eq!(have.has(other), before || (other == page && page < 16));
+        have.remove(page);
+        assert!(!have.has(page));
+        assert_eq!(have.has(other), before && other != page);
+    }
+}

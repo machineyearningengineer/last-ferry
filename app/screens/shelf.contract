@@ -1,4 +1,4 @@
-use Series, aloud, arriving, filled, partly, said, under, where from "./shapes.contract"
+use Sharing, Series, aloud, arriving, filled, partly, said, under, waits, where from "./shapes.contract"
 use Cover, Hush, Lamp, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use Ring from "./piles.contract"
@@ -8,6 +8,7 @@ component Book:
     s: Series
     at: string
     beneath: string
+    peek: bool
     // How wide its cover is as a row, or 0 for a cover that fills its place.
     row: number
     open: action
@@ -22,25 +23,37 @@ component Book:
     land: action
   inject:
     look: Look
-  // Whatever the layout hides, it never hides that something isn't saved or is still arriving, or why it was found.
-  derive told = s.here < s.chapters || s.coming != none || s.matched != none
+  state pointed = ""
+  action hoverBook(on: bool):
+    pointed = on ? s.id : ""
+  derive lifted = peek && pointed == s.id && s.cover != none && s.coming == none && aim == ""
+  // Whatever the layout hides, it never hides that something isn't saved, isn't ready or is still arriving, or why it was found.
+  derive told = s.missing > 0 || s.here < s.chapters || s.coming != none || s.matched != none || waits(s)
   view:
     column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id)):
-      link(href=path("series", s.id, s.title), press=open(s), draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), contextPopover="cover-menu", text-decoration="none", width="100%", testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}${s.sending ? ", being sent to somebody" : ""}`):
+      link(title=s.title, min-width=0, href=path("series", s.id, s.title), press=open(s), hover=hoverBook, draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), contextPopover="cover-menu", text-decoration="none", width="100%", testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}${s.sending ? ", being sent to somebody" : ""}`):
         if row > 0:
           // The pause has its own room at the end.
           column(width="100%", box-sizing="border-box", padding=(s.coming == none ? "0" : "0 40px 0 0")):
             Told(s=s, at=at, size=row, says=under(s), more="", line=true)
         else:
           column(width="100%", align-items="flex-start"):
-            Cover(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), sending=s.sending, part=filled(s), small=false)
+            // The fore edge stays put as the cover moves. Nothing shifts under the pointer.
+            column(width="100%", position="relative", border-radius=look.cover_corner, overflow="hidden"):
+              if peek && s.cover != none && s.coming == none:
+                column(position="absolute", inset=0, background-color=look.panel, border-width=2, border-style="solid", border-color=look.rule, border-radius=look.cover_corner, aria-hidden=true)
+              column(width="100%", translate=(lifted ? "-12px 0" : "0 0"), transition="translate 250ms ease-out"):
+                Cover(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), sending=s.sending, part=filled(s), small=false)
+              if lifted && partly(s):
+                svg(viewBox="0 0 24 16", width=24, height=16, color=look.lamp, position="absolute", right=0, top=`${8 + 80 * s.read / max(1, s.chapters)}%`, aria-hidden=true, pointer-events="none", testId=`ribbon-${s.id}`):
+                  path(d="M0 0H24V16H0L6 8Z", fill="currentColor")
             // The route has its own room, so names stay level whether or not you've started.
             column(width="100%", height=20, justify-content="center"):
               if partly(s):
                 Route(part=s.read, whole=s.chapters, size=12)
             column(width="100%", box-sizing="border-box", align-items="flex-start", padding=(s.coming == none ? "0" : "0 40px 0 0")):
               if beneath != "nothing" || told:
-                text(s.title, class=Strong, color=look.ink, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
+                text(s.title, class=Strong, color=look.ink, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
               if beneath == "everything" || told:
                 text(under(s), class=Small, color=look.sub, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left", testId=`says-${s.id}`)
       match s.coming:
@@ -69,7 +82,7 @@ component Told:
       column(width=size, flex-shrink=0):
         Cover(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), sending=(s.sending && size > 60), part=filled(s), small=true)
       column(flex=1, min-width=0, align-items="flex-start"):
-        text(s.title, class=Strong, color=look.ink, line-clamp=1, text-align="left")
+        text(s.title, class=Strong, color=look.ink, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
         if says != "":
           text(says, class=Small, color=look.sub, line-clamp=2, text-align="left")
         if more != "":
@@ -103,9 +116,13 @@ component Listed:
         none:
           column(width=0)
 
-// Everything on its way, with one pause for all of it.
+// Downloads and guest sharing are independent. Resuming a download must never restart sharing.
 component Arriving:
   props:
+    traffic: Sharing
+    sharing: bool
+    changing: bool
+    toggle: action
     tall: number
     all: Series[60]
     at: string
@@ -118,10 +135,22 @@ component Arriving:
   derive resting = all.every(s => match s.coming { case some(c) => c.paused || c.over, case none => true })
   derive left = all.some(s => match s.coming { case some(c) => !c.over, case none => false })
   view:
-    if all.isEmpty():
+    if all.isEmpty() && !sharing:
       text("It’s all here.", padding=`0 ${edge}px 32px 20px`, color=look.sub, testId="all-here")
     // At most 60, and a name can be long, so each is as tall as it needs.
     scroll(id="arriving-list", width="100%", max-height=tall, testId="arriving-list"):
+      if sharing:
+        column(padding=`8px ${edge}px 20px 20px`, gap=8, width="100%", box-sizing="border-box", testId="sharing"):
+          if traffic.recent > 0:
+            row(gap=8, align-items="center"):
+              Lamp(lit=true)
+              text("Pages sent moments ago", class=Strong, color=look.ink, flex=1, testId="sending-now")
+          text(`${traffic.today} sent to guests today`, class=Small, color=look.sub, testId="sent-today")
+          if traffic.enabled:
+            Plain(says=(changing ? "Changing…" : traffic.paused ? "Resume guest sharing" : "Pause guest sharing"), press=toggle, id="pause-sharing")
+            text("Your paired devices can still copy while guest sharing is paused.", class=Small, color=look.sub)
+        if !all.isEmpty():
+          text("Downloads", class=Strong, color=look.ink, padding="0 20px 8px")
       for s in all key=s.id:
         column(width="100%"):
           match s.coming:
@@ -143,12 +172,13 @@ component Arriving:
               column(width=0)
       if left:
         column(padding=`12px ${edge}px 32px 20px`):
-          Plain(says=(resting ? "Resume everything" : "Pause everything"), press=hush("", resting), id="hush-all")
+          Plain(says=(resting ? "Resume downloads" : "Pause downloads"), press=hush("", resting), id="hush-all")
 
 // What you were in the middle of. The picture opens it, like every other cover, and the button goes straight back to
 // the page. Only the latest gets the lamp.
 component Carry:
   props:
+    preview: string
     s: Series
     at: string
     width: number
@@ -171,8 +201,11 @@ component Carry:
         row(border-radius=look.card_corner, gap=16, width=width, flex-shrink=0, box-sizing="border-box", padding=16, background-color=look.panel, align-items="center", position="relative", dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id)):
           if aim == s.id:
             Ring()
-          link(href=path("series", s.id, s.title), press=open(s), draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), contextPopover="cover-menu", text-decoration="none", width=cover, flex-shrink=0, testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}`):
-            Cover(src=`${at}/f/${s.cover ?? ""}`, sending=s.sending, part=1, small=false)
+          link(title=s.title, min-width=0, href=path("series", s.id, s.title), press=open(s), draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), contextPopover="cover-menu", text-decoration="none", width=cover, flex-shrink=0, testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}`):
+            column(width="100%", position="relative"):
+              Cover(src=`${at}/f/${s.cover ?? ""}`, sending=s.sending, part=1, small=false)
+              if preview != "" && preview != (s.cover ?? ""):
+                image(`${at}/f/${preview}`, position="absolute", right=4, bottom=4, width="40%", aspect-ratio="600 / 880", object-fit="contain", background-color=look.panel, border-radius=look.cover_corner, border-width=2, border-style="solid", border-color=look.panel, pointer-events="none", aria-label="", testId=`preview-${s.id}`)
           column(flex=1, min-width=0, gap=4, align-items="flex-start"):
             text(s.title, class=Name, color=look.ink, line-clamp=2, text-align="left")
             text(`${now.label}${now.away == "" ? "" : now.away == "coming" ? ", on its way" : ", not saved here"}`, class=Small, color=look.sub, line-clamp=2, text-align="left")

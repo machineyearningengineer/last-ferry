@@ -1,0 +1,202 @@
+// Run the same TypeScript as the screens. Only the native bridge changes, from
+// Swift to the local CLI. --sharing adds a loopback guest to this temporary library.
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { registerHooks } from "node:module"
+import { tmpdir } from "node:os"
+import { gzipSync } from "node:zlib"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { zip } from "../../prototype/onefile.mjs"
+
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../../target/release/ferry", import.meta.url))
+const test = new URL("../app.test.contract", import.meta.url)
+const dir = mkdtempSync(join(tmpdir(), "ferry-screens-"))
+const root = join(dir, "Shelf")
+function call(name, args = {}) {
+  // Required arguments are positional on the command line. Forward everything
+  // else so a new input cannot silently disappear from the contract test.
+  const positional = { find: "words", about: "series", pages: "release", read: "release" }[name]
+  const options = positional ? [args[positional]] : []
+  for (const [key, value] of Object.entries(args)) {
+    if (key === positional || value === false) continue
+    options.push("--" + key)
+    if (value !== true) options.push(String(value))
+  }
+  return execFileSync(ferry, [name, ...options, root, "--data", join(dir, "Index"), "--json"], {
+    encoding: "utf8", timeout: 30000, env: { ...process.env, HOME: dir },
+  })
+}
+// OPDS fixtures use a synthetic server. Other fixtures use the real shelf.
+const counts = [undefined, null, 0, -1, 1.5, "3", 4294967296, 1, 6000, 4294967295]
+const image = "app:/tmp/ferry-stream/00000000-0000-4000-8000-000000000001/page.jpg"
+const requests = []
+const serverCalls = []
+const keptSeries = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), title: "Tide " + i, private: i % 2 === 0 }))
+export function ask({ name, told }) {
+  const args = JSON.parse(told)
+  if (name === "connect") {
+    assert.deepEqual(args, { address: "https://shelf.example/api/opds/synthetic", profile: "opds:kavita-atom:0" })
+    return JSON.stringify({ at: "opds-fixture", server: "Shelf" })
+  }
+  if (name === "server-sharing") {
+    serverCalls.push(args)
+    const reply = { server: "Tide", series: keptSeries, public: true }
+    if (args.confirm === "old") return JSON.stringify({ error: "The series changed. Check again." })
+    if (args.confirm) return JSON.stringify({ ...reply, applied: true, confirm: null })
+    if (args.share || args.hide) return JSON.stringify({ ...reply, confirm: args.share ? "show-token" : "hide-token" })
+    return JSON.stringify(reply)
+  }
+  if (name === "browse" && args.at === "opds-fixture") {
+    assert.deepEqual(args, { at: "opds-fixture" })
+    return JSON.stringify({
+      at: "page-handle", folders: [{ at: "folder", title: "Archive" }], series: false, keep: "", next: null,
+      books: counts.map((stream_pages, i) => ({
+        book: "book-" + i, title: "Volume " + i, here: false, why: null, progress: i === 1, keep: "save-" + i, stream_pages,
+      })),
+    })
+  }
+  return call(name, args)
+}
+export async function streamPage(args) {
+  requests.push(args)
+  if (args.page === 6001) throw Error("No such page")
+  return image
+}
+function unexpected() { throw Error("Unexpected native call in this fixture") }
+export { unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
+  unexpected as open, unexpected as save, unexpected as uncarry }
+
+async function generate() {
+  const title = "Sea Glass"
+  const page = readFileSync(new URL("../../ferry/page.jpg", import.meta.url))
+  mkdirSync(join(root, title), { recursive: true })
+  for (const n of [1, 2, 3]) {
+    const info = `<ComicInfo><Number>${n}</Number><Writer>Ann Lee</Writer><LanguageISO>en</LanguageISO><Tags>Quiet</Tags></ComicInfo>`
+    const pages = Array.from({ length: n }, (_, i) => [`${i + 1}.jpg`, page])
+    writeFileSync(join(root, title, `Chapter ${n}.cbz`), zip([...pages, ["ComicInfo.xml", Buffer.from(info)]]))
+  }
+  call("look")
+  const hook = registerHooks({
+    resolve(name, context, next) {
+      return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
+    },
+  })
+  const app = await import("../app.ts").finally(() => hook.deregister())
+  const listing = await app.browse("opds-fixture")
+  assert.deepEqual(listing.things.map(t => t.stream), [0, 0, 0, 0, 0, 0, 0, 0, 1, 6000, 4294967295])
+  assert.equal(listing.things[2].progress, true)
+  const target = listing.things.find(t => t.stream === 6000)
+  assert.equal(target.progress, false)
+  assert.deepEqual(requests, [], "browsing must not request any pictures")
+  for (const page of [0, -1, 1.5, NaN, Infinity, 4294967296]) await assert.rejects(app.streamed(target.on, target.id, page), /Choose a page/)
+  assert.equal(await app.streamed(target.on, target.id, 1), image)
+  assert.equal(await app.streamed(target.on, target.id, 6000), image)
+  await assert.rejects(app.streamed(target.on, target.id, 6001), /No such page/)
+  assert.deepEqual(requests, [1, 6000, 6001].map(page => ({ at: "page-handle", book: "book-8", page })))
+  console.log("ok   OPDS uses bounded page counts, forwards one-based page requests and reports native failures")
+  const link = "https://shelf.example/api/opds/synthetic"
+  const origin = "https://shelf.example"
+  for (const bad of ["https://name:password@shelf.example/", "https://shelf.example:65536", "https://shelf.example\\@wrong", "http://192.168.1.2/key", "https://shelf.example/#key"]) {
+    await assert.rejects(app.destination(bad, "Kavita"))
+  }
+  assert.deepEqual(await app.destination(link, "Kavita"), { origin, plain: false })
+  await assert.rejects(app.connect(link, "", "", "Kavita", "https://other.example"))
+  await assert.rejects(app.connect(link, "me", "secret", "Kavita", origin))
+  assert.deepEqual(await app.connect(link, "", "", "Kavita", origin), { at: "opds-fixture", title: "Shelf" })
+  const server = "server-handle"
+  const inspected = await app.serverSharing(server, "", "")
+  assert.deepEqual(inspected, { server: "Tide", series: keptSeries, public: true, confirm: "", applied: false })
+  for (const mode of ["share", "hide"]) {
+    const preview = await app.serverSharing(server, mode, "")
+    assert.deepEqual(preview, { ...inspected, confirm: mode === "share" ? "show-token" : "hide-token" })
+    assert.deepEqual(await app.serverSharing(server, mode, preview.confirm), { ...inspected, applied: true })
+  }
+  await assert.rejects(app.serverSharing(server, "share", "old"), /series changed/)
+  await assert.rejects(app.serverSharing(server, "", "old"))
+  await assert.rejects(app.serverSharing(server, "public", "old"))
+  assert.deepEqual(serverCalls, [
+    { server }, { server, share: true }, { server, share: true, confirm: "show-token" },
+    { server, hide: true }, { server, hide: true, confirm: "hide-token" }, { server, share: true, confirm: "old" },
+  ])
+  console.log("ok   server sharing keeps the full list and only applies an explicit preview confirmation")
+  assert.deepEqual(await app.sharing(0), { recent: 0, paused: false, sent: 0, today: "0 bytes", enabled: false })
+  const first = (await app.shelf("", "", "name")).series[0].first
+  call("read", { release: first })
+  const shelf = await app.shelf("", "", "name")
+  assert.equal(shelf.series.length, 1)
+  const [book] = shelf.series
+  const about = await app.about(book.id, 0)
+  const chapters = await app.chapters(book.id, "", false, 0)
+  const chapter = await app.chapter(chapters[1].release, 1, false)
+  const name = await app.readerLink(chapter.release, 0)
+  const portable = await app.readerLink(chapter.release, 1)
+  assert.equal(portable, name + "?page=" + chapter.all[0].print)
+  assert.deepEqual(await app.openComic(portable, "", false), { release: chapter.release, page: 1 })
+  assert.deepEqual(await app.openComic("https://reader.invalid/#" + name, "", false), { release: chapter.release, page: 0 })
+  await assert.rejects(app.readerLink(chapter.release, 2), /repeats/)
+  assert.equal((await app.chapter(chapter.release, 2, true)).start, chapter.start)
+  console.log("ok   local chapter and page links round-trip, repeated page links are refused")
+  assert.equal(book.title, title)
+  assert.equal(book.read, 1)
+  assert.equal(about.id, book.id)
+  assert.equal(about.first, chapters[0].release)
+  assert.equal(about.now.release, chapter.release)
+  assert.equal(chapter.id, book.id)
+  assert.equal(chapter.before.release, chapters[0].release)
+  assert.equal(chapter.after.release, chapters[2].release)
+  assert.deepEqual(chapters.map(c => [c.number, c.pages, c.done]), [["1", 1, true], ["2", 2, false], ["3", 3, false]])
+  assert.deepEqual(about.people, ["Ann Lee"])
+  assert.deepEqual(about.tags, ["Quiet"])
+
+  // A new signing identity changes release IDs on every run. Check all links
+  // above before replacing only those IDs. Page prints and series IDs stay real.
+  const releases = new Map(chapters.map((c, i) => [c.release, "fixture-" + (i + 1)]))
+  assert.equal(releases.size, 3)
+  for (const release of releases.keys()) assert.match(release, /^[a-f0-9]{64}$/)
+  const rows = Object.entries({ shelf, about, chapters, chapter }).map(([name, answer]) =>
+    `  answer call "${name}" with ${JSON.stringify(answer, (_, v) => releases.get(v) ?? v)}`)
+  const start = "  // Generated by tests/fixtures.mjs. Begin."
+  const end = "  // End of generated fixture."
+  const block = [start, ...rows, end].join("\n")
+  const source = readFileSync(test, "utf8")
+  const a = source.indexOf(start), b = source.indexOf(end)
+  assert(a >= 0 && b > a, "Missing fixture markers")
+  if (process.argv.includes("--write")) writeFileSync(test, source.slice(0, a) + block + source.slice(b + end.length))
+  else assert.equal(source.slice(a, b + end.length), block, "Engine or app changed. Review with node app/tests/fixtures.mjs --write and git diff")
+  console.log("Engine and app agree on shelf, series, chapters and the next page.")
+  const local = await app.lookup(book.title, "library")
+  assert(local.matches.some(m => m.id === book.id && m.creator === "Ann Lee"))
+  await assert.rejects(() => app.lookup("Moon", "unknown"), /Choose where/)
+  await app.saveDetails(book.id, "", "", "An evening crossing.", "", "Manual")
+  const changed = await app.about(book.id, 1)
+  assert.equal(changed.sources, "Summary, Manual")
+  assert.equal(changed.blurb, "An evening crossing.")
+  assert.deepEqual(changed.people, about.people)
+  console.log("Local metadata lookup and selective offline attribution passed.")
+  const backup = join(dir, "test.tachibk")
+  const field = (n, bytes) => [n * 8 + 2, bytes.length, ...bytes]
+  const comic = [8, 42, ...field(2, Buffer.from("/bay")), ...field(3, Buffer.from("Bay")), 130, 1, 7, 32, 1, 77, 0, 0, 64, 64]
+  writeFileSync(backup, gzipSync(Buffer.from(field(1, comic))))
+  const preview = await app.mihonBackup(backup, "", "", "", 0, "", "", "")
+  assert.equal(preview.rows[0].change, "new")
+  assert.equal(preview.total, 1)
+  const receipt = await app.mihonBackup(backup, preview.picks, "", "", 0, preview.confirm, "", "")
+  assert.equal(receipt.committed, 1)
+  rmSync(backup)
+  const history = await app.mihonHistory(0)
+  assert.equal(history.next, 0)
+  assert.equal(history.jobs[0].operation, receipt.operation)
+  assert.equal(history.jobs[0].state, "complete")
+  assert.equal(JSON.stringify(history).includes(backup), false)
+  assert.equal((await app.mihonBackup("", "", "", "", 0, "", "status", receipt.operation)).state, "complete")
+  assert.equal((await app.mihonBackup("", "", "", "", 0, "", "undo", receipt.operation)).state, "undone")
+  console.log("ok   Mihon preview, confirmed apply, status and undo through the app bridge")
+  if (process.argv.includes("--sharing")) {
+    const { exercise } = await import("./sharing.mjs")
+    await exercise({ app, call, dir, root, ferry, page, print: chapter.all[0].print })
+  }
+}
+// Finish loading this module before app.ts imports its bridge.
+generate().finally(() => rmSync(dir, { recursive: true, force: true }))

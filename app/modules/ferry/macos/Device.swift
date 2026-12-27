@@ -1,4 +1,6 @@
 import AppKit
+import FerryDoor
+import os
 import UniformTypeIdentifiers
 
 /// Comics stay in a folder you can see. It's `Comics` in your home folder until you choose your own, which is read where it
@@ -6,6 +8,8 @@ import UniformTypeIdentifiers
 ///
 /// The key and the index are this app's own. The `ferry` command keeps its own too, so on one Mac they're two devices.
 @MainActor final class Device {
+  let imports = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+  var progress: @Sendable (String) -> Void { { [out = imports.continuation] text in out.yield(text) } }
   nonisolated static let home = URL.applicationSupportDirectory.appending(path: "page.lastferry.app/ferry")
   nonisolated static let lost = #"{"error":"I can’t find the folder your comics are in. If it’s on another disk, plug it in and open Ferry again."}"#
   static let woke = NSApplication.didBecomeActiveNotification
@@ -16,12 +20,17 @@ import UniformTypeIdentifiers
     for window in NSApp.windows where window.styleMask.contains(.titled) && window.sheetParent == nil {
       (window.titleVisibility, window.titlebarSeparatorStyle) = (.hidden, .none)
       Self.part(window.toolbar)
+      ComicDrop.install(in: window) { [weak self] files, pile in self?.drop(files, pile: pile) ?? false }
     }
     guard bars == nil else { return }
-    outside = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-      // A click beside a sheet closes it. Apple's own panels stay, because closing one throws away what you were choosing.
-      guard let sheet = event.window?.attachedSheet, sheet.attachedSheet == nil, sheet.className.contains("MacRouteSheet") else { return event }
-      sheet.cancelOperation(nil)
+    // Route sheets own Escape and Close. A stray click behind one must not discard a draft.
+    shortcuts = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self, !self.reading, !self.open, let window = event.window, window === self.front,
+            window.isKeyWindow, window.attachedSheet == nil, !event.isARepeat,
+            SearchKey.accepts(event.characters, event.modifierFlags, editing: window.firstResponder is NSText),
+            let item = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first,
+            item.isEnabled, item.searchField.isEnabled else { return event }
+      item.beginSearchInteraction()
       return nil
     }
     bars = NotificationCenter.default.addObserver(forName: NSToolbar.willAddItemNotification, object: nil, queue: .main) { _ in
@@ -33,7 +42,7 @@ import UniformTypeIdentifiers
       Task { @MainActor in NSApp.windows.forEach { $0.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
     }
   }
-  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, outside: Any?
+  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, shortcuts: Any?
 
   func hung() -> Bool {
     if panels == nil {
@@ -91,15 +100,58 @@ import UniformTypeIdentifiers
   /// Only a phone has to ask for a folder again.
   nonisolated static func reach(_ folder: URL) -> Bool { true }
 
+  private var copying = false
+  private func drop(_ files: [URL], pile: String?) -> Bool {
+    guard !open, !copying, let folder = Self.comics else { return false }
+    copying = true
+    Task {
+      defer {
+        copying = false
+        NotificationCenter.default.post(name: .ferryImported, object: nil)
+      }
+      let destinations = OSAllocatedUnfairLock(initialState: [String]())
+      let record: @Sendable (String) -> Void = { name in destinations.withLock { $0.append(name) } }
+      var problem: Error?
+      do {
+        _ = try await addComics(files, into: folder, copies: false, progress: progress, saved: record) { file, root in
+          guard let name = copiedName(file, into: root) else { return false }
+          record(name)
+          return true
+        }
+      } catch { problem = error }
+      let names = destinations.withLock { $0 }
+      if let pile, !names.isEmpty {
+        let filed = await Task.detached {
+          let body: [Any] = [folder.path(percentEncoded: false), pile, names]
+          guard let data = try? JSONSerialization.data(withJSONObject: body),
+                let answer = ferry_ask("finder-drop", String(decoding: data, as: UTF8.self)) else { return false }
+          defer { ferry_free(answer) }
+          return String(cString: answer) == "true"
+        }.value
+        if !filed {
+          let why = problem?.localizedDescription ?? ""
+          problem = NSError(domain: "Ferry", code: 1, userInfo: [NSLocalizedDescriptionKey:
+            "The files copied to your shelf couldn’t be added to that pile. Check the shelf and drag their covers onto a pile. " + why])
+        }
+      }
+      if let problem, let front {
+        NSAlert(error: problem).beginSheetModal(for: front, completionHandler: nil)
+      }
+    }
+    return true
+  }
+
   /// The first folder you choose is your shelf, if there's nothing on it yet. Anything after that is copied in beside the rest.
-  func add(_ kinds: [UTType]) async -> Int64 {
-    guard let comics = Self.comics else { return 0 }
+  func add(_ kinds: [UTType]) async throws -> Int64 {
+    guard !copying, let comics = Self.comics else { return 0 }
+    copying = true
+    defer { copying = false }
     let bare = ((try? FileManager.default.contentsOfDirectory(at: comics, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []).isEmpty
     let says = bare ? "Choose the folder your comics are in, or choose comics to copy into “\(comics.lastPathComponent)”." : "What you choose is copied into “\(comics.lastPathComponent)”."
     let chosen = await panel(kinds + [.folder], many: true, says: says) ?? []
     if bare, chosen.count == 1, let folder = chosen.first, folder.hasDirectoryPath { return Self.keep(folder) ? 1 : 0 }
     // A big folder takes a while on another disk.
-    return await Task.detached { Int64(chosen.filter { bring($0, into: comics) }.count) }.value
+    return try await addComics(chosen, into: comics, copies: false, progress: progress, other: bring)
   }
   func choose<T: Sendable>(_ kinds: [UTType], many: Bool, copy: Bool = true, _ use: ([URL]) -> T) async throws -> T {
     guard let chosen = await panel(kinds, many: many, says: "") else { throw Unasked() }
@@ -160,11 +212,15 @@ private final class Picked: NSObject {
 
 /// A name that's taken gets a number, so nothing is ever replaced.
 private nonisolated func bring(_ file: URL, into folder: URL) -> Bool {
+  copiedName(file, into: folder) != nil
+}
+private nonisolated func copiedName(_ file: URL, into folder: URL) -> String? {
   let (name, kind) = (file.deletingPathExtension().lastPathComponent, file.pathExtension.isEmpty ? "" : ".\(file.pathExtension)")
   try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   // A folder can't be copied into itself.
-  if folder.standardizedFileURL.path.hasPrefix(file.standardizedFileURL.path + "/") || folder.standardizedFileURL == file.standardizedFileURL { return false }
+  if folder.standardizedFileURL.path.hasPrefix(file.standardizedFileURL.path + "/") || folder.standardizedFileURL == file.standardizedFileURL { return nil }
   let names = ["\(name)\(kind)"] + (2...99).map { "\(name) \($0)\(kind)" }
-  guard let free = names.lazy.map({ folder.appending(path: $0) }).first(where: { !FileManager.default.fileExists(atPath: $0.path) }) else { return false }
-  return (try? FileManager.default.copyItem(at: file, to: free)) != nil
+  guard let free = names.lazy.map({ folder.appending(path: $0) }).first(where: { !FileManager.default.fileExists(atPath: $0.path) }) else { return nil }
+  guard (try? FileManager.default.copyItem(at: file, to: free)) != nil else { return nil }
+  return free.lastPathComponent
 }

@@ -33,12 +33,12 @@ const has = who => { try { return readdirSync(`${tmp}/${who}`, { recursive: true
 /** A private line of one guest's own. Each answer comes whole, and the line stays open. */
 const guest = async (at, link) => {
   const [host, port] = at.split(":"), s = await new Promise((ok, no) => { const s = secure({ port, host, rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => ok(s)); s.on("error", no) })
-  const ask = path => new Promise(ok => {
+  const ask = (path, method = "GET") => new Promise(ok => {
     if (s.destroyed) throw new Error("The test connection closed before the next request")
     let got = Buffer.alloc(0)
     const over = () => { s.off("data", more); s.off("close", over); ok(got.toString("latin1")) }
-    const more = d => { got = Buffer.concat([got, d]); const end = got.indexOf("\r\n\r\n"); if (end > 0 && got.length >= end + 4 + +/content-length: (\d+)/.exec(got.toString("latin1"))[1]) over() }
-    s.on("data", more); s.on("close", over); s.write(`GET ${path} HTTP/1.1\r\nhost: ${at}\r\n\r\n`)
+    const more = d => { got = Buffer.concat([got, d]); const end = got.indexOf("\r\n\r\n"); if (end > 0 && (method === "HEAD" || got.length >= end + 4 + +/content-length: (\d+)/.exec(got.toString("latin1"))[1])) over() }
+    s.on("data", more); s.on("close", over); s.write(`${method} ${path} HTTP/1.1\r\nhost: ${at}\r\n\r\n`)
   })
   if (link) await ask(`/line/${proof(link, sha(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))))}`)
   return { ask, end: () => s.destroy() }
@@ -61,9 +61,24 @@ await run("ben", "copy", link, "--later")
 const g = await guest(at, link), before = await shelf(g, key), release = before.items.find(i => i.series === "Shy").release, id = (await json("ann", "series", "--most", "99")).series.find(s => s.title === "Shy").id
 T("to start with a guest sees everything", before.items.length === 303 && code(await g.ask(`/f/${shy}`)) === 200)
 
+// The reading-list link copies just the two selected chapters, even on a shelf with parts.
+const pile = (await json("ann", "pile", "--name", "Short list", "--series", id)).pile
+const limited = await json("ann", "invite", "Sam", "--at", at, "--pile", pile.id)
+const sam = await guest(at, limited.link), selection = await shelf(sam, key)
+T("the signed pile has only the selected series", limited.chapters === 2 && selection.items.length === 2 && selection.items.every(i => i.series === "Shy"))
+T("HEAD sees only pages in the pile", code(await sam.ask(`/f/${shy}`, "HEAD")) === 200 && code(await sam.ask(`/f/${open}`, "HEAD")) === 404)
+const pileCopy = await run("sam", "copy", limited.link)
+T("a pile invitation copies only the selected chapters", pileCopy.code === 0 && readdirSync(tmp + "/sam", { recursive: true }).filter(f => f.endsWith(".cbz")).length === 2)
+T("other series and the main catalogue stay outside the pile", code(await sam.ask(`/f/${open}`)) === 404 && code(await sam.ask(`/f/${before.list}`)) === 404)
+
 // Hidden, while they're on the line and know every print.
 const hid = await run("ann", "private", id), after = await shelf(g, key), nothing = await g.ask(`/f/${"0".repeat(64)}`), had = [`/f/${shy}`, `/f/${release}`, `/have/${release}`, `/f/${before.list}`, ...before.parts.filter(p => !after.parts.includes(p)).map(p => `/f/${p}`)]
 T("keeping a series private says what that can't do", hid.code === 0 && /already keeps their copy/.test(hid.said), hid.said.trim())
+T("making the series private closes its pile catalogue and pages", code(await sam.ask(`/f/${shy}`)) === 404 && code(await sam.ask(`/f/${selection.list}`)) === 404)
+T("HEAD loses access on the same lines", await sam.ask(`/f/${shy}`, "HEAD") === nothing && await g.ask(`/f/${shy}`, "HEAD") === nothing)
+T("a private series cannot be offered in a pile", (await run("ann", "invite", "Jo", "--pile", pile.id, "--at", at)).code !== 0)
+await run("ann","uninvite","Sam")
+sam.end()
 const more = put("ann", "Shy", 3), number = after.number, told = async (g, paths = had) => (await paths.reduce(async (all, p) => [...await all, [p, await g.ask(p)]], [])).filter(([, said]) => said !== nothing).map(([p]) => p)
 T("a guest who has all its prints hears what they'd hear about nothing", (await told(g)).length === 0 && code(nothing) === 404, `${had.length} asked, ${await told(g)}`)
 T("it's off the shelf they're told about, with a later number", after.items.length === 301 && !after.items.some(i => i.series === "Shy") && after.number > before.number)

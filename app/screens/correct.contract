@@ -1,0 +1,58 @@
+// Your name for a series, or a chapter's title and place in the list. The original stays on the file.
+use Field, Plain from "../look/parts.contract"
+use Look, Small, Strong, Title, Touch from "../look/style.contract"
+
+component Correct:
+  props:
+    target: string
+    chapter: bool
+    title: string
+    number: string
+    editing: string
+    wrong: string
+    busy: bool
+    edit: action
+    amend: action
+  inject:
+    look: Look
+  state name = ""
+  state digits = ""
+  action begin:
+    edit(target)
+    name = title
+    digits = number
+  action stop:
+    edit("")
+  action typeName(value: string):
+    name = value
+  action typeNumber(value: string):
+    digits = value
+  action save:
+    if !busy:
+      if name.trim() == title && digits.trim() == number:
+        edit("")
+      else:
+        amend(target, chapter, (name.trim() == title ? "" : name.trim()), (digits.trim() == number ? "" : digits.trim()), false)
+  action reset:
+    if !busy:
+      amend(target, chapter, "", "", true)
+  view:
+    if target != "" && editing == target:
+      column(gap=8, width="100%", testId="corrections"):
+        Field(value=name, typed=typeName, send=save, hint="Title", says=(chapter ? "Chapter title" : "Series title"), id="your-title")
+        if chapter:
+          Field(value=digits, typed=typeNumber, send=save, hint="Chapter number", says="Chapter number", id="your-number")
+        if wrong != "":
+          text(wrong, class=Small, color=look.sub, role="alert", testId="correction-error")
+        row(width="100%", gap=12, flex-wrap="wrap"):
+          button(press=save, disabled=busy, appearance="none", class=Touch, testId="save-correction"):
+            text("Save", class=Strong, color=look.ink)
+          button(press=stop, disabled=busy, appearance="none", class=Touch, testId="cancel-correction"):
+            text("Cancel", class=Small, color=look.sub)
+          button(press=reset, disabled=busy, appearance="none", class=Touch, testId="reset-correction"):
+            text("Use original", class=Small, color=look.sub, text-decoration="underline")
+    elif chapter:
+      Plain(says="Edit chapter details", press=begin, id="edit-chapter")
+    else:
+      button(press=begin, appearance="none", min-height=48, width="100%", aria-label=`Edit title: ${title}`, testId="edit-title"):
+        text(title, class=Title, role="heading", aria-level=2, color=look.ink, letter-spacing="-0.02em", text-align="left", line-clamp=4)

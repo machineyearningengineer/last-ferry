@@ -104,3 +104,53 @@ fn a_kind_we_cant_open_never_gets_a_name_that_opens() {
     let long = |n: usize| Kind::read(&format!("a/{}", "b".repeat(n - 2))).is_some();
     assert!(long(100) && !long(101));
 }
+
+#[test]
+fn places_count_whole_files_and_keep_old_page_numbers() {
+    use ferry_core::Place;
+    let mut files = film(ENTRY + 1);
+    files.push(file("image/jpeg", 10));
+    let page = Place::read("2").unwrap();
+    assert_eq!(page.write().as_deref(), Some("2"));
+    assert_eq!(page.target(&files).unwrap(), &files[5..]);
+    assert_eq!(Place::read(r#"{"file":1,"seconds":0}"#).unwrap().target(&files).unwrap(), &files[..5]);
+    assert!(Place::read("3").unwrap().target(&files).is_none());
+    assert!(Place::read(r#"{"file":2,"seconds":1}"#).unwrap().target(&files).is_none());
+    for raw in [r#"{"file":1,"page":3}"#, r#"{"file":2,"seconds":30}"#] {
+        assert_eq!(Place::read(raw).unwrap().write().as_deref(), Some(raw));
+    }
+}
+
+#[test]
+fn words_find_the_nearest_place_when_text_moves() {
+    let raw = r#"{"file":1,"part":"Text/一.xhtml","characters":3,"words":"船出"}"#;
+    let place = ferry_core::Place::read(raw).unwrap();
+    assert_eq!(place.write().as_deref(), Some(raw));
+    assert_eq!(place.find("🦀と、船出"), Some(3));
+    assert_eq!(place.find("船出と、船出"), Some(4));
+    assert_eq!(place.find("船出と海と空船出"), Some(0));
+    assert_eq!(place.find("岸"), None);
+}
+
+#[test]
+fn a_place_has_only_one_meaning_and_fits_a_fact() {
+    for bad in [
+        "0",
+        "-1",
+        "5001",
+        "[1,null,null,null,null,null]",
+        "{}",
+        r#"{"file":0}"#,
+        r#"{"file":1,"page":0}"#,
+        r#"{"file":1,"seconds":0.5}"#,
+        r#"{"file":1,"page":2,"seconds":0}"#,
+        r#"{"file":1,"part":"a","characters":0}"#,
+        r#"{"file":1,"words":"hello"}"#,
+        r#"{"file":1,"part":"../a","characters":0,"words":"hello"}"#,
+        r#"{"file":1,"part":"a","characters":0,"words":""}"#,
+        r#"{"file":1,"part":"a","characters":0,"words":"hello","seconds":0}"#,
+        &format!(r#"{{"file":1,"part":"a","characters":0,"words":"{}"}}"#, "x".repeat(500)),
+    ] {
+        assert!(ferry_core::Place::read(bad).is_none(), "{bad}");
+    }
+}

@@ -5,7 +5,7 @@
 | What happens | What we do | State |
 |---|---|---|
 | Everyone wants a new chapter at once | Pages pass between ferries as they arrive, if they can ask each other. In a test with 40 that could, the source sent about 3 copies. Strangers can’t yet, so a public dock serves them alone | **Tested** on one computer |
-| Thirty people ask one home for pages at the same time | Two pages go out at a time, and whoever has had the least goes next. Somebody slow stops holding up the others after 5 seconds | **Tested** |
+| Thirty people ask one home for pages at the same time | Two pages go out at a time, and more once it’s their lines that are slow and not yours. Whoever is being sent the least goes next. Somebody slow stops holding up the others after 5 seconds. If everybody who’s being sent one has stopped reading, the next goes after a second | **Tested** |
 | A source is full | It says “busy” straight away. The reader asks the next one, or waits for a place if there’s nobody else. Each wait is longer and a different length for everybody | **Tested** |
 | One address opens hundreds of connections | It gets 32 places of 256. The rest are refused at the door | **Tested** |
 | Thousands of addresses do that | A home can’t absorb that alone. Put a cache in front | Not solved by us |
@@ -18,8 +18,8 @@
 | Another account on your computer looks in Ferry’s own folder, to see what you read | Only you can open it, and one an older version left open is shut. A folder you named with `--data` is left as you had it, so shut that one yourself with `chmod 700` | **Tested** |
 | Several Ferry programs start in a new folder at once | They take turns making what’s in it | **Tested** |
 | Somebody guesses at your devices’ notes | They’d need a name only your devices know, on a private line. Without it, a ferry says it has nothing there. A pairing link works once, for ten minutes | **Tested** |
-| Fake ferries in a beacon | It calls back before believing one. It still needs a limit for each address | Half done |
-| Spam comments and requests | A community chooses who may post: anyone, people with a pass, or invited | **Tested**, never met a real spammer |
+| Fake ferries in a beacon | It calls back before believing one. It still needs a limit for each address | Prototype only |
+| Spam comments and requests | A community chooses who may post: anyone, people with a pass, or invited | [Prototype rules](../prototype/community.test.mjs) only. No live spam test |
 
 ## Sitting behind Cloudflare
 

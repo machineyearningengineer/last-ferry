@@ -12,6 +12,8 @@ use std::{
     fmt::Write,
 };
 
+pub(super) mod selective;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Did {
     New,
@@ -84,6 +86,9 @@ impl One {
             self.say("upto", row.upto.clone(), FIRST + far);
         }
         let on = self.says.len() > before;
+        if self.is("score").is_empty() && !self.myself("score") && super::row::valid_score(&row.score) {
+            self.say("score", row.score.clone(), FIRST);
+        }
         row.links.iter().for_each(|link| self.link(link.clone()));
         for (what, day, no) in [("began", &row.began, no_began), ("ended", &row.ended, no_ended)] {
             if self.is(what).is_empty() && !day.is_empty() && !no {
@@ -98,7 +103,7 @@ impl One {
     }
     pub(super) fn text(&self) -> String {
         let mut text = self.is("title").to_string();
-        for (what, says) in [("state", ""), ("upto", "up to "), ("ended", "ended ")] {
+        for (what, says) in [("state", ""), ("upto", "up to "), ("ended", "ended "), ("score", "score ")] {
             let value = self.is(what);
             if !value.is_empty() {
                 let _ = write!(text, ", {says}{value}");
@@ -110,7 +115,7 @@ impl One {
         let some = |what: &str| Some(self.is(what)).filter(|text| !text.is_empty());
         json!({
             "title": self.is("title"), "kind": self.is("entry"), "new": self.did == Did::New, "state": some("state"),
-            "upto": some("upto"), "began": some("began"), "ended": some("ended"), "links": self.links
+            "score": some("score"), "upto": some("upto"), "began": some("began"), "ended": some("ended"), "links": self.links
         })
     }
 }
@@ -125,7 +130,7 @@ fn checked(row: Row) -> R<(Row, bool)> {
         return Err("It has no title".into());
     }
     let links: Vec<_> = row.links.iter().filter_map(|one| link(one).ok()).collect();
-    let mut bad = links.len() < all;
+    let mut bad = links.len() < all || (row.scored && !super::row::valid_score(&row.score));
     let mut part = |read: R<String>| {
         read.unwrap_or_else(|_| {
             bad = true;
@@ -169,7 +174,7 @@ impl Plan {
             parts: 0,
         };
         for entry in all {
-            let told = ["title", "entry", "upto", "state", "began", "ended"]
+            let told = ["title", "entry", "score", "upto", "state", "began", "ended"]
                 .map(|what| (what, (entry.when(what), entry.told(what).to_string())));
             let one = One {
                 id: entry.id,
@@ -228,10 +233,7 @@ impl Plan {
             }
         };
         if let Some(n) = self.find(&row) {
-            self.seen.insert(n);
-            let Some(one) = self.all.get_mut(n).filter(|one| one.did != Did::Removed) else { return Ok(()) };
-            one.learn(&row);
-            self.here.link.extend(one.links.iter().map(|link| (link.clone(), n)));
+            self.update(n, &row);
             return Ok(());
         }
         let own = row.links.first().map_or_else(|| by_name(&row), |link| by_link(link));
@@ -242,14 +244,23 @@ impl Plan {
         } else {
             own
         };
+        self.fresh(id, &row);
+        Ok(())
+    }
+    fn update(&mut self, n: usize, row: &Row) {
+        self.seen.insert(n);
+        let Some(one) = self.all.get_mut(n).filter(|one| one.did != Did::Removed) else { return };
+        one.learn(row);
+        self.here.link.extend(one.links.iter().map(|link| (link.clone(), n)));
+    }
+    fn fresh(&mut self, id: Id, row: &Row) {
         let (links, places) = (BTreeSet::new(), BTreeSet::new());
         let mut one = One { id, did: Did::New, says: vec![], links, places, told: BTreeMap::new() };
         one.say("entry", row.kind.clone(), FIRST);
         one.say("title", row.title.clone(), FIRST);
-        one.learn(&row);
+        one.learn(row);
         let n = self.put(one, &[id]);
         self.seen.insert(n);
-        Ok(())
     }
     /// Everything that was in the list, in its order.
     pub(super) fn done(self) -> Vec<One> {

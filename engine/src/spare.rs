@@ -5,7 +5,10 @@ use crate::{
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     disk, invite, ours,
 };
-use ferry_core::{Print, SecretKey, key::Spare};
+use ferry_core::{
+    Print, SecretKey,
+    key::{LOCKS, Spare},
+};
 use serde_json::json;
 use std::{fs, path::Path};
 
@@ -70,6 +73,27 @@ fn read(text: &str) -> Option<(Spare, u8)> {
         .then(|| Some((spare.try_into().ok()?, lock[0])))?
 }
 
+/// Count replacements, not restores. Only replacing a stolen key uses another one.
+fn replacements(lock: u8) -> u8 {
+    LOCKS.saturating_sub(lock.saturating_add(1))
+}
+
+/// Remind the owner on each share, even if they missed the message after restoring.
+pub(crate) fn warn(mut answer: Answer, lock: u8) -> Answer {
+    let left = replacements(lock);
+    let warning = match left {
+        2 => "Only two key replacements left for this name. Plan a new name before the last replacement.",
+        1 => "One key replacement left for this name. Plan a new name now.",
+        0 => "This is the last key for this name. You can still restore it, but if it’s stolen you’ll need a new name.",
+        _ => return answer,
+    };
+    answer.text.push_str("\n\n");
+    answer.text.push_str(warning);
+    answer.data["replacements_left"] = json!(left);
+    answer.data["warning"] = json!(warning);
+    answer
+}
+
 /// Moves the code off this computer.
 fn spare(a: &Asked) -> R<Answer> {
     let (here, to) = (a.home.join("spare"), Path::new(a.text("to").unwrap_or("")));
@@ -91,7 +115,7 @@ fn spare(a: &Asked) -> R<Answer> {
     fs::remove_file(&here)?;
     let to = fs::canonicalize(to)?.display().to_string();
     let text = format!("Your spare code is in {to}, and nowhere else. Move it off this computer");
-    Ok(Answer::new(json!({ "name": key.public().to_string(), "to": to }), text))
+    Ok(warn(Answer::new(json!({ "name": key.public().to_string(), "to": to }), text), key.lock()))
 }
 
 /// When something the thief knows still works.
@@ -125,13 +149,15 @@ fn restore(a: &Asked) -> R<Answer> {
     let mut text = if stolen {
         format!(
             "You're {} again, with a new key. Share once, so people hear about it. From then on the old key can't change \
-             your shelf. Your spare code changed too, in the same file. It can be used {} more times",
-            key.public(),
-            ferry_core::key::LOCKS.saturating_sub(lock + 1)
+             your shelf. Your spare code changed too, in the same file",
+            key.public()
         )
     } else {
         format!("You're {} again", key.public())
     };
+    if stolen && replacements(lock) > 2 {
+        text.push_str(&format!(". You can replace the key {} more times", replacements(lock)));
+    }
     // Your name is back whatever happened to these, and doing it all again would use up a key.
     let well = left.0.is_ok() && left.1.is_ok();
     text += &match left.0 {
@@ -148,13 +174,44 @@ fn restore(a: &Asked) -> R<Answer> {
         }
         Err(e) => still(a.home, "What your devices share", &e),
     };
-    Ok(Answer { well, ..Answer::new(json!({ "name": key.public().to_string(), "key": lock }), text) })
+    Ok(warn(Answer { well, ..Answer::new(json!({ "name": key.public().to_string(), "key": lock }), text) }, lock))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn restoring_does_not_spend_the_last_replacement() {
+        let home = crate::entry::tests::Home::new("last-replacement");
+        let code = home.0.join("spare.txt");
+        fs::write(&code, write(&[9; 32], LOCKS - 4)).unwrap();
+        let restore = |stolen: bool| {
+            let told = json!({ "from": code, "stolen": stolen });
+            RESTORE.run(&Asked {
+                folder: &home.0.join("comics"),
+                home: &home.0.join("home"),
+                told: told.as_object().unwrap(),
+                say: &|_| {},
+            })
+        };
+        let early = restore(false).unwrap();
+        assert!(early.data.get("warning").is_none());
+        for left in (0..=2).rev() {
+            let next = restore(true).unwrap();
+            assert!(next.well);
+            assert_eq!(next.data["name"], early.data["name"]);
+            assert_eq!(next.data["replacements_left"], left);
+            assert!(next.text.contains(next.data["warning"].as_str().unwrap()));
+            let again = restore(false).unwrap();
+            assert_eq!(again.data, next.data);
+        }
+        let last = fs::read(&code).unwrap();
+        assert!(restore(true).is_err());
+        assert_eq!(fs::read(&code).unwrap(), last);
+        assert_eq!(restore(false).unwrap().data["replacements_left"], 0);
+    }
 
     proptest! {
         #[test]

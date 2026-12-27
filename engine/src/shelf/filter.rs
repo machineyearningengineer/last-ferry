@@ -3,6 +3,8 @@
 //!
 //! Every filter has to hold. Commas mean any of these, a dash in front means not, and quotes keep words together. Anything else
 //! is part of a name. A filter that says something it can't is left out and named, because somebody may still be typing it.
+mod offers;
+
 use super::{Rating, Shelf, Stage};
 use crate::{
     R,
@@ -20,16 +22,27 @@ pub(crate) enum Key {
     Tag,
     By,
     Lang,
+    Translator,
     Pile,
     From,
     Added,
     Opened,
 }
 impl Key {
-    const ALL: [Key; 9] =
-        [Key::Is, Key::Rated, Key::Tag, Key::By, Key::Lang, Key::Pile, Key::From, Key::Added, Key::Opened];
+    const ALL: [Key; 10] = [
+        Key::Is,
+        Key::Rated,
+        Key::Tag,
+        Key::By,
+        Key::Lang,
+        Key::Translator,
+        Key::Pile,
+        Key::From,
+        Key::Added,
+        Key::Opened,
+    ];
     pub(crate) fn name(self) -> &'static str {
-        ["is", "rated", "tag", "by", "lang", "pile", "from", "added", "opened"][self as usize]
+        ["is", "rated", "tag", "by", "lang", "translator", "pile", "from", "added", "opened"][self as usize]
     }
     /// What it can say, if that's only a few things.
     fn can(self) -> &'static [&'static str] {
@@ -178,6 +191,10 @@ impl Shelf {
                     }
                     Key::From => {
                         these.extend(self.people()?.into_iter().filter(|one| one.is(value)).flat_map(|one| one.series));
+                    }
+                    Key::Translator => {
+                        let sql = "select distinct part from work where maker collate nocase > '' and maker = ? collate nocase";
+                        these.extend(self.db.all(sql, [value], |r| r.get::<_, i64>(0))?);
                     }
                     Key::Lang => {
                         // Brazilian Portuguese is Portuguese too.

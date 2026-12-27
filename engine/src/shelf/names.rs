@@ -1,4 +1,5 @@
 //! What everything is called, and finding it again. The work done depends on what was typed, not on how big the shelf is.
+pub(super) mod letters;
 use super::{
     Shelf, bytes,
     chapters::Chapter,
@@ -8,7 +9,7 @@ use crate::{
     R,
     about::{self, About, Kind},
     chapter,
-    find::{Fit, close, fit, fold, needed, pieces},
+    find::{Fit, close, fit, fold, latin, needed, pieces},
 };
 use ferry_core::{Print, format};
 use rusqlite::{Row, params};
@@ -63,7 +64,8 @@ impl Shelf {
             if self.db.one("select 1 from work where id = ? and sealed = 0", [work], |_| Ok(()))?.is_some() {
                 self.changes(work)?;
             }
-            let sql = "update work set \"by\" = null, release = null, raw = null where id = ? and sealed = 0 and \"by\" is not null";
+            let sql =
+                "update work set \"by\" = null, release = null where id = ? and sealed = 0 and \"by\" is not null";
             if self.db.run(sql, [work])? > 0 {
                 self.set("changed", "1")?;
             }
@@ -134,8 +136,11 @@ impl Shelf {
         let sql = "insert into name(part, kind, shown, folded) values(?, ?, ?, ?)";
         self.db.run(sql, params![part, kind as i64, shown, folded])?;
         let id = self.db.last_id();
-        let all = pieces(folded).iter().map(|p| filed(p)).collect::<Vec<_>>().join(" ");
+        let all = letters::tokens(folded, latin(shown).as_deref());
         self.db.run("insert into piece(rowid, text) values(?, ?)", params![id, all])?;
+        if !folded.is_ascii() {
+            self.db.run("delete from to_spell where id = ?", [id])?;
+        }
         Ok(id)
     }
 
@@ -145,20 +150,65 @@ impl Shelf {
         let one = |(kind, yours): (Kind, i64)| self.db.all(&sql, params![series.id, kind as i64, yours], Name::read);
         let all = [(Kind::Also, 0), (Kind::Person, 0), (Kind::Tag, 1), (Kind::Tag, 0)];
         let all = all.map(one).into_iter().collect::<R<Vec<_>>>()?;
-        Ok(all.into_iter().flatten().filter(|n| n.shown != series.title).map(|n| (n.kind, n.shown)).collect())
+        let by = self.choice(series, "byline")?;
+        let original_byline = by.is_none();
+        let original = all
+            .into_iter()
+            .flatten()
+            .filter(|n| n.shown != series.title && (original_byline || n.kind != Kind::Person));
+        Ok(original.map(|n| (n.kind, n.shown)).chain(by.map(|name| (Kind::Person, name))).collect())
     }
     /// The chapters of one series that fit these words, best first. "12" finds chapter 12 before chapter 120.
     pub(crate) fn works_called(&self, series: &[u8], words: &str, most: usize) -> R<Vec<Chapter>> {
+        // Use the effective number after corrections. Keep punctuation in decimal
+        // chapters and volumes instead of folding it into two independent words.
+        let input = words.trim().to_ascii_lowercase();
+        let volume = ["volume ", "vol. ", "vol ", "v"].iter().find_map(|p| input.strip_prefix(p));
+        let digits = volume.or_else(|| input.strip_prefix("chapter ")).unwrap_or(&input).trim();
+        if let Some(wanted) = chapter::written_number(digits) {
+            let sql = "select chapter, volume, coalesce(renumber, number) from work
+                where part = (select id from series where place = ?) order by spot";
+            let field = if volume.is_some() { 1 } else { 2 };
+            let rows =
+                self.db.all(sql, [series], |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<u32>>(field)?)))?;
+            let mut unique = BTreeSet::new();
+            let ids: Vec<_> = rows
+                .into_iter()
+                .filter(|(_, n)| *n == Some(wanted))
+                .filter_map(|(id, _)| id)
+                .filter(|id| unique.insert(*id))
+                .take(most)
+                .collect();
+            if !ids.is_empty() {
+                return self.chapters(series, ids);
+            }
+        }
         let (asked, sql) =
             (fold(words), format!("{NAME} where part = (select id from series where place = ?) and kind = ?"));
         let all = self.db.all(&sql, params![series, Kind::Work as i64], Name::read)?;
         let whole = |n: &Name| n.folded.split(' ').any(|w| w == asked);
-        let mut all: Vec<_> =
-            all.into_iter().filter_map(|n| Some((Reverse((whole(&n), fit(&asked, &n.folded)?)), n))).collect();
+        let mut all: Vec<_> = all
+            .into_iter()
+            .filter_map(|n| {
+                Some((Reverse((whole(&n), fit(&asked, &n.folded).or_else(|| letters::matches(&asked, &n.shown))?)), n))
+            })
+            .collect();
         all.sort_by(|(a, x), (b, y)| {
             a.cmp(b).then_with(|| (x.folded.len(), &x.folded).cmp(&(y.folded.len(), &y.folded)))
         });
         let (mut seen, mut out) = (BTreeSet::new(), vec![]);
+        let sql = "select chapter, coalesce(retitle, name), coalesce(renumber, number) from work
+            where part = (select id from series where place = ?) and chapter is not null
+            and (retitle is not null or renumber is not null) order by spot";
+        let read = |r: &rusqlite::Row| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<u32>>(2)?));
+        for (chapter, name, number) in self.db.all(sql, [series], read)? {
+            let number = number.map(crate::chapter::shown).unwrap_or_default();
+            let shown = format!("Chapter {number} {name}");
+            if fit(&asked, &fold(&shown)).or_else(|| letters::matches(&asked, &shown)).is_some() && seen.insert(chapter)
+            {
+                out.push(chapter);
+            }
+        }
         for (_, name) in all.into_iter().take(most) {
             let sql = "select chapter from said join work on work.id = said.work where said.name = ? and chapter is not null limit 20";
             out.extend(self.db.all(sql, [name.id], |r| r.get(0))?.into_iter().filter(|id: &i64| seen.insert(*id)));
@@ -180,10 +230,22 @@ impl Shelf {
         let sql = format!("{NAME} where folded >= ? and folded < ? and yours >= 0 order by folded limit ?");
         let end = format!("{asked}\u{10ffff}");
         let begins = self.db.all(&sql, params![asked, end, FAR as i64], Name::read)?;
-        let had: BTreeSet<i64> = begins.iter().map(|n| n.id).collect();
-        let all = needed(asked).iter().map(|p| filed(p)).collect::<Vec<_>>().join(" AND ");
+        let mut had: BTreeSet<i64> = begins.iter().map(|n| n.id).collect();
+        let required = needed(asked).iter().map(|p| filed(p)).collect::<Vec<_>>();
+        let all = required.join(" AND ");
         let rest = self.names(self.with(&all)?.into_iter().filter(|id| !had.contains(id)))?;
-        Ok(begins.into_iter().chain(rest).filter_map(|n| Some((fit(asked, &n.folded)?, n))).collect())
+        let mut hits: Vec<_> =
+            begins.into_iter().chain(rest).filter_map(|n| Some((fit(asked, &n.folded)?, n))).collect();
+        if letters::eligible(asked) {
+            let extra = required.iter().map(|token| format!("r{token}")).collect::<Vec<_>>().join(" AND ");
+            had.extend(hits.iter().map(|(_, n)| n.id));
+            for n in self.names(self.with(&extra)?.into_iter().filter(|id| !had.contains(id)))? {
+                if let Some(rank) = letters::matches(asked, &n.shown) {
+                    hits.push((rank, n));
+                }
+            }
+        }
+        Ok(hits)
     }
     /// The series with a name of one of these kinds that fits.
     pub(super) fn named(&self, asked: &str, kinds: &[Kind]) -> R<BTreeSet<i64>> {
@@ -232,3 +294,6 @@ impl Shelf {
         Ok((hits, guess))
     }
 }
+
+#[cfg(test)]
+mod tests;

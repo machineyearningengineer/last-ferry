@@ -1,11 +1,12 @@
 // Private lines between ferries, checked from outside: Node's OpenSSL on one end, our program on the other. node ferry/line.test.mjs
 import { spawn } from "node:child_process"
-import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { createServer as web } from "node:http"
 import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { connect as secure, createServer as secureServer } from "node:tls"
+import { certificate } from "./certificate.mjs"
 import { signed } from "../prototype/ferry.js"
 import { zip } from "../prototype/onefile.mjs"
 import { keyOf, link as invited, near, proof } from "./invited.mjs"
@@ -24,9 +25,9 @@ const share = (name, data = name) => new Promise(ok => {
   invited(FERRY, p, folder, `${tmp}/${data}-data`).then(link => ok({ link, port: +new URL(link).port, key: keyOf(link) }))
 })
 let homes = 0
-const copy = (link, knows = [], to = `${tmp}/copy${homes++}`) => new Promise(ok => {
+const copy = (link, knows = [], to = `${tmp}/copy${homes++}`, ...options) => new Promise(ok => {
   if (knows.length) { mkdirSync(to + "-data"); writeFileSync(to + "-data/sources.json", JSON.stringify(knows.map(link => ({ link })))) }
-  const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data"]); let said = ""
+  const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data", ...options]); let said = ""
   for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("close", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
 })
 const ann = await share("ann"), at = (port, key = ann.key, plain = "") => plain ? `http://127.0.0.1:${port}/${plain}#${key}` : ann.link.replace(/:\d+/, `:${port}`)
@@ -46,6 +47,21 @@ const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tm
   T("and they learn no names, no fingerprints and nothing that was asked", shut.size > 600_000 && !shut.found.length, `${(shut.size / 1e6).toFixed(1)} MB heard${shut.found.map(f => `, with ${f}`).join("")}`)
   T("where a copy in the open tells them all of it", open.r.here === 1 && open.found.length === open.of, open.found.join(", ")) }
 
+// Count private lines, including the one that brings the lists. Every chapter has four different pages and a repeat.
+{ const dir = `${tmp}/short`; mkdirSync(dir)
+  for (let n = 1; n <= 6; n++) {
+    const cover = picture()
+    writeFileSync(`${dir}/Chapter ${n}.cbz`, zip([cover, picture(), picture(), picture(), cover].map((b, i) => [`${i}.png`, b])))
+  }
+  const short = await share("short"); let lines = 0
+  const port = await listen(createServer(a => {
+    lines++; const b = connect(short.port, "127.0.0.1")
+    for (const s of [a, b]) s.on("error", () => {})
+    a.pipe(b); b.pipe(a)
+  }))
+  const r = await copy(short.link.replace(/:\d+/, `:${port}`))
+  T("the next chapter uses the same private lines", r.code === 0 && r.here === 6 && lines <= 5, `${lines} lines, ${r.here} chapters`) }
+
 // Another program, written by other people, on the other end.
 const dial = more => new Promise(ok => { const s = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false, ...more }, () => ok(s)); s.on("error", e => ok({ refused: e.code ?? e.message })) })
 const only = s => createHash("sha256").update(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))).digest("hex")
@@ -57,12 +73,33 @@ const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += 
 { const weak = await Promise.all([{ ecdhCurve: "X25519" }, { ecdhCurve: "P-256" }, { ecdhCurve: "MLKEM768" }, { maxVersion: "TLSv1.2" }].map(dial)); T("anything a quantum computer could open is refused, and so is ML-KEM on its own", weak.every(s => s.refused), weak.map(s => s.refused ?? "open").join(", ")) }
 { const plain = connect(ann.port, "127.0.0.1"), said = await ask(plain, "/line"); T("there's nothing to prove on a line anybody can hear", said.startsWith("HTTP/1.1 404")) }
 
+// Count turns on the private line without looking inside it. A serial copy needs at least one per chapter.
+{ const folder = tmp + "/many/Blue Hour"; mkdirSync(folder, { recursive: true })
+  for (let n = 0; n < 70; n++) writeFileSync(`${folder}/Chapter ${n}.cbz`, zip([["1.png", picture().subarray(0, 256)]]))
+  const many = await share("many")
+  let turns = 0, cut = false, dropped = false
+  const port = await listen(createServer(a => {
+    const b = connect(many.port, "127.0.0.1"); let answered = true
+    a.on("data", () => { if (answered) turns++; answered = false }); b.on("data", () => answered = true)
+    for (const s of [a, b]) s.on("error", () => {})
+    let bytes = 0
+    b.on("data", d => {
+      bytes += d.length
+      if (cut && !dropped && bytes > 200_000) { dropped = true; a.destroy(); b.destroy() }
+    })
+    a.pipe(b).pipe(a)
+  }))
+  const link = many.link.replace(/:\d+/, `:${port}`), r = await copy(link, [], tmp + "/queued", "--later")
+  T("a copy asks for chapter lists together, even across batches", r.code === 0 && r.said.includes("70 works to copy") && turns > 0 && turns < 20, `${turns} turns`)
+  turns = 0
+  const opened = await copy(link, [], tmp + "/opened", "--opened")
+  T("listing one series asks for its chapter lists together too", opened.code === 0 && opened.said.includes("70 works more listed") && turns > 0 && turns < 20, `${turns} turns`)
+  cut = true
+  const retry = await copy(link, [], tmp + "/interrupted", "--later")
+  T("when the line breaks among the lists, every chapter still joins the queue", dropped && retry.code === 0 && retry.said.includes("70 works to copy")) }
+
 // Somebody in the middle, with a private line to each side.
-const der = (tag, ...parts) => { const b = Buffer.concat(parts); return Buffer.concat([Buffer.from(b.length < 128 ? [tag, b.length] : [tag, 0x81, b.length]), b]) }
-const pair = generateKeyPairSync("ed25519"), H = x => Buffer.from(x, "hex"), alg = H("300506032b6570"), name = der(0x30, der(0x31, der(0x30, H("0603550403"), der(0x0c, Buffer.from("ferry")))))
-const about = der(0x30, H("a003020102020101"), alg, name, der(0x30, der(0x17, Buffer.from("250101000000Z")), der(0x18, Buffer.from("99991231235959Z"))), name, pair.publicKey.export({ type: "spki", format: "der" })), paper = der(0x30, about, alg, der(0x03, Buffer.from([0]), sign(null, about, pair.privateKey)))
-const pem = `-----BEGIN CERTIFICATE-----\n${paper.toString("base64").replace(/.{64}/g, "$&\n")}\n-----END CERTIFICATE-----\n`
-{ let heard = ""; const s = secureServer({ key: pair.privateKey.export({ type: "pkcs8", format: "pem" }), cert: pem }, a => { const b = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false }); a.on("data", d => heard += d); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b).pipe(a) }); s.on("tlsClientError", () => {})
+{ let heard = ""; const s = secureServer(certificate, a => { const b = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false }); a.on("data", d => heard += d); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b).pipe(a) }); s.on("tlsClientError", () => {})
   const port = await listen(s), r = await copy(at(port)); T("somebody in the middle gets nobody in", r.code === 2 && r.here === 0 && /somebody else answered/.test(r.said), r.said.trim().split("\n").at(-1)); T("and all they heard was “who are you?”", /^GET \/line\/[0-9a-f]{64} /.test(heard) && !heard.includes(/invite=([^#]*)/.exec(ann.link)[1]) && heard.split("GET ").length === 2)
   // A public shelf answers everybody, so there it's the signature that gives them away.
   await anybody("ann"); heard = ""

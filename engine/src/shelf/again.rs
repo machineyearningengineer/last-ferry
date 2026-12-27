@@ -52,11 +52,11 @@ impl Shelf {
     }
     /// Remembers what you signed for a work, just before that's taken back because its files changed.
     pub(super) fn changes(&self, work: i64) -> R<()> {
-        let sql = "select release, raw, revision, not exists(select 1 from file where work = work.id) from work where id = ?
-            and raw is not null and \"by\" = (select substr(value, 1, instr(value, ' ') - 1) from own where name = 'signer')";
-        let read = |r: &Row| Ok((r.get(0)?, r.get::<_, Vec<u8>>(1)?, r.get::<_, u32>(2)?, r.get::<_, bool>(3)?));
-        let Some((print, raw, revision, gone)) = self.db.one(sql, [work], read)? else { return Ok(()) };
-        let (Some(release), (place, chapter)) = (parse(&raw), self.known_as(work)?) else { return Ok(()) };
+        let sql = "select release, revision, not exists(select 1 from file where work = work.id) from work where id = ?
+            and release is not null and \"by\" = (select substr(value, 1, instr(value, ' ') - 1) from own where name = 'signer')";
+        let read = |r: &Row| Ok((r.get(0)?, r.get::<_, u32>(1)?, r.get::<_, bool>(2)?));
+        let Some((print, revision, gone)) = self.db.one(sql, [work], read)? else { return Ok(()) };
+        let (Some(release), (place, chapter)) = (self.signed(work)?, self.known_as(work)?) else { return Ok(()) };
         let same = super::same(release.files.iter().map(|f| f.print));
         self.set(&place, &Was::new(release, Print::from_bytes(print))?.write()?)?;
         if gone {
@@ -87,7 +87,8 @@ impl Shelf {
     }
     /// Your other tries at the same chapter, by the same maker and in the same language.
     fn tries(&self, work: &Work) -> R<Vec<Work>> {
-        let sql = format!("{WORK} where chapter = ? and maker = ? and lang = ? and id <> ?");
+        // The plus keeps SQLite from going by language, which reads everything in it for each one that's signed.
+        let sql = format!("{WORK} where chapter = ? and maker = ? and +lang = ? and id <> ?");
         self.db.all(&sql, params![work.chapter, work.maker, work.lang, work.id], Work::read)
     }
     /// The one to sign now. An earlier try that isn't signed yet goes first, so this can say it's a fix of it.

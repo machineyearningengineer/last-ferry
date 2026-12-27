@@ -10,7 +10,9 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 
 > **We’re building this in the open, and it’s early.** The program works on Mac and Linux. The phone and Mac apps work too, but you have to [build them yourself](app/README.md#build-it) for now.
 
-**[Try it in a browser](https://lastferry.page/play).** Publish a comic, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
+**[Try the browser demo](https://lastferry.page/play).** Publish a comic inside the demo, keep a copy, switch the source off and carry on reading. Nothing leaves your browser.
+
+To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md#i-want-to-send-someone-a-link) from a Mac or Linux computer. The source build also supports [signed chapter discussions and moderation](docs/communities.md) in a separate folder. The Apple reader and CLI can [share an exact chapter or page](docs/fitting-in.md#portable-comic-links) independently of its server. Browser publishing to other readers is still in development.
 
 ## Three words
 
@@ -18,7 +20,7 @@ This is a replay of a real run of [the sharing rules](prototype/fleet.mjs). The 
 |---|---|
 | **Dock** | Where pages sit. A folder, a cloud bucket or a USB stick |
 | **Ferry** | Carries copies, checks them and replaces lost ones |
-| **Beacon** | Shows what exists. It holds no pages |
+| **Beacon** | A prototype directory that shows what exists. It holds no pages |
 
 ## Where to go next
 
@@ -61,7 +63,7 @@ Your files stay as they are. [Read the installer](site/online/install.sh) first 
 |---|---|
 | [`core/`](core) | The rules, and nothing else. No files, network or clock. Proved |
 | [`engine/`](engine) | Files, disk and network around the core. Every program and app carries it |
-| [`ferry/`](ferry) | The command line, and MCP for agents |
+| [`ferry/`](ferry) | The command line, and MCP and scripts for agents |
 | [`app/`](app) | The phone app. Thin screens over the engine |
 | [`spec/`](spec) | The format. One file that the code and the docs are made from |
 | [`gate/`](gate) | The checks that keep all of this true |
@@ -72,8 +74,11 @@ Your files stay as they are. [Read the installer](site/online/install.sh) first 
 | [`brand/`](brand) | The logo, and how to use it |
 | [`docs/`](docs) | What was decided, and what’s next |
 
+[Which test fits?](docs/performance.md#which-test-fits) Pick a check for what could break, from a core rule to a slow page turn.
+
 ```sh
 cargo gate      # does the repository keep its own rules?
+npm run performance -- --watch  # check the cost of reading as you edit
 npm run ferry   # test the real program
 npm test        # test the small programs. Node 24.8 or newer, no packages
 npm run site    # build the website into site/dist

@@ -7,6 +7,10 @@ import os
 
 import struct ExactModules.CallContext
 
+extension Notification.Name {
+  static let ferryImported = Notification.Name("page.lastferry.imported")
+}
+
 /// It couldn't be shown, which isn't the same as changing your mind.
 struct Unasked: LocalizedError { var errorDescription: String? { "This device couldn’t show your files. Try again" } }
 
@@ -15,14 +19,19 @@ final class FerryModule: ExactModule {
   override class var views: [String: ExactNativeFactory] {
     [
       Book.tag: Book.factory { _, events in Book(events: events) }, Sea.tag: Sea.factory { _, events in Sea(events: events) },
+      PilePlace.tag: PilePlace.factory { _, events in PilePlace(events: events) },
       CoverPlace.tag: CoverPlace.factory { _, events in CoverPlace(events: events) },
       Flow.tag: Flow.factory { _, events in Flow(events: events) }, Spine.tag: Spine.factory { _, events in Spine(events: events) },
+      LongPage.tag: LongPage.factory { _, events in LongPage(events: events) },
       StripPlace.tag: StripPlace.factory { _, events in StripPlace(events: events) },
     ]
   }
-  private let device = Device()
+  let device = Device()
+  let discussions = LocalDiscussions()
+  private let streamed = StreamPages()
 
   func open(context: CallContext, args: LocalFerry_OpenArgs) async throws -> String {
+    try? await streamed.prepare()
     let called = device.called
     device.clear()
     guard let comics = Device.comics else { return Device.lost }
@@ -33,6 +42,13 @@ final class FerryModule: ExactModule {
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
     try await Self.say { ferry_ask(args.name, args.told) }
   }
+  func streamPage(context: CallContext, args: LocalFerry_StreamPageArgs) async throws -> String {
+    try await streamed.fetch(at: args.at, book: args.book, page: args.page) { told in
+      guard let answer = ferry_ask("server-page", told) else { throw URLError(.badServerResponse) }
+      defer { ferry_free(answer) }
+      return String(cString: answer)
+    }
+  }
   /// The engine reads files while you wait, so it never does that on the thread that draws.
   private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async throws -> String {
     await Task.detached(priority: .userInitiated) {
@@ -42,10 +58,19 @@ final class FerryModule: ExactModule {
     }.value
   }
 
+  func copying(context: CallContext) -> AsyncStream<String> { device.imports.stream }
+
   func woke(context: CallContext) -> AsyncStream<Int64> {
     AsyncStream { out in
       let task = Task { @MainActor in
         var times: Int64 = 0
+        let dropped = Task { @MainActor in
+          for await _ in NotificationCenter.default.notifications(named: .ferryImported) {
+            times += 1
+            out.yield(times)
+          }
+        }
+        defer { dropped.cancel() }
         for await _ in NotificationCenter.default.notifications(named: Device.woke) {
           times += 1
           out.yield(times)
@@ -63,7 +88,7 @@ final class FerryModule: ExactModule {
   func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
   func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool { await Taken.put(args.cover) }
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
-    await device.add(["cbz", "zip"].compactMap { UTType(filenameExtension: $0) })
+    try await device.add(["cbz", "zip", "pdf", "cb7", "cbr"].compactMap { UTType(filenameExtension: $0) })
   }
   /// The engine decides whether it's a theme. This only makes sure it's small enough to be one.
   func pick(context: CallContext, args: LocalFerry_PickArgs) async throws -> String {
@@ -90,9 +115,11 @@ final class FerryModule: ExactModule {
   }
   /// The page as it was published. It stays where it's put until the next one, because whoever gets it may take a while.
   func give(context: CallContext, args: LocalFerry_GiveArgs) async throws -> Bool {
-    guard let url = URL(string: args.from), let data = try? await URLSession.shared.data(from: url).0,
-      let kind = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap({ UTType($0 as String)?.preferredFilenameExtension })
-    else { return false }
+    // Only cancelling the share sheet should be silent. A missing page should offer a retry.
+    guard let url = URL(string: args.from) else { throw URLError(.badURL) }
+    let data = try await URLSession.shared.data(from: url).0
+    guard let kind = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap({ UTType($0 as String)?.preferredFilenameExtension })
+    else { throw URLError(.cannotDecodeContentData) }
     let folder = FileManager.default.temporaryDirectory.appending(path: "given")
     try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -174,7 +201,7 @@ final class Flow: LocalFerry_CoverFlow {
     round = CGFloat(Double(props.corner.dropLast(2)) ?? 0)
     slip.round = round
     stage.show(
-      props.all.map { FlowCover(id: $0.id, says: $0.says, cover: $0.cover, part: $0.part, sending: $0.sending) },
+      props.all.map { FlowCover(id: $0.id, says: $0.says, cover: $0.cover, layers: $0.layers, part: $0.part, sending: $0.sending) },
       FlowLook(base: props.base, bg: props.bg, rule: props.rule, ink: props.ink, sub: props.sub, night: props.night, lamp: props.lamp, lit: props.lit, corner: props.corner),
       go: props.go, jump: props.jump, now: props.now)
   }
