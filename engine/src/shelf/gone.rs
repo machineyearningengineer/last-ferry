@@ -191,7 +191,7 @@ fn removing_a_series_orders_the_rest_once_per_group() {
     shelf.say_gone(&gone).unwrap();
     // Saving a page while the batch is pending must only visit device positions.
     shelf.set("me", "here").unwrap();
-    shelf.now_at(gone[0].0.as_bytes(), 1, shelf.tick().unwrap()).unwrap();
+    shelf.now_at(gone[0].0.as_bytes(), 1).unwrap();
     shelf.db.run("create temp table orders(n integer)", []).unwrap();
     shelf.db.run("create temp trigger ordered after update of stale on series when new.stale = 0 begin insert into orders values (new.works); end", []).unwrap();
     crate::gone::settle(&shelf).unwrap();
