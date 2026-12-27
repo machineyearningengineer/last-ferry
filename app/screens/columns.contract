@@ -21,7 +21,7 @@ members App:
     matched_fields = matched_fields.map(f => MatchedField(key=f.key, name=f.name, heading=(f.key == key ? heading : f.heading == heading ? "" : f.heading)))
   action tryColumns:
     list_wrong = ""
-    send tried = importList(list_file, "", "", true, matched_fields)
+    send tried = importList(list_file, "", "", true, matched_fields, "", "", "")
 
 component MatchColumns:
   props:

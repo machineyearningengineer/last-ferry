@@ -963,7 +963,7 @@ component App:
         heading_names = []
         send named_fields = csvHeadings(file)
       else:
-        send tried = importList(file, "", "", true, matched_fields)
+        send tried = importList(file, "", "", true, matched_fields, "", "", "")
   action setListName(value: string):
     list_name = value
   action askList:
@@ -973,7 +973,7 @@ component App:
       list_asked = name
       list_place = list_from
       list_wrong = ""
-      send tried = importList("", list_from, name, true, matched_fields)
+      send tried = importList("", list_from, name, true, matched_fields, "", "", "")
   action offer:
     offered = list_from == list_place
   // One step back: from what it would bring to how to get it, and from there to where it’s from.
@@ -981,10 +981,18 @@ component App:
     list_from = offered ? list_from : ""
     offered = false
     list_wrong = ""
-  action bringList:
-    if !pending(brought_in):
+  action resolveList(previous: string, row: string, choice: string):
+    if !pending(tried) && !pending(brought_in):
       list_wrong = ""
-      send brought_in = importList(list_file, list_place, list_asked, false, matched_fields)
+      send tried = importList(list_file, list_place, list_asked, true, matched_fields, previous, row, choice)
+  action bringList:
+    match tried:
+      some(t):
+        if !pending(tried) && !pending(brought_in) && t.uncertain == 0:
+          list_wrong = ""
+          send brought_in = importList(list_file, list_place, list_asked, false, matched_fields, t.picks, "", "")
+      none:
+        offered = false
   action list_in:
     offered = false
     list_from = ""
@@ -1981,7 +1989,7 @@ component App:
             else:
               if backup_id != "" && list_from == "":
                 Plain(says="Reopen selected import", press=savedBackup("status"), id="backup-last")
-              Elsewhere(history=readJobs, fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(backup_result) || pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
+              Elsewhere(history=readJobs, fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(backup_result) || pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, resolve=resolveList, leave=leaveList, set_words=setMemoryWords, is_it=isIt, save=saveAll)
         elif e.name == "removed":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Removed", edge=(20 + gutter), close=back)

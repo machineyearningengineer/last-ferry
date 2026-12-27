@@ -60,8 +60,11 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
   await ferry("desk", "remember", "--id", garden.id, "--back"); await both(); T("and back on one, it's back on both", (await all("tablet", "--series", tablet))[0]?.title === "Garden at night")
   const list = `${tmp}/list.xml`, kept = `${tmp}/kept.json`, manga = (id, title, upto) => `<manga><manga_mangadb_id>${id}</manga_mangadb_id><manga_title><![CDATA[${title}]]></manga_title><my_read_chapters>${upto}</my_read_chapters><my_status>Reading</my_status></manga>`
   writeFileSync(list, `<?xml version="1.0"?><myanimelist>${manga(9001, "Harbour Dog", 12)}${manga(9002, "Garden at Night", 40)}</myanimelist>`)
-  const only = (await ferry("desk", "import", "--file", list, "--try")).is, before = (await all("desk")).length, did = (await ferry("desk", "import", "--file", list)).is, twice = (await ferry("desk", "import", "--file", list)).is
-  T("a list from elsewhere says what it would do, does it once, and finds what's here already", only.new === 1 && only.more === 1 && before === 2 && did.new === 1 && did.more === 1 && twice.new + twice.more === 0 && (await all("desk", "--series", desk))[0]?.upto === "40", JSON.stringify([only, did, twice].map(d => [d.new, d.more, d.same])))
+  const only = (await ferry("desk", "import", "--file", list, "--try")).is, before = await all("desk")
+  T("a title alone cannot advance a paired entry", only.new === 1 && only.more === 0 && only.uncertain === 1 && only.review[0].choices[0].id === garden.id && before.length === 2 && before.find(e => e.id === garden.id).upto === "2")
+  const resolve = JSON.stringify({ [only.review[0].id]: garden.id })
+  const did = (await ferry("desk", "import", "--file", list, "--resolve", resolve)).is, twice = (await ferry("desk", "import", "--file", list)).is
+  T("a confirmed match updates the intended entry once", did.new === 1 && did.more === 1 && twice.new + twice.more + twice.uncertain === 0 && (await all("desk", "--series", desk))[0]?.upto === "40", JSON.stringify([only, did, twice].map(d => [d.new, d.more, d.same])))
   const wrote = await ferry("desk", "export", kept), over = await ferry("desk", "export", kept), back = await ferry("tablet", "import", "--file", kept); await both()
   T("everything you did goes to another device in one file, and no file is ever written over", wrote.code === 0 && over.code !== 0 && back.is.new > 0 && (await all("tablet")).some(e => e.title === "Harbour Dog" && e.upto === "12") && (await ferry("tablet", "import", "--file", kept)).is.new === 0, over.said.trim().slice(0, 80))
 }

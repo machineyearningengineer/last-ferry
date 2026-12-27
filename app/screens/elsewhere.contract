@@ -73,6 +73,7 @@ component Elsewhere:
     set_called: action
     ask: action
     bring: action
+    resolve: action
     leave: action
     set_words: action
     is_it: action
@@ -85,13 +86,22 @@ component Elsewhere:
       column(gap=16, padding=`4px ${edge}px 40px 20px`):
         match trial:
           some(t):
-            text(offers(t), class=Strong, color=look.ink, role="status", testId="trial-says")
+            text((t.uncertain > 0 ? `${t.uncertain} to match before importing` : offers(t)), class=Strong, color=look.ink, role="status", testId="trial-says")
             for one, n in besides(t) key=one:
               text(one, class=Small, color=look.sub, testId=`trial-also-${n}`)
             if wrong != "":
               text(wrong, color=look.alarm, role="alert", testId="elsewhere-wrong")
             column(gap=12, width="100%", padding="8px 0"):
-              if brings(t):
+              for r, i in t.review key=r.id:
+                if i == 0:
+                  text([r.title, r.state, r.upto == "" ? "" : `up to ${r.upto}`].filter(v => v != "").join(", "), color=look.ink, class=Strong)
+                  text((!r.separate ? "Conflicting or too many matches. Skip this one to continue." : r.choices.isEmpty() ? "You removed a title with this name. Keep it removed or add a separate entry." : "Which entry should this update?"), color=look.sub, class=Small)
+                  for c in r.choices key=c.id:
+                    Plain(says=[c.title, c.state, c.upto == "" ? "" : `up to ${c.upto}`].filter(v => v != "").join(", "), press=resolve(t.picks, r.id, c.id), id=`match-${r.id}-${c.id}`)
+                  if r.separate:
+                    Plain(says="Keep separate", press=resolve(t.picks, r.id, "new"), id=`separate-${r.id}`)
+                  Plain(says="Skip this one", press=resolve(t.picks, r.id, "skip"), id=`skip-${r.id}`)
+              if brings(t) && t.uncertain == 0:
                 Go(says=(busy ? "Bringing them in…" : "Bring them in"), press=bring, off=busy, id="trial-go")
               Plain(says=(brings(t) ? "Not now" : "Back"), press=leave, id="trial-leave")
             for k in t.rows key=k.id:
