@@ -191,7 +191,7 @@ component App:
   derive filtering = filters(query)
   derive part = filtering ? `where ${query.trim()}` : show
   derive alone = part.startsWith("pile ") ? part.slice(5) : ""
-  derive sifted = part != "" && asked == ""
+  derive sifted = visible_part != "" && asked == ""
   // The pills are out before there's a filter, if you asked for them.
   state composing = false
   derive piled = (filtering || composing) && asked == ""
@@ -241,7 +241,8 @@ component App:
   derive roomy_enough = mac && screen.width >= 900
   derive docked = roomy_enough && rail
   derive railing = docked || (mac && peek)
-  resource counts = tally(at) as shape Tally else empty() when opened && (railing || top(nav).name == "rail")
+  derive counting = railing || top(nav).name == "rail" || (part != "" && alone == "" && !piled)
+  resource counts = tally(at) as shape Tally else empty() when opened && counting
   action openRail:
     if !mac:
       nav = push(nav, path("rail"))
@@ -254,7 +255,34 @@ component App:
     peek = true
   action peekIn:
     peek = false
+  // Exact clears a paged resource when its key changes. Keep the last settled
+  // shelf in place until the replacement is ready, even on two quick taps.
+  state prior_shelf: Shelf[16] = []
+  state prior_view = ""
+  state prior_root = ""
+  state prior_empty = false
+  state prior_nothing = false
+  derive crossing = prior_root != "" && prior_root == at && !failed(shelves) && alone == "" && asked == "" && !piled
+  derive visible_part = crossing ? prior_view : part
+  derive visible_shelves = crossing ? prior_shelf : shelves.slice(0, 16)
+  action holdShelf:
+    if !crossing:
+      if opened && !broken && alone == "" && asked == "" && !piled && unfolded == "" && !shelves.isEmpty():
+        prior_empty = empty
+        prior_nothing = nothing
+        prior_shelf = shelves.slice(0, 16)
+        prior_view = part
+        prior_root = at
+      else:
+        prior_root = ""
+  task release_shelf when prior_root != "" && !pending(shelves):
+    after(1, releaseShelf)
+  action releaseShelf:
+    if !pending(shelves):
+      prior_root = ""
+      prior_shelf = []
   action pickView(id: string):
+    holdShelf()
     folding = ""
     spreading = ""
     show = id.startsWith("where ") ? "" : id
@@ -265,6 +293,7 @@ component App:
     if top(nav).name == "rail":
       nav = back(nav)
   action sortBy(how: string):
+    holdShelf()
     sort = how
   // Back to all of it once the pile you were looking at has gone.
   task pile_gone when alone != "" && opened && !pending(stacks) && !stacks.some(h => h.id == alone):
@@ -1127,13 +1156,13 @@ component App:
   derive known = going.map(g => g.id)
   // A series from a server has no place on the shelf until its first comic is here. Until then it's shown once, however many
   // of its comics you asked for, and not at all if it's there already.
-  derive titles = going.map(g => g.title).concat(shelves.slice(0, 16).map(s => s.series.slice(0, 60).map(x => x.title)).flat())
+  derive titles = going.map(g => g.title).concat(visible_shelves.map(s => s.series.slice(0, 60).map(x => x.title)).flat())
   derive fresh_in = moving.filter((s, i) => !known.includes(s.id) && (s.job != s.id || (!titles.includes(s.title) && moving.slice(0, i).every(x => x.title != s.title))))
   derive afloat_ids = moving.map(s => s.id)
-  derive on_it = shelves.slice(0, 16).map(s => s.series.slice(0, 60)).flat()
-  derive stock = alone != "" ? inner.all.map(m => m.s).filter(s => s.id != "") : part != "" ? on_it.map(s => moving.find(x => x.id == s.id) ?? s) : (beside ? going.slice(1) : []).concat(fresh_in).concat(on_it.filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
+  derive on_it = visible_shelves.map(s => s.series.slice(0, 60)).flat()
+  derive stock = alone != "" ? inner.all.map(m => m.s).filter(s => s.id != "") : visible_part != "" ? on_it.map(s => moving.find(x => x.id == s.id) ?? s) : (beside ? going.slice(1) : []).concat(fresh_in).concat(on_it.filter(s => !known.includes(s.id) && !afloat_ids.includes(s.id)))
   // Only the whole shelf starts with it.
-  derive front = asked == "" && part == "" && !composing ? continuing.filter(r => !shown_inside.includes(r.s.id)) : []
+  derive front = asked == "" && visible_part == "" && !composing ? continuing.filter(r => !shown_inside.includes(r.s.id)) : []
   derive lead = shape != "spines" && beside && !front.isEmpty() ? each - 2 : 0
   // Piles go before the comics, in the same rows. Spines have rows of their own.
   // Wait for the contents before making room, so opening never flashes an empty shelf.
@@ -1175,9 +1204,11 @@ component App:
   derive broken = failed(shelf_open) || failed(shelves) || eyes.why != ""
   derive why = eyes.why != "" ? said(eyes.why) : match failure(shelf_open) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
   // Not while the first look is still going, because then nobody knows.
-  derive empty = opened && !(eyes.on && eyes.done == 0) && moving.isEmpty() && going.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  // A zero in a filtered view does not mean the entire library is empty.
+  derive no_books = counting && !pending(counts) && !failed(counts) && counts.fresh + counts.reading + counts.read == 0
+  derive empty = crossing ? prior_empty : opened && !(eyes.on && eyes.done == 0) && moving.isEmpty() && going.isEmpty() && asked == "" && (part == "" || (no_books && alone == "" && !piled)) && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
   // A part of the shelf with nothing in it. An empty pile says so itself, except in Flow.
-  derive nothing = sifted && stock.isEmpty() && (alone != "" ? shape == "flow" && !pending(inner) : !pending(shelves) && !failed(shelves))
+  derive nothing = crossing ? prior_nothing : sifted && stock.isEmpty() && (alone != "" ? shape == "flow" && !pending(inner) : !pending(shelves) && !failed(shelves))
   action onward:
     more shelves
 
@@ -1200,15 +1231,15 @@ component App:
   state risen = "hello"
   state live = "hello"
   task leave when greeting && shown != stage:
-    after(280, turnOver)
+    after((reduced ? 1 : 280), turnOver)
   action turnOver:
     shown = stage
   task rise when greeting && risen != shown:
-    after(40, lift)
+    after((reduced ? 1 : 40), lift)
   action lift:
     risen = shown
   task open_up when greeting && live != shown:
-    after(450, ripen)
+    after((reduced ? 1 : 450), ripen)
   action ripen:
     live = shown
 
@@ -1574,7 +1605,7 @@ component App:
     main(viewport-fit=(mac ? "cover" : "auto"), navigationKey=`${top(nav).id}`, navigationBack="back", navigate=follow, testId="app", width="100%", height="100%", background-color=look.bg, color=look.ink, accent-color=look.tint, font-family=look.font):
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
-          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
+          column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0, background-color=look.bg):
             First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=boarding.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, sharing=!traffic.paused, waiting=(pending(traffic) || pending(sharing_changed)), unknown=failed(traffic), problem=(change_screen == active_screen ? change_wrong : ""), flip=firstSharing, retry=checkSharing, aboard=comeAboard, copy=toCopy, done=land, add=choose, toServers=toServers, toElsewhere=toElsewhere, openLink=openLink, toList=toList)
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
@@ -1589,7 +1620,7 @@ component App:
                 image("symbol:add")
               button(popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
                 image("symbol:more")
-              if !empty:
+              if mac || !empty:
                 input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
@@ -1604,9 +1635,9 @@ component App:
               Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
             row(flex=1, min-height=0):
               if docked:
-                column(width=236, flex-shrink=0, min-height=0, box-sizing="border-box", padding=`${undoable != "" && undoable != "pile" ? 0 : bar_top}px 0 0`, background-color=look.panel, testId="docked"):
+                column(width=236, flex-shrink=0, min-height=0, box-sizing="border-box", padding=`${undoable != "" && undoable != "pile" ? 0 : bar_top}px 0 0`, background-color=look.bg, border-right-width=1, border-right-style="solid", border-right-color=look.rule, testId="docked"):
                   Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
-              column(flex=1, min-width=0, min-height=0):
+              column(flex=1, min-width=0, min-height=0, background-color=look.bg, pointer-events=(crossing ? "none" : "auto")):
                 if piled && !broken && !empty:
                   Filters(it=looked_for, view=(first(views_kept.filter(v => v.where == query.trim()).map(v => v.id)) ?? ""), side=side, top=(undoable == "" || undoable == "pile" ? bar_top : 0), mac=mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, done=clearFilters)
                 if broken:
@@ -1616,16 +1647,25 @@ component App:
                     column(width="100%", max-width="22rem"):
                       Go(says="Try again", press=looked, off=false, id="again")
                 elif empty:
-                  column(flex=1, align-items="center", justify-content="center", gap=16, padding=32, testId="first"):
-                    text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
-                    text("Bring something you already have, or connect to a shelf someone shared.", class=Small, color=look.sub, text-align="center", max-width="22rem")
-                    column(width="100%", max-width="22rem", gap=12, margin-top=16):
+                  column(flex=1, align-items="center", justify-content="center", gap=12, padding=24, testId="first"):
+                    if screen.height >= 480:
+                      column(width=56, height=56, position="relative", margin-bottom=4, aria-hidden=true):
+                        svg(viewBox="0 0 64 64", width=56, height=56, color=look.ink):
+                          path(d="M10 6H36L31.5 34H10ZM3 40H61L51 58H13Z", fill="currentColor")
+                        svg(viewBox="0 0 64 64", width=56, height=56, color=look.lamp, position="absolute", left=0, top=0):
+                          path(d="M42 6H54V34H37.5Z", fill="currentColor")
+                    text("Your shelf is empty", role="heading", aria-level=2, class=Name, color=look.ink, text-align="center")
+                    text("Add a comic, a folder or a reading list.", class=Small, color=look.sub, text-align="center", max-width="22rem")
+                    column(width="100%", max-width="19rem", gap=4, margin-top=8):
                       AddButton(progress=file_progress, adding=pending(added), add=choose, toServers=toServers, toElsewhere=toElsewhere, toCopy=toCopy, openLink=openLink, toList=toList)
-                      Plain(says="Copy a shelf", press=toCopy, id="first-copy")
-                      Plain(says="I read on another device", press=toDevices, id="first-devices")
+                      row(width="100%", align-items="center", justify-content="center", flex-wrap="wrap", gap=24):
+                        button(press=toCopy, appearance="none", min-height=48, testId="first-copy"):
+                          text("Copy a shelf", class=Small, font-weight=600, color=look.ink)
+                        button(press=toDevices, appearance="none", min-height=48, testId="first-devices"):
+                          text("Pair a device", class=Small, font-weight=600, color=look.ink)
                 elif nothing:
                   column(flex=1, align-items="center", justify-content="center", padding=32, testId="nothing"):
-                    text(alone != "" ? "This pile is empty" : filtering ? "Nothing fits all of that" : bare_view(show), class=Strong, color=look.sub, text-align="center")
+                    text(alone != "" ? "This pile is empty" : filtering ? "Nothing fits all of that" : bare_view(visible_part), class=Strong, color=look.sub, text-align="center")
                 elif missed:
                   column(flex=1, align-items="center", justify-content="center", padding=32, testId="missed"):
                     text(`Nothing here is called “${asked}”`, class=Strong, color=look.sub, text-align="center")
@@ -1654,7 +1694,7 @@ component App:
                     // The shortest a row can be. Guess taller and a list stops before the bottom of the screen.
                     list(id="shelf", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=72, reachend=onward, reach-margin="100%", dropAccept="x-exact/comic", drop=landOn(""), testId="shelf"):
                       for r in where_on.concat(going_row).concat(heap_rows).concat(rows) key=r.id:
-                        column(width="100%", -exact-layout-transition=(screen.prefersReducedMotion ? "none" : "280ms ease-out"), translate=(shifting && r.id.startsWith("tray") ? "-32px 0" : "0 0"), opacity=(shifting && r.id.startsWith("tray") ? 0 : 1), transition="translate 280ms ease-out, opacity 280ms ease-out"):
+                        column(width="100%", -exact-layout-transition=(screen.prefersReducedMotion || (spreading == "" && folding == "") ? "none" : "280ms ease-out"), translate=(shifting && r.id.startsWith("tray") ? "-32px 0" : "0 0"), opacity=(shifting && r.id.startsWith("tray") ? 0 : 1), transition=(reduced ? "none" : "translate 280ms ease-out, opacity 280ms ease-out")):
                           if r.id == "where":
                             Here(says=place_name, side=side, all=pickView)
                           elif r.id == "going" && !beside:
@@ -1691,7 +1731,7 @@ component App:
                                 Book(s=s, at=at, beneath=beneath, peek=(mac && opens && !screen.prefersReducedMotion), row=(listed ? thumb(covers) : 0), open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
                               if r.id == host_row:
                                 column(width=(spread_slots * (slot + 24) - 24), flex-shrink=0):
-                                  column(width=(spread_slots * (slot + 24)), position="relative", left=-12, flex-shrink=0, min-width=0, translate=(shifting ? "-32px 0" : "0 0"), opacity=(shifting ? 0 : 1), transition="translate 280ms ease-out, opacity 280ms ease-out", background-color=look.panel, border-radius=look.card_corner):
+                                  column(width=(spread_slots * (slot + 24)), position="relative", left=-12, flex-shrink=0, min-width=0, translate=(shifting ? "-32px 0" : "0 0"), opacity=(shifting ? 0 : 1), transition=(reduced ? "none" : "translate 280ms ease-out, opacity 280ms ease-out"), background-color=look.panel, border-radius=look.card_corner):
                                     Tray(it=inner, finder=(mac && top(nav).name == "home"), rename=namePile, more=toRest, close=unfold, land=landIn)
                                     row(width="100%", box-sizing="border-box", gap=24, padding="8px 12px 12px", align-items="flex-start", dropAccept="x-exact/comic", drop=landIn(unfolded)):
                                       for m in inner.all.slice(0, spread_slots) key=m.number:

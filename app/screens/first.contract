@@ -37,12 +37,13 @@ component First:
     copy: action
     done: action
   inject:
+    reduced: bool
     look: Look
   // On a Mac the ferry sails in first, and the words wait for it.
   state landed = false
   action ready(nothing: string):
     landed = true
-  derive said = landed || !mac
+  derive said = reduced || landed || !mac
   derive here = said && risen == shown
   derive ripe = here && step == shown && live == shown
   // The words take the bottom of a tall screen, and one side of a wide one. A fold runs between them and the sea.
@@ -56,10 +57,10 @@ component First:
       scroll(position="absolute", left=0, bottom=0, width=(wide ? words : screen.width), height=(wide ? screen.height : words)):
         column(min-height="100%", box-sizing="border-box", gap=12, justify-content=(wide ? "center" : "flex-end"), align-items=(wide ? "flex-start" : "center"), padding=`24px ${large ? 64 : 24}px ${max(24, screen.safeAreaBottom + 12)}px`):
           // Leaving is one quick fade. Each step's own words and buttons rise after it.
-          column(width="100%", gap=12, align-items=(wide ? "flex-start" : "center"), pointer-events=(ripe ? "auto" : "none"), opacity=(step == shown ? 1 : 0), transition="opacity 250ms ease"):
+          column(width="100%", gap=12, align-items=(wide ? "flex-start" : "center"), pointer-events=(ripe ? "auto" : "none"), opacity=(step == shown ? 1 : 0), transition=(reduced ? "none" : "opacity 250ms ease")):
             if shown == "hello":
               Said(big="Your library is yours.", small="Read saved comics offline.", wide=wide, large=large, said=here)
-              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 700ms ease 1s, translate 700ms ease-out 1s"):
+              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition=(reduced ? "none" : "opacity 700ms ease 1s, translate 700ms ease-out 1s")):
                 if unknown:
                   Pale(says="Retry sharing settings", press=retry, id="first-sharing-retry")
                 elif waiting:
@@ -72,7 +73,7 @@ component First:
                 Go(says="Come aboard", press=aboard, off=waiting, id="aboard")
             elif shown == "bring":
               Said(big="Your shelf is empty", small="Bring something you already have, or connect to a shelf someone shared.", wide=wide, large=large, said=here)
-              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 250ms, translate 500ms ease-out 250ms"):
+              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition=(reduced ? "none" : "opacity 500ms ease 250ms, translate 500ms ease-out 250ms")):
                 if wrong != "":
                   text(wrong, role="alert", class=Strong, color=look.pale, testId="first-error")
                 AddButton(progress=progress, adding=adding, add=add, toServers=toServers, toElsewhere=toElsewhere, toCopy=copy, openLink=openLink, toList=toList)
@@ -82,7 +83,7 @@ component First:
                   text("Look around first", class=Strong, color=look.pale, text-decoration="underline")
             else:
               Said(big=(all >= 900 ? "All aboard" : `${all} aboard`), small="Yours to keep.", wide=wide, large=large, said=here)
-              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 250ms, translate 500ms ease-out 250ms"):
+              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition=(reduced ? "none" : "opacity 500ms ease 250ms, translate 500ms ease-out 250ms")):
                 Go(says="Open my shelf", press=done, off=false, id="first-done")
 
 component AddButton:

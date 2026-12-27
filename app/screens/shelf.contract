@@ -22,6 +22,7 @@ component Book:
     leave: action
     land: action
   inject:
+    reduced: bool
     look: Look
   state pointed = ""
   action hoverBook(on: bool):
@@ -42,7 +43,7 @@ component Book:
             column(width="100%", position="relative", border-radius=look.cover_corner, overflow="hidden"):
               if peek && s.cover != none && s.coming == none:
                 column(position="absolute", inset=0, background-color=look.panel, border-width=2, border-style="solid", border-color=look.rule, border-radius=look.cover_corner, aria-hidden=true)
-              column(width="100%", translate=(lifted ? "-12px 0" : "0 0"), transition="translate 250ms ease-out"):
+              column(width="100%", translate=(lifted ? "-12px 0" : "0 0"), transition=(reduced ? "none" : "translate 250ms ease-out")):
                 Cover(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), sending=s.sending, part=filled(s), small=false)
               if lifted && partly(s):
                 svg(viewBox="0 0 24 16", width=24, height=16, color=look.lamp, position="absolute", right=0, top=`${8 + 80 * s.read / max(1, s.chapters)}%`, aria-hidden=true, pointer-events="none", testId=`ribbon-${s.id}`):

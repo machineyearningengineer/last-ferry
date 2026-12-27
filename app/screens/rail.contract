@@ -2,7 +2,7 @@
 use Kept from "./filter.contract"
 use Heap from "./shapes.contract"
 use Stack from "./piles.contract"
-use Drawn from "../look/parts.contract"
+use Drawn, Stop from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 
 type Tally = { fresh: number, reading: number, read: number, lacking: number }
@@ -106,5 +106,7 @@ component Way:
       if heap:
         column(width=(mac ? 22 : 30), flex-shrink=0):
           Stack(covers=covers, at=at, small=true)
+      if !heap:
+        Stop(is=(on ? "here" : "ahead"), size=10)
       text(says, class=Small, font-weight=(on ? 600 : 400), color=look.ink, flex=1, min-width=0, text-align="left", line-clamp=2, overflow="hidden", text-overflow="ellipsis")
       text(`${n}`, class=Small, color=(on ? look.ink : look.sub), font-variant-numeric="tabular-nums")
