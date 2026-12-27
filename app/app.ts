@@ -16,7 +16,7 @@ type Coming = {
 };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
 type About = Omit<Series, "matched" | "coming" | "job"> & { sources: string | null; rating: string | null; usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
-type Page = { at: number; print: string; wide: number; tall: number; opens: boolean };
+type Page = { at: number; print: string; wide: number; tall: number; opens: boolean; alt: string | null };
 
 function read(text: string) {
   const answer = JSON.parse(text);
@@ -173,7 +173,7 @@ export async function chapter(release: string, opening: number, linked: boolean)
   // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
   if (!linked && it.away === "asleep") await act("resume", { id: release, ahead: 2 });
   else if (!linked && after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
-  const all: Page[] = pages.map((p: Page, i: number) => ({ at: i + 1, print: p.print, wide: p.wide, tall: p.tall, opens: p.opens }));
+  const all: Page[] = pages.map((p: Page, i: number) => ({ at: i + 1, print: p.print, wide: p.wide, tall: p.tall, opens: p.opens, alt: p.alt ?? null }));
   // Which pages sit side by side was decided by the core. This only cuts the list where it said.
   let from = 0;
   const book: Page[][] = rows.map((n: number) => all.slice(from, (from += n)));

@@ -145,7 +145,7 @@ type Chapter = {
   came: bool,
 }
 // `opens` is whether this version can show it.
-type Page = { at: number, print: string, wide: number, tall: number, opens: bool }
+type Page = { at: number, print: string, wide: number, tall: number, opens: bool, alt: string? }
 // One chapter, ready to read.
 type Open = {
   release: string?,

@@ -10,9 +10,14 @@ struct Page: Decodable {
   let tall: Double
   /// Whether this version can show it. If not, it's never fetched, and its place says so.
   let opens: Bool
+  let alt: String?
   static let cant = "This version can’t open this yet"
   /// What a screen reader says for it.
-  var says: String { opens ? "Page \(at)" : "Page \(at). \(Page.cant)" }
+  var says: String {
+    let label = opens ? "Page \(at)" : "Page \(at). \(Page.cant)"
+    guard let alt, !alt.isEmpty else { return label }
+    return "\(label). \(alt)"
+  }
 }
 enum Side { case left, right }
 /// What one leaf of the book shows.

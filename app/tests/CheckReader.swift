@@ -12,9 +12,9 @@ import AppKit
     stage.beyond = { next = $0 }
     func tree(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { tree($0) } }
     var look = Stage.Look(rows: """
-      [[{"at":1,"print":"cover","wide":400,"tall":600,"opens":true}],
+      [[{"at":1,"print":"cover","alt":"A moonlit pier.","wide":400,"tall":600,"opens":true}],
        [{"at":2,"print":"a","wide":400,"tall":600,"opens":false},
-        {"at":3,"print":"b","wide":400,"tall":600,"opens":false}]]
+        {"at":3,"print":"b","alt":"A dark harbour.","wide":400,"tall":600,"opens":false}]]
       """, base: "http://[", wide: true, turn: "none", end: "Done", after: true)
     func show() {
       stage.show(look, taps: true, go: (1, 0))
@@ -28,7 +28,7 @@ import AppKit
     show()
     precondition(stage.accessibilityRole() == .group && stage.accessibilityLabel() == "Comic reader")
     let cover = tree(stage).first { $0.accessibilityIdentifier() == "page-1" }!
-    precondition(cover.accessibilityRole() == .image && cover.accessibilityLabel() == "Page 1")
+    precondition(cover.accessibilityRole() == .image && cover.accessibilityLabel() == "Page 1. A moonlit pier.")
     precondition(on == 1 && stage.accessibilityPerformShowMenu() && menu == 1, "The cover is on the right")
     key(" ")
     precondition(on == 2 && !stage.accessibilityPerformShowMenu(), "Unavailable pages have no menu")
@@ -51,7 +51,7 @@ import AppKit
     key("\u{f72d}", .function)
     precondition(on == 3)
     let unavailable = tree(stage).first { $0.accessibilityIdentifier() == "page-3" }!
-    precondition(unavailable.accessibilityLabel()?.contains(Page.cant) == true)
+    precondition(unavailable.accessibilityLabel() == "Page 3. \(Page.cant). A dark harbour.")
     print("Reader keys, controls and accessible page menus passed")
 
     look.end = String(repeating: "The next chapter has a long title. ", count: 9)

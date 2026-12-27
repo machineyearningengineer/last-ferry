@@ -333,7 +333,7 @@ component Reader:
                   // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
                   row(position="absolute", inset=0, align-items="stretch"):
                     button(press=touched(-1), contextmenu=held(p.at), appearance="none", width="30%", aria-hidden=true)
-                    button(press=touched(0), contextmenu=held(p.at), appearance="none", flex=1, aria-label=(p.opens ? `Page ${p.at}` : `Page ${p.at}. This version can’t open this yet`), testId=`page-${p.at}`)
+                    button(press=touched(0), contextmenu=held(p.at), appearance="none", flex=1, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`page-${p.at}`)
                     button(press=touched(1), contextmenu=held(p.at), appearance="none", width="30%", aria-hidden=true, testId=`on-${p.at}`)
               none:
                 // The last 140 is kept clear for the controls that float there.

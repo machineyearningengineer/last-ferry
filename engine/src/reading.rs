@@ -140,17 +140,11 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
         out.extend(more);
     }
-    laid_out(&mut out, &found, &sizes);
+    out["pages"] = spread::pages(&found, shelf.current_seal(work.id)?);
+    out["rows"] = json!(spread::rows(&sizes));
     out["way"] = way(chosen, work.leftward, &sizes, leans).name().into();
     Ok(out)
 }
-/// The pages in reading order, and which of them share a row.
-fn laid_out(out: &mut Value, found: &[Found], sizes: &[Size]) {
-    let row = |f: &Found| json!({ "print": f.print.to_string(), "wide": f.size.wide, "tall": f.size.tall, "opens": f.opens() });
-    out["pages"] = found.iter().map(row).collect();
-    out["rows"] = json!(spread::rows(sizes));
-}
-
 /// Where you are in everything you've opened, for our own page in a browser.
 pub(crate) fn places(shelf: &Shelf) -> R<Value> {
     let row = |(release, page, of, done, seen): &Reached| (release.to_string(), json!([page, of, done, seen]));
