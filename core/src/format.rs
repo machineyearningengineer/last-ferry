@@ -29,6 +29,7 @@ shape! {
     by: PublicKey => "Whoever signed it.",
     number: u64 => "Only goes up. A lower one is ignored.",
     list: Print => "Fingerprint of the newest list: a shelf, or one release.",
+    shelf: Option<Print> [default] => "Stable random identifier of this shelf under the signing key. Omitted on older shelves and single releases.",
 }
 
 shape! {
