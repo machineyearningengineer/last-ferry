@@ -106,12 +106,12 @@ fn sign_some(shelf: &Shelf, key: &SecretKey, some: Vec<Work>, note: Option<&str>
     }
     let sealed = seal_all(new.iter().map(|(.., release)| release).collect(), key)?;
     for ((work, was, found, release), raw) in new.into_iter().zip(sealed) {
-        // Only a folder of over 5,000 loose pictures is refused. It stays on your shelf, but isn't shared.
+        // A release we cannot sign stays on the shelf without being shared.
         shelf.sign(work.id, &found, by, release.was.as_ref().map(|was| was.from), raw.as_deref())?;
         shelf.numbered(&work, release, was)?;
         // You had these pages all along, or just added them, so there's nothing left to fetch.
         for listed in shelf.asleep_like(&same(found.iter().map(|f| f.print)))? {
-            coming::find(&shelf.root, &listed).map(|note| coming::drop(shelf, &note)).transpose()?;
+            coming::Note::open(&shelf.root, listed).map(|note| coming::drop(shelf, &note)).transpose()?;
         }
     }
     Ok(noted)

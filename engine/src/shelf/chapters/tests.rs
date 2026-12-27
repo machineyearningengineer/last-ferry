@@ -62,15 +62,16 @@ fn a_story_never_turns_round_half_way() {
             )
         })
         .collect();
-    for (series, want) in [
-        ("Said Once", "rtl"),
-        ("Raw", "rtl"),
-        ("Tall", "down"),
-        ("Sliced", "down"),
-        ("Plain", "ltr"),
-        ("Korean", "ltr"),
+    for (series, count, want) in [
+        ("Said Once", 2, "rtl"),
+        ("Raw", 2, "rtl"),
+        ("Tall", 3, "down"),
+        ("Sliced", 1, "down"),
+        ("Plain", 1, "ltr"),
+        ("Korean", 1, "ltr"),
     ] {
-        assert!(opens.iter().filter(|(s, _)| s == series).all(|(_, w)| w == want), "{series}: {opens:?}");
+        let ways: Vec<_> = opens.iter().filter(|(s, _)| s == series).map(|(_, w)| w.as_str()).collect();
+        assert_eq!(ways, vec![want; count], "{series}: {opens:?}");
     }
     let all = shelf.series(&[], 9).unwrap();
     let tall = all.iter().find(|s| s.title == "Tall").unwrap();

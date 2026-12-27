@@ -130,10 +130,10 @@ pub(crate) fn whole(
     let raw = get(print, Library::MOST)?;
     let theirs = match list::open::<Library>(&raw, key) {
         Err(Fault::BadList) => {
-            let Release { title, .. } = list::open(&raw, key)?;
-            let title = Some(title);
+            let release: Release = list::open(&raw, key)?;
+            let title = Some(release.title.clone());
             let one = Item { from: key, release: print, title, series: None, label: None, date: None, docks: None };
-            return Ok((one.title.clone().unwrap_or_default(), vec![one]));
+            return Ok((release.title, vec![one]));
         }
         theirs => theirs?,
     };

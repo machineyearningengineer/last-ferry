@@ -65,10 +65,10 @@ fn read(text: &str) -> Option<(Spare, u8)> {
     let all = text.chars().filter(|c| *c != '-' && !c.is_whitespace()).map(value).collect::<Option<Vec<_>>>()?;
     for eight in all.chunks(8) {
         let bits = eight.iter().fold(0u64, |all, n| all << 5 | *n as u64);
-        raw.extend(bits.to_be_bytes().get(3..)?);
+        raw.extend(&bits.to_be_bytes()[3..]);
     }
     let (said, check) = raw.split_at_checked(33)?;
-    let (spare, lock) = said.split_at_checked(32)?;
+    let (spare, lock) = said.split_at(32);
     (all.len() == 56 && Print::of(said).as_bytes().starts_with(check))
         .then(|| Some((spare.try_into().ok()?, lock[0])))?
 }

@@ -25,10 +25,7 @@ pub(crate) const PRIVATE: Action = Action {
 pub(crate) const SHOWN: Action = Action {
     name: "shown",
     says: "What the people you invite can see, and what you keep private",
-    needs: &[
-        may("after", Kind::Text, "Carry on from the `next` in the last answer"),
-        may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
-    ],
+    needs: &[may("after", Kind::Text, "Carry on from the `next` in the last answer"), crate::actions::MOST],
     does: Does::Looks,
     run: shown,
 };

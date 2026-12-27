@@ -268,8 +268,8 @@ impl Pair {
 /// The last letter only carries two bits that count, so the next letter along reads the same to a careless program.
 fn second_spelling(raw: &str) -> String {
     let (rest, last) = raw.split_at(raw.len() - 3);
-    let next = last.chars().next().map(|c| char::from_u32(u32::from(c) + 1).unwrap_or(c));
-    format!("{rest}{}\"}}", next.unwrap_or('B'))
+    let next = char::from(last.as_bytes()[0] + 1);
+    format!("{rest}{}\"}}", next)
 }
 /// Base64 with the letters that are safe in a link, and no padding.
 fn letters(raw: &[u8]) -> String {

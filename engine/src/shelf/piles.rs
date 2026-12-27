@@ -12,7 +12,6 @@ use crate::{
     answers::{hex, unhex},
     find::plain,
 };
-use ferry_core::Print;
 use rusqlite::{Row, params};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -79,12 +78,9 @@ pub(crate) enum Goes<'a> {
     /// Where it was when it was taken off.
     Back,
 }
-/// A number that JSON can carry, and never 0.
 fn number(same: &[u8]) -> i64 {
-    let print = Print::of(&[b"pile ", same].concat());
-    print.as_bytes().iter().take(6).fold(1, |id, byte| id * 256 + i64::from(*byte))
+    super::entries::number(&[b"pile ", same])
 }
-
 impl Shelf {
     /// Every pile, the last changed first. The ones you removed are in it too.
     pub(crate) fn piles(&self) -> R<Vec<Pile>> {

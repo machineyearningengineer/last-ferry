@@ -1,12 +1,12 @@
 //! How you show it's you, on this computer. Coming from this computer proves nothing: another account, an app in a box or
 //! anything that forwards calls from outside does too. So the way to your own page has a secret in it.
-use crate::{R, disk, invite, share::Site, shelf::Shelf, sites, way::Way};
+use crate::{R, answers::hex, disk, invite, share::Site, shelf::Shelf, sites, way::Way};
 use aws_lc_rs::hmac::{HMAC_SHA256, Key, sign};
 use ferry_core::{
     Print,
     http::{self, Caller, Refusal, Request},
 };
-use std::{fmt::Write, fs, path::Path};
+use std::{fs, path::Path};
 
 /// The usual port, until this folder has been shared through another.
 pub(crate) const PORT: u16 = 7077;
@@ -19,12 +19,6 @@ pub(crate) struct Pass {
     pub(crate) app: bool,
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut all, b| {
-        let _ = write!(all, "{b:02x}");
-        all
-    })
-}
 /// 32 letters nobody can guess.
 pub(crate) fn fresh() -> R<String> {
     let mut secret = [0; 16];

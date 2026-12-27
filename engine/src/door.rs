@@ -60,7 +60,7 @@ impl Door {
     pub(crate) fn forget(&mut self, who: IpAddr) {
         self.known.remove(&who);
     }
-    /// Gives a place back. Leaving twice, or without having come in, changes nothing.
+    /// Return one place per entry. An address with no places left changes nothing.
     pub(crate) fn leave(&mut self, who: IpAddr, seat: Seat) {
         let Some(taken) = self.inside.get_mut(&who) else { return };
         *taken = taken.saturating_sub(1);

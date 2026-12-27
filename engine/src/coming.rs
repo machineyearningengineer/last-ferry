@@ -130,7 +130,7 @@ impl Note {
             done => Ok(done?),
         }
     }
-    fn open(root: &Path, release: Print) -> Option<Note> {
+    pub(crate) fn open(root: &Path, release: Print) -> Option<Note> {
         let dir = place(root).join(release.to_string());
         let raw = fs::read(dir.join("about.json")).ok()?;
         let v: Value = serde_json::from_slice(&raw).ok()?;
@@ -192,9 +192,6 @@ pub(crate) fn all(shelf: &Shelf) -> R<Vec<Note>> {
     let mut notes: Vec<Note> = shelf.coming()?.iter().filter_map(|p| Note::open(&shelf.root, *p)).collect();
     notes.sort_by_key(|n| (n.reading(&shelf.root).is_none(), n.turn, n.release.to_string()));
     Ok(notes)
-}
-pub(crate) fn find(root: &Path, release: &Print) -> Option<Note> {
-    Note::open(root, *release)
 }
 /// Which of these are really on this disk: waiting here, or already in a chapter you have.
 pub(crate) fn have(shelf: &Shelf, prints: impl ExactSizeIterator<Item = Print>) -> R<Have> {
@@ -313,7 +310,7 @@ fn asleep(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<Vec<Note>> {
     } else if let Some(series) = unhex(id).map(|at| shelf.series_at(&at)).transpose()?.flatten() {
         some = shelf.asleep_in(&series)?;
     }
-    Ok(some.iter().filter_map(|p| find(&shelf.root, p)).filter(|n| n.asleep).collect())
+    Ok(some.iter().filter_map(|p| Note::open(&shelf.root, *p)).filter(|n| n.asleep).collect())
 }
 fn opens(n: &Note, root: &Path) -> bool {
     n.list(root).is_ok_and(|(_, list)| list.files.iter().all(|p| p.kind.picture().is_some()))

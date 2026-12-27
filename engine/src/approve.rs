@@ -200,7 +200,7 @@ fn known(shelf: &Shelf, id: &str) -> R<Option<String>> {
         if let Some(work) = shelf.work_of(&release)? {
             return shelf.told_apart()?.with_places().work(&work).map(Some);
         }
-        if let Some(note) = coming::find(&shelf.root, &release) {
+        if let Some(note) = coming::Note::open(&shelf.root, release) {
             return Ok(Some(format!("{} [{}]", shown(&note.title), short(id))));
         }
     }

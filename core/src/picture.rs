@@ -129,7 +129,7 @@ mod proofs {
         let b: [u8; 10] = kani::any();
         let _ = jpeg(&b);
     }
-    /// The same for the other three, which read from fixed places.
+    /// PNG and WebP read dimensions from fixed positions.
     #[kani::proof]
     #[kani::unwind(5)]
     fn sizes_are_read_safely() {

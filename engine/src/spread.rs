@@ -32,7 +32,7 @@ pub(crate) fn rows(pages: &[Size]) -> Vec<usize> {
     for (i, run) in pages.chunk_by(|a, b| upright(a) && upright(b)).enumerate() {
         let across = pages.get(run.len()).is_some_and(|next| next.wide >= next.tall);
         let cover = i == 0 && across && !run.len().is_multiple_of(2);
-        let (alone, pairs) = run.split_at_checked(usize::from(cover)).unwrap_or((&[], run));
+        let (alone, pairs) = run.split_at(usize::from(cover));
         out.extend(alone.iter().map(|_| 1));
         out.extend(pairs.chunks(2).map(<[Size]>::len));
     }

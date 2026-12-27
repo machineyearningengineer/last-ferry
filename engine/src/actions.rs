@@ -16,6 +16,7 @@ const HANDS: Need = may("hands", Kind::Number, "How many files to read at once")
 const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
 const RELEASE: Need = Need { name: "release", kind: Kind::Text, must: true, says: "A `release` from works" };
 pub(crate) const SERIES: Need = Need { name: "series", kind: Kind::Text, must: true, says: "An id from series" };
+pub(crate) const MOST: Need = may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise");
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
@@ -62,7 +63,7 @@ pub const ALL: &[Action] = &[
             may("saved", Kind::Yes, "Only the ones that are all here"),
             may("sort", Kind::Text, "name, opened or added. The last two put the latest first. By name unless you say"),
             may("after", Kind::Text, "Carry on from the `next` in the last answer, with the same choices"),
-            may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
+            MOST,
         ],
         does: Does::Looks,
         run: series,
@@ -70,10 +71,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "find",
         says: "Find something by any part of its name, who made it or its tags, in any language and spelt roughly",
-        needs: &[
-            Need { name: "words", kind: Kind::Text, must: true, says: "Any part of a name" },
-            may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
-        ],
+        needs: &[Need { name: "words", kind: Kind::Text, must: true, says: "Any part of a name" }, MOST],
         does: Does::Looks,
         run: search,
     },
@@ -84,7 +82,7 @@ pub const ALL: &[Action] = &[
             may("series", Kind::Text, "Only the ones in this series. It's the `id` from the list of series"),
             may("words", Kind::Text, "Only the ones called something like this, such as 12. Needs `series`"),
             may("after", Kind::Text, "Carry on from the `next` in the last answer"),
-            may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
+            MOST,
         ],
         does: Does::Looks,
         run: works,
@@ -106,7 +104,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "reading",
         says: "What to carry on with, the latest first",
-        needs: &[may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise")],
+        needs: &[MOST],
         does: Does::Looks,
         run: reading,
     },
@@ -139,10 +137,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "marks",
         says: "The pages you bookmarked, the latest first",
-        needs: &[
-            may("before", Kind::Text, "Carry on from `next`. Older numeric timestamps still work"),
-            may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
-        ],
+        needs: &[may("before", Kind::Text, "Carry on from `next`. Older numeric timestamps still work"), MOST],
         does: Does::Looks,
         run: marks,
     },
@@ -163,10 +158,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "news",
         says: "What was added, removed or damaged since last time",
-        needs: &[
-            may("after", Kind::Number, "Only what came after this number"),
-            may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise"),
-        ],
+        needs: &[may("after", Kind::Number, "Only what came after this number"), MOST],
         does: Does::Looks,
         run: news,
     },
@@ -275,7 +267,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "coming",
         says: "What's still arriving, how much of it is here, and what's paused",
-        needs: &[may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise")],
+        needs: &[MOST],
         does: Does::Looks,
         run: coming,
     },
@@ -301,7 +293,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "forget",
         says: "Stop copying something that hasn't finished. Finished chapters stay",
-        needs: &[Need { must: true, ..COMING }],
+        needs: &[Need { must: true, says: "One `id` from `coming`, a series `id` or a `release`", ..COMING }],
         does: Does::Changes,
         run: forget,
     },

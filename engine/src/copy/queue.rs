@@ -118,7 +118,7 @@ impl Copier<'_> {
             return Ok(Some(Fate::Had));
         }
         // One whose list went bad on the disk is fetched again.
-        if let Some(note) = coming::find(&self.shelf.root, &item.release)
+        if let Some(note) = coming::Note::open(&self.shelf.root, item.release)
             && let Ok((raw, list)) = note.list(&self.shelf.root)
         {
             return Ok(Some(Fate::Asleep(note, weight(&raw, &list))));
@@ -134,7 +134,7 @@ impl Copier<'_> {
         let pages = same(list.files.iter().map(|p| p.print));
         if let Some(work) = self.shelf.by_another(&pages, list.by)? {
             self.shelf.set_twin(&item.release, &pages)?; // so they're asked for its pages too
-            let note = work.release.and_then(|print| coming::find(&self.shelf.root, &print));
+            let note = work.release.and_then(|print| coming::Note::open(&self.shelf.root, print));
             let listed = note.map(|note| Fate::Asleep(note, weight(&raw, &list)));
             if let Some(fate) = listed.or(work.here().then_some(Fate::Had)) {
                 return Ok(fate);

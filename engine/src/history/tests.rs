@@ -64,6 +64,14 @@ fn counts(said: &Value) -> [u64; 4] {
     ["new", "more", "same", "removed"].map(|name| said[name].as_u64().unwrap())
 }
 
+/// What two devices know, once each has heard the other.
+fn swap(one: &Home, two: &Home) {
+    let (a, b) = (one.shelf(), two.shelf());
+    a.hear(&b.facts().unwrap()).unwrap();
+    b.hear(&a.facts().unwrap()).unwrap();
+    assert_eq!(a.facts().unwrap(), b.facts().unwrap());
+}
+
 fn number(mut n: u64) -> Vec<u8> {
     let mut out = vec![];
     while n > 127 {
@@ -176,10 +184,8 @@ fn two_devices_given_the_same_list_remember_it_once() {
     one.import(&backup());
     two.import(&backup());
     two.import(xml("40", "Reading").as_bytes());
+    swap(&one, &two);
     let (a, b) = (one.shelf(), two.shelf());
-    a.hear(&b.facts().unwrap()).unwrap();
-    b.hear(&a.facts().unwrap()).unwrap();
-    assert_eq!(a.facts().unwrap(), b.facts().unwrap());
     assert_eq!((a.entries().unwrap().len(), b.entries().unwrap().len()), (4, 4));
 }
 #[test]

@@ -1,11 +1,12 @@
 //! Reuse the existing search index. Original pieces are hex, so a token starting with r can never match one.
-use super::{filed, pieces};
+use super::{hex, pieces};
 use crate::{R, find::latin};
 use rusqlite::{Connection, TransactionBehavior, params};
 
+/// Hex keeps SQLite from applying its own language rules to the index.
 pub(super) fn tokens(folded: &str, roman: Option<&str>) -> String {
-    let original = pieces(folded).into_iter().map(|p| filed(&p));
-    let extra = roman.into_iter().flat_map(pieces).map(|p| format!("r{}", filed(&p)));
+    let original = pieces(folded).into_iter().map(|p| hex(p.as_bytes()));
+    let extra = roman.into_iter().flat_map(pieces).map(|p| format!("r{}", hex(p.as_bytes())));
     original.chain(extra).collect::<Vec<_>>().join(" ")
 }
 
