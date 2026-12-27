@@ -357,6 +357,9 @@ test "feedback stays here until copied and goes away on discard":
   clock settle
   expect disabled "feedback-review"
   tap "feedback-kind-idea"
+  expect layout "feedback-observed-frame" left == layout "feedback-expected" left
+  expect layout "feedback-observed-frame" right == layout "feedback-expected" right
+  expect layout "feedback-observed-frame" height == 108
   type "feedback-observed" "An idea"
   type "feedback-expected" "Better"
   type "feedback-steps" "Open"
@@ -1863,6 +1866,8 @@ test "a pile's name can change, and the pile can go":
   tap "pile-more"
   clock settle
   expect tree has "rest-note"
+  expect layout "rest-note-frame" left == layout "rest-name" left
+  expect layout "rest-note-frame" right == layout "rest-name" right
   answer call "piles" with []
   tap "drop-pile"
   clock data

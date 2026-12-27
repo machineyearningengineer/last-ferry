@@ -1,6 +1,6 @@
 use Gaps, Open, Strip, many from "./shapes.contract"
 use Dial, Names, Pick from "../look/choice.contract"
-use Go, Pale, Round, chevron from "../look/parts.contract"
+use Entry, Go, Pale, Round, chevron from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use { book-pages, give, long-page, strip-place, Spot } from "local/ferry"
 
@@ -399,7 +399,7 @@ component PageEntry:
   view:
     column(width="100%", gap=12, padding=`8px ${edge}px 24px`, box-sizing="border-box"):
       Names(says="Jump by", all=[Pick(id="page", says="Page", icon=""), Pick(id="percent", says="Percent", icon="")], is=unit, pick=chooseUnit, id="page-unit")
-      input(value=typed, input=typePage, submit=submitPage, inputmode="numeric", autofocus=true, enterkeyhint="go", placeholder=(percent ? "0–100%" : `Page ${on} of ${total}`), aria-label=(percent ? "Percent, 0 to 100" : `Page number, 1 to ${total}`), appearance="none", width="100%", min-height=54, box-sizing="border-box", padding="0 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="page-number")
+      input(value=typed, input=typePage, submit=submitPage, inputmode="numeric", autofocus=true, enterkeyhint="go", placeholder=(percent ? "0–100%" : `Page ${on} of ${total}`), aria-label=(percent ? "Percent, 0 to 100" : `Page number, 1 to ${total}`), appearance="none", class=Entry, border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="page-number")
       if typed.trim() != "" && !valid:
         text(percent ? "Enter a whole percentage from 0 to 100." : `Enter a whole page number from 1 to ${total}.`, class=Small, color=look.alarm, role="alert", testId="page-invalid")
       Go(says=(valid && percent ? `Go to page ${destination}` : "Go"), press=submitPage, off=(!valid), id="page-go")
