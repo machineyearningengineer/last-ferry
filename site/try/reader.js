@@ -122,7 +122,7 @@ function read(i,target) {
 function move(delta) {
   if (delta>0 && $("#next").disabled || delta<0 && $("#prev").disabled) return
   const n=book.index+delta*(spread?2:1)
-  read(n,"page")
+  read(n)
 }
 function back() {
   if (modal.open) return close()
@@ -263,7 +263,8 @@ const actions = {
     dialog("Try Ferry",`<p>Open Night journeys, choose a book, start reading and bookmark a page. Return to Shelf and choose Carry on.</p>
       ${button("tour","Take a tour","primary")}
       <p>Tab moves between controls. Use arrows within the shelf or to turn pages. Enter opens a book. Escape goes back or leaves the tour. Press ? for help or ⌘ / Ctrl + K to search.</p>
-      <p>This temporary reader keeps your changes in memory. Browser downloads and screenshots can outlive a reset. Installed Ferry can keep folders, pair devices and share a shelf.</p>`)
+      <h3>In this tab</h3><p>Try the sample books or open your own images. Notes, bookmarks and reading time disappear when you leave or reload. Downloads and screenshots stay on your device.</p>
+      <h3>In the app</h3><p>Keep your library between visits, open folders, pair devices and share a shelf in the background. The reading report here is a browser experiment.</p>`)
   },
   tour(){dismiss();tourAt(0)},
   prior(){tourAt(step-1)},
