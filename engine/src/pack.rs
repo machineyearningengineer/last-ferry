@@ -25,6 +25,7 @@ use std::{
     path::{Component, Path, PathBuf},
     time::{Duration, Instant},
 };
+mod readback;
 mod small;
 mod staging;
 mod unpack;
@@ -220,6 +221,7 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], dir: &Path, out: 
     });
 
     room(dir, space(&shelf.root, files, &about)?, keep_free(a))?;
+    let began = Instant::now();
     let (mut zip, mut packed, mut trouble) = (zip::Zip::new(out)?, vec![], vec![]);
     let show = progress(a, files.len());
     for (n, (at, stamp)) in files.iter().enumerate() {
@@ -245,14 +247,13 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], dir: &Path, out: 
     zip.put(ABOUT, about.len() as u64, |pen| Ok(pen.write_all(about.as_bytes())?))?;
     let long = zip.finish()?;
     out.sync_all()?;
+    let elapsed = began.elapsed();
     // You may be about to wipe this computer. So it's opened the way another one will, from the disk itself.
     disk::past_the_cache(out);
     let (packed, _) = open(out)?;
     let show = progress(a, packed.len());
-    for (n, p) in packed.iter().enumerate() {
-        show.at("Checking", n + 1);
-        p.out(out, &mut |_| Ok(())).map_err(|_| "It wasn't written properly, so it was deleted. Try another disk")?;
-    }
+    let hands = readback::hands(out, &packed, a.yes("small"), long, elapsed);
+    readback::check(out, &packed, hands, |n| show.at("Checking", n))?;
     Ok(Made { packed, facts: facts.len(), marks, remembered, long, trouble })
 }
 fn one(zip: &mut zip::Zip, at: &Path, inside: &Path, stamp: &Stamp, small: bool) -> R<Packed> {

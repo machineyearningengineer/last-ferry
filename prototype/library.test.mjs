@@ -25,7 +25,7 @@ share(ME, me, { name: "My shelf", number: 1, items: seen.items.slice(0, 3).map((
 const mine = await visit(m.url, me.id); await copy(PAL, [...mine.items.slice(0, 2), seen.items[4]]); T("a friend builds theirs from mine and the big one", listsIn(PAL).length === 3); share(PAL, pal, { name: "Friend's shelf", number: 1, items: [...items(pubs.slice(0, 2)), ...items([pubs[4]])] })
 b.off(); const r = await open(pubs[0].key.id, [m.url]); T("the big library is gone and mine still opens", (await page(r, 4))[1] === m.url); T("the seal is still the publisher's, not mine", r.by === pubs[0].key.id)
 await copy(ME, [(await visit(f.url, pal.id)).items[2]]); T("I get a work from my friend that the big library can't give me now", (await open(pubs[4].key.id, [m.url])).title === "The Last Ferry")
-const parts = pubs.map(p => [...p.pages.map(x => x.bytes.length)]); T("shared pages are stored once", size(ME, pagesIn(ME)) === 77 * credits.bytes.length, "80 pages listed, 77 stored")
+T("shared pages are stored once", size(ME, pagesIn(ME)) === 77 * credits.bytes.length, "80 pages listed, 77 stored")
 
 // The publisher fixes one page and tells a beacon.
 const fix = pubs[0], NEW = dir("new"), bea = beacon(); bea.server.listen(0, "127.0.0.1"); await once(bea.server, "listening"); const at = `http://127.0.0.1:${bea.server.address().port}`, tell = raw => fetch(at, { method: "POST", body: raw }).then(r => r.status), got = [], other = [], stop = new AbortController
@@ -51,5 +51,4 @@ T("check names both libraries once for a repeated release", checked.length === 2
   checked.map(w => w.library).sort().join() === "Friend's shelf,My shelf")
 const requested = new Set(pubs[0].pages.map(p => "/f/" + sha(p.bytes)))
 T("each followed library receives exactly one sample", [m, f].every(host => host.s.hits.filter(u => requested.has(u)).length === 5))
-if (process.argv[2] === "stay") { console.log(JSON.stringify({ dir: tmp, at: f.url, key: pal.id })); await new Promise(r => setTimeout(r, 45000)) }
 kid.kill(); rmSync(tmp, { recursive: true }); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0)

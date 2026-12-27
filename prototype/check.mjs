@@ -1,4 +1,4 @@
-// Runs every test and saves what they said. The website reads its numbers from these files.
+// Run every test. Save the transcripts used by the site and published measurements.
 // The sharing tests measure time, so each of those runs alone after the others finish.
 import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
@@ -13,7 +13,7 @@ const run = (file, ...args) => new Promise(done => {
 let failed = 0, checks = 0
 function report(name, { said, ok }) {
   const n = said.match(/^ok/gm)?.length ?? 0; checks += n; failed += !ok
-  if (ok) writeFileSync(`${here}results/${name}.txt`, said)
+  if (ok && !["community", "dock", "open", "format"].includes(name)) writeFileSync(`${here}results/${name}.txt`, said)
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${n ? `, ${n} checks` : ""}`); if (!ok) console.log(said)
 }
 await Promise.all(together.map(async ([name, file]) => report(name, await run(file))))

@@ -1,7 +1,7 @@
 // A page is fixed after people have the chapter, checked from outside: what opens, on which page, what it says, and that only the new page was sent. node ferry/fix.test.mjs
 import { fileURLToPath } from "node:url"
+import { png, reporter } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
@@ -9,11 +9,10 @@ import { link as invited } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-fix-"), up = []
-let bad = 0
+const { check: T, exit } = reporter()
 process.on("exit", () => { for (const p of up) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
-const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
-const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
-const chapter = pages => zip(pages.map((b, i) => [`${String(i + 1).padStart(2, "0")}.png`, b])), some = (n = 12) => Array.from({ length: n }, picture)
+const picture = png(20000)
+const chapter = pages => zip(pages.map((b, i) => [`${String(i + 1).padStart(2, "0")}.png`, b])), some = () => Array.from({ length: 12 }, picture)
 const says = (who, ...a) => new Promise(ok => { const p = spawn(FERRY, [...a, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""; p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("close", () => { try { ok(JSON.parse(said)) } catch { ok({ wrong: said + wrong }) } }) })
 /** The same, for a step that has to work before anything can be checked. */
 const must = async (...a) => { const r = await says(...a); if (r.wrong) throw Error(`${a.join(" ")}: ${r.wrong}`); return r }
@@ -36,7 +35,8 @@ await must("cat", "resume", `${tmp}/cat`, "--id", listed[2].release, "--keep-fre
 
 for (const n of [1, 2, 3, 4, 5, 6]) { books[n][8] = picture(); put(ann, n < 4 ? n : `${n}v2`, books[n]) }
 books[7].splice(1, 0, picture()); put(ann, 7, books[7])
-await says(ann, "look", `${tmp}/ann`, "--note", "Fixed a typo on page 9").then(r => r.wrong && says(ann, "look", `${tmp}/ann`)); await new Promise(ok => setTimeout(ok, 300))
+const note = "Fixed a typo on page 9", noted = await must(ann, "look", `${tmp}/ann`, "--note", note)
+T("the signed correction note is attached", noted.noted > 0); await new Promise(ok => setTimeout(ok, 300))
 const sent = await copy("ben", link), now = await list("ben")
 T("only the pages that changed are sent", sent.bytes_fetched === 7 * picture().length, `${sent.bytes_fetched} bytes, ${sent.bytes_reused} were here`)
 const other = [undefined, "the same name", "the same name", "the same name", "v2", "v2", "v2"]
@@ -45,7 +45,7 @@ for (const n of [1, 2, 3, 4, 5, 6]) {
   T(`${how}: the fixed one opens`, w.release !== old[n].release, `version ${w.revision}`)
   T(`${how}: the old one is beside it, and says so`, w.others.length === 1 && at.newer === null && before?.newer === w.release)
   T(`${how}: on the right page, with your marks`, w.release === old[n].release ? false : was === "never opened" ? w.page === null && !w.done : was === "halfway" ? w.page === 9 && !w.done && `${at.marks}` === "3,9" : w.page === 12 && w.done && `${at.marks}` === "9", `page ${w.page}, done ${w.done}, marks ${at.marks}`)
-  T(`${how}: it says what was fixed`, was === "finished" ? `${at.fixed}` === "9" : at.fixed === null, `${JSON.stringify(at.fixed)} ${at.note}`)
+  T(`${how}: it says what was fixed`, was === "finished" ? `${at.fixed}` === "9" && at.note === note : at.fixed === null, `${JSON.stringify(at.fixed)} ${at.note}`)
 }
 T("a page put in before yours moves you along", now[7].page === 10 && `${(await pages("ben", now[7].release)).marks}` === "4,10", `page ${now[7].page}`)
 { const all = (await says("ben", "marks", `${tmp}/ben`)).marks, fixed = new Set(Object.values(now).map(w => w.release)); T("each mark is listed once, in the one that opens", all.length === 8 && all.every(m => fixed.has(m.release) && !Object.values(old).some(o => o.release === m.release)), all.length) }
@@ -65,4 +65,4 @@ T("a page put in before yours moves you along", now[7].page === 10 && `${(await 
 { const index = readdirSync(`${tmp}/ann-data`).filter(f => /^[0-9a-f]+-/.test(f)), was = await list(ann); for (const p of up.splice(0)) { p.kill("SIGKILL"); await new Promise(ok => p.on("exit", ok)) }
   for (const f of index) rmSync(`${tmp}/ann-data/${f}`); await says(ann, "look", `${tmp}/ann`); const is = await list(ann), all = l => Object.values(l).map(w => w.release).join()
   T("making the index again publishes nothing new", all(is) === all(was)) }
-process.exit(bad ? 1 : 0)
+exit()

@@ -33,7 +33,7 @@ ferry private SERIES ~/Comics         # keep one series to yourself and your own
 ferry rss https://comics.example releases.xml ~/Comics  # save the public shelf’s newest releases locally
 ```
 
-**Nobody sees your shelf until you invite them.** Anybody else who calls gets the same refusal, whatever they ask. `ferry public` lets everybody in, and then your address and every title are visible to whoever can reach your computer. Ending an invitation doesn’t take back what somebody has copied, and neither does keeping a series private.
+**Nobody sees your shelf until you invite them.** Anybody else who calls gets the same refusal, whatever they ask. `ferry public` lets everybody in, and then your address and shared titles are visible to whoever can reach your computer. Private series stay hidden. Ending an invitation doesn’t take back what somebody has copied, and neither does keeping a series private.
 
 ```sh
 ferry copy 'LINK' ~/Comics            # stop it whenever you like

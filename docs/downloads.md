@@ -14,10 +14,13 @@ It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a
 
 | To | Do this |
 |---|---|
-| Update | `ferry update`. Anything you’re sharing [carries on with the new one](releases.md#updating), without stopping |
+| Check without installing | `ferry update --check` shows installed and offered versions, the check time and a link to the release notes |
+| Update | `ferry update` checks the download before replacing the command. [How sharing continues](releases.md#updating) |
+| Check a channel | `ferry update --check --stable` or `ferry update --check --edge`. Omit `--check` to install. Stable stays put if there is no suitable release |
+| Recover offline | `ferry update --restore` uses the [previous CLI](releases.md#recover-the-command) saved by a successful update |
 | Put it somewhere else | `curl -fsSL https://lastferry.page/install.sh \| FERRY_DIR=/some/folder sh` |
 | Get one particular build | The same, with `FERRY_TAG=v0.1.0` |
-| Remove it | Delete `~/.local/bin/ferry` |
+| Remove it | Delete `~/.local/bin/ferry` and its saved copy `~/.local/bin/.ferry-previous` if present |
 | Move to another computer | `ferry pack shelf.ferry ~/Comics` here, and `ferry unpack shelf.ferry ~/Comics` there. To be the same person there too, move your spare code with `ferry spare` |
 | Make it forget everything | On a Mac, check the [shared data folders](privacy.md#mac-data-folders) first. On Linux, check `~/.local/share/ferry`. **Deleting these files removes your key and saved choices**, including those used by the Mac app. Back up your data and spare code first |
 
