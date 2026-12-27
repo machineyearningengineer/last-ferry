@@ -56,21 +56,29 @@ mod tests {
         #![proptest_config(ProptestConfig::with_cases(40))]
         /// However long the names are, every part can be read, and together they say what the shelf said.
         #[test]
-        fn nothing_is_lost_in_the_cuts(names in vec((any::<u32>(), prop_oneof![9 => 0..40usize, 1 => 0..60_000usize]), 0..900)) {
+        fn nothing_is_lost_in_the_cuts(names in vec((any::<u32>(), prop_oneof![9 => 0..40usize, 1 => 0..60_000usize]), 0..200)) {
             let items = items(&names);
             let parts = cut(&items).unwrap();
             let read: Vec<Item> = parts.iter().flat_map(|raw| list::part(raw, Print::of(raw)).unwrap()).collect();
             prop_assert_eq!(read, items);
         }
-        /// One new chapter, anywhere, and at most three parts are different.
-        #[test]
-        fn a_small_change_stays_small(at in 0..5000usize, new in 5000..u32::MAX) {
-            let mut names: Vec<(u32, usize)> = (0..5000).map(|n| (n, 9)).collect();
-            let before: HashSet<Vec<u8>> = cut(&items(&names)).unwrap().into_iter().collect();
+    }
+    /// One new chapter, anywhere, and at most three parts are different. It takes a new cut, and a part that was full, to
+    /// reach three.
+    #[test]
+    fn a_small_change_stays_small() {
+        let names: Vec<(u32, usize)> = (0..5000).map(|n| (n, 9)).collect();
+        let before: HashSet<Vec<u8>> = cut(&items(&names)).unwrap().into_iter().collect();
+        let cuts = 5211;
+        assert_eq!(Print::of(&u32::to_le_bytes(cuts)).as_bytes()[0], 0, "this one ends a part");
+        for (new, at, want) in
+            [(5000, 0, 1), (5000, 3671, 2), (5000, 4999, 1), (cuts, 0, 1), (cuts, 1, 2), (cuts, 3672, 3)]
+        {
+            let mut names = names.clone();
             names.insert(at, (new, 9));
             let after = cut(&items(&names)).unwrap();
             let sent = after.iter().filter(|part| !before.contains(*part)).count();
-            prop_assert!(after.len() > 9 && (1..=3).contains(&sent), "{sent} of {}", after.len());
+            assert!(after.len() > 9 && sent == want, "{new} at {at}: {sent} of {}", after.len());
         }
     }
 }

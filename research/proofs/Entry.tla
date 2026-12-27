@@ -26,6 +26,8 @@ Here(d, s) == Of[s] \cap has[d]
 Init == /\ has \in [Devices -> {{1, 4}, {1, 2, 4}, {1, 2, 3, 4}}] /\ called \in [Devices -> {"it", "other"}]
         /\ said = [d \in Devices |-> [n \in All |-> Never]] /\ points = [d \in Devices |-> {}]
         /\ off = [d \in Devices |-> [s \in Series |-> 0]]
+        \* The two devices follow the same rules, so starting them the other way round would only check it all again.
+        /\ LET start(d) == 2 * Cardinality(has[d]) + (IF called[d] = "it" THEN 1 ELSE 0) IN start(1) <= start(2)
 Tick(d) == 1 + Max({said[d][n].at : n \in All})
 Pointing(d, n) == {c \in 1..4 : <<c, n>> \in points[d]}
 \* The names a series has here that one of its chapters came with.
