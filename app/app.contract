@@ -16,7 +16,7 @@ use Bars, PageEntry, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
 use Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
-use First from "./screens/first.contract"
+use AddButton, AddMenu, First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
 use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
@@ -1575,7 +1575,8 @@ component App:
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
-            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=boarding.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, sharing=!traffic.paused, waiting=(pending(traffic) || pending(sharing_changed)), unknown=failed(traffic), problem=(change_screen == active_screen ? change_wrong : ""), flip=firstSharing, retry=checkSharing, aboard=comeAboard, add=choose, copy=toCopy, done=land)
+            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=boarding.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, sharing=!traffic.paused, waiting=(pending(traffic) || pending(sharing_changed)), unknown=failed(traffic), problem=(change_screen == active_screen ? change_wrong : ""), flip=firstSharing, retry=checkSharing, aboard=comeAboard, copy=toCopy, done=land)
+            AddMenu(add=choose, toServers=toServers, toElsewhere=toElsewhere, toCopy=toCopy, openLink=openLink, toList=toList)
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -1620,7 +1621,7 @@ component App:
                     text("Your shelf is empty", role="heading", aria-level=2, class=Title, color=look.ink, text-align="center")
                     text("Bring something you already have, or connect to a shelf someone shared.", class=Small, color=look.sub, text-align="center", max-width="22rem")
                     column(width="100%", max-width="22rem", gap=12, margin-top=16):
-                      Go(says="From this device", press=choose, off=false, id="first-add")
+                      AddButton(progress=file_progress, adding=pending(added))
                       Plain(says="Copy a shelf", press=toCopy, id="first-copy")
                       Plain(says="I read on another device", press=toDevices, id="first-devices")
                 elif nothing:
@@ -1669,7 +1670,7 @@ component App:
                             column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px 16px`):
                               column(width="100%", min-height=(inner.all.isEmpty() ? 64 : 24), box-sizing="border-box", padding="0 12px", background-color=look.panel, border-bottom-left-radius=look.card_corner, border-bottom-right-radius=look.card_corner, dropAccept="x-exact/comic", drop=landIn(unfolded)):
                                 if inner.all.isEmpty():
-                                  text(mac ? "Drag comics here." : "Hold a comic, then drag it here.", class=Small, color=look.sub, testId="pile-empty")
+                                  text(mac ? "Drag items here." : "Hold an item, then drag it here.", class=Small, color=look.sub, testId="pile-empty")
                           elif !r.within.isEmpty():
                             column(width="100%", box-sizing="border-box", padding=`0 ${side - 12}px`):
                               row(width="100%", min-width=0, box-sizing="border-box", gap=(beside ? 24 : 16), padding=(listed ? "8px 12px 8px 32px" : "8px 12px"), align-items="flex-start", background-color=look.panel, dropAccept="x-exact/comic", drop=landIn(unfolded)):
@@ -1737,19 +1738,7 @@ component App:
                   button(press=takeHeld, popovertarget="cover-piles", popovertargetaction="hide", testId="take-out"):
                     text("Take off this pile")
             // iOS hangs a menu on a button in the bar only when both belong to this screen.
-            column(id="new", popover="auto", role="menu"):
-              button(press=openLink, popovertarget="new", popovertargetaction="hide", testId="copy"):
-                text("Paste a link or invitation")
-              button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):
-                text("From this device")
-              button(press=toServers, popovertarget="new", popovertargetaction="hide", testId="servers-open"):
-                text("From a server")
-              button(press=toElsewhere, popovertarget="new", popovertargetaction="hide", testId="add-another"):
-                text("From another app")
-              button(press=toCopy, popovertarget="new", popovertargetaction="hide", testId="copy-shelf"):
-                text("Copy a shelf")
-              button(press=toList, popovertarget="new", popovertargetaction="hide", testId="pile-open"):
-                text("Open a list")
+            AddMenu(add=choose, toServers=toServers, toElsewhere=toElsewhere, toCopy=toCopy, openLink=openLink, toList=toList)
             column(id="other", popover="auto", role="menu"):
               button(press=selectSeveral("all"), popovertarget="other", popovertargetaction="hide", testId="batch-open"):
                 text("Edit several")
@@ -2033,7 +2022,7 @@ component App:
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
             if failed(bin):
-              Problem(message="Ferry couldn’t load removed comics.", retry=true, press=retryBin)
+              Problem(message="Ferry couldn’t load removed items.", retry=true, press=retryBin)
             else:
               Bin(tall=tall, all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), undo=undoIt, empty=emptyIt)
         elif e.name == "seen":
@@ -2055,7 +2044,7 @@ component App:
               if link_failed && trying_copy:
                 text("Couldn’t open this chapter. Check the link and the invitation, then try again.", color=look.alarm, role="alert", testId="link-failed")
               elif failed(copied) && copy_current && !pending(copied):
-                text("Ferry couldn’t finish copying. Your existing comics are still on the shelf. Check the full link and that the sender is still sharing, then press Copy again.", color=look.alarm, role="alert", testId="copy-failed")
+                text("Ferry couldn’t finish copying. Your existing items are still on the shelf. Check the full link and that the sender is still sharing, then press Copy again.", color=look.alarm, role="alert", testId="copy-failed")
               elif torn > 0 && copy_current && !pending(copied):
                 text(`${many(torn, "chapter")} there can’t be read. You have the rest, or it’s on its way.`, color=look.ink, role="status", testId="torn")
               elif waiting_copy && copy_current && !pending(copied):

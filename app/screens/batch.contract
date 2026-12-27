@@ -28,7 +28,7 @@ members App:
     elif chosen_ids.length < 500:
       chosen_ids = chosen_ids.concat([id]).slice(0, 500)
     else:
-      batch_wrong = "Choose up to 500 comics at a time."
+      batch_wrong = "Choose up to 500 items at a time."
   action narrowBatch(value: string):
     batch_words = value
   resource batch_hits = find(batch_words.trim(), visit) as shape Found else empty() when top(nav).name == "batch" && batch_pile == "" && batch_words.trim() != ""
@@ -112,16 +112,16 @@ component Batch:
           text("Rating", class=Strong, color=look.ink)
           Rating(is=rating, rate=rate)
           if rating != "":
-            Switch(says="Replace existing ratings", more=(replace ? "Every selected comic gets this rating." : "Only comics without a rating get it."), on=replace, flip=replaceRatings, id="batch-replace")
+            Switch(says="Replace existing ratings", more=(replace ? "Every selected item gets this rating." : "Only items without a rating get it."), on=replace, flip=replaceRatings, id="batch-replace")
           text("Leave a field blank to keep it as it is.", class=Small, color=look.sub)
-          Go(says=(busy ? "Saving…" : `Save for ${many(ids.length, "comic")}`), press=apply, off=!ready, id="batch-apply")
+          Go(says=(busy ? "Saving…" : `Save for ${many(ids.length, "item")}`), press=apply, off=!ready, id="batch-apply")
         else:
-          Field(value=words, typed=narrow, send=narrow(words), hint="Find a comic", says="Find a comic", id="batch-search")
+          Field(value=words, typed=narrow, send=narrow(words), hint="Find an item", says="Find an item", id="batch-search")
           Go(says=`Edit selected (${ids.length})`, press=review, off=(ids.isEmpty() || busy), id="batch-review")
           if spelling != "":
             text(spelling, class=Small, color=look.sub, line-clamp=3, testId="batch-guess")
           if all.isEmpty():
-            text("No comics here.", class=Small, color=look.sub)
+            text("No items here.", class=Small, color=look.sub)
           for s in all.slice(skipped, skipped + 30).slice(0, 30) key=s.id:
             button(press=choose(s.id), appearance="none", width="100%", min-height=56, display="flex", align-items="center", gap=12, role="checkbox", aria-checked=ids.includes(s.id), aria-label=s.title, testId=`check-${s.id}`):
               column(width=36, flex-shrink=0):
