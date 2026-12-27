@@ -258,7 +258,7 @@ final class Press: @unchecked Sendable {
       return float4(p.x / air.room.x * 2, -p.y / air.room.y * 2, (.5 - p.z / air.far * .4) * w, w);
     }
     vertex Out sheet(uint i [[vertex_id]], constant Sheet &m [[buffer(0)]], constant Air &air [[buffer(1)]]) {
-      float along = float(i / 2) / 28, down = i & 1; Out o; o.uv = float2(along, down); o.size = m.size.xy;
+      float along = float(i / 2) / \(steps), down = i & 1; Out o; o.uv = float2(along, down); o.size = m.size.xy;
       if (m.kind == 4) {
         float2 p = m.size.xy - 1 + (m.size.zw + 2) * o.uv; o.size = m.size.zw + 2; o.p = o.n = 0;
         o.at = float4(p.x / air.room.x * 2 - 1, 1 - p.y / air.room.y * 2, 0, 1);
@@ -291,7 +291,7 @@ final class Press: @unchecked Sendable {
       float reach = max(cos(angle), 0.0) + .12, low = 1 - angle / M_PI_F;
       return 1 - .42 * low * (1 - smoothstep(reach * .55, reach * 1.15, along)) * smoothstep(0.0, .06, angle);
     }
-    fragment float4 ink(Out in [[stage_in]], constant Sheet &m [[buffer(0)]], constant Air &air [[buffer(1)]], array<texture2d<float>, 10> pictures [[texture(0)]]) {
+    fragment float4 ink(Out in [[stage_in]], constant Sheet &m [[buffer(0)]], constant Air &air [[buffer(1)]], array<texture2d<float>, \(pictures)> pictures [[texture(0)]]) {
       constexpr sampler s(filter::linear, mip_filter::linear, max_anisotropy(8), address::clamp_to_edge);
       if (m.kind == 4) {
         float d = box((in.uv - .5) * in.size, in.size / 2, m.corner + 1), a = m.tint.a * (1 - smoothstep(-.5, .5, d));
@@ -314,7 +314,7 @@ final class Press: @unchecked Sendable {
       float4 part = front ? m.front : m.back; int which = front ? m.pictures.x : m.pictures.y;
       // Plain paper turns into whatever is round the page in the reader.
       float3 c = mix(float3(.95, .94, .91), float3(m.blank), smoothstep(.3, .95, air.flat_));
-      if (which >= 0) c = pictures[clamp(which, 0, 9)].sample(s, part.xy + part.zw * float2(across, in.uv.y)).rgb;
+      if (which >= 0) c = pictures[clamp(which, 0, \(pictures - 1))].sample(s, part.xy + part.zw * float2(across, in.uv.y)).rgb;
       if (!front) c = mix(c, m.tint.rgb, m.tint.a);
       // A page facing you is exactly the colour it is. The light comes from above and a little to one side.
       float3 sun = normalize(float3(-.25 * air.way, -.35, 1)); float lit = clamp(.42 + .58 * dot(n, sun) / sun.z, .3, 1.06);

@@ -20,11 +20,8 @@ answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","titl
 answer call "readTo" with true
 answer call "take" with true
 answer call "put" with true
-answer call "hung" with false
 answer call "finish" with true
 answer call "finishTo" with {"id":"r2","says":"Marked 3 chapters as read","undo":"[]"}
-answer call "turn" with true
-answer call "stay" with true
 answer call "keepPrivate" with ""
 answer call "seen" with {"open":false,"all":2,"kept":1,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":0,"shared":false}]}
 answer call "mark" with [5]
@@ -33,13 +30,9 @@ answer call "marks" with [{"title":"Blue Hour - Chapter 2","label":"Chapter 2","
 answer call "servers" with []
 answer call "tally" with {"fresh":2,"reading":1,"read":1,"lacking":0}
 answer call "piles" with [{"id":"p1","name":"Rainy days","title":"Rainy days","note":"","count":2,"here":2,"covers":["aa","bb"]}]
-answer call "inPile" with {"id":"p1","name":"Rainy days","note":"","tags":["Harbour"],"all":[{"number":7,"face":false,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":null,"job":""}},{"number":8,"face":false,"s":{"id":"","title":"Far Shore","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":null,"job":""}}]}
+answer call "inPile" with {"id":"p1","name":"Rainy days","note":"","tags":["Harbour"],"all":[{"number":7,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":null,"job":""}},{"number":8,"s":{"id":"","title":"Far Shore","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":null,"job":""}}]}
 answer call "pilesWith" with ["p1"]
-answer call "putIn" with {"id":"p1","says":"Added to Rainy days","undo":"[]"}
 answer call "takeOut" with {"id":"p1","says":"Taken off the pile","undo":"[]"}
-answer call "newPile" with {"id":"p2","says":"Made Later","undo":"[]"}
-answer call "together" with {"id":"p2","says":"Made a pile of A and B","undo":"[]"}
-answer call "changePile" with {"id":"p1","says":"","undo":""}
 answer call "removePile" with {"id":"","says":"Removed Rainy days","undo":"[]"}
 answer call "stepBack" with true
 answer call "editSeveral" with {"id":"","says":"Updated 2 comics","undo":"[]"}
@@ -320,8 +313,10 @@ test "a chapter can be marked as read without opening it":
   tap "work-r5" contextmenu
   clock settle
   expect text "flip-done" == "Mark as read"
+  expect state changes == 0
   tap "flip-done"
   clock data
+  expect state changes == 1
   tap "up-to-here"
   clock settle
   clock data
@@ -650,12 +645,15 @@ test "a finished series joins the shelf by itself":
   size 466x678
   clock data
   expect state changes == 0
+  answer call "shelf" with {"series":[{"id":"9","title":"Night Garden","here":1,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":null,"job":""}],"next":null}
   answer call "coming" with []
   clock +1000
   clock data
   clock +10
   expect state changes == 1
-  expect tree missing "series-9"
+  clock data
+  expect tree has "series-9"
+  expect tree missing "arriving-9"
 
 test "pages that aren't here yet keep their place in a long strip":
   answer call "chapter" with {"release":"s1","gaps":[1],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
@@ -863,7 +861,6 @@ test "a theme that breaks a rule is refused, and says so":
 
 test "a series that's mostly on another device says what's saved, and one button saves the rest":
   answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":3,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[{"name":"Desk","yours":true,"works":5,"when":"5 minutes ago"},{"name":"Moth","yours":false,"works":2,"when":"3 days ago"}]}
-  answer call "resume" with true
   size 466x678
   clock data
   tap "series-1"
@@ -936,7 +933,6 @@ test "a chapter leaves this device if another of yours has it, and says so if no
   expect tree has "save-one"
 
 test "with no other device of yours, nothing offers to make room":
-  answer call "devices" with {"all":[],"news":0}
   size 466x678
   clock data
   tap "series-1"
@@ -1005,7 +1001,13 @@ test "a folder can carry notes between your devices, once there are two":
   clock +10
   clock data
   expect tree has "carried"
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
   tap "folder-stop"
+  clock data
+  clock +10
+  clock data
+  expect tree missing "carried"
+  expect tree has "folder-choose"
 
 test "a folder that can't be used says so":
   answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
@@ -1069,7 +1071,6 @@ test "a series can go from all your devices, and one tap brings it back":
 test "what you removed waits for you, and deleting it now asks first":
   answer call "removed" with [{"id":"77","title":"Blue Hour","chapters":10,"days":26,"here":10,"size":"12 MB"},{"id":"70","title":"Chapter 3","chapters":1,"days":2,"here":0,"size":"0 KB"}]
   answer call "emptyBin" with true
-  answer call "undo" with true
   size 466x678
   clock data
   tap "other"
@@ -1627,7 +1628,7 @@ test "a pile opens where it is on the shelf, and closes again":
 test "opening the second pile leaves the first and returns the stack on close":
   size 1120x760
   answer call "piles" with [{"id":"p2","name":"Earlier","title":"Earlier","note":"","count":1,"here":1,"covers":["aa"]},{"id":"p1","name":"Rainy days","title":"Rainy days","note":"","count":2,"here":2,"covers":["aa","bb"]}]
-  answer call "inPile" with {"id":"p1","name":"Rainy days","note":"","tags":["Harbour"],"all":[{"number":7,"face":false,"s":{"id":"2","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":null,"job":""}},{"number":8,"face":false,"s":{"id":"","title":"Far Shore","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":null,"job":""}}]}
+  answer call "inPile" with {"id":"p1","name":"Rainy days","note":"","tags":["Harbour"],"all":[{"number":7,"s":{"id":"2","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":null,"job":""}},{"number":8,"s":{"id":"","title":"Far Shore","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":null,"job":""}}]}
   clock data
   tap "pile-p1"
   clock settle
@@ -1657,7 +1658,6 @@ test "nobody has to drag, and what you did can be undone":
   clock data
   expect state filing == "2"
   expect tree has "into-p1"
-  answer call "takeOut" with {"id":"p1","says":"Taken off the pile","undo":"[]"}
   tap "into-p1"
   clock data
   expect state undoable == "pile"
@@ -2407,6 +2407,7 @@ test "a failed Removed lookup is not an empty bin":
   expect tree missing "none-removed"
 
 test "a reading direction that could not be saved can be chosen again":
+  answer call "hung" with false
   size 390x844
   clock data
   tap "series-1"

@@ -154,7 +154,8 @@ final class StripPlace: LocalFerry_StripPlace {
     for case .pages(let slots) in spread.leaves.map(\.kind) { before += slots.compactMap(\.page).filter { $0.opens && $0.at < first && $0.tall > $0.wide && !cover.hasSuffix($0.print) } }
     // A few from all the way through what you've read. A book you've just started still has a blank page to turn.
     let count = min(3, max(1, (before.count + 1) / 2)), few = min(before.count, count * 2)
-    let passing = (0..<count * 2).map { face($0 < few ? before[$0 * before.count / few] : nil, most: 900) }
+    // The last sheet lands on the open spread, which already supplies its back.
+    let passing = (0..<count * 2).map { face($0 < few && $0 < count * 2 - 1 ? before[$0 * before.count / few] : nil, most: 900) }
 
     let chip = press.chip
     let tasks = wanted.map { one in Task { await Self.picture("\(spread.base)/f/\(one.print)", most: one.most, chip) } }
