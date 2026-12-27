@@ -169,3 +169,27 @@ test("revoking consent drops both batches and a late response cannot clear new w
   assert.equal(await waiting, "cancelled")
   assert.deepEqual(client.preview()[0].counts, [{ action: "restore", outcome: "ok", count: 1 }])
 })
+
+test("restore counts never carry the window, reading history or personal statistics", async () => {
+  const sent = []
+  const client = new Diagnostics({ ...options, send: batch => { sent.push(batch); return receipt(batch) } })
+  const privateState = {
+    checkpoint: { intent: "draft", draft: "private quotation", primary: { place: "3" } },
+    history: ["private title"], stats: { sessions: 7 }, search: "/private/book.cbz",
+  }
+  for (const on of [false, true]) {
+    if (on) client.setEnabled(true)
+    assert.equal(client.record("restore", privateState), false)
+    for (const key of Object.keys(privateState)) assert.equal(client.record(key, "ok"), false)
+    assert.equal(client.record("restore", "ok", privateState), on)
+    if (!on) {
+      assert.deepEqual(client.preview(), [])
+      assert.equal(await client.flush(), "disabled")
+      assert.deepEqual(sent, [])
+    }
+  }
+  const [review] = client.preview()
+  assert.deepEqual(review, { ...options, id: review.id, counts: [{ action: "restore", outcome: "ok", count: 1 }] })
+  await client.flush()
+  assert.deepEqual(sent, [review])
+})

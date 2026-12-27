@@ -151,3 +151,39 @@ fn limits_apply_to_bytes_and_shape_even_if_json_would_otherwise_parse() -> Resul
     assert!(Checkpoint::decode(deep.as_bytes()).is_err());
     Ok(())
 }
+
+#[test]
+fn a_fixed_public_anchor_has_identical_bytes_across_private_activities() -> Result<(), &'static str> {
+    let release = Print::of(b"comic");
+    let recipient = Print::of(b"recipient");
+    for selection in [None, Some([0, 1, 9000, 10000])] {
+        let mut primary = json!({"release":release,"place":"3"});
+        if let Some(rectangle) = selection {
+            primary["selection"] = json!(rectangle);
+        }
+        let expected = json!({"version":1,"recipient":recipient,"primary":primary});
+        let mut bytes = None;
+        for mut record in [
+            json!({"intent":"read"}),
+            json!({"intent":"preview"}),
+            json!({"intent":"compare","secondary":{"release":Print::of(b"other edition"),"place":"4"}}),
+            json!({"intent":"draft","draft":"path /private/book.cbz, search, token=synthetic, 「quoted words」"}),
+        ] {
+            record["version"] = json!(2);
+            record["primary"] = primary.clone();
+            let preview = Checkpoint::decode(record.to_string().as_bytes())?.project(recipient)?;
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&preview).ok().as_ref(), Some(&expected));
+            assert_eq!(bytes.get_or_insert_with(|| preview.clone()), &preview);
+            assert_eq!(Checkpoint::receive(&preview, recipient)?.project(recipient)?, preview);
+        }
+        for key in ["draft", "secondary", "path", "quote", "search", "credential", "history", "stats"] {
+            for nested in [false, true] {
+                let mut bad = expected.clone();
+                let target = if nested { &mut bad["primary"] } else { &mut bad };
+                target[key] = json!("synthetic");
+                assert!(Checkpoint::receive(bad.to_string().as_bytes(), recipient).is_err());
+            }
+        }
+    }
+    Ok(())
+}

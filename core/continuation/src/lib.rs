@@ -102,6 +102,28 @@ struct Input {
     draft: Option<String>,
 }
 
+// Keep the wire allowlist independent of the local record. A future field on
+// Anchor must never start travelling just because the local store needs it.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct PublicAnchor {
+    release: Print,
+    place: String,
+    #[serde(default, deserialize_with = "rectangle", skip_serializing_if = "Option::is_none")]
+    selection: Option<[u16; 4]>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Handoff {
+    version: u8,
+    recipient: Print,
+    #[serde(deserialize_with = "object")]
+    primary: PublicAnchor,
+}
+
+const PREVIEW_BYTES: usize = 512;
+
 impl Checkpoint {
     /// Upgrade v1 without changing its stored bytes. Future versions remain read-only.
     pub fn decode(raw: &[u8]) -> Result<Self, &'static str> {
@@ -135,18 +157,11 @@ impl Checkpoint {
     }
     /// Import only the reviewed anchor as a preview. Recipient matching is not authorization.
     pub fn receive(raw: &[u8], expected: Print) -> Result<Self, &'static str> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Handoff {
-            version: u8,
-            recipient: Print,
-            #[serde(deserialize_with = "object")]
-            primary: Anchor,
-        }
-        if raw.len() > 512 {
+        if raw.len() > PREVIEW_BYTES {
             return Err(INVALID);
         }
-        let Handoff { version, recipient, primary } = decoded(raw)?;
+        let Handoff { version, recipient, primary: PublicAnchor { release, place, selection } } = decoded(raw)?;
+        let primary = Anchor { release, place, selection };
         if version != 1 || recipient != expected || !primary.valid(2) {
             return Err(INVALID);
         }
@@ -154,12 +169,12 @@ impl Checkpoint {
     }
     /// Prepare a preview for a chosen recipient. This grants no access and sends nothing.
     pub fn project(&self, recipient: Print) -> Result<Vec<u8>, &'static str> {
-        #[derive(Serialize)]
-        struct Handoff<'a> {
-            version: u8,
-            recipient: Print,
-            primary: &'a Anchor,
+        let Anchor { release, place, selection } = &self.primary;
+        let primary = PublicAnchor { release: *release, place: place.clone(), selection: *selection };
+        let bytes = serde_json::to_vec(&Handoff { version: 1, recipient, primary }).map_err(|_| INVALID)?;
+        if bytes.len() > PREVIEW_BYTES {
+            return Err(INVALID);
         }
-        serde_json::to_vec(&Handoff { version: 1, recipient, primary: &self.primary }).map_err(|_| INVALID)
+        Ok(bytes)
     }
 }
