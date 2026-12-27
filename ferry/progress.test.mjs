@@ -1,4 +1,5 @@
 // One real CLI, a disposable shelf and two loopback catalogues. Never use a configured server.
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
@@ -7,7 +8,7 @@ import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const root = mkdtempSync(tmpdir() + "/ferry-progress-")
 const key = randomBytes(16).toString("hex"), pass = randomBytes(12).toString("hex")
 const basic = "Basic " + Buffer.from("reader:" + pass).toString("base64")

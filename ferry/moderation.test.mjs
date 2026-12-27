@@ -1,4 +1,5 @@
 // Each command starts a fresh process. Only the owner has the comic.
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { zip } from "../prototype/onefile.mjs"
 
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const root = mkdtempSync(join(tmpdir(), "ferry-moderation-"))
 process.on("exit", () => rmSync(root, { recursive: true, force: true }))
 const talk = join(root, "talk")

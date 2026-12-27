@@ -136,6 +136,9 @@ impl Db {
         db.execute("create index if not exists work_rtl on work(part) where leftward or lang = 'ja'", [])?;
         super::names::letters::upgrade(&mut db)?;
         db.execute("attach ? as yours", [at.with_file_name("yours.db").to_string_lossy()])?;
+        // SQLite's stronger Apple flush is connection-wide, including the attached reading history.
+        #[cfg(target_vendor = "apple")]
+        db.pragma_update(None, "fullfsync", true)?;
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
         // Somebody's place in a book can't be fetched again, so this waits for the disk.
         db.pragma_update(Some("yours"), "synchronous", "full")?;
@@ -290,6 +293,8 @@ mod tests {
         assert_eq!(number("pragma temp_store")?, 2); // MEMORY
         assert_eq!(number("pragma main.synchronous")?, 1); // NORMAL
         assert_eq!(number("pragma yours.synchronous")?, 2); // FULL
+        #[cfg(target_vendor = "apple")]
+        assert_eq!(number("pragma yours.fullfsync")?, 1);
         for sql in ["pragma main.journal_mode", "pragma yours.journal_mode"] {
             assert_eq!(db.query_row(sql, [], |r| r.get::<_, String>(0))?, "wal");
         }

@@ -1,7 +1,7 @@
 // Run the same TypeScript as the screens. Only the native bridge changes, from
 // Swift to the local CLI. --sharing adds a loopback guest to this temporary library.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { registerHooks } from "node:module"
 import { tmpdir } from "node:os"
@@ -71,6 +71,14 @@ export { unexpected as bare, unexpected as carried, unexpected as discussion, un
 export async function uncarry() { return false }
 
 async function generate() {
+  // A build in a checkout with URL-sensitive characters must reach the real directory.
+  const checkout = join(dir, "Ferry 100% #海")
+  mkdirSync(join(checkout, "app"), { recursive: true })
+  const builder = join(checkout, "app", "build.mjs")
+  writeFileSync(builder, readFileSync(new URL("../build.mjs", import.meta.url)))
+  writeFileSync(join(checkout, "cargo"), "#!/bin/sh\nexit 47\n", { mode: 0o700 })
+  const probe = spawnSync(process.execPath, [builder, "mac"], { env: { EXACT: checkout, PATH: checkout } })
+  assert.equal(probe.status, 47, probe.stderr.toString())
   const title = "Sea Glass"
   const page = readFileSync(new URL("../../ferry/page.jpg", import.meta.url))
   mkdirSync(join(root, title), { recursive: true })
