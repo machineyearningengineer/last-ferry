@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+minicbor = { version = "2.3.1", features = ["std"] } # compact private history pushes
 ferry-discussion = { path = "../core/discussion" }
 ferry-core = { path = "../core" }
 ferry-integrations = { path = "../core/integrations" }
@@ -30,6 +31,7 @@ unicode-normalization = "0.1"                          # the same name in any la
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }  # asks a server of comics, and trusts what this device trusts
 
 [dev-dependencies]
+prost = "0.14.6" # comparison for the direct push benchmark only
 rusqlite = { version = "0.44", features = ["functions"] } # pause signing at a specific write in tests
 proptest = "1"
 

@@ -316,7 +316,34 @@ What somebody read in another app comes in as one JSON file, and [its schema](li
 
 **A copied device is another device.** Moving to a new phone copies everything, the number too, and then two devices would speak as one. So a device that finds it’s a copy picks a new number.
 
-To swap, read the notice at `GET /by/KEY.json`. If its print is yours, that’s all. If not, get the notes you don’t have, keep what’s newer, and give back what they lack as one note with `PUT /by/KEY.json`. **A ferry takes a `PUT` only on a private line, and only for that one name.** A folder works too, laid out like any dock, with the pieces that changed and the notice written last. Whatever carries it sees how big the closed notes are, and when they changed.
+To swap, read the notice at `GET /by/KEY.json`. If its print is yours, that’s all. If not, get the notes you don’t have, keep what’s newer, and give back what they lack in one or more notes with `PUT /by/KEY.json`. **A ferry takes a `PUT` only on a private line, and only for that one name.** A folder works too, laid out like any dock, with the pieces that changed and the notice written last. Whatever carries it sees how big the closed notes are, and when they changed.
+
+#### Direct pushes
+
+| Boundary | Input and result | Responsibility |
+|---|---|---|
+| Reader to shelf | Deliberate action → local transaction | A preview or window restore alone never advances progress |
+| Shelf to sync | Durable facts → missing facts | Compare the peer’s snapshot. Keep drafts, window layout and pending commands local |
+| Private connection to sender | Authenticated response → format for this swap | Default to JSON on a new connection |
+| Codec to receiver | Sealed bytes → bounded rows | Check the whole batch before calling the shelf. No database writes or navigation |
+| Receiver to shelf | Rows → committed changes | Validate each fact, resolve conflicts, then acknowledge. A lost reply can be retried |
+
+A paired device can include `ferry-push: cbor-2` when answering a private request for the notice or one of its history pieces. Only that peer may then receive compact pushes for this swap. With no recognised offer the sender uses the original JSON facts note. Receivers keep accepting those notes. Public lists, signed notices, pulls and shared folders keep their existing bytes.
+
+Each PUT carries one independently sealed batch of complete facts, at most 16 MiB including the authentication tag. Wait for its acknowledgement before sending another. After an interruption, compare the current notices again. An applied batch may already be visible even if the reply was lost.
+
+The compact plaintext is a [CBOR sequence](https://www.rfc-editor.org/rfc/rfc8742) starting with the single byte `02`. Its [CDDL](https://www.rfc-editor.org/rfc/rfc8610) group describes successive items without an enclosing array.
+
+```cddl
+push = (2, 1*65536 fact)
+fact = [about: bstr .size (0..64), what: kind, spot: -9223372036854775808..9223372036854775807,
+        value: tstr .size (0..500), at: 0..9007199254740991]
+kind = 0..4 / (tstr .size (0..16))
+```
+
+Use definite lengths, shortest integer encodings and UTF-8 byte counts. The five permanent codes are `0 place`, `1 done`, `2 mark`, `3 now` and `4 when`. Any name can instead be written in full, including a name the receiver doesn't know. Preserve unknown text names. A new row shape or numeric vocabulary needs a new offer.
+
+For example, `02 85 41 aa 00 00 61 37 18 2a` is version 2 followed by a place for subject byte `aa`, spot zero, value “7” and time 42. Authenticate first. Reject an empty, truncated or structurally invalid batch in full. Only after decoding the entire batch does the shelf apply its usual per-fact checks and conflict rules in one transaction. A later batch cannot change the interpretation of an earlier one.
 
 **Pairing** is a link that works once, for ten minutes: `ferry://HOST/?pair=ONCE#KEY`. It never starts with `http`, because a browser would send `ONCE` in the open. It can be shown as a QR code, and the phone’s own camera then opens the app. The new device opens a private line, [proves it has `ONCE`](#who-may-come-in), checks that the ferry has that `KEY`, and only then asks for `GET /pair/ONCE`. It gets the 32 bytes back. A device holds one secret at a time, so one that already has some asks before it takes others. To leave a device out, make new bytes and pair the others again.
 

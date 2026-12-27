@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { once } from "node:events"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -61,7 +62,7 @@ function verify(who) {
     return bytes
   } finally { db.close() }
 }
-let server
+let server, proxy
 try {
   seed("phone")
   seed("desk")
@@ -80,12 +81,29 @@ try {
   })
   const pair = run("desk","pair")
   assert.ok(pair.link)
-  const link = pair.link.replace(/\/\/[^/]+/, `//127.0.0.1:${new URL(pair.link).port}`)
-  run("phone","join",link)
+  // Count the entire upload, including the handshake and all requests. Neither
+  // endpoint needs to reveal the contents of its encrypted connection.
+  let uploaded = 0
+  proxy = createServer(client => {
+    const desk = connect(Number(new URL(pair.link).port), "127.0.0.1")
+    client.on("data", chunk => uploaded += chunk.length)
+    client.on("error", () => desk.destroy())
+    desk.on("error", () => client.destroy())
+    client.pipe(desk).pipe(client)
+  })
+  proxy.listen(0, "127.0.0.1")
+  await once(proxy, "listening")
+  const link = pair.link.replace(/\/\/[^/]+/, `//127.0.0.1:${proxy.address().port}`)
+  const phone = spawn(sender, ["join",link,shelf("phone"),"--data",home("phone"),"--json"],
+    {stdio:"ignore", timeout:120000})
+  assert.equal((await once(phone,"close"))[0], 0, "join failed")
+  assert.ok(uploaded > 0)
+  if (!process.env.OLD_FERRY) assert.ok(uploaded < bytes, "private peers should negotiate a smaller upload")
   assert.equal(verify("desk"),bytes)
   assert.equal(verify("phone"),bytes)
-  console.log("ok  one-way first sync transferred",count,"titles,",bytes,"encoded row bytes and a bookmark removal")
+  console.log("ok  one-way first sync transferred",count,"titles,",bytes,"JSON row bytes and a bookmark removal in",uploaded,"uploaded bytes")
 } finally {
+  proxy?.close()
   if (server?.pid && server.exitCode === null && server.signalCode === null) {
     const closed = once(server,"close")
     server.kill("SIGKILL")
