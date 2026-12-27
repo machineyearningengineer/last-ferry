@@ -1,7 +1,8 @@
 // Personal builds only. The recipe is evidence to compare, never a source of commands or environment values.
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { createReadStream, readFileSync, realpathSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, createReadStream, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, resolve, sep } from "node:path"
 
 async function sha256(path) {
@@ -32,7 +33,7 @@ export async function prepare({ mode, path, here, exact, sdk, door, mac, deploym
   async function inputs() {
     return {
       format: "ferry-personal-mac-v1",
-      ferry: await checkout("Ferry", ferry, ["app/build.mjs", "app/recipe.mjs", "app/app.json", "app/icon.swift"]),
+      ferry: await checkout("Ferry", ferry, ["app/build.mjs", "app/recipe.mjs", "app/recipe-xcrun.sh", "app/app.json", "app/icon.swift"]),
       exact: await checkout("Exact", exact, ["target/release/exact"]),
       node: process.version, arch: process.arch, xcode: run(here, "xcodebuild", "-version"),
       swift: run(here, "swift", "--version"), sdk, sdkBuild: run(here, "xcrun", "--sdk", sdk, "--show-sdk-build-version"),
@@ -59,5 +60,11 @@ export async function prepare({ mode, path, here, exact, sdk, door, mac, deploym
     throw Error("Mac recipe mismatch in " + (changed.join(", ") || "file format"))
   }
   await recheck()
-  return { env, recheck }
+  // Supply only the reviewed wrapper to Exact, never put the checkout on PATH.
+  const tools = mkdtempSync(resolve(tmpdir(), "ferry-mac-"))
+  process.once("exit", () => rmSync(tools, { recursive: true, force: true }))
+  const wrapper = resolve(tools, "xcrun")
+  copyFileSync(resolve(here, "recipe-xcrun.sh"), wrapper)
+  chmodSync(wrapper, 0o700)
+  return { env, recheck, exactPath: tools + ":" + env.PATH }
 }

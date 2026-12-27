@@ -20,7 +20,7 @@ function setup(t) {
     file(repo + "/Cargo.lock", repo)
     file(repo + "/rust-toolchain.toml", repo)
   }
-  for (const name of ["recipe.mjs", "build.mjs"])
+  for (const name of ["recipe.mjs", "build.mjs", "recipe-xcrun.sh"])
     file("Ferry/app/" + name, readFileSync(new URL("../" + name, import.meta.url)))
   for (const name of ["icon.swift", "app.json", "door/ferry.h", "door/ComicArchive.h", "door/module.modulemap"])
     file("Ferry/app/" + name, name)
