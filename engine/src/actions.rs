@@ -11,7 +11,6 @@ use crate::{
     reading::{about, mark, marks, pages, read, reading, stay, turn},
     room, servers, sites, spare, view,
 };
-
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
 const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
 const RELEASE: Need = Need { name: "release", kind: Kind::Text, must: true, says: "A `release` from works" };
@@ -306,6 +305,7 @@ pub const ALL: &[Action] = &[
         run: forget,
     },
     approve::APPROVE,
+    room::copies::COPIES,
     room::REMOVE,
     gone::REMOVED,
     gone::UNDO,
