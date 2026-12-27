@@ -1,6 +1,6 @@
 // Two questions about growth, answered with arithmetic we can run. node scale.mjs
 import { createHash } from "node:crypto"
-// 1. Two ferries each hold a million releases and differ by 100. How much do they send to find out which?
+// 1. Two ferries share a million releases and differ by 100. How much do they send to find out which?
 // Range-based set reconciliation (Meyer 2023): compare one fingerprint for a whole range, split only where it differs.
 const N = +process.argv[2] || 1e6, D = 100, M = (1n << 256n) - 1n, id = n => createHash("sha256").update("release " + n).digest("hex")
 const base = Array.from({ length: N }, (_, i) => id(i)), A = [...base, ...Array.from({ length: D / 2 }, (_, i) => id("a" + i))].sort(), B = [...base, ...Array.from({ length: D / 2 }, (_, i) => id("b" + i))].sort()
@@ -11,7 +11,7 @@ while (ask.length) { const next = []; trips += .5; for (const [lo, hi] of ask) {
   if (b - a <= 16) { sent += 4 + (b - a) * 32; const x = new Set(A.slice(a, b)), y = new Set(B.slice(c, d)); for (const i of x) if (!y.has(i)) found.add(i); for (const i of y) if (!x.has(i)) { found.add(i); sent += 32 } continue }
   for (let k = 0, from = lo; k < 16; k++) { const to = k === 15 ? hi : A[a + Math.floor((b - a) * (k + 1) / 16)]; next.push([from, to]); sent += 8 + 16; from = to } } ask = next }
 if (found.size !== D) throw Error("missed some: " + found.size)
-console.log(`compare: ${N} releases each, ${D} different, found ${found.size}. Sent ${Math.round(sent / 1024)} KB in ${Math.ceil(trips)} round trips. Sending the whole list: ${Math.round(N * 32 / 1024)} KB`)
+console.log(`compare: ${A.length} releases each, ${D} different, found ${found.size}. Sent ${Math.round(sent / 1024)} KB in ${Math.ceil(trips)} round trips. Sending the whole list: ${Math.round(A.length * 32 / 1024)} KB`)
 // 2. A popular chapter lands and every ferry wants it. How much does the publisher send?
 // Each tick a ferry can send one page and receive one. The publisher sends four. Everyone asks for a page few others have.
 function crowd(F, P) { let seed = 7; const rnd = () => ((seed = seed * 48271 % 2147483647) / 2147483647), has = Array.from({ length: F }, () => new Uint8Array(P)), left = new Int32Array(F).fill(P), many = new Int32Array(P); let src = 0, tick = 0, done = 0

@@ -20,8 +20,21 @@ async function carry() {
     for (const p of r.files) { if (await has(MINE, "f/" + p.print)) continue; if (stop) break
       const why = [], b = await pull(docks().slice(1), p.print, p.bytes, { why, tries: 2 }).catch(() => null); if (!b) { lost++; continue } await put(MINE, "f/" + p.print, b); from.add(named(new URL(docks().slice(1).find(d => !why.some(w => w.startsWith(d + ":"))) ?? docks()[1]).host))
       if (why.some(w => w.includes("changed page"))) from.add("a second copy, because one page was damaged"); await facts(); draw(); hello(); await new Promise(r => setTimeout(r, 260)) } // slow enough to watch
-    if (lost) { busy = false; await refresh(); status(`${lost} ${lost === 1 ? "page has" : "pages have"} no good copy yet. The rest are saved.`) } else if (!stop) { await put(MINE, "f/" + print, (await any(docks(), "f/" + print, 4 << 20, async b => { if (await sha(b) !== print) throw Error("changed"); return b }))[0]); await put(MINE, `by/${now.by}.json`, raw); busy = false; await refresh(); status(from.size ? `You have every page. They came from ${[...from].join(" and ")}.` : "You already have every page.") } else { busy = false; await refresh(); status("Stopped. Press the button to carry on.") }
-  } catch { busy = false; await refresh(); status("Nobody who’s switched on has the missing pages.") }
+    if (!lost && !stop) {
+      const [list] = await any(docks(), "f/" + print, 4 << 20, async b => { if (await sha(b) !== print) throw Error("changed"); return b })
+      await put(MINE, "f/" + print, list)
+      await put(MINE, `by/${now.by}.json`, raw)
+    }
+    busy = false; await refresh()
+    if (lost) status(`${lost} ${lost === 1 ? "page has" : "pages have"} no good copy yet. The rest are saved.`)
+    else if (stop) status("Stopped. Press the button to carry on.")
+    else if (!now.kept) status(`You have an older copy and ${now.have} of ${now.of} pages of the latest one. Switch the source back on or ask a tab with the fix.`)
+    else status(from.size ? `You have every page. They came from ${[...from].join(" and ")}.` : "You already have every page.")
+  } catch (e) {
+    busy = false; await refresh()
+    if (e?.name === "QuotaExceededError") throw e
+    status("Nobody who’s switched on has the missing pages.")
+  }
 }
 
 /** What's true right now, read from the disk. */
@@ -70,11 +83,16 @@ $("#fix").onclick = act(async () => {
   const p = now.pages[0], pic = await createImageBitmap(new Blob([await take(WEB, "f/" + p.print)], { type: p.type })), c = document.createElement("canvas"), g = c.getContext("2d"); c.width = pic.width; c.height = pic.height; g.drawImage(pic, 0, 0)
   const u = c.width / 12; g.fillStyle = "#ffc845"; g.fillRect(c.width - u * 5, c.height - u * 2, u * 5, u * 2); g.fillStyle = "#0e1b1e"; g.font = `700 ${u * .85}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("Corrected", c.width - u * 2.5, c.height - u)
   const blob = await new Promise(ok => c.toBlob(ok, "image/webp", .9)), was = now.pages; await publish(now.title, [{ b: new Uint8Array(await blob.arrayBuffer()), type: blob.type, alt: p.alt }, ...was.slice(1)], true); at = 0; await refresh()
-  const d = diff({ pages: was }, { pages: now.pages }); status(`Page ${d.redrawn.join(", ")} changed and ${d.same} stayed the same. That’s ${Math.round(d.bytes / 1024)} KB to fetch.`)
+  const d = diff({ files: was }, { files: now.pages }); status(`Page ${d.redrawn.join(", ")} changed and ${d.same} stayed the same. That’s ${Math.round(d.bytes / 1024)} KB to fetch.`)
 })
 $("#next").onclick = act(() => { at = (at + 1) % comic.files.length; return show() }); $("#back").onclick = act(() => { at = (at + comic.files.length - 1) % comic.files.length; return show() })
 $("#clear").onclick = act(async () => { say({ kind: "cleared" }); air?.close(); db.close(); await new Promise(ok => { const q = indexedDB.deleteDatabase("last-ferry-play"); q.onsuccess = q.onblocked = q.onerror = ok }); sessionStorage.removeItem("ferry"); location.reload() })
-addEventListener("pagehide", () => say({ kind: "bye" })); setInterval(() => { hello(); for (const [t, c] of crew) if (Date.now() - c.at > 150000) crew.delete(t) }, 20000) // a sleeping tab may only wake once a minute
+addEventListener("pagehide", () => say({ kind: "bye" })); setInterval(() => {
+  hello()
+  const before = crew.size
+  for (const [t, c] of crew) if (Date.now() - c.at > 150000) crew.delete(t)
+  if (crew.size !== before) draw()
+}, 20000) // a sleeping tab may only wake once a minute
 
 $("#friend").href = location.href.split("#")[0]
 try { if (!globalThis.crypto?.subtle) throw Error("insecure"); await start(); await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]); say({ kind: "here", have: 0, of: 0 }); await refresh(); opened.resolve() }

@@ -81,7 +81,7 @@ const twist = ({ passer, steps }, how) => {
     () => { const i = steps.findLastIndex(s => s.saw === "sent" && s.who !== "liar"); return { passer, steps: steps.filter((_, n) => n !== i) } }, // finishes without a piece
   ][how]()
 }
-const told = []; for (let n = 0; n < STORIES; n += 6) told.push(...await Promise.all(Array.from({ length: 6 }, (_, i) => tell(n + i)))) // a few at a time
+const told = []; for (let n = 0; n < STORIES; n += 6) told.push(...await Promise.all(Array.from({ length: Math.min(6, STORIES - n) }, (_, i) => tell(n + i)))) // a few at a time
 const twisted = told.flatMap((s, n) => twist(s, n % 4) ?? []), tla = v => Array.isArray(v) ? `<<${v.map(tla)}>>` : typeof v === "object" ? `[${Object.entries(v).map(([k, x]) => `${k} |-> ${k === "passer" ? `{${x}}` : tla(x)}`)}]` : JSON.stringify(v)
 writeFileSync(`${out}/Stories.tla`, `---- MODULE Stories ----\nStories == ${tla([...told, ...twisted]).replaceAll("],[passer", "],\n[passer")}\n====\n`); writeFileSync(`${out}/right.json`, JSON.stringify([...told.map(() => true), ...twisted.map(() => false)]))
 const count = saw => told.flatMap(s => s.steps).filter(s => s.saw === saw).length

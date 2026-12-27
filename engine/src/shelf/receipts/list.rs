@@ -65,7 +65,7 @@ mod tests {
         assert_eq!(old[0].0, "old");
         assert_eq!(old[0].1, "");
         assert_eq!(old[0].2.committed, 1);
-        shelf.start_history("new", &[], 0, shelf.history_snapshot()?)?;
+        shelf.start_history("new", &mut [], 0)?;
         // An older writer can still add a receipt after the new index appears.
         shelf.db.run(sql, ["earlier", shelf.folder(), raw])?;
         let all = shelf.history_jobs(0, 5)?;

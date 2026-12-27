@@ -1,5 +1,7 @@
 //! Where you are in everything, and what you marked.
+mod clock;
 mod forget;
+mod marks;
 
 use super::{
     Shelf, liked,
@@ -47,7 +49,7 @@ pub(crate) struct Mark {
     pub(crate) work: Work,
     pub(crate) page: u32,
     pub(crate) print: Print,
-    pub(crate) seen: i64,
+    pub(crate) cursor: String,
 }
 
 /// What a work is known by, whatever it's called and wherever it is.
@@ -195,8 +197,8 @@ impl Shelf {
     /// Says something about a device of yours, if it isn't what was said last.
     pub(crate) fn say(&self, about: &[u8], what: &str, value: &str) -> R<()> {
         if self.said_of(about, what)?.unwrap_or_default() != value {
-            let (about, what, value) = (about.into(), what.into(), value.into());
-            self.keep(&Fact { about, what, spot: 0, value, at: self.tick()? })?;
+            let at = self.reading_tick(about, what, 0)?;
+            self.keep(&Fact { about: about.into(), what: what.into(), spot: 0, value: value.into(), at })?;
         }
         Ok(())
     }
@@ -236,10 +238,10 @@ impl Shelf {
     /// For a work selected or checked inside this change.
     pub(super) fn does(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
         let same = work.same.as_ref().ok_or("run `ferry look` first")?;
-        let at = self.tick()?;
+        let at = self.reading_tick(same, "place", 0)?;
         for (what, value) in all {
             if let Some(page) = (what == "place").then_some(&value).and_then(|page| page.parse().ok()) {
-                self.now_at(same, page, at)?;
+                self.now_at(same, page)?;
             }
             self.keep(&Fact { about: same.clone(), what: what.into(), spot: 0, value, at })?;
         }
@@ -258,7 +260,8 @@ impl Shelf {
             return change.finish();
         }
         let value = if off { "" } else { "1" }.into();
-        self.keep(&Fact { about: about.clone(), what: "mark".into(), spot: page.into(), value, at: self.tick()? })?;
+        let at = self.reading_tick(about, "mark", page.into())?;
+        self.keep(&Fact { about: about.clone(), what: "mark".into(), spot: page.into(), value, at })?;
         work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
         change.finish()
     }
@@ -273,42 +276,30 @@ impl Shelf {
         all.sort_by_key(|work| work.spot.clone());
         Ok(all)
     }
-    /// Everything you marked, the latest first. One that isn't on this shelf any more is kept, but not shown.
-    pub(crate) fn marks(&self, before: i64, most: usize) -> R<Vec<Mark>> {
-        let sql = "select about, spot, at from yours.fact where what = 'mark' and value <> '' and at < ? order by at desc limit ?";
-        let read = |r: &Row| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get(2)?));
-        let (mut out, mut had, mut before) = (vec![], BTreeSet::new(), before);
-        loop {
-            let some = self.db.all(sql, params![before, most as i64], read)?;
-            for (same, page, seen) in &some {
-                before = *seen;
-                let work = self.db.one(&format!("{WORK} where same = ? limit 1"), [same], Work::read)?;
-                // The same mark is on every version of a chapter, and it's shown once.
-                let Some((work, page)) = work.map(|w| self.marked(w, *page, *seen)).transpose()?.flatten() else {
-                    continue;
-                };
-                let found = self.pages_of(work.id)?;
-                if let Some(f) = usize::try_from(page).ok().and_then(|n: usize| found.get(n.checked_sub(1)?))
-                    && had.insert((work.id, page))
-                {
-                    out.push(Mark { print: f.print, work, page, seen: *seen });
-                }
-                if out.len() == most {
-                    return Ok(out);
-                }
-            }
-            if some.len() < most {
-                return Ok(out);
-            }
-        }
-    }
     /// What to carry on with, the latest first: the work you're in the middle of, or the next one if you finished it.
     pub(crate) fn reading(&self, most: usize) -> R<Vec<(Series, Work)>> {
-        let sql = format!("{SERIES} where seen > 0 order by seen desc limit ?");
+        let sql = "select seen, id from series where seen > 0 and (seen, id) < (?, ?)
+            order by seen desc, id desc limit ?";
         let mut out = vec![];
-        for series in self.db.all(&sql, [most as i64], Series::read)? {
-            let series = self.front(series)?;
-            out.extend(self.now_in(&series)?.map(|work| (series, work)));
+        let mut before = (i64::MAX, i64::MAX);
+        let batch = most.clamp(16, 100);
+        while out.len() < most {
+            let some = self.db.all(sql, params![before.0, before.1, batch as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let last = some.len() < batch;
+            for (seen, id) in some {
+                before = (seen, id);
+                if let Some(series) = self.series_by(id)?
+                    && let Some(work) = self.now_in(&series)?
+                {
+                    out.push((self.front(series)?, work));
+                    if out.len() == most {
+                        break;
+                    }
+                }
+            }
+            if last {
+                break;
+            }
         }
         Ok(out)
     }

@@ -40,13 +40,14 @@ async function serve(line = () => ({}), at = dock, have, privateLine = false) {
     if (have && q.url.startsWith("/have/")) return a.writeHead(200, { "content-length": have.length }).end(have)
     let b; try { b = readFileSync(at + q.url) } catch { return a.writeHead(404, { "content-length": 0 }).end() }
     const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? "")?.[1] ?? 0), page = q.url.startsWith("/f/") && b[0] !== 123 /* lists always arrive */
-    const { cut = Infinity, slow = 0, whole = false, lie = false, silent = 0, before = 0, pause = 0, reject = false } = page ? s.line(q.url.slice(3), from) : {}
+    const { gate, cut = Infinity, slow = 0, whole = false, lie = false, silent = 0, before = 0, pause = 0, reject = false } = page ? s.line(q.url.slice(3), from) : {}
     if (page) {
       const request = { print: q.url.slice(3), from, start: performance.now(), end: Infinity }
       asked.push(request)
       a.once("finish", () => { request.end = performance.now() })
       a.once("close", () => { request.end = Math.min(request.end, performance.now()) })
     }
+    if (gate) await gate
     if (from && reject) return a.writeHead(416, { "content-length": 0 }).end()
     if (before) await nap(before)
     const start = whole ? 0 : from, rest = Buffer.from(b.subarray(start)); if (lie) rest[rest.length - 1] ^= 1
@@ -229,6 +230,42 @@ for (const recovers of [true, false]) {
   const bits = has => { const b = Buffer.alloc(5); prints.forEach((_, n) => { if (has(n)) b[n >> 3] |= 1 << (n & 7) }); return b }, speed = ms => () => ({ slow: ms })
   const go = async (name, ...all) => { const h = home(name); mkdirSync(h.data); await h.run("copy", all[0].link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify(all.map(s => ({ link: s.link })))); const from = Date.now(), r = await h.run("resume", "--keep-free", "0"); return { ms: Date.now() - from, right: r.code === 0 && (await fromCbz(readFileSync(`${h.folder}/Long.cbz`))).release?.print === release } }
   const once = (...all) => { const asked = all.flatMap(s => s.asked.map(a => a.print)); return asked.length === 40 && new Set(asked).size === 40 }
+  // Hold replies so that wire timing cannot reorder the decisions we observe.
+  const blocked = async has => {
+    const held = []
+    const s = await serve(() => ({ gate: new Promise(resume => held.push(resume)) }), wide, bits(has))
+    return { ...s, held, open() { s.line(() => ({})); for (const resume of held) resume() } }
+  }
+  { const a = await blocked(() => true), b = await blocked(n => n < 30), h = home("window")
+    try {
+      await h.run("copy", a.link, "--later", "--keep-free", "0")
+      writeFileSync(h.data + "/sources.json", JSON.stringify([{ link: a.link }, { link: b.link }]))
+      const p = h.start("resume", "--keep-free", "0")
+      await until(() => a.held.length >= 4 && b.held.length >= 4)
+      // Both availability replies have arrived. Pick three untouched common pages, whatever the initial shuffle.
+      const taken = new Set([...a.asked, ...b.asked].map(q => q.print))
+      const at = prints.findIndex((_, n) => n < 28 && prints.slice(n, n + 3).every(print => !taken.has(print)))
+      const read = await h.run("read", release, "--page", String(at + 1))
+      T("the reader moved while all eight slots were busy", at >= 0 && read.code === 0 && a.held.length === 4 && b.held.length === 4)
+      for (let i = 0; i < 3; i++) {
+        a.held[i]()
+        await until(() => a.held.length >= 5 + i)
+      }
+      const next = a.asked.slice(4).map(q => prints.indexOf(q.print))
+      T("the current page, the next one, then a page only one ferry has",
+        next.length === 3 && next[0] === at && next[1] === at + 1 && next[2] >= 30 && b.held.length === 4, `reading at ${at}, got ${next}`)
+      a.open(); b.open()
+      T("moving the reading window left no page behind", (await p.done).copied === 1 && once(a, b))
+    } finally { a.open(); b.open(); a.off(); b.off() } }
+  { const all = await Promise.all(Array.from({ length: 5 }, (_, i) => blocked(n => n % 5 === i)))
+    try {
+      const done = go("limits", ...all)
+      await until(() => all.every(s => s.requests.some(url => url.startsWith("/have/"))) && all.flatMap(s => s.held).length >= 16)
+      const busy = all.map(s => s.held.length)
+      for (const s of all) s.open()
+      T("at most four page requests per ferry and sixteen in total", (await done).right && once(...all)
+        && busy.every(n => n <= 4) && busy.reduce((a, b) => a + b) === 16, busy.join())
+    } finally { for (const s of all) { s.open(); s.off() } } }
   // Keep four requests busy together so the other hands keep checking what this same ferry has.
   for (const answers of [true, false]) {
     const first = new Set(), a = await serve(print => {

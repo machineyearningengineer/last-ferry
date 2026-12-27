@@ -61,13 +61,25 @@ fn off_scale(look: &Look, line: &str) -> Option<&'static str> {
         return Some("picks its own corner, so a theme can't change it");
     }
     let timed = given(line, "transition").any(|v| {
-        v.split([' ', ',', '"']).filter(|t| t.starts_with(|c: char| c.is_ascii_digit())).any(|t| {
-            let ms =
-                t.strip_suffix("ms").map(str::to_string).or_else(|| Some(t.strip_suffix('s')?.to_string() + "000"));
-            !ms.and_then(|t| t.parse().ok()).is_some_and(|t: u32| look.pace.contains_key(&t))
-        })
+        v.split([' ', ',', '"', '`'])
+            .filter(|t| t.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
+            .any(|t| !duration(t).is_some_and(|ms| look.pace.contains_key(&ms)))
     });
     timed.then_some("picks its own time to move")
+}
+
+/// Parse decimal CSS times without rounding a fraction of a millisecond onto the scale.
+fn duration(token: &str) -> Option<u32> {
+    let (number, places) = match token.strip_suffix("ms") {
+        Some(ms) => (ms, 0),
+        None => (token.strip_suffix('s')?, 3),
+    };
+    let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.len() > places || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    format!("{whole}{fraction:0<places$}").parse().ok()
 }
 
 /// What a line gives one of its settings, such as `8` for `gap=8`.
@@ -182,7 +194,9 @@ mod tests {
             "row(padding=\"var(--safe-top) max(16px, var(--safe-right)) 8px\")",
             "row(border-radius=look.pill_corner)",
             "row(width=20, height=20, border-radius=99)",
-            "text(a, transition=\"opacity 300ms ease\")",
+            r#"text(a, transition="opacity 0.5s ease")"#,
+            r#"text(a, transition="opacity .300s ease 0.09s")"#,
+            r#"text(a, transition="opacity 300ms ease")"#,
             "text(a, transition=\"opacity 700ms ease 1s\")",
         ] {
             assert_eq!(count(good), 0, "{good}");
@@ -198,7 +212,9 @@ mod tests {
             "row(margin-top=-9)",
             "row(border-radius=24)",
             "row(border-radius=99)",
-            "text(a, transition=\"opacity 301ms ease\")",
+            r#"text(a, transition="opacity .301s ease")"#,
+            r#"text(a, transition="opacity .30001s ease")"#,
+            r#"text(a, transition="opacity 301ms ease")"#,
             "text(a, transition=\"opacity 2s ease\")",
         ] {
             assert_eq!(count(bad), 1, "{bad}");

@@ -253,7 +253,7 @@ impl Shelf {
             let at = last + 1 + rank(&times, *at);
             facts.push(Fact { about: about.clone(), what: what.clone(), spot: 0, value: value.clone(), at });
         }
-        let marks = self.marks_since(newest)?;
+        let marks = self.marks_since(newest, &back)?;
         self.write(&facts)?;
         self.say_again(&marks)?;
         self.set("undo", "")?;
