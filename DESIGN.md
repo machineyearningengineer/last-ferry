@@ -103,6 +103,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Plain` | Any other button with words. |
 | `Pale` | The same, on the night, whatever theme the rest wears. |
 | `Head` | The top of every sheet: what it is, and a way out. It stays put while the rest scrolls. |
+| `NoteField` | A note uses the same paper and outline as a short field. Return adds a line. |
 | `Field` | Somewhere to paste or type one thing. Return does the same as the button under it. |
 | `Secret` | Somewhere to type a password. Nobody can read it over your shoulder, and your device can fill it in. |
 | `Round` | A button with a picture, for floating over somebody's pages. |
@@ -123,7 +124,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 
 Draw the route once per view. When the chapter list is visible, put the count beside the language and leave the stops to the list. In About, the summary stands alone. Chapter lists and standalone summaries use the same 14-point stops and 2-point line. Leave 4 points between each stop and the next dash. A single chapter needs one stop. For two to six chapters, show each stop when all are unread or all are finished. For longer series, show the ends. While reading, use the progress route. The chapter list alone knows which chapters were skipped.
 
-Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate and Tag share a 40-point outline and a 48-point tap area. Use the same wide chevron for filters and rating choices. Dashes belong to progress, never to a button outline.
+Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate and Tag share a 40-point outline and a 48-point tap area. Use the same wide chevron for filters and rating choices. Dashes mark the route ahead or the perforated edge of a sliding rail. Keep button and field outlines solid.
 
 Every gap is one of these.
 
@@ -191,6 +192,12 @@ Colours, sizes, corners and icons are in [`brand/look.json`](brand/look.json). C
 Gaps and times are there too, but as a list to pick from. A screen writes the number, and `cargo gate` refuses one that isn’t on the list. It checks the app, not the site.
 
 `cargo gate` refuses words too faint to read, a colour that a theme couldn’t reach, buttons too small to press, a screen that picks its own colour, size, gap, corner or time, a word we don’t say, and a table here that’s out of date.
+
+## Paper and controls
+
+Keep the reading surface and side panels opaque. Use the theme’s panel colour, card corners and a two-point solid rule for text fields, passwords and notes. Align adjacent field edges. Return adds a line inside a note. In a search or single-line field, preserve its submit action.
+
+Use the system window controls, toolbar search, menus, file pickers, text selection and keyboard focus. Let the system handle transparency there. Keep Ferry’s own controls and content legible when transparency or motion is reduced.
 
 ## Movement and focus
 
