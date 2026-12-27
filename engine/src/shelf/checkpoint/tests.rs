@@ -132,9 +132,13 @@ fn future_and_damaged_records_cannot_be_overwritten_by_an_older_reader() -> R<()
     let sql = "insert into yours.checkpoint(shelf, window, revision, record) values (?, ?, 7, ?)";
     let mut extension = reading(3);
     extension["unknownOptional"] = json!(true);
-    for (n, bytes) in [serde_json::to_vec_pretty(&future)?, serde_json::to_vec(&extension)?, vec![0xff], b"{".to_vec()]
-        .into_iter()
-        .enumerate()
+    // Even the bounded prefix is valid JSON. One byte past the limit must still cause refusal.
+    let mut oversized = serde_json::to_vec(&reading(1))?;
+    oversized.resize(ferry_continuation::MAX_BYTES * 10, b' ');
+    for (n, bytes) in
+        [serde_json::to_vec_pretty(&future)?, serde_json::to_vec(&extension)?, vec![0xff], b"{".to_vec(), oversized]
+            .into_iter()
+            .enumerate()
     {
         let w = n + 1;
         s.db.run(sql, params![s.folder(), w as i64, bytes])?;
@@ -216,15 +220,29 @@ fn repeated_restoration_and_identical_saves_cost_zero_writes_on_a_large_shelf() 
     let release = s.works(&[], 1)?[0].release.ok_or("no release")?;
     let mut record = reading(2);
     record["primary"]["release"] = json!(release);
+    save(s, 32, 0, &record)?;
+    let request = r#"{"op":"load","window":32}"#;
+    let cost = || -> R<_> {
+        let (opened, work) = crate::shelf::db::performance::reads(|| s.window_state(request))?;
+        assert_eq!(opened["available"], true);
+        assert_eq!(opened["record"], record);
+        let [calls, steps, rows, scans] = work;
+        eprintln!("{calls} statements, {steps} SQLite steps, {rows} result rows, {scans} full scan steps");
+        assert!(calls > 0 && steps > 0 && rows > 0);
+        assert_eq!(scans, 0);
+        Ok(work)
+    };
+    let small = cost()?;
     let change = s.begin()?;
     for n in 1..1200u32 {
         let path = s.root.join(format!("Series {}/Chapter {}.cbz", n / 20, n % 20));
         s.save(Path::new(&path), stamp(n.into()), &holds(&[n + 1000, n + 3000]))?;
     }
     change.commit()?;
-    save(s, 32, 0, &record)?;
     let before = writes(s)?;
-    let request = r#"{"op":"load","window":32}"#;
+    let large = cost()?;
+    assert_eq!([large[0], large[2]], [small[0], small[2]]);
+    assert!(large[1] <= small[1] + 50, "restore grew with unrelated chapters");
     let mut durations = Vec::new();
     for _ in 0..200 {
         let from = Instant::now();

@@ -98,3 +98,32 @@ fn positional_arrays_are_not_named_records_or_anchors() {
         assert!(Checkpoint::receive(bad.to_string().as_bytes(), to).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn limits_apply_to_bytes_and_shape_even_if_json_would_otherwise_parse() -> Result<(), &'static str> {
+    let to = Print::of(b"recipient");
+    let mut record = json!({"version":2, "intent":"draft", "draft":"é".repeat(4096),
+        "primary":{"release":Print::of(b"comic"),"place":"2"}});
+    let mut raw = record.to_string().into_bytes();
+    raw.resize(MAX_BYTES, b' ');
+    let valid = Checkpoint::decode(&raw)?;
+    raw.push(b' ');
+    assert!(Checkpoint::decode(&raw).is_err());
+    let mut preview = valid.project(to)?;
+    preview.resize(512, b' ');
+    Checkpoint::receive(&preview, to)?;
+    preview.push(b' ');
+    assert!(Checkpoint::receive(&preview, to).is_err());
+
+    record["draft"] = json!(format!("{}x", "é".repeat(4096)));
+    assert!(Checkpoint::decode(record.to_string().as_bytes()).is_err());
+    record["draft"] = json!("short");
+    record["primary"]["selection"] = json!(vec![0; 4000]);
+    let wide = record.to_string();
+    assert!(wide.len() < MAX_BYTES);
+    assert!(Checkpoint::decode(wide.as_bytes()).is_err());
+    let deep = format!(r#"{{"primary":{}0{}}}"#, "[".repeat(4000), "]".repeat(4000));
+    assert!(deep.len() < MAX_BYTES);
+    assert!(Checkpoint::decode(deep.as_bytes()).is_err());
+    Ok(())
+}
