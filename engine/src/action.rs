@@ -71,6 +71,7 @@ impl Action {
         for (name, value) in told {
             let need = self.needs.iter().find(|n| n.name == name);
             let fits = match need.ok_or_else(|| format!("{} doesn't take {name}", self.name))?.kind {
+                Kind::Text if self.name == "marks" && name == "before" => value.is_string() || value.is_u64(),
                 Kind::Text | Kind::Secret => value.is_string(),
                 Kind::Number => value.is_u64(),
                 Kind::Yes => value.is_boolean(),

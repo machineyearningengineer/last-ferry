@@ -127,6 +127,9 @@ pub(crate) fn tool(a: &Action) -> Value {
     let mut properties = Map::new();
     for need in a.needs {
         let kind = match need.kind {
+            Kind::Text if a.name == "marks" && need.name == "before" => {
+                json!({ "type": ["string", "integer"], "minimum": 0, "description": need.says })
+            }
             Kind::Text | Kind::Secret => json!({ "type": "string", "description": need.says }),
             Kind::Number => json!({ "type": "integer", "minimum": 0, "description": need.says }),
             Kind::Yes => json!({ "type": "boolean", "description": need.says }),

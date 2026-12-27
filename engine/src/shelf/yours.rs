@@ -1,5 +1,6 @@
 //! Where you are in everything, and what you marked.
 mod forget;
+mod marks;
 
 use super::{
     Shelf, liked,
@@ -47,7 +48,7 @@ pub(crate) struct Mark {
     pub(crate) work: Work,
     pub(crate) page: u32,
     pub(crate) print: Print,
-    pub(crate) seen: i64,
+    pub(crate) cursor: String,
 }
 
 /// What a work is known by, whatever it's called and wherever it is.
@@ -273,42 +274,30 @@ impl Shelf {
         all.sort_by_key(|work| work.spot.clone());
         Ok(all)
     }
-    /// Everything you marked, the latest first. One that isn't on this shelf any more is kept, but not shown.
-    pub(crate) fn marks(&self, before: i64, most: usize) -> R<Vec<Mark>> {
-        let sql = "select about, spot, at from yours.fact where what = 'mark' and value <> '' and at < ? order by at desc limit ?";
-        let read = |r: &Row| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get(2)?));
-        let (mut out, mut had, mut before) = (vec![], BTreeSet::new(), before);
-        loop {
-            let some = self.db.all(sql, params![before, most as i64], read)?;
-            for (same, page, seen) in &some {
-                before = *seen;
-                let work = self.db.one(&format!("{WORK} where same = ? limit 1"), [same], Work::read)?;
-                // The same mark is on every version of a chapter, and it's shown once.
-                let Some((work, page)) = work.map(|w| self.marked(w, *page, *seen)).transpose()?.flatten() else {
-                    continue;
-                };
-                let found = self.pages_of(work.id)?;
-                if let Some(f) = usize::try_from(page).ok().and_then(|n: usize| found.get(n.checked_sub(1)?))
-                    && had.insert((work.id, page))
-                {
-                    out.push(Mark { print: f.print, work, page, seen: *seen });
-                }
-                if out.len() == most {
-                    return Ok(out);
-                }
-            }
-            if some.len() < most {
-                return Ok(out);
-            }
-        }
-    }
     /// What to carry on with, the latest first: the work you're in the middle of, or the next one if you finished it.
     pub(crate) fn reading(&self, most: usize) -> R<Vec<(Series, Work)>> {
-        let sql = format!("{SERIES} where seen > 0 order by seen desc limit ?");
+        let sql = "select seen, id from series where seen > 0 and (seen, id) < (?, ?)
+            order by seen desc, id desc limit ?";
         let mut out = vec![];
-        for series in self.db.all(&sql, [most as i64], Series::read)? {
-            let series = self.front(series)?;
-            out.extend(self.now_in(&series)?.map(|work| (series, work)));
+        let mut before = (i64::MAX, i64::MAX);
+        let batch = most.clamp(16, 100);
+        while out.len() < most {
+            let some = self.db.all(sql, params![before.0, before.1, batch as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let last = some.len() < batch;
+            for (seen, id) in some {
+                before = (seen, id);
+                if let Some(series) = self.series_by(id)?
+                    && let Some(work) = self.now_in(&series)?
+                {
+                    out.push((self.front(series)?, work));
+                    if out.len() == most {
+                        break;
+                    }
+                }
+            }
+            if last {
+                break;
+            }
         }
         Ok(out)
     }

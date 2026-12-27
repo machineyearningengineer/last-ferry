@@ -19,6 +19,8 @@ ferry find "nihgt gardn" ~/Comics     # Night Garden (3 works)
 
 `find` takes any part of a name, who made it or a tag, in any language.
 
+`ferry marks --most 20 --json ~/Comics` returns your latest bookmarks. Pass the exact `next` string to `--before` to continue. Stop when `next` is null. Scripts and MCP clients use the same string as `before`. Older numeric timestamps still work, but can skip bookmarks made in the same millisecond.
+
 ```sh
 ferry share --network ~/Comics        # your own devices can reach it now. Nobody else can
 ferry invite Ben ~/Comics             # prints a link for one person

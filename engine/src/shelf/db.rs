@@ -1,4 +1,5 @@
 //! The only way to the database. Every question has to do work in proportion to its answer, and this is where that's checked.
+mod reading;
 use super::rows::Stamp;
 use crate::{R, disk};
 use ferry_core::Print;
@@ -134,6 +135,7 @@ impl Db {
         }
         // Keep the same schema fingerprint so existing shelves gain the index without a rescan.
         db.execute("create index if not exists work_rtl on work(part) where leftward or lang = 'ja'", [])?;
+        reading::upgrade(&mut db)?;
         super::names::letters::upgrade(&mut db)?;
         db.execute("attach ? as yours", [at.with_file_name("yours.db").to_string_lossy()])?;
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
@@ -154,6 +156,7 @@ impl Db {
              primary key(shelf, who, same)) without rowid;",
         )?;
         db.execute("create index if not exists yours.theirs_same on theirs(shelf, same, who)", [])?;
+        db.execute("create index if not exists yours.fact_mark_page on fact(at, about, spot) where what = 'mark' and value <> ''", [])?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
         db.execute("create index if not exists yours.fact_now on fact(at) where what = 'now'", [])?;
         for (name, on) in [("private_by", "private"), ("fact_is", "is"), ("fact_joined", "joined")] {
