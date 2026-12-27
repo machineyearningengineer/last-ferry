@@ -103,7 +103,7 @@ try {
   assert.equal(body.preset, "lively")
   envelope.body = JSON.stringify({ ...body, preset: "quiet" })
   writeFileSync(file, JSON.stringify(envelope))
-  refused("changed-reader", changed, /not signed by this publisher/i, current)
+  refused("changed-reader", changed, /missing or conflicting group decision/i, current)
   console.log("ok  a changed decision is refused even with the right latest ID")
 
   const gap = clone(talk, "gap")

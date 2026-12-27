@@ -124,3 +124,25 @@ const moved = join(root, "moved")
 cpSync(talk, moved, { recursive: true })
 check("copying the folder preserves policy without transferring authority",
   run("owner", "rules", group, moved).preset === "lively" && refused("new", "rules", group, moved, "--preset", "quiet"))
+
+// Junk at the front, middle or end of a signed history cannot close the group.
+const clean = rules()
+const prefix = readdirSync(talk).find(s => s.endsWith(".decision")).split("-")[0]
+const bad = join(talk, prefix + "-" + "0".repeat(64) + ".decision")
+writeFileSync(bad, "?")
+const afterJunk = invoke("owner", "rules", group, talk)
+rmSync(bad)
+const atCapacity = post("reader", "Having second thoughts")
+const forReview = post("owner", "For review")
+policy("lively", "--off")
+const count = readdirSync(talk).filter(n => n.startsWith(release + "-") && n.endsWith(".comment")).length
+for (let i = count; i < 4096; i++) writeFileSync(join(talk, release + "-" + i + ".comment"), "")
+const retracted = invoke("reader", "respond", group, talk, release, atCapacity.id, "retract")
+writeFileSync(join(talk, release + "-more.comment"), "")
+const visibleAgain = invoke("new", "comments", group, talk, release, "--reveal")
+const hidden = invoke("owner", "moderate", group, talk, "hide", forReview.id, ...on)
+assert.deepEqual([afterJunk, retracted, visibleAgain, hidden].map(x => x.status), [0,0,0,0])
+const afterRules = JSON.parse(afterJunk.stdout)
+check("a malformed decision cannot displace the agreed chain", afterRules.latest === clean.latest && afterRules.ignored === 1)
+check("at capacity and after restart, a writer can retract and a moderator can hide",
+  !visible(atCapacity.id) && !visible(forReview.id) && state(forReview.id) === "hidden")
