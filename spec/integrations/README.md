@@ -28,7 +28,7 @@ Return HTTP 200 with UTF-8 `application/atom+xml` feeds in `http://www.w3.org/20
 | Effect | Request and response |
 |---|---|
 | `catalogue.read` | GET `B`, follow `subsection` to `B/series/S` and `next` to the indicated feed page. Both relations require `application/atom+xml`. End pagination by omitting `next`. Only this effect may run during approved preview. |
-| `page.read` | GET one PSE image. Return a PNG or JPEG matching its link. The server sees the page number. A page request must leave saved progress unchanged. |
+| `page.read` | GET one PSE image. Return a PNG or JPEG matching its link. The server sees the page number. A conforming server must leave saved progress unchanged. A matching catalogue cannot prove this behavior. |
 | `library.keep` | GET the chosen CBZ and keep it privately. Return `application/x-cbz` or `application/zip`. No progress write or sharing follows from this choice. |
 | `progress.read` | Compare explicitly via GET `P/api/Reader/get-progress?chapterId=C`. Send `x-api-key: K`. Return JSON with the four matching IDs and `pageNum`. |
 | `progress.write` | Only on separate confirmation, POST `P/api/Reader/progress` with `x-api-key: K`, `Content-Type: application/json` and those five integer fields. The pinned success response is JSON `true`. |
@@ -38,6 +38,8 @@ For navigation, append at most one `page=N` or `pageNumber=N` query. Ferry also 
 Each book has a link with relation `http://opds-spec.org/acquisition` or `http://opds-spec.org/acquisition/open-access`. Use `B/series/S/volume/V/chapter/C/download/NAME.cbz`. The decoded filename must be a single segment without slash, backslash, percent, question mark or fragment sign. Omit all options except optional `markAsRead`. The reader replaces the entire query with `markAsRead=false`.
 
 For streaming, include relation `http://vaemendis.net/opds-pse/stream`, type `image/png` or `image/jpeg` and a `count` attribute in namespace `http://vaemendis.net/opds-pse/ns` from 1 to 5000 inclusive. Use `B/image` with exactly one each of `seriesId=S`, `volumeId=V`, `chapterId=C`, `libraryId=L` and literal `pageNumber={pageNumber}`. Keep query order. Match the archive IDs. Replace the placeholder with the one-based requested page minus one. Remove every supplied `saveProgress` including mixed case and percent-encoded names, then append one `saveProgress=false`. The archive flag receives the same name normalization.
+
+Ferry [tested this opt-out with Kavita 0.9.2.0](../../research/server-pages.md). Older or modified deployments may change the bookmark while serving an image. Treat the installed version as unknown unless independently verified. Before requesting the first image, warn that streaming may move the saved place. This applies even when the server advertises no progress API.
 
 For progress, zero means no progress or the first page. Do not send an unfinished first page. Otherwise send the zero-based page or the full page count for a completed chapter (`"finished": true` in the trace). For example, page 3 of 4 sends 2 and completion sends 4. A real server can return zero IDs for no progress. The example uses matching IDs throughout.
 

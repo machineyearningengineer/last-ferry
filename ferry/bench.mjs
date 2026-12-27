@@ -1,7 +1,8 @@
 // How fast is it, and how many hands should it use? Makes 2.4 GB of chapters, so it needs about 8 GB free. node ferry/bench.mjs
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync, execFileSync } from "node:child_process"; import { randomBytes } from "node:crypto"; import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { cpus, tmpdir } from "node:os"; import { zip } from "../prototype/onefile.mjs"
 import { link as invited } from "./invited.mjs"
-const FERRY = new URL("../target/release/ferry", import.meta.url).pathname, tmp = mkdtempSync(tmpdir() + "/ferry-bench-"), A = tmp + "/a", GB = 240 * 20 * 500 * 1024 / 1e9
+const FERRY = fileURLToPath(new URL("../target/release/ferry", import.meta.url)), tmp = mkdtempSync(tmpdir() + "/ferry-bench-"), A = tmp + "/a", GB = 240 * 20 * 500 * 1024 / 1e9
 const timed = (cmd, ...a) => {
   const t = performance.now(), r = spawnSync(cmd, a, { encoding: "utf8", maxBuffer: 1e8 })
   if (r.error) throw r.error

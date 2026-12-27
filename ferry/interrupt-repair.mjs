@@ -1,5 +1,6 @@
 // node ferry/interrupt-repair.mjs [seed]. Kill only our repair process, at seeded
 // byte offsets in the replacement it writes. The intact pages come from this disk.
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
 import { once } from "node:events"
@@ -14,7 +15,7 @@ const seed = Number(process.argv[2] ?? 261226)
 assert(Number.isInteger(seed) && seed > 0 && seed <= 0xffffffff, "Pass a positive 32-bit seed")
 let state = seed
 const draw = n => { state ^= state << 13; state ^= state >>> 17; state ^= state << 5; return (state >>> 0) % n }
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-interrupt-repair-"), shelf = tmp + "/shelf", data = tmp + "/data"
 const file = shelf + "/Tide.cbz", donor = shelf + "/Spare.cbz", args = [shelf, "--data", data]
 const repair = ["repair", ...args, "--keep-free", "0"]
