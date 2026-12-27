@@ -177,7 +177,7 @@ impl Ours {
         }
         let (by, print) = (self.name(), all.last().ok_or("a note is never nothing")?.0);
         let number = facts.iter().map(|f| f.at).max().and_then(|at| at.try_into().ok()).unwrap_or(0);
-        let notice = list::seal(&Latest { by, number, list: print }, &self.key)?;
+        let notice = list::seal(&Latest { shelf: None, by, number, list: print }, &self.key)?;
         Ok(Closed { notice, print, notes: all })
     }
     fn look_in(&self, mut note: Vec<u8>) -> R<Inside> {

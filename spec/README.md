@@ -28,6 +28,8 @@ That’s the whole protocol. A dock is a folder with those two kinds of file in 
 
 A **notice** is the only file that ever changes. It’s under 8 KB and says “my newest list is this print, and it’s number 7”. So asking “anything new?” costs the same for a shelf of ten works or a million, and everything it leads to can be kept for ever.
 
+A publisher sharing multiple folders gives each one a random, persistent `shelf` identifier in its signed notice. Compare sequence numbers within the same key and shelf. A replaced signing key stays replaced across every shelf. Older notices without an identifier share one history per key. A folder name, address or invitation does not identify a version history.
+
 A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists files. Ours are mostly pictures, so we call them pages everywhere else.
 
 **A long shelf comes in parts,** so one new chapter doesn’t send the whole list again. `items` is the start of the shelf, and `parts` names the rest, in order. Each part is a file under its own print: a bare JSON list of entries, up to 1 MB. Nobody signs it, because the signed shelf already names its exact bytes. A shelf and its parts are never more than 64 MB together. Keep the parts you have, and you only ask for the ones you don’t.
@@ -147,7 +149,7 @@ A chapter is always finite, because its list is signed and never changes. A seri
 1. Check a page’s fingerprint before showing it, saving it or passing it on.
 2. Never read more bytes than the list said, and refuse a list with no sizes.
 3. The order of a list is the reading order. Never sort by `label`.
-4. `number` only goes up, unless the key is newer. Refuse a notice older than the newest one you’ve seen, and refuse two different notices with the same key and number. Dates are for people, and decide nothing.
+4. Within a shelf, `number` only goes up unless the key is newer. Refuse an older notice for that shelf and conflicting notices with the same key, shelf identifier and number. Dates are for people, and decide nothing.
 5. An address suggested by a list must be HTTPS, and can’t point into somebody’s home network unless you started there.
 6. Skip a dock that is silent, wrong or missing, and try the next. Slow isn’t silent. Ask the next one for the rest of the page with `Range`, and check the whole page at the end.
 7. Words are plain text. Never treat them as HTML.

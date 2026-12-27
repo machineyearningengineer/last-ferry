@@ -10,7 +10,8 @@
         "kind": { "type": "text", "what": "Always latest" },
         "by": { "type": "key", "what": "Whoever signed it" },
         "number": { "type": "count", "what": "Only goes up. A lower one is ignored" },
-        "list": { "type": "print", "what": "Fingerprint of the newest list: a shelf, or one release" }
+        "list": { "type": "print", "what": "Fingerprint of the newest list: a shelf, or one release" },
+        "shelf": { "type": "print", "optional": true, "what": "Stable random identifier of this shelf under the signing key. Omitted on older shelves and single releases" }
       }
     },
     "release": {
