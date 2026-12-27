@@ -45,7 +45,11 @@ try {
   assert.deepEqual(minimal, { id: minimal.id, build: draft.build, category: "bug", observed: "Try again",
     expected: "", reproduction: "", workaround: "" })
   assert.match(run(["feedback", root], "Try again"), /nothing sent/i)
-  for (const flag of ["--send", "--approve", "--to", "--observed"]) run([...cli, flag], "Try again", false)
+  // Unknown flags fail before Ferry reads stdin. Writing a draft can race the exit (EPIPE).
+  for (const flag of ["--send", "--approve", "--to", "--observed"]) {
+    const error = run([...cli, flag], undefined, false)
+    assert.ok(error.includes("feedback doesn't take " + flag), error)
+  }
   for (const secret of ["ferry://private-example", "reader@example.org", "/Users/private/file", "Bearer private-example"]) {
     const error = run(cli, secret, false)
     assert.ok(error.length > 0 && !error.includes(secret))
