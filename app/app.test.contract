@@ -279,25 +279,6 @@ test "opening the same chapter again uses its fresh bookmarks":
   expect state ready == true
   expect state marked == false
 
-test "Add and More fit a small phone and close before opening a destination":
-  size 320x480
-  clock data
-  tap "new"
-  expect tree has "add"
-  expect tree missing "marks"
-  expect layout "shelf-menu" right <= 304
-  expect layout "shelf-menu" bottom <= 464
-  tap "dismiss-menu"
-  expect tree missing "shelf-menu"
-  tap "other"
-  expect tree has "marks"
-  expect tree missing "add"
-  expect layout "shelf-menu" bottom <= 464
-  tap "privacy-open"
-  clock settle
-  expect tree missing "shelf-menu"
-  expect tree has "privacy-feedback"
-
 test "every bookmark is in one list, and opens its page":
   size 466x678
   clock data
@@ -366,6 +347,25 @@ test "a chapter can be marked as read without opening it":
   clock data
   clock settle
   expect state undoable == ""
+
+test "Add and More fit a small phone and close before opening a destination":
+  size 320x480
+  clock data
+  tap "new"
+  expect tree has "add"
+  expect tree missing "marks"
+  expect layout "shelf-menu" right <= 304
+  expect layout "shelf-menu" bottom <= 464
+  tap "dismiss-menu"
+  expect tree missing "shelf-menu"
+  tap "other"
+  expect tree has "marks"
+  expect tree missing "add"
+  expect layout "shelf-menu" bottom <= 464
+  tap "privacy-open"
+  clock settle
+  expect tree missing "shelf-menu"
+  expect tree has "privacy-feedback"
 
 test "Privacy explains local reporting without changing the shelf":
   size 320x640
