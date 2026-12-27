@@ -1,7 +1,8 @@
 // Your own devices, checked from outside: real ferries that pair, swap what was read, and are told to stop. node ferry/devices.test.mjs
 import { fileURLToPath } from "node:url"
+import { command, png, reporter } from "./fixtures.mjs"
+import { DatabaseSync } from "node:sqlite"
 import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
@@ -10,18 +11,14 @@ import { link as invited } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-devices-"), stops = new Map()
-let bad = 0
+const { check: T, exit } = reporter()
 process.on("exit", () => { for (const stop of stops.values()) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
-const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
-const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(2000)])
+const picture = png(2000)
 const wait = ms => new Promise(ok => setTimeout(ok, ms))
 
-const ferry = (who, name, ...a) => new Promise(ok => {
-  const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
-  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("close", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
-})
+const ferry = command(FERRY, tmp, true)
 const share = (who, port = 0) => new Promise(ok => {
-  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", `${port}`, "--data", `${tmp}/${who}-data`]); let said = ""; stops.set(who, () => new Promise(gone => { p.on("exit", gone); p.kill("SIGKILL") }))
+  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", `${port}`, "--data", `${tmp}/${who}-data`]); stops.set(who, () => new Promise(gone => { p.on("exit", gone); p.kill("SIGKILL") }))
   invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 // The same chapters under different folder names, because nobody keeps two devices the same.
@@ -35,8 +32,19 @@ const page = async (who, n = 5) => (await works(who)).find(w => w.pages === n).p
 { const early = await ferry("desk", "pair"); T("pairing says what it needs first", early.code === 2 && /share --network/.test(early.said)); const alone = await ferry("desk", "sync"); T("and with one device there's nobody to ask", alone.code === 0 && alone.is.devices.length === 0) }
 const link = await share("desk"), key = link.split("#")[1]
 await ferry("desk", "read", await release("desk", 5), "--page", "4")
-const pair = await ferry("desk", "pair"), join = pair.is.link
-T("a pairing link is one line, and works for ten minutes", pair.code === 0 && /^ferry:\/\/[^/]+\/\?pair=[^#]+#/.test(join), join.replace(/pair=[^#]+/, "pair=…").slice(0, 40) + "…")
+// Advance only the disposable shelf's deadline. A second link below checks the real lifetime.
+{
+  const temporary = await ferry("desk", "pair")
+  const home = `${tmp}/desk-data`, db = new DatabaseSync(`${home}/${readdirSync(home).find(f => /^[0-9a-f]+-.*\.db$/.test(f))}`)
+  try {
+    const expired = db.prepare("update own set value = replace(value, ?, ' 0 ') where name = 'pair'").run(` ${temporary.is.until} `)
+    if (expired.changes !== 1) throw Error("No pairing deadline to expire")
+  } finally { db.close() }
+  const attempt = await ferry("stranger", "join", temporary.is.link)
+  T("a pairing link stops at its deadline", attempt.code === 2 && !existsSync(`${tmp}/stranger-data/ours`))
+}
+const beforePair = Math.floor(Date.now() / 1000), pair = await ferry("desk", "pair"), afterPair = Math.floor(Date.now() / 1000), join = pair.is.link
+T("a pairing link is one line, and works for ten minutes", pair.code === 0 && pair.is.until >= beforePair + 600 && pair.is.until <= afterPair + 600 && /^ferry:\/\/[^/]+\/\?pair=[^#]+#/.test(join), join.replace(/pair=[^#]+/, "pair=…").slice(0, 40) + "…")
 
 // Somebody listening while a new device joins.
 const heard = [], tap = createServer(a => { const b = connect(+new URL(link).port, "127.0.0.1"); for (const [x, y] of [[a, b], [b, a]]) { x.on("data", d => heard.push(d)); x.on("error", () => {}); x.pipe(y) } })
@@ -47,7 +55,7 @@ await new Promise(ok => tap.listen(0, "127.0.0.1", ok))
 { const r = await ferry("stranger", "join", join); T("the link doesn't work twice", r.code === 2 && !existsSync(`${tmp}/stranger-data/ours`), r.said.trim().slice(0, 90)) }
 
 const both = async () => { const r = await ferry("tablet", "sync"); return r.code === 0 ? r.is.devices : r.said }
-{ await ferry("tablet", "read", await release("tablet", 5), "--page", "5"); await ferry("tablet", "mark", await release("tablet", 3), "--page", "2"); const r = await both(); T("each knows the other is there", r.every(d => d.name && d.link) && (await ferry("desk", "sync")).is.devices.every(d => d.name && d.link === null)); T("what you read on one is on the other", await page("desk") === 5 && r.length === 1, JSON.stringify(r)); T("so is what you marked", (await ferry("desk", "marks")).is.marks?.length === 1) }
+{ await ferry("tablet", "read", await release("tablet", 5), "--page", "5"); await ferry("tablet", "mark", await release("tablet", 3), "--page", "2"); const r = await both(), desk = (await ferry("desk", "sync")).is.devices; T("each knows the other is there", r.length === 1 && r.every(d => d.name && d.link) && desk.length === 1 && desk.every(d => d.name && d.link === null)); T("what you read on one is on the other", await page("desk") === 5 && r.length === 1, JSON.stringify(r)); T("so is what you marked", (await ferry("desk", "marks")).is.marks?.length === 1) }
 { await ferry("desk", "read", await release("desk", 5), "--off"); await both(); T("taking it back sticks on both", await page("tablet") === null && await page("desk") === null); await both(); await both(); T("and it stays taken back", await page("tablet") === null && await page("desk") === null) }
 { const id = async who => (await ferry(who, "series")).is.series[0].id; await ferry("tablet", "turn", await id("tablet"), "rtl"); await both(); const at = await ferry("desk", "shelf", "--series", await id("desk")); const way = await ferry("desk", "pages", await release("desk", 3)); T("a choice for a series finds it under another folder name", way.is.way === "rtl", JSON.stringify(way.is.way ?? at.is).slice(0, 60)) }
 
@@ -125,4 +133,4 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
   await Promise.all(Array.from({ length: 6 }, async () => { for (let w; w = todo.pop();) await ferry("desk", "read", w.release) })); await ferry("phone", "sync"); const done = (await all("phone")).filter(w => w.done).length
   T("a long note crosses in pieces, and nothing's missed", count === 270 && done === count, `${done} chapters`) }
 
-process.exit(bad ? 1 : 0)
+exit()

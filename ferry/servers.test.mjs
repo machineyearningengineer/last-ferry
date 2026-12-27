@@ -6,9 +6,8 @@ import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { networkInterfaces, tmpdir } from "node:os"
-import { connect as secure } from "node:tls"
 import { zip } from "../prototype/onefile.mjs"
-import { invite, keyOf, own, proof } from "./invited.mjs"
+import { guest, invite, keyOf, own } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-servers-"), stops = []
@@ -23,15 +22,16 @@ const sha = b => createHash("sha256").update(b).digest("hex")
 const comic = (pages, info) => zip([...pages.map((p, i) => [`${i + 1}.png`, p]), ...(info ? [["ComicInfo.xml", Buffer.from(info)]] : [])])
 
 // The pretend server. Komga's side wants a name and password, Kavita's has a key in every address.
-const KEY = randomBytes(16).toString("hex"), PASSWORD = "Sëcret-" + randomBytes(8).toString("hex"), asked = [], strays = []
+const KEY = randomBytes(16).toString("hex"), PASSWORD = "Sëcret-" + randomBytes(8).toString("hex"), strays = []
 const real = name => readFileSync(new URL(`servers/${name}.xml`, import.meta.url), "utf8")
 const NAMED = "<ComicInfo><Series>Harbour Lights</Series></ComicInfo>", lights = [1, 2, 3, 4].map(() => [picture(), picture()]), file = {}, page = {}
 const stray = createServer((q, s) => { strays.push(q.url); s.end("no") }); await new Promise(ok => stray.listen(0, ok))
 const away = `http://localhost:${stray.address().port}`
 const feed = (title, books, next = "") => `<feed xmlns="http://www.w3.org/2005/Atom"><title>${title}</title><author><name>Komga</name></author>${next && `<link rel="next" href="${next}"/>`}${books.map(([name, link, type = "application/zip"]) => `<entry><title>${name}</title><link rel="http://opds-spec.org/acquisition" type="${type}" href="${link}"/></entry>`).join("")}</feed>`
 const folders = (title, rows) => `<feed xmlns="http://www.w3.org/2005/Atom"><title>${title}</title><author><name>Komga</name></author>${rows.map(([name, link]) => `<entry><title>${name}</title><link rel="subsection" type="application/atom+xml;profile=opds-catalog;kind=navigation" href="${link}"/></entry>`).join("")}</feed>`
+let requests = 0
 const server = createServer((q, s) => {
-  asked.push(q.url)
+  requests++
   const path = decodeURI(q.url), at = `http://${q.headers.host}`, kavita = path.startsWith("/api/opds/")
   const known = kavita ? path.startsWith(`/api/opds/${KEY}`) : q.headers.authorization === "Basic " + Buffer.from("mira:" + PASSWORD).toString("base64")
   if (!known) { s.writeHead(401, kavita ? {} : { "www-authenticate": 'Basic realm="Realm"' }); return s.end() }
@@ -65,23 +65,10 @@ const share = (who, local = false) => new Promise(ok => { const p = start(who, "
 const files = who => readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => /\.(cbz|part)$/.test(f)).sort()
 /** Opens the server and presses each of these in turn. */
 const go = async (at, ...names) => { let now = await json("ann", "browse", "--at", at); for (const name of names) now = await json("ann", "browse", "--at", now.folders.find(f => f.title.startsWith(name)).at); return now }
-const guest = async (port, link, host = lan) => {
-  const s = await new Promise((ok, no) => { const s = secure({ port, host, rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => ok(s)); s.on("error", no) })
-  const ask = path => new Promise(ok => {
-    if (s.destroyed) throw new Error("The test connection closed before the next request")
-    let got = Buffer.alloc(0)
-    const over = () => { s.off("data", more); s.off("close", over); ok(got.toString("latin1")) }
-    const more = d => { got = Buffer.concat([got, d]); const end = got.indexOf("\r\n\r\n"); if (end > 0 && got.length >= end + 4 + +/content-length: (\d+)/.exec(got.toString("latin1"))[1]) over() }
-    s.on("data", more); s.on("close", over); s.write(`GET ${path} HTTP/1.1\r\nhost: ${host}:${port}\r\n\r\n`)
-  })
-  await ask(`/line/${proof(link, sha(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))))}`)
-  return { ask, end: () => s.destroy() }
-}
-
 // Ann shares a folder called Harbour Lights already, and its comics say the series has another name.
 mkdirSync(`${tmp}/ann/Harbour Lights`, { recursive: true })
 for (const n of [1, 2]) writeFileSync(`${tmp}/ann/Harbour Lights/Chapter ${n}.cbz`, comic([picture()], "<ComicInfo><Series>港の灯</Series></ComicInfo>"))
-const ann = await share("ann"), link = await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, `${lan}:${ann.port}`, "Ben"), key = keyOf(link), g = await guest(ann.port, link)
+const ann = await share("ann"), link = await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, `${lan}:${ann.port}`, "Ben"), key = keyOf(link), g = await guest(`${lan}:${ann.port}`, link)
 const news = () => g.ask(`/by/${key}.json`), first = await news(), nothing = await g.ask(`/f/${"0".repeat(64)}`)
 const near = async print => (await fetch(`${ann.page}/f/${print}`)).status
 
@@ -144,7 +131,7 @@ T("and one who knows its prints hears what they'd hear about nothing", (await pr
 
 // Another device of yours shares a series by that name, and a guest of its own listens while it copies what you kept.
 { mkdirSync(`${tmp}/pad/Long Way`, { recursive: true }); const own = picture(), next = picture(); writeFileSync(`${tmp}/pad/Long Way/Chapter 9.cbz`, comic([own]))
-  const at = `${lan}:${ann.port}`, joined = await run("pad", "join", [/ferry:\/\/[^'\s]+pair=[^'\s]+/.exec((await run("ann", "pair")).said)[0].replace(/\/\/[^/]+/, `//${at}`)]), pad = await share("pad"), d = await guest(pad.port, await invite(FERRY, `${tmp}/pad`, `${tmp}/pad-data`, `${lan}:${pad.port}`, "Dean"))
+  const at = `${lan}:${ann.port}`, joined = await run("pad", "join", [/ferry:\/\/[^'\s]+pair=[^'\s]+/.exec((await run("ann", "pair")).said)[0].replace(/\/\/[^/]+/, `//${at}`)]), pad = await share("pad"), d = await guest(`${lan}:${pad.port}`, await invite(FERRY, `${tmp}/pad`, `${tmp}/pad-data`, `${lan}:${pad.port}`, "Dean"))
   const all = [...prints, sha(long[1][0])], none = await d.ask(`/f/${"0".repeat(64)}`); let on = true, quiet = true, times = 0; const listening = (async () => { while (on) { for (const p of all) quiet &&= await d.ask(`/f/${p}`) === none; times++; await nap(5) } })()
   const copied = await run("pad", "copy", [`http://${at}/#${key}`]); await nap(1500); on = false; await listening
   const shown = await json("pad", "shown"), within = name => files("pad").filter(f => f.startsWith(name + "/")).length, sees = async p => (await d.ask(`/f/${sha(p)}`)).startsWith("HTTP/1.1 200")
@@ -175,7 +162,7 @@ g.end()
   mkdirSync(`${tmp}/${who}/Harbour Lights`, { recursive: true })
   writeFileSync(`${tmp}/${who}/Harbour Lights/Chapter 9.cbz`, comic([ownPage]))
   const { port } = await share(who, true)
-  const visitor = await guest(port, await invite(FERRY, `${tmp}/${who}`, `${tmp}/${who}-data`, `${host}:${port}`), host)
+  const visitor = await guest(`${host}:${port}`, await invite(FERRY, `${tmp}/${who}`, `${tmp}/${who}-data`, `${host}:${port}`))
   const sees = async bytes => (await visitor.ask(`/f/${sha(bytes)}`)).startsWith("HTTP/1.1 200")
   const visible = async (bytes, want) => {
     for (let i = 0; i < 40; i++) { if (await sees(bytes) === want) return true; await nap(150) }
@@ -195,7 +182,7 @@ g.end()
   const report = (...flags) => json(who, "server-sharing", "Komga", ...flags)
   const rejected = async (...flags) => [1, 2].includes((await run(who, "server-sharing", ["Komga", ...flags])).code)
   const apply = (flag, preview) => report(flag, "--confirm", preview.confirm)
-  const fromServer = lights[0][0], original = asked.length
+  const fromServer = lights[0][0], original = requests
   const before = await report(), preview = await report("--share")
   T("one server lists just its private folders", connect.code === 0 && before.server === "Komga" && before.public === false &&
     before.series.length === 2 && [harbour.id, way.id].every(id => before.series.some(s => s.id === id && s.private && s.title)))
@@ -218,11 +205,11 @@ g.end()
     shared.series.length === 2 && shared.series.every(s => !s.private) && await visible(fromServer, true) && await sees(ownPage))
   const others = await json(who, "server-sharing", "Other")
   T("the second server stays private", others.series.length === 1 && others.series[0].id === dawn.id && others.series[0].private && !await sees(second))
-  T("sharing and inspecting never contacted the server", asked.length === original)
+  T("sharing and inspecting never contacted the server", requests === original)
   const latePage = picture()
   page[`${K}/series/5N`] = feed("Night Garden", [["Night 7", "/f/late.cbz"]])
   file["/f/late.cbz"] = comic([latePage])
-  const later = await keep("Night Garden"), afterKeep = asked.length
+  const later = await keep("Night Garden"), afterKeep = requests
   const current = await report()
   T("a new series stays private and invalidates the old folder list", later.private && current.series.length === 3 &&
     current.series.find(s => s.id === later.id).private && !await sees(latePage) &&
@@ -236,7 +223,7 @@ g.end()
   T("adding an independent chapter blocks sharing the mixed folder and the rest of the batch",
     await rejected("--share", "--confirm", clean.confirm) && await rejected("--share") &&
     (await report()).series.every(s => s.private) && !await sees(mixed) && !await sees(fromServer))
-  T("hiding and checking freshness never contacted the server", asked.length === afterKeep)
+  T("hiding and checking freshness never contacted the server", requests === afterKeep)
   visitor.end()
 }
 { const left = readdirSync(`${tmp}/ann-data`).filter(f => statSync(`${tmp}/ann-data/${f}`).isFile()).filter(f => { const raw = readFileSync(`${tmp}/ann-data/${f}`); return [KEY, PASSWORD, `:${PORT}`].some(s => raw.includes(s)) })

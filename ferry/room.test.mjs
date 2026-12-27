@@ -1,5 +1,6 @@
 // Making room, checked from outside: a chapter only leaves a device while another of yours has it, even if both let go at once. node ferry/room.test.mjs
 import { fileURLToPath } from "node:url"
+import { command, png as makePicture, reporter } from "./fixtures.mjs"
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
@@ -12,10 +13,9 @@ import { link as invited } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-room-"), up = {}
-let bad = 0
+const { check: T, exit } = reporter()
 process.on("exit", () => { for (const p of Object.values(up)) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
-const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
-const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
+const picture = makePicture(20000)
 const book = () => zip(Array.from({ length: 4 }, (_, n) => [`${n + 1}.png`, picture()]))
 
 // What's in a CBZ, by the list at its end. Ferry never squeezes what it writes.
@@ -23,12 +23,9 @@ const inside = z => { let at = z.readUInt32LE(z.length - 6); return Array.from({
   const size = z.readUInt32LE(at + 24), long = z.readUInt16LE(at + 28), head = z.readUInt32LE(at + 42), name = z.toString("utf8", at + 46, at + 46 + long), from = head + 30 + z.readUInt16LE(head + 26) + z.readUInt16LE(head + 28)
   at += 46 + long + z.readUInt16LE(at + 30) + z.readUInt16LE(at + 32); return [name, z.subarray(from, from + size)] }) }
 
-const ferry = (who, name, ...a) => new Promise(ok => {
-  const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
-  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("close", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
-})
+const ferry = command(FERRY, tmp, true)
 const share = (who, port = "0") => new Promise(ok => {
-  const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
+  const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`])
   invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL") })
@@ -106,7 +103,10 @@ T("they know where each other are", know)
   for (let n = 0; n < 12; n++) {
     const [a, b] = await Promise.all(["tablet", "laptop"].map(who => ferry(who, "remove", three.release))), here = ["tablet", "laptop"].filter(who => files(who).includes("Chapter 3.cbz"))
     lost += here.length === 0; both += here.length === 2; left += a.is.removed + b.is.removed
-    for (const who of ["tablet", "laptop"]) if (!here.includes(who)) await ferry(who, "resume", "--id", three.release)
+    for (const who of ["tablet", "laptop"]) if (!here.includes(who)) {
+      const resumed = await ferry(who, "resume", "--id", three.release)
+      if (resumed.code !== 0 || !files(who).includes("Chapter 3.cbz")) throw Error(`Round ${n + 1}: ${who} did not restore chapter 3`)
+    }
   }
   T("two that let go of it at the same moment never both do", lost === 0 && left > 0, `12 tries: one let go ${left} times, neither did ${both} times`)
   T("and it came back each time", left > 0 && files("tablet") === files("laptop") && files("tablet").includes("Chapter 3.cbz")) }
@@ -286,4 +286,4 @@ await get(lap, lone)
   T("one that can't write to its folder doesn't count, and that's what it says", shut.is.removed === 0 && existsSync(file("nas")) && /can't write to its comics folder/.test(why(shut)), why(shut)); back("nas")
   const r = await drop(first1, lone); T("and can leave once that's more than a month ago", existsSync(other) && r.is.removed === 1 && !existsSync(file("nas")) && has(lap, lone), why(r)) }
 
-process.exit(bad ? 1 : 0)
+exit()

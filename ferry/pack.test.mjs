@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync, writeSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { onefile, zip } from "../prototype/onefile.mjs"
 
@@ -35,12 +35,12 @@ T("it says what it couldn't take", plain.is.other === 1)
 T("--small is smaller", statSync(at("small.ferry")).size < statSync(at("shelf.ferry")).size * .95, `${statSync(at("shelf.ferry")).size} to ${statSync(at("small.ferry")).size}`)
 { mkdirSync(at("scans")); copyFileSync(`${at("old")}/later.pdf`, `${at("scans")}/later.pdf`); ferry("scans", "pack", at("scans.ferry"), "--small"); ferry("scanned", "unpack", at("scans.ferry")); const [was, now] = [`${at("scans")}/later.pdf`, at("scans.ferry")].map(f => statSync(f).size); T("pages inside a PDF get smaller too, and come back the same", now < was * .9 && prints("scanned") === prints("scans"), `${was} to ${now}`) }
 T("only you can open it, and nothing secret is in it", (statSync(at("shelf.ferry")).mode & 0o777) === 0o600 && !["key", "spare", "device"].some(f => { const at_ = `${at("old-data")}/${f}`; if (!existsSync(at_)) return false; const b = readFileSync(at_), part = b.subarray(0, 32); return raw.includes(part) || raw.includes(part.toString("hex")) }) && !raw.includes("reader.example") && !raw.includes("diary"))
-{ mkdirSync(at("unzipped")); const r = spawnSync("unzip", ["-q", at("shelf.ferry"), "-d", at("unzipped")]); T("any unzip tool opens it", r.error ? true : r.status === 0 && sha(readFileSync(`${at("unzipped")}/comics/broken.cbz`)) === sha(readFileSync(`${at("old")}/broken.cbz`)), r.error ? "no unzip here" : "") }
+{ mkdirSync(at("unzipped")); const r = spawnSync("unzip", ["-q", at("shelf.ferry"), "-d", at("unzipped")]); if (r.error?.code === "ENOENT") console.log("skip unzip is unavailable"); else T("any unzip tool opens it", !r.error && r.status === 0 && sha(readFileSync(`${at("unzipped")}/comics/broken.cbz`)) === sha(readFileSync(`${at("old")}/broken.cbz`)), r.error?.message) }
 
 for (const [who, from] of [["new", "shelf.ferry"], ["tiny", "small.ferry"]]) {
   const r = ferry(who, "unpack", at(from)), [a, b] = of(who), p = ferry(who, "pages", b.release).is
   T(`${from} opens on a computer that has never seen it, with every byte the same`, r.code === 0 && r.is.files === 8 && prints(who) === kept, r.said.trim())
-  T("what you read, marked and chose came along", ferry(who, "about", night(who).id).is.read === 1 && p.page === 3 && p.way === "rtl" && ferry(who, "marks").is.marks.map(m => m.page).join() === "2" && ferry(who, "theme").is.layout.shelf === "list" && ferry(who, "limit").said.includes("7"))
+  T("what you read, marked and chose came along", ferry(who, "about", night(who).id).is.read === 1 && p.page === 3 && p.way === "rtl" && ferry(who, "marks").is.marks.map(m => m.page).join() === "2" && ferry(who, "theme").is.layout.shelf === "list" && ferry(who, "limit").is.limit === 7e9)
   T("but nobody is let in who wasn't", ferry(who, "sites").is.sites.length === 0 && ferry(who, "sync").is.devices.length === 0)
 }
 { const r = ferry("new", "unpack", at("shelf.ferry")); T("unpacking it again adds nothing", r.is.files === 0 && r.is.had === 8 && r.is.heard === 0 && prints("new") === kept) }
@@ -49,7 +49,7 @@ for (const [who, from] of [["new", "shelf.ferry"], ["tiny", "small.ferry"]]) {
 { const mine = book(picture()), c1 = "夜の庭/Chapter 1.cbz"; mkdirSync(`${at("both")}/夜の庭`, { recursive: true }); writeFileSync(`${at("both")}/${c1}`, mine); ferry("both", "limit", "--gigabytes", "3"); ferry("both", "restyle", "--covers", "large")
   for (const _ of [1, 2]) ferry("both", "unpack", at("shelf.ferry")); const now = files("both"), get = f => sha(readFileSync(`${at("both")}/${f}`))
   T("a different file with the same name stays, and the other goes beside it once", get(c1) === sha(mine) && get("夜の庭/Chapter 1 (2).cbz") === sha(readFileSync(`${at("old")}/${c1}`)) && now.length === 9, now.join(", "))
-  T("and what you chose there stays chosen", ferry("both", "limit").said.includes("3") && ferry("both", "theme").is.layout.covers === "large" && ferry("both", "theme").is.layout.shelf === "grid") }
+  T("and what you chose there stays chosen", ferry("both", "limit").is.limit === 3e9 && ferry("both", "theme").is.layout.covers === "large" && ferry("both", "theme").is.layout.shelf === "grid") }
 
 // Things that go wrong.
 T("it never writes over a file", ferry("old", "pack", at("shelf.ferry")).code === 2 && sha(readFileSync(at("shelf.ferry"))) === sha(raw)); T("or packs itself", ferry("old", "pack", `${at("old")}/夜の庭/x.ferry`).code === 2)
