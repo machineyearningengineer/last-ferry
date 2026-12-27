@@ -89,3 +89,112 @@ test("ordinary Mac, simulator and device builds also lock Cargo and propagate fa
   assert.notEqual(cli("mac", "--recipe").status, 0)
   assert.match(cli("mac", "--record-recipe", "Ferry/app/recipe").stderr, /outside both checkouts/)
 })
+
+test("pin the Swift adapter and expose it only to Exact", t => {
+  const { run, file, record, read, tool } = setup(t)
+  const script = read("Ferry/app/recipe-xcrun.sh")
+  file("Exact/target/release/exact", '#!/bin/sh\ncommand -v xcrun > "$HOME/selected"\n')
+  tool("codesign", 'command -v xcrun > "$HOME/signing"')
+  record()
+  file("Ferry/app/recipe-xcrun.sh", script + "\n")
+  assert.match(run("--recipe").stderr, /mismatch in ferry/)
+  file("Ferry/app/recipe-xcrun.sh", script)
+  const r = run("--recipe")
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(read("selected"), /ferry-mac-[^/]+\/xcrun/)
+  assert.match(read("signing"), /\/bin\/xcrun/)
+  assert.throws(() => readFileSync(read("selected").trim()), { code: "ENOENT" })
+})
+
+test("two clean Swift hosts keep paths out of both source locations and linker records",
+  { skip: process.platform !== "darwin" }, t => {
+    const { root, file } = setup(t)
+    const wrapper = join(root, "Ferry/app/recipe-xcrun.sh")
+    const build = name => {
+      const cwd = join(root, name)
+      const source = join(cwd, "Source.swift")
+      const object = join(cwd, "ExactHost.o")
+      const binary = join(cwd, "Ferry")
+      file(name + "/Source.swift", "@main struct App { static func main() { print(#filePath) } }")
+      function swift(...args) {
+        const r = spawnSync("/bin/bash", [wrapper, "--sdk", "macosx", "swiftc", ...args], { cwd:root, env:{...process.env,FERRY_SOURCE_ROOT:cwd}, encoding: "utf8" })
+        assert.equal(r.status, 0, r.stderr)
+      }
+      swift("-parse-as-library", "-swift-version", "5", "-module-name", "ExactHost", source, "-emit-object", "-o", object)
+      swift(object, "-Xlinker", "-dead_strip", "-o", binary)
+      const result = spawnSync(binary, [], { cwd, encoding: "utf8" })
+      assert.equal(result.status, 0, result.stderr)
+      assert.match(result.stdout.trim(), /^(?:\.\/)?Source\.swift$/)
+      const bytes = readFileSync(binary)
+      assert.equal(bytes.includes(Buffer.from(root)), false)
+      return bytes
+    }
+    assert.ok(build("one").equals(build("second copy")), "Swift host changed with checkout path")
+  })
+
+test("compare signed Mac bundles on copies and catch changed resources and invalid signatures",
+  { skip: process.platform !== "darwin" }, async t => {
+    const { compare } = await import("../compare-mac.mjs")
+    const { root, file } = setup(t)
+    function build(name, content) {
+      const bundle = join(root, name)
+      file(name + "/Contents/Info.plist", `<?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict>
+        <key>CFBundleIdentifier</key><string>org.example.fixture</string>
+        <key>CFBundleExecutable</key><string>Ferry</string>
+        <key>CFBundlePackageType</key><string>APPL</string>
+        </dict></plist>`)
+      file(name + "/Contents/MacOS/Ferry", readFileSync("/usr/bin/true"))
+      file(name + "/Contents/Resources/plan.bin", content)
+      const signed = spawnSync("/usr/bin/codesign", ["--force", "--sign", "-", bundle], { encoding:"utf8" })
+      assert.equal(signed.status, 0, signed.stderr)
+      return bundle
+    }
+    const left = build("First.app","A"), right = build("Second.app","B")
+    const saved = readFileSync(join(left,"Contents/MacOS/Ferry"))
+    const result = await compare(left,right)
+    assert.deepEqual(result.payloadDifferences,["Contents/Resources/plan.bin"])
+    assert.ok(result.signedDifferences.includes("Contents/_CodeSignature/CodeResources"))
+    assert.deepEqual(await compare(left,left),{signedDifferences:[],payloadDifferences:[]})
+    assert.ok(saved.equals(readFileSync(join(left,"Contents/MacOS/Ferry"))))
+    file("Second.app/Contents/Resources/plan.bin","C")
+    await assert.rejects(compare(left,right),/codesign/)
+  })
+
+test("offline source snapshot restores one exact revision without other refs or local files", async t => {
+  const { snapshot } = await import("../mac-sources.mjs")
+  const { execFileSync } = await import("node:child_process")
+  const { existsSync } = await import("node:fs")
+  const { root, file, read } = setup(t)
+  const repo = join(root,"source")
+  const git = (cwd,...args) => execFileSync("git",["-C",cwd,...args],{encoding:"utf8"}).trim()
+  file("source/work","a")
+  git(repo,"init","--quiet","--template=")
+  const commit = () => {
+    git(repo,"add","work")
+    git(repo,"-c","user.name=Ferry","-c","user.email=test@example.org","-c","commit.gpgSign=false","commit","--quiet","-m","fixture")
+    return git(repo,"rev-parse","HEAD")
+  }
+  const old = commit()
+  git(repo,"tag","other")
+  file("source/work","b")
+  const revision = commit()
+  file("source/untracked","local")
+  file("source/work","unsaved")
+  git(repo,"config","ferry.local","private")
+  const output = join(root,"Ferry.git")
+  snapshot(repo,revision,output)
+  assert.throws(()=>snapshot(repo,revision,output),{code:"EEXIST"})
+  assert.throws(()=>snapshot(repo,"HEAD",join(root,"other")),/full Git commit/)
+  assert.equal(git(output,"rev-parse","HEAD"),revision)
+  assert.equal(git(output,"tag"),"")
+  assert.equal(git(output,"remote"),"")
+  assert.equal(git(output,"show","HEAD:work"),"b")
+  assert.notEqual(spawnSync("git",["-C",output,"cat-file","-e",old]).status,0)
+  assert.ok(!read("Ferry.git/config").includes("private"))
+  assert.ok(!existsSync(join(output,"FETCH_HEAD")))
+  git(root,"clone","--quiet","--no-local",output,"copy")
+  assert.equal(read("copy/work"),"b")
+  assert.ok(!existsSync(join(root,"copy/untracked")))
+  assert.equal(git(join(root,"copy"),"rev-parse","HEAD"),revision)
+})

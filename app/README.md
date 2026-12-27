@@ -125,6 +125,25 @@ The first Node command creates a new file and refuses to overwrite it. The secon
 
 The recipe pins both Git revisions and trees, the lockfiles, Rust toolchains, Exact executable, driver files, Node, Xcode, Swift, SDK build, target and build arguments. This mode fixes deployment targets, locale, time zone and incremental compilation. It drops inherited compiler flags and wrappers. It keeps local paths for finding tools and caches out of the recipe.
 
+In recipe mode, the Swift compiler gets relative paths for Ferry sources. The linker leaves out local debug records that name build folders. A runtime diagnostic may therefore show a relative source path. Ordinary builds keep their normal diagnostics.
+
+Keep the source with your working build by running the following command from its clean checkout. Choose an output folder that does not exist yet.
+
+```sh
+node app/mac-sources.mjs ../ferry-mac.json ../ferry-sources
+```
+
+The folder contains the checked recipe and two Git repositories with one revision each. They include committed files and commit metadata, including names and email addresses. Review them before sharing. They exclude local settings and uncommitted work. Keep the recorded Exact executable available. Rebuilding Exact elsewhere may produce a different compiler hash, which the recipe check will reject.
+
+To edit an offline copy, run these commands from the exported folder. Cloning is local. Building can still need downloads for missing toolchains or dependencies.
+
+```sh
+git clone --no-local Ferry.git Ferry
+git clone --no-local Exact.git Exact
+```
+
+To compare two trusted personal builds on a Mac, run `node app/compare-mac.mjs FIRST.app SECOND.app`. It verifies each signature, then removes signatures on temporary copies to compare the payloads. It lists differences in file contents or permissions and exits with an error for a payload mismatch. It expects regular Ferry files, without symlinks. It ignores timestamps, extended attributes and empty folders. Check signing identities and entitlements separately before distributing a build.
+
 Use trusted tools and clean build directories. Git ignores caches and generated files. Local compiler configuration and path differences can still affect output. Matching inputs alone cannot establish that two app bundles match or that an app came from a trusted publisher. The command leaves the locally signed app under `app/.exact/build/macos`. It does not install it.
 
 ## Test a copy and repair on the iPhone simulator

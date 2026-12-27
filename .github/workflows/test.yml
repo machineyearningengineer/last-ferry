@@ -123,6 +123,7 @@ jobs:
           path: *built
           key: program-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/test.yml') }}
           restore-keys: program-${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.toml') }}-
+      - run: node --test app/tests/build.test.mjs
       - run: npm run ferry:program
       - name: Read generated CBR and CB7 comics and link both iOS targets
         if: runner.os == 'macOS'
@@ -162,7 +163,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
       - run: sudo apt-get update && sudo apt-get install -y libxml2-utils zip unzip file
-      - run: node --test app/tests/build.test.mjs
       - run: npm test
       - run: npm run site
       # The website is what this made, once the rules, proofs and paper have passed too.

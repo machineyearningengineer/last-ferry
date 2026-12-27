@@ -14,7 +14,7 @@ async function sha256(path) {
 export async function prepare({ mode, path, here, exact, sdk, door, mac, deployment }) {
   const ferry = resolve(here, "..")
   const fixed = { ...deployment, LANG: "C", LC_ALL: "C", TZ: "UTC", CARGO_INCREMENTAL: "0" }
-  const env = { ...fixed, EXACT: exact }
+  const env = { ...fixed, EXACT: exact, FERRY_SOURCE_ROOT: ferry }
   // Keep machine-local paths out of the recipe. Drop inherited compiler flags and wrappers.
   for (const key of ["HOME", "PATH", "TMPDIR", "USER", "LOGNAME", "CARGO_HOME", "RUSTUP_HOME", "DEVELOPER_DIR"]) {
     if (process.env[key]) env[key] = process.env[key]
