@@ -186,7 +186,8 @@ impl Copier<'_> {
                 }
                 fs::create_dir_all(&dir)?;
                 let part = dir.join(format!("{PART}{}.part", std::process::id()));
-                if write(root, &part, note, &list, &raw).inspect_err(|_| drop(fs::remove_file(&part)))? {
+                let file = File::create_new(&part)?;
+                if write(root, file, note, &list, &raw).inspect_err(|_| drop(fs::remove_file(&part)))? {
                     // You removed it while it was arriving. Finishing it now would look like you'd put it back.
                     if coming::find(root, &note.release).is_none() {
                         return Ok(fs::remove_file(&part)?);
@@ -195,7 +196,7 @@ impl Copier<'_> {
                 }
                 fs::remove_file(&part)?; // a page went bad while it waited, so fetch that one again
             };
-            File::open(&dir)?.sync_all()?; // the name survives a power cut too
+            disk::sync(&File::open(&dir)?)?; // the name survives a power cut too
             if !scan::add(shelf, &to)? {
                 return Err("what was saved isn't what was sent".into());
             }
@@ -207,8 +208,8 @@ impl Copier<'_> {
 }
 
 /// Puts the pages in one file, in reading order, with the publisher's seal. False means one of them had gone bad.
-fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R<bool> {
-    let (mut out, mut writer) = (BufWriter::with_capacity(1 << 20, File::create(part)?), Writer::default());
+fn write(root: &Path, file: File, note: &Note, list: &Release, raw: &[u8]) -> R<bool> {
+    let (mut out, mut writer) = (BufWriter::with_capacity(1 << 20, file), Writer::default());
     let mut add = |name: &str, data: &[u8]| -> R<()> {
         out.write_all(&writer.add(name, data)?)?;
         Ok(out.write_all(data)?)
@@ -220,7 +221,7 @@ fn write(root: &Path, part: &Path, note: &Note, list: &Release, raw: &[u8]) -> R
     add(about::INSIDE, about::inside(list, &note.title).as_bytes())?;
     add(archive::SEAL, raw)?;
     out.write_all(&writer.finish()?)?;
-    out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+    disk::sync(&out.into_inner().map_err(|e| e.into_error())?)?;
     Ok(true)
 }
 /// Gives a finished file its name in one step, without ever replacing something that's already there.
@@ -252,16 +253,30 @@ pub(crate) fn turn(home: &Path, root: &Path) -> R<File> {
 pub(crate) fn busy(turn: &File) -> bool {
     matches!(turn.try_lock(), Err(fs::TryLockError::WouldBlock))
 }
+/// Copy and keep write a process ID. Repair adds a zero-based sequence number.
+/// Require the exact decimal spelling the writers use, including integer bounds.
+fn leftover(name: &str) -> bool {
+    let Some(body) = name.strip_prefix(PART).and_then(|s| s.strip_suffix(".part")) else { return false };
+    let pid = match body.split_once('-') {
+        None => body,
+        Some((pid, sequence)) if sequence.parse::<usize>().is_ok_and(|n| n.to_string() == sequence) => pid,
+        Some(_) => return false,
+    };
+    pid.parse::<u32>().is_ok_and(|n| n != 0 && n.to_string() == pid)
+}
 /// Half-finished files left by a copy that was cut off. Only names this program makes.
 pub(crate) fn sweep(dir: &Path) {
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let n = e.file_name().to_string_lossy().into_owned();
+        let name = e.file_name();
         match e.file_type() {
             Ok(t) if t.is_dir() => sweep(&e.path()),
-            Ok(t) if t.is_file() && n.starts_with(PART) && n.ends_with(".part") => {
+            Ok(t) if t.is_file() && name.to_str().is_some_and(leftover) => {
                 let _ = fs::remove_file(e.path());
             }
             _ => {}
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

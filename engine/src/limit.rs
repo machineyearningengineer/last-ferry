@@ -30,8 +30,14 @@ pub(crate) const LIMIT: Action = Action {
 
 const DAY: u64 = 86_400;
 const GB: u64 = 1_000_000_000;
-/// How many people we count one by one. Past that, only the limit for everybody still holds.
+/// Additional guests share one counter once this many are tracked.
 const NAMES: usize = 10_000;
+
+#[derive(Default)]
+struct Guest {
+    charged: u64,
+    completed: u64,
+}
 
 /// What was sent since a day began. It begins with the first thing sent after the last one ended, so it's never guessed
 /// from anybody's clock on the wall.
@@ -39,14 +45,26 @@ const NAMES: usize = 10_000;
 pub(crate) struct Day {
     began: u64,
     sent: u64,
-    each: HashMap<IpAddr, u64>,
-    told: u64,
+    each: HashMap<IpAddr, Guest>,
+    overflow: Guest,
+    prior: u64,
+    peak: u64,
+    completed: u64,
 }
 impl Day {
     /// Carries on after this program was closed and opened again.
     pub(crate) fn last(shelf: &Shelf) -> R<Day> {
+        let reading = shelf.begin()?;
         let (began, sent) = kept(shelf)?;
-        Ok(Day { began, sent, ..Day::default() })
+        // Old versions only wrote the total. They can still read it and can
+        // update it without refreshing the peak, so match both fields.
+        let prior = shelf
+            .own("sent_peak")?
+            .and_then(|v| serde_json::from_str::<(u64, u64, u64)>(&v).ok())
+            .filter(|&(day, total, peak)| (day, total) == (began, sent) && peak <= sent)
+            .map_or(sent, |(_, _, peak)| peak);
+        reading.finish()?;
+        Ok(Day { began, sent, completed: sent, prior, peak: prior, ..Day::default() })
     }
     /// Counts `n` bytes before they're sent and says which day they're in, or says no. Nobody can have more than what's left for everybody else, so
     /// one person can't use up the day.
@@ -56,15 +74,15 @@ impl Day {
             *self = Day { began: now, ..Day::default() };
         }
         let sent = self.sent.saturating_add(n);
-        let theirs = self.each.get(&who).copied().unwrap_or(0).saturating_add(n);
+        let full = self.each.len() >= NAMES && !self.each.contains_key(&who);
+        let charged = if full { self.overflow.charged } else { self.each.get(&who).map_or(0, |g| g.charged) };
+        let theirs = self.prior.saturating_add(charged).saturating_add(n);
         if most.is_some_and(|most| most.checked_sub(sent).is_none_or(|left| theirs > left)) {
             return None;
         }
         self.sent = sent;
-        if self.each.len() >= NAMES && !self.each.contains_key(&who) {
-            self.each.clear();
-        }
-        self.each.insert(who, theirs);
+        let count = if full { &mut self.overflow } else { self.each.entry(who).or_default() };
+        count.charged = charged.saturating_add(n);
         Some(self.began)
     }
     /// They left before it was all sent, so what they didn't get doesn't count.
@@ -73,15 +91,25 @@ impl Day {
             return;
         }
         self.sent = self.sent.saturating_sub(n);
-        if let Some(theirs) = self.each.get_mut(&who) {
-            *theirs = theirs.saturating_sub(n);
-        }
+        let count = self.each.get_mut(&who).unwrap_or(&mut self.overflow);
+        count.charged = count.charged.saturating_sub(n);
     }
-    /// What to write down, at most once a second.
-    pub(crate) fn news(&mut self, now: u64) -> Option<String> {
-        let new = now != self.told;
-        self.told = now;
-        new.then(|| json!([self.began, self.sent]).to_string())
+    /// Persist only completed bytes so that a restart neither forgets the last
+    /// transfer nor charges for an unfinished one. No guest identifiers are stored.
+    pub(crate) fn finish(&mut self, shelf: &Shelf, day: u64, who: IpAddr, requested: u64, left: u64) -> R<()> {
+        if day != self.began {
+            return Ok(());
+        }
+        self.back(day, who, left);
+        let sent = requested.saturating_sub(left);
+        self.completed = self.completed.saturating_add(sent);
+        let count = self.each.get_mut(&who).unwrap_or(&mut self.overflow);
+        count.completed = count.completed.saturating_add(sent);
+        self.peak = self.peak.max(self.prior.saturating_add(count.completed));
+        let change = shelf.begin()?;
+        shelf.set("sent", &json!([self.began, self.completed]).to_string())?;
+        shelf.set("sent_peak", &json!([self.began, self.completed, self.peak]).to_string())?;
+        change.finish()
     }
 }
 fn kept(shelf: &Shelf) -> R<(u64, u64)> {
@@ -158,3 +186,6 @@ mod tests {
         assert_eq!(day.sent, u64::MAX);
     }
 }
+
+#[cfg(test)]
+mod persistence;

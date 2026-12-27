@@ -27,6 +27,22 @@ impl Shelf {
     pub(in crate::shelf) fn in_line(&self, same: &[u8]) -> R<BTreeSet<Vec<u8>>> {
         Ok(self.lines(same)?.into_iter().flatten().collect())
     }
+    /// Follow a bookmark into later editions using the same page correspondence as carry.
+    pub(in crate::shelf) fn later_pages(&self, same: &[u8], spot: i64) -> R<BTreeSet<(Vec<u8>, i64)>> {
+        let mut pages = BTreeSet::new();
+        for chapter in self.chapters_of(same)? {
+            for line in self.versions(&self.every(chapter)?)? {
+                let Some(from) = line.0.iter().find(|v| v.same == same) else { continue };
+                let old = from.pages();
+                for to in line.0.iter().filter(|v| v.turn() > from.turn()) {
+                    if let Some(page) = super::to_page(&super::moved(&old, &to.pages()), spot) {
+                        pages.insert((to.same.clone(), page));
+                    }
+                }
+            }
+        }
+        Ok(pages)
+    }
     /// Brings everything along that has to do with these, in every folder of the shelf, until there's nothing left to bring.
     pub(in crate::shelf) fn level(&self, mut about: BTreeSet<Vec<u8>>) -> R<()> {
         let (mut on, mut look) = (BTreeSet::new(), about.clone());

@@ -18,7 +18,7 @@ pub(super) fn onward((mine, my_last, myself): (&str, f64, bool), (theirs, their_
 }
 
 /// Something you read, watched or want to.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
 pub(crate) struct Row {
     pub(super) title: String,
     pub(super) kind: String,
@@ -33,6 +33,9 @@ pub(crate) struct Row {
     pub(super) score: String,
     pub(super) scored: bool,
     pub(super) noted: bool,
+    /// Input diagnostics don't change a list row's identity or the reader's choices.
+    #[serde(skip)]
+    pub(super) partial: bool,
 }
 pub(super) fn score(value: f64, scale: f64) -> String {
     if value > 0.0 && value <= scale { format!("{}/100", value * (100.0 / scale)) } else { String::new() }

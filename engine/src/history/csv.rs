@@ -183,6 +183,7 @@ impl Columns {
             ended,
             scored: !rating.is_empty() && value != 0.0,
             score: score(value, scale),
+            partial: false,
             noted: !get("note").is_empty(),
         }
     }

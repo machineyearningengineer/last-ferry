@@ -205,6 +205,7 @@ pub(crate) fn news(a: &Asked) -> R<Answer> {
 }
 
 pub(crate) fn share(a: &Asked) -> R<Answer> {
+    disk::sharing(a.home)?;
     let shelf = match a.shelf() {
         Err(e) if !a.folder.try_exists()? => Shelf::last(a.home, a.folder)?.ok_or(e)?,
         other => other?,

@@ -84,8 +84,8 @@ pub(crate) struct Server {
     seal: LessSafeKey,
     kavita: bool,
 }
-fn rows(home: &Path) -> Vec<Value> {
-    fs::read(home.join(FILE)).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default()
+fn rows(home: &Path) -> R<Vec<Value>> {
+    disk::saved(&home.join(FILE), "server list", |row| Server::read(row).is_some())
 }
 /// What lets you in everywhere, as it is now. It only says whether that changed.
 pub(crate) fn mark(home: &Path) -> Option<Print> {
@@ -124,13 +124,16 @@ impl Server {
         let seal = LessSafeKey::new(UnboundKey::new(&AES_256_GCM_SIV, &unhex(word("seal")?)?).ok()?);
         Some(Server { id: word("id")?.into(), name: word("name")?.into(), line, seal, kavita })
     }
-    fn all(home: &Path) -> Vec<Server> {
-        rows(home).iter().filter_map(Server::read).collect()
+    pub(crate) fn all(home: &Path) -> R<Vec<Server>> {
+        Ok(rows(home)?.iter().filter_map(Server::read).collect())
     }
     /// The server and the place on it that `at` stands for.
     pub(crate) fn find(home: &Path, at: &str) -> R<(Server, Spot)> {
+        Self::locate(Self::all(home)?, at)
+    }
+    pub(crate) fn locate(servers: Vec<Server>, at: &str) -> R<(Server, Spot)> {
         let (id, closed) = at.split_once('.').unwrap_or((at, ""));
-        for one in Server::all(home) {
+        for one in servers {
             if one.id == id && !closed.is_empty() {
                 let spot =
                     one.open(closed).ok_or("That `at` isn't from `browse`, or the server was connected again")?;
@@ -225,7 +228,7 @@ fn connect(a: &Asked) -> R<Answer> {
     })?;
     disk::make(a.home)?;
     let _turn = disk::turn(a.home, FILE)?;
-    let mut rows = rows(a.home);
+    let mut rows = rows(a.home)?;
     let called = a.text("name").map(str::to_string).or(Some(feed.by).filter(|by| !by.is_empty()));
     let called: String = called.unwrap_or_else(|| line.host().into()).split_whitespace().collect::<Vec<_>>().join(" ");
     let called: String = ferry_core::name::clean(&called).replace('.', " ").chars().take(40).collect();
@@ -262,7 +265,7 @@ fn connect(a: &Asked) -> R<Answer> {
 fn disconnect(a: &Asked) -> R<Answer> {
     let (server, _) = Server::find(a.home, a.text("server").unwrap_or(""))?;
     let _turn = disk::turn(a.home, FILE)?;
-    let mut rows = rows(a.home);
+    let mut rows = rows(a.home)?;
     rows.retain(|row| row["id"] != server.id.as_str());
     write(a.home, &rows)?;
     keeping::leave(a.home, &server.id)?;
@@ -271,7 +274,7 @@ fn disconnect(a: &Asked) -> R<Answer> {
 }
 fn browse(a: &Asked) -> R<Answer> {
     let Some(at) = a.text("at") else {
-        let all: Vec<_> = Server::all(a.home).into_iter().map(|s| (s.name, s.id)).collect();
+        let all: Vec<_> = Server::all(a.home)?.into_iter().map(|s| (s.name, s.id)).collect();
         let text = match all.len() {
             0 => "No servers are connected here. `ferry connect FOLDER` adds one, such as Komga, Kavita or Suwayomi"
                 .into(),
@@ -313,7 +316,7 @@ fn browse(a: &Asked) -> R<Answer> {
         };
     }
     if books.iter().any(|book| book["stream_pages"].is_number()) {
-        writeln!(text, "\n`ferry server-page {at} BOOK FILE --page 1 FOLDER` gets one picture")?;
+        writeln!(text, "\n`ferry server-page {at} BOOK FILE --page 1 FOLDER` may change your saved place")?;
     }
     if books.iter().any(|book| book["here"] == true && book["progress"] == true) {
         writeln!(text, "\n`ferry server-progress {at} BOOK FOLDER` compares where you are")?;

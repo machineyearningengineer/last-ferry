@@ -16,6 +16,8 @@ You need two ideas. A **dock** is a set of plain files on any web host. A **sign
 
 `ferry` opens, checks, shares and copies a folder of comics on Mac and Linux. It never changes your files.
 
+The installer and updater use GitHub CLI (`gh`) and `jq` to verify the build. You don’t need to sign in.
+
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
 ferry share ~/Comics    # then open the address it prints
@@ -53,7 +55,7 @@ Keep the key safe. Whoever holds it can publish as you, and nobody can give you 
 
 `open` asks every dock for the publisher’s notice and uses the one with the highest number. `page` gets one picture and checks it before you see it.
 
-If a dock is down, slow or wrong, the next one is used. You only get an error when none of them can help.
+The reader can try another dock if one is down, slow or sends a bad copy. Conflicting signed notices can stop a read even when a dock is available.
 
 {{example read}}
 
@@ -172,7 +174,7 @@ A community is one list of members with its own rules. Members sign requests, cl
 
 Each list is stored as `{ "body": "…", "key": "…", "sig": "…" }`. The signature covers the exact text of `body`, so check it before you read what’s inside.
 
-`key` and `sig` are each two in one: ML-DSA-65, which a quantum computer can’t forge, then Ed25519. Both have to be right. They’re joined the way [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) says, as `MLDSA65-Ed25519-SHA512`. The SHA-256 of `key` is the publisher’s name.
+`key` and `sig` are each two in one: ML-DSA-65, which a quantum computer can’t forge, then Ed25519. Both have to be right. They’re joined the way [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) says, as `MLDSA65-Ed25519-SHA512`. The publisher’s name is the root of the ordered key chain defined in the format specification.
 
 These tables come from the same file our tests check the programs against. A field that isn’t here fails the build.
 
@@ -197,7 +199,7 @@ These tables come from the same file our tests check the programs against. A fie
 
 ## For AI agents
 
-This page also exists as [plain Markdown](docs.md), with the same examples and outputs. [`llms.txt`](https://lastferry.page/llms.txt) lists the rest.
+This page also exists as [plain Markdown](docs.md), with the same examples and outputs. [llms.txt](https://lastferry.page/llms.txt) lists the rest.
 
 `ferry mcp ~/Comics` gives an assistant the same actions as the command line, except adding a device, inviting somebody and moving your spare code. Those need you. You choose the folder, and it can’t reach any other.
 

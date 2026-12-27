@@ -9,6 +9,39 @@ fn facts(all: Value) -> Vec<u8> {
 }
 
 #[test]
+fn optional_mistakes_cost_only_the_part_that_was_wrong() {
+    let home = Home::new("optional-mistakes");
+    let all = list(json!([
+        {"title":"Mars", "kind":"comic", "upto":43, "state":7},
+        {"title":"Rain", "kind":"comic", "state":"reading", "links":["myapp:3", 4], "score":false,
+         "note":7, "began":[], "ended":{}, "upto":true},
+        {"title":"Fog", "kind":"comic", "links":"myapp:4", "score":75},
+        {"title":"Dawn", "kind":"comic", "score":null, "state":null, "links":null},
+        {"title":false, "kind":"comic"}, {"title":"Snow","kind":3}
+    ]));
+    let report = home.ask("import", json!({"file":home.file("list",&all)})).unwrap();
+    assert_eq!([&report["new"], &report["parts"], &report["left"]], [4, 3, 2]);
+    assert_eq!(home.one("Mars")["upto"], "43");
+    assert!(home.one("Mars")["state"].is_null());
+    assert_eq!(home.one("Rain")["links"], json!(["myapp:3"]));
+    assert_eq!(home.one("Rain")["state"], "reading");
+    assert_eq!(home.one("Fog")["score"], "75/100");
+}
+
+#[test]
+fn list_links_count_utf8_bytes_after_the_colon() {
+    let schema: Value = serde_json::from_str(include_str!("../../../../spec/list.schema.json")).unwrap();
+    let link = &schema["properties"]["things"]["items"]["properties"]["links"]["items"];
+    assert_eq!(link["format"], "ferry-link");
+    let home = Home::new("link-bytes");
+    let yes = format!("myapp:{}", "é".repeat(100));
+    let all = list(json!([{"title":"Moon", "kind":"comic", "links":[yes,format!("other:{}","é".repeat(101))]}]));
+    let report = home.ask("import", json!({"file":home.file("list",&all)})).unwrap();
+    assert_eq!(report["parts"], 1);
+    assert_eq!(home.one("Moon")["links"], json!([yes]));
+}
+
+#[test]
 fn the_schema_says_what_is_read() {
     let schema: Value = serde_json::from_str(include_str!("../../../../spec/list.schema.json")).unwrap();
     let home = Home::new("schema");
@@ -181,4 +214,103 @@ fn ten_thousand_with_one_link_are_quick() {
     let start = std::time::Instant::now();
     assert_eq!(home.shelf().entries().unwrap().len(), 1);
     assert!(start.elapsed().as_secs() < 3, "it took {:?}", start.elapsed());
+}
+
+#[test]
+fn title_only_import_needs_a_choice_before_progress_can_change() {
+    let home = Home::new("review-title");
+    let old = home.ask("remember", json!({"title":"Rain","upto":"2"})).unwrap()["id"].clone();
+    let row = list(json!([{"title":"Rain","kind":"comic","upto":"7","links":["test:23"]}]));
+    let file = home.file("list", &row);
+    for trial in [true, false] {
+        let result = home.ask("import", json!({"file":file,"try":trial})).unwrap();
+        assert_eq!(result["more"], 0);
+        assert_eq!(result["uncertain"], 1);
+        assert_eq!(result["review"][0]["choices"][0]["id"], old);
+        assert_eq!(home.one("Rain")["upto"], "2");
+    }
+    let preview = home.ask("import", json!({"file":file,"try":true})).unwrap();
+    let key = preview["review"][0]["id"].as_str().unwrap();
+    let selected = json!({key:old}).to_string();
+    assert_eq!(home.ask("import", json!({"file":file,"resolve":selected})).unwrap()["more"], 1);
+    assert_eq!(home.one("Rain")["upto"], "7");
+    assert_eq!(home.import(&row), [0, 0, 1, 0]);
+}
+
+#[test]
+fn title_only_restore_does_not_merge_unrelated_entry_ids() {
+    let home = Home::new("review-restore");
+    home.ask("remember", json!({"title":"Rain","upto":"2"})).unwrap();
+    let id = hex(&[7; 16]);
+    let data = facts(json!([[id, "entry", 0, "comic", 1], [id, "title", 0, "Rain", 1], [id, "upto", 0, "7", 1]]));
+    let result = home.ask("import", json!({"file":home.file("restore",&data)})).unwrap();
+    assert_eq!(home.one("Rain")["upto"], "2");
+    assert_eq!(result["uncertain"], 1);
+}
+
+#[test]
+fn title_only_import_does_not_claim_the_first_removed_entry() {
+    let home = Home::new("review-removed");
+    for _ in 0..2 {
+        let id = home.ask("remember", json!({"title":"Rain","another":true})).unwrap()["id"].clone();
+        home.ask("remember", json!({"id":id,"off":true})).unwrap();
+    }
+    let data = list(json!([{"title":"Rain","kind":"comic","upto":"9"}]));
+    let result = home.ask("import", json!({"file":home.file("list",&data)})).unwrap();
+    assert_eq!(result["removed"], 0);
+    assert_eq!(result["uncertain"], 1);
+    assert_eq!(home.ask("remembered", json!({})).unwrap()["all"], 0);
+}
+
+#[test]
+fn an_old_number_made_from_the_title_is_not_proof_of_identity() {
+    let home = Home::new("legacy-title");
+    let id = hex(&crate::shelf::by_link("name:comic/rain"));
+    for (upto, expected) in [("2", 0), ("7", 1)] {
+        let data = facts(json!([[id, "entry", 0, "comic", 1], [id, "title", 0, "Rain", 1], [id, "upto", 0, upto, 1]]));
+        let result = home.ask("import", json!({"file":home.file("restore",&data)})).unwrap();
+        assert_eq!(result["uncertain"], expected);
+        assert_eq!(home.one("Rain")["upto"], "2");
+    }
+}
+
+#[test]
+fn a_changed_unlinked_row_needs_a_new_decision() {
+    let home = Home::new("changed-title");
+    let row = |upto| list(json!([{"title":"Rain","kind":"comic","upto":upto}]));
+    assert_eq!(home.import(&row(2)), [1, 0, 0, 0]);
+    let file = home.file("list", &row(7));
+    let trial = home.ask("import", json!({"file":file,"try":true})).unwrap();
+    let key = trial["review"][0]["id"].as_str().unwrap();
+    let resolve = json!({key:home.one("Rain")["id"]}).to_string();
+    home.file("list", &row(9));
+    assert!(home.ask("import", json!({"file":file,"resolve":resolve})).is_err());
+    assert_eq!(home.one("Rain")["upto"], "2");
+}
+
+#[test]
+fn a_mihon_length_byte_that_looks_like_json_still_imports() {
+    let home = Home::new("mihon-brace");
+    let manga = [n(1, 7), b(2, "/m"), b(3, "Mars"), b(4, "x".repeat(109))].concat();
+    assert_eq!(manga.len(), 123);
+    let raw = b(1, manga);
+    assert!(raw.starts_with(b"\n{"));
+    assert_eq!(home.import(&gzip(&raw)), [1, 0, 0, 0]);
+    assert_eq!(home.one("mars")["links"], json!(["mihon/7:/m"]));
+    for bad in [&raw[..raw.len() - 1], b"{\"ferry\":"] {
+        let err = home.ask("import", json!({"file":home.file("broken", bad)})).unwrap_err();
+        assert!(err.to_string().contains("isn't written right"), "{err}");
+    }
+}
+
+#[test]
+fn title_only_exports_omit_missing_optional_fields() {
+    let home = Home::new("simple-export");
+    home.ask("remember", json!({"title":"Harbour Dog"})).unwrap();
+    let (bytes, _, _) = out::write(&home.shelf()).unwrap();
+    let export: Value = serde_json::from_slice(&bytes).unwrap();
+    let schema: Value = serde_json::from_str(include_str!("../../../../spec/list.schema.json")).unwrap();
+    let mut expected = schema["examples"][0]["things"].clone();
+    expected[0]["links"] = json!([]);
+    assert_eq!(export["things"], expected);
 }

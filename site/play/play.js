@@ -7,8 +7,14 @@ let me = sessionStorage.ferry ??= name(), MINE = me + ".example"
 /* The disk. One table: "place path" -> bytes. A place is the website or one tab's ferry. */
 const ask = q => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) })
 let db; const files = (how = "readonly") => db.transaction("files", how).objectStore("files")
-const put = (place, path, b) => ask(files("readwrite").put(b, `${place} ${path}`)), take = (place, path) => ask(files().get(`${place} ${path}`)), has = async (place, path) => await ask(files().getKey(`${place} ${path}`)) !== undefined
-const under = place => IDBKeyRange.bound(place + " ", place + " \uffff"), wipe = () => ask(files("readwrite").clear())
+// IndexedDB can run out of room at commit, even after the request succeeded.
+const saved = q => new Promise((ok, no) => {
+  q.onerror = () => no(q.error)
+  q.transaction.onabort = () => no(q.transaction.error)
+  q.transaction.oncomplete = () => ok()
+})
+const put = (place, path, b) => saved(files("readwrite").put(b, `${place} ${path}`)), take = (place, path) => ask(files().get(`${place} ${path}`)), has = async (place, path) => await ask(files().getKey(`${place} ${path}`)) !== undefined
+const wipe = () => saved(files("readwrite").clear())
 async function start() {
   const q = indexedDB.open("last-ferry-play", 1); q.onupgradeneeded = () => q.result.createObjectStore("files"); db = await ask(q); db.onversionchange = () => db.close()
   const made = await take("about", "made"); if (made && Date.now() - made > DAY) await wipe() // last week's comic isn't yours to find
@@ -19,8 +25,8 @@ const air = "BroadcastChannel" in globalThis ? new BroadcastChannel("last-ferry-
 const say = m => air?.postMessage({ from: me, born, ...m })
 if (air) air.onmessage = async ({ data: m }) => {
   if (m.from === me) { if (born > m.born) { me = sessionStorage.ferry = name(); MINE = me + ".example"; await refresh() } else hello(); return } // a duplicated tab copies the name too, so the newer one picks another
-  if (m.kind === "here") { const fresh = !crew.has(m.from); crew.set(m.from, { at: Date.now(), have: m.have, of: m.of }); if (fresh) hello(); places() }
-  if (m.kind === "bye") { crew.delete(m.from); places() }
+  if (m.kind === "here") { const fresh = !crew.has(m.from); crew.set(m.from, { at: Date.now(), have: m.have, of: m.of }); if (fresh) { hello(); draw() } else places() }
+  if (m.kind === "bye" && crew.delete(m.from)) draw()
   if (m.kind === "want" && m.to === me) say({ kind: "give", to: m.from, id: m.id, bytes: await take(MINE, m.path) })
   if (m.kind === "give" && m.to === me) { calls.get(m.id)?.(m.bytes); calls.delete(m.id) }
   if (m.kind === "changed") await refresh()

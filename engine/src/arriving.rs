@@ -79,8 +79,12 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
             return result(&done, format!("Already here: {}", done.name));
         }
     }
-    let mut routes =
-        portable.filter(|_| via.is_none()).into_iter().flat_map(|p| known::routes(a.home, p.key, p.release));
+    let mut routes = portable
+        .filter(|_| via.is_none())
+        .map(|p| known::routes(a.home, p.key, p.release))
+        .transpose()?
+        .into_iter()
+        .flatten();
     let saved;
     let link = if let Some(p) = portable {
         let route = if let Some(v) = via {
@@ -149,7 +153,7 @@ pub(crate) fn resume(a: &Asked) -> R<Answer> {
     let woken = a.text("id").map(|id| coming::wake(&shelf, id, a.number("ahead"))).transpose()?;
     let waiting = coming::hold(&shelf, a.text("id"), true)?.max(woken.unwrap_or(0));
     let waiting = waiting + keeping::hold(a.home, &shelf, a.text("id"), true)?;
-    let left = || -> R<usize> { Ok(coming::all(&shelf)?.len() + keeping::left(a.home, &shelf)) };
+    let left = || -> R<usize> { Ok(coming::all(&shelf)?.len() + keeping::left(a.home, &shelf)?) };
     if waiting == 0 {
         return Ok(Answer::new(copied(&done, 0), "Nothing is waiting".into()));
     }
@@ -164,7 +168,7 @@ pub(crate) fn resume(a: &Asked) -> R<Answer> {
     if kept > 0 {
         write!(text, ". Kept {} from your servers", many(kept as u64, "comic"))?;
     }
-    let (left, why) = (left()?, keeping::troubles(a.home, &shelf));
+    let (left, why) = (left()?, keeping::troubles(a.home, &shelf)?);
     why.iter().try_for_each(|why| write!(text, "\n  {why}"))?;
     paused(&mut text, left)?;
     let mut data = copied(&done, left);
