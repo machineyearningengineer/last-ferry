@@ -372,7 +372,9 @@ mod tests {
         let some =
             |n: u32| Fact { about: Print::of(&n.to_le_bytes()).as_bytes().into(), ..fact(0, "123", 1_800_000_000_000) };
         // More than 8,192, so it's in 256 pieces.
-        let all: Vec<Fact> = (0..8_500).map(some).collect();
+        let large = std::env::var("FERRY_LARGE_SYNC").as_deref() == Ok("1");
+        let count = if large { 20_000 } else { 8_500 };
+        let all: Vec<Fact> = (0..count).map(some).collect();
         a.hear(&all).unwrap();
         let mut notes = Counted(Folder::new(desk.0.join("notes")), 0, 0);
         ours.swap(&a, &mut notes).unwrap();
@@ -385,8 +387,25 @@ mod tests {
         b.hear(&[Fact { value: "124".into(), at: 1_800_000_000_001, ..some(5) }]).unwrap();
         ours.swap(&b, &mut notes).unwrap();
         let (read, written) = notes.0.traffic;
-        eprintln!("one edit: {read} folder bytes read, {written} written");
+        eprintln!("{count} entries, one edit: {read} folder bytes read, {written} written");
         assert!(read < 50_000 && written < 50_000);
+        if large {
+            // Repeat exactly the same edit against a second copy with no cached stamps.
+            let mut cold = Folder::new(desk.0.join("cold"));
+            let original = ours.close(&a.facts().unwrap()).unwrap();
+            cold.put(Thing::Newest(ours.name()), &original, &[], &[]).unwrap();
+            cold.traffic = (0, 0);
+            let fresh = desk.shelf(4);
+            fresh.hear(&b.facts().unwrap()).unwrap();
+            ours.swap(&fresh, &mut cold).unwrap();
+            let (uncached, sent) = cold.traffic;
+            eprintln!("without stamps: {uncached} folder bytes read, {sent} written");
+            assert_eq!(sent, written);
+            assert!(uncached > read * 50);
+            let name = Thing::Newest(ours.name());
+            assert_eq!(cold.get(name, Latest::MOST).unwrap(), notes.0.get(name, Latest::MOST).unwrap());
+            assert_eq!(fresh.facts().unwrap(), b.facts().unwrap());
+        }
         assert_eq!(ours.swap(&a, &mut notes).unwrap(), 1);
         assert_eq!(a.facts().unwrap(), b.facts().unwrap());
         assert!(notes.1 < 100_000 && notes.2 < 1000, "{} came and {} went", notes.1, notes.2);
@@ -397,7 +416,7 @@ mod tests {
         let (p, bytes) = &closed.notes[0];
         let at = notes.0.at(Thing::File(*p));
         disk::secret(&at, &vec![0; bytes.len()]).unwrap();
-        let other = (0..20_000).find(|&n| some(n).about[0] == 255).unwrap();
+        let other = (0..count).find(|&n| some(n).about[0] == 255).unwrap();
         b.hear(&[Fact { value: "126".into(), at: 1_800_000_000_002, ..some(other) }]).unwrap();
         ours.swap(&b, &mut notes).unwrap();
         assert_eq!(fs::read(&at).unwrap(), *bytes);

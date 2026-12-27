@@ -15,7 +15,9 @@ Choose by what could go wrong. A proof that each request is correct still allows
 
 ### One reading change in a shared folder
 
-Run `cargo test -p ferry-engine one_change_among -- --nocapture`. After pairing two local shelves with 20,000 entries, the test reopens the second shelf, changes one position and counts the file contents read and written by its folder sync. Reusing verified file metadata reduced reads from 2,009,951 to 32,912 bytes on the Mac fixture. Both runs wrote 32,912 bytes. The test allows 50,000 bytes in each direction. It counts neither filesystem metadata nor local database work. A cloud provider can transfer a different amount.
+Run `cargo test -p ferry-engine one_change_among -- --nocapture` for the 8,500-entry regression. It crosses the 8,192-entry threshold for 256 pieces. After reopening the second shelf, one position change read 28,358 bytes from the shared folder and wrote the same amount on the Mac fixture. The test allows under 50,000 bytes in each direction.
+
+Run `FERRY_LARGE_SYNC=1 cargo test -p ferry-engine one_change_among -- --nocapture` for the 20,000-entry comparison. It repeats the edit on a second copy without cached file metadata and checks that both produce the same signed notice. Reusing verified metadata reduced folder reads from 2,009,951 to 32,912 bytes. Both runs wrote 32,912 bytes. These counts cover file contents only. Filesystem metadata, local database work and cloud transfer costs are separate.
 
 Each device keeps the last complete history fingerprint and a local cache of file identity, size and timestamps. A changed stamp triggers a byte comparison. Losing the cache costs extra reads on the next edit. A newly paired device that sees a notice before all its pieces arrive waits for the missing files. A device that already held that exact history can repair it when publishing a change.
 
