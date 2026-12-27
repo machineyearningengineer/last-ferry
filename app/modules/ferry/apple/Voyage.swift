@@ -13,7 +13,7 @@ nonisolated func blend(_ a: Float, _ b: Float, _ t: Float) -> Float { a + (b - a
 struct Voyage {
   /// When it comes to rest, how long it sails, when the words can come, and when it only floats.
   static let rest: Float = 8.6, long: Float = 6.7, words: Float = 9.4, over: Float = 13
-  private static let bulb: [(Float, Float)] = [(0, 0), (0.09, 0.75), (0.16, 0.1), (0.21, 0.5), (0.49, 0.06), (0.61, 0.9), (0.77, 0.55), (1.47, 1)]
+  static let bulb: [(Float, Float)] = [(0, 0), (0.09, 0.75), (0.16, 0.1), (0.21, 0.5), (0.49, 0.06), (0.61, 0.9), (0.77, 0.55), (1.47, 1)]
 
   var began: CFTimeInterval
   /// Seconds since then.

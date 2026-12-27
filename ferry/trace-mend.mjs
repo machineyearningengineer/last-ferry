@@ -1,4 +1,5 @@
 // Watch ferry repair from a dock and from the disk. Give the observations to trace/MendTrace.tla.
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -7,7 +8,7 @@ import { DatabaseSync } from "node:sqlite"
 import { fromCbz, toCbz } from "../prototype/cbz.mjs"
 import { newKey, pack, sha } from "../prototype/pack.mjs"
 
-const out = process.argv[2], FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const out = process.argv[2], FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-trace-mend-"), key = newKey()
 const pages = [1, 2, 3].map(n => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), Buffer.alloc(3000, n)]))
 const prints = pages.map(b => sha(b)), release = pack(tmp, key, { title: "Story", number: 1, pages: pages.map(bytes => ({ bytes, type: "image/png", alt: "" })), docks: [] })

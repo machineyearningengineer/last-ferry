@@ -240,7 +240,7 @@ impl Keeper<'_> {
         if sent.bytes.is_some_and(|all| all != have) {
             return Err("The server stopped halfway through a comic".into());
         }
-        file.sync_all()?;
+        crate::disk::sync(&file)?;
         if (self.go)() { Ok(()) } else { Err("Nobody wants it any more".into()) }
     }
     /// Gives it its place on the shelf, unless its pages have one.
@@ -276,7 +276,7 @@ impl Keeper<'_> {
         }
         fs::create_dir_all(&dir)?;
         let to = copy::settle(part, &dir, title)?;
-        File::open(&dir)?.sync_all()?; // the name survives a power cut too
+        crate::disk::sync(&File::open(&dir)?)?; // the name survives a power cut too
         scan::add(shelf, &to)?;
         shelf.set(&known, &pages.to_string())?;
         let folder = PathBuf::from(OsStr::from_bytes(&place));

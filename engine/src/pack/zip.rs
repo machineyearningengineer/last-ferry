@@ -10,6 +10,14 @@ use std::{
 
 /// The first thing in the file, so anybody can tell what it is without opening it. EPUB does the same.
 const KIND: (&str, &[u8]) = ("mimetype", b"application/vnd.ferry+zip");
+/// Local header and directory record, with the largest ZIP64 extras.
+pub(super) fn record(name: usize) -> u64 {
+    30 + 20 + 46 + 28 + 2 * name as u64
+}
+/// The marker, the manifest headers and all three possible end records.
+pub(super) fn overhead(manifest: usize) -> u64 {
+    record(KIND.0.len()) + KIND.1.len() as u64 + record(manifest) + 56 + 20 + 22
+}
 const HEAD: &[u8] = b"PK\x03\x04";
 const BOOK: &[u8] = b"PK\x01\x02";
 const END: &[u8] = b"PK\x05\x06";

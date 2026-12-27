@@ -97,3 +97,22 @@ fn older_writers_and_an_interrupted_upgrade_keep_original_names_and_progress() -
     assert_eq!(shelf.marks_in(&work)?, [2]);
     Ok(())
 }
+
+#[test]
+fn latin_reading_typos_are_guesses_only_when_nothing_fits() -> R<()> {
+    let t = Temp::new();
+    let shelf = Shelf::open(&t.0, Path::new("/comics"))?;
+    let add = |title: &str, id| shelf.save(Path::new(&format!("/comics/{title}/1.cbz")), stamp(1), &holds(&[id]));
+    add("さくら", 1)?;
+    add("Сакура", 2)?;
+    let search = |words| -> R<_> {
+        let (hits, guess) = shelf.find(words, 8)?;
+        Ok((hits.into_iter().map(|hit| hit.series.title).collect::<BTreeSet<_>>(), guess))
+    };
+    for typo in ["sakrua", "sakra", "sakoura"] {
+        assert_eq!(search(typo)?, (["さくら".into(), "Сакура".into()].into(), true), "{typo}");
+    }
+    add("Sakrua", 3)?;
+    assert_eq!(search("sakrua")?, (["Sakrua".into()].into(), false));
+    Ok(())
+}

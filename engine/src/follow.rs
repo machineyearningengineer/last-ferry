@@ -25,7 +25,7 @@ impl Copier<'_> {
     /// since last time, that's one small question.
     pub(crate) fn follow(&self, from: &str, fallback: Option<&str>, done: &mut Done) -> R<()> {
         let (shelf, place) = (self.shelf, known::place(self.home, from)?);
-        let (key, seen) = (place.by, known::seen(self.home, place.by));
+        let (key, seen) = (place.by, known::seen(self.home, place.by)?);
         let mut line = Line::new(place.clone());
         let reached = line.wait_for_a_place(self.say, fallback)?;
         done.fallback_used = place.host != reached.host;

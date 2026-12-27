@@ -9,11 +9,10 @@ const $ = s => document.querySelector(s), hex = $("#hex"), enc = new TextEncoder
 if (hex) { const good = [...document.querySelectorAll("[data-page]")].map(c => c.dataset.page), bytes = enc.encode(PAGES[1]); let bad = false
   $("#flip").onclick = () => { bad = !bad; const b = bytes.slice(); if (bad) b[900] ^= 1; const h = sha(b), c = document.querySelectorAll("[data-page]")[1], ok = h === good[1]; c.classList.toggle("bad", !ok); hex.textContent = h.slice(0, 12); c.querySelector(".say").textContent = ok ? "Matches. Shown." : "Doesn’t match. Thrown away."; $("#flip").textContent = bad ? "Put the byte back" : "Change one byte of page 2"
     $("#treesay").textContent = ok ? "Every page matches the signed list." : "One byte out of " + b.length.toLocaleString("en-GB") + " changed, and the whole fingerprint is different. The app asks another holder." } }
-const file = enc.encode(PAGES[2]), want = sha(file), pieces = split(file, 4, 12), btn = [...document.querySelectorAll(".co button")], on = Array(12).fill(true); let url
+const file = enc.encode(PAGES[2]), want = sha(file), pieces = split(file, 4, 12), btn = [...document.querySelectorAll(".co button")], on = Array(12).fill(true)
 function draw() {
   const live = on.flatMap((v, i) => v ? [i] : []), use = live.slice(0, 4), out = join(new Map(use.map(i => [i, pieces[i]])), 4, file.length), ok = out && sha(out) === want
   btn.forEach((b, i) => { b.setAttribute("aria-pressed", on[i]); b.className = ok && use.includes(i) ? "used" : ""; b.setAttribute("aria-label", `Piece ${i + 1}, ${on[i] ? ok && use.includes(i) ? "in use" : "held" : "gone"}`) })
-  if (url) URL.revokeObjectURL(url); url = null
   $("#got").innerHTML = ""; if (ok) { const i = new Image(); i.width = 300; i.height = 440; i.alt = "One full page. Four lit ferries cross a dark sea."; i.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new TextDecoder().decode(out)); $("#got").append(i) } else $("#got").innerHTML = '<div class="none">Page lost. Four pieces are needed.</div>'
   const whole = [0, 1, 2].every(c => !on[c * 2] && !on[c * 2 + 1]) ? " Three whole copies at companies 1, 2 and 3 would all be gone." : ""
   $("#say").textContent = ok ? `${live.length} of 12 pieces left. Rebuilt from ${use.map(i => i + 1).join(", ")}, and the fingerprint matches.${whole}` : `Only ${live.length} left. The page can’t be rebuilt.${whole}`
@@ -24,9 +23,9 @@ draw()
 
 // The shelf. Editions of one comic share pages, so the second one costs only its extra pages.
 { const box = [...document.querySelectorAll("[data-pages]")], big = $("#bigon"), own = {}, KB = 500, kept = new Set, mb = n => Math.round(n * KB / 1000) + "\u00a0MB", sum = o => Object.values(o).reduce((a, b) => a + b, 0)
-  const show = said => { const want = { ...own }; let listed = 0; for (const b of box) if (b.checked && !kept.has(b)) { listed += +b.dataset.pages; want[b.dataset.set] = Math.max(want[b.dataset.set] ?? 0, +b.dataset.pages) }
+  const show = () => { const want = { ...own }; let listed = 0; for (const b of box) if (b.checked && !kept.has(b)) { listed += +b.dataset.pages; want[b.dataset.set] = Math.max(want[b.dataset.set] ?? 0, +b.dataset.pages) }
     const have = sum(own), need = sum(want) - have, free = listed - need; $("#got1").style.width = have / 270 * 100 + "%"; $("#got2").style.width = need / 270 * 100 + "%"
     for (const b of box) { b.disabled = kept.has(b); b.closest("label").classList.toggle("held", kept.has(b)) }
     $("#keep").disabled = !listed || !big.checked
-    $("#keepsay").textContent = said ?? (!listed ? have ? `You hold ${kept.size} ${kept.size > 1 ? "works" : "work"}, ${mb(have)}. ${big.checked ? "Pick more whenever you like." : "The big library is gone and yours still opens. A friend can copy from you."}` : "Nothing yet. Pick something from the shelf." : !big.checked ? "The big library is offline, so these need another copy. What you kept still opens." : `${listed} pages picked. ${free ? `You already have or share ${free}, so ` : ""}${need} to fetch, ${mb(need)}.`); return { want, listed } }
+    $("#keepsay").textContent = (!listed ? have ? `You hold ${kept.size} ${kept.size > 1 ? "works" : "work"}, ${mb(have)}. ${big.checked ? "Pick more whenever you like." : "The big library is gone and yours still opens. A friend can copy from you."}` : "Nothing yet. Pick something from the shelf." : !big.checked ? "The big library is offline, so these need another copy. What you kept still opens." : `${listed} pages picked. ${free ? `You already have or share ${free}, so ` : ""}${need} to fetch, ${mb(need)}.`); return { want, listed } }
   box.forEach(b => b.onchange = () => show()); big.onchange = () => show(); $("#keep").onclick = () => { const { want } = show(); Object.assign(own, want); box.forEach(b => b.checked && kept.add(b)); show() }; show() }

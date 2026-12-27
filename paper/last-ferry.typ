@@ -1,4 +1,4 @@
-// The paper. Its tables, numbers and proofs are read from the repository, so they can't say something the code doesn't.
+// The paper reads its tables, measurements and evidence references from the repository.
 // typst compile --root . --ignore-system-fonts --creation-timestamp 0 paper/last-ferry.typ paper/last-ferry.pdf
 #let claims = json("claims.json")
 #let results = json("results.json")
@@ -190,7 +190,7 @@ When several ferries list the same release, we ask all of them at once, for diff
 + Ask only ferries whose shelf listed the release. Asking tells them what you’re after, and whoever listed it could already guess. #sure("asked-listed")
 + Ask each of those what it has, and again every few seconds. Somebody whose copy is damaged or half gone says so.
 + Give each page to one ferry: whoever should get it here soonest, counting what they’re already sending. #sure("asked-once")
-+ If somebody’s reading, fetch the page they need next. If nobody is, fetch the page with the fewest copies, as BitTorrent does #cite(<rarest>). #sure("rarest") Everybody breaks ties in an order of their own, or they’d all ask for the same page and have nothing to swap.
++ Start with the page being read and the one after it, or just the cover when nobody’s reading. Then fetch the pages with the fewest copies, as BitTorrent does #cite(<rarest>). #sure("rarest") Everybody breaks ties in an order of their own, or they’d all ask for the same page and have nothing to swap.
 + If somebody free would be much quicker, let them send the rest of the page. #sure("handover")
 + If nothing came, leave that ferry alone for a quarter of a second, then twice as long each time. After four in a row, stop asking it for this release.
 + If a whole page came from one ferry and it’s wrong, stop asking it at once. #sure("liars")
@@ -233,8 +233,8 @@ Removing something everywhere is the opposite wish, and it’s one more fact. Ev
     [Somebody sends the wrong bytes], [Throws them away and stops asking them],
     [Somebody says they have it and doesn’t], [Asks somebody else],
     [Somebody hides the new release], [You never go back to an older one. Asking a second place shows what’s being hidden. The web reader does that, and the program doesn’t yet],
-    [The disk is nearly full], [Refuses before it starts, and leaves the space you asked for #sure("space")],
-    [The page isn’t a picture at all], [Refuses it. A stranger’s bytes are read by code that’s been proved not to leave them #sure("hostile")],
+    [The disk is nearly full], [Checks that the copy and your reserve fit in the free space reported before it starts #sure("space")],
+    [The page has an invalid header], [Rejects unknown formats and invalid dimensions. The byte-read proof uses eight bytes #sure("hostile"). Image decoding is outside that proof],
   ),
   caption: [Trouble, and the answer to it.],
 )
@@ -243,28 +243,28 @@ What you keep is an ordinary CBZ that other readers open, with the publisher’s
 
 = Why we think it’s right
 
-One kind of proof isn’t enough, because each has something it can’t see. We use five. Every mark like ⟨1⟩ is one of #claims.len() claims, and the last table names the exact proof of each.
+Each mark like ⟨1⟩ points to one of #claims.len() claims in the last table. It lists the proofs, models or tests behind each claim.
 
 #figure(
   table(
     columns: (auto, 1.25fr, 1fr),
     table.header[*Kind*][*What it shows*][*What it can’t see*],
-    [Lean], [The idea is true for any number of pages of any size], [Whether the program does it],
-    [Model, in TLA+], [No order of drops, crashes, pauses, lies and rot breaks the rules, for two pages, three ferries and three troubles], [Anything bigger, and the program],
-    [Kani], [The real code can’t crash or overflow, for every input up to a set size], [Longer inputs],
+    [Lean], [The copy rule holds for any number of pages under its stated assumptions], [Whether the program implements the rule],
+    [Model, in TLA+], [The copy model checks two pages, three ferries and up to three disruptions under its scheduling assumptions], [Other sizes and the program itself],
+    [Kani], [Selected Rust functions meet the checks for the inputs each harness defines], [Other inputs and code outside the harness],
     [Core], [The real decisions hold in thousands of made-up networks, of up to sixty ferries], [Networks we didn’t think of],
     [Program], [The finished program does it over real connections, and when it’s killed], [Everything we didn’t try],
   ),
-  caption: [Five kinds of proof. All of them run on every change.],
+  caption: [Five kinds of evidence and their limits.],
 )
 
-The decisions live in a Rust core that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
+The simulation and the phone use the same Rust core. The engine supplies files, network access and the clock. Kani checks the JPEG header reader on ten-byte arrays and the PNG and WebP readers on thirty-byte arrays. These checks exclude AVIF and platform image decoders.
 
-Four models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
+Some model configurations are _meant to fail_. Each names the rule that should break. The check passes only when the model checker reports that specific violation.
 
 We record what the other end sees during 24 copies and 12 repairs, including bad replies, crashes and files edited during repair. Each model must explain every real recording and reject the altered ones. #sure("allowed") Microsoft used this approach for a ledger #cite(<traces>). The first run showed that a second round forgets who lied. The copy model now allows that.
 
-Lean also covers lists of any length. Checking neighbouring file ranges rules out a shared byte anywhere in the archive. #sure("ranges") In the forwarding model, a repair in flight cannot undo a known withdrawal. Before withdrawal each lost original requires a failed ferry. #sure("retire") For a fixed roster where honest witnesses sign once, two versions cannot both reach a threshold greater than half the sum of the roster size and the number of dishonest witnesses. #sure("witnesses")
+Kani checks two file ranges for overlap. Lean proves that checking neighbours rules out any shared byte below the offset bound for lists of any length. #sure("ranges") In the forwarding model, a repair in flight cannot undo a known withdrawal. Before withdrawal each lost original requires a failed ferry. #sure("retire") For a fixed roster where honest witnesses sign once, two versions cannot both reach a threshold greater than half the sum of the roster size and the number of dishonest witnesses. #sure("witnesses")
 
 == What we take on trust
 
@@ -289,7 +289,7 @@ No one outside the project has reviewed it yet.
   caption: [Time for a chapter of #results.pages pages in the pretend network, where each page takes #results.page_ms ms. Past four ferries nothing gets quicker, because we stop at sixteen pages at once.],
 )
 
-Fetching the rarest page first matters when ferries leave. We made up #results.leaving.tried small networks where four ferries each had about half of a chapter, and one left for good partway through. Reading order saved the whole chapter in #results.leaving.reading_order of them. Rarest first saved it in #results.leaving.rarest_first. These numbers come from the real decisions on a pretend network, not from people’s homes. We haven’t measured those yet.
+Fetching the rarest page first matters when ferries leave. We made up #results.leaving.tried small networks where four ferries each had about half of a chapter, and one left for good partway through. Starting with two pages for a reader saved the whole chapter in #results.leaving.reading_window of them. Starting with the cover alone saved it in #results.leaving.rarest_first. These numbers come from the real decisions on a pretend network, not from people’s homes. We haven’t measured those yet.
 
 == When everybody wants it at once
 
@@ -428,12 +428,12 @@ Read from `spec/format.json`, which the code is made from. A `?` means it can be
 }
 Each signed list is sent as `{ "body": "…", "sig": "…" }`. The signature covers the exact bytes of `body`, so check it before you read what’s inside.
 
-= Every claim, and what proves it
+= Claims and evidence
 
-The checks refuse to pass if one of these proofs goes missing.
+The build checks that each reference appears in its cited file. The limits of each method are described above.
 #table(
   columns: (6mm, 1fr, 1.5fr),
-  table.header[][*Claim*][*Proof*],
+  table.header[][*Claim*][*Evidence*],
   ..claims.enumerate().map(((n, c)) => (
     [#(n + 1)#label("claim-" + c.id)],
     [#c.claim],

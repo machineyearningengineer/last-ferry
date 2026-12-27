@@ -22,7 +22,7 @@ pub(crate) fn holes(grid: &str, read: impl Fn(&str) -> Option<String>) -> Any<Ve
     for event in list(&grid, "events") {
         let when = text(event, "when");
         for state in list(&grid, "states").iter().map(|s| text(s, "id")) {
-            match squares(event, state).filter(|s| !text(s, "does").is_empty()).count() {
+            match squares(event, state).count() {
                 1 => {}
                 0 => wrong.push(format!(
                     "Nobody has said what happens to a {state} chapter when: {when}. Fill it in spec/grid.json"
@@ -31,6 +31,15 @@ pub(crate) fn holes(grid: &str, read: impl Fn(&str) -> Option<String>) -> Any<Ve
             }
         }
         for square in list(event, "squares") {
+            let ids = list(square, "in");
+            if ids.is_empty() || text(square, "does").trim().is_empty() {
+                wrong.push(format!("Empty square in spec/grid.json for {when}"));
+            }
+            for (i, id) in ids.iter().enumerate() {
+                if ids[..i].contains(id) || !list(&grid, "states").iter().any(|s| id == text(s, "id")) {
+                    wrong.push(format!("Repeated or unknown state {id} in spec/grid.json for {when}"));
+                }
+            }
             let (file, name) =
                 (square["proof"][0].as_str().unwrap_or_default(), square["proof"][1].as_str().unwrap_or_default());
             if name.is_empty() || !read(file).is_some_and(|all| all.contains(name)) {
@@ -80,6 +89,14 @@ mod tests {
         let read = |_: &str| Some("it holds".to_string());
         let both = r#"{"in": ["a", "b"], "does": "y", "proof": ["f", "it holds"]}"#;
         assert!(holes(&grid(both), read).unwrap().is_empty());
+        for bad in [
+            both.replace(r#""y""#, r#""""#),
+            both.replace(r#""y""#, r#"" ""#),
+            both.replace(r#""b""#, r#""z""#),
+            both.replace(r#""b""#, r#""a""#),
+        ] {
+            assert!(!holes(&grid(&format!("{both}, {bad}")), read).unwrap().is_empty());
+        }
         assert_eq!(holes(&grid(r#"{"in": ["a"], "does": "y", "proof": ["f", "it holds"]}"#), read).unwrap().len(), 1);
         assert_eq!(holes(&grid(&format!("{both}, {both}")), read).unwrap().len(), 2);
         assert_eq!(holes(&grid(r#"{"in": ["a", "b"], "does": "y", "proof": ["f", "gone"]}"#), read).unwrap().len(), 1);

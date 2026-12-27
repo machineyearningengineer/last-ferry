@@ -19,8 +19,9 @@ const shut = () => { found.hidden = true }
 box.oninput = look; box.onfocus = look; found.onclick = e => { if (e.target.closest("a")) { shut(); box.value = "" } }
 addEventListener("click", e => { if (!e.target.closest(".search")) shut() })
 addEventListener("keydown", e => {
-  if (e.key === "/" && !/input|textarea/i.test(document.activeElement.tagName) && !e.metaKey && !e.ctrlKey) { e.preventDefault(); box.focus() }
+  const origin = e.composedPath?.()[0] ?? e.target
+  if (e.key === "/" && !origin.isContentEditable && !/^(input|textarea|select)$/i.test(origin.tagName) && !e.metaKey && !e.ctrlKey) { e.preventDefault(); box.focus() }
   if (e.key === "Escape" && e.target.closest?.(".search")) { box.value = ""; shut(); box.blur() }
   if (/^Arrow(Up|Down)$/.test(e.key) && e.target.closest?.(".search") && !found.hidden) { e.preventDefault(); const l = [box, ...$$("a", found)], i = l.indexOf(document.activeElement); l[(i + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length].focus() }
-  if (e.key === "Enter" && e.target === box) $("a", found)?.click()
+  if (e.key === "Enter" && e.target === box && !found.hidden && box.value.trim()) $("a", found)?.click()
 })

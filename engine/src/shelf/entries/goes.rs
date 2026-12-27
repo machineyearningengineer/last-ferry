@@ -72,13 +72,13 @@ impl View {
         self.slots.iter().flat_map(|slot| slot.here.keys().filter_map(|series| self.claim(*series, slot))).collect()
     }
     /// The number to say something about this series on: the first of its name that no other series here goes by, or did.
-    pub(super) fn own(&self, series: i64, first: i64) -> i64 {
+    pub(super) fn own(&self, series: i64, first: i64) -> Option<i64> {
         let claims = self.claims();
         let taken = |n: i64| {
             claims.iter().any(|c| c.slot == n && c.series != series)
                 || self.series.keys().any(|other| *other != series && self.known(*other).any(|own| own.n == n))
         };
-        (first..first + SLOTS).find(|n| !taken(*n)).unwrap_or(first + SLOTS - 1)
+        (first..first + SLOTS).find(|n| !taken(*n))
     }
     /// Whether you said that it isn't this one.
     pub(super) fn refused(&self, series: i64) -> bool {

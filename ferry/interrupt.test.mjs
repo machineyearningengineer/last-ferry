@@ -1,4 +1,5 @@
 // Stop the real scanner and publisher between durable batches. Vary the cut points with FERRY_SEED.
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { spawn, spawnSync, execFileSync } from "node:child_process"
 import { once } from "node:events"
@@ -10,7 +11,7 @@ import { visit } from "../prototype/library.mjs"
 import { zip } from "../prototype/onefile.mjs"
 import { own, keyOf, invite } from "./invited.mjs"
 
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const seed = Number(process.env.FERRY_SEED ?? 1367)
 assert(Number.isSafeInteger(seed) && seed >= 0)
 const tmp = mkdtempSync(tmpdir() + "/ferry-cut-"), folder = tmp + "/books", data = tmp + "/index"

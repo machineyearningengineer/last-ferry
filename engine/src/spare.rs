@@ -98,10 +98,12 @@ pub(crate) fn warn(mut answer: Answer, lock: u8) -> Answer {
 fn spare(a: &Asked) -> R<Answer> {
     let (here, to) = (a.home.join("spare"), Path::new(a.text("to").unwrap_or("")));
     let key = disk::key(a.home)?;
-    let kept =
-        fs::read(&here).map_err(|_| "Your spare code isn't here. It was moved already, and only that copy exists")?;
+    let kept = match fs::read(&here) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("Your spare code isn't here".into()),
+        other => other?,
+    };
     let kept: Spare = kept.try_into().map_err(|_| "The spare code is damaged")?;
-    if SecretKey::cut(&kept, key.lock()) != fs::read(a.home.join("key")).ok() {
+    if SecretKey::cut(&kept, key.lock()) != Some(fs::read(a.home.join("key"))?) {
         return Err("The spare code here is for another name. Nothing was moved".into());
     }
     if to.exists() {
@@ -130,15 +132,22 @@ fn still(home: &Path, what: &str, why: &dyn std::fmt::Display) -> String {
 fn restore(a: &Asked) -> R<Answer> {
     let from = Path::new(a.text("from").unwrap_or(""));
     let text = fs::read_to_string(from).map_err(|e| format!("Couldn't read {}: {e}", from.display()))?;
-    let found = text.lines().find_map(read);
-    let (spare, was) = found.ok_or("There's no spare code in that file, or a letter in it is wrong")?;
+    let mut codes = text.lines().enumerate().filter_map(|(i, line)| read(line).map(|code| (i, code)));
+    let (line, (spare, was)) = codes.next().ok_or("There's no spare code in that file, or a letter in it is wrong")?;
     let stolen = a.yes("stolen");
+    if stolen && codes.next().is_some() {
+        return Err("This file holds several spare codes. Put the one to replace in its own file first".into());
+    }
     let lock = was.saturating_add(u8::from(stolen));
     let kept = SecretKey::cut(&spare, lock).ok_or("This name has used all of its keys. Start a new one")?;
     let key = SecretKey::read(&kept).ok_or("The spare code is damaged")?;
     if stolen {
         // Written first. If we stop here, doing it again only skips a key.
-        disk::secret(from, format!("{SAYS}{}\n", write(&spare, lock)).as_bytes())?;
+        let start: usize = text.split_inclusive('\n').take(line).map(str::len).sum();
+        let end = start + text[start..].lines().next().ok_or("Missing spare code")?.len();
+        let mut updated = text;
+        updated.replace_range(start..end, &write(&spare, lock));
+        disk::secret(from, updated.as_bytes())?;
     }
     disk::keep(a.home, &kept)?;
     // Whoever has the key has everything beside it, so nothing they could come in with counts any more.
@@ -183,6 +192,29 @@ mod tests {
     use proptest::prelude::*;
 
     #[test]
+    fn replacing_one_code_preserves_notes_and_refuses_ambiguous_files() {
+        let home = crate::entry::tests::Home::new("several-spares");
+        let code = home.0.join("codes.txt");
+        let told = json!({"from": code, "stolen": true});
+        let restore = || {
+            RESTORE.run(&Asked {
+                folder: &home.0.join("comics"),
+                home: &home.0.join("home"),
+                told: told.as_object().unwrap(),
+                say: &|_| {},
+            })
+        };
+        let one = |n| format!("My notes\r\n{}\r\nKeep these too", write(&[7; 32], n));
+        let both = format!("{}\n{}", one(0), write(&[8; 32], 0));
+        fs::write(&code, &both).unwrap();
+        assert!(restore().is_err());
+        assert!(fs::read_to_string(&code).unwrap() == both);
+        fs::write(&code, one(0)).unwrap();
+        assert!(restore().unwrap().well);
+        assert!(fs::read_to_string(&code).unwrap() == one(1));
+    }
+
+    #[test]
     fn restoring_does_not_spend_the_last_replacement() {
         let home = crate::entry::tests::Home::new("last-replacement");
         let code = home.0.join("spare.txt");
@@ -211,6 +243,26 @@ mod tests {
         assert!(restore(true).is_err());
         assert_eq!(fs::read(&code).unwrap(), last);
         assert_eq!(restore(false).unwrap().data["replacements_left"], 0);
+    }
+
+    #[test]
+    fn missing_and_unreadable_spares_are_distinct() {
+        let home = crate::entry::tests::Home::new("spare-errors");
+        let to = home.0.join("copy");
+        let here = home.0.join("spare");
+        disk::key(&home.0).unwrap();
+        let told = json!({ "to": to });
+        let attempt = || {
+            spare(&Asked { folder: &home.0, home: &home.0, told: told.as_object().unwrap(), say: &|_| {} })
+                .err()
+                .unwrap()
+                .to_string()
+        };
+        fs::remove_file(&here).unwrap();
+        assert_eq!(attempt(), "Your spare code isn't here");
+        fs::create_dir(&here).unwrap();
+        assert!(attempt().contains(&fs::read(&here).unwrap_err().to_string()));
+        assert!(here.is_dir() && !to.exists());
     }
 
     proptest! {

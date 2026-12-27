@@ -6,7 +6,7 @@ use crate::{
     about::{self, About, Kind},
     answers::hex,
     chapter,
-    find::{Fit, close, fit, fold, latin, needed, pieces},
+    find::{Fit, eligible, fit, fold, guess, latin, needed, pieces, query, reading},
 };
 use ferry_core::{Print, format};
 use rusqlite::{Row, params};
@@ -182,7 +182,7 @@ impl Shelf {
         let mut all: Vec<_> = all
             .into_iter()
             .filter_map(|n| {
-                Some((Reverse((whole(&n), fit(&asked, &n.folded).or_else(|| letters::matches(&asked, &n.shown))?)), n))
+                Some((Reverse((whole(&n), fit(&asked, &n.folded).or_else(|| reading(&asked, &n.shown))?)), n))
             })
             .collect();
         all.sort_by(|(a, x), (b, y)| {
@@ -196,8 +196,7 @@ impl Shelf {
         for (chapter, name, number) in self.db.all(sql, [series], read)? {
             let number = number.map(crate::chapter::shown).unwrap_or_default();
             let shown = format!("Chapter {number} {name}");
-            if fit(&asked, &fold(&shown)).or_else(|| letters::matches(&asked, &shown)).is_some() && seen.insert(chapter)
-            {
+            if fit(&asked, &fold(&shown)).or_else(|| reading(&asked, &shown)).is_some() && seen.insert(chapter) {
                 out.push(chapter);
             }
         }
@@ -228,11 +227,11 @@ impl Shelf {
         let rest = self.names(self.with(&all)?.into_iter().filter(|id| !had.contains(id)))?;
         let mut hits: Vec<_> =
             begins.into_iter().chain(rest).filter_map(|n| Some((fit(asked, &n.folded)?, n))).collect();
-        if letters::eligible(asked) {
+        if eligible(asked) {
             let extra = required.iter().map(|token| format!("r{token}")).collect::<Vec<_>>().join(" AND ");
             had.extend(hits.iter().map(|(_, n)| n.id));
             for n in self.names(self.with(&extra)?.into_iter().filter(|id| !had.contains(id)))? {
-                if let Some(rank) = letters::matches(asked, &n.shown) {
+                if let Some(rank) = reading(asked, &n.shown) {
                     hits.push((rank, n));
                 }
             }
@@ -247,7 +246,9 @@ impl Shelf {
     fn guess(&self, asked: &str) -> R<Vec<(Fit, Name)>> {
         let mut score: HashMap<i64, f64> = HashMap::new();
         for piece in pieces(asked).iter().take(200) {
-            let ids = self.with(&hex(piece.as_bytes()))?;
+            let token = hex(piece.as_bytes());
+            let token = if eligible(asked) { format!("{token} OR r{token}") } else { token };
+            let ids = self.with(&token)?;
             for id in &ids {
                 *score.entry(*id).or_default() += 1.0 / (ids.len() as f64).sqrt();
             }
@@ -255,11 +256,11 @@ impl Shelf {
         let mut best: Vec<(i64, f64)> = score.into_iter().collect();
         best.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         let names = self.names(best.into_iter().take(NEAR).map(|(id, _)| id))?;
-        Ok(names.into_iter().filter_map(|n| Some((close(asked, &n.folded)?, n))).collect())
+        Ok(names.into_iter().filter_map(|n| Some((guess(asked, &n.folded, &n.shown)?, n))).collect())
     }
     /// The series that fit best, and whether that took a guess. Each one is listed once, for its best name.
     pub(crate) fn find(&self, words: &str, most: usize) -> R<(Vec<Hit>, bool)> {
-        let asked = fold(&words.chars().take(200).collect::<String>());
+        let asked = query(words);
         if asked.is_empty() {
             return Ok((Vec::new(), false));
         }

@@ -137,7 +137,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "marks",
         says: "The pages you bookmarked, the latest first",
-        needs: &[may("before", Kind::Number, "Carry on from the `next` in the last answer"), MOST],
+        needs: &[may("before", Kind::Text, "Carry on from `next`. Older numeric timestamps still work"), MOST],
         does: Does::Looks,
         run: marks,
     },

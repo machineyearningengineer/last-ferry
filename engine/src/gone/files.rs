@@ -67,7 +67,7 @@ pub(super) fn put(shelf: &Shelf, same: &Print) -> R<Vec<(PathBuf, Option<Stamp>)
     }
     Ok(lists)
 }
-/// Back where they were. Says how many files that is, also if some had moved before a plug was pulled.
+/// Back where they were. Count the files recovered on this attempt, excluding absent slots.
 pub(super) fn back(shelf: &Shelf, same: &Print) -> R<usize> {
     let (root, dir) = (&shelf.root, place(&shelf.root, same));
     let Some(kept) = Kept::load(&dir)? else { return Ok(0) };
@@ -107,7 +107,7 @@ pub(super) fn back(shelf: &Shelf, same: &Print) -> R<usize> {
     fs::remove_file(dir.join("about.json"))?;
     fs::remove_dir(&dir)?;
     let _ = fs::remove_dir(root.join(PLACE));
-    Ok(kept.was.len())
+    Ok(files.len())
 }
 /// Snapshot an explicit deletion before touching anything. Remove directories only
 /// when empty, and leave replacements and anything that arrived later alone.

@@ -43,7 +43,7 @@ To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md
 
 ## Get it
 
-For Mac and Linux. It’s one file of about 5 MB. Installing it never asks for a password, and nothing runs until you start it.
+For Mac and Linux. It’s one file of about 5 MB. The [installer and updater](docs/downloads.md) need GitHub CLI (`gh`) and `jq`. No GitHub sign-in is required.
 
 ```sh
 curl -fsSL https://lastferry.page/install.sh | sh
@@ -52,7 +52,7 @@ curl -fsSL https://lastferry.page/install.sh | sh
 ```sh
 ferry share ~/Comics    # then open the address it prints
 ferry help              # everything it can do
-ferry mcp ~/Comics      # the same, for an AI agent
+ferry mcp ~/Comics      # let an AI agent work on this shelf
 ```
 
 Your files stay as they are. [Read the installer](site/online/install.sh) first if you like, or [do it by hand](docs/downloads.md). To build it yourself, get [Rust](https://rustup.rs) and run `cargo build --release`.
@@ -61,14 +61,14 @@ Your files stay as they are. [Read the installer](site/online/install.sh) first 
 
 | Folder | What it’s for |
 |---|---|
-| [`core/`](core) | The rules, and nothing else. No files, network or clock. Proved |
+| [`core/`](core) | The rules, without files, network or a clock. [Selected rules have bounded proofs](core/README.md) |
 | [`engine/`](engine) | Files, disk and network around the core. Every program and app carries it |
 | [`ferry/`](ferry) | The command line, and MCP and scripts for agents |
 | [`app/`](app) | The phone app. Thin screens over the engine |
 | [`spec/`](spec) | The format. One file that the code and the docs are made from |
 | [`gate/`](gate) | The checks that keep all of this true |
 | [`prototype/`](prototype) | Small programs that try an idea before it’s built properly. Also the web client |
-| [`paper/`](paper) | [The whole idea in sixteen pages](paper/last-ferry.pdf), with the proof behind each claim |
+| [`paper/`](paper) | [How Ferry works](paper/last-ferry.pdf), with the proofs, models and tests behind its claims |
 | [`research/`](research) | Measurements, and models of the network |
 | [`site/`](site) | The website and its docs |
 | [`brand/`](brand) | The logo, and how to use it |

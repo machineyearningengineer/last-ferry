@@ -13,7 +13,7 @@ const SEA = (() => {
   const sail = b => { const k = b.size / 64; return { x: b.x + (SAIL[0] - 32) * k, y: b.y + (SAIL[1] - 54) * k, w: SAIL[2] * k, h: SAIL[3] * k } }
   /** How the water lifts, tips and pushes a boat. Three waves of different lengths, so it never quite repeats. `way` is how fast it's going, from 0 to 1. */
   const ride = (b, t) => {
-    const own = b.own ?? 0, way = b.way ?? 0, a = t * .95 + own * 2.1 + (b.gone ?? 0), big = (.75 + way * .55) * (b.dry ? .25 : 1)
+    const own = b.own ?? 0, way = b.way ?? 0, a = t * .95 + own * 2.1, big = (.75 + way * .55) * (b.dry ? .25 : 1)
     return { lift: (Math.sin(a) * 1.5 + Math.sin(a * 1.73 + 1.1) * .7 + Math.sin(a * .41 + 2) * .8) * big, tip: (Math.cos(a - .35) * .021 + Math.cos(a * 1.73 + .7) * .011 + Math.sin(a * .37 + own) * .009) * big - way * .05 + (b.tilt ?? 0) }
   }
   /** The parts of a boat, in the logo's own numbers. */
@@ -28,7 +28,7 @@ const SEA = (() => {
   function boat(c, b, t) {
     const k = b.size / 64, { lift, tip } = ride(b, t); c.save(); c.globalAlpha = b.alpha ?? 1
     if (!b.dry) { c.beginPath(); c.moveTo(b.x - 70 * k, b.y - 130 * k); c.lineTo(b.x + 70 * k, b.y - 130 * k); for (let x = 70; x >= -70; x -= 5) c.lineTo(b.x + x * k, b.y + (1.8 + Math.sin(x * .31 + t * 1.9 + (b.own ?? 0)) * .42 + Math.sin(x * .13 - t * 1.2) * .38) * k); c.closePath(); c.clip() }
-    c.translate(b.x, b.y + lift * k); c.rotate(tip); c.scale(k * (b.turn ?? 1), k); c.translate(-32, -54); parts(c, b, 26 * k); c.restore()
+    c.translate(b.x, b.y + lift * k); c.rotate(tip); c.scale(k, k); c.translate(-32, -54); parts(c, b, 26 * k); c.restore()
   }
   /** The same boat upside down in the water, broken into strips that drift apart as they come towards you. */
   function mirror(c, b, t, much = .3) {
@@ -36,7 +36,7 @@ const SEA = (() => {
     for (let i = 0; i < n; i++) {
       const u = i / n, y = b.y + (u ** 1.25) * deep + 1.5 * k, next = b.y + (((i + 1) / n) ** 1.25) * deep + 1.5 * k, a = much * (b.alpha ?? 1) * (1 - u) ** 1.5 * (.75 + .25 * Math.sin(t * 2.1 + i * 1.9)); if (a < .012) continue
       const push = (Math.sin(t * 1.6 - i * .55 + (b.own ?? 0)) * .55 + Math.sin(t * 2.7 - i * 1.31) * .25 + (rnd(i, b.own ?? 0) - .5) * .9) * (1.2 + u * 11) * k
-      c.save(); c.globalAlpha = a; c.beginPath(); c.rect(b.x - 80 * k, y, 160 * k, (next - y) * (.62 - u * .3)); c.clip(); c.translate(b.x + push, b.y - lift * k * .6 + 2 * k); c.rotate(-tip); c.scale(k * (b.turn ?? 1), -k * .86); c.translate(-32, -56); parts(c, b, 0); c.restore()
+      c.save(); c.globalAlpha = a; c.beginPath(); c.rect(b.x - 80 * k, y, 160 * k, (next - y) * (.62 - u * .3)); c.clip(); c.translate(b.x + push, b.y - lift * k * .6 + 2 * k); c.rotate(-tip); c.scale(k, -k * .86); c.translate(-32, -56); parts(c, b, 0); c.restore()
     }
   }
   /** How wide one grain's place is, so far below the horizon. */

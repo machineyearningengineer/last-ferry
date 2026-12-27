@@ -107,3 +107,28 @@ fn restoring_a_pack_cannot_clear_reading_progress() {
         assert_eq!(kept[0].value, "1");
     }
 }
+
+#[test]
+fn even_empty_files_need_room_for_their_names_and_the_manifest() -> R<()> {
+    let (path, file) = scratch("space");
+    let root = Path::new("comics");
+    let mut zip = zip::Zip::new(&file)?;
+    let mut rows = vec![];
+    let mut files = vec![];
+    let about = json!({"files": [], "yours": ["a".repeat(10000)]});
+    for n in 0..1000 {
+        let name = format!("夜/{n} \"a\".jpg");
+        zip.put(&format!("{PLAIN}{name}"), 0, |_| Ok(()))?;
+        rows.push(json!([name, Print::of(&[]).to_string(), 0, AS_IT_WAS]));
+        files.push((root.join(name), Stamp { size: 0, changed: 0, touched: 0, inode: 0 }));
+    }
+    let needed = space(root, &files, &about)?;
+    let mut manifest = about;
+    manifest["files"] = Value::Array(rows);
+    let data = manifest.to_string();
+    zip.put(ABOUT, data.len() as u64, |pen| Ok(pen.write_all(data.as_bytes())?))?;
+    let actual = zip.finish()?;
+    fs::remove_file(path)?;
+    assert!(actual > 100_000 && needed >= actual);
+    Ok(())
+}

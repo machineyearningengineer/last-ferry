@@ -1,4 +1,5 @@
 // How long does each everyday question take on a big shelf? Makes 10,000 small chapters and asks each one 300 times, the way an agent does. node ferry/speed.mjs
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
@@ -6,7 +7,7 @@ import { cpus, tmpdir } from "node:os"
 import { createInterface } from "node:readline"
 import { zip } from "../prototype/onefile.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-speed-"), shelf = `${tmp}/a`, data = ["--data", `${tmp}/d`]
 const head = Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), picture = () => Buffer.concat([head, randomBytes(1500)])
 try {

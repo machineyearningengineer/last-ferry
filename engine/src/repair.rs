@@ -3,7 +3,7 @@
 use crate::{
     R,
     copy::{PART, busy, link, room, sweep, turn},
-    disk::Bytes,
+    disk::{self, Bytes, unsupported as never_syncs},
     known,
     page::{People, local},
     scan,
@@ -14,10 +14,7 @@ use ferry_core::{
     Print,
     archive::{self, Entry, Writer},
 };
-use rustix::{
-    fs::{CWD, RenameFlags, renameat_with},
-    io::Errno,
-};
+use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::{
     fs::{self, File, Metadata},
     io::{self, BufWriter, ErrorKind, Write},
@@ -66,7 +63,7 @@ pub(crate) fn repair(
 ) -> R<Mended> {
     let given = from.map(link).transpose()?;
     let by = given.as_ref().map(|place| place.by);
-    let mut people = People::new(known::askable(home, given));
+    let mut people = People::new(known::askable(home, given)?);
     let mut out = Mended::default();
     let hurts = shelf.hurts()?;
     let turn = turn(home, &shelf.root)?;
@@ -202,14 +199,8 @@ fn waiting(path: &Path) -> Option<PathBuf> {
 }
 /// Makes the names in a folder survive a power cut, on a disk that can do that.
 fn sync(dir: &Path) -> io::Result<()> {
-    File::open(dir)?.sync_all().or_else(|e| if never_syncs(&e) { Ok(()) } else { Err(e) })
+    disk::sync(&File::open(dir)?).or_else(|e| if never_syncs(&e) { Ok(()) } else { Err(e) })
 }
-/// Whether a disk can't sync a folder at all. One that can and fails is something else.
-fn never_syncs(e: &io::Error) -> bool {
-    let never = [Errno::NOTSUP, Errno::OPNOTSUPP, Errno::INVAL, Errno::NOSYS, Errno::NOTTY];
-    Errno::from_io_error(e).is_some_and(|e| never.contains(&e))
-}
-
 /// Puts the new file in place of the old one, when it has everything the old one had. Some disks do that in two steps,
 /// and one that fails in between leaves only the new file. So by then it has a name that's never swept away. If the old
 /// file may be gone, this says where the new one is and what went wrong.
@@ -256,9 +247,9 @@ fn swap(part: &Path, path: &Path, old: &File, about: &Metadata) -> R<(PathBuf, i
     let mut to = File::create_new(&kept)?;
     let mut copy = || -> R<()> {
         io::copy(&mut &*old, &mut to)?;
-        to.sync_all()?;
+        disk::sync(&to)?;
         fs::set_permissions(&kept, about.permissions())?;
-        File::open(path.parent().ok_or("it isn't in a folder")?)?.sync_all()?;
+        disk::sync(&File::open(path.parent().ok_or("it isn't in a folder")?)?)?;
         if Stamp::of(&fs::metadata(path)?) != Stamp::of(about) {
             return Err("it changed while it was being mended".into());
         }
@@ -341,7 +332,7 @@ fn write(
     } else {
         out.write_all(&good(pages.first().ok_or("there's no page to mend")?)?)?;
     }
-    out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+    disk::sync(&out.into_inner().map_err(|e| e.into_error())?)?;
     Ok((fetched, lost))
 }
 
@@ -456,6 +447,7 @@ mod tests {
 
     #[test]
     fn only_a_disk_that_never_syncs_folders_is_let_off() {
+        use rustix::io::Errno;
         assert!([Errno::NOTSUP, Errno::OPNOTSUPP, Errno::INVAL].iter().all(|&e| never_syncs(&e.into())));
         assert!([Errno::IO, Errno::NOSPC, Errno::NODEV].iter().all(|&e| !never_syncs(&e.into())));
     }

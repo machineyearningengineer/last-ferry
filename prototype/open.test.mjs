@@ -49,6 +49,18 @@ T("a wrong page isn't accepted", (await refused(() => finish(mix, known[0], asyn
 const v1 = rel(print), edit = (...ps) => ({ files: ps }), P = v1.files, X = { print: sha(randomBytes(9)), bytes: 700 }, d1 = diff(v1, edit(...P.slice(0, 6), X, ...P.slice(7))), d2 = diff(v1, edit(P[0], X, ...P.slice(1)))
 T("two releases can be compared without opening a page", d1.redrawn.join() === "7" && d1.same === 11 && !d1.added.length && !d1.removed.length && d1.bytes === 700 && d2.added.join() === "2" && d2.moved.length === 11, "page 7 redrawn, 700 bytes to fetch")
 
+const identical = diff(edit(P[0], P[0]), edit(P[0], P[0]))
+T("identical repeated pages stay in place", identical.same === 2 && !identical.moved.length && identical.bytes === 0)
+const repeated = diff(edit(P[0], P[1], P[0], P[2]), edit(P[1], P[0], P[0], P[0]))
+T("unchanged positions take priority and each remaining page moves only once",
+  repeated.same === 1 && JSON.stringify(repeated.moved) === '[{"from":2,"to":1},{"from":1,"to":2}]' &&
+  repeated.redrawn.join() === "4" && !repeated.added.length && !repeated.removed.length && repeated.bytes === 0)
+const shorter = diff(edit(P[0], P[0]), edit(P[0])), longer = diff(edit(P[0]), edit(P[0], P[0]))
+T("an extra copy can be added or removed without another download",
+  shorter.removed.join() === "2" && longer.added.join() === "2" && longer.bytes === 0)
+const twins = diff(edit(P[0]), edit(P[0], X, X))
+T("two new copies of the same page need one download", twins.added.join() === "2,3" && twins.bytes === X.bytes)
+
 // 3. Links
 const it = { key: pub.id, release: print, page: sha(pages[2].bytes), at: ["https://dock.example", "https://b.example/x?y=1&z=2"] }
 T("a Ferry link survives the round trip", JSON.stringify(read(link(it))) === JSON.stringify(it), `${link({ key: pub.id }).length} characters at its shortest`)
@@ -72,5 +84,10 @@ b.off(); T("the library goes offline and the site still opens what it kept", (aw
 const feeds = [rss({ name: 'A & B "library"', items }, "https://site.example", i => "https://site.example/read/" + i.release), opds({ name: "A & B", by: big.id, items }, "https://site.example")]
 for (const [i, f] of feeds.entries()) { writeFileSync(`${tmp}/${i}.xml`, f); run("xmllint", ["--noout", `${tmp}/${i}.xml`]) }
 T("the shelf comes out as RSS and OPDS that parse", feeds[0].match(/<item>/g).length === 10 && feeds[1].match(/<entry>/g).length === 10)
+
+const titles = { name: "Shelf", by: big.id, items: [{ series: "Tide" }, { series: "Sea", label: "2" }, { title: "Wind & Rain" }] }
+for (const feed of [rss(titles, "https://site.example", () => "https://site.example/"), opds(titles, "https://site.example")]) {
+  T("feed titles use only the fields present", ["Tide", "Sea, 2", "Wind &#38; Rain"].every(title => feed.includes(`<title>${title}</title>`)) && !feed.includes("undefined"))
+}
 
 h.off(); own.off(); rmSync(tmp, { recursive: true }); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0)

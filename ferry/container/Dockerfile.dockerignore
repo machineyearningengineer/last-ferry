@@ -15,6 +15,8 @@
 !core/src/**
 !core/discussion/Cargo.toml
 !core/discussion/src/**
+!core/integrations/Cargo.toml
+!core/integrations/src/**
 !core/laws/**
 !engine/src/**
 !ferry/src/**

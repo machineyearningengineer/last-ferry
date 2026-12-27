@@ -18,7 +18,8 @@ pub(crate) fn rust(format: &str, discussion: bool) -> Any<String> {
     // Keep each field beside its description and give every optional field the same wire behaviour.
     out += r#"
 macro_rules! shape {
-    ($name:ident $(+ $extra:ident)*, $doc:literal, $($(#[$attr:meta])* $field:ident: $ty:ty $([$default:ident])? => $what:literal,)*) => {
+    ($name:ident $(+ $extra:ident)*, $doc:literal, $(@list($kind:literal, $most:literal $(, |$this:ident| $check:expr)?))?
+        $($(#[$attr:meta])* $field:ident: $ty:ty $([$default:ident])? => $what:literal,)*) => {
         #[doc = $doc]
         #[derive(Clone, PartialEq, Debug, Serialize, Deserialize $(, $extra)*)]
         pub struct $name {
@@ -27,6 +28,12 @@ macro_rules! shape {
             $(#[serde($default, skip_serializing_if = "Option::is_none")])?
             pub $field: $ty,)*
         }
+        $(impl List for $name {
+            const KIND: &'static str = $kind;
+            const MOST: u64 = $most;
+            fn by(&self) -> PublicKey { self.by }
+            $(fn sound(&$this) -> bool { $check })?
+        })?
     };
 }
 "#;
@@ -43,6 +50,11 @@ fn type_of(shape: &str, format: &Value, fields: &Map<String, Value>) -> Any<Stri
     let name = title(shape);
     let extra = if fields.values().all(|about| about["optional"] == true) { " + Default" } else { "" };
     let mut out = format!("\nshape! {{\n    {name}{extra}, {:?},\n", format!("{}.", text(list, "what")?));
+    let check = sound(shape, &format["lists"]);
+    if let Some(most) = list["most"].as_u64() {
+        let body = check.as_ref().map_or_else(String::new, |c| format!(", |self| {c}"));
+        out += &format!("    @list({shape:?}, {most}{body})\n");
+    }
     for (field, about) in fields.iter().filter(|(field, _)| !matches!(field.as_str(), "v" | "kind")) {
         if field == "type" {
             out += "    #[serde(rename = \"type\")]\n";
@@ -53,18 +65,10 @@ fn type_of(shape: &str, format: &Value, fields: &Map<String, Value>) -> Any<Stri
         out += &format!("    {}: {kind} => {doc:?},\n", safe(field));
     }
     out += "}\n";
-    let sound = sound(shape, &format["lists"])
-        .map(|sound| format!("    fn sound(&self) -> bool {{\n        {sound}\n    }}\n"));
-    if let Some(most) = list["most"].as_u64() {
-        out += &format!(
-            "impl List for {name} {{\n    \
-             const KIND: &'static str = \"{shape}\";\n    \
-             const MOST: u64 = {most};\n    \
-             fn by(&self) -> PublicKey {{\n        self.by\n    }}\n{}}}\n",
-            sound.unwrap_or_default()
-        );
-    } else if let Some(sound) = sound {
-        out += &format!("impl {name} {{\n{sound}}}\n");
+    if list["most"].is_null()
+        && let Some(check) = check
+    {
+        out += &format!("impl {name} {{\n    fn sound(&self) -> bool {{\n        {check}\n    }}\n}}\n");
     }
     Ok(out)
 }

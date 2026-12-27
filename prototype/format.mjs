@@ -10,11 +10,25 @@ const is = {
 }
 /** Everything wrong with a list. An empty answer means it fits, with no missing and no undocumented fields. */
 export function problems(kind, it, where = kind) {
-  const { fields } = LISTS[kind], out = Object.keys(it).filter(k => !(k in fields)).map(k => `${where}.${k} isn't in the format`)
-  for (const [k, [type, , optional]] of Object.entries(fields)) {
-    const v = it[k], at = `${where}.${k}`, list = Array.isArray(type), name = list ? type[0] : type.replace("?", "")
-    if (v === undefined) { if (!optional && !(typeof type === "string" && type.endsWith("?"))) out.push(at + " is missing"); continue }
-    for (const [i, x] of (list ? Array.isArray(v) ? v : [Symbol()] : [v]).entries()) if (name in is ? typeof x === "symbol" || !is[name](x) : true) name in LISTS && typeof x === "object" ? out.push(...problems(name, x, list ? `${at}[${i}]` : at)) : out.push(`${at} should be ${name}`)
+  if (!it || typeof it !== "object" || Array.isArray(it)) return [`${where} should be ${kind}`]
+  const { fields } = FORMAT.lists[kind]
+  const out = Object.keys(it).filter(k => !Object.hasOwn(fields, k)).map(k => `${where}.${k} isn't in the format`)
+  for (const [k, field] of Object.entries(fields)) {
+    const at = `${where}.${k}`, v = it[k], name = field.list ?? field.type
+    if (!Object.hasOwn(it, k) || v === undefined) {
+      if (!field.optional) out.push(at + " is missing")
+      continue
+    }
+    if (field.list) {
+      if (!Array.isArray(v)) { out.push(`${at} should be a list`); continue }
+      if (field.least !== undefined && v.length < field.least) { out.push(`${at} needs at least ${field.least} entries`); continue }
+      if (field.most !== undefined && v.length > field.most) { out.push(`${at} allows at most ${field.most} entries`); continue }
+    }
+    for (const [i, x] of (field.list ? v : [v]).entries()) {
+      const path = field.list ? `${at}[${i}]` : at
+      if (Object.hasOwn(LISTS, name)) out.push(...problems(name, x, path))
+      else if (!is[name](x)) out.push(`${path} should be ${name}`)
+    }
   }
   return out
 }

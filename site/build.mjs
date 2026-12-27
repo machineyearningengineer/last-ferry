@@ -1,6 +1,7 @@
 // Builds the site into site/dist (or a folder you name). Each page is one file that also works offline.
 //   look.html   every mark that says something at a glance
 //   index.html  the launch page     how.html  every part explained     docs.html (and docs.md)  for people writing code     play.html  a demo that runs in the browser     map.html  every screen, checked against the program     first.html  the first time you open it
+import { fileURLToPath } from "node:url"
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs"
 import { defs } from "./art.mjs"
 import { lettering } from "./lettering.mjs"
@@ -11,7 +12,7 @@ import { maps } from "./map/build.mjs"
 import { online, where } from "./online/build.mjs"
 
 const read = f => readFileSync(new URL(f, import.meta.url), "utf8"), plain = s => s.replace(/^export /gm, "")
-const dist = process.argv[2] ?? new URL("dist", import.meta.url).pathname
+const dist = process.argv[2] ?? fileURLToPath(new URL("dist", import.meta.url))
 mkdirSync(dist, { recursive: true })
 
 // Numbers on the page come from the last test run, so they can't drift from the truth.
