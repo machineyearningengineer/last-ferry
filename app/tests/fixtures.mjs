@@ -83,7 +83,7 @@ export async function streamPage(args) {
   return image
 }
 function unexpected() { throw Error("Unexpected native call in this fixture") }
-export { unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
+export { unexpected as menuInset, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
   unexpected as open, unexpected as save }
 export async function uncarry() { return false }
 

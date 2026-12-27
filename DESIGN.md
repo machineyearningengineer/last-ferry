@@ -124,7 +124,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 
 Draw the route once per view. When the chapter list is visible, put the count beside the language and leave the stops to the list. In About, the summary stands alone. Chapter lists and standalone summaries use the same 14-point stops and 2-point line. Leave 4 points between each stop and the next dash. A single chapter needs one stop. For two to six chapters, show each stop when all are unread or all are finished. For longer series, show the ends. While reading, use the progress route. The chapter list alone knows which chapters were skipped.
 
-Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate, Tag and Pile share a 40-point outline, a 48-point tap area, 18-point icon slots and the same semibold label. Give each named pill 12 points inside each end. Add room for the chevron on Rate. Keep 8 points between controls. In About, keep Rate and Pile together. Wrap whole controls when space runs out. The outline follows the button, including in Edit several. Show a single pile by name and several by count. Use the same wide chevron for filters and rating choices. Keep button and field outlines solid, including add actions. Use ink for a selection and a lighter rule for an unset choice.
+Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate, Tag and Pile share a 40-point outline, a 48-point tap area, 18-point icon slots and the same semibold label. Give each named pill 12 points inside each end. Add room for the chevron on Rate. Keep 8 points between controls. In About, keep Rate and Pile together. Wrap whole controls when space runs out. The outline follows the button, including in Edit multiple series. Show a single pile by name and several by count. Use the same wide chevron for filters and rating choices. Keep button and field outlines solid, including add actions. Use ink for a selection and a lighter rule for an unset choice.
 
 Dashes mark the route ahead, the perforated edge of a sliding rail or a place waiting for content. A cover still arriving and an empty pile can show that placeholder. The dashes belong to the missing content, never to the tap target. A plus already says what you can add.
 
@@ -145,6 +145,11 @@ Every gap is one of these.
 | 64 | Around the words on the first screen |
 <!-- end -->
 
+### Where a choice opens
+
+- A menu holds short commands. Open it by its button, clear of Search, and close it before opening the destination. Group related rows with a thin solid rule. Allow 36 points per row on Mac and 48 on touch. Let longer labels wrap. Keep imports under Add and shelf actions under More.
+- The left rail changes which books you see. The right rail shows details for the selected book while you browse. Only these sliding edges get perforations. When the list would squeeze the covers, slide it over the shelf as a temporary drawer.
+- Use a sheet for a focused task with several steps, a form, or details that need more room on a narrow screen. Keep one way back to the item that opened it. Reserve a blocking confirmation for a consequential choice such as discarding a draft. Offer Undo for reversible changes.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
 - Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you.
 - Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.

@@ -1,5 +1,10 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, folder, open, save, streamPage, uncarry } from "local/ferry";
+import { ask, bare, carried, discussion, draft, folder, menuInset, open, save, streamPage, uncarry } from "local/ferry";
+
+// AppKit owns the toolbar. Measure it again on opening and resizing.
+export async function toolbarInset(_width: number, _menu: string): Promise<number> {
+  return menuInset();
+}
 
 type Edition = {
   title: string; label: string; name: string; date: string; maker: string; lang: string; revision: number;

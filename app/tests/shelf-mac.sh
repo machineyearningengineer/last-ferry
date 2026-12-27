@@ -13,6 +13,26 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R assets look screens app.forma app.json app.ts "$work/"
 tar --exclude=Frameworks -cf - modules | tar -xf - -C "$work"
+# Size alone does not select the touch controls on a Mac test host.
+sed 's/derive mac = device.platform == "macos"/derive mac = false/' app.contract > "$work/app.contract"
+sed '/^test "/,$d' app.test.contract > "$work/app.test.contract"
+cat >> "$work/app.test.contract" <<'TEST'
+test "touch commands keep full targets even when the menu scrolls":
+  size 320x480
+  clock data
+  tap "new"
+  expect layout "add" height == 48
+  expect layout "shelf-menu" left >= 16
+  tap "other"
+  expect layout "marks" height == 48
+  expect layout "shelf-menu" right <= 304
+  expect layout "shelf-menu" bottom <= 464
+  tap "privacy-open"
+  clock settle
+  expect tree missing "shelf-menu"
+  expect tree has "privacy-feedback"
+TEST
+(cd "$work" && "$exact" test)
 sed 's/derive mac = device.platform == "macos"/derive mac = true/' app.contract > "$work/app.contract"
 sed '/^test "/,$d' app.test.contract > "$work/app.test.contract"
 cat >> "$work/app.test.contract" <<'TEST'
@@ -21,6 +41,7 @@ test "a missing page on a Mac stays in Bookmarks until you close it":
   clock data
   answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":true,"revision":1,"alternative":null}
   tap "other"
+  clock data
   tap "marks"
   clock settle
   clock data
@@ -86,14 +107,19 @@ test "empty views keep the same toolbar and actions on a Mac":
   tap "close"
   clock settle
   tap "new"
+  clock data
   expect tree has "shelf-menu"
   expect tree has "add"
   tap "other"
+  clock data
   expect tree has "settings-open"
+  expect tree missing "batch-open"
+  expect tree has "removed-open"
   expect tree missing "add"
   tap "dismiss-menu"
   expect tree missing "shelf-menu"
   tap "new"
+  clock data
   tap "servers-open"
   expect tree missing "shelf-menu"
   clock settle
@@ -102,6 +128,7 @@ test "empty views keep the same toolbar and actions on a Mac":
   tap "close"
   clock settle
   tap "other"
+  clock data
   tap "devices-open"
   clock settle
   expect tree has "no-devices"
@@ -110,6 +137,7 @@ test "Privacy reaches shelf permissions and feedback from the Mac menu":
   size 960x640
   clock data
   tap "other"
+  clock data
   tap "privacy-open"
   clock settle
   expect tree missing "shelf-menu"
@@ -129,6 +157,7 @@ test "Mac More opens Feedback and discarding clears the text":
   size 1120x760
   clock data
   tap "other"
+  clock data
   expect tree has "shelf-menu"
   tap "feedback-open"
   clock settle
@@ -140,9 +169,37 @@ test "Mac More opens Feedback and discarding clears the text":
   clock settle
   expect state draft_observed == ""
   tap "other"
+  clock data
   tap "feedback-open"
   clock settle
   expect disabled "feedback-review"
+
+test "shelf commands follow the toolbar group":
+  size 1120x760
+  clock data
+  tap "other"
+  clock data
+  expect layout "shelf-menu" right == 764
+  expect layout "shelf-menu" height <= 392
+  expect layout "marks" height == 36
+  expect tree has "batch-open"
+  expect tree missing "add-another"
+  tap "new"
+  clock data
+  expect layout "shelf-menu" right == 728
+  expect tree has "add-another"
+  expect tree missing "marks"
+
+test "search dismisses a menu in a small window":
+  size 480x360
+  answer call "find" with {"series":[],"guess":false}
+  clock data
+  tap "new"
+  clock data
+  expect layout "shelf-menu" left >= 16
+  expect layout "shelf-menu" bottom <= 344
+  type "search" "blue"
+  expect tree missing "shelf-menu"
 
 test "a narrow shelf slides the list over the covers":
   size 800x700
@@ -154,7 +211,22 @@ test "a narrow shelf slides the list over the covers":
   clock settle
   expect tree missing "peeking"
 
-test "the right sheet can close without losing the left rail":
+test "More replaces the temporary drawer and a second tap dismisses it":
+  size 800x700
+  answer call "toolbarInset" with 44
+  clock data
+  tap "rail-open"
+  clock settle
+  expect tree has "peeking"
+  tap "other"
+  clock data
+  clock settle
+  expect tree missing "peeking"
+  expect layout "shelf-menu" right == 740
+  tap "other"
+  expect tree missing "shelf-menu"
+
+test "the right inspector can close without losing the left rail":
   size 1240x740
   clock data
   tap "rail-open"

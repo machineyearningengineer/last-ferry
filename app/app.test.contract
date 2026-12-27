@@ -4,6 +4,7 @@ answer call "looking" with {"on":false,"done":1,"found":0,"why":""}
 answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}},{"id":"2","title":"Low Tide","here":1,"chapters":1,"missing":0,"read":0,"cover":"bb","first":"s1","sending":true,"matched":null,"coming":null,"job":"","now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"missing":0,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"job":"","now":null},{"id":"4","title":"Tin Whale","here":2,"chapters":2,"missing":0,"read":2,"cover":"dd","first":"u1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
 answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}}]
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+answer call "toolbarInset" with 340
 answer call "restyle" with true
 answer call "coming" with []
 answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false,"audience":"none"}
@@ -493,7 +494,7 @@ test "a chapter can be marked as read without opening it":
   clock settle
   expect state undoable == ""
 
-test "Add and More fit a small phone and close before opening a destination":
+test "Add and More fit a small window and close before opening a destination":
   size 320x480
   clock data
   tap "new"
@@ -1918,8 +1919,8 @@ test "a list from somewhere else is shown first, and only then brought in":
   answer call "importList" with {"picks":"{}","uncertain":0,"review":[],"source":"MyAnimeList","whole":false,"fresh":2,"more":1,"filled":0,"same":4,"removed":1,"lost":60,"parts":0,"hides":0,"scores":3,"notes":0,"odd":["Lost. It has no title"],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"10.5","here":false,"maybe":null},{"id":"1","title":"Night Train","kind":"film","along":"want","score":"","upto":"","here":false,"maybe":null},{"id":"2","title":"Mars Mail","kind":"comic","along":"","score":"","upto":"4","here":false,"maybe":null}]}
   size 466x678
   clock data
-  tap "other"
-  tap "elsewhere-open"
+  tap "new"
+  tap "add-another"
   clock settle
   clock data
   expect tree has "elsewhere-says"
@@ -1957,8 +1958,8 @@ test "a file that isn't a list says so, and changing your mind says nothing":
   answer call "which__module" with ""
   size 466x678
   clock data
-  tap "other"
-  tap "elsewhere-open"
+  tap "new"
+  tap "add-another"
   clock settle
   clock data
   tap "from-app"
@@ -1981,8 +1982,8 @@ test "a place that can be asked wants your name, and brings what it showed you":
   answer call "importList" with {"picks":"{}","uncertain":0,"review":[],"source":"AniList","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"3","here":false,"maybe":null}]}
   size 466x678
   clock data
-  tap "other"
-  tap "elsewhere-open"
+  tap "new"
+  tap "add-another"
   clock settle
   clock data
   tap "from-anilist"
@@ -2004,8 +2005,8 @@ test "a list that only fills in a date still asks first":
   answer call "importList" with {"picks":"{}","uncertain":0,"review":[],"source":"MyAnimeList","whole":false,"fresh":0,"more":0,"filled":1,"same":3,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[]}
   size 466x678
   clock data
-  tap "other"
-  tap "elsewhere-open"
+  tap "new"
+  tap "add-another"
   clock settle
   clock data
   tap "from-mal"
@@ -2851,8 +2852,8 @@ test "a CSV can match an unfamiliar column before anything is added":
   answer call "importList" with {"picks":"{}","uncertain":0,"review":[],"source":"CSV","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":1,"notes":0,"odd":[],"rows":[]}
   size 390x844
   clock data
-  tap "other"
-  tap "elsewhere-open"
+  tap "new"
+  tap "add-another"
   clock settle
   clock data
   expect tree has "from-goodreads"

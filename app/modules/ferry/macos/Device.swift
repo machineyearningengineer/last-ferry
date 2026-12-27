@@ -78,6 +78,17 @@ import UniformTypeIdentifiers
     guard bar.animator().alphaValue != to else { return }
     NSAnimationContext.runAnimationGroup { $0.duration = 0.2; bar.animator().alphaValue = to }
   }
+  // AppKit keeps Search last and can collapse it to a button. Use the live
+  // field's leading edge so a menu stays next to the commands at either width.
+  func menuInset() -> Int64 {
+    guard let window = NSApp.keyWindow ?? front,
+          let item = window.toolbar?.visibleItems?.compactMap({ $0 as? NSSearchToolbarItem }).first else { return 0 }
+    let field = item.searchField
+    guard field.window === window, !field.isHiddenOrHasHiddenAncestor, field.bounds.width > 0 else { return 44 }
+    let x = field.convert(field.bounds, to: nil).minX
+    return Int64(max(0, window.frame.width - x).rounded())
+  }
+
   /// The name used to hold the buttons over on the right. Now a space does, with Back on the other side of it.
   private static func part(_ bar: NSToolbar?) {
     guard let bar, !bar.items.isEmpty, !bar.items.contains(where: { $0.itemIdentifier == .flexibleSpace }) else { return }

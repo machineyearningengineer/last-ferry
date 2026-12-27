@@ -60,12 +60,12 @@ On a Mac, drop a folder, CBZ, ZIP, PDF, CBR or CB7 onto the window. To put the i
 Press `/` on a Mac to search when you aren’t typing in another field. Close a sheet with Escape or its close button. Clicking behind the sheet keeps your draft open.
 
 - **Find a translation.** Choose **Language** or **Translator** in the filters. Pick more than one to match any of those choices. Tags work together, so selecting two requires both. Use **Exclude** to leave out several choices. You can also type `lang:ja translator:"Blue Moon" -tag:horror -tag:crime`.
-- **Tag or rate several series.** Open **⋯** and choose **Edit several**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
+- **Tag or rate several series.** Open **⋯** and choose **Edit multiple series**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
 - **Find details.** Search **On this shelf** or **Enter details** offline. Select a connected server or AniList to review the title before sending it. Server results can include series and book titles, authors, plain summaries and tags. Ferry reads the catalogue without downloading a book. Select the fields to keep. Ferry remembers the source label for each selected field locally.
 - **Choose a cover.** Open the series menu, then **Find details** and **Choose a saved cover**. This uses pages on your device. Only **Ask AniList** sends the search title to AniList.
 - **Share a list.** In a pile’s details, save a reading list for another Ferry reader or a web page that opens offline. Both include the note. Ratings are optional. Neither includes comic files.
 
-In **About it**, **Include on shared shelf** chooses whether the series is available to people with shelf access. On a public shelf, anyone who can reach it can copy included series. The switch never sends an invitation or starts sharing. Check the full list under **More → What others can see** before [inviting someone from the command line](../docs/fitting-in.md#i-want-to-send-someone-a-link). Anyone with the invitation can use it. Turning a series off cannot recall copies.
+In **About it**, **Include on shared shelf** chooses whether the series is available to people with shelf access. On a public shelf, anyone who can reach it can copy included series. The switch never sends an invitation or starts sharing. Check the full list under **More → Shared series** before [inviting someone from the command line](../docs/fitting-in.md#i-want-to-send-someone-a-link). Anyone with the invitation can use it. Turning a series off cannot recall copies.
 
 ## Privacy and feedback
 
@@ -96,7 +96,7 @@ Open **More → Privacy** to review shelf access. To report a problem, choose **
 | Bring comics from a server of yours | **Add to shelf**, then **From a server**. Works with Komga, Kavita and Suwayomi. Look around, then **Keep them all**, or **Keep** beside one. They arrive by themselves while the app is open, a pause or a lost connection loses nothing, and only your own devices see them until you share them |
 | Read without keeping the book | Press **Read** beside a book in **From a server**. Review the bookmark warning and choose **Continue streaming** to request page one. If the server offers [page streaming](../docs/fitting-in.md#read-one-page-from-a-server), the arrows and slider request one page at a time. Use **Keep** for offline reading |
 | Compare reading progress | In **From a server**, open a comic you kept from Komga or Kavita and press **Compare places**. To advance the side that’s behind, press **Send my place** or **Use the server’s place**. [What goes to the server](../docs/fitting-in.md#compare-reading-progress) |
-| Bring in what you read elsewhere | **⋯**, then **Read elsewhere**. Say where: Mihon, MyAnimeList, AniList, [Goodreads, Letterboxd, a CSV file](../docs/fitting-in.md#a-spreadsheet-goodreads-or-letterboxd), another app or Ferry. Then choose the file, or type your name there. You see what it would bring before anything changes. **Save it all to a file** there writes down everything you did here |
+| Bring in what you read elsewhere | **+**, then **From another app**. Say where: Mihon, MyAnimeList, AniList, [Goodreads, Letterboxd, a CSV file](../docs/fitting-in.md#a-spreadsheet-goodreads-or-letterboxd), another app or Ferry. Then choose the file, or type your name there. You see what it would bring before anything changes. **Save it all to a file** there writes down everything you did here |
 | Read with no internet | Open a series and press **Save all**. It says how many are saved |
 | Pick whose version you read | “+2” beside a chapter means two more people made it. You can always open one maker’s |
 
@@ -121,7 +121,7 @@ node app/tests/fixtures.mjs
 sh app/tests/stream.sh    # temporary image storage and decoding on Mac
 node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
 (cd app && exact test)    # screen tests without a phone
-EXACT=~/dev/exact sh app/tests/shelf-mac.sh  # check toolbars, redelivered events and Mac layouts
+EXACT=~/dev/exact sh app/tests/shelf-mac.sh  # check toolbars, redelivered events, touch and Mac layouts
 ```
 
 The fixture check builds three comics in a temporary library, finishes one and runs the app’s own TypeScript against the local Ferry binary. It compares the shelf, series details, chapter list and next chapter with the answers in `app.test.contract`. Only the release IDs change with each temporary signing identity. The check verifies their links before giving them stable names. The default check needs no server or personal library. With `--sharing`, a temporary publisher listens only on loopback. A guest fetches a page, waits for the cover lamp to go out, and verifies requests stop and resume when the app changes sharing.

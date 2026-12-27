@@ -84,6 +84,14 @@ final class FerryModule: ExactModule {
     device.bare(args.yes)
     return args.yes
   }
+  func menuInset(context: CallContext, args: LocalFerry_MenuInsetArgs) async throws -> Int64 {
+    #if os(macOS)
+    return await device.menuInset()
+    #else
+    return 0
+    #endif
+  }
+
   func hung(context: CallContext, args: LocalFerry_HungArgs) async throws -> Bool { await device.hung() }
   func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
   func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool { await Taken.put(args.cover) }

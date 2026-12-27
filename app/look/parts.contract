@@ -315,6 +315,8 @@ component ShelfCommand:
   props:
     id: string
     says: string
+    icon: string
+    mac: bool
     dismiss: action
     run: action
   inject:
@@ -323,5 +325,6 @@ component ShelfCommand:
     dismiss()
     run()
   view:
-    button(press=chooseCommand, testId=id, appearance="none", width="100%", min-height=48, padding="8px 12px", color=look.ink, text-align="left"):
-      text(says, class=Small, text-align="left")
+    button(press=chooseCommand, testId=id, appearance="none", width="100%", box-sizing="border-box", min-height=(mac ? 36 : 48), padding="4px 12px", display="flex", flex-direction="row", align-items="center", gap=12, aria-label=says):
+      image(icon, width=18, height=18, object-fit="contain", color=look.sub, flex-shrink=0, aria-hidden=true)
+      text(says, class=Small, color=look.ink, flex=1, text-align="left")

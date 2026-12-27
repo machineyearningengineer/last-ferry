@@ -99,7 +99,7 @@ component Privacy:
         column(gap=8):
           text("Reading and sharing", class=Strong, color=look.ink, testId="privacy-reading")
           text("Paired devices can copy your reading history. Guests can copy shared series, but they can’t see your bookmarks.", class=Small, color=look.sub)
-          Plain(says="What others can see", press=audience, id="privacy-audience")
+          Plain(says="Shared series", press=audience, id="privacy-audience")
         column(gap=4):
           text("Updates", class=Strong, color=look.ink, testId="privacy-updates")
           text(mac ? "This app doesn’t check for updates. Running ferry update in Terminal contacts GitHub for the command-line program." : "This app doesn’t check for updates or send update reports.", class=Small, color=look.sub)
