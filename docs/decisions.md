@@ -30,11 +30,11 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | The core can’t reach files, the network or a clock | The compiler refuses, so nobody has to remember. The same input always gives the same answer |
 | [Exact for the phone and desktop apps](clients.md#what-we-saw) | One set of screens for phones and computers, on our Rust core. It beat NitroUI on size, memory and screen readers |
 | RustCrypto for signatures and fingerprints | They work in a core with no operating system, and we don’t write our own |
-| One list of actions makes the command line, `--json` and MCP | An agent can do what you can, and neither can fall behind |
+| The command line, `--json` and MCP share action definitions | MCP offers a reviewed subset. New actions stay off that list until their scope has been checked |
 | An agent over MCP can’t `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private` or `approve` | Those hand over what proves it’s you, or decide who may look. A comic’s name or a comment is written by a stranger, and it could talk an agent into one. Every action says which kind it is, or it doesn’t compile. An agent that can type commands as you can still run them |
 | An agent can do many things with one script | Marking 300 chapters took 300 calls, and the agent read every answer. A script is one call, and only what it returns comes back. It’s [Luau](https://luau.org), because it was made to run code from strangers and stops when it’s told to |
 | A script only makes a list, and you say yes to it in a terminal | Not every app that speaks MCP can ask you something, and an app may answer for you. A command works with all of them. `approve` is one an agent isn’t offered, so it can’t say yes to itself |
-| An agent gets one folder, chosen by you | It can’t be talked into another one |
+| An agent gets one shelf, chosen by you | Both tool sets and scripts use the [same shelf allowlist](../engine/src/action.rs). File transfers by path and the device-wide remembered list stay outside MCP. Reading choices still follow the same chapter across devices |
 | MCP Events, by asking | The program that’s started for one agent has nowhere to push to. Pushing can come with an always-on ferry |
 | One small home screen for whoever shares | It says if anything needs you. Only that computer can see it. There’s no dashboard |
 | [Maps of every screen](../site/map/map.mjs) are checked against the program | A new action with no place on a map stops the build |

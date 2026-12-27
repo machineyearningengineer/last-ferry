@@ -83,16 +83,57 @@ impl Action {
         missing.map_or(Ok(()), |n| Err(format!("{} needs {}", self.name, n.name)))
     }
 }
-/// What an agent may do: everything but [`Does::Keys`].
+/// Only reviewed shelf actions are available in either MCP mode, script trials or approvals.
+/// Files chosen by path, device-wide lists and connection settings stay with the person.
+fn on_shelf(action: &Action) -> bool {
+    action.does != Does::Keys
+        && matches!(
+            action.name,
+            "look"
+                | "check"
+                | "state"
+                | "series"
+                | "find"
+                | "shelf"
+                | "pages"
+                | "about"
+                | "reading"
+                | "read"
+                | "mark"
+                | "marks"
+                | "turn"
+                | "stay"
+                | "news"
+                | "guests"
+                | "uninvite"
+                | "shown"
+                | "correct"
+                | "covers"
+                | "rate"
+                | "tag"
+                | "tags"
+                | "people"
+                | "duplicates"
+                | "pause"
+                | "limit"
+                | "coming"
+                | "hold"
+                | "resume"
+                | "forget"
+                | "remove"
+                | "removed"
+                | "undo"
+                | "empty"
+        )
+}
+/// The actions offered by this folder's MCP server.
 pub fn offered() -> impl Iterator<Item = &'static Action> {
-    actions::ALL.iter().filter(|a| a.does != Does::Keys)
+    actions::ALL.iter().filter(|a| on_shelf(a))
 }
 /// The only way an agent gets an action, whichever tool it used and whether or not it's in a script.
 pub fn for_agent(name: &str) -> Result<&'static Action, String> {
     match actions::find(name) {
-        Some(a) if a.does == Does::Keys => {
-            Err(format!("Only a person can do that. Ask them to run `ferry {name}` themselves"))
-        }
+        Some(a) if !on_shelf(a) => Err(format!("Only a person can do that. Ask them to run `ferry {name}` themselves")),
         Some(a) => Ok(a),
         None => Err(format!("There's no action called {name}")),
     }
