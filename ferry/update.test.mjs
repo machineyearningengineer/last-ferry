@@ -52,6 +52,8 @@ out(...EDGE, ["v0.1.1", "2027-01-01T00:00:00Z"])
 writeFileSync(`${tmp}/bin/curl`, `#!/bin/sh\ncase "$*" in *releases/latest*) echo "https://x/releases/tag/$LATEST" ;; *per_page*) cat "${tmp}/list" ;; *) echo "$*" >>"$LOG"; exit 22 ;; esac\n`, { mode: 0o755 })
 const pick = (have, latest, more = {}) => { const log = `${tmp}/log`; rmSync(log, { force: true }); const r = spawnSync("sh", [SH], { encoding: "utf8", env: { PATH: `${tmp}/bin:${process.env.PATH}`, HOME: tmp, LATEST: latest, LOG: log, FERRY_HAVE: have, ...more } }); const kept = existsSync(log) ? "fetched anyway" : /newest/.test(r.stdout) ? "says it's the newest" : r.status === 0 && (r.stdout === `You already have ${have}\n` ? "same" : r.stdout.startsWith(`Staying on ${have}. `) && "stays"); return /   (\d\S+)\n/.exec(r.stdout)?.[1] ?? (kept || `stopped: ${r.stderr.trim()}`) }
 const P = (name, ...picks) => T(name, picks.every(([got, want]) => got === want), picks.filter(([got, want]) => got !== want).map(([got, want]) => `${got}, not ${want}`).join("; "))
+P("stale metadata cannot replace a later Edge build of the same version",
+  [pick("0.2.0-edge.202701031200.gaaa0000", "", { FERRY_EDGE:"1" }), "stays"])
 P("an update goes to the newest release", [pick("0.1.0", "v0.1.1"), "0.1.1"], [pick("0.9.0", "v0.10.0"), "0.10.0"])
 P("an edge build goes on to its own release", [pick("0.1.0-edge.20261223.g36ea060", "v0.1.0"), "0.1.0"], [pick("0.1.0-edge.202612231405.g36ea060", "v0.1.0"), "0.1.0"])
 P("if you have it, it does nothing and doesn’t say it’s the newest", [pick("0.1.1", "v0.1.1"), "same"], [pick("0.1.0", "v0.1.1", { FERRY_TAG: "v0.1.0" }), "same"])
@@ -68,6 +70,59 @@ out(["v0.9.1", last], ["v0.10.0-edge.202701021900.gabc1234", "2027-01-02T19:00:0
 out(["v0.2.0", last], ...EDGE); P("a release comes after its own edge builds", [pick("0.2.0", "v0.2.0", { FERRY_EDGE: "1" }), "same"], [pick("0.2.0-edge.20270102.gabc1234", "v0.2.0", { FERRY_EDGE: "1" }), "0.2.0"])
 out(...EDGE); P("and never goes back to one", [pick("0.2.0", "v0.2.0", { FERRY_EDGE: "1" }), "stays"])
 out(["v0.1.2", last], ["v0.3.0-edge.202701021900.gabc1234", "2027-01-02T19:00:00Z"], ["v0.2.0", "2027-01-02T00:00:00Z"]); P("somebody on a release only gets an edge build by asking", [pick("0.2.0", "v0.1.2"), "same"], [pick("0.2.0", ""), "same"], [pick("0.1.9", ""), "0.2.0"], [pick("0.2.0", "v0.1.2", { FERRY_EDGE: "1" }), "0.3.0-edge.202701021900.gabc1234"])
+// Recovery runs wholly offline. A waiting replacement holds the same lock an online install needs.
+{
+  const bin = tmp + "/recovery folder", live = bin + "/ferry", saved = bin + "/.ferry-previous", stage = bin + "/.ferry-update"
+  mkdirSync(bin)
+  const executable = (path, body) => { writeFileSync(path, "#!/bin/sh\n" + body + "\n"); chmodSync(path, 0o755) }
+  const current = "0.2.0-edge.20270102.gabc1234"
+  executable(live, "echo ferry " + current)
+  const initial = readFileSync(live, "utf8")
+  const log = tmp + "/restore-requests"
+  const env = { HOME: tmp, PATH: tmp + "/bin:" + process.env.PATH, FERRY_DIR: bin, FERRY_RUNNING: current, FERRY_HAVE: current, FERRY_RESTORE: "1", LOG: log }
+  const run = more => spawnSync("sh", [SH], { encoding:"utf8", timeout:5000, env:{...env, ...more} })
+  const intact = () => readFileSync(live, "utf8") === initial && !existsSync(stage)
+  T("no recovery copy leaves the install alone", run().status !== 0 && intact())
+  executable(saved, "exit 2")
+  T("a failed startup leaves the install alone", run().status !== 0 && intact())
+  executable(saved, "echo ferry 0.1.0")
+  T("another writer finishing first invalidates the old version", run({FERRY_RUNNING:"0.1.0"}).status !== 0 && intact())
+  executable(tmp + "/bin/cp", "exit 1")
+  const low = run()
+  rmSync(tmp + "/bin/cp")
+  T("a failed staging copy explains disk space and keeps both programs", low.status !== 0 && /free space/.test(low.stderr) && intact() && existsSync(saved))
+  executable(saved, 'echo ready >"$HOME/ready"; while [ ! -f "$HOME/go" ]; do sleep 0.05; done; echo ferry 0.1.0')
+  const a = spawn("sh", [SH], {env, stdio:"ignore"})
+  const done = new Promise(resolve => a.once("exit", resolve))
+  const ready = await until(() => existsSync(tmp + "/ready"), 5000)
+  const other = ready && run()
+  writeFileSync(tmp + "/go", "")
+  const result = await done
+  T("only one recovery publishes and the other leaves its lock alone", ready && other.status !== 0 && /another update/.test(other.stderr) && result === 0 && !existsSync(stage))
+  T("offline recovery restores the saved bytes without contacting a server", !existsSync(log) && readFileSync(live).equals(readFileSync(saved)))
+  executable(live, "echo ferry " + current)
+  executable(saved, "echo ferry 0.1.0")
+  executable(tmp + "/bin/mv", "exit 1")
+  const refusedMove = run()
+  rmSync(tmp + "/bin/mv")
+  T("a failed final rename leaves the installed command and recovery copy usable", refusedMove.status !== 0 && intact() && existsSync(saved))
+  // Stop only this installer while it is checking the staged program.
+  executable(saved, 'kill -KILL "$PPID"; exit 1')
+  const interrupted = run()
+  const blocked = run()
+  T("a hard stop leaves the original intact and a later writer reports the lock", interrupted.signal === "SIGKILL" && existsSync(stage) && readFileSync(live,"utf8") === initial && /interrupted install/.test(blocked.stderr))
+  renameSync(stage, bin + "/abandoned")
+  executable(saved, "echo ferry 0.1.0")
+  T("moving the abandoned stage aside permits recovery", run().status === 0 && readFileSync(live).equals(readFileSync(saved)))
+  const check = more => run({FERRY_RESTORE:"", FERRY_CHECK:"1", LATEST:"v0.1.1", ...more})
+  writeFileSync(tmp + "/list", JSON.stringify([{ published_at:last, tag_name:"v8.0.0", draft:true },
+    { published_at:last, tag_name:"v9.0.0-beta" }, ...listed(EDGE).map(({published_at,tag_name}) => ({published_at,tag_name}))]))
+  const stable = check({FERRY_STABLE:"1"}), preview = check({FERRY_EDGE:"1"})
+  T("check shows both versions, downgrade policy and channel without an archive", stable.status === 0 && /Installed: Edge/.test(stable.stdout) && /Offered: Stable 0.1.1/.test(stable.stdout) && /older/.test(stable.stdout) && /Offered: Edge 0.2.0/.test(preview.stdout) && !existsSync(log))
+  out(...EDGE)
+  const none = check({LATEST:"", FERRY_STABLE:"1"})
+  T("Stable never silently switches to Edge", none.status !== 0 && /no Stable/.test(none.stderr) && !existsSync(log))
+}
 // A whole install, first the one that was published and then one that isn't.
 const [os, cpu] = spawnSync("uname", ["-sm"], { encoding: "utf8" }).stdout.trim().split(" "), kind = `${/arm64|aarch64/.test(cpu) ? "aarch64" : "x86_64"}-${os === "Darwin" ? "apple-darwin" : "unknown-linux-musl"}`, name = `ferry-0.1.1-${kind}`
 mkdirSync(`${tmp}/out/${name}`, { recursive: true }); copyFileSync(FERRY, `${tmp}/out/${name}/ferry`); spawnSync("tar", ["-czf", `${tmp}/out/${name}.tar.gz`, "-C", `${tmp}/out`, name])
@@ -132,6 +187,7 @@ const put = `${tmp}/new/.local/bin/ferry`
 const steps = () => readFileSync(timeline, "utf8")
 const once = install(), firstSteps = steps(), again = install({ FERRY_HAVE: "0.1.0", SCENARIO: "inline" })
 T("a first install and an update check provenance before extraction", once.status === 0 && firstSteps === "verify extract " && /It's aboard: one file, [\d.]+ MB, at ~\/\.local\/bin\/ferry/.test(once.stdout) && !/You had/.test(once.stdout) && /You had 0\.1\.0\./.test(again.stdout) && existsSync(put) && steps() === "verify extract ", once.stderr + again.stderr)
+T("the last program stays available beside the new one", digest(tmp + "/new/.local/bin/.ferry-previous") === digest(FERRY))
 const nightly = install({ FERRY_TAG: edge })
 T("Edge checks the source commit of its generated tag", nightly.status === 0 && steps() === "verify extract ", nightly.stderr)
 // Exercise refusal even if the first install failed before creating its directory.

@@ -27,3 +27,10 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;overflow-wrap:anyw
 @media(max-width:620px){.tree3,.flow{grid-template-columns:1fr}.flow>div:not(:last-child)::after{left:50%;top:100%;width:3px;height:36px}.logs>div{grid-template-columns:1fr;gap:6px}.steps{grid-template-columns:1fr}.steps li{padding:0 0 22px 34px}.steps li:not(:last-child)::after{left:8.5px;right:auto;top:0;bottom:0;width:3px;height:auto}.demo{grid-template-columns:1fr}.demo .pic{max-width:210px;margin:auto}.boxes>div,.pipes ul,.box3,.tree .top{grid-template-columns:1fr}.tree .leafs{grid-template-columns:1fr}.tree .leafs .cell{display:grid;grid-template-columns:64px 1fr;gap:0 12px}.tree .leafs .cell>*{grid-column:2}.tree .leafs .cell>svg{grid-column:1;grid-row:1/9;margin:0}.pipes li{border-left:0;border-top:1px solid var(--rule)}.pipes li:first-child{border-top:0}.box3>div:not(:last-child)::after{left:50%;top:100%;width:3px;height:36px}.co{grid-template-columns:1fr 1fr;gap:8px}}
 @media print{.act{display:none}}
 .pile{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;margin:24px 0 12px;max-width:640px}.pile i{aspect-ratio:3/4;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:15px;border:2px solid var(--ink);border-radius:4px;background:var(--ink);color:var(--bg)}.pile .b{background:var(--lamp);color:var(--on)}.pile .gap{background:none;color:var(--sub);border-style:dashed}@media(max-width:620px){.pile{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+/* The working examples stay visible. Measurements open on request. */
+#book .study{border-bottom:1px solid var(--rule);padding:0 0 4px}
+#book .study summary{padding:14px 0;cursor:pointer;font-weight:700}
+#book .study[open]{padding-bottom:14px}
+#book .study:target>summary{text-decoration:underline;text-underline-offset:4px}
+#book .study>table{margin-top:12px}
