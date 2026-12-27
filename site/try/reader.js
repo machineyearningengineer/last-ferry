@@ -6,7 +6,7 @@ const focus = id => (document.getElementById(id) || main).focus()
 const announce = s => { $("#status").textContent = s }
 const fresh = b => ({...b,index:0,opened:false,marks:new Set(),notes:new Map(),tags:[],rating:""})
 let books, book, view, pile, query, spines, spread, rtl, theme, stats, importing, last, step, undoTheme
-let presets, presetReview
+let presets, presetReview, beforeTour
 const themes = THEMES.flatMap(t => t.name === "Ferry" ? [t,{name:"Night",light:t.dark}] : [t])
 function paint(n) {
   for (const [k,v] of Object.entries(themes[n].light)) document.documentElement.style.setProperty("--"+k,v)
@@ -18,10 +18,11 @@ function reset() {
   stats?.dispose()
   stats = new ReadingStats()
   books = makeBooks().map(fresh)
-  book = last = null
+  book = last = beforeTour = null
   query = ""
   pile = spread = rtl = spines = false
   step = -1
+  hint()
   theme = 0
   paint(theme)
   dismiss()
@@ -44,27 +45,25 @@ function dialog(title,html) {
 }
 function close() {
   dismiss()
-  if (view === "reader") stats.reading(book,spread)
+  if (view === "reader" && step<0) stats.reading(book,spread)
 }
 function screen(name,html,target) {
   view = name
   document.body.classList.toggle("reading",name==="reader")
   announce("")
   main.innerHTML = html
-  stats.reading(name === "reader" ? book : null,spread)
-  focus(target)
+  stats.reading(name === "reader" && step<0 ? book : null,spread)
   window.scrollTo(0,0)
-  hint()
+  focus(target)
 }
 const cover = b => `<img class="cover" src="${esc(b.cover)}" alt="">`
 function shelf(target) {
-  screen("shelf",`<div class="row"><h1>Your shelf</h1><div class="actions">${button("tour","Take a tour","","id=tour")}${button("import","Add to shelf","primary")}</div></div>
-    <div class="row"><input id="search" type="search" aria-label="Search your shelf" placeholder="Search titles or tags" autocomplete="off" value="${esc(query)}">
+  screen("shelf",`<div class="row"><h1>Your shelf</h1><div class="actions">${step<0?button("tour","Take a tour","","id=tour"):""}${button("import","Add to shelf","primary")}</div></div>
+    <div class="row"><input id="search" type="search" aria-label="Search your shelf" placeholder="Title or tag" autocomplete="off" value="${esc(query)}">
     <div class="actions">${button("layout",spines?"Covers":"Spines","","id=layout")}${pile?button("fold","Close pile","","id=fold"):""}</div></div>
     <div id="resume"></div><div id="books" role="group" aria-label="Books"></div><div id="preview"></div>`)
   if (last) $("#resume").innerHTML = button("resume",`Carry on · ${last.title} · Page ${last.index+1}`,"primary","id=resume-book")
   $("#search").oninput = e => { query=e.target.value; list() }
-  $("#search").disabled=step>=0
   list()
   if (target) focus(target)
 }
@@ -113,39 +112,57 @@ function read(i,target) {
   const label=shown.length===2?`Pages ${n+1}–${n+2}`:`Page ${n+1}`
   screen("reader",`<div class="row">${button("back","‹ Details","","id=back")}<div class="actions">
     ${button("mark",book.marks.has(n)?"Bookmarked":"Bookmark","","id=mark aria-pressed="+book.marks.has(n))}
-    ${button("note",book.notes.has(n)?"Edit note":"Note")}${button("settings","Aa","","aria-label='Reading settings'")}</div></div>
+    ${button("note",book.notes.has(n)?"Edit note":"Note","","id=note")}${button("settings","Aa","","id=settings aria-label='Reading settings'")}</div></div>
     <div id="pages" dir="${rtl?"rtl":"ltr"}" class="${shown.length===2?"pair":""}">${shown.map((p,j)=>`<img src="${esc(p.src)}" alt="Page ${n+j+1}. ${esc(p.alt)}">`).join("")}</div>
     <div class="row controls" dir="${rtl?"rtl":"ltr"}">${button("prev",rtl?"→":"←","","aria-label=Previous id=prev "+(n===0?"disabled":""))}
     <div class="track"><input type="range" min="1" max="${count}" value="${n+1}" id="page" aria-label="Page" style="--done:${100*n/Math.max(1,count-1)}%"></div>
     ${button("next",rtl?"←":"→","","aria-label=Next id=next "+(n+shown.length>=count?"disabled":""))}</div>
-    <div class="row">${button("contents","Chapter 1 ⌄")}${button("goto",label+" of "+count)}${button("home","Shelf","","id=home")}</div>`,target)
+    <div class="row">${button("contents","Chapter 1 ⌄","","id=contents")}${button("goto",label+" of "+count,"","id=goto")}${button("home","Shelf","","id=home")}</div>`,target)
   $("#page").onchange=e=>read(Number(e.target.value)-1,"page")
   announce(label+" of "+count)
 }
 function move(delta) {
   if (delta>0 && $("#next").disabled || delta<0 && $("#prev").disabled) return
   const n=book.index+delta*(spread?2:1)
-  read(n)
+  const control=document.activeElement.id
+  read(n,control)
+  if (document.activeElement===document.body && (control==="prev" || control==="next")) {
+    focus(control==="prev"?"next":"prev")
+  }
 }
 function back() {
   if (modal.open) return close()
   if (view==="reader") return details("read")
   if (view==="details") return shelf("book-"+book.id)
-  if (view==="stats") return shelf()
+  if (view==="stats") return shelf("stats")
   if (query) { query="";shelf("search") }
   else if (pile) {pile=false;shelf("book-pile")}
 }
 const tour = [
   ["unfold","Open the Night journeys pile.","book-pile"],
   ["open","Choose The Last Crossing.","book-crossing"],
-  ["read","Start reading the first chapter.","read"],
+  ["read","Open the first chapter.","read"],
   ["mark","Bookmark the current page.","mark"],
   ["home","Choose Shelf to leave the reader.","home"],
   ["resume","Choose Carry on to return to your saved page.","resume-book"]
 ]
 function hint() {
   guide.hidden=step<0
-  guide.innerHTML=step<0?"":`<span role="status">${step+1} / ${tour.length} · ${tour[step][1]}</span>${step?button("prior","Back"):""}${button("skip","Skip")}`
+  guide.innerHTML=step<0?"":`<span id="tour-hint" role="status">${step+1} / ${tour.length} · ${tour[step][1]}</span>${step?button("prior","Back"):""}${button("skip","Skip")}`
+  // Keep the regular tab order and page controls intact outside the guide.
+  main.querySelector('[aria-describedby="tour-hint"]')?.removeAttribute("aria-describedby")
+  for (const el of document.querySelectorAll("[data-tour-disabled]")) {
+    el.disabled=false
+    delete el.dataset.tourDisabled
+  }
+  if (step<0) return
+  const target=document.getElementById(tour[step][2])
+  target?.setAttribute("aria-describedby","tour-hint")
+  for (const el of document.querySelectorAll("main button:enabled,main input:enabled,#stats")) {
+    if (el===target) continue
+    el.dataset.tourDisabled=""
+    el.disabled=true
+  }
 }
 function tourAt(n) {
   step=n
@@ -155,12 +172,40 @@ function tourAt(n) {
   if(n<2||n===5) shelf()
   else if(n===2) details()
   else read(book.index)
+  hint()
   focus(tour[n][2])
 }
+function startTour() {
+  dismiss()
+  if (beforeTour) return
+  // Keep the original controls, including typed text and the selected stats period.
+  // Only the first sample can change during the tour. Stage its bookmark separately.
+  beforeTour = {book, last, view, query, pile, books, focus:document.activeElement,
+    scroll:window.scrollY, nodes:[...main.childNodes]}
+  books = [...books]
+  books[0] = {...books[0], marks:new Set(books[0].marks)}
+  books[0].marks.delete(books[0].index)
+  tourAt(0)
+}
 function stopTour() {
+  const saved = beforeTour
+  if (!saved) return
+  beforeTour=null
   step=-1
+  book=saved.book
+  last=saved.last
+  books=saved.books
+  view=saved.view
+  query=saved.query
+  pile=saved.pile
   hint()
-  shelf("tour")
+  main.replaceChildren(...saved.nodes)
+  document.body.classList.toggle("reading",view==="reader")
+  stats.reading(view==="reader"?book:null,spread)
+  window.scrollTo(0,saved.scroll)
+  const target=saved.focus.isConnected && saved.focus!==document.body ? saved.focus : main
+  target.focus({preventScroll:true})
+  announce("Tour ended. You’re back where you started.")
 }
 function downloadNotes() {
   const rows = [...book.notes].sort(([a],[b])=>a-b).map(([i,n])=>`## Page ${i+1}\n\n${n}\n`)
@@ -199,7 +244,7 @@ const actions = {
   layout(){presets.edited("layout");spines=!spines;shelf("layout")},
   open(el){book=books.find(b=>b.id===el.dataset.id);details("read")},
   read(){read(book.index)},
-  home(){shelf("resume-book")},
+  home(){shelf(view==="stats"?"stats":"resume-book")},
   resume(){book=last;read(last.index)},
   back, close, prev(){move(-1)},next(){move(1)},
   mark(){
@@ -212,15 +257,15 @@ const actions = {
   settings(){
     dialog("Reading settings",button("spread","Two pages","","aria-pressed="+spread)+button("rtl","Right to left","","aria-pressed="+rtl)+"<p>Bookmarks and notes apply to the first page of a spread.</p>")
   },
-  spread(){presets.edited("pages");spread=!spread;dismiss();read(book.index)},
-  rtl(){presets.edited("direction");rtl=!rtl;dismiss();read(book.index)},
+  spread(){presets.edited("pages");spread=!spread;dismiss();read(book.index,"settings")},
+  rtl(){presets.edited("direction");rtl=!rtl;dismiss();read(book.index,"settings")},
   contents(){
     dialog(book.title,`<p>Chapter 1</p>`+book.pages.map((p,i)=>button("jump",`Page ${i+1}${book.marks.has(i)?" · Bookmarked":""}${book.notes.has(i)?" · Note":""}`,"",`data-i="${i}"`)).join(""))
   },
-  jump(el){dismiss();read(Number(el.dataset.i))},
+  jump(el){dismiss();read(Number(el.dataset.i),"contents")},
   goto(){
     dialog("Go to page",`<form><label>Page 1 to ${book.pages.length} <input required type="number" min="1" max="${book.pages.length}" value="${book.index+1}"></label><button class="primary">Go</button></form>`)
-    $("#body form").onsubmit=e=>{e.preventDefault();const n=$("#body input").valueAsNumber;dismiss();read(n-1)}
+    $("#body form").onsubmit=e=>{e.preventDefault();const n=$("#body input").valueAsNumber;dismiss();read(n-1,"goto")}
     $("#body input").select()
   },
   note(){
@@ -232,7 +277,7 @@ const actions = {
     const value=$("textarea").value.trim()
     if(value) book.notes.set(book.index,value)
     else book.notes.delete(book.index)
-    dismiss();read(book.index);announce(value?"Note saved":"Note removed")
+    dismiss();read(book.index,"note");announce(value?"Note saved":"Note removed")
   },
   export:downloadNotes,
   rate(){dialog("Rate this book",["Loved it","Liked it","Not for me"].map(s=>button("rating",s,"","aria-pressed="+(s===book.rating))).join("")+"<p>Choose the same rating to clear it.</p>")},
@@ -326,14 +371,16 @@ const actions = {
   help(){
     const active=presets.active()
     dialog("Try Ferry",`<p>Open Night journeys, choose a book, start reading and bookmark a page. Return to Shelf and choose Carry on.</p>
-      ${button("tour","Take a tour","primary")}
+      ${step<0?button("tour","Take a tour","primary"):"<p>Close Help to continue. Skip returns to where you started.</p>"}
       <p>Tab moves between controls. Use arrows within the shelf or to turn pages. Enter opens a book. Escape goes back or leaves the tour. Press ? for help or ⌘ / Ctrl + K to search.</p>
       <h3>In this tab</h3><p>Try the sample books or open your own images. Notes, bookmarks and reading time disappear when you leave or reload. Downloads and screenshots stay on your device.</p>
       ${view==="shelf" && step<0?`<div class="actions">${button("preset",active?"Replace reading preset":"Choose reading preset")}
         ${active?button("removePreset","Remove preset · "+active):""}</div>`:""}
-      <h3>In the app</h3><p>Keep your library between visits, open folders, pair devices and share a shelf in the background. The reading report here is a browser experiment.</p>`)
+      <details><summary>What changes on Mac?</summary>
+        <p>Open folders and archives, keep your place and save bookmarks between visits. You can add notes to piles. Page notes and the reading review are experiments in this tab.</p>
+        <p>Pairing and sharing use a running Ferry server on your computer. This sample stays offline and can’t change your library.</p></details>`)
   },
-  tour(){dismiss();tourAt(0)},
+  tour:startTour,
   prior(){tourAt(step-1)},
   skip:stopTour
 }
@@ -347,8 +394,17 @@ document.addEventListener("click",e=>{
   if(step===1 && action==="open" && el.dataset.id!=="crossing") return announce("Choose The Last Crossing or skip the tour.")
   actions[action](el)
   if(step>=0 && before===step && tour[step][0]===action){
-    if(++step===tour.length){step=-1;hint();focus("mark");announce("Tour complete. You’re back on your saved page.")}
-    else {hint();focus(tour[step][2])}
+    if (++step===tour.length) {
+      beforeTour=null
+      step=-1
+      hint()
+      stats.reading(book,spread)
+      focus("mark")
+      announce("Tour complete. You’re back on your saved page.")
+    } else {
+      hint()
+      focus(tour[step][2])
+    }
   }
 })
 modal.oncancel=e=>{e.preventDefault();close()}

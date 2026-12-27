@@ -54,6 +54,9 @@ main{margin-block:2rem;min-height:52vh}main:focus{outline:none}
 #status{min-height:1.5rem}footer{font-size:.94rem;border-top:1px solid var(--rule);padding-top:1rem}
 dialog{max-width:min(92vw,32rem);max-height:88dvh;background:var(--bg);color:var(--ink);border:1px solid var(--rule);border-radius:1.4rem;padding:1.5rem}
 dialog::backdrop{background:#03101480}dialog #body{margin:1rem 0}dialog p{max-width:42ch}
+dialog h3{margin:1rem 0 .25rem}dialog #body>*+*{margin-top:.75rem}
+dialog summary{cursor:pointer;font-weight:600;padding:.75rem 0}
+dialog details p{margin-bottom:.75rem}
 #guide{margin-top:1rem;background:var(--panel);border-inline-start:.4rem solid var(--lamp);padding:.9rem;border-radius:.6rem}
 #guide span{flex:1;min-width:min(100%,12rem)}
 .stats-total{font-size:2rem;font-weight:700}.stats canvas{display:block;max-width:100%;height:auto}.stats .poster{width:min(100%,26rem)}.stats .chart{width:100%}.stats>*{min-width:0}

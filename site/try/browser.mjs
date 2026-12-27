@@ -1,6 +1,8 @@
 // Run after npm run site. Supply PLAYWRIGHT_CORE if Playwright is installed elsewhere.
 // Fulfil the built HTML directly. Never start a server or contact the live site.
 import assert from "node:assert/strict"
+import { keyboard } from "./keyboard.mjs"
+import { cachedReturn, lifecycle } from "./lifecycle.mjs"
 import { createRequire } from "node:module"
 import { readFileSync, mkdirSync } from "node:fs"
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || "playwright-core")
@@ -10,11 +12,14 @@ const browser = await chromium.launch()
 try {
   const context = await browser.newContext({ reducedMotion:"reduce",viewport:{width:1120,height:780} })
   const calls=[], problems=[]
-  await context.route("**/*",route=>{
+  const away="https://away.invalid/next"
+  const routeDocument = route=>{
     const url = route.request().url()
     if(url===base && route.request().isNavigationRequest()) return route.fulfill({body:html,contentType:"text/html"})
+    if(url===away && route.request().isNavigationRequest()) return route.fulfill({body:"<!doctype html><title>Other document</title>",contentType:"text/html"})
     calls.push(url);return route.abort()
-  })
+  }
+  await context.route("**/*",routeDocument)
   context.on("page",p=>{
     p.on("pageerror",e=>{problems.push(e.message);console.error(e.message)})
     p.on("console",m=>{if(m.type()==="error") problems.push(m.text())})
@@ -27,8 +32,27 @@ try {
   const fits = async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"horizontal overflow")
   const clean = async p=>assert.deepEqual(await p.evaluate(async()=>[localStorage.length,sessionStorage.length,(await indexedDB.databases()).length,(await caches.keys()).length,document.cookie]),[0,0,0,0,""])
   mkdirSync("target/try",{recursive:true})
-  const shot = async name=>{await fits();await page.screenshot({path:"target/try/"+name+".png",fullPage:true})}
+  const shot = async name=>{
+    await fits()
+    await page.screenshot({path:"target/try/"+name+".png"})
+  }
+  async function shelfViews(name) {
+    assert.equal(await page.locator("header").count(),1)
+    await page.evaluate(()=>window.scrollTo(0,0))
+    await shot(name)
+    const footer=page.locator("footer")
+    await footer.scrollIntoViewIfNeeded()
+    assert.ok(await footer.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1))
+    assert.ok(await page.locator("header").evaluate(el=>el.getBoundingClientRect().bottom<=0))
+    await shot(name+"-end")
+    await page.evaluate(()=>window.scrollTo(0,0))
+  }
   await page.goto(base)
+  await keyboard(page,shot)
+  await clean(page)
+  await page.reload()
+  await lifecycle(page,act,clean)
+  await page.reload()
   await shot("shelf")
   await page.locator("#book-pile").focus()
   await key("Enter");await focused("book-crossing");await key("ArrowRight");await focused("book-fox")
@@ -79,7 +103,12 @@ try {
   console.log("Passed unguided shelf, search, bookmark, note, RTL, spread, rating, tag, theme, stats")
   await page.reload()
   await page.setViewportSize({width:390,height:844})
-  await shot("phone")
+  await shelfViews("phone")
+  await act("help")
+  await page.locator("dialog summary").click()
+  await page.locator("dialog details p").last().scrollIntoViewIfNeeded()
+  await shot("mac-comparison")
+  await key("Escape")
   const sample = readFileSync(new URL("../../maker/sample.json",import.meta.url))
   const choose = buffer=>page.locator("dialog input[type=file]").setInputFiles({name:"preset.json",mimeType:"application/json",buffer})
   const preview = async()=>{
@@ -108,7 +137,6 @@ try {
   await preview()
   assert.equal(await page.locator("dialog li").count(),3)
   await shot("preset")
-  await page.screenshot({path:"target/try/preset-screen.png"})
   await key("Escape")
   assert.equal(await page.locator("#layout").innerText(),"Spines")
   await preview();await act("applyPreset")
@@ -149,9 +177,26 @@ try {
   await key("Enter");await act("prior");await focused("book-pile");await key("Escape");await focused("tour")
   await act("tour")
   for(const id of ["book-pile","book-crossing","read","mark","home","resume-book"]){
-    await focused(id);await key("Enter")
+    await focused(id)
+    assert.equal(await page.locator("#"+id).getAttribute("aria-describedby"),"tour-hint")
+    if (id==="mark") assert.ok(await page.locator("#page").isDisabled())
+    await key("Enter")
   }
-  await focused("mark");await shot("reading")
+  await focused("mark")
+  assert.ok(await page.locator("#page").isEnabled())
+  assert.equal(await page.locator("[aria-describedby=tour-hint]").count(),0)
+  await shot("reading")
+  // A replay rehearses adding a bookmark. Skipping must keep the original.
+  await key("?")
+  await page.locator('dialog [data-act=tour]').click()
+  for (const id of ["book-pile","book-crossing","read"]) {
+    await focused(id)
+    await key("Enter")
+  }
+  assert.equal(await page.locator("#mark").getAttribute("aria-pressed"),"false")
+  await key("Escape")
+  await focused("mark")
+  assert.equal(await page.locator("#mark").getAttribute("aria-pressed"),"true")
   await act("home")
   const second=await context.newPage();await second.goto(base)
   assert.equal(await second.locator("#resume-book").count(),0);await clean(second);await second.close()
@@ -170,11 +215,16 @@ try {
   await page.goto("about:blank");await page.goBack()
   await page.locator("#book-pile").waitFor()
   assert.equal(await page.locator("#resume-book").count(),0)
+  await cachedReturn(chromium,base,away,routeDocument,clean)
   await page.setViewportSize({width:320,height:640})
   await page.evaluate(()=>document.documentElement.style.fontSize="150%")
-  await shot("large-type");await clean(page)
+  await shelfViews("large-type");await clean(page)
   const touch=await browser.newContext({hasTouch:true,viewport:{width:375,height:740}})
-  await touch.route("**/*",r=>r.request().url()===base?r.fulfill({body:html,contentType:"text/html"}):r.abort())
+  await touch.route("**/*",r=>{
+    if(r.request().url()===base && r.request().isNavigationRequest()) return r.fulfill({body:html,contentType:"text/html"})
+    calls.push(r.request().url())
+    return r.abort()
+  })
   const phone=await touch.newPage()
   phone.setDefaultTimeout(3000)
   await phone.goto(base)
