@@ -15,7 +15,7 @@ The native app, command line and agent tools draw on the same [actions](https://
 
 Sync is part of the engine. Imagine a saved place and a bookmark on the same page. One can move while the other stays put. Each fact has a key, made from the subject, kind and slot. Only facts with the same key compete.
 
-For a matching key, devices keep the larger pair of time and value, comparing time first. A local edit advances beyond the times that device has seen. An empty value records a withdrawal. Replaying an older bookmark cannot bring it back. A deliberate return to an earlier page can win.
+For a matching key, devices keep the larger pair of time and value, comparing time first. A reading edit advances past the previous time for its key. Saving a place also accounts for related facts for that chapter. A clock set years ahead on another chapter cannot push this one into the future. An empty value records a withdrawal. Replaying an older bookmark cannot bring it back. A deliberate return to an earlier page can win.
 
 The result is deterministic. Two offline devices can still disagree about what you meant. Ferry keeps a separate recent place per device so it can offer the alternative. See the [merge rule](https://github.com/machineyearningengineer/last-ferry/blob/main/spec/README.md#your-own-devices) and [proof](https://github.com/machineyearningengineer/last-ferry/blob/main/research/proofs/Sync.lean).
 
