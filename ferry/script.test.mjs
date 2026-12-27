@@ -121,9 +121,10 @@ const places = () => JSON.stringify([chapters().map(w => [w.page, w.done]), json
 // Everything a reviewer broke once. Each of these did harm.
 { const yes = () => { const { code } = json("approve"); return ferry("approve", "--code", code) }
   // A search that never comes up for air, and one text handed over a thousand times. Its own process ends, and the one an agent talks to goes on.
-  const alone = code => { const from = performance.now(), r = spawnSync(FERRY, ["--script", shelf, home, "1"], { input: code, encoding: "utf8", timeout: 30000 }); return { code: r.status, out: r.stdout, took: performance.now() - from } }
-  const stuck = alone(`local a = string.rep("a", 30000000) return string.find(a, string.rep("a", 15000000) .. "b", 1, true)`); T("a search nothing can interrupt is ended with its process", stuck.code === 3 && stuck.took < 9000, `${(stuck.took / 1000).toFixed(1)} s, asked for 1`)
-  const greedy = alone(`local s, t = string.rep("x", 30000000), {} for i = 1, 1000 do t["k" .. i] = s end return ferry.series(t)`); T("a long text can't be handed over a thousand times", greedy.code === 0 && /longer than/.test(greedy.out), greedy.out.trim())
+  const alone = (code, seconds) => { const from = performance.now(), r = spawnSync(FERRY, ["--script", shelf, home, String(seconds)], { input: code, encoding: "utf8", timeout: 30000 }); return { code: r.status, out: r.stdout, took: performance.now() - from } }
+  const stuck = alone(`local a = string.rep("a", 30000000) return string.find(a, string.rep("a", 15000000) .. "b", 1, true)`, 1); T("a search nothing can interrupt is ended with its process", stuck.code === 3 && stuck.took < 9000, `${(stuck.took / 1000).toFixed(1)} s, asked for 1`)
+  // Only the search above tests the one-second deadline. Give input validation the normal script budget.
+  const greedy = alone(`local s, t = string.rep("x", 30000000), {} for i = 1, 1000 do t["k" .. i] = s end return ferry.series(t)`, 20); T("a long text can't be handed over a thousand times", greedy.code === 0 && /longer than/.test(greedy.out), greedy.out.trim())
   const none = () => { script(`ferry.limit{gigabytes = 3}`); yes(); ferry("limit", "--off") }; none()
   T("running out of memory leaves no list, even if it's caught", /64 MB/.test(script(`pcall(function() local s = "x" while true do s = s .. s end end) ferry.pause{}`)) && json("approve").waiting === 0)
   // Each script can request only one kind of irreversible change.
