@@ -3,6 +3,11 @@
 # in a disposable copy, without changing any production defaults.
 set -eu
 cd "$(dirname "$0")/.."
+# Check real toolbar bindings before forcing the desktop layout. Headless
+# interaction tests alone cannot catch a menu without a native anchor.
+exact="${EXACT:?Set EXACT to the Exact checkout}/target/release/exact"
+"$exact" check ios
+"$exact" check macos
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R assets look screens app.forma app.json app.ts "$work/"
@@ -161,4 +166,4 @@ test "a populated shelf keeps covers during sort and a zero-match view stays dis
   expect tree has "search"
 TEST
 cd "$work"
-"${EXACT:?Set EXACT to the Exact checkout}/target/release/exact" test
+"$exact" test

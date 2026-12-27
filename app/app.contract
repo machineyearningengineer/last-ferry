@@ -84,7 +84,8 @@ keyframes rightOut:
   to translate="364px 0"
 
 component App:
-  // AppKit projects header buttons out of the page. Their page frames cannot anchor a popover.
+  // Both hosts project toolbar buttons outside the page. Keep a single menu
+  // in the page so it needs neither a button frame nor conditional anchors.
   state shelf_menu = ""
   action closeShelfMenu:
     shelf_menu = ""
@@ -1658,16 +1659,10 @@ component App:
               button(disabled=choosing_theme, press=toArriving, aria-label=(traffic.recent > 0 ? "Transfers, pages recently sent" : traffic.paused ? "Transfers, guest sharing paused" : sharing_here || mac ? "Transfers" : "What’s arriving"), testId="arriving"):
                 // A Mac's bar only takes Apple's own pictures.
                 image((mac ? (busy || traffic.recent > 0 ? "symbol:sf/arrow.up.arrow.down.circle.fill" : "symbol:sf/arrow.up.arrow.down") : busy || traffic.recent > 0 ? "symbol:icon.lit" : "symbol:icon.lamp"))
-              if mac:
-                button(disabled=choosing_theme, press=toggleShelfMenu("new"), aria-expanded=(shelf_menu == "new"), aria-label="Add to shelf", testId="new"):
-                  image("symbol:add")
-                button(disabled=choosing_theme, press=toggleShelfMenu("other"), aria-expanded=(shelf_menu == "other"), aria-label="Bookmarks and settings", testId="other"):
-                  image("symbol:more")
-              else:
-                button(disabled=choosing_theme, popovertarget="new", aria-label="Add to shelf", testId="new"):
-                  image("symbol:add")
-                button(disabled=choosing_theme, popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
-                  image("symbol:more")
+              button(disabled=choosing_theme, press=toggleShelfMenu("new"), aria-expanded=(shelf_menu == "new"), aria-label="Add to shelf", testId="new"):
+                image("symbol:add")
+              button(disabled=choosing_theme, press=toggleShelfMenu("other"), aria-expanded=(shelf_menu == "other"), aria-label="Bookmarks and settings", testId="other"):
+                image("symbol:more")
               if mac || !empty:
                 input(type="search", disabled=choosing_theme, value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if change_wrong != "" && change_screen == `${e.id}`:
@@ -1833,9 +1828,9 @@ component App:
                     text("Use its cover")
                   button(press=takeHeld, popovertarget="cover-piles", popovertargetaction="hide", testId="take-out"):
                     text("Take off this pile")
-            if mac && shelf_menu != "":
+            if shelf_menu != "":
               button(press=closeShelfMenu, appearance="none", position="absolute", inset=0, aria-label="Dismiss menu", testId="dismiss-menu")
-              scroll(position="absolute", top=max(48, bar_top), right=16, width=min(244, screen.width - 32), max-height=max(48, screen.height - max(48, bar_top) - 16), background-color=look.panel, border-radius=look.card_corner, border-width=1, border-color=look.rule, border-style="solid", keydown=menuKey, role="group", aria-label=(shelf_menu == "new" ? "Add to shelf" : "Bookmarks and settings"), testId="shelf-menu"):
+              scroll(position="absolute", box-sizing="border-box", top=max(48, bar_top), right=16, width=min(244, screen.width - 32), max-height=max(48, screen.height - max(48, screen.safeAreaTop) - screen.safeAreaBottom - 16), background-color=look.panel, border-radius=look.card_corner, border-width=1, border-color=look.rule, border-style="solid", keydown=menuKey, role="group", aria-label=(shelf_menu == "new" ? "Add to shelf" : "Bookmarks and settings"), testId="shelf-menu"):
                 column(padding=8):
                   if shelf_menu == "new":
                     ShelfCommand(id="add", says="From this device", dismiss=closeShelfMenu, run=choose)
@@ -1855,42 +1850,6 @@ component App:
                     ShelfCommand(id="settings-open", says="Reading settings", dismiss=closeShelfMenu, run=toSettings)
                     ShelfCommand(id="privacy-open", says="Privacy", dismiss=closeShelfMenu, run=toPrivacy)
                     ShelfCommand(id="feedback-open", says="Write feedback", dismiss=closeShelfMenu, run=toFeedback)
-            if !mac:
-              // iOS hangs a menu on a button in the bar only when both belong to this screen.
-              column(id="new", popover="auto", role="menu", aria-label="Add to shelf"):
-                button(press=choose, popovertarget="new", popovertargetaction="hide", testId="add"):
-                  text("From this device")
-                button(press=toServers, popovertarget="new", popovertargetaction="hide", testId="servers-open"):
-                  text("From a server")
-                button(press=toElsewhere, popovertarget="new", popovertargetaction="hide", testId="add-another"):
-                  text("From another app")
-                button(press=toCopy, popovertarget="new", popovertargetaction="hide", testId="copy-shelf"):
-                  text("Copy a shelf")
-                button(press=openLink, popovertarget="new", popovertargetaction="hide", testId="copy"):
-                  text("Open a link")
-                button(press=toList, popovertarget="new", popovertargetaction="hide", testId="pile-open"):
-                  text("Open a list")
-              column(id="other", popover="auto", role="menu"):
-                button(press=selectSeveral("all"), popovertarget="other", popovertargetaction="hide", testId="batch-open"):
-                  text("Edit several")
-                button(press=toMarks, popovertarget="other", popovertargetaction="hide", testId="marks"):
-                  text("Bookmarks")
-                button(press=toDevices, popovertarget="other", popovertargetaction="hide", testId="devices-open"):
-                  text("Your devices")
-                button(press=toSeen, popovertarget="other", popovertargetaction="hide", testId="seen-open"):
-                  text("What others can see")
-                button(press=toElsewhere, popovertarget="other", popovertargetaction="hide", testId="elsewhere-open"):
-                  text("Read elsewhere")
-                button(press=toRemoved, popovertarget="other", popovertargetaction="hide", testId="removed-open"):
-                  text("Removed")
-                button(press=toDress, popovertarget="other", popovertargetaction="hide", testId="dress-open"):
-                  text("Theme and layout")
-                button(press=toSettings, popovertarget="other", popovertargetaction="hide", testId="settings-open"):
-                  text("Reading settings")
-                button(press=toPrivacy, popovertarget="other", popovertargetaction="hide", testId="privacy-open"):
-                  text("Privacy")
-                button(press=toFeedback, popovertarget="other", popovertargetaction="hide", testId="feedback-open"):
-                  text("Write feedback")
         elif e.name == "series":
           column(navigationKey=`${e.id}`, navigationScroll="chapters", -exact-safe-area=(!beside ? "auto" : undoable != "" ? "top left" : "left"), position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
