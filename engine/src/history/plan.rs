@@ -130,7 +130,7 @@ fn checked(row: Row) -> R<(Row, bool)> {
         return Err("It has no title".into());
     }
     let links: Vec<_> = row.links.iter().filter_map(|one| link(one).ok()).collect();
-    let mut bad = links.len() < all || (row.scored && !super::row::valid_score(&row.score));
+    let mut bad = row.partial || links.len() < all || (row.scored && !super::row::valid_score(&row.score));
     let mut part = |read: R<String>| {
         read.unwrap_or_else(|_| {
             bad = true;

@@ -1,5 +1,6 @@
 // Do our programs write exactly what the format says, and nothing extra? If somebody adds a field and forgets the docs, this fails.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { ferryLink } from "../spec/list-format.mjs"
 import { tmpdir } from "node:os"
 import { createServer } from "node:http"
 import { once } from "node:events"
@@ -13,6 +14,12 @@ import { layer, check as checkWords } from "./words.mjs"
 import { claims, ferry } from "./swarm.mjs"
 
 let bad = 0; const T = (name, found) => { bad += !!found.length; console.log((found.length ? "FAIL " : "ok   ") + name + (found.length ? ": " + found.slice(0, 3).join(", ") : "")) }
+const link = JSON.parse(readFileSync(new URL("../spec/list.schema.json", import.meta.url))).properties.things.items.properties.links.items
+const validLink = text => link.format === "ferry-link" && new RegExp(link.pattern, "u").test(text) && ferryLink(text)
+for (const char of ["a", "é", "😀"]) {
+  const id = char.repeat(200 / Buffer.byteLength(char))
+  T(`list links allow 200 UTF-8 bytes of ${char}`, validLink("myapp:" + id) && !validLink("myapp:" + id + char) ? [] : ["wrong byte limit"])
+}
 const dir = mkdtempSync(tmpdir() + "/ferry-"), key = newKey(), body = raw => JSON.parse(JSON.parse(raw).body), png = Buffer.from("\x89PNG\r\n\x1a\n", "latin1")
 const print = pack(dir, key, { title: "The Last Ferry", number: 1, docks: ["https://dock.example"], pages: [{ bytes: png, type: "image/png", alt: "A ferry" }] }), release = body(readFileSync(`${dir}/f/${print}`))
 const note = readFileSync(`${dir}/by/${key.id}.json`); share(dir, key, { name: "Shelf", number: 1, items: [{ from: key.id, release: print, title: "The Last Ferry", series: "The Last Ferry", label: "1", date: "2026-12-22" }] })

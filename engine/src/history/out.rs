@@ -128,39 +128,67 @@ impl Takes for Vec<Fact> {
     }
 }
 /// One of `things`. What it doesn't say can be left out or empty, and whatever else is in it doesn't matter.
-#[derive(Deserialize)]
-#[serde(expecting = "It isn't written the way a list is")]
+#[derive(Default, Deserialize)]
+#[serde(default, expecting = "It isn't written the way a list is")]
 struct Thing {
-    title: Option<String>,
-    kind: Option<String>,
-    links: Option<Vec<String>>,
-    state: Option<String>,
-    upto: Option<Value>,
-    began: Option<String>,
-    ended: Option<String>,
-    score: Option<f64>,
-    note: Option<String>,
+    title: String,
+    kind: String,
+    links: Value,
+    state: Value,
+    upto: Value,
+    began: Value,
+    ended: Value,
+    score: Value,
+    note: Value,
 }
 impl Thing {
     fn row(self) -> Row {
-        let some = Option::unwrap_or_default;
+        // Older Ferry exports used null for absent fields. A wrong type costs only that field.
+        let mut partial = false;
+        let links = match self.links {
+            Value::Null => vec![],
+            Value::Array(items) => items
+                .into_iter()
+                .filter_map(|item| {
+                    if let Value::String(link) = item {
+                        Some(link)
+                    } else {
+                        partial = true;
+                        None
+                    }
+                })
+                .collect(),
+            _ => {
+                partial = true;
+                vec![]
+            }
+        };
+        let score = self.score.as_f64().unwrap_or_default();
+        partial |= !self.score.is_null() && (!self.score.is_number() || score < 0.0);
+        let mut text = |field| match field {
+            Value::String(value) => value,
+            Value::Null => String::new(),
+            _ => {
+                partial = true;
+                String::new()
+            }
+        };
         Row {
-            title: some(self.title),
-            kind: some(self.kind),
-            links: self.links.unwrap_or_default(),
-            state: some(self.state),
+            title: self.title,
+            kind: self.kind,
+            links,
+            state: text(self.state),
             // 43 and "43" are the same chapter.
             upto: match self.upto {
-                Some(Value::String(text)) => text,
-                Some(Value::Number(n)) => format!("{:.3}", n.as_f64().unwrap_or(-1.0)),
-                Some(Value::Null) | None => String::new(),
-                Some(other) => other.to_string(),
+                Value::Number(n) => format!("{:.3}", n.as_f64().unwrap_or(-1.0)),
+                other => text(other),
             },
-            began: some(self.began),
-            ended: some(self.ended),
-            score: super::row::score(self.score.unwrap_or_default(), 100.0),
-            scored: self.score.is_some_and(|n| n > 0.0),
-            noted: self.note.is_some_and(|note| !note.trim().is_empty()),
+            began: text(self.began),
+            ended: text(self.ended),
+            score: super::row::score(score, 100.0),
+            scored: score > 0.0,
+            noted: !text(self.note).trim().is_empty(),
+            partial,
         }
     }
 }

@@ -9,6 +9,39 @@ fn facts(all: Value) -> Vec<u8> {
 }
 
 #[test]
+fn optional_mistakes_cost_only_the_part_that_was_wrong() {
+    let home = Home::new("optional-mistakes");
+    let all = list(json!([
+        {"title":"Mars", "kind":"comic", "upto":43, "state":7},
+        {"title":"Rain", "kind":"comic", "state":"reading", "links":["myapp:3", 4], "score":false,
+         "note":7, "began":[], "ended":{}, "upto":true},
+        {"title":"Fog", "kind":"comic", "links":"myapp:4", "score":75},
+        {"title":"Dawn", "kind":"comic", "score":null, "state":null, "links":null},
+        {"title":false, "kind":"comic"}, {"title":"Snow","kind":3}
+    ]));
+    let report = home.ask("import", json!({"file":home.file("list",&all)})).unwrap();
+    assert_eq!([&report["new"], &report["parts"], &report["left"]], [4, 3, 2]);
+    assert_eq!(home.one("Mars")["upto"], "43");
+    assert!(home.one("Mars")["state"].is_null());
+    assert_eq!(home.one("Rain")["links"], json!(["myapp:3"]));
+    assert_eq!(home.one("Rain")["state"], "reading");
+    assert_eq!(home.one("Fog")["score"], "75/100");
+}
+
+#[test]
+fn list_links_count_utf8_bytes_after_the_colon() {
+    let schema: Value = serde_json::from_str(include_str!("../../../../spec/list.schema.json")).unwrap();
+    let link = &schema["properties"]["things"]["items"]["properties"]["links"]["items"];
+    assert_eq!(link["format"], "ferry-link");
+    let home = Home::new("link-bytes");
+    let yes = format!("myapp:{}", "é".repeat(100));
+    let all = list(json!([{"title":"Moon", "kind":"comic", "links":[yes,format!("other:{}","é".repeat(101))]}]));
+    let report = home.ask("import", json!({"file":home.file("list",&all)})).unwrap();
+    assert_eq!(report["parts"], 1);
+    assert_eq!(home.one("Moon")["links"], json!([yes]));
+}
+
+#[test]
 fn the_schema_says_what_is_read() {
     let schema: Value = serde_json::from_str(include_str!("../../../../spec/list.schema.json")).unwrap();
     let home = Home::new("schema");

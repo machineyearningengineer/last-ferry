@@ -18,8 +18,8 @@
           "kind": { "type": "string", "pattern": "^[a-z]{1,20}$", "description": "One word: comic, book, audio, film or show. Another word is kept as it is" },
           "links": {
             "type": "array",
-            "items": { "type": "string", "pattern": "^[a-z0-9/-]{1,40}:(?!//)\\S{1,200}$" },
-            "description": "Where else it's known, the best one first, as PLACE:ID. The ID is up to 200 bytes, with no spaces, and it isn't a web address. Two lists that share one mean the same thing. If yours is the only place, use your own name: myapp:123"
+            "items": { "type": "string", "pattern": "^[a-z0-9/-]{1,40}:(?!//)\\S{1,200}$", "format": "ferry-link" },
+            "description": "Where else it's known, the best one first, as PLACE:ID. Assert the ferry-link format from list-format.mjs. The ID is up to 200 UTF-8 bytes, with no spaces, and it isn't a web address. Two lists that share one mean the same thing. If yours is the only place, use your own name: myapp:123"
           },
           "state": { "type": "string", "enum": ["", "want", "reading", "paused", "dropped", "finished"] },
           "upto": { "type": ["string", "number"], "pattern": "^(\\d{1,6}(\\.\\d{1,3})?)?$", "minimum": 0, "maximum": 999999, "description": "The last chapter or episode they finished, like 43 or \"10.5\"" },
