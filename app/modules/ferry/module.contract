@@ -82,6 +82,7 @@ module:
     prop trim: bool
     event turned(spot: Spot)
     // Past the end is 1, and before the start is -1.
+    // 1 opens the next chapter. -1 crosses a page boundary. -2 selects the previous chapter.
     event beyond(way: number)
     event middle(nothing: string)
     // Held down, or pressed with the other button.

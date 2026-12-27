@@ -276,6 +276,10 @@ final class Stage: NSView {
   override var acceptsFirstResponder: Bool { true }
   override func keyDown(with event: NSEvent) {
     guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return super.keyDown(with: event) }
+    if event.modifierFlags.contains(.shift), event.specialKey == .leftArrow || event.specialKey == .rightArrow {
+      if !event.isARepeat && !busy && pull == nil { chapterKey(right: event.specialKey == .rightArrow) }
+      return
+    }
     switch event.specialKey {
     case .leftArrow: step(look.rtl ? 1 : -1)
     case .rightArrow: step(look.rtl ? -1 : 1)

@@ -202,15 +202,29 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
 
   override var canBecomeFirstResponder: Bool { true }
   override var keyCommands: [UIKeyCommand]? {
-    [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, " "].map { key in
-      let command = UIKeyCommand(input: key, modifierFlags: [], action: #selector(pressed))
-      command.wantsPriorityOverSystemBehavior = true
-      return command
+    let keys = [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, " "]
+    return keys.flatMap { key in
+      [UIKeyModifierFlags(), .shift].map { flags in
+        let command = UIKeyCommand(input: key, modifierFlags: flags, action: #selector(pressed))
+        command.wantsPriorityOverSystemBehavior = true
+        let forward = key == " " ? flags.isEmpty : (key == UIKeyCommand.inputRightArrow) != look.rtl
+        if flags == .shift && key != " " {
+          command.discoverabilityTitle = forward ? "Next chapter" : "Previous chapter"
+        } else {
+          command.discoverabilityTitle = forward ? "Next page" : "Previous page"
+        }
+        return command
+      }
     }
   }
   @objc private func pressed(_ key: UIKeyCommand) {
     let right = key.input == UIKeyCommand.inputRightArrow
-    step(key.input == " " ? 1 : right == look.rtl ? -1 : 1)
+    if key.modifierFlags.contains(.shift) {
+      if key.input == " " { step(-1) }
+      else if !busy { chapterKey(right: right) }
+    } else {
+      step(key.input == " " ? 1 : right == look.rtl ? -1 : 1)
+    }
   }
   override func accessibilityScroll(_ way: UIAccessibilityScrollDirection) -> Bool {
     switch way {

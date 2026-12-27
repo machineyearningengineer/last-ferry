@@ -15,6 +15,17 @@ extension Stage {
     }
   }
 
+  // Shift follows the same physical direction as a page turn. Previous chapter
+  // uses the toolbar action (-2), not a swipe onto its final page (-1).
+  func chapterKey(right: Bool) {
+    guard !leaves.isEmpty else { return }
+    if right != look.rtl {
+      if look.after { beyond(1) }
+    } else if look.before {
+      beyond(-2)
+    }
+  }
+
   /// Waits until the edges of what's on the screen are known.
   func known() async {
     guard look.trim, let page = spread?.slots.first?.page, page.opens else { return }

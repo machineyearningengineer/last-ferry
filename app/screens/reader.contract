@@ -168,6 +168,8 @@ members App:
   action beyond(way: number):
     if way > 0:
       next()
+    elif way == -2:
+      previous(0)
     else:
       previous(5000)
   action next:
