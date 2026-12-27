@@ -40,11 +40,15 @@ pub(super) fn write(shelf: &Shelf) -> R<(Vec<u8>, usize, usize)> {
     let mut things = vec![];
     for one in shelf.entries()?.iter().filter(|one| !one.off) {
         let some = |what: &str| Some(one.told(what)).filter(|text| !text.is_empty());
-        things.push(json!({
+        let mut thing = json!({
             "title": one.told("title"), "kind": one.told("entry"), "state": some("state"), "upto": some("upto"),
             "score": one.told("score").strip_suffix("/100").and_then(|n| n.parse::<f64>().ok()),
             "began": some("began"), "ended": some("ended"), "links": one.links
-        }));
+        });
+        if let Some(fields) = thing.as_object_mut() {
+            fields.retain(|_, value| !value.is_null());
+        }
+        things.push(thing);
     }
     let read = shelf.begun()?;
     let read: Vec<Value> = read
@@ -173,7 +177,12 @@ pub(super) fn read(raw: &[u8]) -> R<Option<Says>> {
     let wrong = |e| format!("That list isn't written right: {e}");
     let mark: Mark = match serde_json::from_slice(raw) {
         Err(e) if e.is_data() => return Ok(None),
-        mark => mark.map_err(wrong)?,
+        // A Mihon manga field starts with a newline byte, followed by '{' for a 123-byte payload.
+        Err(e) => match super::mihon::read(raw) {
+            Ok(Some(found)) => return Ok(Some(Says::Read(found))),
+            _ => return Err(wrong(e).into()),
+        },
+        Ok(mark) => mark,
     };
     if mark.ferry != "list" {
         return Ok(None);

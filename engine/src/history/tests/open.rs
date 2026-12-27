@@ -254,3 +254,30 @@ fn a_changed_unlinked_row_needs_a_new_decision() {
     assert!(home.ask("import", json!({"file":file,"resolve":resolve})).is_err());
     assert_eq!(home.one("Rain")["upto"], "2");
 }
+
+#[test]
+fn a_mihon_length_byte_that_looks_like_json_still_imports() {
+    let home = Home::new("mihon-brace");
+    let manga = [n(1, 7), b(2, "/m"), b(3, "Mars"), b(4, "x".repeat(109))].concat();
+    assert_eq!(manga.len(), 123);
+    let raw = b(1, manga);
+    assert!(raw.starts_with(b"\n{"));
+    assert_eq!(home.import(&gzip(&raw)), [1, 0, 0, 0]);
+    assert_eq!(home.one("mars")["links"], json!(["mihon/7:/m"]));
+    for bad in [&raw[..raw.len() - 1], b"{\"ferry\":"] {
+        let err = home.ask("import", json!({"file":home.file("broken", bad)})).unwrap_err();
+        assert!(err.to_string().contains("isn't written right"), "{err}");
+    }
+}
+
+#[test]
+fn title_only_exports_omit_missing_optional_fields() {
+    let home = Home::new("simple-export");
+    home.ask("remember", json!({"title":"Harbour Dog"})).unwrap();
+    let (bytes, _, _) = out::write(&home.shelf()).unwrap();
+    let export: Value = serde_json::from_slice(&bytes).unwrap();
+    let schema: Value = serde_json::from_str(include_str!("../../../../spec/list.schema.json")).unwrap();
+    let mut expected = schema["examples"][0]["things"].clone();
+    expected[0]["links"] = json!([]);
+    assert_eq!(export["things"], expected);
+}
