@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { registerHooks } from "node:module"
 
 const release = "a".repeat(64)
+const handoff = "ferry:key/release?page=print"
 const primary = { release, place: "2" }
 const record = { version: 2, intent: "read", primary }
 const empty = { caption: "", release: "", page: 0, available: false, revision: 0 }
@@ -26,6 +27,10 @@ export function ask({ name, told }) {
     return JSON.stringify(saved)
   }
   if (name === "pages") {
+    if (request.release === handoff) {
+      assert.deepEqual(request, { release: handoff })
+      return JSON.stringify({ release, target_page: 2 })
+    }
     assert.deepEqual(request, { release })
     return JSON.stringify({ release, lang: "en", rows: [1, 1], pages: [{}, {}], others: [], elsewhere: [], page: 1,
       after: { release: "b".repeat(64), away: "asleep", lang: "en" } })
@@ -44,7 +49,7 @@ async function check() {
       return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
     },
   })
-  const { chapter, localPage, readTo } = await import("../app.ts").finally(() => hook.deregister())
+  const { chapter, localPage, openComic, readTo } = await import("../app.ts").finally(() => hook.deregister())
   const expect = (...names) => assert.deepEqual(calls.splice(0), names)
   saved = { revision: 7, record, available: false, caption: "River · Chapter 1" }
   const missing = await localPage("bookmarks")
@@ -56,6 +61,17 @@ async function check() {
     assert.deepEqual(current, { ...missing, available: true })
     assert.equal((await chapter(current.release, i, true)).release, release)
     expect("load", "pages")
+  }
+  // A preview delivered again while this window owns a draft must leave
+  // both the draft and durable reading position alone.
+  saved = { revision: 8, record: { ...record, intent: "draft", draft: "private" }, available: true }
+  const before = structuredClone(saved)
+  for (let i = 0; i < 3; i++) {
+    const preview = await openComic(handoff, "", false)
+    assert.deepEqual(preview, { release, page: 2 })
+    assert.equal((await chapter(preview.release, i, true)).release, release)
+    expect("pages", "pages")
+    assert.deepEqual(saved, before)
   }
   assert.equal(outbound, 0)
   assert.equal(writes, 0)
@@ -92,6 +108,6 @@ async function check() {
   await readTo(release, 2, false)
   expect("load", "read")
   assert.equal(outbound, 1)
-  console.log("Three local reopens made no outbound calls or writes. A normal open queued one download.")
+  console.log("Three local reopens and three handoff previews made no outbound calls or writes. A normal open queued one download.")
 }
 check()
