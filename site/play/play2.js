@@ -66,7 +66,7 @@ async function show() {
   } catch { if (turn !== shown) return; $("#pic").hidden = true; $("#empty").hidden = false; const bad = now.bent && now.bent === now.pages[at]?.print && !now.off; $("#empty").textContent = bad ? "This page was damaged, and there’s no good copy yet." : "Nobody who’s switched on has this page."; status(bad ? "Ferry never shows a page it can’t prove." : comic ? "Keep a copy first, then switch the source off." : "Every copy is out of reach.") }
   draw()
 }
-const hello = () => say({ kind: "here", have: now.have, of: now.of }), refresh = async () => { await facts(); draw(); hello(); if (!busy) await show(); const { usage } = await navigator.storage?.estimate?.() ?? {}; $("#room").textContent = usage ? `This demo is using about ${Math.max(1, Math.round(usage / 1048576))} MB of this browser’s storage.` : "" }
+const hello = () => say({ kind: "here", have: now.have, of: now.of }), refresh = async () => { await facts(); draw(); hello(); if (!busy) await show(); const { usage } = await navigator.storage?.estimate?.() ?? {}; $("#room").textContent = usage ? `This site is using about ${Math.max(1, Math.round(usage / 1048576))} MB of this browser’s storage.` : "" }
 const opened = Promise.withResolvers() // the browser takes a moment to open its storage, and somebody quick can press a button first
 const act = f => async () => { await opened.promise; try { await f() } catch (e) { busy = false; status(e?.name === "QuotaExceededError" ? "This browser has run out of room for the demo." : e.message) } }
 
@@ -86,7 +86,30 @@ $("#fix").onclick = act(async () => {
   const d = diff({ files: was }, { files: now.pages }); status(`Page ${d.redrawn.join(", ")} changed and ${d.same} stayed the same. That’s ${Math.round(d.bytes / 1024)} KB to fetch.`)
 })
 $("#next").onclick = act(() => { at = (at + 1) % comic.files.length; return show() }); $("#back").onclick = act(() => { at = (at + comic.files.length - 1) % comic.files.length; return show() })
-$("#clear").onclick = act(async () => { say({ kind: "cleared" }); air?.close(); db.close(); await new Promise(ok => { const q = indexedDB.deleteDatabase("last-ferry-play"); q.onsuccess = q.onblocked = q.onerror = ok }); sessionStorage.removeItem("ferry"); location.reload() })
+$("#clear").onclick = act(async () => {
+  const button = $("#clear"), note = $("#deletion")
+  button.disabled = true
+  $("#play").hidden = true
+  $("#room").textContent = ""
+  note.textContent = "Deleting the demo comic and its copies…"
+  say({ kind: "cleared" })
+  closing = true
+  air?.close()
+  db.close()
+  try {
+    const q = indexedDB.deleteDatabase("last-ferry-play")
+    q.onblocked = () => { note.textContent = "Deletion is waiting. Close the other Play tabs and keep this one open." }
+    await ask(q)
+  } catch {
+    note.textContent = "This browser couldn’t delete the demo data. Close the other Play tabs, reload and try again."
+    button.textContent = "Reload to retry"
+    button.disabled = false
+    button.onclick = () => location.reload()
+    return
+  }
+  sessionStorage.removeItem("ferry")
+  location.reload()
+})
 addEventListener("pagehide", () => say({ kind: "bye" })); setInterval(() => {
   hello()
   const before = crew.size

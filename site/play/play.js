@@ -17,12 +17,12 @@ const put = (place, path, b) => saved(files("readwrite").put(b, `${place} ${path
 const wipe = () => saved(files("readwrite").clear())
 async function start() {
   const q = indexedDB.open("last-ferry-play", 1); q.onupgradeneeded = () => q.result.createObjectStore("files"); db = await ask(q); db.onversionchange = () => db.close()
-  const made = await take("about", "made"); if (made && Date.now() - made > DAY) await wipe() // last week's comic isn't yours to find
+  const made = await take("about", "made"); if (Number.isFinite(made) && Date.now() - made >= DAY) await wipe()
 }
 
 /* Other tabs. They answer for the pages they hold, the way another ferry would over the internet. */
-const air = "BroadcastChannel" in globalThis ? new BroadcastChannel("last-ferry-play") : null, crew = new Map, calls = new Map; let call = 0
-const say = m => air?.postMessage({ from: me, born, ...m })
+const air = "BroadcastChannel" in globalThis ? new BroadcastChannel("last-ferry-play") : null, crew = new Map, calls = new Map; let call = 0, closing = false
+const say = m => !closing && air?.postMessage({ from: me, born, ...m })
 if (air) air.onmessage = async ({ data: m }) => {
   if (m.from === me) { if (born > m.born) { me = sessionStorage.ferry = name(); MINE = me + ".example"; await refresh() } else hello(); return } // a duplicated tab copies the name too, so the newer one picks another
   if (m.kind === "here") { const fresh = !crew.has(m.from); crew.set(m.from, { at: Date.now(), have: m.have, of: m.of }); if (fresh) { hello(); draw() } else places() }
