@@ -265,6 +265,8 @@ fn previews_are_recipient_specific_and_never_include_private_text_or_cause_write
     assert_eq!(s.window_state(&request(2, &recipient))?, expected);
     let before = writes(&s)?;
     for invalid in [
+        json!(["discard", 1, 2, null, null]),
+        json!(["load", 1, null, null, null]),
         json!({"op":"discard","window":1}),
         json!({"op":"save","window":1,"record":draft}),
         json!({"op":"load","window":1,"post":true}),

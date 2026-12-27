@@ -72,9 +72,17 @@ pub unsafe extern "C" fn ferry_open(folder: *const c_char, home: *const c_char, 
 /// Both are null, or end with a zero byte and outlive this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ferry_ask(name: *const c_char, told: *const c_char) -> *mut c_char {
-    // SAFETY: the caller promised it for both.
-    let (name, told) = (unsafe { words(name) }, unsafe { words(told) });
-    answer(std::panic::AssertUnwindSafe(|| act(&name?, &told?)))
+    answer(|| {
+        if name.is_null() || told.is_null() {
+            return Err("nothing was said".into());
+        }
+        // SAFETY: both strings are valid for this call. Borrow them so the
+        // engine can check request sizes before allocating a copy.
+        let name = unsafe { CStr::from_ptr(name) }.to_str()?;
+        // SAFETY: the same lifetime and termination guarantee applies to told.
+        let told = unsafe { CStr::from_ptr(told) }.to_str()?;
+        act(name, told)
+    })
 }
 /// Gives an answer back once it's been read.
 ///

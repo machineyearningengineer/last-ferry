@@ -21,6 +21,9 @@ no grants, pending commands, layout dimensions or gesture history.
 
 ## Native bridge
 
+Requests, records and anchors must be JSON objects with named fields.
+A positional list cannot stand in for any of them.
+
 Send an object with `window` from 1 through 32. Assign different slots to
 concurrent windows on one shelf. A new slot starts at revision 0.
 
@@ -60,8 +63,10 @@ comparison targets, window identity and reading intent.
 ## Evidence and limits
 
 Run `cargo test -p ferry-continuation`, `cargo test -p ferry-door` and
-`cargo test -p ferry-engine shelf::checkpoint -- --nocapture`. The last command
-measures warm loads on a synthetic shelf. It excludes drawing and startup.
+`cargo test -p ferry-engine shelf::checkpoint -- --nocapture`. The crash test interrupts migration before and after commit for reading,
+preview, comparison and a private draft. It reopens the shelf, checks the
+original bytes and retries each upgrade without adding a write.
+The last command measures warm loads on a synthetic shelf. It excludes drawing and startup.
 
 [Lean](../../research/proofs/Continuation.lean) operates on decoded records.
 [The recovery model](../../research/proofs/Continuation.tla) checks two windows,

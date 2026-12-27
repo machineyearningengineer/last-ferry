@@ -8,9 +8,24 @@ fn process_exit_on_either_side_of_commit_keeps_the_last_durable_window() -> R<()
     const NAME: &str =
         "shelf::checkpoint::tests::crash::process_exit_on_either_side_of_commit_keeps_the_last_durable_window";
     let open = |home: &Path| Shelf::open(home, Path::new("/books"));
+    let mut preview = reading(2);
+    preview["intent"] = json!("preview");
+    let mut compare = reading(3);
+    compare["intent"] = json!("compare");
+    compare["secondary"] = json!({"release":"b".repeat(64), "place":"5"});
     let mut draft = reading(4);
     draft["intent"] = json!("draft");
-    draft["draft"] = json!("new unsent words");
+    draft["draft"] = json!("unsent words. 雨");
+    let views = [reading(1), preview, compare, draft];
+    let upgrade = |s: &Shelf| -> R<()> {
+        for (index, view) in views.iter().enumerate() {
+            let window = index + 1;
+            let migrated = load(s, window)?;
+            assert_eq!(migrated["record"], *view);
+            save(s, window, 1, &migrated["record"])?;
+        }
+        Ok(())
+    };
     if let Ok(phase) = env::var(PHASE) {
         let home = env::current_dir()?;
         assert!(home.starts_with(env::temp_dir().canonicalize()?));
@@ -18,24 +33,27 @@ fn process_exit_on_either_side_of_commit_keeps_the_last_durable_window() -> R<()
         let s = open(&home)?;
         if phase == "before" {
             let _pending = s.begin()?;
-            save(&s, 1, 1, &draft)?;
+            upgrade(&s)?;
             std::process::exit(41);
         }
-        save(&s, 1, 1, &draft)?;
+        upgrade(&s)?;
         std::process::exit(42);
     }
     let temp = Temp::new();
-    let mut v1 = reading(1);
-    v1["version"] = json!(1);
-    let bytes = serde_json::to_vec_pretty(&v1)?;
+    let mut originals = Vec::new();
     {
         let s = open(&temp.0)?;
-        s.db.run(
-            "insert into yours.checkpoint(shelf,window,revision,record) values(?,1,1,?)",
-            params![s.folder(), bytes],
-        )?;
+        for (index, mut v1) in views.iter().cloned().enumerate() {
+            v1["version"] = json!(1);
+            let bytes = serde_json::to_vec_pretty(&v1)?;
+            s.db.run(
+                "insert into yours.checkpoint(shelf,window,revision,record) values(?,?,1,?)",
+                params![s.folder(), (index + 1) as i64, bytes],
+            )?;
+            originals.push(bytes);
+        }
     }
-    for (phase, code, revision, expected) in [("before", 41, 1, reading(1)), ("after", 42, 2, draft)] {
+    for (phase, code, revision) in [("before", 41, 1), ("after", 42, 2)] {
         let status = Command::new(env::current_exe()?)
             .args(["--exact", NAME])
             .current_dir(&temp.0)
@@ -43,11 +61,22 @@ fn process_exit_on_either_side_of_commit_keeps_the_last_durable_window() -> R<()
             .status()?;
         assert_eq!(status.code(), Some(code));
         let s = open(&temp.0)?;
-        let restored = load(&s, 1)?;
-        let (_, current, previous) = raw(&s, 1)?;
-        assert_eq!(if phase == "before" { current } else { previous }, Some(bytes.clone()));
-        assert_eq!(restored["revision"], revision);
-        assert_eq!(restored["record"], expected);
+        for (index, expected) in views.iter().enumerate() {
+            let window = index + 1;
+            let restored = load(&s, window)?;
+            let (_, current, previous) = raw(&s, window)?;
+            let old = if phase == "before" { current } else { previous };
+            assert_eq!(old.as_ref(), Some(&originals[index]));
+            assert_eq!(restored["revision"], revision);
+            assert_eq!(restored["record"], *expected);
+            if phase == "after" {
+                let before = writes(&s)?;
+                assert!(save(&s, window, 1, expected).is_err());
+                assert_eq!(save(&s, window, 2, expected)?["revision"], 2);
+                assert_eq!(writes(&s)?, before);
+                assert_eq!(raw(&s, window)?.2.as_ref(), Some(&originals[index]));
+            }
+        }
     }
     Ok(())
 }

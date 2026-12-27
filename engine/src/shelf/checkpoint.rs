@@ -9,11 +9,12 @@ use serde_json::{Value, json, value::RawValue};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
+struct Request<'a> {
     op: String,
     window: u8,
     revision: Option<i64>,
-    record: Option<Box<RawValue>>,
+    #[serde(borrow)]
+    record: Option<&'a RawValue>,
     recipient: Option<Print>,
 }
 const STALE: &str = "This window changed. Reopen it before saving";
@@ -75,6 +76,9 @@ impl Shelf {
     pub(crate) fn window_state(&self, raw: &str) -> R<Value> {
         if raw.len() > MAX_BYTES + 256 {
             return Err("Window request too large".into());
+        }
+        if !raw.trim_start().starts_with('{') {
+            return Err("Invalid window request".into());
         }
         let request: Request = serde_json::from_str(raw).map_err(|_| "Invalid window request")?;
         let Request { op, window, revision: expected, record, recipient } = request;

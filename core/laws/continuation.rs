@@ -79,3 +79,22 @@ fn published_handoff_reopens_only_as_a_preview() -> Result<(), &'static str> {
     }
     Ok(())
 }
+
+#[test]
+fn positional_arrays_are_not_named_records_or_anchors() {
+    let release = Print::of(b"comic");
+    let to = Print::of(b"recipient");
+    let anchor = json!({"release":release,"place":"1"});
+    let tuple = json!([release, "1", [1, 2, 3, 4]]);
+    let misplaced = [
+        json!([2, "read", anchor, null, null]),
+        json!({"version":2,"intent":"read","primary":tuple}),
+        json!({"version":2,"intent":"compare","primary":anchor,"secondary":tuple}),
+    ];
+    for bad in misplaced {
+        assert!(Checkpoint::decode(bad.to_string().as_bytes()).is_err(), "{bad}");
+    }
+    for bad in [json!([1, to, anchor]), json!({"version":1,"recipient":to,"primary":tuple})] {
+        assert!(Checkpoint::receive(bad.to_string().as_bytes(), to).is_err(), "{bad}");
+    }
+}

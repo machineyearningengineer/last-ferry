@@ -3,7 +3,37 @@
 extern crate alloc;
 use alloc::{string::String, vec::Vec};
 use ferry_core::{Place, Print};
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Serialize,
+    de::{MapAccess, Visitor, value::MapAccessDeserializer},
+};
+
+// Serde also accepts an ordered sequence for a derived struct. A checkpoint
+// must name its fields, including both anchors, even across schema changes.
+fn object<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<T, D::Error> {
+    struct Named<T>(core::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Named<T> {
+        type Value = T;
+        fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            f.write_str("a JSON object")
+        }
+        fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<T, M::Error> {
+            T::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+    d.deserialize_map(Named(core::marker::PhantomData))
+}
+
+fn decoded<'de, T: Deserialize<'de>>(raw: &'de [u8]) -> Result<T, &'static str> {
+    let mut parser = serde_json::Deserializer::from_slice(raw);
+    let parsed = object(&mut parser).map_err(|_| INVALID)?;
+    parser.end().map_err(|_| INVALID)?;
+    Ok(parsed)
+}
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct NamedAnchor(#[serde(deserialize_with = "object")] Anchor);
 
 /// Maximum local record size before decoding.
 pub const MAX_BYTES: usize = 16 * 1024;
@@ -66,8 +96,9 @@ pub struct Checkpoint {
 struct Input {
     version: u8,
     intent: Intent,
+    #[serde(deserialize_with = "object")]
     primary: Anchor,
-    secondary: Option<Anchor>,
+    secondary: Option<NamedAnchor>,
     draft: Option<String>,
 }
 
@@ -77,7 +108,8 @@ impl Checkpoint {
         if raw.len() > MAX_BYTES {
             return Err(INVALID);
         }
-        let Input { version, intent, primary, secondary, draft } = serde_json::from_slice(raw).map_err(|_| INVALID)?;
+        let Input { version, intent, primary, secondary, draft } = decoded(raw)?;
+        let secondary = secondary.map(|value| value.0);
         if !(1..=2).contains(&version)
             || !primary.valid(version)
             || secondary.as_ref().is_some_and(|a| !a.valid(version))
@@ -108,12 +140,13 @@ impl Checkpoint {
         struct Handoff {
             version: u8,
             recipient: Print,
+            #[serde(deserialize_with = "object")]
             primary: Anchor,
         }
         if raw.len() > 512 {
             return Err(INVALID);
         }
-        let Handoff { version, recipient, primary } = serde_json::from_slice(raw).map_err(|_| INVALID)?;
+        let Handoff { version, recipient, primary } = decoded(raw)?;
         if version != 1 || recipient != expected || !primary.valid(2) {
             return Err(INVALID);
         }
