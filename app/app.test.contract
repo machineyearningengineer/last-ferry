@@ -3786,3 +3786,32 @@ test "retry an older bookmark page without returning to the newest":
   clock settle
   clock data
   expect state on == 1
+
+test "a custom tag stays editable after a failed save on a narrow phone":
+  size 320x640
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "tags-add"
+  expect tree missing "tag-save"
+  type "new-tag" "  Harbour  "
+  expect tree missing "tag-save"
+  type "new-tag" "Winter"
+  expect name "tag-save" == "Add tag Winter"
+  expect layout "tag-save" right <= layout "tags-done" left
+  expect layout "tags-done" right <= 320
+  fail call "tagIt" as unavailable times 1
+  tap "tag-save"
+  clock data
+  expect name "tag-save" == "Add tag Winter"
+  expect focused "new-tag"
+  expect tree has "change-error"
+  answer call "tagIt" with {"id":"","says":"","undo":""}
+  tap "tag-save"
+  clock data
+  expect tree missing "change-error"
+  type "new-tag" "Summer"
+  expect name "tag-save" == "Add tag Summer"
+  tap "tags-done"
+  expect tree missing "new-tag"
