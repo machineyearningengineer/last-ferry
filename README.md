@@ -71,6 +71,7 @@ Your files stay as they are. [Read the installer](site/online/install.sh) first 
 | [`prototype/`](prototype) | Small programs that try an idea before it’s built properly. Also the web client |
 | [`paper/`](paper) | [How Ferry works](paper/last-ferry.pdf), with the proofs, models and tests behind its claims |
 | [`research/`](research) | Measurements, and models of the network |
+| [`maker/`](maker) | Optional tools to make and test reading presets for the temporary browser shelf |
 | [`site/`](site) | The website and its docs |
 | [`brand/`](brand) | The logo, and how to use it |
 | [`docs/`](docs) | What was decided, and what’s next |
