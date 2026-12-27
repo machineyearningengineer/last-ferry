@@ -210,3 +210,35 @@ impl Checkpoint {
         Ok(bytes)
     }
 }
+
+/// Resolve a private passage in the supplied release, file and part. Try the saved
+/// release first, where the quotation must start at the saved Unicode scalar offset.
+/// In an explicitly selected revision it must occur exactly once in the same part.
+pub fn passage(
+    place: &Place,
+    saved: Print,
+    selected_revision: Option<Print>,
+    release: Print,
+    file: u64,
+    part: &str,
+    text: &str,
+) -> Option<usize> {
+    if file != place.file || part != place.part.as_deref()? {
+        return None;
+    }
+    place.write()?;
+    let words = place.words.as_deref()?;
+    if release == saved {
+        let at = usize::try_from(place.characters?).ok()?;
+        let (byte, _) = text.char_indices().nth(at)?;
+        return text.get(byte..)?.starts_with(words).then_some(at);
+    }
+    if selected_revision != Some(release) {
+        return None;
+    }
+    // Check each scalar boundary so overlapping matches also count.
+    let mut matches =
+        text.char_indices().enumerate().filter_map(|(n, (byte, _))| text.get(byte..)?.starts_with(words).then_some(n));
+    let first = matches.next()?;
+    matches.next().is_none().then_some(first)
+}

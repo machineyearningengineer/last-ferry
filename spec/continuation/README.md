@@ -63,7 +63,7 @@ a missing list or a second candidate leaves the original unresolved.
 Tapping the preview checks both positions again. A different result asks
 the reader to choose again. No recovery step downloads a file.
 
-For text readers, `Place::passage` checks the original file, part, scalar
+For text readers, `ferry_continuation::passage` checks the original file, part, scalar
 offset and quotation. Only an explicitly selected revision can move the
 quotation, and only to one exact match in that file and part. Overlapping
 matches count separately. Public links retain their nearest-match rule.

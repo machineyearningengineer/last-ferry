@@ -1,5 +1,5 @@
 //! A restored view is local. A reviewed handoff contains only its public anchor.
-use ferry_continuation::{Checkpoint, MAX_BYTES};
+use ferry_continuation::{Checkpoint, MAX_BYTES, passage};
 use ferry_core::Print;
 use serde_json::json;
 
@@ -256,4 +256,38 @@ fn only_a_unique_unchanged_page_in_a_newer_signed_revision_can_be_offered() {
     ] {
         assert!(saved.alternative(&old, &wrong).is_none());
     }
+}
+
+#[test]
+fn a_private_passage_requires_its_original_offset_or_one_selected_revision() {
+    let place = ferry_core::Place::read(r#"{"file":2,"part":"Text/一.xhtml","characters":3,"words":"船出"}"#).unwrap();
+    let (saved, revised, other) = (Print::of(b"old"), Print::of(b"revised"), Print::of(b"other"));
+    let find = |selected, release, text| passage(&place, saved, selected, release, 2, "Text/一.xhtml", text);
+    // A crab, an e and a combining accent are three scalar values.
+    assert_eq!(find(None, saved, "🦀e\u{301}船出、船出"), Some(3));
+    assert_eq!(find(Some(revised), saved, "🦀e\u{301}船出、船出"), Some(3));
+    assert_eq!(find(None, saved, "🦀é船出"), None);
+    assert_eq!(find(Some(saved), saved, "🦀é船出"), None);
+    assert_eq!(find(None, revised, "🦀e\u{301}船出"), None);
+    assert_eq!(find(Some(revised), other, "🦀é船出"), None);
+    assert_eq!(find(Some(revised), revised, "🦀é船出"), Some(2));
+    assert_eq!(find(Some(revised), revised, "🦀e\u{301}船出、船出"), None);
+    assert_eq!(find(Some(revised), revised, "岸"), None);
+    for release in [saved, revised] {
+        assert_eq!(passage(&place, saved, Some(revised), release, 1, "Text/一.xhtml", "abc船出"), None);
+        assert_eq!(passage(&place, saved, Some(revised), release, 2, "text/一.xhtml", "abc船出"), None);
+    }
+}
+
+#[test]
+fn overlapping_quotations_are_ambiguous_only_for_private_relocation() {
+    let saved = Print::of(b"old");
+    let next = Print::of(b"new");
+    let place = ferry_core::Place::read(r#"{"file":1,"part":"p","characters":1,"words":"船船"}"#).unwrap();
+    assert_eq!(passage(&place, saved, None, saved, 1, "p", "船船船"), Some(1));
+    assert_eq!(passage(&place, saved, Some(next), next, 1, "p", "船船船"), None);
+    assert_eq!(place.find("船船船"), Some(1));
+    assert_eq!(place.find("船船船船"), Some(1));
+    let picture = ferry_core::Place::read("1").unwrap();
+    assert_eq!(passage(&picture, saved, None, saved, 1, "p", "船船船"), None);
 }
