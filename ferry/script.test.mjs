@@ -64,7 +64,7 @@ const offered = said(tools(["actions"])[0]), everyone = [...ferry("help").said.m
 
 // A trial changes nothing. Every action there is, told whatever it says it needs. Ferry reads a file that's only just been written once more, so that's done first.
 await sleep(2500); ferry("look")
-{ const before = everything(), told = { as: "liked", tag: "read", title: "Low Tide", file: `${tmp}/list.json`, at: "Local", book: "one", release: one, series: tide, id: tide, way: "rtl", words: "tide", site: "https://reader.example", link: "http://127.0.0.1:1/x#y", to: `${tmp}/pack`, from: `${tmp}/pack`, name: "Ben", page: 1 }, tried = []
+{ const before = everything(), told = { observed: "Page did not turn", as: "liked", tag: "read", title: "Low Tide", file: `${tmp}/list.json`, at: "Local", book: "one", release: one, series: tide, id: tide, way: "rtl", words: "tide", site: "https://reader.example", link: "http://127.0.0.1:1/x#y", to: `${tmp}/pack`, from: `${tmp}/pack`, name: "Ben", page: 1 }, tried = []
   for (const name of Object.keys(offered)) { const about = said(tools(["actions", { name }])[0]), needs = [...about.with.required, ...(name === "mark" ? ["page"] : [])], missing = needs.filter(n => !(n in told)); if (missing.length) { T(`I know what ${name} needs`, false, missing.join()); continue }
     const with_ = Object.fromEntries(needs.map(n => [n, told[n]])), r = script(`return ferry[${JSON.stringify(name)}]{${Object.entries(with_).map(([k, v]) => `[${JSON.stringify(k)}] = ${JSON.stringify(v)}`).join(", ")}}`), after = everything()
     const right = about.in_a_script ? typeof r === "object" && (about.does.includes("script's undo") ? r.result.waiting === true && r.changes.cannot_be_undone.length === 1 : true) : typeof r === "string"
