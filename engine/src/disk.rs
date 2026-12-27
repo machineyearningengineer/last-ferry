@@ -8,6 +8,24 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Only a missing list is empty. Never print a row: it may contain a password or invitation.
+pub(crate) fn saved(at: &Path, what: &str, valid: impl Fn(&serde_json::Value) -> bool) -> R<Vec<serde_json::Value>> {
+    let raw = match fs::read(at) {
+        Ok(raw) => raw,
+        Err(e)
+            if e.kind() == std::io::ErrorKind::NotFound
+                && fs::symlink_metadata(at).is_err_and(|m| m.kind() == std::io::ErrorKind::NotFound) =>
+        {
+            return Ok(vec![]);
+        }
+        Err(e) => return Err(format!("I can't read {}: {e}", at.display()).into()),
+    };
+    serde_json::from_slice::<Vec<_>>(&raw)
+        .ok()
+        .filter(|rows| rows.iter().all(valid))
+        .ok_or_else(|| format!("The {what} is damaged. Check {}", at.display()).into())
+}
+
 /// An open file that the core can read from.
 pub(crate) struct Bytes<'a>(pub(crate) &'a File, pub(crate) u64);
 impl Source for Bytes<'_> {
@@ -143,3 +161,6 @@ mod tests {
         fs::remove_dir_all(home).unwrap();
     }
 }
+
+#[cfg(test)]
+mod lists;

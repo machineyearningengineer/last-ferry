@@ -236,7 +236,10 @@ impl Copier<'_> {
                             break;
                         }
                         // Read again each time, so somebody you add while it's arriving helps straight away.
-                        all.look(home, note);
+                        if let Err(e) = all.look(home, note) {
+                            told().well = Err(e);
+                            break;
+                        }
                         let (n, who, mut line) = match all.next(note.reading(root)) {
                             (Next::Ask { page, who }, Some(line)) => (page, who, line),
                             (Next::Ask { .. }, None) => break,

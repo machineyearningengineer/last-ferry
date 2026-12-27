@@ -47,7 +47,7 @@ impl Copier<'_> {
     /// Asks for everything on somebody's shelf that isn't here. Nothing is fetched yet.
     pub(crate) fn queue(&self, from: &str, fallback: Option<&str>, done: &mut Done) -> R<()> {
         let (root, place) = (&self.shelf.root, known::place(self.home, from)?);
-        let (key, seen) = (place.by, known::seen(self.home, place.by));
+        let (key, seen) = (place.by, known::seen(self.home, place.by)?);
         scan::scan(self.shelf, Look::New, None)?;
         let mut line = Line::new(place.clone());
         let reached = line.wait_for_a_place(self.say, fallback)?;

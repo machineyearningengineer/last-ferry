@@ -26,15 +26,11 @@ pub(crate) const SCHEME: &str = "ferry://";
 const MOST: usize = 500;
 
 fn rows(home: &Path) -> R<Vec<Value>> {
-    match fs::read(home.join(FILE)) {
-        Ok(raw) => serde_json::from_slice(&raw).map_err(|_| {
-            let at = home.join(FILE);
-            format!("The list of who you've invited is damaged. Move {} away, and invite them again", at.display())
-                .into()
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
-        Err(e) => Err(e.into()),
-    }
+    disk::saved(&home.join(FILE), "list of who you've invited", |row| {
+        row["name"].is_string()
+            && row["shelf"].is_string()
+            && row.get("limited").or_else(|| row.get("key")).and_then(Value::as_str).and_then(Print::read).is_some()
+    })
 }
 /// Changes the list, one program at a time, so ending one invitation can't be undone by making another.
 fn change<T>(home: &Path, how: impl FnOnce(&mut Vec<Value>) -> R<T>) -> R<T> {
@@ -60,10 +56,19 @@ fn mine(shelf: &Shelf, home: &Path) -> R<Vec<Value>> {
 /// Ends all of them, for every shelf, and says whether there were any. It works even if the list can't be read.
 pub(crate) fn end_all(home: &Path) -> R<bool> {
     let _turn = disk::turn(home, FILE)?;
-    if rows(home).is_ok_and(|all| all.is_empty()) {
-        return Ok(false);
+    let at = home.join(FILE);
+    match rows(home) {
+        Ok(all) if all.is_empty() => Ok(false),
+        Ok(_) => disk::secret(&at, b"[]").map(|()| true),
+        // After theft all invitations must stop working, even a damaged list.
+        Err(e) => {
+            if !fs::symlink_metadata(&at)?.is_file() {
+                return Err(e);
+            }
+            fs::rename(&at, disk::free_name(home, "guests-damaged.json"))?;
+            Ok(true)
+        }
     }
-    disk::secret(&home.join(FILE), b"[]").map(|()| true)
 }
 
 /// Everything that lets somebody in just now. If one of them can't be read, the others still work.
