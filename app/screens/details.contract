@@ -5,7 +5,7 @@ use Rating from "./tags.contract"
 use Correct from "./correct.contract"
 use Cover, Go, Head, Plain from "../look/parts.contract"
 use Switch from "../look/choice.contract"
-use Look, Small, Strong from "../look/style.contract"
+use Look, Small from "../look/style.contract"
 
 members App:
   // Keep the selection separate from the context menu. Cancelling a second menu leaves this one alone.
@@ -81,6 +81,7 @@ component Details:
   inject:
     look: Look
   derive piles = all.filter(h => has.includes(h.id)).map(h => h.title)
+  derive filing_label = piles.isEmpty() ? "Pile" : piles.length == 1 ? (first(piles) ?? "") : `${piles.length} piles`
   derive can_read = match it.now { case some(now) => now.release != none, case none => it.first != none }
   view:
     Head(says="About it", edge=edge, close=close)
@@ -99,12 +100,17 @@ component Details:
           if can_read:
             Go(says=begin(it), press=read, off=false, id="details-read")
           Plain(says="All chapters", press=more, id="details-all")
-          Rating(is=(it.rating ?? ""), rate=rate)
-          button(press=file(subject), appearance="none", width="100%", min-height=48, testId="details-piles"):
-            column(gap=4, align-items="flex-start"):
-              text(piles.isEmpty() ? "Add to a pile" : "Piles", class=Strong, color=look.ink, text-decoration="underline")
-              if !piles.isEmpty():
-                text(piles.join(", "), class=Small, color=look.sub, text-align="left", line-clamp=3, testId="details-membership")
+          row(width="100%", align-items="flex-start", flex-wrap="wrap", gap=8):
+            Rating(is=(it.rating ?? ""), rate=rate)
+            button(press=file(subject), appearance="none", display="flex", align-items="center", min-height=48, max-width="100%", aria-label=(piles.isEmpty() ? "Add to a pile" : `Change piles. In ${piles.join(", ")}`), testId="details-piles"):
+              row(height=40, max-width="100%", box-sizing="border-box", align-items="center", gap=8, padding="0 8px", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(piles.isEmpty() ? look.rule : look.ink)):
+                if piles.isEmpty():
+                  image("symbol:plus", width=14, height=14, color=look.ink, aria-hidden=true)
+                else:
+                  svg(viewBox="0 0 20 20", width=18, height=18, flex-shrink=0, color=look.ink, aria-hidden=true):
+                    path(d="M10 2 L18 6 L10 10 L2 6 Z", stroke="currentColor", stroke-width=1.8, stroke-linejoin="round", fill="currentColor")
+                    path(d="M2 10 L10 14 L18 10 M2 14 L10 18 L18 14", stroke="currentColor", stroke-width=1.8, stroke-linecap="round", stroke-linejoin="round", fill="none")
+                text(filing_label, class=Small, font-weight=600, color=look.ink, min-width=0, line-clamp=1, testId="details-membership")
           Switch(says=(traffic.audience == "public" ? "Include on public shelf" : "Include on shared shelf"), more=shelfAccess(traffic, it.private), on=!it.private, flip=share(subject), id="details-share")
           for k in it.with key=`${k.name} ${k.when}`:
             text(kept(k), class=Small, color=look.sub, testId="details-source")

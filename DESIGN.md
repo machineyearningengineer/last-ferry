@@ -124,7 +124,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 
 Draw the route once per view. When the chapter list is visible, put the count beside the language and leave the stops to the list. In About, the summary stands alone. Chapter lists and standalone summaries use the same 14-point stops and 2-point line. Leave 4 points between each stop and the next dash. A single chapter needs one stop. For two to six chapters, show each stop when all are unread or all are finished. For longer series, show the ends. While reading, use the progress route. The chapter list alone knows which chapters were skipped.
 
-Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate and Tag share a 40-point outline and a 48-point tap area. Use the same wide chevron for filters and rating choices. Dashes mark the route ahead or the perforated edge of a sliding rail. Keep button and field outlines solid.
+Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate, Tag and Pile share a 40-point outline and a 48-point tap area. In About, keep Rate and Pile together. Wrap whole controls when space runs out. The outline follows the button, including in Edit several. Show a single pile by name and several by count. Use the same wide chevron for filters and rating choices. Dashes mark the route ahead or the perforated edge of a sliding rail. Keep button and field outlines solid.
 
 Every gap is one of these.
 
