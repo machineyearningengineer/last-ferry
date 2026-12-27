@@ -1,7 +1,7 @@
 // Removing something from every device, checked from outside: it goes everywhere, comes back everywhere, and a device that was off can't undo it. node ferry/gone.test.mjs
 import { fileURLToPath } from "node:url"
+import { command, png, reporter } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
@@ -9,18 +9,14 @@ import { link as invited } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-gone-"), up = {}
-let bad = 0
+const { check: T, exit } = reporter()
 process.on("exit", () => { for (const p of Object.values(up)) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
-const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
-const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
+const picture = png(20000)
 const book = () => zip(Array.from({ length: 4 }, (_, n) => [`${n + 1}.png`, picture()]))
 
-const ferry = (who, name, ...a) => new Promise(ok => {
-  const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
-  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("close", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
-})
+const ferry = command(FERRY, tmp, true)
 const share = (who, port = "0") => new Promise(ok => {
-  const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
+  const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`])
   invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL"); delete up[who] })
@@ -32,7 +28,7 @@ const bin = who => existsSync(`${tmp}/${who}/.ferry-removed`) ? readdirSync(`${t
 for (const name of ["Low Tide", "Night Garden"]) { mkdirSync(`${tmp}/desk/${name}`, { recursive: true }); for (const n of [1, 2]) writeFileSync(`${tmp}/desk/${name}/Chapter ${n}.cbz`, book()) }
 mkdirSync(`${tmp}/desk/Loose/Chapter 1`, { recursive: true }); for (const n of [1, 2]) writeFileSync(`${tmp}/desk/Loose/Chapter 1/${n}.png`, picture())
 for (const who of ["tablet", "cabin"]) mkdirSync(`${tmp}/${who}`)
-const port = /:(\d+)\//.exec(await share("desk"))[1]
+await share("desk")
 for (const who of ["tablet", "cabin"]) { await ferry(who, "join", (await ferry("desk", "pair")).is.link); await sync(who); await ferry(who, "resume", "--id", (await series(who, "Low Tide")).id) }
 const before = files("desk"), kept = files("cabin")
 T("two devices have it, and the third only lists the rest", files("tablet") === kept && kept.split(",").length === 2 && (await titles("tablet")).includes("Night Garden"))
@@ -86,4 +82,4 @@ for (const who of ["desk", "tablet", "cabin"]) await sync(who); T("and it brings
 { for (const who of Object.keys(up)) await stop(who); const [first] = (await chapters("desk", "Night Garden")); for (const f of ["key", "ours", "spare"]) rmSync(`${tmp}/desk-data/${f}`, { force: true }); const r = await ferry("desk", "pages", first.release)
   T("a saved chapter opens with nobody on, and with no keys", r.code === 0 && r.is.pages.length === 4 && r.is.missing.length === 0 && !first.away) }
 
-process.exit(bad ? 1 : 0)
+exit()

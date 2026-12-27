@@ -24,7 +24,7 @@ const ferry = (who, name, ...a) => new Promise(ok => {
 })
 const copy = (from, who) => new Promise(ok => { const p = spawn(FERRY, ["copy", from, `${tmp}/${who}`, "--keep-free", "0", "--data", `${tmp}/${who}-data`]); p.on("exit", ok) })
 const share = (who, port = "0") => new Promise(ok => {
-  const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
+  const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", port, "--data", `${tmp}/${who}-data`])
   invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL") })
@@ -47,7 +47,7 @@ const link = await share("ann")
 const whole = async (who, name) => { const c = await fromCbz(readFileSync(file(who, name))).catch(() => null); return !!c?.release && c.missing === 0 }
 const state = async who => (await ferry(who, "state")).is, healthy = async who => (await state(who)).troubles.length === 0
 /** Opens it as if it were tomorrow, waits until Ferry has looked and mended what it could, and closes it. */
-const day = async (who, ms = 0) => { tomorrow(who); await share(who); await until(() => own(who, "mended")); await nap(ms); await stop(who) }
+const day = async (who, ms = 0) => { tomorrow(who); await share(who); if (!await until(() => own(who, "mended"))) throw Error("Repair round did not finish"); await nap(ms); await stop(who) }
 const endless = b => { b = Buffer.from(b); b.fill(0, b.length - 22); return b }, same = (who, name, b) => readFileSync(file(who, name)).equals(b), size = (who, name) => readFileSync(file(who, name)).length
 
 await Promise.all([
@@ -69,8 +69,8 @@ await Promise.all([
     T("and it's mended on another day, when somebody is", await until(() => whole(who, "Night Garden"))); await stop(who)
   })(),
   (async (who = "dan") => {
-    await copy(link, who); await share(who); const mine = zip(pages()); writeFileSync(file(who, "Paper Fox"), mine); await until(() => own(who, "round") && !own(who, "round").startsWith("0 "))
-    T("a file you changed yourself is never put back", same(who, "Paper Fox", mine) && await healthy(who)); await stop(who)
+    await copy(link, who); await share(who); const mine = zip(pages()); writeFileSync(file(who, "Paper Fox"), mine); const checked = await until(() => own(who, "round") && !own(who, "round").startsWith("0 "))
+    T("a file you changed yourself is never put back", checked && same(who, "Paper Fox", mine) && await healthy(who)); await stop(who)
   })(),
   // A note beside the pages goes bad with one of them. Mending would leave the note out, so that waits for you.
   (async (who = "eve") => {
