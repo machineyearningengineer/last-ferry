@@ -60,6 +60,12 @@ or grant access. The receiving application must verify its own permissions.
 The receiver always opens a preview. A shared anchor omits draft text,
 comparison targets, window identity and reading intent.
 
+The sender builds a separate public record from the release, page and
+optional rectangle. Adding a private field to local storage cannot put it
+on the wire. There is no free text to share in this format. A future format
+that carries text must show the reader the exact words and destination
+before sending anything.
+
 ## Evidence and limits
 
 Run `cargo test -p ferry-continuation`, `cargo test -p ferry-door` and
@@ -67,6 +73,19 @@ Run `cargo test -p ferry-continuation`, `cargo test -p ferry-door` and
 preview, comparison and a private draft. It reopens the shelf, checks the
 original bytes and retries each upgrade without adding a write.
 The last command measures warm loads on a synthetic shelf. It excludes drawing and startup.
+
+Run `node ferry/window-privacy.test.mjs` after building the release CLI.
+It compares the default and full agent interfaces on two temporary shelves.
+Both have a current and previous draft. Different titles, paths, draft text
+and reading positions leave the handshake and tool descriptions unchanged.
+A deliberate shelf query does return titles and progress. Feedback contains
+only the supplied answers, a build number and a fresh ID.
+
+[The bridge test](../../app/door/src/tests/restore.rs) reloads a private
+draft before and after changing progress and posting permission. A restore
+cannot reuse a deletion confirmation or publish the draft. The test checks
+the local state and loopback destinations used in the fixture. It does not
+exercise system dialogs or purchases. There is no purchase operation.
 
 [Lean](../../research/proofs/Continuation.lean) operates on decoded records.
 [The recovery model](../../research/proofs/Continuation.tla) checks two windows,
