@@ -19,6 +19,16 @@ fn a_theme_is_picked_added_worn_and_taken_off() {
     assert_eq!(wearing(), "Ferry");
     assert_eq!(restyle(json!({ "theme": "kelp" })).unwrap()["wearing"], "Kelp");
 
+    // A preview checks the same rules as an import without changing disk or the shared page.
+    let saved = fs::read(home.join("look.json")).unwrap();
+    let preview = say(&home, "theme", json!({"preview": SEA})).unwrap();
+    assert_eq!(preview["wearing"], "Sea");
+    assert_eq!(preview["file"]["light"]["bg"], "#e6f0f5");
+    assert_eq!(wearing(), "Kelp");
+    assert!(say(&home, "theme", json!({"preview": r##"{"name":"Fog","light":{"ink":"#cccccc"}}"##})).is_err());
+    assert_eq!(fs::read(home.join("look.json")).unwrap(), saved);
+    assert!(!page(&home).contains("--bg:#e6f0f5"));
+
     // Somebody else's, as they sent it. It's kept, and it can be passed on.
     let said = restyle(json!({ "theme": SEA })).unwrap();
     assert_eq!((&said["wearing"], &said["file"]["light"]["bg"]), (&json!("Sea"), &json!("#e6f0f5")));

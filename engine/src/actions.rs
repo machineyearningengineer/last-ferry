@@ -314,7 +314,7 @@ pub const ALL: &[Action] = &[
     Action {
         name: "theme",
         says: "The theme and layout you're using, the others there are, and the colours a theme can choose",
-        needs: &[],
+        needs: &[may("preview", Kind::Text, "Check a theme file as JSON and see its colours without saving it")],
         does: Does::LooksFurther,
         run: theme,
     },

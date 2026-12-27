@@ -1,7 +1,103 @@
-use Closet from "./shapes.contract"
+use Closet, said from "./shapes.contract"
 use Names, Pick, Swatch from "../look/choice.contract"
-use Plain from "../look/parts.contract"
+use Go, Plain, Round from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
+
+members App:
+  // A preview never becomes the persisted startup palette until the engine accepts it.
+  state trial_theme = ""
+  state trial_colors: string[16] = []
+  state theme_wrong = ""
+  derive choosing_theme = trial_theme != "" && top(nav).name == "home"
+  state theme_origin = 0
+  state from_file = false
+  mutation proposed_theme as shape Closet then showProposed
+    on failed(e):
+      if theme_origin == top(nav).id:
+        theme_wrong = said(e.message)
+  action showProposed:
+    if top(nav).name == "dress" && theme_origin == top(nav).id:
+      match proposed_theme:
+        case some(candidate):
+          from_file = true
+          trial_theme = candidate.wearing
+          trial_colors = candidate.look
+          theme_wrong = ""
+          nav = back(nav)
+        case none:
+          theme_wrong = "Choose another theme file."
+  derive preview_closet = from_file ? (proposed_theme ?? closet) : closet
+  derive theme_names = preview_closet.themes.map(t => t.name)
+  mutation theme_choice as shape bool then themeKept
+    on failed(e):
+      theme_wrong = said(e.message)
+  action previewTheme(name: string):
+    if !pending(theme_choice):
+      match first(preview_closet.themes.filter(t => t.name == name)):
+        case some(t):
+          trial_theme = t.name
+          trial_colors = t.look
+          theme_wrong = ""
+          if top(nav).name == "dress":
+            nav = back(nav)
+        case none:
+          theme_wrong = "Choose an available theme."
+  action cycleTheme(delta: number):
+    let count = theme_names.length
+    if choosing_theme && count > 0:
+      previewTheme(theme_names.at((theme_names.indexOf(trial_theme) + delta + count) % count) ?? "")
+  action cancelTheme:
+    if !pending(theme_choice):
+      from_file = false
+      trial_theme = ""
+      trial_colors = []
+      theme_wrong = ""
+  action keepTheme:
+    if choosing_theme && !pending(theme_choice):
+      send theme_choice = restyle("theme", (from_file && trial_theme == preview_closet.wearing ? (brought ?? "") : trial_theme))
+  action themeKept:
+    worn = trial_colors
+    from_file = false
+    trial_theme = ""
+    trial_colors = []
+    theme_wrong = ""
+    refresh closet
+  action themeKey(key: string, event: KeyboardEvent):
+    if choosing_theme && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey:
+      if key == "ArrowLeft":
+        cycleTheme(-1)
+      elif key == "ArrowRight":
+        cycleTheme(1)
+      elif key == "Escape":
+        cancelTheme()
+      elif key == "Enter" && !event.repeat:
+        keepTheme()
+
+component ThemePreview:
+  props:
+    name: string
+    busy: bool
+    wrong: string
+    cycle: action
+    keep: action
+    cancel: action
+  inject:
+    look: Look
+  view:
+    column(position="absolute", inset=0, justify-content="flex-end", align-items="center", padding="0 12px max(12px, var(--exact-safe-area-inset-bottom))", box-sizing="border-box", testId="theme-preview"):
+      button(press=cancel, disabled=busy, appearance="none", position="absolute", inset=0, aria-label="Cancel theme preview", testId="theme-away")
+      column(width="100%", max-width=360, box-sizing="border-box", padding=12, gap=8, background-color=look.panel, border-radius=look.card_corner, border-style="solid", border-width=1, border-color=look.rule):
+        row(width="100%", align-items="center", gap=8):
+          Round(icon="symbol:sf/chevron.left", says="Previous theme", press=cycle(-1), off=busy, id="theme-prev")
+          text(name, class=Strong, color=look.ink, flex=1, min-width=0, text-align="center", line-clamp=2, aria-live="polite", testId="theme-name")
+          Round(icon="symbol:sf/chevron.right", says="Next theme", press=cycle(1), off=busy, id="theme-next")
+        if wrong != "":
+          text(wrong, class=Small, color=look.alarm, role="alert", testId="theme-error")
+        row(width="100%", gap=8, align-items="center"):
+          button(press=cancel, disabled=busy, appearance="none", min-height=48, flex=1, testId="theme-cancel"):
+            text("Cancel", class=Strong, color=look.ink)
+          column(flex=1, min-width=0):
+            Go(says=(busy ? "Saving…" : "Keep"), press=keep, off=busy, id="theme-keep")
 
 // What Ferry wears, and how the shelf is laid out. The two are separate, so any theme goes with any layout.
 component Wardrobe:

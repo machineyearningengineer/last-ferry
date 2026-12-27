@@ -14,7 +14,7 @@ use StoryRating from "./screens/tags.contract"
 use timing from "./look/motion.contract"
 use Bars, PageEntry, Reader from "./screens/reader.contract"
 use Settings from "./screens/settings.contract"
-use Wardrobe from "./screens/dress.contract"
+use ThemePreview, Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
 use AddButton, First from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
@@ -116,7 +116,8 @@ component App:
   state covers = "medium" persist
   state beneath = "everything" persist
   state shape = "grid" persist
-  derive look = wear(worn)
+  members "./screens/dress.contract"
+  derive look = wear(choosing_theme ? trial_colors : worn)
   derive listed = shape == "list"
   derive reduced = screen.prefersReducedMotion
   provide:
@@ -132,8 +133,6 @@ component App:
     shape = closet.shelf
   mutation styled as shape bool refreshes closet
   mutation brought as shape string then try_on
-  action setTheme(name: string):
-    send styled = restyle("theme", name)
   action setCovers(size: string):
     send styled = restyle("covers", size)
   action setUnder(what: string):
@@ -143,11 +142,14 @@ component App:
   action undress(name: string):
     send styled = restyle("remove", name)
   action bring:
-    send brought = pick()
+    if !pending(brought) && !pending(proposed_theme):
+      theme_wrong = ""
+      theme_origin = top(nav).id
+      send brought = pick()
   action try_on:
     let file = brought ?? ""
     if file != "":
-      send styled = restyle("theme", file)
+      send proposed_theme = previewCloset(file)
 
   // Goes up whenever the folder may have changed, or you've read something, and everything that depends on it is asked again.
   state changes = 0
@@ -1533,9 +1535,12 @@ component App:
     if !(hanging ?? false):
       showPopover("how", source="how-at")
   action toDress:
+    theme_wrong = ""
+    from_file = false
     nav = push(nav, path("dress"))
   // Somebody opened a link that belongs to this app.
   action follow(url: string):
+    cancelTheme()
     // A second visit may reuse the same route id.
     copy_screen = ""
     if top(nav).name == "copy" && url.startsWith("/join?"):
@@ -1569,7 +1574,9 @@ component App:
     if top(nav).name == "read":
       leave()
   action back:
-    if top(nav).name == "read" && opens && in_hand != "":
+    if choosing_theme:
+      cancelTheme()
+    elif top(nav).name == "read" && opens && in_hand != "":
       if !pending(put_back):
         send put_back = put(cover=`${at}/f/${in_hand}`)
     else:
@@ -1610,18 +1617,18 @@ component App:
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
-              button(press=openRail, aria-label=(railing ? "Close the list" : "Parts of your shelf"), testId="rail-open"):
+              button(disabled=choosing_theme, press=openRail, aria-label=(railing ? "Close the list" : "Parts of your shelf"), testId="rail-open"):
                 image(mac ? "symbol:sf/sidebar.left" : "symbol:sf/line.3.horizontal")
               text(place_name, role="heading", aria-level=2, flex=1)
-              button(press=toArriving, aria-label=(traffic.recent > 0 ? "Transfers, pages recently sent" : traffic.paused ? "Transfers, guest sharing paused" : sharing_here ? "Transfers" : "What’s arriving"), testId="arriving"):
+              button(disabled=choosing_theme, press=toArriving, aria-label=(traffic.recent > 0 ? "Transfers, pages recently sent" : traffic.paused ? "Transfers, guest sharing paused" : sharing_here ? "Transfers" : "What’s arriving"), testId="arriving"):
                 // A Mac's bar only takes Apple's own pictures.
                 image((mac ? (busy || traffic.recent > 0 ? "symbol:sf/lightbulb.fill" : "symbol:sf/lightbulb") : busy || traffic.recent > 0 ? "symbol:icon.lit" : "symbol:icon.lamp"))
-              button(popovertarget="new", aria-label="Add to shelf", testId="new"):
+              button(disabled=choosing_theme, popovertarget="new", aria-label="Add to shelf", testId="new"):
                 image("symbol:add")
-              button(popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
+              button(disabled=choosing_theme, popovertarget="other", aria-label="Bookmarks and settings", testId="other"):
                 image("symbol:more")
               if mac || !empty:
-                input(type="search", value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
+                input(type="search", disabled=choosing_theme, value=query, input=search, placeholder="Names, people and tags", aria-label="Search your shelf", testId="search")
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
             if file_progress != "":
@@ -1759,6 +1766,9 @@ component App:
               column(position="absolute", left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
                 column(width="100%", max-width=420, pointer-events="auto"):
                   Undo(says=undo_says, press=undoIt("pile"), hide=hideUndo, over=true)
+            if choosing_theme:
+              column(position="absolute", inset=0, keydown=themeKey):
+                ThemePreview(name=trial_theme, busy=pending(theme_choice), wrong=theme_wrong, cycle=cycleTheme, keep=keepTheme, cancel=cancelTheme)
             // An iPhone only hangs this on a cover while it has a second menu inside.
             column(id="cover-menu", popover="auto", role="menu"):
               button(press=aboutHeld, popovertarget="cover-menu", popovertargetaction="hide", testId="about-it"):
@@ -1913,7 +1923,7 @@ component App:
         elif e.name == "dress":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", background-color=look.bg, position="absolute", left=0, top=0, width=leaf, role="group", aria-label="Theme and layout"):
             Head(says="Theme and layout", edge=(20 + gutter), close=back)
-            Wardrobe(tall=tall, edge=(20 + gutter), it=closet, wrong=(match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=setTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
+            Wardrobe(tall=tall, edge=(20 + gutter), it=closet, wrong=(theme_wrong != "" ? theme_wrong : match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=previewTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress)
         elif e.name == "marks":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Bookmarks", edge=(20 + gutter), close=back)
