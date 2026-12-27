@@ -1,5 +1,5 @@
 //! What to type. The start is short, and everything else is one step away.
-use ferry_engine::actions::{ALL, Action, Kind, Need};
+use ferry_engine::actions::{self, ALL, Action, Kind, Need};
 use std::{env, io::IsTerminal};
 
 const SAIL: &str = "\u{1b}[38;5;221m";
@@ -59,7 +59,7 @@ pub(crate) fn all() -> String {
 
 /// What to say after somebody got one wrong. Only the part they need.
 pub(crate) fn after(name: &str) -> String {
-    ALL.iter().find(|a| a.name == name).map_or_else(|| "`ferry help` lists everything it can do".into(), one)
+    actions::find(name).map_or_else(|| "`ferry help` lists everything it can do".into(), one)
 }
 
 #[cfg(test)]
