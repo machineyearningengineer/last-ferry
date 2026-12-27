@@ -35,7 +35,8 @@ export async function restoreBackup(key, options, backupBytes, ledgerBytes, expe
   if (content.revision > current.revision || content.lock > current.lock) throw Error("The ledger is older than the backup")
   return start(key, options, current, content)
 }
-function start(key, { door = "invite", sites = new Set, perMinute = 6, seal: stamp = seal, now = Date.now, wishDays = 90, claimDays = 30, newcomerDays = 3, policy, save } = {}, saved, content) {
+const wishDays = 90, claimDays = 30, newcomerDays = 3
+function start(key, { door = "invite", sites = new Set, perMinute = 6, seal: stamp = seal, now = Date.now, policy, save } = {}, saved, content) {
   const people = new Map(saved?.people ?? [[key.id, { role: "owner", since: 0, by: null, last: 0 }]]), banned = new Map(saved?.banned), wishes = new Map, views = new Map, ears = new Set, log = [], talk = new Map, threads = new Map
   const no = m => { throw Error(m) }, sitesSeen = new Map(saved?.sitesSeen), refunds = new Map(saved?.refunds)
   const membership = () => ({ by: key.id, door, people: [...people], banned: [...banned], sitesSeen: [...sitesSeen], refunds: [...refunds] })
@@ -240,7 +241,7 @@ function start(key, { door = "invite", sites = new Set, perMinute = 6, seal: sta
   return { hear, admissions: checked(admissions), backup: checked(backup), ledger: checked(ledger), audit: checked(audit),
     get policy() { available(); return policyNow }, totals: checked(totals), score: checked(score), wish: checked(wish),
     about: checked(about), waiting: checked(waiting), ears, get people() { available(); return members() },
-    get banned() { available(); return banned }, get server() { available(); return server ??= serve() } }
+    get server() { available(); return server ??= serve() } }
 }
 
 /** A website's side: vouch for somebody who is signed in with you. Good for an hour. Your user list never leaves your server. */
