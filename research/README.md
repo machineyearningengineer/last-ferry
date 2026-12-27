@@ -30,7 +30,7 @@
 
 - **Caught:** at least once in three years, the ferry next to you was theirs, and so was the one at the far end. They know your address and the chapter.
 - **Narrowed:** they know the chapter, and that you’re one of a few homes.
-- **Waits:** the chapter can’t start, because every ferry you keep is asleep.
+- **Waits:** the chapter can’t start because either relay stage lacks an available helper.
 - **Fast** and **private** are the two settings. “Private” is now called “Friends only”.
 
 **What it can’t tell you**

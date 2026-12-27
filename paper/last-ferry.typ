@@ -260,7 +260,7 @@ One kind of proof isn’t enough, because each has something it can’t see. We 
 
 The decisions live in a Rust core that can’t open a file, use the network or read a clock. The compiler refuses. So the code in the pretend network is the code on your phone, and not a copy of it.
 
-Four models are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
+Some configurations are _meant to fail_. Each leaves out one rule, and the check passes only if that breaks what the rule was protecting. It’s how we know the models are looking.
 
 We record what the other end sees during 24 copies and 12 repairs, including bad replies, crashes and files edited during repair. Each model must explain every real recording and reject the altered ones. #sure("allowed") Microsoft used this approach for a ledger #cite(<traces>). The first run showed that a second round forgets who lied. The copy model now allows that.
 
@@ -413,8 +413,7 @@ What we don’t know yet:
 = Every list
 
 Read from `spec/format.json`, which the code is made from. A `?` means it can be left out.
-#for kind in ("latest", "library", "item", "release", "file") {
-  let list = format.lists.at(kind)
+#for list in format.lists.values() {
   [== #list.name]
   [#list.what.#if "most" in list [ At most #if list.most < 1048576 [#(list.most / 1024) KB] else [#(list.most / 1048576) MB].]]
   table(
@@ -426,7 +425,7 @@ Read from `spec/format.json`, which the code is made from. A `?` means it can be
     )).flatten(),
   )
 }
-Each signed list is sent as `{ "body": "…", "sig": "…" }`. The signature covers the exact bytes of `body`, so check it before you read what’s inside.
+Each signed list is sent as `{ "body": "…", "key": "…", "sig": "…" }`. The signature covers the exact bytes of `body`, so check it before you read what’s inside.
 
 = Every claim, and what proves it
 

@@ -6,7 +6,7 @@ Homes sleep at night, in three time zones. Friends and strangers leave. The seco
 caught:   ever, in three years: the near ferry is the monitor's, and it saw two pieces of one chapter at the far end.
 seen:     the share of all chapters caught like that.
 narrowed: ever: the second ferry is the monitor's. It has the near ferry's address and the comic. You're one of `among` using it then.
-waits:    chapters that can't start, because everybody you keep is asleep.
+waits:    chapters that cannot start because either relay stage lacks an available helper.
 Needs numpy. About a minute on 6 cores."""
 import numpy as np
 from multiprocessing import Pool
@@ -26,7 +26,6 @@ def run(a):
         for h in range(H):
             k = r.poisson(o['friends']); f = np.where(r.random(k) < .8, r.choice(by[zone[h] // 8], k), r.integers(0, H, k))
             f = f[helps[f] & (f != h)][:o['n1']]; near[h, :len(f)] = f; isf[h, :len(f)] = True
-    agreed = isf.any(1)
     if o['near'] != 'friend only': near = np.where(near < 0, new(near.shape), near)
     caught, narrowed = np.zeros(H, bool), np.zeros(H, bool); among = []; load = np.zeros(T); waits = seen = byf = 0; me = np.arange(H)
     awake = lambda who, hour: (who >= 0) & (steady[who] | ((hour[:, None] - z[who] - 16) % 24 < 8))

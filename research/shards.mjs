@@ -1,8 +1,8 @@
 // Any K of N pieces rebuild the file. The first K pieces are the file itself, so normal reading needs no maths.
 // Arithmetic is in GF(256), the same field QR codes use.
-export const EXP = new Uint8Array(512), LOG = new Uint8Array(256)
+const EXP = new Uint8Array(512), LOG = new Uint8Array(256)
 for (let i = 0, x = 1; i < 255; i++) { EXP[i] = EXP[i + 255] = x; LOG[x] = i; x = x << 1 ^ (x & 128 ? 0x11d : 0) }
-export const mul = (a, b) => a && b ? EXP[LOG[a] + LOG[b]] : 0
+const mul = (a, b) => a && b ? EXP[LOG[a] + LOG[b]] : 0
 const inv = a => EXP[255 - LOG[a]]
 const row = (i, k) => i < k ? Array.from({ length: k }, (_, j) => +(i === j)) : Array.from({ length: k }, (_, j) => inv(i ^ j)) // Cauchy: every K rows can be undone
 const mix = (rows, parts) => rows.map(r => { const out = new Uint8Array(parts[0].length); r.forEach((c, j) => { if (c) for (let b = 0; b < out.length; b++) out[b] ^= mul(c, parts[j][b]) }); return out })
