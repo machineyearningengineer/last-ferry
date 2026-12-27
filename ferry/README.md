@@ -43,7 +43,8 @@ ferry resume ~/Comics                 # asks only for the rest
 ```
 
 ```sh
-ferry pair ~/Comics                   # prints a link for your other device, once
+ferry share --network ~/Comics        # leave this running on your computer
+ferry pair ~/Comics                   # second terminal, same folder. The link works once for 10 minutes
 ferry join 'LINK' ~/Comics            # on that one. Now both know what you've read
 ferry sync --folder ~/Cloud ~/Comics  # for devices that are never on together
 ferry sync --shelves ~/Comics         # lists the whole library here too, without its pages
@@ -58,7 +59,7 @@ ferry unpack shelf.ferry ~/Comics     # on the other computer. It only adds
 
 **A pack is your comics, what you’ve read and marked, your theme and your daily limit.** It’s an ordinary ZIP, so any unzip tool gets the comics out, even with no Ferry. Every byte is read back before Ferry says it’s done. Your key, your devices and the websites you let in stay behind, and so does any file Ferry can’t read, such as a film or a GIF. It tells you which. `--small` makes JPEG pages about a fifth smaller, by themselves or in a CBZ, CBT or PDF. They come back exactly as they were, but only Ferry can unpack those. A CBZ that was zipped tightly stays the size it is. [Why it isn’t JPEG XL](../docs/decisions.md).
 
-There’s no account. While `ferry share --network` runs, it keeps up by itself. `ferry pair --again` leaves a lost device out. A device that’s already paired tells you who it would leave before it joins anybody else.
+There’s no account. While `ferry share --network ~/Comics` runs, it keeps up by itself. `ferry pair --again ~/Comics` leaves a lost device out. A device that’s already paired tells you who it would leave before it joins anybody else.
 
 Some Linux computers have a firewall that turns everybody away. If a copy says nothing answered, let Ferry in on the computer that’s sharing. With `ufw` that’s `sudo ufw allow from 192.168.0.0/16 to any port 7077 proto tcp`, with your own network and port.
 
