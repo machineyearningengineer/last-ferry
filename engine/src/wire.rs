@@ -10,6 +10,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// How much goes before we say so. It's small enough to see how quickly somebody slow is taking it.
+const PIECE: usize = 32 << 10;
+
 /// How bytes come and go, private or not.
 pub(crate) trait Wire: Read + Write {
     /// How long everything they send from now on may take, until this is said again.
@@ -18,8 +21,16 @@ pub(crate) trait Wire: Read + Write {
     fn hush(&mut self, most: Duration);
     /// Every byte that has left so far.
     fn sent(&self) -> u64;
-    /// Sends part of a file, in large pieces.
-    fn pour(&mut self, f: &mut File, start: u64, n: u64) -> io::Result<()> {
+    /// Sends these, and says after each piece how much has gone.
+    fn hand(&mut self, b: &[u8], gone: &mut dyn FnMut(u64)) -> io::Result<()> {
+        for some in b.chunks(PIECE) {
+            self.write_all(some)?;
+            gone(some.len() as u64);
+        }
+        Ok(())
+    }
+    /// Sends part of a file, the same way.
+    fn pour(&mut self, f: &mut File, start: u64, n: u64, gone: &mut dyn FnMut(u64)) -> io::Result<()> {
         f.seek(SeekFrom::Start(start))?;
         let mut f = f.take(n);
         let (mut b, mut sent) = (vec![0; (256 << 10).min(n as usize + 1)], 0);
@@ -28,7 +39,7 @@ pub(crate) trait Wire: Read + Write {
             if k == 0 {
                 break;
             }
-            self.write_all(b.get(..k).unwrap_or(&[]))?;
+            self.hand(b.get(..k).unwrap_or(&[]), gone)?;
             sent += k as u64;
         }
         if sent == n { Ok(()) } else { Err(io::ErrorKind::UnexpectedEof.into()) }
@@ -95,12 +106,21 @@ impl Wire for Timed {
     }
     /// On Linux this never brings the page into our program: the disk hands it to the network.
     #[cfg(target_os = "linux")]
-    fn pour(&mut self, f: &mut File, start: u64, n: u64) -> io::Result<()> {
+    fn pour(&mut self, f: &mut File, start: u64, n: u64, gone: &mut dyn FnMut(u64)) -> io::Result<()> {
         f.seek(SeekFrom::Start(start))?;
-        let done = io::copy(&mut (&mut *f).take(n), &mut self.s);
-        // Wherever the file was read up to has been sent, even if they left halfway.
-        self.sent += f.stream_position()?.saturating_sub(start);
-        if done? == n { Ok(()) } else { Err(io::ErrorKind::UnexpectedEof.into()) }
+        let (mut at, end) = (start, start + n);
+        while at < end {
+            let done = io::copy(&mut (&mut *f).take((end - at).min(PIECE as u64)), &mut self.s);
+            // Wherever the file was read up to has been sent, even if they left halfway.
+            let some = f.stream_position()?.saturating_sub(at);
+            self.sent += some;
+            if done? == 0 {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            at += some;
+            gone(some);
+        }
+        Ok(())
     }
 }
 impl<C> Wire for StreamOwned<C, Timed>

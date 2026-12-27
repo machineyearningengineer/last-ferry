@@ -3,18 +3,17 @@
 //! one home (Mundinger, Weber and Weiss, 2006, theorem 3). Here's how close we get.
 #![allow(clippy::arithmetic_side_effects, clippy::as_conversions, clippy::indexing_slicing, clippy::unwrap_used)]
 use ferry_core::{
-    Crowd, Have,
+    Crowd, Have, Turns,
     crowd::{HANDS, Next, Said, Went},
+    turns,
 };
 
-/// The same as in the engine: how many pages go out at once, how long one can hold up the next, how often everybody is
-/// asked what they have, and how often somebody waiting thinks again.
-const AT_ONCE: usize = 2;
-const LONG: f64 = 5000.0;
+/// The same as in the engine: how often everybody is asked what they have, and how often somebody waiting thinks again.
 const LOOK: f64 = 2000.0;
 const MOMENT: f64 = 1000.0;
 /// Milliseconds for one page when it has a home's whole line to itself. That's 500 KB at 10 megabits a second.
 const PAGE: f64 = 400.0;
+const BYTES: f64 = 500_000.0;
 
 /// One page on its way, or waiting for its turn.
 struct Going {
@@ -25,7 +24,9 @@ struct Going {
     first: f64,
     began: f64,
     thought: f64,
-    turn: Option<f64>,
+    /// Their number at the home it comes from, and whether it's their turn.
+    id: u64,
+    turn: bool,
 }
 impl Going {
     fn pace(&self, now: f64) -> u64 {
@@ -46,6 +47,7 @@ fn spread(pages: usize, people: usize) -> f64 {
     // Nobody starts at quite the same moment.
     let mut looks: Vec<f64> = (0..all).map(|n| (n * 37 % 100) as f64).collect();
     let (mut now, mut going, mut parts) = (0.0f64, Vec::<Going>::new(), vec![vec![1.0f64; pages]; all]);
+    let mut turns: Vec<Turns<usize>> = (0..all).map(|_| Turns::default()).collect();
     let mut done = vec![false; all];
     done[0] = true;
     loop {
@@ -62,7 +64,18 @@ fn spread(pages: usize, people: usize) -> f64 {
                     Next::Ask { page, who } => {
                         let left = parts[me][page];
                         let (began, thought) = (now, now);
-                        going.push(Going { to: me, from: who, page, left, first: left, began, thought, turn: None });
+                        let id = turns[who].ask(me, (left * BYTES) as u64);
+                        going.push(Going {
+                            to: me,
+                            from: who,
+                            page,
+                            left,
+                            first: left,
+                            began,
+                            thought,
+                            id,
+                            turn: false,
+                        });
                     }
                     Next::Done if !going.iter().any(|g| g.to == me) => done[me] = true,
                     _ => break,
@@ -72,25 +85,23 @@ fn spread(pages: usize, people: usize) -> f64 {
         if done.iter().all(|d| *d) {
             return now / ((pages + people.ilog2() as usize) as f64 * PAGE);
         }
-        for from in 0..all {
-            let on = |g: &&Going| g.from == from && g.turn.is_some();
-            while going.iter().filter(on).filter(|g| now - g.turn.unwrap() < LONG).count() < AT_ONCE {
-                let mut sent = vec![0; all];
-                going.iter().filter(on).for_each(|g| sent[g.to] += 1);
-                let waiting = going.iter_mut().filter(|g| g.from == from && g.turn.is_none());
-                let Some(next) = waiting.min_by_key(|g| sent[g.to]) else { break };
-                next.turn = Some(now);
+        for (from, turns) in turns.iter_mut().enumerate() {
+            while let turns::Next::Go(id) = turns.next(now as u64) {
+                going.iter_mut().find(|g| g.from == from && g.id == id).unwrap().turn = true;
             }
         }
         // A home's line is shared between the pages that are going out.
         let mut busy = vec![0usize; all];
-        going.iter().filter(|g| g.turn.is_some()).for_each(|g| busy[g.from] += 1);
-        let speed = |g: &Going| if g.turn.is_some() { 1.0 / (PAGE * busy[g.from] as f64) } else { 0.0 };
-        let ends = going.iter().filter(|g| g.turn.is_some()).map(|g| g.left / speed(g));
+        going.iter().filter(|g| g.turn).for_each(|g| busy[g.from] += 1);
+        let speed = |g: &Going| if g.turn { 1.0 / (PAGE * busy[g.from] as f64) } else { 0.0 };
+        let ends = going.iter().filter(|g| g.turn).map(|g| g.left / speed(g));
         let asks = looks.iter().skip(1).map(|at| at - now).filter(|t| *t > 0.0);
         let step = ends.chain(asks).fold(100.0, f64::min).max(0.001);
         now += step;
-        going.iter_mut().for_each(|g| g.left -= step * speed(g));
+        for g in &mut going {
+            g.left -= step * speed(g);
+            g.turn = g.turn && turns[g.from].sent(g.id, ((g.first - g.left) * BYTES) as u64, now as u64);
+        }
         let better = |g: &mut Going| {
             let think = g.left > 1e-6 && now - g.thought > MOMENT;
             if think {
@@ -100,10 +111,12 @@ fn spread(pages: usize, people: usize) -> f64 {
         };
         let changed: Vec<Going> = going.extract_if(.., better).collect();
         for g in changed {
+            turns[g.from].done(g.id);
             parts[g.to][g.page] = g.left;
             crowds[g.to].went(now as u64, g.page, g.from, Went::Part(g.pace(now)));
         }
         for g in going.extract_if(.., |g| g.left <= 1e-6).collect::<Vec<_>>() {
+            turns[g.from].done(g.id);
             have[g.to].add(g.page);
             crowds[g.to].went(now as u64, g.page, g.from, Went::Sent(g.pace(now)));
         }

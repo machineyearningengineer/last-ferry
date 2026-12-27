@@ -1,72 +1,94 @@
-//! Pages go out a couple at a time, and everybody else waits a moment. Sending thirty at once takes just as long, but then
-//! nobody has a whole page to pass on until the very end. core/laws/spread.rs measures the difference.
+//! Pages go out a few at a time, and everybody else waits a moment. The core says who goes and how many. This is only the
+//! clock, and the threads that wait.
+use ferry_core::turns::{Next, Turns as Order};
 use std::{
     net::IpAddr,
     sync::{Condvar, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
-/// How many go out at once.
-const AT_ONCE: usize = 2;
-/// Somebody slow keeps going after this, but no longer holds up the next one.
-const LONG: Duration = Duration::from_secs(5);
-
-#[derive(Default)]
 struct State {
-    /// Who's being sent something, and since when.
-    on: Vec<(u64, IpAddr, Instant)>,
-    waiting: Vec<(u64, IpAddr)>,
-    last: u64,
+    order: Order<IpAddr>,
+    /// One of those waiting looks again at this time. The others sleep until somebody's told to go.
+    again: u64,
+    awake: bool,
 }
-impl State {
-    fn started_lately(&self) -> impl Iterator<Item = Duration> {
-        self.on.iter().filter_map(|(_, _, at)| LONG.checked_sub(at.elapsed())).filter(|left| !left.is_zero())
-    }
-    /// Whoever is being sent the least goes first, so asking many times doesn't help.
-    fn next(&self) -> Option<u64> {
-        let sent = |who: &IpAddr| self.on.iter().filter(|(_, w, _)| w == who).count();
-        self.waiting.iter().min_by_key(|(id, who)| (sent(who), *id)).map(|(id, _)| *id)
-    }
-}
-#[derive(Default)]
 pub(crate) struct Turns {
     state: Mutex<State>,
     moved: Condvar,
+    began: Instant,
+}
+impl Default for Turns {
+    fn default() -> Turns {
+        let state = Mutex::new(State { order: Order::default(), again: 0, awake: false });
+        Turns { state, moved: Condvar::new(), began: Instant::now() }
+    }
 }
 /// Somebody's turn. It ends when this is dropped.
-pub(crate) struct Turn<'a>(&'a Turns, u64);
+pub(crate) struct Turn<'a> {
+    all: &'a Turns,
+    id: u64,
+    /// How much of it has gone.
+    sent: u64,
+}
 impl Turns {
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    /// Waits until it's their turn.
-    pub(crate) fn wait(&self, who: IpAddr) -> Turn<'_> {
+    fn now(&self) -> u64 {
+        self.began.elapsed().as_millis() as u64
+    }
+    /// Waits until it's their turn to be sent this many bytes.
+    pub(crate) fn wait(&self, who: IpAddr, size: u64) -> Turn<'_> {
         let mut state = self.state();
-        state.last += 1;
-        let me = state.last;
-        state.waiting.push((me, who));
+        let turn = Turn { all: self, id: state.order.ask(who, size), sent: 0 };
+        self.until(state, turn.id);
+        turn
+    }
+    /// Tells everybody whose turn it is now.
+    fn go(&self, state: &mut State) {
         loop {
-            let soonest = state.started_lately().min();
-            if state.started_lately().count() < AT_ONCE {
-                if state.next() == Some(me) {
-                    state.waiting.retain(|(id, _)| *id != me);
-                    state.on.push((me, who, Instant::now()));
-                    drop(state);
-                    self.moved.notify_all();
-                    return Turn(self, me);
-                }
-                state = self.moved.wait(state).unwrap_or_else(PoisonError::into_inner);
-            } else {
-                let left = soonest.unwrap_or(LONG);
-                state = self.moved.wait_timeout(state, left).unwrap_or_else(PoisonError::into_inner).0;
+            match state.order.next(self.now()) {
+                Next::Go(_) => self.moved.notify_all(),
+                Next::Later(at) => return state.again = at,
+                Next::Nobody => return,
             }
+        }
+    }
+    fn until(&self, mut state: MutexGuard<'_, State>, id: u64) {
+        self.go(&mut state);
+        while !state.order.goes(id) {
+            if state.awake {
+                state = self.moved.wait(state).unwrap_or_else(PoisonError::into_inner);
+                continue;
+            }
+            state.awake = true;
+            let left = Duration::from_millis(state.again.saturating_sub(self.now()).max(1));
+            state = self.moved.wait_timeout(state, left).unwrap_or_else(PoisonError::into_inner).0;
+            state.awake = false;
+            self.go(&mut state);
+        }
+        // Somebody else has to look again now, if this was the one who did.
+        if !state.awake {
+            self.moved.notify_one();
+        }
+    }
+}
+impl Turn<'_> {
+    /// This much more has gone. If it's somebody else's turn now, this waits for the next one.
+    pub(crate) fn sent(&mut self, n: u64) {
+        self.sent += n;
+        let mut state = self.all.state();
+        if !state.order.sent(self.id, self.sent, self.all.now()) {
+            self.all.until(state, self.id);
         }
     }
 }
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
-        self.0.state().on.retain(|(id, _, _)| *id != self.1);
-        self.0.moved.notify_all();
+        let mut state = self.all.state();
+        state.order.done(self.id);
+        self.all.go(&mut state);
     }
 }
 
@@ -75,41 +97,53 @@ mod tests {
     use super::*;
     use std::{sync::mpsc, thread};
 
+    fn who(n: u8) -> IpAddr {
+        IpAddr::from([10, 0, 0, n])
+    }
+    /// Eight people on slow lines want four pages each, and nobody else is slow. Once that shows, more than two go at once.
+    /// If a thread were ever left asleep, this wouldn't end.
     #[test]
-    fn two_at_once_and_whoever_has_least_goes_next() {
-        let (all, who) = (Turns::default(), |n: u8| IpAddr::from([10, 0, 0, n]));
-        let (one, two) = (all.wait(who(1)), all.wait(who(1)));
+    fn more_go_when_it_isnt_our_line_that_is_slow() {
+        let (all, on, most) = (Turns::default(), Mutex::new(0), Mutex::new(0));
         let (said, heard) = mpsc::channel();
         thread::scope(|s| {
-            for (order, n) in [1, 1, 2].into_iter().enumerate() {
-                let (all, said) = (&all, said.clone());
+            for n in 0..32 {
+                let (all, on, most, said) = (&all, &on, &most, said.clone());
                 s.spawn(move || {
-                    let turn = all.wait(who(n));
-                    said.send((order, n)).unwrap();
-                    thread::sleep(Duration::from_millis(30));
+                    let mut left = 640 << 10;
+                    let mut turn = all.wait(who(n % 8), left);
+                    while left > 0 {
+                        *on.lock().unwrap() += 1;
+                        let start = Instant::now();
+                        thread::sleep(Duration::from_millis(20));
+                        let now = *on.lock().unwrap();
+                        let mut most = most.lock().unwrap();
+                        *most = now.max(*most);
+                        drop(most);
+                        *on.lock().unwrap() -= 1;
+                        // The line carries 32 KiB per 20 ms even when the OS wakes this thread late.
+                        // Count only time spent sending, since sent() can wait for another turn.
+                        let bytes = left.min((start.elapsed().as_micros() * (32 << 10) / 20_000) as u64);
+                        left -= bytes;
+                        turn.sent(bytes);
+                    }
                     drop(turn);
+                    said.send(()).unwrap();
                 });
-                while all.state().waiting.len() <= order {
-                    thread::yield_now();
-                }
             }
-            assert!(heard.recv_timeout(Duration::from_millis(50)).is_err(), "nobody goes while two are going");
-            drop(one);
-            assert_eq!(heard.recv().unwrap(), (2, 2), "the one who has nothing yet goes first");
-            assert_eq!(heard.recv().unwrap(), (0, 1));
-            assert_eq!(heard.recv().unwrap(), (1, 1));
+            for _ in 0..32 {
+                heard.recv_timeout(Duration::from_secs(30)).unwrap();
+            }
         });
-        drop(two);
-        assert!(all.state().on.is_empty() && all.state().waiting.is_empty());
+        assert!(*most.lock().unwrap() > 2, "only {} at once", most.lock().unwrap());
+        assert!(!all.state().awake);
     }
     #[test]
-    fn somebody_slow_doesnt_hold_everybody_up() {
-        let (all, who) = (Turns::default(), IpAddr::from([10, 0, 0, 1]));
-        let _slow = (all.wait(who), all.wait(who));
+    fn somebody_who_takes_nothing_doesnt_hold_everybody_up() {
+        let all = Turns::default();
+        let _still = (all.wait(who(1), 1000), all.wait(who(1), 1000));
         let before = Instant::now();
-        let ago = before.checked_sub(LONG - Duration::from_millis(80)).unwrap();
-        all.state().on.iter_mut().for_each(|x| x.2 = ago);
-        drop(all.wait(who));
-        assert!((60..2000).contains(&before.elapsed().as_millis()));
+        drop(all.wait(who(2), 1000));
+        assert!((900..4000).contains(&before.elapsed().as_millis()));
     }
 }
