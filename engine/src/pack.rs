@@ -15,15 +15,18 @@ use crate::{
 use aws_lc_rs::digest;
 use ferry_core::Print;
 use serde_json::{Value, json};
+#[cfg(test)]
+use std::fs::{self, OpenOptions};
 use std::{
     cell::Cell,
-    fs::{self, File, OpenOptions},
+    fs::File,
     io::Write,
-    os::unix::fs::{FileExt, OpenOptionsExt},
+    os::unix::fs::FileExt,
     path::{Component, Path, PathBuf},
     time::{Duration, Instant},
 };
 mod small;
+mod staging;
 mod unpack;
 mod zip;
 
@@ -149,16 +152,9 @@ fn pack(a: &Asked) -> R<Answer> {
     files.extend(later);
     files.sort_by(|a, b| a.0.cmp(&b.0));
     room(&dir, files.iter().map(|(_, s)| s.size as u64).sum(), keep_free(a))?;
-    let part = to.with_added_extension("part");
-    let _ = fs::remove_file(&part);
-    let made = write(a, &shelf, &files, &part).and_then(|made| {
-        fs::rename(&part, &to)?;
-        Ok(made)
-    });
-    if made.is_err() {
-        let _ = fs::remove_file(&part);
-    }
-    let Made { packed, facts, marks, remembered, long, trouble } = made?;
+    let mut stage = staging::Stage::new(&dir)?;
+    let Made { packed, facts, marks, remembered, long, trouble } = write(a, &shelf, &files, &dir, &stage.file)?;
+    stage.publish(&to)?;
     let (bytes, away) = (packed.iter().map(|p| p.bytes).sum::<u64>(), coming::lists(&shelf.root).len());
     let mut text = format!(
         "Packed {} into {}, {}{}{}\nEvery byte was read back and matches. It says what you've read, so keep it to yourself. \
@@ -195,10 +191,8 @@ struct Made {
     long: u64,
     trouble: Vec<String>,
 }
-fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R<Made> {
-    // What you've read is in it, so only you can open it.
-    let out = OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(part)?;
-    let (mut zip, mut packed, mut trouble) = (zip::Zip::new(&out)?, vec![], vec![]);
+fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], dir: &Path, out: &File) -> R<Made> {
+    let (mut zip, mut packed, mut trouble) = (zip::Zip::new(out)?, vec![], vec![]);
     let show = progress(a, files.len());
     for (n, (at, stamp)) in files.iter().enumerate() {
         show.at("Packing", n + 1);
@@ -206,7 +200,7 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R
         match one(&mut zip, at, inside, stamp, a.yes("small")) {
             Ok(done) => packed.push(done),
             // A full disk stops it. One bad file doesn't.
-            Err(e) if disk::free(part.parent().unwrap_or(part))? < 1 << 20 => return Err(e),
+            Err(e) if disk::free(dir)? < 1 << 20 => return Err(e),
             Err(e) => trouble.push(format!("{}: {e}", inside.display())),
         }
     }
@@ -229,12 +223,12 @@ fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], part: &Path) -> R
     let long = zip.finish()?;
     out.sync_all()?;
     // You may be about to wipe this computer. So it's opened the way another one will, from the disk itself.
-    disk::past_the_cache(&out);
-    let (packed, _) = open(&out)?;
+    disk::past_the_cache(out);
+    let (packed, _) = open(out)?;
     let show = progress(a, packed.len());
     for (n, p) in packed.iter().enumerate() {
         show.at("Checking", n + 1);
-        p.out(&out, &mut |_| Ok(())).map_err(|_| "It wasn't written properly, so it was deleted. Try another disk")?;
+        p.out(out, &mut |_| Ok(())).map_err(|_| "It wasn't written properly, so it was deleted. Try another disk")?;
     }
     Ok(Made { packed, facts: facts.len(), marks, remembered, long, trouble })
 }
