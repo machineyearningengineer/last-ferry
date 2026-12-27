@@ -19,7 +19,4 @@ all passed
 fleet: 1 ferries, 0.8 s, publisher sent 1.0 copies, 0% of passed-on pages came from ferries still downloading. Publisher alone would need 0.6 s
 fleet: 10 ferries, 1.3 s, publisher sent 1.8 copies, 98% of passed-on pages came from ferries still downloading. Publisher alone would need 6.0 s
 fleet: 40 ferries, 2.5 s, publisher sent 3.0 copies, 95% of passed-on pages came from ferries still downloading. Publisher alone would need 24.0 s
-model alone: 16 ferries, 12 pages, 192 turns, publisher sent 192 pages
-model whole: 16 ferries, 12 pages, 60 turns, publisher sent 49 pages
-model parts: 16 ferries, 12 pages, 16 turns, publisher sent 16 pages
 all passed

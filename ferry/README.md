@@ -29,7 +29,7 @@ ferry private SERIES ~/Comics         # keep one series to yourself and your own
 ferry rss https://comics.example releases.xml ~/Comics  # save the public shelf’s newest releases locally
 ```
 
-**Nobody sees your shelf until you invite them.** Anybody else who calls gets the same refusal, whatever they ask. `ferry public` lets everybody in, and then your address and every title are visible to whoever can reach your computer. Ending an invitation doesn’t take back what somebody has copied, and neither does keeping a series private.
+**Nobody sees your shelf until you invite them.** Anybody else who calls gets the same refusal, whatever they ask. `ferry public` lets everybody in, and then your address and shared titles are visible to whoever can reach your computer. Private series stay hidden. Ending an invitation doesn’t take back what somebody has copied, and neither does keeping a series private.
 
 ```sh
 ferry copy 'LINK' ~/Comics            # stop it whenever you like
@@ -72,7 +72,7 @@ Add `--json` to any action for an answer a program can read.
 ferry mcp ~/Comics
 ```
 
-An agent gets 60 of the 71 actions on the command line. Eleven need you to prove who you are, manage access, exchange reading progress or approve a script. These are `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private`, `connect`, `disconnect`, `server-progress` and `approve`. **You choose the library folder.** An action that imports or exports a file can also use paths outside it. It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
+The agent sees only the actions Ferry offers it. You manage access yourself, including `connect` and `disconnect`, because those change which servers Ferry can reach. The full list of actions reserved for you is below. **You choose the library folder.** An action that imports or exports a file can also use paths outside it. It speaks MCP 2026-07-28 and answers older apps. An agent can also follow along: new works, removed works and damaged pages arrive through [MCP Events](https://github.com/modelcontextprotocol/ext-events).
 
 `ferry mcp ~/Comics --short` gives the agent five tools in place of one for each action: `library` and `page` to look, `actions` and `do` for one thing, and `script` for many. [We gave the same ten jobs to both](agents.txt).
 
@@ -107,7 +107,7 @@ If anything on this computer that the list depends on changed since, or while th
 | Your place, bookmarks, which way it reads, whose edition you stay with | Tried on a copy, up to 2,000 | `ferry approve --undo`, except what changed again since |
 | Copying, removing, packing, pausing, limits, websites, themes, `remember` and the rest | Only written down, up to 20 of one kind | **No.** The list says so first |
 | `look`, `check`, `share`, and others that take long | Refused. Run them on their own | |
-| `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private`, `connect`, `disconnect`, `server-progress`, `approve` | Refused. Only you can | |
+| `pair`, `join`, `spare`, `restore`, `invite`, `public`, `private`, `connect`, `disconnect`, `server-progress`, `server-page`, `server-sharing`, `catalogue`, `forget-history`, `mihon`, `group`, `rules`, `moderate`, `comments`, `comment`, `replies`, `respond`, `approve` | Refused. Only you can | |
 
 Looking is cheap and changes nothing, so a script can do it 2,000 times. Your own records can be put back, so they get as many. Everything else is 20, because that’s about as many as anybody really reads before saying yes. A script gets 20 seconds, 64 MB, and 32 KB for its answer. It can’t reach files, the network, or other code, and it runs in a process of its own, so it can always be stopped.
 

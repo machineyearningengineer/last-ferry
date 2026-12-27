@@ -1,7 +1,7 @@
 // Breaks a copy in every way we can think of, and checks that it carries on from the same byte. node ferry/arrive.test.mjs
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { createServer as privateServer } from "node:https"
 import { tmpdir } from "node:os"
@@ -40,7 +40,12 @@ async function serve(line = () => ({}), at = dock, have, privateLine = false) {
     let b; try { b = readFileSync(at + q.url) } catch { return a.writeHead(404, { "content-length": 0 }).end() }
     const from = Number(/bytes=(\d+)-/.exec(q.headers.range ?? "")?.[1] ?? 0), page = q.url.startsWith("/f/") && b[0] !== 123 /* lists always arrive */
     const { cut = Infinity, slow = 0, whole = false, lie = false, silent = 0, before = 0, pause = 0, reject = false } = page ? s.line(q.url.slice(3), from) : {}
-    if (page) asked.push({ print: q.url.slice(3), from })
+    if (page) {
+      const request = { print: q.url.slice(3), from, start: performance.now(), end: Infinity }
+      asked.push(request)
+      a.once("finish", () => { request.end = performance.now() })
+      a.once("close", () => { request.end = Math.min(request.end, performance.now()) })
+    }
     if (from && reject) return a.writeHead(416, { "content-length": 0 }).end()
     if (before) await nap(before)
     const start = whole ? 0 : from, rest = Buffer.from(b.subarray(start)); if (lie) rest[rest.length - 1] ^= 1
@@ -65,7 +70,7 @@ const home = name => {
     start: (...a) => { const p = spawn(FERRY, all(a)); let out = "", err = ""; p.stdout.on("data", d => out += d); p.stderr.on("data", d => err += d); p.done = new Promise(ok => p.on("close", code => ok({ code, said: err, ...read(out) }))); return p },
     parts: () => { try { return readdirSync(`${folder}/.ferry-coming/pages`).map(f => ({ print: f.slice(0, 64), part: f.endsWith(".part"), size: statSync(`${folder}/.ferry-coming/pages/${f}`).size })) } catch { return [] } },
     left: () => existsSync(`${folder}/.ferry-coming`),
-    right: async (n = 2) => { for (const c of chapters.slice(0, n)) { const b = await fromCbz(readFileSync(`${folder}/Blue Hour/${c.title}.cbz`)); if (b.release?.print !== c.release || b.missing) return false } return true }
+    right: async () => { for (const c of chapters) { const b = await fromCbz(readFileSync(`${folder}/Blue Hour/${c.title}.cbz`)); if (b.release?.print !== c.release || b.missing) return false } return true }
   }
 }
 
@@ -152,8 +157,9 @@ for (const recovers of [true, false]) {
 // The line drops in the middle of every page, again and again.
 { const s = await serve((_, from) => ({ cut: from < 300_000 ? 100_000 : Infinity })), h = home("drops"), r = await h.run("copy", s.link, "--keep-free", "0")
   T("a line that drops in the middle of every page still finishes", r.code === 0 && await h.right(), r.said)
-  const again = s.asked.filter(a => a.from > 0)
-  T("each time it carries on from the same byte", again.length >= 24 && s.asked.length - again.length === 8, `${s.asked.length} requests for 8 pages`)
+  const exact = chapters.flatMap(c => c.prints).every(print =>
+    s.asked.filter(a => a.print === print).map(a => a.from).join() === "0,100000,200000,300000")
+  T("each time it carries on from the same byte", exact && s.asked.length === 32, `${s.asked.length} requests for 8 pages`)
   T("nothing is left behind", !h.left()); s.off() }
 
 // The plug is pulled in the middle of a page. Another run carries on from there.
@@ -220,7 +226,7 @@ for (const recovers of [true, false]) {
 { const wide = tmp + "/wide", pages = Array.from({ length: 40 }, () => picture().subarray(0, 100_000)), prints = pages.map(p => createHash("sha256").update(p).digest("hex"))
   const release = pack(wide, key, { title: "Long", number: 9, pages: pages.map(bytes => ({ bytes, type: "image/png", alt: "" })), docks: [] }); shelf(wide, key, { name: "Ann", number: 2, items: [{ from: key.id, title: "Long", release }] })
   const bits = has => { const b = Buffer.alloc(5); prints.forEach((_, n) => { if (has(n)) b[n >> 3] |= 1 << (n & 7) }); return b }, speed = ms => () => ({ slow: ms })
-  const go = async (name, ...all) => { const h = home(name); mkdirSync(h.data); await h.run("copy", all[0].link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify(all.map(s => ({ link: s.link })))); const from = Date.now(), r = await h.run("resume", "--keep-free", "0"); return { r, ms: Date.now() - from, right: r.code === 0 && (await fromCbz(readFileSync(`${h.folder}/Long.cbz`))).release?.print === release } }
+  const go = async (name, ...all) => { const h = home(name); mkdirSync(h.data); await h.run("copy", all[0].link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify(all.map(s => ({ link: s.link })))); const from = Date.now(), r = await h.run("resume", "--keep-free", "0"); return { ms: Date.now() - from, right: r.code === 0 && (await fromCbz(readFileSync(`${h.folder}/Long.cbz`))).release?.print === release } }
   const once = (...all) => { const asked = all.flatMap(s => s.asked.map(a => a.print)); return asked.length === 40 && new Set(asked).size === 40 }
   // Keep four requests busy together so the other hands keep checking what this same ferry has.
   for (const answers of [true, false]) {
@@ -243,7 +249,8 @@ for (const recovers of [true, false]) {
     T("a pause after headers or part of a page costs no extra requests", x.right && once(a), `${a.asked.length} requests for 40 pages`)
     a.off() }
   { const a = await serve(speed(20), wide), b = await serve(speed(20), wide, bits(() => true)), x = await go("both", a, b)
-    T("two sources send different pages at the same time", x.right && a.asked.length > 10 && b.asked.length > 10 && once(a, b), `${a.asked.length} and ${b.asked.length}`); a.off(); b.off() }
+    const overlap = a.asked.some(x => b.asked.some(y => x.start < y.end && y.start < x.end))
+    T("two sources send different pages at the same time", overlap && x.right && a.asked.length > 10 && b.asked.length > 10 && once(a, b), `${a.asked.length} and ${b.asked.length}`); a.off(); b.off() }
   { const a = await serve(speed(60), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("quick", a, b)
     T("whoever is quickest sends the most", x.right && b.asked.length > a.asked.length * 2, `${b.asked.length} and ${a.asked.length}`); a.off(); b.off() }
   { const a = await serve(speed(1500), wide), b = await serve(speed(3), wide, bits(() => true)), x = await go("crawl", a, b)
@@ -267,8 +274,8 @@ for (const recovers of [true, false]) {
 
 // A shelf where some chapters can't be read. The rest still come, and each one left out is named.
 { const torn = tmp + "/torn-dock", me = newKey(), made = n => { const page = picture().subarray(0, 40_000); return { from: me.id, title: `Part ${n}`, series: "Torn", release: pack(torn, me, { title: `Part ${n}`, number: n, pages: [{ bytes: page, type: "image/png", alt: "" }], docks: [] }) } }
-  const all = [1, 2, 3, 4, 5].map(made), at = n => `${torn}/f/${all[n - 1].release}`, keep = readFileSync(at(1)), whole = [1, 2, 3].map(n => readFileSync(at(n)))
-  rmSync(at(1)); writeFileSync(at(2), keep); const odd = Buffer.from("{}"); all[2].release = createHash("sha256").update(odd).digest("hex"); writeFileSync(at(3), odd)
+  const all = [1, 2, 3, 4, 5].map(made), at = n => `${torn}/f/${all[n - 1].release}`, whole = [1, 2].map(n => readFileSync(at(n)))
+  rmSync(at(1)); writeFileSync(at(2), whole[0]); const odd = Buffer.from("{}"); all[2].release = createHash("sha256").update(odd).digest("hex"); writeFileSync(at(3), odd)
   shelf(torn, me, { name: "Bea", number: 9, items: all }); const s = await serve(() => ({}), torn), link = s.link.replace(key.id, me.id), names = r => r.unreadable?.map(u => u.title).join(), here = h => [1, 2, 3, 4, 5].filter(n => existsSync(`${h.folder}/Torn/Part ${n}.cbz`)).join()
   const a = home("torn"), r = await a.run("copy", link, "--keep-free", "0"); T("a chapter that can't be read doesn't stop the others", r.code === 0 && r.copied === 2 && here(a) === "4,5", r.said.trim().split("\n").at(-1))
   T("each one left out is named, with why", names(r) === "Part 1,Part 2,Part 3" && r.unreadable.every(u => u.why.length > 5), JSON.stringify(r.unreadable))

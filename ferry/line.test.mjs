@@ -116,7 +116,7 @@ const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += 
   const r = await copy(ann.link, [known]); T("something copied in private is never asked for in the open", r.code === 0 && r.here === 1 && asked === 0); await copy(at(port, ann.key, "?plain"), [known]); T("and a plain copy may ask plain servers", asked > 0) }
 
 // Somebody who means to keep a place for ever: one byte now and then, inside a message that never ends.
-{ const drip = await new Promise(ok => { const port = listen(createServer(a => { const b = connect(ann.port, "127.0.0.1"); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b, { end: false }); b.pipe(a); a.up = b; ok.up = b }))
+{ const drip = await new Promise(ok => { const port = listen(createServer(a => { const b = connect(ann.port, "127.0.0.1"); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b, { end: false }); b.pipe(a); ok.up = b }))
     port.then(p => { const s = secure({ port: p, host: "127.0.0.1", rejectUnauthorized: false }, () => ok(ok.up)); s.on("error", () => {}) }) })
   const from = Date.now(), gone = new Promise(ok => drip.on("close", () => ok(Date.now() - from))); drip.write(Buffer.from([0x17, 3, 3, 0x41, 0])); const more = setInterval(() => drip.write(Buffer.from([7])), 2000), took = await Promise.race([gone, new Promise(ok => setTimeout(ok, 25_000, null))]); clearInterval(more)
   T("they get 15 seconds to ask, the same as anybody", took !== null && took < 20_000, `${(took / 1000).toFixed(0)} s`) }

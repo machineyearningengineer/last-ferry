@@ -5,7 +5,7 @@ export const sha = async b => [...new Uint8Array(await crypto.subtle.digest("SHA
 const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]), PRINT = /^[0-9a-f]{64}$/, KIND = /^(?=.{3,100}$)[a-z0-9][a-z0-9+._-]*\/[a-z0-9][a-z0-9+._-]*$/, ENTRY = 64 << 20, PIECE = 16 << 20
 /** Whether this version can show a file. A list may name kinds that nobody had thought of when this was written. */
 export const opens = p => PICTURES.has(p.type), CANT = "This version can’t open this yet"
-/** Stop after quiet ms without data or whole ms in total. */
+/** Deliver each chunk with its offset. Stop after quiet ms without data or whole ms in total. */
 async function drink(url, { most, headers, quiet, whole, seen, start, chunk }) {
   const stop = new AbortController, hush = () => stop.abort(Error("went quiet")), end = setTimeout(() => stop.abort(Error("too slow")), whole); let t = setTimeout(hush, quiet), n = 0
   try {

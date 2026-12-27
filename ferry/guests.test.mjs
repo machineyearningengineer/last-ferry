@@ -1,5 +1,6 @@
 // Who gets in, checked from outside. Somebody who can reach a ferry and wasn't invited learns nothing from it, whatever they
 // say and however they say it. node ferry/guests.test.mjs
+import { command } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -18,10 +19,7 @@ const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\
 const lan = Object.values(networkInterfaces()).flat().find(a => a.family === "IPv4" && !a.internal)?.address
 if (!lan) { console.log("FAIL this needs a network address"); process.exit(1) }
 
-const run = (who, name, ...a) => new Promise(ok => {
-  const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--data", `${tmp}/${who}-data`]); let said = ""
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("close", code => ok({ code, said }))
-})
+const run = command(FERRY, tmp)
 const share = (who, port = "0") => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
   const off = () => new Promise(gone => { p.on("exit", gone); p.kill("SIGKILL") }); stops.push(() => p.kill("SIGKILL"))

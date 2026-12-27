@@ -1,7 +1,7 @@
 // A shelf that keeps up with its folder, checked from outside: what you add, change or take out while Ferry is sharing reaches people without starting it again. node ferry/fresh.test.mjs
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { get } from "node:http"
 import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
@@ -19,7 +19,7 @@ const chapter = (n = 4) => zip(Array.from({ length: n }, (_, i) => [`${i + 1}.pn
 const run = (...a) => new Promise(ok => { const p = spawn(FERRY, a); p.on("exit", ok) })
 const says = (who, name, ...a) => new Promise(ok => { const p = spawn(FERRY, [name, `${tmp}/${who}`, ...a, "--json", "--data", `${tmp}/${who}-data`]); let said = ""; p.stdout.on("data", d => said += d); p.on("exit", () => ok(said)) })
 const share = who => new Promise(ok => {
-  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${who}-data`]); let said = ""; up.push(p)
+  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${who}-data`]); up.push(p)
   invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 // Read from the index itself, because asking Ferry to look would be cheating.

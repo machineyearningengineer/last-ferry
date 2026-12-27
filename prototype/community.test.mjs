@@ -8,7 +8,7 @@ import { replacementPair } from "./community-fixture.mjs"
 let bad = 0, clock = 1e12; const DAY = 864e5
 const T = (name, ok, note = "") => { bad += !ok; console.log((ok ? "ok   " : "FAIL ") + name + (note ? ` (${note})` : "")) }
 const why = p => p.then(() => "", e => e.message)
-const own = newKey(), c = community(own, { now: () => clock }), boss = speaker(own, c === null ? "" : own.id)
+const own = newKey(), c = community(own, { now: () => clock }), boss = speaker(own, own.id)
 const person = async (by = boss) => { const k = newKey(); await c.hear(by("invite", { who: k.id })); return { id: k.id, say: speaker(k, own.id) } }
 const [ana, ben, cat] = [await person(), await person(), await person()]
 
@@ -40,10 +40,10 @@ const again = ben.say("wish", { work: "Tide" }); await c.hear(again); T("the sam
 T("a message for another community is refused", (await why(c.hear(speaker(own, "elsewhere")("wish", { work: "x" })))).includes("another"))
 
 // Comments
-const R = "c".repeat(64), open = community(newKey(), { door: "open", now: () => clock }), key2 = newKey(), stranger = speaker(key2, JSON.parse(JSON.parse(open.totals()).body).by), O = JSON.parse(JSON.parse(open.totals()).body).by
-const id1 = await open.hear(stranger("comment", { about: R, name: "Ana", say: "That last page!" })); T("anyone can comment with an open door, and the first one waits", open.about(R).comments[0].state === "waiting" && !open.about(R).comments[0].raw)
+const R = "c".repeat(64), open = community(newKey(), { door: "open", now: () => clock }), key2 = newKey(), stranger = speaker(key2, JSON.parse(JSON.parse(open.totals()).body).by)
+await open.hear(stranger("comment", { about: R, name: "Ana", say: "That last page!" })); T("anyone can comment with an open door, and the first one waits", open.about(R).comments[0].state === "waiting" && !open.about(R).comments[0].raw)
 const keyed = newKey(), room = community(keyed, { door: "open", now: () => clock }), mod = speaker(keyed, keyed.id), p1 = newKey(), v1 = speaker(p1, keyed.id), first = await room.hear(v1("comment", { about: R, name: "Ana", say: "Hello" }))
-await room.hear(mod("show", { comment: first })); const second = await room.hear(v1("comment", { about: R, name: "Ana", say: "Hello again", page: 3, reply: first })); T("once one is approved, the next shows at once", room.about(R).comments.every(x => x.state === "shown"))
+await room.hear(mod("show", { comment: first })); await room.hear(v1("comment", { about: R, name: "Ana", say: "Hello again", page: 3, reply: first })); T("once one is approved, the next shows at once", room.about(R).comments.every(x => x.state === "shown"))
 T("a stranger can't take yours back or hide it", !!await why(room.hear(speaker(newKey(), keyed.id)("takeback", { comment: first }))) && !!await why(room.hear(speaker(newKey(), keyed.id)("hide", { comment: first }))))
 await room.hear(v1("takeback", { comment: first })); T("taking a comment back deletes the words and keeps its place", room.about(R).comments[0].state === "gone" && !JSON.stringify(room.about(R)).includes('"Hello\\"') && room.about(R).comments.length === 2)
 const flood = []; for (let i = 0; i < 8; i++) flood.push(await why(room.hear(v1("comment", { about: R, name: "Ana", say: "x" + i })))); T("posting too fast is slowed down", flood.filter(x => x.startsWith("Slow")).length >= 2)

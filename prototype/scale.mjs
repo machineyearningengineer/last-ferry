@@ -14,13 +14,13 @@ if (found.size !== D) throw Error("missed some: " + found.size)
 console.log(`compare: ${N} releases each, ${D} different, found ${found.size}. Sent ${Math.round(sent / 1024)} KB in ${Math.ceil(trips)} round trips. Sending the whole list: ${Math.round(N * 32 / 1024)} KB`)
 // 2. A popular chapter lands and every ferry wants it. How much does the publisher send?
 // Each tick a ferry can send one page and receive one. The publisher sends four. Everyone asks for a page few others have.
-function crowd(F, P, share, seed = 7) { const rnd = () => ((seed = seed * 48271 % 2147483647) / 2147483647), has = Array.from({ length: F }, () => new Uint8Array(P)), left = new Int32Array(F).fill(P), many = new Int32Array(P); let src = 0, tick = 0, done = 0
+function crowd(F, P) { let seed = 7; const rnd = () => ((seed = seed * 48271 % 2147483647) / 2147483647), has = Array.from({ length: F }, () => new Uint8Array(P)), left = new Int32Array(F).fill(P), many = new Int32Array(P); let src = 0, tick = 0, done = 0
   while (done < F) { tick++; const busy = new Uint8Array(F), got = []; let pub = 4; const order = Array.from({ length: F }, (_, i) => i); for (let i = F - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
     const said = many.slice()
     for (const f of order) { if (!left[f]) continue; let from = -1, pg = -1
-      if (share) for (let t = 0; t < 12 && from < 0; t++) { const o = Math.floor(rnd() * F); if (o === f || busy[o]) continue; let best = 1e9; for (let p = 0; p < P; p++) if (has[o][p] && !has[f][p] && said[p] + rnd() < best) { best = said[p]; pg = p; from = o } }
+      for (let t = 0; t < 12 && from < 0; t++) { const o = Math.floor(rnd() * F); if (o === f || busy[o]) continue; let best = 1e9; for (let p = 0; p < P; p++) if (has[o][p] && !has[f][p] && said[p] + rnd() < best) { best = said[p]; pg = p; from = o } }
       if (from >= 0) busy[from] = 1; else if (pub > 0) { let best = 1e9; for (let p = 0; p < P; p++) if (!has[f][p] && said[p] + rnd() < best) { best = said[p]; pg = p } pub--; src++ } else continue
       said[pg]++; got.push([f, pg]) }
     for (const [f, p] of got) { has[f][p] = 1; many[p]++; if (!--left[f]) done++ } }
   return { tick, copies: src / P } }
-for (const F of [10, 100, 1000]) { const s = crowd(F, 40, true); console.log(`crowd: ${F} ferries. Publisher sends ${s.copies.toFixed(1)} copies and it takes ${s.tick} turns. Alone: ${F} copies, ${F * 40 / 4} turns`) }
+for (const F of [10, 100, 1000]) { const s = crowd(F, 40); console.log(`crowd: ${F} ferries. Publisher sends ${s.copies.toFixed(1)} copies and it takes ${s.tick} turns. Alone: ${F} copies, ${F * 40 / 4} turns`) }

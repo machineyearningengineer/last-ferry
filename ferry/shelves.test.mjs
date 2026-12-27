@@ -1,6 +1,6 @@
 // The same library on every device, checked from outside: a whole shelf is listed, and only what you open is fetched. node ferry/shelves.test.mjs
+import { command, png, reporter } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
@@ -8,17 +8,13 @@ import { link as invited, near } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-shelves-"), stops = []
-let bad = 0
+const { check: T, exit } = reporter()
 process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
-const T = (name, ok, more = "") => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${more ? ` (${more})` : ""}`) }
-const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(20000)])
+const picture = png(20000)
 
-const ferry = (who, name, ...a) => new Promise(ok => {
-  const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
-  p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d); p.on("exit", code => { let is = {}; try { is = JSON.parse(said) } catch {} ok({ code, is, said: said + wrong }) })
-})
+const ferry = command(FERRY, tmp, true)
 const share = who => new Promise(ok => {
-  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", "0", "--data", `${tmp}/${who}-data`]); let said = ""; stops.push(() => p.kill("SIGKILL"))
+  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", "0", "--data", `${tmp}/${who}-data`]); stops.push(() => p.kill("SIGKILL"))
   invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 const PAGES = 4, names = ["Low Tide", "Night Garden"], numbers = [1, 2, 3, 10]
@@ -54,4 +50,4 @@ const [one, two, three] = await chapters("tablet", 1)
   T("what's added there is added here, and what's gone there goes, unless you have it", now.map(w => w.label).join() === "Chapter 1,Chapter 2,Chapter 3,Chapter 11" && existsSync(`${tmp}/tablet/Night Garden/Chapter 1.cbz`), now.map(w => w.label).join()) }
 { const id = (await series("tablet", 1)).id; await ferry("tablet", "resume", "--id", id); T("a whole series can be kept", (await chapters("tablet", 1)).every(w => !w.away) && (await chapters("tablet", 0)).every(w => w.away)); const r = await ferry("tablet", "copy", link); T("and so can all of it", r.code === 0 && (await chapters("tablet", 0)).every(w => !w.away) && !existsSync(`${tmp}/tablet/.ferry-coming`), `${r.is.copied} copied`) }
 
-process.exit(bad ? 1 : 0)
+exit()

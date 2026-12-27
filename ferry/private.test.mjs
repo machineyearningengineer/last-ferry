@@ -1,12 +1,12 @@
 // What you keep private, checked from outside: a guest who knows exactly what to ask for hears the same as if it had never been
 // there, and your own devices still get all of it. node ferry/private.test.mjs
+import { command } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { networkInterfaces, tmpdir } from "node:os"
-import { connect as secure } from "node:tls"
 import { zip } from "../prototype/onefile.mjs"
-import { invite, keyOf, own, proof } from "./invited.mjs"
+import { guest, invite, keyOf, own } from "./invited.mjs"
 
 const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 const tmp = mkdtempSync(tmpdir() + "/ferry-private-"), stops = []
@@ -18,10 +18,7 @@ if (!lan) { console.log("FAIL this needs a network address"); process.exit(1) }
 const picture = () => Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0", "latin1"), randomBytes(200)])
 const sha = b => createHash("sha256").update(b).digest("hex")
 const put = (who, series, n) => { const pages = [1, 2].map(i => [`${i}.png`, picture()]); mkdirSync(`${tmp}/${who}/${series}`, { recursive: true }); writeFileSync(`${tmp}/${who}/${series}/Chapter ${n}.cbz`, zip(pages)); return sha(pages[0][1]) }
-const run = (who, name, ...a) => new Promise(ok => {
-  const p = spawn(FERRY, [name, ...a, `${tmp}/${who}`, "--data", `${tmp}/${who}-data`]); let said = ""
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("close", code => ok({ code, said }))
-})
+const run = command(FERRY, tmp)
 const json = async (who, ...a) => JSON.parse((await run(who, ...a, "--json")).said)
 const share = (who, port = "0") => new Promise(ok => {
   const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", port, "--data", `${tmp}/${who}-data`]); let said = ""
@@ -31,18 +28,6 @@ const share = (who, port = "0") => new Promise(ok => {
 const has = who => { try { return readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => f.endsWith(".cbz")).map(f => f.split("/").at(-2)) } catch { return [] } }
 
 /** A private line of one guest's own. Each answer comes whole, and the line stays open. */
-const guest = async (at, link) => {
-  const [host, port] = at.split(":"), s = await new Promise((ok, no) => { const s = secure({ port, host, rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => ok(s)); s.on("error", no) })
-  const ask = (path, method = "GET") => new Promise(ok => {
-    if (s.destroyed) throw new Error("The test connection closed before the next request")
-    let got = Buffer.alloc(0)
-    const over = () => { s.off("data", more); s.off("close", over); ok(got.toString("latin1")) }
-    const more = d => { got = Buffer.concat([got, d]); const end = got.indexOf("\r\n\r\n"); if (end > 0 && (method === "HEAD" || got.length >= end + 4 + +/content-length: (\d+)/.exec(got.toString("latin1"))[1])) over() }
-    s.on("data", more); s.on("close", over); s.write(`${method} ${path} HTTP/1.1\r\nhost: ${at}\r\n\r\n`)
-  })
-  if (link) await ask(`/line/${proof(link, sha(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))))}`)
-  return { ask, end: () => s.destroy() }
-}
 const body = said => said.slice(said.indexOf("\r\n\r\n") + 4), code = said => +said.slice(9, 12), list = said => JSON.parse(JSON.parse(body(said)).body)
 /** The shelf as a guest is told about it: its prints, its number and what's on it. */
 const shelf = async (g, key) => {
@@ -80,7 +65,8 @@ T("a private series cannot be offered in a pile", (await run("ann", "invite", "J
 await run("ann","uninvite","Sam")
 sam.end()
 const told = async (g, paths = had) => (await paths.reduce(async (all, p) => [...await all, [p, await g.ask(p)]], [])).filter(([, said]) => said !== nothing).map(([p]) => p)
-T("a guest who has all its prints hears what they'd hear about nothing", (await told(g)).length === 0 && code(nothing) === 404, `${had.length} asked, ${await told(g)}`)
+const disclosed = await told(g)
+T("a guest who has all its prints hears what they'd hear about nothing", disclosed.length === 0 && code(nothing) === 404, `${had.length} asked, ${disclosed}`)
 T("it's off the shelf they're told about, with a later number", after.items.length === 301 && !after.items.some(i => i.series === "Shy") && after.number > before.number)
 T("everything else is still there", code(await g.ask(`/f/${open}`)) === 200 && code(await g.ask(`/f/${after.parts[0]}`)) === 200)
 const shown = await json("ann", "shown", "--most", "3"), rest = await json("ann", "shown", "--after", shown.next); T("and you can see what they see", shown.all === 7 && shown.chapters === 301 && shown.series.length === 3 && shown.series.every(s => s.id) && rest.series.length === 4 && rest.next === null && shown.private.map(s => s.title).join() === "Shy")

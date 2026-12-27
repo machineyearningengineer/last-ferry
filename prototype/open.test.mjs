@@ -5,7 +5,7 @@ import { execFileSync as run } from "node:child_process"
 import { randomBytes, createHash } from "node:crypto"
 import { tmpdir } from "node:os"
 import { pack, newKey } from "./pack.mjs"
-import { open } from "./ferry.js"
+import { open, page } from "./ferry.js"
 import { share, visit, copy } from "./library.mjs"
 import { toCbz, fromCbz } from "./cbz.mjs"
 import { trace, finish, diff } from "./mine.mjs"
@@ -17,7 +17,7 @@ const T = (name, ok, note = "") => { bad += !ok; console.log((ok ? "ok   " : "FA
 const refused = async f => { try { await f(); return false } catch (e) { return e.message } }
 const tmp = mkdtempSync(tmpdir() + "/ferry-"), sha = b => createHash("sha256").update(b).digest("hex")
 const picture = () => ({ bytes: Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), randomBytes(20000)]), type: "image/png", alt: "" })
-const host = dir => new Promise(ok => { const s = createServer((q, a) => { try { a.end(readFileSync(dir + new URL(q.url, "http://x").pathname)) } catch { a.writeHead(404).end() } }).listen(0, "127.0.0.1", () => ok({ url: `http://127.0.0.1:${s.address().port}`, off: () => { s.close(); s.closeAllConnections() } })) })
+const host = dir => new Promise(ok => { const s = createServer((q, a) => { s.hits.push(q.url); try { a.end(readFileSync(dir + new URL(q.url, "http://x").pathname)) } catch { a.writeHead(404).end() } }).listen(0, "127.0.0.1", () => ok({ hits: s.hits = [], url: `http://127.0.0.1:${s.address().port}`, off: () => { s.close(); s.closeAllConnections() } })) })
 
 // 1. CBZ in and out
 const pub = newKey(), D = tmp + "/pub", pages = Array.from({ length: 12 }, picture)
@@ -67,7 +67,16 @@ T("next time it learns only what's new", added(first, second).map(i => i.label).
 const flat = catalogue({ items: items.map(i => ({ ...i, from: one })) })
 T("chapters keep the publisher's order, odd labels included", flat.length === 2 && flat[0].chapters.map(c => c.label).join("|") === labels.join("|"))
 const SITE = tmp + "/site"; await copy(SITE, second.items.slice(0, 2)); const own = await host(SITE), item = second.items[0]
-T("the site serves pages from its own dock first, then the library", (await open(item.from, [own.url, b.url])).files.length === 2)
+const listed = await open(item.from, [own.url, b.url]), path = "/f/" + listed.files[0].print
+own.hits.length = b.hits.length = 0
+const [local, from] = await page(listed, 0)
+T("the site serves a page locally before asking its library", from === own.url && own.hits.includes(path) && !b.hits.includes(path))
+const bytes = readFileSync(SITE + path)
+rmSync(SITE + path)
+own.hits.length = b.hits.length = 0
+const [fallback, via] = await page(listed, 0)
+T("a page missing from the site comes from the library", via === b.url && own.hits.includes(path) && b.hits.includes(path) && Buffer.from(await fallback.arrayBuffer()).equals(bytes) && local.size === bytes.length)
+writeFileSync(SITE + path, bytes)
 b.off(); T("the library goes offline and the site still opens what it kept", (await open(item.from, [own.url, b.url])).title === "Night Garden")
 const feeds = [rss({ name: 'A & B "library"', items }, "https://site.example", i => "https://site.example/read/" + i.release), opds({ name: "A & B", by: big.id, items }, "https://site.example")]
 for (const [i, f] of feeds.entries()) { writeFileSync(`${tmp}/${i}.xml`, f); run("xmllint", ["--noout", `${tmp}/${i}.xml`]) }
