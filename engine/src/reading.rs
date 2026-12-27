@@ -228,8 +228,8 @@ pub(crate) fn mark(a: &Asked) -> R<Answer> {
 }
 pub(crate) fn marks(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));
-    let before = a.number("before").and_then(|n| i64::try_from(n).ok()).unwrap_or(i64::MAX);
-    let all = shelf.marks(before, most)?;
+    let legacy = a.number("before").unwrap_or(i64::MAX as u64).to_string();
+    let all = shelf.marks(a.text("before").unwrap_or(&legacy), most)?;
     let row = |m: &crate::shelf::Mark| {
         let release = m.work.release.map(|p| p.to_string());
         let (place, fragment) = m.work.destination(Some(m.page));
@@ -241,7 +241,7 @@ pub(crate) fn marks(a: &Asked) -> R<Answer> {
         format!("{series}{name}, page {}\n", m.page)
     };
     let text = if all.is_empty() { "Nothing marked".into() } else { all.iter().map(line).collect::<String>() };
-    let next = all.last().filter(|_| all.len() == most).map(|m| m.seen);
+    let next = all.last().filter(|_| all.len() == most).map(|m| &m.cursor);
     let data = json!({ "marks": all.iter().map(row).collect::<Vec<_>>(), "next": next });
     Ok(Answer::new(data, text.trim_end().into()))
 }

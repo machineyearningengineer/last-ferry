@@ -38,7 +38,7 @@ Use the ID printed when posting. Only another reader can vote. Only the writer c
 
 **What travels with the folder.** Anyone who can open it can read the plain text, including covered spoilers, see who voted and copy the signed messages. Retraction hides the text in Ferry. The original file remains readable. A folder owner could omit a retraction or remove messages. Keep the files together when moving the discussion. There is no server or automatic sync. Comments entered on a command line may also remain in shell history.
 
-**What stays private.** Back up the `groups` and `discussion` directories inside Ferry’s private data separately. They contain signing keys. Never put them in Talk. Paired devices do not yet share these identities. The discussion commands are unavailable to agents over MCP. This local trial allows 4,096 messages per release and 4,096 decisions per group.
+**What stays private.** Back up the `groups` and `discussion` directories inside Ferry’s private data separately. They contain signing keys. Never put them in Talk. Paired devices do not yet share these identities. The discussion commands are unavailable to agents over MCP. This local trial allows 4,096 distinct verified comments and votes per release. Retractions don’t use those slots. Each group can have 4,096 valid decisions. The rules show how many decisions Ferry ignored. With more than 16,384 candidates for a release or group, Ferry stops instead of showing a partial history that could bring back withdrawn comments.
 
 ## Moderate a discussion
 
@@ -61,6 +61,10 @@ Use the writer’s public key from a comment. Only the owner can appoint moderat
 - **Quiet** holds ordinary readers’ posts for individual approval.
 - **Normal** holds a writer’s posts until one is approved. Approval can make their other posts visible too.
 - **Lively** lets everyone post immediately. Groups without rules start here.
+
+The default is immediate publication, including a writer’s first comment. Communities may change that. The approved direction is to let each community choose, order, replace and remove individual filters, including its own text scanner. This is planned work.
+
+One proposed design uses editable starter sets. Each filter returns allow, label, collapse, hold or hide with a reason. Filters cannot delete messages, ban people or act outside their group. Explicit moderator decisions take precedence. A scanner failure leaves the comment visible and alerts moderators. Retraction remains available. Tell people where their text will go before using any external scanner. Reader filters affect only that reader’s view.
 
 Each preset replaces the previous settings. Include `--blocked` with up to 100 phrases separated by newlines to hold matches in names or text, even from moderators. Ferry compares lowercase words with spaces collapsed. Explicit reviews take priority. Changing the preset also changes how earlier unreviewed posts appear. Add `--pause` to stop newcomers posting or `--off` to stop everyone posting through this command. Writers can still retract. Other software can write directly to the folder.
 

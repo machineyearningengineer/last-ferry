@@ -3,6 +3,8 @@ use crate::shelf::tests::{Temp, holds, stamp};
 use ferry_core::SecretKey;
 use std::path::Path;
 
+mod lists;
+
 #[test]
 fn a_made_up_time_of_reading_does_not_count() {
     let t = Temp::new();

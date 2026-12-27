@@ -18,7 +18,38 @@ function one(links, rel) {
   return matches[0]
 }
 
+// Offline interoperability example only. This profile grants no runtime adapter permissions.
+function neutral({ connection, page, requests }, catalogue, series) {
+  const base = new URL(connection)
+  const root = base.pathname
+  need(base.origin === "https://shelf.invalid" && connection === base.origin + root &&
+    /^\/(?:[a-zA-Z0-9_-]+\/)+$/.test(root), "connection")
+  function local(path) {
+    need(path.startsWith(root) && /^\/[a-zA-Z0-9_./-]+$/.test(path.split("?")[0]) &&
+      new URL(path, base).pathname === path.split("?")[0], "origin")
+    return path
+  }
+  for (const feed of [catalogue, series]) {
+    need(feed?.title?.trim() && feed.entries.length === 1 && feed.entries[0].title?.trim(), "feed")
+  }
+  const folder = one(catalogue.entries[0].links, "subsection")
+  need(folder.type?.split(";")[0] === atom && !folder.href.includes("?"), "media")
+  const expected = [get("catalogue.read", root, atom), get("catalogue.read", local(folder.href), atom)]
+  const image = one(series.entries[0].links, pse)
+  need(["image/png", "image/jpeg"].includes(image.type), "media")
+  need(numeric(image.pages) && +image.pages >= 1 && +image.pages <= 5000, "count")
+  need(requests.length === 2 || requests.length === 3, "exchange")
+  need(Number.isInteger(page) && page > 0 && page <= +image.pages, "page")
+  const parts = image.href.split("{pageNumber}")
+  need(parts.length === 2 && !parts[1] && /(?:\/|\?page=)$/.test(parts[0]) &&
+    !parts[0].replace(/\?page=$/, "").includes("?"), "image")
+  const path = local(parts[0] + (page - 1))
+  if (requests.length === 3) expected.push(get("page.read", path, image.type))
+  need(same(requests, expected), "exchange")
+}
+
 function trace(input, catalogue, series) {
+  if (input.profile === "opds:atom-pse:0") return neutral(input, catalogue, series)
   const { profile, connection, page, requests } = input
   need(profile === "opds:kavita-atom:0", "profile")
   const base = new URL(connection)
@@ -139,12 +170,13 @@ function run(dir, cases) {
       process.exitCode = 1
     }
   }
-  if (!process.exitCode) console.log("ok  opds:kavita-atom:0", casesToRun.length, "offline journeys")
+  if (!process.exitCode) console.log("ok ", original.profile, casesToRun.length, "offline journeys")
 }
 
 try {
   need(process.argv.length <= 3, "arguments")
-  run(process.argv[2] ?? here, process.argv[2] ? [] : JSON.parse(read(here, "cases.json")))
+  if (process.argv[2]) run(process.argv[2], [])
+  else for (const dir of [here, join(here, "neutral")]) run(dir, JSON.parse(read(dir, "cases.json")))
 } catch {
   console.error("Check the fixture directory, JSON files and Python 3 installation.")
   process.exitCode = 1

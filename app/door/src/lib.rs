@@ -13,7 +13,7 @@ static OPEN: Mutex<Option<Private>> = Mutex::new(None);
 
 fn open(folder: &str, home: &str, called: &str) -> R<Value> {
     Shelf::keep_open(true);
-    let (folder, home) = (PathBuf::from(folder), PathBuf::from(home));
+    let (folder, home) = (PathBuf::from(folder), disk::app_home(PathBuf::from(home))?);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     disk::shut(&home);
     let same = open.take().filter(|mine| mine.is(&folder, &home));

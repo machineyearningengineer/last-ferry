@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// Comics stay in a folder you can see. It's `Comics` in your home folder until you choose your own, which is read where it
 /// is. Nothing you choose is ever moved.
 ///
-/// The key and the index are this app's own. The `ferry` command keeps its own too, so on one Mac they're two devices.
+/// Keep existing bookmarks here. The engine resolves this path to the shared Mac data folder when safe.
 @MainActor final class Device {
   let imports = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
   var progress: @Sendable (String) -> Void { { [out = imports.continuation] text in out.yield(text) } }

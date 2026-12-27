@@ -10,5 +10,5 @@ swiftc -swift-version 6 modules/ferry/apple/Prints.swift tests/CheckPrints.swift
 swiftc -swift-version 6 modules/ferry/apple/Tiles.swift tests/CheckTiles.swift -o "$work/tiles"
 "$work/tiles"
 swiftc -swift-version 6 modules/ferry/apple/Leaf.swift modules/ferry/apple/Prints.swift modules/ferry/apple/Trim.swift \
-  modules/ferry/macos/Book.swift modules/ferry/macos/LeafView.swift tests/CheckReader.swift -o "$work/reader"
+  modules/ferry/apple/Stage.swift modules/ferry/macos/Book.swift modules/ferry/macos/LeafView.swift tests/CheckReader.swift -o "$work/reader"
 "$work/reader"

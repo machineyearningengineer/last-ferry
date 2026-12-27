@@ -135,13 +135,12 @@ Every gap is one of these.
 | 12 | Buttons in a stack, and parts of a row |
 | 16 | The edge of a phone, and inside a card |
 | 20 | The edge of a sheet |
-| 24 | Covers on a wide screen |
+| 24 | Between covers on a wide screen |
 | 32 | One part of a sheet and the next |
 | 40 | The end of a long sheet |
 | 64 | Around the words on the first screen |
 <!-- end -->
 
-- 16 from the edge of a phone, 20 in a sheet and 24 between covers on a wide screen.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
 - Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you.
 - Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.

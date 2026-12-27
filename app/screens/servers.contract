@@ -1,7 +1,7 @@
 use Host, Listing, Series, Thing, coming, many, ready, said from "./shapes.contract"
 use Dial from "../look/choice.contract"
 use Field, Go, Plain, Round, Secret from "../look/parts.contract"
-use Look, Name, Small, Strong, Touch from "../look/style.contract"
+use Look, Small, Strong, Touch from "../look/style.contract"
 
 type Destination = { origin: string, plain: bool }
 type Comparison = { server: string, here: string, there: string, ahead: bool, behind: bool }

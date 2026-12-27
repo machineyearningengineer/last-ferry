@@ -5,7 +5,7 @@ import { zip } from "../../prototype/onefile.mjs"
 
 const FOLDER = Function(`${readFileSync(new URL("folder.js", import.meta.url), "utf8")};return FOLDER`)()
 let failed = 0; const check = (name, ok) => { console.log(`${ok ? "ok" : "FAIL"} ${name}`); failed += !ok }
-const file = (path, ...bytes) => Object.assign(new File(bytes, path.split("/").at(-1)), { webkitRelativePath: path }), text = async b => await b.text()
+const file = (path, ...bytes) => Object.assign(new File(bytes, path.split("/").at(-1)), { webkitRelativePath: path })
 const refuses = async w => { try { await w.cover(); return false } catch { return true } }
 
 const cbz = zip([["b/10.png", Buffer.from("ten")], ["b/2.png", Buffer.from("two")], ["ComicInfo.xml", Buffer.from("<x/>")], ["__MACOSX/1.png", Buffer.from("junk")]])
@@ -22,9 +22,9 @@ const by = name => found.find(w => w.name === name)
 
 check("one work for each CBZ and each folder of pictures", found.length === 6)
 check("chapter 2 comes before chapter 10", found[0].name === "Fox, Chapter 2" && found[1].name === "Fox, Chapter 10")
-check("the cover is page 1, not whichever came first", await text(await by("Fox, Chapter 2").cover()) === "first")
-check("inside a CBZ, page 2 comes before page 10, and junk is skipped", await text(await by("Whale").cover()) === "two")
-check("a squeezed page opens too", await text(await by("Zed").cover()) === "squeezed")
+check("the cover is page 1, not whichever came first", await (await by("Fox, Chapter 2").cover()).text() === "first")
+check("inside a CBZ, page 2 comes before page 10, and junk is skipped", await (await by("Whale").cover()).text() === "two")
+check("a squeezed page opens too", await (await by("Zed").cover()).text() === "squeezed")
 check("a torn CBZ is refused", await refuses(by("torn")))
 check("a CBZ with no pictures is refused", await refuses(by("words")))
 check("an empty folder finds nothing", FOLDER.works([]).length === 0)

@@ -83,7 +83,7 @@ fn meant<'a>(a: &Asked, all: &'a [Entry], kind: &str, link: Option<&str>, here: 
     if let Some(one) = link.and_then(|link| pool.clone().find(|one| one.links.contains(link))) {
         return Ok(Some(one));
     }
-    let Some(asked) = a.text("title").map(fold) else { return Ok(here.and_then(|n| all.get(n))) };
+    let Some(asked) = a.text("title").map(|name| fold(&title(name))) else { return Ok(here.and_then(|n| all.get(n))) };
     if a.yes("another") {
         return Ok(None);
     }
@@ -275,15 +275,18 @@ fn remembered(a: &Asked) -> R<Answer> {
     let next = last.checked_sub(1).filter(|_| last < count && !rows.is_empty()).and_then(|n| fits.get(n));
     let next = next.and_then(|(at, _, n)| Some(format!("{}-{}", at.0, hex(&all.get(*n)?.id))));
     if rows.is_empty() {
-        text = match all.iter().any(|one| !one.off) {
-            _ if off => "You haven't removed any",
-            true => "None of what you remember",
-            false => "Nothing yet. `ferry remember --title` adds something",
+        text = match (off, all.iter().any(|one| one.off == off)) {
+            (true, false) => "You haven't removed any",
+            (true, true) => "No removed titles match",
+            (false, true) => "None of what you remember",
+            (false, false) => "Nothing yet. `ferry remember --title` adds something",
         }
         .into();
     }
     let data = json!({ "remembered": rows, "all": count, "next": next });
-    text += &more(&data["next"], false);
+    if last > from {
+        text += &more(&data["next"], false);
+    }
     Ok(Answer::new(data, text.trim_end().into()))
 }
 fn after(text: &str) -> R<(i64, Id)> {

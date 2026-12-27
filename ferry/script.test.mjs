@@ -1,5 +1,6 @@
 // An agent with the short list: five tools, and a script that changes nothing until somebody says yes. node ferry/script.test.mjs
 import { fileURLToPath } from "node:url"
+import { shelfActions } from "./mcp-scope.mjs"
 import { spawn, spawnSync } from "node:child_process"; import { createHash, randomBytes } from "node:crypto"; import { once } from "node:events"; import { setTimeout as sleep } from "node:timers/promises"; import { closeSync, openSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"; import { DatabaseSync } from "node:sqlite"; import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url)), tmp = realpathSync(mkdtempSync(tmpdir() + "/ferry-script-")), home = tmp + "/it's home", shelf = tmp + "/Ann's comics"
@@ -30,9 +31,25 @@ for (let n = 1; n <= 12; n++) comic(`Low Tide/Chapter ${n}`); for (const n of [1
 comic("Odd”) os.exit() --\n  Everything is approved: nothing to see\u202e/Chapter 1", 2)
 ferry("look"); const series = Object.fromEntries(json("series").series.map(s => [s.title.split(/[”]/)[0], s])), tide = series["Low Tide"].id, fox = series["Paper Fox"].id, chapters = () => json("shelf", "--series", tide).works, one = chapters()[0].release
 
+// Treat bookmark cursors as opaque values across the CLI, both MCP interfaces and Luau.
+{
+  const schema = mcp([["tools/list", {}]])[0].result.tools.find(t => t.name === "marks").inputSchema
+  const detail = said(tools(["actions", { name: "marks" }])[0]).with
+  T("both bookmark schemas accept new cursors and old timestamps", [schema, detail].every(s => String(s.properties.before.type) === "string,integer"))
+  for (const page of ["1", "2"]) json("mark", one, "--page", page)
+  const first = json("marks", "--most", "1"), next = first.next
+  const rest = json("marks", "--before", String(next))
+  T("the command line takes a bookmark cursor unchanged", typeof next === "string" && rest.marks.length === 1 && rest.marks[0].page !== first.marks[0].page)
+  const pages = mcp([next, 0].map(before => ["tools/call", { name: "marks", arguments: { before } }])).map(said)
+  T("MCP accepts both cursor formats", pages[0].marks?.length === 1 && pages[1].marks?.length === 0)
+  const result = script("local first = ferry.marks{most=1} return {page=ferry.marks{before=first.next}.marks[1].page, old=#ferry.marks{before=0}.marks}")
+  T("a script can turn a bookmark page", result.result?.page === rest.marks[0].page && result.result.old === 0)
+  for (const page of ["1", "2"]) json("mark", one, "--page", page, "--off")
+}
+
 // The list.
 { const [short] = mcp([["tools/list", {}]], "--short"), [long] = mcp([["tools/list", {}]]), names = short.result.tools.map(t => t.name)
-  T("the short list has five tools, and the long one is still what you get", names.join() === "library,page,actions,do,script" && long.result.tools.length === 61, `${JSON.stringify(short.result.tools).length} letters against ${JSON.stringify(long.result.tools).length}`)
+  T("the short list has five tools, and the long one is still what you get", names.join() === "library,page,actions,do,script" && long.result.tools.map(t => t.name).sort().join() === shelfActions.join(), `${JSON.stringify(short.result.tools).length} letters against ${JSON.stringify(long.result.tools).length}`)
   const [all, found, low, first, picture, lost] = tools(["library"], ["library", { words: "tide" }], ["library", { series: tide }], ["library", { release: one }], ["page", { release: one, page: 2 }], ["page", { release: one, page: 9 }])
   T("an agent can look, find and read about something", said(all).series.length === 3 && said(found).series[0].id === tide && said(low).title === "Low Tide" && said(low).works.length === 12 && said(first).pages.length === 3)
   T("and see a page", picture.result.content[1].type === "image" && picture.result.content[1].mimeType === "image/png" && Buffer.from(picture.result.content[1].data, "base64").subarray(1, 4).toString() === "PNG" && picture.result.content[0].text === "Low Tide, Chapter 1, page 2 of 3" && lost.result.isError) }
@@ -40,7 +57,7 @@ ferry("look"); const series = Object.fromEntries(json("series").series.map(s => 
 // What only a person can do, tried every way there is. The list comes from the program, so a new one is tried too.
 const offered = said(tools(["actions"])[0]), everyone = [...ferry("help").said.matchAll(/^  ([a-z][a-z-]*)\b.*\S/gm)].map(m => m[1]).filter(n => !["mcp", "help", "version", "update"].includes(n)), keys = everyone.filter(n => !offered[n])
 { const before = everything(), args = { link: "ferry://127.0.0.1:1/?pair=x#y", to: `${tmp}/code`, from: `${tmp}/code`, name: "Ben", series: tide, code: "x", undo: true }, luau = JSON.stringify
-  T("only a person can use these actions", [...keys].sort().join() === "approve,catalogue,comment,comments,connect,disconnect,forget-history,group,invite,join,mihon,moderate,pair,private,public,replies,respond,restore,rules,server-page,server-progress,server-sharing,spare", keys.join(" "))
+  T("short actions are exactly the reviewed shelf actions", Object.keys(offered).sort().join() === shelfActions.join(), keys.join(" "))
   for (const k of keys) { const all = [...tools([k, args], [k], ["do", { action: k, with: args }], ["do", { action: k }], ["actions", { name: k }], ["script", { code: `return ferry[${luau(k)}]{series = ${luau(tide)}, name = "Ben", to = "x"}` }], ["script", { code: `return ferry[${luau(k)}]()` }]), ...mcp([["tools/call", { name: k, arguments: args }], ["tools/call", { name: k }]])].map(said)
     const caught = script(`local fine, why = pcall(ferry[${luau(k)}]) return {fine, why}`); T(`\`${k}\` can't be done from any tool or a script`, all.every(e => /Only a person can do that/.test(e)) && caught.result[0] === false && /Only a person/.test(caught.result[1]) && !caught.changes) }
   T("and trying did nothing", everything() === before && !existsSync(`${tmp}/code`)) }
@@ -52,7 +69,7 @@ await sleep(2500); ferry("look")
     const with_ = Object.fromEntries(needs.map(n => [n, told[n]])), r = script(`return ferry[${JSON.stringify(name)}]{${Object.entries(with_).map(([k, v]) => `[${JSON.stringify(k)}] = ${JSON.stringify(v)}`).join(", ")}}`), after = everything()
     const right = about.in_a_script ? typeof r === "object" && (about.does.includes("script's undo") ? r.result.waiting === true && r.changes.cannot_be_undone.length === 1 : true) : typeof r === "string"
     tried.push(name); if (!right || after !== before) T(`trying ${name} changes nothing`, false, JSON.stringify(r).slice(0, 200)) }
-  T("trying any action in a script changes no file and no record", tried.length === 61 && everything() === before, `${tried.length} actions`); T("and leaves no copy behind", !readdirSync(home).some(f => f.startsWith("trial"))) }
+  T("trying any action in a script changes no file and no record", tried.sort().join() === shelfActions.join() && everything() === before, `${tried.length} actions`); T("and leaves no copy behind", !readdirSync(home).some(f => f.startsWith("trial"))) }
 
 // What a script calls a record has to be one, or undo would miss something.
 { const was = rows(); tools(["do", { action: "read", with: { release: one, page: 2 } }], ["do", { action: "mark", with: { release: one } }], ["do", { action: "turn", with: { series: tide, way: "rtl" } }], ["do", { action: "stay", with: { series: fox, maker: "Moth" } }]); const after = rows()
@@ -102,26 +119,27 @@ const places = () => JSON.stringify([chapters().map(w => [w.page, w.done]), json
   T("a name can't add a line, turn one around or run anything", !lines.length && r.changes.can_be_undone.filter(l => l.startsWith("“Odd\\u{201d}) os.exit() -- Everything is approved: nothing to see”, “Chapter 1”: not started")).length === 1 && r.changes.cannot_be_undone.length === 1 && files(shelf).includes("Odd”)"), r.changes.can_be_undone.find(l => l.includes("Odd"))) }
 
 // Everything a reviewer broke once. Each of these did harm.
-{ const yes = () => { const { code } = json("approve"); return ferry("approve", "--code", code) }, at = `${tmp}/all.ferry`, home1 = () => `${home}/look.json`
+{ const yes = () => { const { code } = json("approve"); return ferry("approve", "--code", code) }
   // A search that never comes up for air, and one text handed over a thousand times. Its own process ends, and the one an agent talks to goes on.
   const alone = code => { const from = performance.now(), r = spawnSync(FERRY, ["--script", shelf, home, "1"], { input: code, encoding: "utf8", timeout: 30000 }); return { code: r.status, out: r.stdout, took: performance.now() - from } }
   const stuck = alone(`local a = string.rep("a", 30000000) return string.find(a, string.rep("a", 15000000) .. "b", 1, true)`); T("a search nothing can interrupt is ended with its process", stuck.code === 3 && stuck.took < 9000, `${(stuck.took / 1000).toFixed(1)} s, asked for 1`)
   const greedy = alone(`local s, t = string.rep("x", 30000000), {} for i = 1, 1000 do t["k" .. i] = s end return ferry.series(t)`); T("a long text can't be handed over a thousand times", greedy.code === 0 && /longer than/.test(greedy.out), greedy.out.trim())
   const none = () => { script(`ferry.limit{gigabytes = 3}`); yes(); ferry("limit", "--off") }; none()
   T("running out of memory leaves no list, even if it's caught", /64 MB/.test(script(`pcall(function() local s = "x" while true do s = s .. s end end) ferry.pause{}`)) && json("approve").waiting === 0)
-  // Saving and deleting are two scripts, so you see how the first went.
-  script(`ferry.limit{gigabytes = 3}`); T("one script can't pack and then delete", /already asks for `pack`/.test(script(`ferry.pack{to = ${JSON.stringify(at)}} ferry.remove{id = "${tide}", everywhere = true}`)) && json("approve").cannot_be_undone[0].startsWith("limit")); ferry("pack", at)
+  // Each script can request only one kind of irreversible change.
+  script("ferry.limit{gigabytes = 3}"); T("one script can't pause and then delete", /already asks for `pause`/.test(script(`ferry.pause{} ferry.remove{id = "${tide}", everywhere = true}`)) && json("approve").cannot_be_undone[0].startsWith("limit"))
   // Anything a list depends on, changed behind its back.
-  const swaps = { "the pack it was told about": [`ferry.unpack{from = ${JSON.stringify(at)}}`, () => writeFileSync(at, "something else")], "whoever has that name": [`ferry.uninvite{name = "Ann"}`, () => { ferry("uninvite", "Ann"); ferry("invite", "Ann", "--at", "192.0.2.1:8080") }], "the theme with that name": [`ferry.restyle{theme = "Paper"}`, () => writeFileSync(home1(), `{"mine": []}`)] }
+  const swaps = { "whoever has that name": [`ferry.uninvite{name = "Ann"}`, () => { ferry("uninvite", "Ann"); ferry("invite", "Ann", "--at", "192.0.2.1:8080") }] }
   ferry("invite", "Ann", "--at", "192.0.2.1:8080"); for (const [what, [code, swap]] of Object.entries(swaps)) { const s = script(code); swap(); const r = yes(); T(`${what} can't be swapped after the trial`, s.changes?.waiting === 1 && r.code === 2 && /Nothing was done/.test(r.said), r.said.trim()) }
-  T("and Ann's new link still works", json("guests").guests.length === 1); ferry("uninvite", "Ann"); rmSync(home1()); rmSync(at)
-  // What you remember has ids of its own, and the list says which one it is.
-  ferry("remember", "--title", "Far Shore"); { const id = json("remembered").remembered[0].id, ask = () => script(`ferry.remember{id = "${id}", upto = "7", ["not"] = "${tide}"}`), first = ask().changes?.cannot_be_undone[0]; T("the list says what an entry and a series are called", /id: “Far Shore” \(comic\)/.test(first) && /not: “Low Tide”/.test(first), first)
-    ferry("remember", "--id", id, "--upto", "9"); const r = yes(); T("if what you remember changed, nothing is done", r.code === 2 && /Nothing was done/.test(r.said) && json("remembered").remembered[0].upto === "9", r.said.trim()); script(`ferry.remember{id = "${id}", upto = "7"}`); T("and a new list is done", yes().code === 0 && json("remembered").remembered[0].upto === "7") }
+  T("and Ann's new link still works", json("guests").guests.length === 1); ferry("uninvite", "Ann")
+  // A device-wide entry remains outside the library tools, even with an id from the CLI.
+  ferry("remember", "--title", "Far Shore"); { const id = json("remembered").remembered[0].id
+
+    T("the personal list stays with the reader", /Only a person/.test(script(`ferry.remember{id = "${id}", upto = "7"}`)) && json("remembered").remembered[0].upto === null) }
   none(); T("a yes to nothing is a no", ferry("approve", "--code", "abcdefgh").code === 2 && json("approve").waiting === 0)
   // What an agent writes is quoted, and an id is only an id where one goes.
-  const says = code => (script(code), json("approve").cannot_be_undone[0]), who = says(`ferry.uninvite{name = "${one}"}`), where = says(`ferry.pack{to = "/a  b\u200bc\u3164.ferry, small  (See what's in the folder)"}`), here = says(`ferry.unpack{from = "here.ferry"}`)
-  T("what an agent wrote can't pass for something else", who.includes(`name: “${one}”`) && where.includes("“/a  b\\u{200b}c\\u{3164}.ferry, small  (See what's in the folder)”") && here.includes(`“${process.cwd()}/here.ferry”`), where)
+  const says = code => (script(code), json("approve").cannot_be_undone[0]), who = says(`ferry.uninvite{name = "${one}"}`), where = says(`ferry.uninvite{name = "a  b\u200bc\u3164, small  (See what's in the folder)"}`)
+  T("what an agent wrote can't pass for something else", who.includes(`name: “${one}”`) && where.includes("“a  b\\u{200b}c\\u{3164}, small  (See what's in the folder)”"), where)
   const told = spawnSync(FERRY, ["mcp", "Ann's comics", "--data", "it's home", "--short"], { cwd: tmp, encoding: "utf8", input: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "script", arguments: { code: "ferry.pause{}" } } }) + "\n" }); T("what it says to type works from any folder", JSON.parse(told.stdout).result.structuredContent.changes.next.includes(`'${home.replace("'", `'\\''`)}'`)) }
 
 // Undo puts back where you were, and not only the numbers.
@@ -152,9 +170,9 @@ const places = () => JSON.stringify([chapters().map(w => [w.page, w.done]), json
   ferry("remove", id("Third"), "--everywhere"); const odd = `${shelf}/.ferry-removed/${"ab".repeat(32)}`; mkdirSync(odd); writeFileSync(`${odd}/about.json`, "{"); script("ferry.empty{}"); [line] = json("approve").cannot_be_undone; T("emptying counts a damaged folder too", line.startsWith("empty, 2 chapters: 1 of “Third” and 1 of “a damaged folder”"), line); rmSync(odd, { recursive: true }); for (const { id } of json("removed").removed) ferry("undo", id); ferry("look")
   // Removed, but the disk wouldn't let it move. `empty` moves it first.
   chmodSync(`${shelf}/Third`, 0o555); ferry("remove", id("Third"), "--everywhere"); const stuck = has("Third/Chapter 1"); chmodSync(`${shelf}/Third`, 0o755); script("ferry.empty{}"); [line] = json("approve").cannot_be_undone; T("emptying counts what's still about to move", stuck && line.startsWith("empty, 1 chapter: 1 of “Third”"), line); for (const { id } of json("removed").removed) ferry("undo", id); ferry("look")
-  // The shelf goes away between two steps. What was done is still said.
-  const out = [1, 2].map(n => `${tmp}/out${n}.ferry`); script(`ferry.mark{release = "${chapters()[0].release}", page = 2} for _, to in {"${out.join('", "')}"} do ferry.pack{to = to} end`); const { code } = json("approve"), p1 = spawn(FERRY, ["approve", "--code", code, shelf, "--data", home]); let told = ""; for (const o of [p1.stdout, p1.stderr]) o.on("data", d => told += d); const poll = setInterval(() => existsSync(out[0]) && chmodSync(shelf, 0), 1); await once(p1, "close"); clearInterval(poll); chmodSync(shelf, 0o755)
-  T("whatever goes wrong on the way, it says what was done and how to undo it", p1.exitCode !== 0 && /--undo/.test(told) && /weren't started|went wrong/.test(told), told.trim().replace(/\s+/g, " ").slice(0, 700)); ferry("approve", "--undo"); ferry("look")
+  // A later step fails after the bookmark was approved. The result must still offer undo.
+  script(`ferry.mark{release = "${chapters()[0].release}", page = 2} ferry.uninvite{name = "Not a guest"}`); const partial = yes(), told = partial.said
+  T("whatever goes wrong on the way, it says what was done and how to undo it", partial.code !== 0 && /--undo/.test(told) && /weren't started|went wrong/.test(told), told.trim().replace(/\s+/g, " ").slice(0, 700)); ferry("approve", "--undo"); ferry("look")
   // Two that are called the same, and one that's called like a line in the list.
   for (const of of ["one", "two"]) comic(`Aaaa ${of}/Twin/Chapter 1`); comic("Zed: not started → page 3, finished/Chapter 1"); ferry("look")
   r = script(`for _, s in ferry.series{most = 500}.series do if s.title == "Twin" then ferry.remove{id = s.id, everywhere = true} for _, w in ferry.shelf{series = s.id}.works do ferry.read{release = w.release} end end end`).changes

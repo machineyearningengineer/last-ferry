@@ -445,7 +445,7 @@ export async function keepFrom(at: string, book: string): Promise<boolean> {
 }
 // What you remember, whether or not it's here.
 type Kept = { id: string; title: string; kind: string; along: string; upto: string; score: string; here: boolean; maybe: { id: string; title: string } | null };
-type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; score?: string | null; links: string[]; series?: unknown[]; maybe?: { id: string; title: string }[] };
+type Told = { id?: string; title: string; kind: string; state: string | null; upto: string | null; score?: string | null; series?: unknown[]; maybe?: { id: string; title: string }[] };
 const told = (e: Told, n: number): Kept => ({
   id: e.id ?? `${n}`, title: e.title, kind: e.kind, along: e.state ?? "", upto: e.upto ?? "", score: e.score ?? "", here: Boolean(e.series?.length), maybe: e.maybe?.[0] ?? null,
 });
@@ -497,7 +497,7 @@ export async function exportAll(): Promise<boolean> {
 
 // Piles: comics you put together. Each change says what it did, and how to take it back.
 type Heap = { id: string; name: string; title: string; note: string; count: number; here: number; covers: string[] };
-type Comic = Series & { number: number; face: boolean };
+type Comic = Series & { number: number };
 type Stacked = { id: string; says: string; undo: string };
 const heap = (h: Heap & { first_title?: string }): Heap => ({ id: h.id, name: h.name, title: h.name || (h.count > 1 && h.first_title ? `${h.first_title} + ${h.count - 1}` : h.title), note: h.note, count: h.count, here: h.here, covers: h.covers });
 const stacked = (id: string, says: string, ...back: [string, object][]): Stacked => ({ id, says, undo: back.length ? JSON.stringify(back) : "" });
@@ -511,7 +511,7 @@ export async function pilesWith(series: string, _turn: number): Promise<string[]
 export async function inPile(id: string, _at: string) {
   const { pile, removed } = await act("piles", { id });
   const none = { here: 0, chapters: 0, missing: 0, read: 0, cover: null, first: null, sending: false, matched: null, now: null, coming: null, job: "" };
-  const all = pile.comics.slice(0, 500).map((c: Comic) => ({ number: c.number, face: c.face, s: c.id ? row(c) : { ...none, id: "", title: c.title } }));
+  const all = pile.comics.slice(0, 500).map((c: Comic) => ({ number: c.number, s: c.id ? row(c) : { ...none, id: "", title: c.title } }));
   return { id: removed ? "" : pile.id, name: pile.name, note: pile.note, tags: pile.tags ?? [], all };
 }
 // One cover on another.
