@@ -55,7 +55,7 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 
 - **Find a translation.** Choose **Language** or **Translator** in the filters. Pick more than one to match any of those choices. Tags work together, so selecting two requires both. Use **Exclude** to leave out several choices. You can also type `lang:ja translator:"Blue Moon" -tag:horror -tag:crime`.
 - **Tag or rate several series.** Open **⋯** and choose **Edit several**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
-- **Find details.** Search **On this shelf** or **Enter details** offline. Select a connected server or AniList to review the title before sending it. Server search supplies folder titles. Select the fields to keep. Ferry remembers the source label for each selected field locally.
+- **Find details.** Search **On this shelf** or **Enter details** offline. Select a connected server or AniList to review the title before sending it. Server results can include series and book titles, authors, plain summaries and tags. Ferry reads the catalogue without downloading a book. Select the fields to keep. Ferry remembers the source label for each selected field locally.
 - **Choose a cover.** Open the series menu, then **Find details** and **Choose a saved cover**. This uses pages on your device. Only **Ask AniList** sends the search title to AniList.
 - **Share a list.** In a pile’s details, save a reading list for another Ferry reader or a web page that opens offline. Both include the note. Ratings are optional. Neither includes comic files.
 

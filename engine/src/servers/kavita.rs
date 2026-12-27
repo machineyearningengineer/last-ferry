@@ -117,12 +117,13 @@ fn image(line: &Line, from: &str, link: &str) -> bool {
     seen.len() == 5 && link.contains("{pageNumber}")
 }
 
-pub(super) fn read(line: &Line, path: &str, strict: bool) -> R<Feed> {
+pub(super) fn read(line: &Line, path: &str, strict: bool, search: bool) -> R<Feed> {
     if strict && (!allows(PROFILE, "catalogue.read") || !navigation(line, path)) {
         return Err(WRONG.into());
     }
     let raw = line.page(path)?;
-    let mut data = feed::read(&raw).ok_or("The server answered with something that isn't a list of comics")?;
+    let mut data = feed::catalogue(&raw, search && !strict)
+        .ok_or("The server answered with something that isn't a list of comics")?;
     if !strict {
         return Ok(data);
     }

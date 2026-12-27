@@ -2112,6 +2112,31 @@ test "reading from About it goes straight back to the shelf":
   clock settle
   expect state subject == ""
 
+test "connected catalogue search waits for consent and forgets results on source change":
+  size 390x844
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  tap "find-details"
+  clock data
+  tap "source-s1"
+  expect text "lookup-disclosure" == "Server “Attic” will see the title you send."
+  type "lookup-query" "Bay"
+  clock data
+  expect tree missing "match-title"
+  tap "ask-source"
+  clock data
+  expect tree has "match-title"
+  expect tree has "take-summary"
+  tap "change-source"
+  tap "source-library"
+  expect tree missing "match-title"
+  expect tree missing "save-details"
+  expect state changes == 0
+
 test "AniList only sees a title after you ask and you choose what to keep":
   size 390x844
   clock data
