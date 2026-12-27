@@ -61,7 +61,7 @@ fn signed(shelf: &Shelf, key: &SecretKey, name: &str, note: Option<&str>) -> R<u
     shelf.veil()?;
     let own = |field, value: &str| shelf.own(field).map(|kept| kept.as_deref() == Some(value));
     // A new key signs everything again, so people hear that the old one was replaced.
-    let signer = format!("{by} {}", key.lock());
+    let signer = format!("{by} {} scoped", key.lock());
     if !own("signer", &signer)? || !own("changed", "0")? || !own("name", name)? || shelf.own("newest")?.is_none() {
         let all = shelf.items()?;
         // Once there are two there always are, or your own devices would be shown an older number.
@@ -135,7 +135,17 @@ pub(crate) fn early(shelf: &Shelf, key: &SecretKey, files: &[&Path]) -> R<()> {
 /// becomes one of your devices only moves forward.
 fn put(shelf: &Shelf, key: &SecretKey, name: &str, all: bool, items: Vec<Item>, fresh: bool) -> R<bool> {
     let by = key.public();
-    let said = Print::of(&serde_json::to_vec(&(&items, name, by.to_string(), key.lock()))?).to_string();
+    let id = match shelf.own("shelf id")? {
+        Some(id) => Print::read(&id).ok_or("The saved shelf identifier is damaged")?,
+        None => {
+            let mut bytes = [0; 32];
+            getrandom::fill(&mut bytes).map_err(|_| "Could not name this shelf")?;
+            let id = Print::from_bytes(bytes);
+            shelf.set("shelf id", &id.to_string())?;
+            id
+        }
+    };
+    let said = Print::of(&serde_json::to_vec(&(&items, name, by.to_string(), key.lock(), id))?).to_string();
     let was = [shelf.own(&named(all, "said"))?, shelf.own(&named(all, "newest"))?];
     if !fresh && was[0].as_ref() == Some(&said) && was[1].is_some() {
         return Ok(false);
@@ -144,7 +154,7 @@ fn put(shelf: &Shelf, key: &SecretKey, name: &str, all: bool, items: Vec<Item>, 
     let number = next_number(last, SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs());
     let (items, parts) = in_parts(shelf, all, items)?;
     let raw = list::seal(&Library { by, name: name.into(), number, items, parts }, key)?;
-    let now = Latest { by, number, list: Print::of(&raw) };
+    let now = Latest { shelf: Some(id), by, number, list: Print::of(&raw) };
     shelf.set(&named(all, "library"), std::str::from_utf8(&raw)?)?;
     shelf.set(&named(all, "newest"), std::str::from_utf8(&list::seal(&now, key)?)?)?;
     shelf.set(&named(all, "list"), &now.list.to_string())?;

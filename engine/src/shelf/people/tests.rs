@@ -24,8 +24,8 @@ fn each_person_has_the_part_of_your_shelf_thats_on_theirs() {
     let (ann, ben) = ("a".repeat(64), "b".repeat(64));
     shelf.heard_from(&ann, "Ann’s attic", 5).unwrap();
     shelf.heard_from(&ben, "Ben", 6).unwrap();
-    shelf.lists(&ann, &[ash, birch, gone]).unwrap();
-    shelf.lists(&ben, &[birch]).unwrap();
+    shelf.lists(&ann, "one", &[ash, birch, gone]).unwrap();
+    shelf.lists(&ben, "one", &[birch]).unwrap();
     let all = home.ask("people", json!({})).unwrap();
     let told = |n: usize| (all["people"][n]["where"].as_str().unwrap(), all["people"][n]["count"].as_u64().unwrap());
     assert_eq!((told(0), told(1)), ((r#"from:"Ann’s attic""#, 2), ("from:Ben", 1)));
@@ -34,8 +34,14 @@ fn each_person_has_the_part_of_your_shelf_thats_on_theirs() {
         [is(told(0).0), is("from:ben"), is("-from:ben"), is("from:nobody")],
         ["Ash Birch", "Birch", "Ash Cedar", ""]
     );
+    shelf.lists(&ann, "two", &[birch]).unwrap();
+    assert!(shelf.unique_to(&ann, "one").unwrap().contains(&ash));
+    assert!(!shelf.unique_to(&ann, "one").unwrap().contains(&birch));
+    shelf.lists(&ann, "one", &[ash]).unwrap();
+    assert_eq!(is(told(0).0), "Ash Birch");
+    shelf.lists(&ann, "two", &[]).unwrap();
     // What they took off their shelf is off here too, and two people with one name are told apart.
-    shelf.lists(&ann, &[ash]).unwrap();
+    shelf.lists(&ann, "one", &[ash]).unwrap();
     shelf.heard_from(&ann, "Ben", 7).unwrap();
     let all = home.ask("people", json!({})).unwrap();
     assert_eq!(is(all["people"][0]["where"].as_str().unwrap()), "Ash");
