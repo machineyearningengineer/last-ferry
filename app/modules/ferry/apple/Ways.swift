@@ -203,8 +203,11 @@ final class Turned: CALayer {
         slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
         card.layer.add(slide, forKey: "pile")
       }
-      card.layer.zPosition = -abs(far)
-      card.shade.opacity = Float(min(1, abs(far)) * 0.18 + min(1, max(0, abs(far) - 1) / 6) * 0.5)
+      let distance = abs(far)
+      card.layer.zPosition = -distance
+      let first: CGFloat = min(1, distance) * 0.18
+      let rest: CGFloat = min(1, max(0, distance - 1) / 6) * 0.5
+      card.shade.opacity = Float(first + rest)
     }
     for (id, card) in gone {
       card.close()
