@@ -348,6 +348,105 @@ test "a chapter can be marked as read without opening it":
   clock settle
   expect state undoable == ""
 
+test "feedback stays here until copied and goes away on discard":
+  answer call "feedbackDraft" with "Reviewed draft"
+  size 390x844
+  clock data
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect disabled "feedback-review"
+  tap "feedback-kind-idea"
+  type "feedback-observed" "An idea"
+  type "feedback-expected" "Better"
+  type "feedback-steps" "Open"
+  type "feedback-workaround" "Try again"
+  expect enabled "feedback-review"
+  tap "feedback-review"
+  clock data
+  expect text "feedback-preview" == "Reviewed draft"
+  tap "feedback-edit"
+  expect tree missing "feedback-copy"
+  expect enabled "feedback-review"
+  type "feedback-observed" "Updated"
+  answer call "feedbackDraft" with "New draft"
+  tap "feedback-review"
+  clock data
+  expect text "feedback-preview" == "New draft"
+  tap "feedback-copy"
+  expect text "feedback-copy" == "Copied to clipboard"
+  tap "feedback-discard"
+  clock settle
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect tree missing "feedback-copy"
+  expect disabled "feedback-review"
+  expect state draft_category == "bug"
+  expect state draft_observed == ""
+  expect state draft_expected == ""
+  expect state draft_steps == ""
+  expect state draft_workaround == ""
+  expect state draft_preview == ""
+  expect state draft_copied == false
+
+test "feedback clears reviewed text on Back and unsaved text on reload":
+  answer call "feedbackDraft" with "Old draft"
+  size 1120x740
+  clock data
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  type "feedback-observed" "Original"
+  tap "feedback-review"
+  clock data
+  tap "feedback-edit"
+  type "feedback-observed" "Replacement"
+  clock data
+  expect tree missing "feedback-copy"
+  expect state draft_preview == ""
+  expect state draft_observed == "Replacement"
+  tap "feedback-review"
+  back
+  clock settle
+  clock data
+  expect state draft_observed == ""
+  expect state draft_preview == ""
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect tree missing "feedback-copy"
+  expect disabled "feedback-review"
+  type "feedback-observed" "Do not save"
+  reload
+  clock data
+  expect state draft_observed == ""
+  expect state draft_preview == ""
+
+test "feedback keeps rejected text editable and clears it on close":
+  fail call "feedbackDraft" as unavailable times 1
+  size 320x568
+  clock data
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  type "feedback-observed" "An address"
+  tap "feedback-review"
+  clock data
+  expect tree has "feedback-error"
+  expect tree missing "feedback-copy"
+  expect state draft_observed == "An address"
+  type "feedback-observed" "No address"
+  expect tree missing "feedback-error"
+  answer call "feedbackDraft" with "Safe draft"
+  tap "feedback-review"
+  clock data
+  expect text "feedback-preview" == "Safe draft"
+  tap "close"
+  clock settle
+  expect state draft_observed == ""
+  expect state draft_preview == ""
+
 test "how you like to read is remembered":
   size 466x678
   clock data

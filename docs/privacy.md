@@ -13,6 +13,20 @@ The rule for anything new: say who learns what before it’s built.
 
 # What works today
 
+## Feedback drafts
+
+Ferry never sends feedback automatically. The draft contains your answers, a new random number and the software version. It includes no logs or library details unless you type them. Ferry catches some addresses, paths and codes. Check the whole draft for private details before sharing it.
+
+In the app, choose **More → Write feedback**, then **Review draft**. Edit or discard it, or choose **Copy draft**. Discarding clears the form. A copy can remain on your clipboard, in clipboard history or on devices that share your clipboard.
+
+Run `ferry feedback .` to review a draft in the terminal. To save one privately, run the following in a folder you control. Choose a new filename. Type what happened first, then what you expected. Press Return after each answer.
+
+```sh
+(umask 077 && set -C && ferry feedback . --expected --json > feedback.json)
+```
+
+An agent can prepare the same draft. Its chat or tool history may retain the text. Ferry gives it no feedback delivery or approval action. Delete saved copies yourself when you finish.
+
 ## Mac data folders
 
 The Mac app and command use one private data folder by default. A new installation uses `~/Library/Application Support/ferry`. If only the older app has saved data, both keep using `~/Library/Application Support/page.lastferry.app/ferry`. The app’s folder bookmarks can stay in the older location.
