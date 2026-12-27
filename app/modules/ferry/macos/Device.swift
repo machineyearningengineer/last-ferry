@@ -160,14 +160,19 @@ import UniformTypeIdentifiers
   /// Puts a copy where somebody chooses, and says whether they did. The panel asks before it replaces anything. A full disk
   /// mustn't look like changing your mind.
   func save(_ file: URL) async throws -> Bool {
+    guard let to = try await saveDestination(file.lastPathComponent) else { return false }
+    try Data(contentsOf: file).write(to: to, options: .atomic)
+    return true
+  }
+  func saveDestination(_ name: String) async throws -> URL? {
     guard !open, let front else { throw Unasked() }
     open = true
     defer { open = false }
     let panel = NSSavePanel()
-    panel.nameFieldStringValue = file.lastPathComponent
-    guard await panel.beginSheetModal(for: Self.top(front)) == .OK, let to = panel.url else { return false }
-    try Data(contentsOf: file).write(to: to, options: .atomic)
-    return true
+    panel.nameFieldStringValue = name
+    guard await panel.beginSheetModal(for: Self.top(front)) == .OK else { return nil }
+    guard let destination = panel.url else { throw Unasked() }
+    return destination
   }
   /// A menu where the pointer is, like any other picture on a Mac has.
   func give(_ file: URL) async throws -> Bool {

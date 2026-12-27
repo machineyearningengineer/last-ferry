@@ -310,7 +310,7 @@ component Problem:
         button(press=press, appearance="none", width=48, height=48, aria-label="Dismiss", testId="dismiss-change"):
           image("symbol:close", width=18, height=18, color=look.sub)
 
-// A command in the Mac shelf toolbar. Dismiss the menu before opening its destination.
+// Dismiss the shelf menu before opening its destination.
 component ShelfCommand:
   props:
     id: string

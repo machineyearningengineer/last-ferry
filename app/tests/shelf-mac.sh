@@ -3,6 +3,11 @@
 # in a disposable copy, without changing any production defaults.
 set -eu
 cd "$(dirname "$0")/.."
+# Check real toolbar bindings before forcing the desktop layout. Headless
+# interaction tests alone cannot catch a menu without a native anchor.
+exact="${EXACT:?Set EXACT to the Exact checkout}/target/release/exact"
+"$exact" check ios
+"$exact" check macos
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R assets look screens app.forma app.json app.ts "$work/"
@@ -77,6 +82,25 @@ test "empty views keep the same toolbar and actions on a Mac":
   clock settle
   expect tree has "no-devices"
 
+test "Privacy reaches shelf permissions and feedback from the Mac menu":
+  size 960x640
+  clock data
+  tap "other"
+  tap "privacy-open"
+  clock settle
+  expect tree missing "shelf-menu"
+  expect text "privacy-reports" == "Automatic reports are off"
+  tap "privacy-audience"
+  clock settle
+  clock data
+  expect tree has "seen-who"
+  back
+  clock settle
+  tap "privacy-feedback"
+  clock settle
+  expect disabled "feedback-review"
+  expect tree missing "feedback-save"
+
 test "Mac More opens Feedback and discarding clears the text":
   size 1120x760
   clock data
@@ -142,4 +166,4 @@ test "a populated shelf keeps covers during sort and a zero-match view stays dis
   expect tree has "search"
 TEST
 cd "$work"
-"${EXACT:?Set EXACT to the Exact checkout}/target/release/exact" test
+"$exact" test
