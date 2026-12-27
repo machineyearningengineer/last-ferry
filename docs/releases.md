@@ -25,6 +25,8 @@ Before publication, [Town](../research/town/README.md) copies a chapter to 100 s
 
 ## Updating
 
+If Edge build `a76dac8` stops with “bundle file extension not supported”, its embedded installer gave the verification file no extension. The existing program and library stay in place. From an updated checkout, run `FERRY_EDGE=1 sh site/online/install.sh` to install the current Edge build with the corrected verifier. Set `FERRY_DIR` to the existing program’s directory if you installed outside `~/.local/bin`. Use the same command for the next Edge update if the installed build is still `a76dac8`.
+
 `ferry update` uses the installer embedded in the running program. The current installer needs [GitHub CLI](https://cli.github.com/) and [jq](https://jqlang.org/download/), with no GitHub login. It verifies the build before extraction and swaps it in. Older binaries carry their original checks. To get the new verification on that first upgrade, use the [current installer](downloads.md#mac-and-linux). **Whatever you’re sharing carries on with it by itself.** Nobody is cut off, and you don’t start anything again.
 
 1. A ferry that’s sharing notices that its own file changed.
