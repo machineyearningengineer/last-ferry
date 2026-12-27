@@ -1,4 +1,5 @@
 // Two disposable libraries, one data directory. No configured folders or servers.
+import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
@@ -7,7 +8,7 @@ import { join } from "node:path"
 import { zip } from "../prototype/onefile.mjs"
 import { shelfActions } from "./mcp-scope.mjs"
 
-const ferry = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const ferry = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const root = mkdtempSync(join(tmpdir(), "ferry-scope-"))
 const home = join(root, "data")
 const run = (args, input) => execFileSync(ferry, [...args, "--data", home], {
