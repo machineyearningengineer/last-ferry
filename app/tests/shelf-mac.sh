@@ -43,6 +43,66 @@ test "empty views keep the same toolbar and actions on a Mac":
   expect tree has "search"
   expect tree has "docked"
 
+  tap "rail-open"
+  clock +60
+  tap "rail-open"
+  clock settle
+  expect tree has "docked"
+  tap "rail-open"
+  clock settle
+  expect tree missing "docked"
+  tap "arriving"
+  clock settle
+  expect tree has "all-here"
+  tap "close"
+  clock settle
+  tap "new"
+  expect tree has "shelf-menu"
+  expect tree has "add"
+  tap "other"
+  expect tree has "settings-open"
+  expect tree missing "add"
+  tap "dismiss-menu"
+  expect tree missing "shelf-menu"
+  tap "new"
+  tap "servers-open"
+  expect tree missing "shelf-menu"
+  clock settle
+  clock data
+  expect tree has "servers-say"
+  tap "close"
+  clock settle
+  tap "other"
+  tap "devices-open"
+  clock settle
+  expect tree has "no-devices"
+
+test "a narrow shelf slides the list over the covers":
+  size 800x700
+  clock data
+  tap "rail-open"
+  clock settle
+  expect tree has "peeking"
+  tap "peek-away"
+  clock settle
+  expect tree missing "peeking"
+
+test "the right sheet can close without losing the left rail":
+  size 1240x740
+  clock data
+  tap "rail-open"
+  clock settle
+  tap "series-1" contextmenu
+  tap "about-it"
+  clock settle
+  expect tree has "details-rail"
+  expect tree has "docked"
+  tap "close"
+  clock settle
+  expect tree missing "details-rail"
+  expect tree has "docked"
+  expect tree has "series-1"
+
 test "a populated shelf keeps covers during sort and a zero-match view stays distinct":
   size 1040x700
   clock data
