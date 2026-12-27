@@ -13,7 +13,7 @@ component RateFrame:
   inject:
     look: Look
   view:
-    row(position="absolute", top=4, bottom=4, left=0, right=0, align-items="center", justify-content="space-between", padding="0 8px", box-sizing="border-box", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(is == "" ? look.rule : look.ink), pointer-events="none", aria-hidden=true):
+    row(testId="rate-frame", position="absolute", top=4, bottom=4, left=0, right=0, align-items="center", justify-content="space-between", padding="0 12px", box-sizing="border-box", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(is == "" ? look.rule : look.ink), pointer-events="none", aria-hidden=true):
       if is == "" || is == "loved":
         svg(viewBox="0 0 20 20", width=18, height=18, color=look.ink, aria-hidden=true):
           path(d="M10 17 C8 15 2 11 2 7 C2 2 7 1 10 5 C13 1 18 2 18 7 C18 11 12 15 10 17 Z", fill=(is == "loved" ? "currentColor" : "none"), stroke="currentColor", stroke-width=2)
@@ -33,7 +33,7 @@ component Rating:
   view:
     row(testId="rating", position="relative", height=48, align-self="flex-start", align-items="center"):
       RateFrame(is=is)
-      button(popovertarget="rate-menu", aria-haspopup="menu", buttonStyle="plain", min-height=48, min-width=(is == "" ? 112 : 144), padding="0 32px", aria-label=(is == "" ? "Rate this series" : `Your rating: ${label}. Change rating`), testId="rate-open"):
+      button(popovertarget="rate-menu", aria-haspopup="menu", buttonStyle="plain", min-height=48, min-width=(is == "" ? 104 : 136), padding="0 24px", aria-label=(is == "" ? "Rate this series" : `Your rating: ${label}. Change rating`), testId="rate-open"):
         text(label, class=Face, font-weight=600, color=look.ink, testId="rate-current")
       // A native pull-down accepts one text label per row. The host draws the selected check.
       column(id="rate-menu", popover="auto", role="menu", aria-label="Your rating", testId="rate-menu"):
@@ -55,7 +55,7 @@ component StoryRate:
   view:
     row(testId="rating", position="relative", height=48, align-items="center"):
       RateFrame(is=is)
-      button(press=prepare, popovertarget="story-rating", popovertargetaction="show", aria-haspopup="dialog", buttonStyle="plain", min-height=48, min-width=(is == "" ? 112 : 144), padding="0 32px", aria-label=(is == "" ? "Rate this series" : `Your rating: ${label}. Change rating`), testId="rate-open"):
+      button(press=prepare, popovertarget="story-rating", popovertargetaction="show", aria-haspopup="dialog", buttonStyle="plain", min-height=48, min-width=(is == "" ? 104 : 136), padding="0 24px", aria-label=(is == "" ? "Rate this series" : `Your rating: ${label}. Change rating`), testId="rate-open"):
         text(label, class=Face, font-weight=600, color=look.ink, testId="rate-current")
 
 component StoryRating:
@@ -77,18 +77,32 @@ fn counted(all: Labelled[500], tag: string) -> number = first(all.filter(t => t.
 // Ones you have already, that go with what you've typed.
 fn offered(all: Labelled[500], has: string[], typed: string) -> string[] = all.map(t => t.tag).filter(t => !wears(has, t) && t.toLowerCase().includes(typed.trim().toLowerCase())).slice(0, 5)
 
+// Add a tag or pile. Keep the same icon slot and side bearings as the rating control.
+component ActionFace:
+  props:
+    label: string
+    stacked: bool
+    id: string
+  inject:
+    look: Look
+  view:
+    row(testId=`${id}-frame`, height=40, min-width=(label == "" ? 40 : 80), max-width="100%", box-sizing="border-box", align-items="center", justify-content="center", gap=8, padding=(label == "" ? "0" : "0 12px"), border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(stacked ? look.ink : look.rule)):
+      svg(viewBox="0 0 20 20", width=18, height=18, flex-shrink=0, color=look.ink, aria-hidden=true):
+        if stacked:
+          path(d="M10 2 L18 6 L10 10 L2 6 Z", stroke="currentColor", stroke-width=1.8, stroke-linejoin="round", fill="currentColor")
+          path(d="M2 10 L10 14 L18 10 M2 14 L10 18 L18 14", stroke="currentColor", stroke-width=1.8, stroke-linecap="round", stroke-linejoin="round", fill="none")
+        else:
+          path(d="M3 10H17 M10 3V17", stroke="currentColor", stroke-width=2, stroke-linecap="round", fill="none")
+      if label != "":
+        text(label, class=Face, font-weight=600, color=look.ink, min-width=0, line-clamp=1, testId=(id == "pile" ? "details-membership" : "tag-caption"))
+
 component TagAdd:
   props:
     empty: bool
     start: action
-  inject:
-    look: Look
   view:
-    button(press=start, appearance="none", min-height=48, display="flex", align-items="center", aria-label="Add a tag", testId="tags-add"):
-      row(height=40, min-width=40, box-sizing="border-box", gap=8, align-items="center", justify-content="center", padding-left=(empty ? 8 : 0), padding-right=(empty ? 8 : 0), border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.rule):
-        image("symbol:plus", width=14, height=14, color=look.ink, aria-hidden=true)
-        if empty:
-          text("Tag", class=Small, font-weight=600, color=look.ink)
+    button(press=start, appearance="none", min-height=48, min-width=48, display="flex", align-items="center", justify-content="center", aria-label="Add a tag", testId="tags-add"):
+      ActionFace(label=(empty ? "Tag" : ""), stacked=false, id="tag")
 
 keyframes showTag:
   from opacity=0 translate="0 -4px"
