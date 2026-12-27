@@ -92,6 +92,8 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 
 ## Build it
 
+On Mac, the build uses circular corners for outlined controls. A continuous corner can leave a short vertical stroke at each end of a pill. The Swift adapter compiles a temporary copy of Exact’s border renderer. It leaves your Exact checkout and unoutlined fills alone.
+
 You need Xcode, Rust, Node 24.8 or newer and a checkout of [Exact](https://github.com/expo/exact).
 
 ```sh
