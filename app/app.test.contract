@@ -1386,7 +1386,7 @@ test "three comics of one series on their way from a server are one cover on the
 
 test "a list from somewhere else is shown first, and only then brought in":
   answer call "which__module" with "/tmp/mine.xml"
-  answer call "importList" with {"source":"MyAnimeList","whole":false,"fresh":2,"more":1,"filled":0,"same":4,"removed":1,"lost":60,"parts":0,"hides":0,"scores":3,"notes":0,"odd":["Lost. It has no title"],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"10.5","here":false,"maybe":null},{"id":"1","title":"Night Train","kind":"film","along":"want","score":"","upto":"","here":false,"maybe":null},{"id":"2","title":"Mars Mail","kind":"comic","along":"","score":"","upto":"4","here":false,"maybe":null}]}
+  answer call "importList" with {"picks":"{}","uncertain":0,"review":[],"source":"MyAnimeList","whole":false,"fresh":2,"more":1,"filled":0,"same":4,"removed":1,"lost":60,"parts":0,"hides":0,"scores":3,"notes":0,"odd":["Lost. It has no title"],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"10.5","here":false,"maybe":null},{"id":"1","title":"Night Train","kind":"film","along":"want","score":"","upto":"","here":false,"maybe":null},{"id":"2","title":"Mars Mail","kind":"comic","along":"","score":"","upto":"4","here":false,"maybe":null}]}
   size 466x678
   clock data
   tap "other"
@@ -1449,7 +1449,7 @@ test "a file that isn't a list says so, and changing your mind says nothing":
   expect tree has "from-anilist"
 
 test "a place that can be asked wants your name, and brings what it showed you":
-  answer call "importList" with {"source":"AniList","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"3","here":false,"maybe":null}]}
+  answer call "importList" with {"picks":"{}","uncertain":0,"review":[],"source":"AniList","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[{"id":"0","title":"Harbour Dog","kind":"comic","along":"reading","score":"","upto":"3","here":false,"maybe":null}]}
   size 466x678
   clock data
   tap "other"
@@ -1472,7 +1472,7 @@ test "a place that can be asked wants your name, and brings what it showed you":
 
 test "a list that only fills in a date still asks first":
   answer call "which__module" with "/tmp/list.xml"
-  answer call "importList" with {"source":"MyAnimeList","whole":false,"fresh":0,"more":0,"filled":1,"same":3,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[]}
+  answer call "importList" with {"picks":"{}","uncertain":0,"review":[],"source":"MyAnimeList","whole":false,"fresh":0,"more":0,"filled":1,"same":3,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[]}
   size 466x678
   clock data
   tap "other"
@@ -2171,7 +2171,7 @@ test "a pile starts with its available comics checked":
 test "a CSV can match an unfamiliar column before anything is added":
   answer call "which__module" with "/tmp/what-I-read.csv"
   answer call "csvHeadings" with {"names":["Work","Last","Stars"],"fields":[{"key":"title","name":"Title","heading":""},{"key":"upto","name":"Last chapter","heading":"Last"},{"key":"stars","name":"Stars out of 5","heading":"Stars"},{"key":"score","name":"Score out of 100","heading":""}]}
-  answer call "importList" with {"source":"CSV","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":1,"notes":0,"odd":[],"rows":[]}
+  answer call "importList" with {"picks":"{}","uncertain":0,"review":[],"source":"CSV","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":1,"notes":0,"odd":[],"rows":[]}
   size 390x844
   clock data
   tap "other"
@@ -2740,6 +2740,18 @@ test "read one server page at a time without keeping the book":
   tap "stream-b1"
   clock settle
   clock data
+  expect tree has "stream-warning"
+  back
+  clock settle
+  expect tree has "keep-b1"
+  tap "stream-b1"
+  clock settle
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
+  clock data
   expect tree has "stream-image"
   expect text "stream-count" == "1 of 3"
   expect state stream_source == "s1"
@@ -2759,6 +2771,12 @@ test "read one server page at a time without keeping the book":
   tap "stream-b1"
   clock settle
   clock data
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
+  clock data
   expect text "stream-count" == "1 of 3"
 
 test "a failed server page hides the old image and retries that page":
@@ -2776,6 +2794,12 @@ test "a failed server page hides the old image and retries that page":
   clock data
   tap "stream-b1"
   clock settle
+  clock data
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
   clock data
   fail call "streamed" as unavailable times 1
   tap "stream-next"
@@ -2805,6 +2829,12 @@ test "a one-page stream needs no slider or next button":
   tap "stream-b1"
   clock settle
   clock data
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
+  clock data
   expect tree has "stream-image"
   expect tree missing "slider"
   expect tree missing "stream-next"
@@ -2825,6 +2855,12 @@ test "moving the dial previews a number without requesting that page":
   clock data
   tap "stream-b1"
   clock settle
+  clock data
+  expect tree has "stream-warning"
+  expect state stream_number == 0
+  expect tree missing "stream-image"
+  expect tree missing "stream-next"
+  tap "stream-continue"
   clock data
   type "slider" "3"
   expect text "stream-count" == "3 of 3"
@@ -3530,3 +3566,26 @@ test "an unfinished chapter is not reported as already here":
   clock data
   expect tree missing "had-all"
   expect tree has "copy-coming"
+
+test "a title match waits for an explicit choice before applying":
+  size 390x844
+  answer call "which__module" with "/tmp/list.json"
+  answer call "importList" with {"source":"App","whole":false,"fresh":1,"more":0,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[],"uncertain":1,"review":[{"id":"row","title":"Rain","state":"reading","upto":"7","choices":[{"id":"entry","title":"Rain","state":"reading","upto":"2"}],"separate":true}],"picks":"{}"}
+  clock data
+  tap "new"
+  tap "add-another"
+  clock settle
+  clock data
+  tap "from-app"
+  tap "elsewhere-file"
+  clock data
+  clock data
+  expect tree has "match-row-entry"
+  expect tree has "separate-row"
+  expect tree has "skip-row"
+  expect tree missing "trial-go"
+  answer call "importList" with {"source":"App","whole":false,"fresh":1,"more":1,"filled":0,"same":0,"removed":0,"lost":0,"parts":0,"hides":0,"scores":0,"notes":0,"odd":[],"rows":[],"uncertain":0,"review":[],"picks":"{}"}
+  tap "match-row-entry"
+  clock data
+  expect tree missing "match-row-entry"
+  expect tree has "trial-go"

@@ -100,3 +100,13 @@ Use isolated test shelves, invented titles and disposable fixture values. Record
 1. Give a first-time reader a test catalogue link. Ask them to read one page, keep the book for a train journey and explain who can see it. Before they connect, ask which server will receive anything. Check the request trace for silence before confirmation, no progress write and no public sharing. Disconnect and reopen the kept chapter offline.
 2. On a separate shelf, give the reader a synthetic backup with two same-name matches, an existing later position and one removed title. Ask them to keep the right match, stop partway, reopen and finish. Change a position after import. Ask them to undo the import and show which edit survived. Repeat the interaction with the keyboard and screen reader.
 3. Give an independent implementer just the [wire profile](../spec/integrations/README.md) and its public fixtures. Ask for a fresh server with different IDs, pagination and a disabled optional effect. Run the checker against its generated fixture directory, then use the unchanged client against that server on loopback. Record unsupported or ambiguous behavior and any client changes needed. Keep this evidence separate from the host descriptor checks.
+
+## Integration research follow-ups
+
+1. Require review for title-only identity matches across all import and restore paths, including removed entries.
+2. Check Kavita progress effects by server version. Warn before streaming on older or unknown deployments.
+3. Specify a neutral OPDS page-streaming profile alongside the named Kavita variant.
+4. Allow new descriptive fields in compatible minor revisions while enforcing authority and effect checks.
+5. Replace whole-history resume invalidation with per-item preconditions.
+
+Plan repeat imports, remembered match decisions, an unmatched queue, reauthentication, address changes, disable and removal, independent receipts and undo, progress semantics, export round trips, explicit mapping loss and a second overlapping operation in Import.tla. Keep community adapters separate from v0.

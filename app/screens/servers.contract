@@ -86,7 +86,8 @@ members App:
   state stream_book = ""
   state stream_title = ""
   state stream_total = 0
-  state stream_number = 1
+  // Catalogue names and profiles do not establish a server version. Zero means no image was requested.
+  state stream_number = 0
   state stream_drag = 0
   mutation server_image as shape string
   action startStream(t: Thing):
@@ -95,10 +96,9 @@ members App:
       stream_book = t.id
       stream_title = t.title
       stream_total = t.stream
-      stream_number = 1
+      stream_number = 0
       stream_drag = 0
       nav = push(nav, path("stream"))
-      send server_image = streamed(t.on, t.id, 1)
   action pickStream(n: number):
     if !pending(server_image):
       stream_drag = n
@@ -344,23 +344,31 @@ component StreamReader:
   inject:
     look: Look
   view:
-    column(flex=1, min-height=0, align-items="center", background-color=look.night, testId="stream-reader"):
-      column(flex=1, min-height=0, width="100%", justify-content="center", align-items="center", gap=12):
-        if asking:
-          text(`Loading page ${n}…`, class=Small, color=look.pale, role="status", testId="stream-loading")
-        elif wrong || picture == "":
-          text(`Couldn’t open page ${n} from this server.`, color=look.pale, text-align="center", role="alert", testId="stream-error")
-          button(press=show(n), appearance="none", class=Touch, testId="stream-retry"):
-            text("Try again", class=Strong, color=look.pale, text-decoration="underline")
-        else:
-          image(picture, width="100%", height="100%", object-fit="contain", aria-label=`Page ${n} of ${total}`, testId="stream-image")
-      column(width="100%", max-width="30rem", padding="4px 12px 12px", box-sizing="border-box", align-items="center"):
-        if total > 1:
-          row(width="100%", align-items="center"):
-            Round(icon="symbol:icon.back", says="Previous page", press=show(n - 1), off=(asking || n <= 1), id="stream-before")
-            Dial(n=(drag > 0 ? drag : n), total=total, rtl=false, dragged=pick, dropped=show)
-            Round(icon="symbol:sf/chevron.right", says="Next page", press=show(n + 1), off=(asking || n >= total), id="stream-next")
-        text(`${drag > 0 ? drag : n} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="stream-count")
+    if n == 0:
+      scroll(id="stream-notice", flex=1, min-height=0, width="100%"):
+        column(width="100%", max-width="30rem", box-sizing="border-box", padding=20, gap=12):
+          text("Streaming may change your saved place", class=Strong, color=look.ink, role="alert", testId="stream-warning")
+          text("The server sees each page you open. Older versions of Kavita may move your bookmark even when Ferry asks them to leave it alone. Ferry can’t verify this server’s version.", color=look.sub)
+          text("To read offline instead, go back and choose Keep.", color=look.sub, class=Small)
+          Go(says="Continue streaming", press=show(1), off=asking, id="stream-continue")
+    else:
+      column(flex=1, min-height=0, align-items="center", background-color=look.night, testId="stream-reader"):
+        column(flex=1, min-height=0, width="100%", justify-content="center", align-items="center", gap=12):
+          if asking:
+            text(`Loading page ${n}…`, class=Small, color=look.pale, role="status", testId="stream-loading")
+          elif wrong || picture == "":
+            text(`Couldn’t open page ${n} from this server.`, color=look.pale, text-align="center", role="alert", testId="stream-error")
+            button(press=show(n), appearance="none", class=Touch, testId="stream-retry"):
+              text("Try again", class=Strong, color=look.pale, text-decoration="underline")
+          else:
+            image(picture, width="100%", height="100%", object-fit="contain", aria-label=`Page ${n} of ${total}`, testId="stream-image")
+        column(width="100%", max-width="30rem", padding="4px 12px 12px", box-sizing="border-box", align-items="center"):
+          if total > 1:
+            row(width="100%", align-items="center"):
+              Round(icon="symbol:icon.back", says="Previous page", press=show(n - 1), off=(asking || n <= 1), id="stream-before")
+              Dial(n=(drag > 0 ? drag : n), total=total, rtl=false, dragged=pick, dropped=show)
+              Round(icon="symbol:sf/chevron.right", says="Next page", press=show(n + 1), off=(asking || n >= total), id="stream-next")
+          text(`${drag > 0 ? drag : n} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="stream-count")
 
 component ServerReview:
   props:
