@@ -67,6 +67,8 @@ fn restoring_a_preview_never_moves_progress_or_substitutes_an_edition() -> R<()>
     save(s, 1, 0, &preview)?;
     let restored = load(s, 1)?;
     assert_eq!(restored["available"], true);
+    assert!(restored["caption"].as_str().is_some_and(|name| name.contains("River")));
+    assert!(restored["record"].get("caption").is_none());
     assert_eq!(restored["record"], preview);
     assert_eq!(load(s, 1)?, restored);
     assert_eq!(s.facts()?, facts);

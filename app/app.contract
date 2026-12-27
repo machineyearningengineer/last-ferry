@@ -1,7 +1,7 @@
 use ImportLog, ImportHistory, Backup, BackupReview from "./screens/backup.contract"
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
-use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, LocalPage, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use ShelfCommand, Dashes, Field, Go, Head, Plain, Problem, Secret from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, standing, stands from "./screens/ways.contract"
@@ -1338,6 +1338,28 @@ component App:
   state mark_before = ""
   state mark_history: string[200] = []
   resource marked_pages = marks(visit, mark_before) as shape MarkPage else empty() when top(nav).name == "marks"
+  // Only an explicit tap can reopen the last page. Recheck the file and revision before leaving the sheet.
+  resource local_page = localPage(active_screen) as shape LocalPage else empty() when top(nav).name == "marks" && mark_before == ""
+  state checking_screen = ""
+  mutation checked_page as shape LocalPage then showLocalPage
+  action checkAgain:
+    refresh local_page
+  action reopenPage:
+    if !pending(checked_page) && !pending(local_page):
+      checking_screen = active_screen
+      send checked_page = localPage(active_screen)
+  action showLocalPage:
+    if checking_screen == active_screen && top(nav).name == "marks" && mark_before == "":
+      match checked_page:
+        some(item):
+          if item.available && item.revision == local_page.revision && item.release == local_page.release && item.page == local_page.page:
+            toMark(item.release, item.page)
+            linked_open = true
+            previewing_link = true
+          else:
+            checkAgain()
+        none:
+          checkAgain()
   action olderMarks:
     if !pending(marked_pages) && !failed(marked_pages) && marked_pages.next != "":
       mark_history = mark_history.slice(-199).concat([mark_before])
@@ -1968,6 +1990,15 @@ component App:
         elif e.name == "marks":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Bookmarks", edge=(20 + gutter), close=back)
+            if mark_before == "" && !pending(local_page) && local_page.release != "":
+              column(padding=`0 ${20 + gutter}px 12px 20px`, gap=8):
+                if local_page.caption != "":
+                  text(local_page.caption, class=Strong, line-clamp=2, testId="reopen-title")
+                if local_page.available:
+                  Plain(says=`Reopen page ${local_page.page} on this device`, press=reopenPage, id="reopen-page")
+                else:
+                  text(`Page ${local_page.page} is missing here. Add the same chapter back to your shelf, then check again.`, color=look.sub, testId="page-missing")
+                  Plain(says="Check again", press=checkAgain, id="check-page")
             if mark_before != "" || (!failed(marked_pages) && marked_pages.next != ""):
               row(padding=`0 ${20 + gutter}px 12px 20px`, gap=12):
                 if mark_before != "":

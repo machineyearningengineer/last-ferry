@@ -27,6 +27,10 @@ A tablet is laid out like an open Duo, with six covers across. Held upright it s
 
 Folding or unfolding keeps your page, and what you were searching for.
 
+## Reopen a page offline
+
+Choose **⋯ → Bookmarks → Reopen page** to return to the page you last saved on this device, even if you read further on another one. Ferry checks that the same copy is still here. If it’s missing, add the same chapter back to your shelf and choose **Check again**, or close Bookmarks to return to your shelf. Opening the page leaves your shared reading position alone until you turn a page.
+
 ## Share a chapter or page
 
 Tap **•••** beside the page count. Choose **Copy chapter link** or the page number you want. A spread offers both pages. A page link identifies a picture by its fingerprint. If the same picture appears twice, send the chapter link instead. Holding a picture still shares the image.
