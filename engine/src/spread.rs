@@ -1,5 +1,22 @@
 //! Which pages go side by side on a wide screen, like an open book.
+use crate::shelf::{Found, Sealed};
 use ferry_core::picture::Size;
+use serde_json::{Value, json};
+
+/// The same picture can occur twice with different descriptions. Match the whole
+/// edition in order, even when only some of the pictures have arrived.
+pub(crate) fn pages(found: &[Found], seal: Option<Sealed>) -> Value {
+    let mut files = seal.filter(|s| s.fits(found)).into_iter().flat_map(|s| s.list.files);
+    let row = |f: &Found| {
+        let mut page =
+            json!({ "print": f.print.to_string(), "wide": f.size.wide, "tall": f.size.tall, "opens": f.opens() });
+        if let Some(alt) = files.next().and_then(|f| f.alt).filter(|text| !text.trim().is_empty()) {
+            page["alt"] = alt.into();
+        }
+        page
+    };
+    found.iter().map(row).collect()
+}
 
 /// Shaped like one page of a book. A drawing across two pages is wider than it's tall, and a strip is far taller.
 fn upright(p: &Size) -> bool {
