@@ -161,8 +161,11 @@ impl Server {
         Some(Spot { path: path.into(), title: title.into() })
     }
     pub(crate) fn page(&self, spot: &Spot) -> R<Page> {
+        self.catalogue(spot, false)
+    }
+    fn catalogue(&self, spot: &Spot, search: bool) -> R<Page> {
         let path = self.line.whole(&spot.path);
-        let feed = kavita::read(&self.line, &path, self.kavita)?;
+        let feed = kavita::read(&self.line, &path, self.kavita, search)?;
         let series = feed::series(&spot.path, &spot.title, &feed.title);
         Ok(Page { path, series, title: spot.title.clone(), feed })
     }
@@ -284,10 +287,11 @@ fn browse(a: &Asked) -> R<Answer> {
         return Ok(Answer::new(json!({ "servers": all }), text.trim_end().into()));
     };
     let (server, mut spot) = Server::find(a.home, at)?;
-    if let Some(words) = a.text("words").filter(|words| !words.trim().is_empty()) {
+    let query = a.text("words").filter(|words| !words.trim().is_empty());
+    if let Some(words) = query {
         spot = server.search(words.trim())?;
     }
-    let (shelf, page, at) = (a.shelf()?, server.page(&spot)?, server.close(&spot)?);
+    let (shelf, page, at) = (a.shelf()?, server.catalogue(&spot, query.is_some())?, server.close(&spot)?);
     let title = page.series.clone().unwrap_or(spot.title);
     let (mut folders, mut books, mut text) = (vec![], vec![], format!("{title}\n"));
     for (title, link) in &page.feed.folders {
@@ -301,9 +305,11 @@ fn browse(a: &Asked) -> R<Answer> {
         let (here, why) = (keep::has(&shelf, &server, &id)?.unwrap_or(false), cannot(book.holds));
         let note = if here { ", kept".into() } else { why.as_ref().map_or(String::new(), |why| format!(" ({why})")) };
         writeln!(text, "  {id}  {}{note}", book.title)?;
-        books.push(
-            json!({ "title": book.title, "book": id, "stream_pages": stream::count(&server, &page, book), "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) }),
-        );
+        let mut item = json!({ "title": book.title, "book": id, "stream_pages": stream::count(&server, &page, book), "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) });
+        if let Some(details) = &book.details {
+            item["details"] = json!(details);
+        }
+        books.push(item);
     }
     let next = server.after(&page).map(|to| server.close(&to)).transpose()?;
     if folders.is_empty() && books.is_empty() {
