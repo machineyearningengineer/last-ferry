@@ -13,6 +13,14 @@ The rule for anything new: say who learns what before it’s built.
 
 # What works today
 
+## Mac data folders
+
+The Mac app and command use one private data folder by default. A new installation uses `~/Library/Application Support/ferry`. If only the older app has saved data, both keep using `~/Library/Application Support/page.lastferry.app/ferry`. The app’s folder bookmarks can stay in the older location.
+
+If both locations already hold separate data, each keeps its own identity and reading history. Ferry blocks sharing, new invitations and turning on public access in those homes. You can still read locally and turn public access off. Back up **both** folders before choosing which history to keep. With Ferry closed, set the other folder aside outside those locations and review the private series in `ferry shown ~/Comics` before sharing. No choices are merged automatically.
+
+A custom `--data` path is an independent identity. Keep it on a separate shelf. Privacy choices in one data folder do not protect a shelf shared from a custom one.
+
 ## Portable comic links
 
 A [portable link](fitting-in.md#portable-comic-links) identifies the signing key, and can identify one release and page. People who know those fingerprints can tell what you shared. A link cannot grant access. Send invitations separately and keep them out of public posts and shell history.

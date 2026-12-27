@@ -187,6 +187,9 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             Ok(asked) => asked,
             Err(no) => return s.write_all(no.reply().as_bytes()),
         };
+        if !(site.pass.app && caller == Caller::Owner) && crate::disk::sharing(&site.home).is_err() {
+            return s.write_all(Refusal::Busy.reply().as_bytes());
+        }
         if matches!(way.as_ref().map(|way| way.caller), Some(Caller::Mine | Caller::Guest)) {
             at.known();
         }

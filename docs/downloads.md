@@ -17,7 +17,7 @@ It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a
 | Get one particular build | The same, with `FERRY_TAG=v0.1.0` |
 | Remove it | Delete `~/.local/bin/ferry` |
 | Move to another computer | `ferry pack shelf.ferry ~/Comics` here, and `ferry unpack shelf.ferry ~/Comics` there. To be the same person there too, move your spare code with `ferry spare` |
-| Make it forget everything | Delete its own folder too: `~/Library/Application Support/ferry` on a Mac, `~/.local/share/ferry` on Linux. **Your key is in there**, so keep your spare code if you want your name back |
+| Make it forget everything | On a Mac, check the [shared data folders](privacy.md#mac-data-folders) first. On Linux, check `~/.local/share/ferry`. **Deleting these files removes your key and saved choices**, including those used by the Mac app. Back up your data and spare code first |
 
 Until `v0.1.0`, you get [an edge build](releases.md): last night’s work, with every test passed.
 

@@ -152,6 +152,7 @@ pub(crate) fn has_port(at: &str) -> bool {
     at.rsplit_once(':').is_some_and(|(_, port)| port.parse::<NonZeroU16>().is_ok())
 }
 fn invite(a: &Asked) -> R<Answer> {
+    disk::sharing(a.home)?;
     let (shelf, who) = (a.shelf()?, name::clean(a.text("name").unwrap_or("")));
     let at = match a.text("at") {
         Some(at) if has_port(at) && http::welcome(at, false) => at.to_string(),
@@ -260,6 +261,9 @@ fn uninvite(a: &Asked) -> R<Answer> {
     Ok(Answer::new(json!({ "ended": who }), text))
 }
 fn public(a: &Asked) -> R<Answer> {
+    if !a.yes("off") {
+        disk::sharing(a.home)?;
+    }
     let (shelf, open) = (a.shelf()?, !a.yes("off"));
     shelf.set("public", if open { "1" } else { "0" })?;
     let link = devices::door(&shelf)?.filter(|_| open);
