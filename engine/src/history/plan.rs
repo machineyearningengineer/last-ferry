@@ -78,8 +78,15 @@ impl One {
         // What you took back stays that way.
         let taken = |what: &str| self.is(what).is_empty() && self.myself(what);
         let [no_state, no_upto, no_began, no_ended] = ["state", "upto", "began", "ended"].map(taken);
-        let far = (theirs * 1000.0) as i64;
-        if !no_state && onward((was, mine, self.myself(by)), (&row.state, theirs)) {
+        // Valid chapters have at most three decimals. Truncation would give 1 and 1.001 the same clock.
+        let far = (theirs * 1000.0).round() as i64;
+        // An unchanged list state still needs the new chapter's clock when devices compare their lists.
+        let refresh = !no_upto
+            && theirs > mine
+            && !row.state.is_empty()
+            && self.is("state") == row.state
+            && !self.myself("state");
+        if !no_state && (refresh || onward((was, mine, self.myself(by)), (&row.state, theirs))) {
             self.say("state", row.state.clone(), FIRST + 8 * far + rank(&row.state));
         }
         if !no_upto && theirs > mine {
