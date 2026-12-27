@@ -1,9 +1,10 @@
 // Is the short list of tools better for an agent than the long one? Ten jobs, each done with both, on made-up comics that are
 // new every time. What counts is what's in the library afterwards, or the answer, and never what the agent says it did.
 // It needs Claude Code, signed in, and uses your plan. node ferry/agents.mjs [how many times] [which jobs] > ferry/agents.txt
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync } from "node:child_process"; import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, MODEL = process.env.MODEL ?? "claude-opus-5-6", TIMES = +(process.argv[2] ?? 1), ONLY = process.argv[3]?.split(",").map(Number), AT_ONCE = 4
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url)), MODEL = process.env.MODEL ?? "claude-opus-5-6", TIMES = +(process.argv[2] ?? 1), ONLY = process.argv[3]?.split(",").map(Number), AT_ONCE = 4
 const tmp = realpathSync(mkdtempSync(tmpdir() + "/ferry-agents-")), range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
 
 // The library: 14 series, 474 files.

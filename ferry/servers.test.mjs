@@ -1,5 +1,6 @@
 // Comics from a server you've connected, checked from outside. The people you invited never hear of them, and what gets you into
 // the server is never in anything Ferry says. The pages it serves are what a real Komga and Kavita wrote. node ferry/servers.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -8,7 +9,7 @@ import { networkInterfaces, tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 import { guest, invite, keyOf, own } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-servers-"), stops = []
 let bad = 0, heard = ""
 process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

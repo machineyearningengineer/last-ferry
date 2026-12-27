@@ -1,5 +1,6 @@
 // Who gets in, checked from outside. Somebody who can reach a ferry and wasn't invited learns nothing from it, whatever they
 // say and however they say it. node ferry/guests.test.mjs
+import { fileURLToPath } from "node:url"
 import { command } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
@@ -10,7 +11,7 @@ import { connect as secure } from "node:tls"
 import { zip } from "../prototype/onefile.mjs"
 import { invite, keyOf, own, proof } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-guests-"), stops = []
 let bad = 0
 process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

@@ -1,4 +1,5 @@
 // Somebody changes a comic that isn't theirs, checked from outside: whoever copies it hears that it was changed, a seal that got lost comes back, and nobody can put their name on yours. node ferry/changed.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -7,7 +8,7 @@ import { unzip } from "../prototype/cbz.mjs"
 import { zip } from "../prototype/onefile.mjs"
 import { keyOf, link as invited } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, SEAL = "ferry/release.json"
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url)), SEAL = "ferry/release.json"
 const tmp = mkdtempSync(tmpdir() + "/ferry-changed-"), up = new Map
 let bad = 0
 process.on("exit", () => { for (const p of up.values()) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

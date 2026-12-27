@@ -1,4 +1,5 @@
 // A shelf that keeps up with its folder, checked from outside: what you add, change or take out while Ferry is sharing reaches people without starting it again. node ferry/fresh.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
@@ -8,7 +9,7 @@ import { DatabaseSync } from "node:sqlite"
 import { zip } from "../prototype/onefile.mjs"
 import { link as invited, near, keyOf } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-fresh-"), up = []
 let bad = 0
 process.on("exit", () => { for (const p of up) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

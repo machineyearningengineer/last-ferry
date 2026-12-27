@@ -1,4 +1,5 @@
 // The same library on every device, checked from outside: a whole shelf is listed, and only what you open is fetched. node ferry/shelves.test.mjs
+import { fileURLToPath } from "node:url"
 import { command, png, reporter } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 import { link as invited, near } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-shelves-"), stops = []
 const { check: T, exit } = reporter()
 process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

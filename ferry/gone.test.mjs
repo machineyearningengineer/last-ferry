@@ -1,4 +1,5 @@
 // Removing something from every device, checked from outside: it goes everywhere, comes back everywhere, and a device that was off can't undo it. node ferry/gone.test.mjs
+import { fileURLToPath } from "node:url"
 import { command, png, reporter } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 import { link as invited } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-gone-"), up = {}
 const { check: T, exit } = reporter()
 process.on("exit", () => { for (const p of Object.values(up)) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

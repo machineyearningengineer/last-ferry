@@ -1,4 +1,5 @@
 // Your own devices, checked from outside: real ferries that pair, swap what was read, and are told to stop. node ferry/devices.test.mjs
+import { fileURLToPath } from "node:url"
 import { command, png, reporter } from "./fixtures.mjs"
 import { DatabaseSync } from "node:sqlite"
 import { spawn } from "node:child_process"
@@ -8,7 +9,7 @@ import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 import { link as invited } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-devices-"), stops = new Map()
 const { check: T, exit } = reporter()
 process.on("exit", () => { for (const stop of stops.values()) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

@@ -1,4 +1,5 @@
 // What people see, opened in a real Chrome: the shelf `ferry share` serves, a series, a chapter, and the demo on the website. No packages. node ferry/page.test.mjs
+import { fileURLToPath } from "node:url"
 import { spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -10,7 +11,7 @@ import { own } from "./invited.mjs"
 
 const CHROME = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(p => p && existsSync(p))
 if (!CHROME) { console.log(process.env.CI ? "FAIL there's no Chrome here" : "skipped: there's no Chrome here"); process.exit(process.env.CI ? 1 : 0) }
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname, tmp = mkdtempSync(tmpdir() + "/ferry-page-"), dir = `${tmp}/shelf`, data = `${tmp}/data`
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url)), tmp = mkdtempSync(tmpdir() + "/ferry-page-"), dir = `${tmp}/shelf`, data = `${tmp}/data`
 let bad = 0, server, chrome; const T = (name, ok) => { bad += ok !== true; console.log(`${ok === true ? "ok  " : "FAIL"} ${name}${ok === true ? "" : ` (${ok})`}`) }
 process.on("exit", () => { server?.kill(); chrome?.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
 const wait = ms => new Promise(ok => setTimeout(ok, ms)); chrome = spawn(CHROME, ["--headless", "--use-mock-keychain", "--no-sandbox", "--disable-gpu", "--no-first-run", `--user-data-dir=${tmp}/chrome`, "--window-size=1200,900", "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" })

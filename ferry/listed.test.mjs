@@ -1,5 +1,6 @@
 // A chapter is asked for only where it was listed, checked from outside: two people you've copied from, and only one of them ever
 // showed you this chapter. The other mustn't hear that you want it, or that you have it. node ferry/listed.test.mjs
+import { fileURLToPath } from "node:url"
 import { command } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
@@ -11,7 +12,7 @@ import { fromCbz } from "../prototype/cbz.mjs"
 import { zip } from "../prototype/onefile.mjs"
 import { link as invited, keyOf } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-listed-"), up = {}
 let bad = 0
 process.on("exit", () => { for (const p of Object.values(up)) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })

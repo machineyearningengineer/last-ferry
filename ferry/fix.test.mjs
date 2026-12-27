@@ -1,4 +1,5 @@
 // A page is fixed after people have the chapter, checked from outside: what opens, on which page, what it says, and that only the new page was sent. node ferry/fix.test.mjs
+import { fileURLToPath } from "node:url"
 import { png, reporter } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
 import { link as invited } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
+const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
 const tmp = mkdtempSync(tmpdir() + "/ferry-fix-"), up = []
 const { check: T, exit } = reporter()
 process.on("exit", () => { for (const p of up) p.kill("SIGKILL"); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
