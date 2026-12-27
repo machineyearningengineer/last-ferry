@@ -77,6 +77,15 @@ import AppKit
     precondition(next == 0 && clip.bounds.minY == 0)
     for _ in 0..<40 where next == 0 { key("\u{f72d}", .function) }
     precondition(next == 1)
+    for transition in ["slide", "fade"] {
+      look.turn = transition
+      stage.show(look, taps: true, go: (1, 1))
+      key(" ")
+      stage.show(look, taps: true, go: (1, 2))
+      key(" ")
+      RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+      precondition(on == 2, "A jump during a turn must not block the next page")
+    }
     print("Enlarged chapter endings fit horizontally and scroll before leaving the chapter")
   }
 }

@@ -328,7 +328,7 @@ export async function carry(): Promise<string> {
   return name;
 }
 export async function stopCarrying(): Promise<boolean> {
-  await uncarry();
+  if (!(await uncarry())) throw new Error("Ferry couldn’t stop using the folder. Try again.");
   await act("sync", { folder: "" });
   return true;
 }

@@ -36,6 +36,7 @@ final class Stage: NSView {
   private var shown: LeafView?
   /// The leaf that's coming in beside it, and which way it was asked for.
   private var coming: LeafView?
+  private var generation = 0
   private var busy = false
   private var waiting = 0
   /// How far two fingers have pulled the page, and how fast. Nothing, if they aren't.
@@ -74,6 +75,8 @@ final class Stage: NSView {
     }
   }
   func close() {
+    generation &+= 1
+    (busy, waiting, pull) = (false, 0, nil)
     once?.cancel()
     table.subviews.forEach { $0.removeFromSuperview() }
     (shown, coming) = (nil, nil)
@@ -85,7 +88,6 @@ final class Stage: NSView {
     guard !rows.isEmpty else { return }
     (pages.base, pages.trims) = (look.base, look.trim)
     leaves = Leaf.all(rows, wide: look.wide, sides: false, rtl: look.rtl, before: look.before, after: look.after)
-    (busy, waiting, pull) = (false, 0, nil)
     zoom.magnification = 1
     turn(to: leaf(with: at), animated: false)
     opened(self)
@@ -162,13 +164,13 @@ final class Stage: NSView {
   }
   private func move(_ long: TimeInterval, _ what: @escaping () -> Void, then: @escaping @MainActor @Sendable () -> Void) {
     busy = true
-    let mine = look
+    let mine = generation
     NSAnimationContext.runAnimationGroup { how in
       (how.duration, how.timingFunction) = (long, CAMediaTimingFunction(controlPoints: 0.22, 0.8, 0.3, 1))
       what()
     } completionHandler: {
-      // A new chapter may have been opened while the last page was still turning.
-      MainActor.assumeIsolated { if self.look == mine, self.busy { then() } }
+      // A jump can replace the pages without changing the chapter or its settings.
+      MainActor.assumeIsolated { if self.generation == mine, self.busy { then() } }
     }
   }
   private func land(_ index: Int) {
