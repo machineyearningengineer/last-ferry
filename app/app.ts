@@ -304,9 +304,9 @@ export async function openComic(link: string, via: string, fetch: boolean): Prom
   return { release: it.release, page: it.target_page ?? 0 };
 }
 
-export async function copyFrom(link: string, via: string): Promise<{ from: string; queued: number; unreadable: number }> {
-  const { from, queued, unreadable } = await act("copy", via ? { link, via } : { link });
-  return { from, queued, unreadable: unreadable.length };
+export async function copyFrom(link: string, via: string): Promise<{ from: string; queued: number; coming: number; unreadable: number }> {
+  const { from, queued, coming, unreadable } = await act("copy", via ? { link, via } : { link });
+  return { from, queued, coming, unreadable: unreadable.length };
 }
 // A Mac's own window buttons, hidden while you read.
 export async function chromeless(yes: boolean): Promise<boolean> {

@@ -178,7 +178,7 @@ type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
 type Mark = { title: string, label: string, series: string?, release: string?, page: number, print: string }
 type Linked = { release: string, page: number }
-type Copied = { from: string, queued: number, unreadable: number }
+type Copied = { from: string, queued: number, coming: number, unreadable: number }
 // Something you removed from all your devices, and how long it can still come back. `here` is how much of it this one has.
 type Removed = { id: string, title: string, chapters: number, days: number, here: number, size: string }
 // What the people you invite can see. `open` is when anybody can, and `hidden` is what only you can, out of `kept`.

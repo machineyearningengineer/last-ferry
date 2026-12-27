@@ -231,6 +231,7 @@ component There:
     moving: Series[60]
     // What you've just asked for, and what you asked for before that. Whatever isn't moving any more is here.
     fresh: string
+    saving: bool
     begun: string[30]
     side: number
     wrong: string
@@ -277,7 +278,7 @@ component There:
                     Plain(says="See what’s arriving", press=arriving, id="there-arriving")
                   none:
                     if lacking:
-                      Go(says="Keep them all", press=keep(start, "", whole), off=(fresh != "" && fresh == whole), id="keep-all")
+                      Go(says="Keep them all", press=keep(start, "", whole), off=(saving || (fresh != "" && fresh == whole)), id="keep-all")
                     elif !asking:
                       text(things.some(x => x.here || (x.why == "" && x.keep != "")) ? "You’ve kept all of these" : "None of these can be kept", class=Strong, color=look.ink, testId="kept-all")
                 if wrong != "":
@@ -307,7 +308,7 @@ component There:
                       else:
                         text("Kept", class=Small, color=look.sub, testId=`kept-${t.id}`)
                     elif t.why == "" && (mine == none || over.includes(whole)):
-                      button(press=keep(t.on, t.id, t.keep), appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`keep-${t.id}`, aria-label=`Keep ${t.title}`):
+                      button(press=keep(t.on, t.id, t.keep), disabled=saving, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`keep-${t.id}`, aria-label=`Keep ${t.title}`):
                         text("Keep", class=Strong, color=look.ink, text-decoration="underline")
                   if comparing != "" && t.keep == comparing:
                     column(width="100%", box-sizing="border-box", gap=8, padding=`4px ${side}px 16px`, testId="place-comparison"):

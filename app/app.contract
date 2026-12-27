@@ -869,7 +869,7 @@ component App:
       via = ""
       linked_screen = ""
       trying_copy = false
-      copy_current = false
+      copy_screen = ""
       link = scanned
       nav = replace(nav, path("copy"))
     else:
@@ -1015,18 +1015,23 @@ component App:
       server_problem = said(e.message)
       password = ""
   mutation let_go as shape bool then looked
-  mutation keeping as shape bool then lookOut
+  mutation keeping as shape bool then keptThere
     on failed(e):
       fresh_keep = ""
-  // What you asked for just now, until it's had time to show up as arriving, and everything before it. So a page says what
-  // you've kept without asking the server again.
+  // Only a successful queue request can mark a comic kept. The short delay
+  // gives the refreshed queue time to show it as arriving.
   state fresh_keep = ""
+  state recent_keep = ""
   state begun: string[30] = []
-  task note_keep when fresh_keep != "" key=fresh_keep:
-    after(700, noteKeep)
-  action noteKeep:
-    begun = begun.concat([fresh_keep]).slice(-30)
+  action keptThere:
+    begun = begun.filter(b => b != fresh_keep).concat([fresh_keep]).slice(-30)
+    recent_keep = fresh_keep
     fresh_keep = ""
+    refresh moving
+  task note_keep when recent_keep != "" key=recent_keep:
+    after(700, clearFresh)
+  action clearFresh:
+    recent_keep = ""
   state just_connected = ""
   action toServers:
     just_connected = ""
@@ -1097,11 +1102,10 @@ component App:
     if seeking.trim() != "":
       nav = push(nav, path("there", `${first(params(nav, "at")) ?? ""} ${seeking.trim()}`, `“${seeking.trim()}”`))
   action keepThere(which: string, book: string, name: string):
-    haptic("selection")
-    if fresh_keep != "":
-      noteKeep()
-    fresh_keep = name
-    send keeping = keepFrom(which, book)
+    if fresh_keep == "":
+      haptic("selection")
+      fresh_keep = name
+      send keeping = keepFrom(which, book)
 
   state query = ""
   derive asked = filters(query) ? "" : query.trim()
@@ -1293,7 +1297,7 @@ component App:
   mutation linked_book as shape Linked then openLinked
   action typeVia(value: string):
     via = value
-    copy_current = false
+    copy_screen = ""
   action openLinked:
     if linked_screen == active_screen && top(nav).name == "copy":
       match linked_book:
@@ -1312,14 +1316,15 @@ component App:
             nav = replace(nav, path("read", item.release))
         none:
           linked_screen = ""
-  state copy_current = false
+  state copy_screen = ""
+  derive copy_current = copy_screen == active_screen
   mutation copied as shape Copied then landed
   action typed(value: string):
     if link != value:
       linked_screen = ""
       via = ""
       trying_copy = false
-      copy_current = false
+      copy_screen = ""
     link = value
   action fetchAll:
     if link.trim() != "" && !link_busy:
@@ -1343,14 +1348,15 @@ component App:
         trying_copy = approved
         send linked_book = openComic(link.trim(), via.trim(), approved)
       else:
-        copy_current = true
+        copy_screen = active_screen
         send copied = copyFrom(link.trim(), via.trim())
-  derive had_all = match copied { case some(c) => c.queued == 0 && c.unreadable == 0, case none => false }
+  derive waiting_copy = match copied { case some(c) => c.queued == 0 && c.coming > 0, case none => false }
+  derive had_all = match copied { case some(c) => c.queued == 0 && c.coming == 0 && c.unreadable == 0, case none => false }
   derive torn = match copied { case some(c) => c.unreadable, case none => 0 }
   action landed:
     refresh moving
-    if copy_current && top(nav).name == "copy" && !had_all && torn == 0:
-      copy_current = false
+    if copy_current && top(nav).name == "copy" && !had_all && !waiting_copy && torn == 0:
+      copy_screen = ""
       link = ""
       via = ""
       nav = back(nav)
@@ -1420,7 +1426,10 @@ component App:
     let reading_now = first(params(nav, "release")) ?? ""
     fresh(0)
     if reading_now != "":
-      nav = replace(back(nav), path("read", release))
+      if top(back(nav)).name == "contents":
+        nav = replace(back(back(nav)), path("read", release))
+      else:
+        nav = replace(back(nav), path("read", release))
     else:
       in_hand = ""
       nav = push(back(nav), path("read", release))
@@ -1451,7 +1460,7 @@ component App:
     link = ""
     trying_copy = false
     linked_screen = ""
-    copy_current = false
+    copy_screen = ""
     via = ""
     nav = push(nav, path("copy"))
   action openLink:
@@ -1471,9 +1480,10 @@ component App:
     nav = push(nav, path("dress"))
   // Somebody opened a link that belongs to this app.
   action follow(url: string):
+    // A second visit may reuse the same route id.
+    copy_screen = ""
     if top(nav).name == "copy" && url.startsWith("/join?"):
       linked_screen = ""
-      copy_current = false
       via = ""
       link = ""
       nav = go(back(nav), url)
@@ -1516,7 +1526,7 @@ component App:
       link = ""
       via = ""
       linked_screen = ""
-      copy_current = false
+      copy_screen = ""
       trying_copy = false
     cover_target = ""
     looking_for = ""
@@ -1785,7 +1795,7 @@ component App:
               text(e.params.title, role="heading", aria-level=2)
               if !e.params.at.includes(" "):
                 input(type="search", value=seeking, input=typeSeeking, submit=seekThere, placeholder="Search this server", aria-label="Search this server", autocapitalize="none", testId="seek-there")
-            There(stream=startStream, streaming=pending(server_image), comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=fresh_keep, begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
+            There(stream=startStream, streaming=pending(server_image), comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=(fresh_keep == "" ? recent_keep : fresh_keep), saving=(fresh_keep != ""), begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
         elif e.name == "details":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg, testId="details-sheet"):
             if change_wrong != "" && change_screen == `${e.id}`:
@@ -2013,6 +2023,8 @@ component App:
                 text("Ferry couldn’t finish copying. Your existing comics are still on the shelf. Check the full link and that the sender is still sharing, then press Copy again.", color=look.alarm, role="alert", testId="copy-failed")
               elif torn > 0 && copy_current && !pending(copied):
                 text(`${many(torn, "chapter")} there can’t be read. You have the rest, or it’s on its way.`, color=look.ink, role="status", testId="torn")
+              elif waiting_copy && copy_current && !pending(copied):
+                text("Some chapters haven’t arrived yet. Check Transfers for progress or paused downloads.", color=look.ink, role="status", testId="copy-coming")
               elif had_all && copy_current && !pending(copied):
                 text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
               Go(says=(link_busy ? "Looking…" : kavita_link ? "Open Kavita setup" : comic_link ? (link_failed ? "Copy and open" : "Open") : portable_name ? "Copy shelf" : "Copy"), press=fetchAll, off=(link.trim() == "" || link_busy), id="copy-go")

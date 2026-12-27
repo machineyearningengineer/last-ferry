@@ -729,14 +729,14 @@ test "a copy failure stays with its link and goes away on retry":
   expect enabled "copy-go"
   type "link" "ferry://test.invalid/#b"
   expect tree missing "copy-failed"
-  answer call "copyFrom" with {"from":"Ann","queued":0,"unreadable":0}
+  answer call "copyFrom" with {"from":"Ann","coming":0,"queued":0,"unreadable":0}
   tap "copy-go"
   clock data
   expect tree has "had-all"
   expect tree missing "copy-failed"
 
 test "copying a shelf you already have says so":
-  answer call "copyFrom" with {"from":"Ann","queued":0,"unreadable":0}
+  answer call "copyFrom" with {"from":"Ann","coming":0,"queued":0,"unreadable":0}
   size 466x678
   clock data
   tap "new"
@@ -748,7 +748,7 @@ test "copying a shelf you already have says so":
   expect tree has "had-all"
 
 test "a chapter that can't be read is said, and the rest still comes":
-  answer call "copyFrom" with {"from":"Ann","queued":3,"unreadable":2}
+  answer call "copyFrom" with {"from":"Ann","coming":0,"queued":3,"unreadable":2}
   size 466x678
   clock data
   tap "new"
@@ -3449,3 +3449,84 @@ test "A fresh session can reopen an older paused import without its backup":
   clock data
   expect state backup_id == "one"
   expect tree has "backup-resume"
+
+test "choosing an edition from Contents replaces the chapter behind both sheets":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "contents"
+  clock settle
+  clock data
+  tap "others-r2"
+  clock settle
+  clock data
+  tap "edition-r9"
+  clock settle
+  expect state release == "r9"
+  back
+  clock settle
+  expect tree has "chapters"
+
+test "a failed Keep leaves the comic ready to retry":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  size 466x678
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  expect tree missing "server-address"
+  tap "server-s1"
+  clock settle
+  clock data
+  fail call "keepFrom" as unavailable times 1
+  tap "keep-b1"
+  clock +750
+  clock data
+  expect tree missing "kept-b1"
+  expect tree has "keep-wrong"
+  expect enabled "keep-b1"
+  answer call "keepFrom" with true
+  tap "keep-b1"
+  clock data
+  clock +750
+  expect tree has "kept-b1"
+  expect tree missing "keep-wrong"
+
+test "a new visit to the copy sheet clears the previous result":
+  answer call "copyFrom" with {"from":"Ann","coming":0,"queued":0,"unreadable":0}
+  size 390x844
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "ferry://test.invalid/#a"
+  tap "copy-go"
+  clock data
+  expect tree has "had-all"
+  type "app" "/copy"
+  clock settle
+  clock data
+  clock settle
+  expect state link == "ferry://test.invalid/#a"
+  expect tree missing "had-all"
+  expect tree has "copy-go"
+
+test "an unfinished chapter is not reported as already here":
+  answer call "copyFrom" with {"from":"Ann","coming":1,"queued":0,"unreadable":0}
+  size 390x844
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "ferry://test.invalid/#a"
+  tap "copy-go"
+  clock data
+  expect tree missing "had-all"
+  expect tree has "copy-coming"
