@@ -1,40 +1,27 @@
-//! Whose page goes out next, and how many go at once.
-//!
-//! When our own line is the slow one, only a couple go at once. Sending to everybody takes just as long, and then nobody
-//! has a whole page to pass on until the end. When theirs are the slow ones, that leaves most of ours unused. Nothing
-//! tells the two apart until more are let in: only on a full line does that slow down whoever was going already. So we try
-//! it for a moment, and take it back if it does.
+//! Send a few pages at a time so readers can pass complete pages on sooner.
+//! Briefly admit more readers. If existing transfers slow down, our line is full and we back off.
 use alloc::vec::Vec;
 
 /// How many go at once until we know there's room for more.
 pub const FEW: usize = 2;
-/// Milliseconds from one look at how it's going to the next.
-const LOOK: u64 = 100;
-/// How long somebody is timed for, after being left to settle for as long.
-const SPAN: u64 = 250;
-/// Somebody slow keeps going after this, but no longer holds up the next one.
-const LONG: u64 = 5000;
-/// If nobody at all has taken anything for this long, it isn't our line they're waiting for.
-const STILL: u64 = 1000;
-/// More are only let in if a page would take less than this at the usual pace, and that pace is at least this many bytes a
-/// second. Their computers all take some at once before we can tell, and on a very slow line whoever is first would wait
-/// too long for that.
-const QUICK: u64 = 2500;
-const LEAST: u64 = 1_250_000;
-/// Once there was no room for more, leave it for this many times as long as that took from those who were going.
-const REST: u64 = 16;
-/// Whoever has to stop halfway goes before everybody else after this long, or they'd give up.
-const DUE: u64 = 4000;
+const LOOK: u64 = 100; // Milliseconds between checks.
+const SPAN: u64 = 250; // Settle for this long, then time for just as long.
+const LONG: u64 = 5000; // Slow transfers keep going but stop holding up the queue.
+const STILL: u64 = 1000; // If nobody took a byte, the bottleneck is elsewhere.
+// A trial costs the first reader time. Only try when both the page and the line are quick enough.
+const QUICK: u64 = 2500; // Expected milliseconds per page.
+const LEAST: u64 = 1_250_000; // Bytes per second.
+const REST: u64 = 16; // Wait this many times the delay caused by a failed trial.
+const DUE: u64 = 4000; // Give interrupted transfers priority after this many milliseconds.
 
-/// What to do now.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Next {
-    /// Send this one its page, or the rest of it.
-    Go(u64),
-    /// Nobody yet. Ask again at this time, or as soon as somebody comes or is done.
-    Later(u64),
-    /// Nobody's waiting.
-    Nobody,
+cases! {
+    /// What to do now.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Next {
+        Go(u64) => "Send this one its page, or the rest of it.",
+        Later(u64) => "Nobody yet. Ask again at this time, or as soon as somebody comes or is done.",
+        Nobody => "Nobody's waiting.",
+    }
 }
 
 struct Wait<W> {
@@ -52,8 +39,7 @@ struct Turn<W> {
     from: u64,
     sent: u64,
     moved: u64,
-    /// What they'd been sent, and when they'd last taken something, when we started to time them.
-    mark: Option<(u64, u64)>,
+    mark: Option<(u64, u64)>, // What they'd been sent, and when they'd last taken something, when we started to time them.
 }
 impl<W> Turn<W> {
     /// How quickly they're taking it, once they've been timed for long enough to say. The start isn't timed: our own
@@ -75,12 +61,9 @@ fn pace(sent: u64, before: u64, now: u64, then: u64) -> u64 {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
-    /// Timing whoever's going, so there's something to compare with.
-    Timing,
-    /// More were let in at this time. Then they're left to settle, and timed.
-    Trying { since: u64, most: usize, settled: bool },
-    /// There was no room for more. Think again then.
-    Resting(u64),
+    Timing,                                            // Measure the baseline.
+    Trying { since: u64, most: usize, settled: bool }, // Admit more, settle, then time them.
+    Resting(u64),                                      // No room. Retry at this time.
 }
 
 /// Everybody who's being sent a page, or waiting for one. `W` is their address, because one address has one line.
@@ -91,10 +74,8 @@ pub struct Turns<W> {
     room: usize,
     step: Step,
     look: u64,
-    /// Every pace we've seen since the last step, in bytes a second.
-    seen: Vec<u64>,
-    /// The middle one, before more were let in.
-    usual: u64,
+    seen: Vec<u64>, // Bytes per second since the last step.
+    usual: u64,     // Median before admitting more.
 }
 impl<W> Default for Turns<W> {
     fn default() -> Turns<W> {

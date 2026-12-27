@@ -98,6 +98,33 @@ pub(crate) fn fit(asked: &str, name: &str) -> Option<Fit> {
             .then_some(Fit::Inside)
     }
 }
+/// Avoid adding reading guesses for a number or a single initial.
+pub(crate) fn eligible(asked: &str) -> bool {
+    asked.is_ascii() && asked.bytes().filter(u8::is_ascii_alphabetic).take(2).count() == 2
+}
+
+pub(crate) fn reading(asked: &str, shown: &str) -> Option<Fit> {
+    if !eligible(asked) {
+        return None;
+    }
+    Some(Fit::Latin(match fit(asked, &latin(shown)?)? {
+        Fit::Whole => 4,
+        Fit::Begins => 3,
+        Fit::Words => 2,
+        _ => 1,
+    }))
+}
+
+/// Compare a name and its optional reading only after direct matches have run out.
+pub(crate) fn guess(asked: &str, folded: &str, shown: &str) -> Option<Fit> {
+    let other = eligible(asked).then(|| latin(shown)).flatten();
+    close(asked, folded).max(other.and_then(|text| close(asked, &text)))
+}
+
+pub(crate) fn query(words: &str) -> String {
+    fold(&words.chars().take(200).collect::<String>())
+}
+
 /// How many slips turn one word into another: a letter missing, added, wrong, or swapped with the next one.
 fn slips(a: &[char], b: &[char]) -> usize {
     let (mut before, mut last): (Vec<usize>, Vec<usize>) = (Vec::new(), (0..=b.len()).collect());

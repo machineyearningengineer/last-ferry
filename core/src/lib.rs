@@ -1,11 +1,15 @@
-//! The rules of Ferry, and nothing else.
-//!
-//! There are no files, network, clock or threads in here. `no_std` means the compiler refuses them, so nobody has to
-//! remember. Everything that comes in was written by a stranger, and everything that goes out has been checked.
-//!
-//! A program or an app reads the bytes and draws the screen. What the bytes mean is decided here.
+//! Ferry's rules interpret untrusted bytes. Apps handle files, networking and display.
+//! The core uses `no_std` to stay independent of the clock, threads and operating system.
 #![no_std]
 extern crate alloc;
+
+// Keep each case beside its meaning, including in the generated API documentation.
+macro_rules! cases {
+    ($(#[$attr:meta])* pub enum $name:ident { $($case:ident $(($($ty:ty),+))? => $doc:literal,)* }) => {
+        $(#[$attr])*
+        pub enum $name { $(#[doc = $doc] $case $(($($ty),+))?,)* }
+    };
+}
 
 pub mod archive;
 mod bytes;

@@ -155,8 +155,9 @@ final class Water: Board, MTKViewDelegate {
   /// An old bulb catching, and then the sea.
   func catchLight() {
     var late: Float = 0.2
-    for (goal, long) in [(0.75, 0.09), (0.1, 0.07), (0.5, 0.05), (0.06, 0.28), (0.9, 0.12), (0.55, 0.16), (1, 0.7)] as [(Float, Float)] {
-      move(\.warm, goal, long, late: late, add: true)
+    for (start, end) in zip(Voyage.bulb, Voyage.bulb.dropFirst()) {
+      let long = end.0 - start.0
+      move(\.warm, end.1, long, late: late, add: true)
       late += long
     }
     move(\.body, 1, 1.1, .both, late: late)

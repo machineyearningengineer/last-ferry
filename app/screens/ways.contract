@@ -193,7 +193,7 @@ component Rack:
                 book-spine(called=s.title, more=(s.missing > 0 || s.coming != none || s.matched != none ? under(s) : ""), cover=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), here=(s.coming == none ? s.here / max(1, s.chapters) : filled(s)), clear=(s.sending ? 30 : 0), ink=look.ink, sub=look.sub, rule=look.rule, pale=look.pale, night=look.night, family=look.font, corner=look.cover_corner, width="100%", height=tall)
                 if s.sending:
                   row(position="absolute", top=4, left=0, right=0, justify-content="center"):
-                    Lamp(lit=true)
+                    Lamp()
               if out == s.id:
                 column(width=cover, height=tall, flex-shrink=0):
                   Cover(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), sending=false, part=filled(s), small=false)

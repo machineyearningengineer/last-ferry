@@ -71,13 +71,11 @@ component Drawn:
 // Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away
 // from the route.
 component Lamp:
-  props:
-    lit: bool
   inject:
     look: Look
   view:
     column(width=26, height=26, box-sizing="border-box", border-radius=99, background-color=look.night, align-items="center", justify-content="center", aria-hidden=true):
-      Drawn(name=(lit ? "icon.lit" : "icon.lamp"), size=16, color=look.lamp)
+      Drawn(name="icon.lit", size=16, color=look.lamp)
 
 // Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the
 // bottom like the tide, and only moves when a page arrives.
@@ -116,7 +114,7 @@ component Cover:
         cover-place(cover=src, round=corner, position="absolute", inset=0, aria-hidden=true)
       if sending:
         column(position="absolute", top=8, right=8):
-          Lamp(lit=true)
+          Lamp()
 
 // Pauses one thing that's arriving, or carries on with it. It sits beside the words, so it never gets in the way of
 // opening.

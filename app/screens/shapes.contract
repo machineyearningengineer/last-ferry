@@ -78,7 +78,7 @@ type Shelfful = { id: string, series: Series[], heaps: Heap[], within: Member[] 
 // A pile, as the shelf shows it. `here` is how many of its comics this device has.
 type Heap = { id: string, name: string, title: string, note: string, count: number, here: number, covers: string[3] }
 // One that isn't on this device has a title and nothing else.
-type Member = { number: number, face: bool, s: Series }
+type Member = { number: number, s: Series }
 // Its tags are the ones that everything in it has.
 type Inside = { id: string, name: string, note: string, tags: string[], all: Member[500] }
 // What was done to a pile, and how to take it back. Both are empty if nothing changed.
@@ -183,7 +183,7 @@ type Linked = { release: string, page: number }
 type Copied = { from: string, queued: number, coming: number, unreadable: number }
 // Something you removed from all your devices, and how long it can still come back. `here` is how much of it this one has.
 type Removed = { id: string, title: string, chapters: number, days: number, here: number, size: string }
-// What the people you invite can see. `open` is when anybody can, and `hidden` is what only you can, out of `kept`.
+// What the people you invite can see. `open` is when anybody can, `all` counts visible series and `kept` counts those on your private list.
 type Seen = { open: bool, all: number, kept: number, series: Shown[1000] }
 type Shown = { id: string, title: string, chapters: number, shared: bool }
 type Gone = { id: string, removed: number, title: string }

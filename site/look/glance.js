@@ -39,38 +39,81 @@ const GLANCE = (async () => {
   night.onchange = wear; swatches(); scenes()
 
   // Two pages at a time. A page that isn't here yet is an empty place with its number on it.
-  let page = 14
+  let page = 14, spread = 0, sequence = 0
   const dial = () => { $("#dial").innerHTML = route(page - 1, 39); $("#where").textContent = `Page ${page} of 40`; $("#jump").value = page }
   const open = () => { paint($("#left"), page); paint($("#right"), page + 1); dial() }
   $("#flags").innerHTML = [6, 23, 31].map(p => `<i style="left:calc(10px + (100% - 20px)*${(p - 1) / 39})"></i>`).join("")
-  $("#jump").oninput = e => { page = +e.target.value; $("#wait").hidden = true; open() }
-  async function turn() {
+  function cancelTurn() {
+    spread++
+    $("#leaf").classList.remove("turning")
+    $("#wait").hidden = true
+    open()
+  }
+  $("#jump").oninput = e => { page = +e.target.value; cancelTurn() }
+  async function turn(pause) {
+    const mine = spread
+    if (!await pause(3200) || mine !== spread) return
     const next = page + 2 > 39 ? 2 : page + 2, [front, back] = $("#leaf").children
-    if (still()) { page = next; return open() }
     paint(front, page + 1); paint(back, next); $("#leaf").classList.add("turning"); paint($("#right"), next + 1); $("#wait").textContent = next + 1; $("#wait").hidden = false
-    await wait(1000); page = next; paint($("#left"), page); dial(); $("#leaf").classList.remove("turning"); await wait(700); $("#wait").hidden = true
+    if (!await pause(1000) || mine !== spread) return
+    page = next; paint($("#left"), page); dial(); $("#leaf").classList.remove("turning")
+    if (await pause(700) && mine === spread) $("#wait").hidden = true
   }
 
   const still = () => $("#still").checked, busy = () => still() || document.hidden
   const ring = id => { if (busy()) return; const i = document.createElement("i"); i.onanimationend = () => i.remove(); $(id).append(i) }
   const says = (id, words, alarm = false) => { const s = $(id).parentElement.querySelector("small"); s.textContent = words; s.classList.toggle("alarm", alarm) }
-  // Pausing keeps what's here. Resuming asks for the rest.
-  let held = false
-  root.querySelectorAll(".hush").forEach(b => b.onclick = () => {
-    const cover = b.closest("li").querySelector(".cover"), stop = !cover.classList.contains("held"); cover.classList.toggle("held", stop); b.innerHTML = ICONS[stop ? "play" : "pause"]; b.ariaLabel = `${stop ? "Resume" : "Pause"} ${b.ariaLabel.replace(/^\w+ /, "")}`
-    const s = cover.parentElement.querySelector("small"); s.textContent = stop ? `Paused, ${s.textContent}` : s.textContent.replace("Paused, ", ""); if (cover.id === "tide") held = stop
+  // A delayed step belongs only to the sequence that scheduled it.
+  async function forever(act) {
+    for (;;) {
+      if (busy()) { await wait(400); continue }
+      const mine = sequence
+      await act(async ms => { await wait(ms); return mine === sequence && !still() })
+    }
+  }
+  // Each arrival keeps its own place while paused.
+  $("#still").checked = asked.matches
+  root.querySelectorAll(".hush").forEach(b => {
+    const cover = b.closest("li").querySelector(".cover"), label = cover.parentElement.querySelector("small")
+    let held = cover.classList.contains("held"), pages = held ? 26 : 0
+    function fill(n) {
+      pages = n
+      cover.style.setProperty("--in", `${n / 40 * 100}%`)
+      cover.classList.toggle("full", n === 40)
+      label.textContent = n === 40 ? "10 chapters" : `${held ? "Paused, " : ""}${n} of 40 pages`
+      b.style.visibility = n === 40 ? "hidden" : ""
+    }
+    b.onclick = () => {
+      held = !held
+      cover.classList.toggle("held", held)
+      b.innerHTML = ICONS[held ? "play" : "pause"]
+      b.ariaLabel = `${held ? "Resume" : "Pause"} ${b.ariaLabel.replace(/^\w+ /, "")}`
+      fill(pages)
+    }
+    if (still() && !held) fill(24)
+    forever(async pause => {
+      if (held) return pause(300)
+      if (await pause(pages === 40 ? 3700 : 1100) && !held) fill([4, 9, 13, 19, 24, 30, 35, 40].find(n => n > pages) ?? 0)
+    })
   })
-  const fill = n => { $("#tide").style.setProperty("--in", `${n / 40 * 100}%`); $("#tide").classList.toggle("full", n === 40); says("#tide", n === 40 ? "10 chapters" : `${n} of 40 pages`) }
-  async function tide() { for (const n of [0, 4, 9, 13, 19, 24, 30, 35, 40]) { while (held) await wait(300); fill(n); $("#tide").parentElement.querySelector(".hush").style.visibility = n === 40 ? "hidden" : ""; await wait(1100) } await wait(2600) }
-  async function mend() { $("#torn").classList.remove("whole"); says("#torn", "2 pages damaged", true); await wait(3400); says("#torn", "Mending from another copy"); await wait(1500); $("#torn").classList.add("whole"); says("#torn", "Mended"); await wait(3400) }
+  async function mend(pause) {
+    $("#torn").classList.remove("whole"); says("#torn", "2 pages damaged", true)
+    if (!await pause(3400)) return
+    says("#torn", "Mending from another copy")
+    if (!await pause(1500)) return
+    $("#torn").classList.add("whole"); says("#torn", "Mended"); await pause(3400)
+  }
   function sail(at) { const y = [202, 262][at], [, , , four, five] = $("#stops").querySelectorAll("li"); $(".now").style.transform = `translateY(${y}px)`; $(".gone").style.height = `${y - 22}px`; four.querySelector("small").textContent = at ? "Read" : "Page 39 of 40"; five.querySelector("small").textContent = at ? "Page 1 of 24" : "24 pages"
     const way = $("#ended").querySelectorAll(".sailed,.ahead"); way[0].style.flexGrow = at; way[1].style.flexGrow = 1 - at }
-  async function sailing() { sail(0); await wait(2600); sail(1); await wait(4200) }
-  const forever = async act => { for (;;) { if (busy()) await wait(400); else await act() } }
-  const rest = () => { root.classList.toggle("still", still()); if (still()) { fill(24); sail(0) } }
-
-  $("#still").checked = asked.matches; $("#still").onchange = rest; $("#grey").onchange = e => root.classList.toggle("grey", e.target.checked)
-  open(); fill(0); sail(0); rest()
-  forever(tide); forever(mend); forever(sailing); forever(async () => { await wait(3200); await turn() })
-  forever(async () => { ring("#one"); await wait(700); ring("#one"); await wait(1900) }); forever(async () => { await wait(900); ring("#two"); await wait(1500) }); forever(async () => { ring("#three"); await wait(2300) })
+  async function sailing(pause) { sail(0); if (await pause(2600)) { sail(1); await pause(4200) } }
+  function rest() {
+    root.classList.toggle("still", still())
+    if (still()) { sequence++; cancelTurn() }
+  }
+  $("#still").onchange = rest; $("#grey").onchange = e => root.classList.toggle("grey", e.target.checked)
+  open(); sail(0); rest()
+  forever(mend); forever(sailing); forever(turn)
+  forever(async pause => { ring("#one"); if (await pause(700)) { ring("#one"); await pause(1900) } })
+  forever(async pause => { if (await pause(900)) { ring("#two"); await pause(1500) } })
+  forever(async pause => { ring("#three"); await pause(2300) })
 })()

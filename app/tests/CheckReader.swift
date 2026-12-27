@@ -1,8 +1,20 @@
 import AppKit
+import os
+
+private final class TrimProbe: URLProtocol, @unchecked Sendable {
+  static let fetched = OSAllocatedUnfairLock(initialState: false)
+  override class func canInit(with request: URLRequest) -> Bool { request.url?.scheme == "trim-test" }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func stopLoading() {}
+  override func startLoading() {
+    Self.fetched.withLock { $0 = true }
+    client?.urlProtocol(self, didFailWithError: URLError(.fileDoesNotExist))
+  }
+}
 
 // Exercise the real AppKit page stage, offscreen. No engine, real library, or app window.
 @main struct CheckReader {
-  @MainActor static func main() {
+  @MainActor static func checkReader() -> Stage {
     _ = NSApplication.shared
     let stage = Stage(frame: NSRect(x: 0, y: 0, width: 375, height: 470))
     var on = 0, menu = 0, controls = 0, next = 0
@@ -87,5 +99,22 @@ import AppKit
       precondition(on == 2, "A jump during a turn must not block the next page")
     }
     print("Enlarged chapter endings fit horizontally and scroll before leaving the chapter")
+
+    return stage
+  }
+
+  @MainActor static func main() async {
+    let stage = checkReader()
+    precondition(URLProtocol.registerClass(TrimProbe.self))
+    defer { URLProtocol.unregisterClass(TrimProbe.self) }
+    let unsupported = Stage.Look(rows: """
+      [[{"at":1,"print":"unavailable","wide":400,"tall":600,"opens":false}]]
+      """, base: "trim-test://book", trim: true)
+    stage.show(unsupported, taps: true, go: (1, 1))
+    precondition(stage.spread?.slots.first?.page?.opens == false)
+    precondition(stage.zone(1) == -1 && stage.zone(stage.bounds.midX) == 0 && stage.zone(stage.bounds.maxX) == 1)
+    await stage.known()
+    precondition(!TrimProbe.fetched.withLock { $0 })
+    print("Trimming leaves unsupported pages alone and tap zones follow the stage width")
   }
 }

@@ -4,7 +4,8 @@ use ferry_core::{Place, Print, PublicKey, list::List};
 use serde::{Deserialize, Serialize};
 
 macro_rules! shape {
-    ($name:ident $(+ $extra:ident)*, $doc:literal, $($(#[$attr:meta])* $field:ident: $ty:ty $([$default:ident])? => $what:literal,)*) => {
+    ($name:ident $(+ $extra:ident)*, $doc:literal, $(@list($kind:literal, $most:literal $(, |$this:ident| $check:expr)?))?
+        $($(#[$attr:meta])* $field:ident: $ty:ty $([$default:ident])? => $what:literal,)*) => {
         #[doc = $doc]
         #[derive(Clone, PartialEq, Debug, Serialize, Deserialize $(, $extra)*)]
         pub struct $name {
@@ -13,11 +14,18 @@ macro_rules! shape {
             $(#[serde($default, skip_serializing_if = "Option::is_none")])?
             pub $field: $ty,)*
         }
+        $(impl List for $name {
+            const KIND: &'static str = $kind;
+            const MOST: u64 = $most;
+            fn by(&self) -> PublicKey { self.by }
+            $(fn sound(&$this) -> bool { $check })?
+        })?
     };
 }
 
 shape! {
     Comment, "One person’s words about a release, for one community.",
+    @list("comment", 24576, |self| self.valid())
     by: PublicKey => "The writer.",
     to: PublicKey => "The community. Nobody can replay it somewhere else.",
     number: u64 => "Goes up every time.",
@@ -29,19 +37,10 @@ shape! {
     reply: Option<Print> [default] => "The comment it answers.",
     pass: Option<String> [default] => "A signed note from a website that knows this person.",
 }
-impl List for Comment {
-    const KIND: &'static str = "comment";
-    const MOST: u64 = 24576;
-    fn by(&self) -> PublicKey {
-        self.by
-    }
-    fn sound(&self) -> bool {
-        self.valid()
-    }
-}
 
 shape! {
     Response, "An upvote or the writer taking a comment back.",
+    @list("response", 12288, |self| self.valid())
     by: PublicKey => "The reader responding.",
     to: PublicKey => "The community.",
     number: u64 => "Goes up every time.",
@@ -49,19 +48,10 @@ shape! {
     comment: Print => "The comment being answered.",
     action: String => "vote or retract. Only the writer can retract.",
 }
-impl List for Response {
-    const KIND: &'static str = "response";
-    const MOST: u64 = 12288;
-    fn by(&self) -> PublicKey {
-        self.by
-    }
-    fn sound(&self) -> bool {
-        self.valid()
-    }
-}
 
 shape! {
     Decision, "One signed group policy or moderation decision in order.",
+    @list("decision", 49152, |self| self.valid())
     by: PublicKey => "The owner or a delegated moderator.",
     to: PublicKey => "The group owner.",
     number: u64 => "One more than the previous decision, starting at 1.",
@@ -73,14 +63,4 @@ shape! {
     blocked: Option<String> [default] => "Up to 100 phrases, one per line.",
     pause: Option<u64> [default] => "1 pauses newcomers and 0 allows them.",
     off: Option<u64> [default] => "1 stops new comments and 0 allows them.",
-}
-impl List for Decision {
-    const KIND: &'static str = "decision";
-    const MOST: u64 = 49152;
-    fn by(&self) -> PublicKey {
-        self.by
-    }
-    fn sound(&self) -> bool {
-        self.valid()
-    }
 }

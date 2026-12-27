@@ -543,9 +543,11 @@ dependencies = [
  "ed25519-dalek",
  "ferry-look",
  "ml-dsa",
+ "proc-macro2",
  "serde",
  "serde_json",
  "sha2",
+ "syn 3.0.10",
 ]
 
 [[package]]

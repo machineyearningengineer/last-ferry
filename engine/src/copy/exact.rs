@@ -77,7 +77,7 @@ impl Copier<'_> {
             }
         };
         let key = reached.by;
-        let (now, title, items) = newest(&mut line, self.home, key, known::seen(self.home, key).as_ref())?;
+        let (now, title, items) = newest(&mut line, self.home, key, known::seen(self.home, key)?.as_ref())?;
         let release = target.release;
         let item = items
             .iter()

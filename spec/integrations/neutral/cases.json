@@ -1,0 +1,18 @@
+[
+  {"name":"only browse","length":2},
+  {"name":"independent author","series":["Island library","Other library"]},
+  {"name":"page zero on wire","set":{"page":1},"change":{"2":{"path":"/library/fog/page/0"}}},
+  {"name":"query template","series":["page/{pageNumber}","image?page={pageNumber}"],"change":{"2":{"path":"/library/fog/image?page=1"}}},
+  {"name":"last page","set":{"page":3},"change":{"2":{"path":"/library/fog/page/2"}}},
+  {"name":"past last","set":{"page":4},"refuse":"page"},
+  {"name":"empty count","series":["count=\"3\"","count=\"0\""],"refuse":"count"},
+  {"name":"missing count namespace","series":["p:count","count"],"refuse":"count"},
+  {"name":"foreign image","series":["/library/fog/page/","https://other.invalid/"],"refuse":"origin"},
+  {"name":"outside folder","series":["/library/fog/page/","/library/../pages/"],"refuse":"origin"},
+  {"name":"update parameter","series":["{pageNumber}","{pageNumber}?saveProgress=true"],"refuse":"image"},
+  {"name":"extra placeholder","series":["{pageNumber}","{pageNumber}/{pageNumber}"],"refuse":"image"},
+  {"name":"wrong media","series":["image/jpeg","text/plain"],"refuse":"media"},
+  {"name":"no progress calls","change":{"2":{"effect":"progress.write"}},"refuse":"exchange"},
+  {"name":"no credentials","change":{"2":{"headers":{"x-api-key":"example"}}},"refuse":"exchange"},
+  {"name":"no redirect","change":{"1":{"status":302}},"refuse":"exchange"}
+]

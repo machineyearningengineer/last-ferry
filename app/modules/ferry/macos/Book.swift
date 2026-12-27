@@ -11,6 +11,8 @@ private final class Zoom: NSScrollView {
   override func scrollWheel(with event: NSEvent) { if near { super.scrollWheel(with: event) } else { swiped(event) } }
 }
 
+/// Turns pages on a Mac: a click at the side, the arrow keys, space, or two fingers on the trackpad.
+/// Paper that curls is made by a phone, so here it slides.
 final class Stage: NSView {
   /// Everything that changes how the book is made. The rest can change while it's open.
   struct Look: Equatable {
@@ -23,14 +25,14 @@ final class Stage: NSView {
   /// Somebody wants to do something with this page.
   var held: (Int) -> Void = { _ in }
 
-  private var look = Look()
-  private var taps = true
-  private var jump = -1.0
+  var look = Look()
+  var taps = true
+  var jump = -1.0
   /// The first page you can see.
-  private var at = 1
+  var at = 1
   private var here = 0
-  private var leaves: [Leaf] = []
-  private let pages = Pages()
+  private(set) var leaves: [Leaf] = []
+  let pages = Pages()
   private let zoom = Zoom()
   private let table = Sheet()
   private var shown: LeafView?
@@ -62,18 +64,6 @@ final class Stage: NSView {
   }
   required init?(coder: NSCoder) { nil }
 
-  func show(_ new: Look, taps: Bool, go: (page: Int, jump: Double)) {
-    self.taps = taps
-    // Another chapter always starts where it's told to. New settings keep your page.
-    let moved = go.jump != jump || new.rows != look.rows
-    if moved { (at, jump) = (go.page, go.jump) }
-    if new != look {
-      look = new
-      build()
-    } else if moved {
-      turn(to: leaf(with: at), animated: false)
-    }
-  }
   func close() {
     generation &+= 1
     (busy, waiting, pull) = (false, 0, nil)
@@ -81,7 +71,7 @@ final class Stage: NSView {
     table.subviews.forEach { $0.removeFromSuperview() }
     (shown, coming) = (nil, nil)
   }
-  private func build() {
+  func build() {
     close()
     layer?.backgroundColor = paper
     let rows = (try? JSONDecoder().decode([[Page]].self, from: Data(look.rows.utf8))) ?? []
@@ -101,8 +91,6 @@ final class Stage: NSView {
     guard leaves.indices.contains(here), case .pages(let slots) = leaves[here].kind else { return nil }
     return Spread(slots: pages.trimmed(slots), leaves: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base)
   }
-  /// Waits until the edges of what's on the screen are known.
-  func known() async { if look.trim, let print = spread?.slots.first?.page?.print { _ = await pages.get(print) } }
   var there: Bool { window != nil && !isHiddenOrHasHiddenAncestor }
   private var paper: CGColor { CGColor(gray: look.paper == "white" ? 1 : 0, alpha: 1) }
 
@@ -121,7 +109,6 @@ final class Stage: NSView {
     window?.makeFirstResponder(self)
   }
 
-  private func leaf(with page: Int) -> Int { leaves.firstIndex { $0.pages.contains(page) } ?? leaves.firstIndex { !$0.pages.isEmpty } ?? 0 }
   private func make(_ index: Int) -> LeafView? {
     guard leaves.indices.contains(index) else { return nil }
     let leaf = LeafView(leaf: leaves[index], index: index, pages: pages, words: look.end, dark: look.paper != "white")
@@ -132,7 +119,7 @@ final class Stage: NSView {
   /// Which side the leaf at `index` comes in from: 1 is the right.
   private func side(_ index: Int) -> CGFloat { (index > here) == look.rtl ? -1 : 1 }
 
-  private func turn(to index: Int, animated: Bool) {
+  func turn(to index: Int, animated: Bool) {
     guard !leaves.isEmpty else { return }
     let index = min(max(0, index), leaves.count - 1)
     guard animated, index != here, shown != nil, let next = make(index) else {
@@ -240,12 +227,6 @@ final class Stage: NSView {
     }
   }
 
-  /* The sides turn the page, and the middle shows the controls. */
-  private func zone(_ x: CGFloat) -> Int {
-    guard taps, bounds.width > 0 else { return 0 }
-    let edge = look.wide ? 0.25 : 0.3, part = x / bounds.width
-    return part < edge ? -1 : part > 1 - edge ? 1 : 0
-  }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
   override func mouseDown(with event: NSEvent) {
     guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }

@@ -2,7 +2,7 @@
 // Nothing is asked for until you press the button that needs it, and there's nothing to sign up to.
 use { first-sea } from "local/ferry"
 use Switch from "../look/choice.contract"
-use Screen, many from "./shapes.contract"
+use Screen from "./shapes.contract"
 use Go, Pale, Said from "../look/parts.contract"
 use Look, Strong, Touch from "../look/style.contract"
 

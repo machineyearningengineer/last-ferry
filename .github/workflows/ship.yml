@@ -49,7 +49,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: rustup target add "$TARGET" && cargo build --release --locked -p ferry --target "$TARGET"
         env: { RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=." }
-      - name: The file people will download passes the same tests
+      - name: Check the download version and run the program, line and script suites
         run: |
           test "$("target/$TARGET/release/ferry" version)" = "ferry $FERRY_VERSION"
           export FERRY="$PWD/target/$TARGET/release/ferry"

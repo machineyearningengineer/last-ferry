@@ -35,12 +35,12 @@ final class FerryModule: ExactModule {
     let called = device.called
     device.clear()
     guard let comics = Device.comics else { return Device.lost }
-    return try await Self.say {
+    return await Self.say {
       ferry_open(comics.path(percentEncoded: false), Device.home.path(percentEncoded: false), called)
     }
   }
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
-    try await Self.say { ferry_ask(args.name, args.told) }
+    await Self.say { ferry_ask(args.name, args.told) }
   }
   func streamPage(context: CallContext, args: LocalFerry_StreamPageArgs) async throws -> String {
     try await streamed.fetch(at: args.at, book: args.book, page: args.page) { told in
@@ -50,7 +50,7 @@ final class FerryModule: ExactModule {
     }
   }
   /// The engine reads files while you wait, so it never does that on the thread that draws.
-  private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async throws -> String {
+  private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async -> String {
     await Task.detached(priority: .userInitiated) {
       guard let answer = ask() else { return "null" }
       defer { ferry_free(answer) }
@@ -169,6 +169,47 @@ final class FerryModule: ExactModule {
       for file in inside ?? [] { NSFileCoordinator().coordinate(readingItemAt: file, error: nil) { _ in } }
     }
     return folder.path(percentEncoded: false)
+  }
+}
+
+final class Book: LocalFerry_BookPages {
+  private let stage = Stage()
+  override var view: ExactNativeView { stage }
+
+  override init(events: ExactNativeEvents) {
+    super.init(events: events)
+    #if os(macOS)
+      stage.opened = { Taken.open(on: $0) }
+    #endif
+    stage.turned = { [weak self] at, last in try? self?.emitTurned(Spot(at: Double(at), last: Double(last))) }
+    stage.beyond = { [weak self] way in try? self?.emitBeyond(Double(way)) }
+    stage.middle = { [weak self] in try? self?.emitMiddle("") }
+    stage.held = { [weak self] in try? self?.emitHeld(Double($0)) }
+  }
+  override func update(_ props: Props) {
+    stage.show(
+      Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after, trim: props.trim),
+      taps: props.taps, go: (Int(props.page), props.jump))
+  }
+  override func destroy() { stage.close() }
+}
+
+extension FlowStage {
+  /// The screen around it says what's in the middle, and asks for more before you get to the end.
+  func tell() {
+    guard !reel.all.isEmpty else { return }
+    let id = reel.all[reel.middle].id
+    if id != told {
+      told = id
+      middle(id)
+      #if os(macOS)
+        noteFocusRingMaskChanged()
+      #endif
+    }
+    if reel.middle + 20 >= reel.all.count, asked != reel.all.count {
+      asked = reel.all.count
+      near()
+    }
   }
 }
 

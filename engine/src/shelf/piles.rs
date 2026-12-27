@@ -208,6 +208,9 @@ impl Shelf {
         let old = pile.all.iter().find(|one| one.part == Some(series.id));
         let (number, at) = (old.map_or_else(|| number(&same), |one| one.number), self.tick()?);
         if old.is_none() {
+            if pile.all.iter().any(|one| one.number == number) {
+                return Err("These series share a first chapter. Ferry can't tell them apart in this pile".into());
+            }
             let value = crate::entry::title(&format!("{} {}", hex(&same), series.title));
             self.pile_says(id, "in", number, value, at)?;
         }

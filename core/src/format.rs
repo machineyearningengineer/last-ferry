@@ -4,7 +4,8 @@ use alloc::{string::String, vec::Vec};
 use serde::{Deserialize, Serialize};
 
 macro_rules! shape {
-    ($name:ident $(+ $extra:ident)*, $doc:literal, $($(#[$attr:meta])* $field:ident: $ty:ty $([$default:ident])? => $what:literal,)*) => {
+    ($name:ident $(+ $extra:ident)*, $doc:literal, $(@list($kind:literal, $most:literal $(, |$this:ident| $check:expr)?))?
+        $($(#[$attr:meta])* $field:ident: $ty:ty $([$default:ident])? => $what:literal,)*) => {
         #[doc = $doc]
         #[derive(Clone, PartialEq, Debug, Serialize, Deserialize $(, $extra)*)]
         pub struct $name {
@@ -13,38 +14,35 @@ macro_rules! shape {
             $(#[serde($default, skip_serializing_if = "Option::is_none")])?
             pub $field: $ty,)*
         }
+        $(impl List for $name {
+            const KIND: &'static str = $kind;
+            const MOST: u64 = $most;
+            fn by(&self) -> PublicKey { self.by }
+            $(fn sound(&$this) -> bool { $check })?
+        })?
     };
 }
 
 shape! {
     Latest, "The newest thing this key has signed. The only file in Ferry that ever changes.",
+    @list("latest", 8192)
     by: PublicKey => "Whoever signed it.",
     number: u64 => "Only goes up. A lower one is ignored.",
     list: Print => "Fingerprint of the newest list: a shelf, or one release.",
 }
-impl List for Latest {
-    const KIND: &'static str = "latest";
-    const MOST: u64 = 8192;
-    fn by(&self) -> PublicKey {
-        self.by
-    }
-}
 
 shape! {
     Line, "A ferry proves that it's the one on the other end of this private line.",
+    @list("line", 8192)
     by: PublicKey => "The ferry.",
     line: Print => "Fingerprint of a secret only the two ends of this line know.",
-}
-impl List for Line {
-    const KIND: &'static str = "line";
-    const MOST: u64 = 8192;
-    fn by(&self) -> PublicKey {
-        self.by
-    }
 }
 
 shape! {
     Release, "The files of one release, in order.",
+    @list("release", 4194304, |self| (1..=5000).contains(&self.files.len())
+            && self.files.iter().all(File::sound)
+            && crate::kind::things(&self.files).is_some())
     by: PublicKey => "The publisher.",
     title: String => "What people see.",
     number: u64 => "Which version this is. The first is 1, and it goes up when it’s published again.",
@@ -54,18 +52,6 @@ shape! {
     docks: Vec<String> => "Other places to look. Only HTTPS addresses are followed.",
     files: Vec<File> => "In order. A run of pieces has to add up to what its first one says.",
     about: Option<About> [default] => "What it is, in the publisher’s words.",
-}
-impl List for Release {
-    const KIND: &'static str = "release";
-    const MOST: u64 = 4194304;
-    fn by(&self) -> PublicKey {
-        self.by
-    }
-    fn sound(&self) -> bool {
-        (1..=5000).contains(&self.files.len())
-            && self.files.iter().all(File::sound)
-            && crate::kind::things(&self.files).is_some()
-    }
 }
 
 shape! {
@@ -108,21 +94,12 @@ shape! {
 
 shape! {
     Library, "A list of works somebody keeps or publishes.",
+    @list("library", 16777216, |self| self.parts.as_ref().is_none_or(|it| (1..=4096).contains(&it.len())))
     by: PublicKey => "Whoever owns the shelf.",
     name: String => "What people see.",
     number: u64 => "Goes up with every change.",
     items: Vec<Item> => "In the owner’s order. Never sorted by label.",
     parts: Option<Vec<Print>> [default] => "The rest of a long shelf, in order. Each one is a bare list of entries, under f/.",
-}
-impl List for Library {
-    const KIND: &'static str = "library";
-    const MOST: u64 = 16777216;
-    fn by(&self) -> PublicKey {
-        self.by
-    }
-    fn sound(&self) -> bool {
-        self.parts.as_ref().is_none_or(|it| (1..=4096).contains(&it.len()))
-    }
 }
 
 shape! {

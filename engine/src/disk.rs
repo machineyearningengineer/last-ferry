@@ -8,6 +8,24 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Only a missing list is empty. Never print a row: it may contain a password or invitation.
+pub(crate) fn saved(at: &Path, what: &str, valid: impl Fn(&serde_json::Value) -> bool) -> R<Vec<serde_json::Value>> {
+    let raw = match fs::read(at) {
+        Ok(raw) => raw,
+        Err(e)
+            if e.kind() == std::io::ErrorKind::NotFound
+                && fs::symlink_metadata(at).is_err_and(|m| m.kind() == std::io::ErrorKind::NotFound) =>
+        {
+            return Ok(vec![]);
+        }
+        Err(e) => return Err(format!("I can't read {}: {e}", at.display()).into()),
+    };
+    serde_json::from_slice::<Vec<_>>(&raw)
+        .ok()
+        .filter(|rows| rows.iter().all(valid))
+        .ok_or_else(|| format!("The {what} is damaged. Check {}", at.display()).into())
+}
+
 /// An open file that the core can read from.
 pub(crate) struct Bytes<'a>(pub(crate) &'a File, pub(crate) u64);
 impl Source for Bytes<'_> {
@@ -21,11 +39,22 @@ impl Source for Bytes<'_> {
     }
 }
 
+mod mac;
+
+/// Resolve the app's historical Mac path, leaving custom and phone homes alone.
+pub fn app_home(home: PathBuf) -> R<PathBuf> {
+    if cfg!(target_os = "macos") { mac::app_home(home) } else { Ok(home) }
+}
+
+pub(crate) fn sharing(home: &Path) -> R<()> {
+    if cfg!(target_os = "macos") { mac::sharing(home) } else { Ok(()) }
+}
+
 /// Where Ferry keeps its key and index, unless you say otherwise.
 pub fn home() -> R<PathBuf> {
     let home = std::env::home_dir().ok_or("I can't find your home folder. Use --data")?;
     Ok(if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/ferry")
+        mac::choose(&home.join("Library/Application Support"), false)?
     } else {
         std::env::var_os("XDG_DATA_HOME").map_or(home.join(".local/share"), PathBuf::from).join("ferry")
     })
@@ -143,3 +172,6 @@ mod tests {
         fs::remove_dir_all(home).unwrap();
     }
 }
+
+#[cfg(test)]
+mod lists;

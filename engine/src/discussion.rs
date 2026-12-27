@@ -67,6 +67,10 @@ pub(crate) const RESPOND: Action = Action {
     does: Does::Keys,
     run: respond,
 };
+// Keep the cost of reading a folder bounded separately from admission. Leave room
+// for a retraction per post, concurrent arrivals and damaged or duplicated files.
+const ADMISSION: usize = 4096;
+const CANDIDATES: usize = 4 * ADMISSION;
 struct Thread {
     dir: PathBuf,
     identity: PathBuf,
@@ -76,7 +80,7 @@ struct Thread {
     votes: BTreeSet<(Print, PublicKey)>,
     removed: BTreeSet<Print>,
     ignored: usize,
-    count: usize,
+    candidates: usize,
 }
 
 fn data(path: &Path) -> R<Vec<u8>> {
@@ -127,10 +131,8 @@ impl Folder {
                 continue;
             }
             let batch = files.entry(release).or_default();
-            if batch.len() >= 4096 {
-                return Err(
-                    "More than 4,096 messages for this chapter. Split the discussion into smaller folders".into()
-                );
+            if batch.len() >= CANDIDATES {
+                return Err("Too many files for this chapter. Check for duplicate or damaged copies".into());
             }
             batch.push(entry.path());
         }
@@ -156,7 +158,7 @@ impl Thread {
             votes: BTreeSet::new(),
             removed: BTreeSet::new(),
             ignored: 0,
-            count: files.len(),
+            candidates: files.len(),
         };
         let mut responses = vec![];
         for path in files {
@@ -197,8 +199,12 @@ impl Thread {
             .filter(|_| !self.removed.contains(id))
             .ok_or_else(|| "That comment isn't here anymore".into())
     }
-    fn write<L: List>(&self, make: impl FnOnce(PublicKey, u64) -> R<L>) -> R<Answer> {
-        if self.count >= 4096 {
+    fn write<L: List>(&self, retract: bool, make: impl FnOnce(PublicKey, u64) -> R<L>) -> R<Answer> {
+        if self.candidates >= CANDIDATES {
+            return Err("Too many files for this chapter. Check for duplicate or damaged copies".into());
+        }
+        // One vote per writer and post. A retraction never competes for the final place.
+        if !retract && self.posts.len() + self.votes.len() >= ADMISSION {
             return Err("This chapter has reached its 4,096 message limit".into());
         }
         let key = disk::key(&self.identity)?;
@@ -243,7 +249,7 @@ fn comment(a: &Asked) -> R<Answer> {
     {
         return Err("There's no such page".into());
     }
-    t.write(|by, number| {
+    t.write(false, |by, number| {
         h.policy.check_post(by)?;
         if let (Some(id), Some(p)) = (reply, parent)
             && h.policy.visibility(id, p) != Visibility::Shown
@@ -272,8 +278,8 @@ fn respond(a: &Asked) -> R<Answer> {
     let (t, h) = Thread::open(a)?;
     let comment = a.text("comment").and_then(Print::read).ok_or("Use an id from comments")?;
     let post = t.post(&comment)?;
-    t.write(|by, number| {
-        let action = a.text("action").unwrap_or_default().to_owned();
+    let action = a.text("action").unwrap_or_default().to_owned();
+    t.write(action == "retract", |by, number| {
         if action == "vote" && (h.policy.banned(by) || h.policy.visibility(comment, post) != Visibility::Shown) {
             return Err("You cannot vote on this comment".into());
         }
@@ -287,3 +293,6 @@ fn respond(a: &Asked) -> R<Answer> {
         Ok(response)
     })
 }
+
+#[cfg(test)]
+mod tests;

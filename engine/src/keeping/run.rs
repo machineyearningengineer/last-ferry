@@ -32,8 +32,10 @@ enum End {
 /// series. Says how many comics came.
 pub(crate) fn carry_on(by: &Copier, between: &dyn Fn()) -> R<usize> {
     let (jobs, mut been, mut kept) = (Jobs::of(by.home, by.shelf), HashSet::new(), 0);
-    let mut next = || jobs.all().into_iter().find(|row| waits(row) && been.insert(row["id"].to_string()));
-    let Some(mut row) = next() else { return Ok(0) };
+    let mut next = || -> R<Option<Value>> {
+        Ok(jobs.all()?.into_iter().find(|row| waits(row) && been.insert(row["id"].to_string())))
+    };
+    let Some(mut row) = next()? else { return Ok(0) };
     {
         let turn = copy::turn(by.home, &by.shelf.root)?;
         let _ = turn.lock();
@@ -72,7 +74,7 @@ pub(crate) fn carry_on(by: &Copier, between: &dyn Fn()) -> R<usize> {
                 }
             }
         }
-        match next() {
+        match next()? {
             Some(more) => row = more,
             None => return Ok(kept),
         }
@@ -94,7 +96,8 @@ fn one(by: &Copier, jobs: &Jobs, row: &Value, kept: &mut usize, between: &dyn Fn
     let (shelf, home, text) = (by.shelf, by.home, |name: &str| row[name].as_str());
     let (id, only) = (text("id").unwrap_or(""), text("book"));
     let lost = |_| Never("Ferry has lost its way to this. Find it on the server again, and keep it from there".into());
-    let (server, spot) = Server::find(home, text("at").unwrap_or("")).map_err(lost)?;
+    // An unreadable server list is temporary. Keep the job available for a retry.
+    let (server, spot) = Server::locate(Server::all(home)?, text("at").unwrap_or("")).map_err(lost)?;
     let (mut all, never) = wanted(&server, spot, only)?;
     // What went wrong last time goes last, so two bad ones can't keep the rest from ever being tried.
     let mut bad: Vec<String> = strings(&row["bad"]);

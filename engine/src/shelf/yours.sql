@@ -10,7 +10,7 @@ create table yours.fact(
                                        -- For a device: ferry, which is its link, and name
   spot integer not null default 0,     -- which page, for a mark. For private, which choice
   value text not null,                 -- empty if it was taken back
-  at integer not null,                 -- the clock, but always later than everything seen before
+  at integer not null,                 -- the clock, but always later than the fact being replaced
   primary key(about, what, spot)
 ) without rowid;
 create index yours.fact_at on fact(at);

@@ -33,12 +33,28 @@ impl Shelf {
         Ok(self.lines_of(&put.about)?.into_iter().map(|line| (line, kind.into(), at)).collect())
     }
     /// Bookmarks you made or took off later than this.
-    pub(super) fn marks_since(&self, at: i64) -> R<Vec<Fact>> {
+    pub(super) fn marks_since(&self, at: i64, back: &[Put]) -> R<Vec<Fact>> {
         let sql = "select about, spot, value, at from yours.fact where at > ? and what = 'mark'";
         let read = |r: &Row| {
             Ok(Fact { about: r.get(0)?, what: "mark".into(), spot: r.get(1)?, value: r.get(2)?, at: r.get(3)? })
         };
-        self.db.all(sql, [at], read)
+        let mut marks = self.db.all(sql, [at], read)?;
+        // A newer edition can have its own edit after the corresponding script entry
+        // but no later than the script's last change to a different page.
+        let sql = "select about, spot, value, at from yours.fact where what = 'mark'
+            and about = ? and spot = ? and at > ? and at <= ?";
+        let mut seen: std::collections::HashSet<_> =
+            back.iter().filter(|p| p.what == "mark").map(|p| p.fact(&p.value, p.at)).collect();
+        for put in back.iter().filter(|p| p.what == "mark" && p.at < at) {
+            for (about, spot) in self.later_pages(&put.about, put.spot)? {
+                if let Some(mark) = self.db.one(sql, params![about, spot, put.at, at], read)?
+                    && seen.insert(mark.clone())
+                {
+                    marks.push(mark);
+                }
+            }
+        }
+        Ok(marks)
     }
     /// Says these bookmarks again, in the same order, if one of them isn't what you made it any more.
     pub(super) fn say_again(&self, marks: &[Fact]) -> R<()> {
@@ -66,11 +82,18 @@ impl Shelf {
             return Ok(false);
         }
         // A version that came since has the time of the one it was brought from, until you read on in it.
-        let sql = "select at from yours.fact where about = ? and what in ('place', 'done') and spot = 0 and +at > ?";
-        for about in self.in_line(&put.about)? {
-            let later: Vec<i64> = self.db.all(sql, params![about, put.at], |r| r.get(0))?;
-            if later.iter().any(|at| all.iter().all(|p| p.at != *at)) {
-                return Ok(true);
+        // A bookmark or another chapter can have the same timestamp as a later read.
+        // Only the same kind of progress in this line of editions can be inherited from the script.
+        let sql =
+            "select what, at from yours.fact where about = ? and what in ('place', 'done') and spot = 0 and +at > ?";
+        let line = self.in_line(&put.about)?;
+        for about in &line {
+            let later =
+                self.db.all(sql, params![about, put.at], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+            for (what, at) in later {
+                if !all.iter().any(|p| p.at == at && p.what == what && line.contains(&p.about)) {
+                    return Ok(true);
+                }
             }
         }
         Ok(false)
