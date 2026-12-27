@@ -496,6 +496,38 @@ test "a name that isn't here says so, and clearing it brings the shelf back":
   clock data
   expect tree has "series-2"
 
+test "first start explains the audience and waits for a saved sharing choice":
+  size 390x844
+  answer call "shelf" with {"series":[],"next":null}
+  answer call "reading" with []
+  clock data
+  expect name "first-sharing" == "Share kept items with guests"
+  expect text "first-sharing-more" == "Invited readers can read them. On a public shelf, anyone can. Private items stay private."
+  fail call "pauseSharing" as unavailable times 1
+  tap "first-sharing"
+  clock data
+  expect tree has "first-sharing-error"
+  answer call "pauseSharing" with true
+  answer call "sharing" with {"recent":0,"paused":true,"sent":0,"today":"0 bytes","enabled":true}
+  tap "first-sharing"
+  clock data
+  expect tree missing "first-sharing-error"
+  expect text "first-sharing-more" == "Paused. Your own devices can still read."
+  tap "aboard"
+  clock +1000
+  expect tree has "first-add"
+
+test "first start retries a failed sharing read without claiming it is on":
+  answer call "shelf" with {"series":[],"next":null}
+  answer call "reading" with []
+  fail call "sharing" as unavailable times 1
+  clock data
+  expect tree missing "first-sharing"
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false}
+  tap "first-sharing-retry"
+  clock data
+  expect tree has "first-sharing"
+
 test "the first start welcomes you, asks for nothing until you press, and lands on your shelf":
   answer call "shelf" with {"series":[],"next":null}
   answer call "reading" with []

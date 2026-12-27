@@ -630,6 +630,9 @@ component App:
   mutation sharing_changed as shape bool then checkSharing
     on failed(e):
       changeFailed(sharing_screen, "Ferry couldn’t change guest sharing. Try again.")
+  action firstSharing(enabled: bool):
+    if enabled == traffic.paused:
+      switchSharing()
   action switchSharing:
     if !pending(sharing_changed) && !pending(traffic) && !failed(traffic):
       clearChange()
@@ -1562,7 +1565,7 @@ component App:
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
-            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=boarding.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
+            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=boarding.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, sharing=!traffic.paused, waiting=(pending(traffic) || pending(sharing_changed)), unknown=failed(traffic), problem=(change_screen == active_screen ? change_wrong : ""), flip=firstSharing, retry=checkSharing, aboard=comeAboard, add=choose, copy=toCopy, done=land)
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
