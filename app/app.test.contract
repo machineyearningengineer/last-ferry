@@ -751,18 +751,35 @@ test "another device of yours joins with a link, and no account":
   tap "devices-open"
   clock settle
   expect tree has "no-devices"
+  expect text "pair-share" == "ferry share --network ~/Comics"
+  expect text "pair-command" == "ferry pair ~/Comics"
   expect disabled "pair-go"
   type "pair-link" "ferry://192.168.1.4:7077/?pair=ab#key"
+  expect tree missing "pair-share"
+  expect tree missing "pair-command"
+  expect tree has "no-devices"
   answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"k2","name":"Phone","link":null,"heard":null,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
   tap "pair-go"
   clock data
   clock settle
   clock data
   expect tree missing "no-devices"
+  expect text "device-status-k1" == "Reading history synced"
+  expect text "device-status-k2" == "Connects when open. Last seen today"
   expect tree missing "pair-link"
   expect state pairing == ""
   tap "devices-more"
   expect tree has "pair-link"
+
+test "a device seen earlier is not proof of a successful sync or a local copy":
+  size 320x568
+  answer call "devices" with {"all":[{"id":"old","name":"Desk","link":"http://desk","heard":null,"why":"offline","on":3,"unreadable":0,"folder":false},{"id":"partial","name":"Tablet","link":"http://tablet","heard":2,"why":null,"on":1,"unreadable":1,"folder":false}],"news":0}
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  expect text "device-status-old" == "Couldn’t sync. Last seen 3 days ago"
+  expect text "device-status-partial" == "History synced. 1 item unavailable"
 
 test "joining somebody else's devices asks before it leaves yours":
   answer call "join" with {"with":null,"heard":0,"others":["Desk","Tablet"]}

@@ -225,7 +225,7 @@ pub(crate) fn door(shelf: &Shelf) -> R<Option<String>> {
 pub(crate) fn pair(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let door = door(&shelf)?.ok_or(
-        "Your other device has to be able to reach this one. Leave `ferry share --network` running, then try again",
+        "Leave `ferry share --network FOLDER` running in another terminal. Use the same shelf folder for both commands",
     )?;
     if a.yes("again") {
         part(&shelf, a.home)?;
@@ -263,7 +263,7 @@ fn paired(shelf: &Shelf, home: &Path, once: Print) -> R<Option<Vec<u8>>> {
     if fits && shelf.used(&kept)? { ours::secret(home, false).map(Some) } else { Ok(None) }
 }
 pub(crate) fn join(a: &Asked) -> R<Answer> {
-    let wrong = "That isn't a pairing link. Copy the whole line that `ferry pair` printed";
+    let wrong = "That isn't a pairing link. Copy just the ferry:// link from `ferry pair FOLDER`";
     let said = a.text("link").and_then(|link| link.strip_prefix(SCHEME));
     let (at, rest) = said.and_then(|link| link.split_once("/?pair=")).ok_or(wrong)?;
     let (once, key) = rest.split_once('#').ok_or(wrong)?;
@@ -328,7 +328,7 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
         );
     }
     if all.is_empty() {
-        text = "Only this device is yours so far. `ferry pair` adds another".into();
+        text = "Only this device is yours so far. Run `ferry pair FOLDER` to add another".into();
     }
     Ok(Answer { well, ..Answer::new(json!({ "devices": all, "news": news }), text.trim_end().into()) })
 }

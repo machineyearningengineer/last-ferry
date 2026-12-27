@@ -32,19 +32,25 @@ component Yours:
         for d in devices key=d.id:
           column(gap=2, width="100%"):
             text(d.name, class=Strong, color=look.ink, line-clamp=1)
-            text(d.why != none ? `Can’t reach it now.${ago(d.on)}` : d.link == none ? `It calls when it’s open.${ago(d.on)}` : d.unreadable > 0 ? `${many(d.unreadable, "chapter")} there can’t be read` : "Up to date", class=Small, color=look.sub)
+            text(d.why != none ? `Couldn’t sync.${ago(d.on)}` : d.link == none ? `Connects when open.${ago(d.on)}` : d.heard == none ? "Waiting to sync" : d.unreadable > 0 ? `History synced. ${many(d.unreadable, "item")} unavailable` : "Reading history synced", class=Small, color=look.sub, testId=`device-status-${d.id}`)
         if devices.isEmpty() && !asking:
-          text("Read on more than one? Pair them, and each keeps your place. No account.", color=look.sub, testId="no-devices")
+          text("Pair only your own devices. They share your library, bookmarks and reading history.", color=look.sub, testId="no-devices")
         if adding || (devices.isEmpty() && !asking):
-          text((mac ? "On the other one, type “ferry pair” in Terminal, then paste its link here." : "On your computer, type “ferry pair” in Terminal. Point this phone’s camera at the code it shows, or paste the link here."), color=look.sub)
           Field(value=link, typed=typed, send=join, hint="ferry://…", says="Pairing link", id="pair-link")
           if wrong != "":
             text(wrong, color=look.alarm, role="alert", testId="pair-wrong")
           if leaving != "":
             text(`This ${mac ? "Mac" : "phone"} already shares with ${leaving}. Pairing with this one leaves them.`, color=look.ink, role="alert", testId="pair-leaving")
-          elif link.trim() != "":
+          elif link.trim() != "" && !devices.isEmpty():
             text("Only do this with a computer of your own. You’ll share your library and what you’ve read.", class=Small, color=look.sub)
           Go(says=(joining ? "Pairing…" : leaving != "" ? "Leave them and pair" : "Pair"), press=join, off=(link.trim() == "" || joining), id="pair-go")
+          if link.trim() == "":
+            column(gap=8, width="100%"):
+              text("On the computer with your shelf, leave this running in Terminal. Replace ~/Comics with your folder in both commands.", color=look.sub)
+              text("ferry share --network ~/Comics", class=Strong, color=look.ink, testId="pair-share")
+              text("In a second Terminal window, run", class=Small, color=look.sub)
+              text("ferry pair ~/Comics", class=Strong, color=look.ink, testId="pair-command")
+              text((mac ? "Paste the one-use link here within 10 minutes." : "Scan the code with your camera or paste the link here within 10 minutes."), color=look.sub)
         elif !devices.isEmpty():
           Plain(says="Add another", press=more, id="devices-more")
         // Only worth saying once there's somebody to leave a note for.

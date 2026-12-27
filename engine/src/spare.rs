@@ -177,7 +177,7 @@ fn restore(a: &Asked) -> R<Answer> {
     text += &match left.1 {
         Ok(false) => String::new(),
         Ok(true) => {
-            ". Pair each of your devices again with `ferry pair`. Until you do, whoever has the old computer can \
+            ". Pair each of your devices again with `ferry pair FOLDER`. Until you do, whoever has the old computer can \
                      still read from them"
                 .into()
         }

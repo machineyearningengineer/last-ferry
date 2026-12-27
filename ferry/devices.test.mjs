@@ -29,7 +29,7 @@ for (const [who, name] of [["desk", "Night Garden"], ["tablet", "night_garden (s
 const works = async who => (await ferry(who, "shelf")).is.works, release = async (who, n) => (await works(who)).find(w => w.pages === n).release
 const page = async (who, n = 5) => (await works(who)).find(w => w.pages === n).page ?? null
 
-{ const early = await ferry("desk", "pair"); T("pairing says what it needs first", early.code === 2 && /share --network/.test(early.said)); const alone = await ferry("desk", "sync"); T("and with one device there's nobody to ask", alone.code === 0 && alone.is.devices.length === 0) }
+{ const early = await ferry("desk", "pair"); T("pairing says what it needs first", early.code === 2 && /share --network FOLDER/.test(early.said)); const alone = await ferry("desk", "sync"); T("and with one device there's nobody to ask", alone.code === 0 && alone.is.devices.length === 0) }
 const link = await share("desk"), key = link.split("#")[1]
 await ferry("desk", "read", await release("desk", 5), "--page", "4")
 // Advance only the disposable shelf's deadline. A second link below checks the real lifetime.
