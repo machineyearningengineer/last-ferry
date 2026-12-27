@@ -6,6 +6,7 @@ use crate::shelf::{
     fixes::tests::{Made, Reader, made, three},
 };
 use proptest::prelude::*;
+mod bookmarks;
 mod choices;
 
 /// One thing somebody does: to which version, what, and on which page.
@@ -241,18 +242,6 @@ fn somebody_elses_edition_is_another_thing() {
     does(live, &all[0], (0, 0, 2));
     live.put_back_all().unwrap();
     assert_eq!((page(live, &all[0]), page(live, &all[1])), (Some(2), Some(3)));
-}
-#[test]
-fn a_bookmark_is_the_same_one_on_another_page() {
-    let old = made(5, &[1, 2, 3], 1, None);
-    let all = [old.clone(), made(5, &[1, 9, 2, 3], 2, Some(old.print()))];
-    let reader = Reader::with(&[&all[0], &all[1]]);
-    let live = &reader.shelf;
-    runs(live, &all, &[(0, 4, 2), (0, 4, 3)]);
-    assert_eq!(marks(live, &all[1]), [3, 4]);
-    does(live, &all[1], (1, 5, 3)); // page 2 of the old one
-    live.put_back_all().unwrap();
-    assert_eq!((marks(live, &all[0]), marks(live, &all[1])), (vec![2], vec![]));
 }
 #[test]
 fn what_ferry_had_still_to_do_does_not_stop_it() {
