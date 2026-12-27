@@ -1,11 +1,11 @@
 #!/bin/bash
-# Exact compiles the Swift 5 host and links the executable in two calls.
+# Exact compiles LocalFerry and ExactHost with different driver arguments.
 # Swift records input paths even for some implicit runtime checks.
 set -eu
-if [[ ${1-} == --sdk && ${2-} == macosx && ${3-} == swiftc ]]; then
+if [[ ${1-} == swiftc || ( ${1-} == --sdk && ${2-} == macosx && ${3-} == swiftc ) ]]; then
   previous=
   for arg in "$@"; do
-    if [[ $previous == -module-name && $arg == ExactHost ]]; then
+    if [[ $previous == -module-name && ( $arg == ExactHost || $arg == LocalFerry ) ]]; then
       cd "$FERRY_SOURCE_ROOT"
       inputs=()
       for input in "$@"; do

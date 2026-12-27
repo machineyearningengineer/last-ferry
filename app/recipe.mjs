@@ -66,5 +66,11 @@ export async function prepare({ mode, path, here, exact, sdk, door, mac, deploym
   const wrapper = resolve(tools, "xcrun")
   copyFileSync(resolve(here, "recipe-xcrun.sh"), wrapper)
   chmodSync(wrapper, 0o700)
-  return { env, recheck, exactPath: tools + ":" + env.PATH }
+  async function checkOutput() {
+    await recheck()
+    const binary = readFileSync(resolve(here, ".exact/build/macos/Ferry.app/Contents/MacOS/Ferry"))
+    if (binary.includes(Buffer.from(realpathSync(ferry) + sep)))
+      throw Error("The Mac executable still contains its checkout path. Check the Swift build inputs.")
+  }
+  return { env, recheck: checkOutput, exactPath: tools + ":" + env.PATH }
 }

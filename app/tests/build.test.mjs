@@ -2,7 +2,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -24,6 +24,7 @@ function setup(t) {
     file("Ferry/app/" + name, readFileSync(new URL("../" + name, import.meta.url)))
   for (const name of ["icon.swift", "app.json", "door/ferry.h", "door/ComicArchive.h", "door/module.modulemap"])
     file("Ferry/app/" + name, name)
+  file("Ferry/app/.exact/build/macos/Ferry.app/Contents/MacOS/Ferry", "synthetic app")
   file("Ferry/target/aarch64-apple-darwin/release/libferry_door.a", "fixture")
   file("Exact/target/release/exact", '#!/bin/sh\necho "$*" >> "$HOME/trace"\n')
   tool("git", 'case "$2" in HEAD*) echo "$2";; esac')
@@ -110,17 +111,18 @@ test("two clean Swift hosts keep paths out of both source locations and linker r
   { skip: process.platform !== "darwin" }, t => {
     const { root, file } = setup(t)
     const wrapper = join(root, "Ferry/app/recipe-xcrun.sh")
-    const build = name => {
+    const build = (name, module) => {
       const cwd = join(root, name)
       const source = join(cwd, "Source.swift")
-      const object = join(cwd, "ExactHost.o")
+      const object = join(cwd, module + ".o")
       const binary = join(cwd, "Ferry")
       file(name + "/Source.swift", "@main struct App { static func main() { print(#filePath) } }")
       function swift(...args) {
-        const r = spawnSync("/bin/bash", [wrapper, "--sdk", "macosx", "swiftc", ...args], { cwd:root, env:{...process.env,FERRY_SOURCE_ROOT:cwd}, encoding: "utf8" })
+        const driver = module === "LocalFerry" ? ["swiftc"] : ["--sdk", "macosx", "swiftc"]
+        const r = spawnSync("/bin/bash", [wrapper, ...driver, ...args], { cwd:root, env:{...process.env,FERRY_SOURCE_ROOT:cwd}, encoding: "utf8" })
         assert.equal(r.status, 0, r.stderr)
       }
-      swift("-parse-as-library", "-swift-version", "5", "-module-name", "ExactHost", source, "-emit-object", "-o", object)
+      swift("-parse-as-library", "-swift-version", "5", "-module-name", module, source, "-emit-object", "-o", object)
       swift(object, "-Xlinker", "-dead_strip", "-o", binary)
       const result = spawnSync(binary, [], { cwd, encoding: "utf8" })
       assert.equal(result.status, 0, result.stderr)
@@ -129,7 +131,9 @@ test("two clean Swift hosts keep paths out of both source locations and linker r
       assert.equal(bytes.includes(Buffer.from(root)), false)
       return bytes
     }
-    assert.ok(build("one").equals(build("second copy")), "Swift host changed with checkout path")
+    for (const module of ["ExactHost", "LocalFerry"]) {
+      assert.ok(build("one", module).equals(build("second copy", module)), module + " changed with checkout path")
+    }
   })
 
 test("compare signed Mac bundles on copies and catch changed resources and invalid signatures",
@@ -197,4 +201,11 @@ test("offline source snapshot restores one exact revision without other refs or 
   assert.equal(read("copy/work"),"b")
   assert.ok(!existsSync(join(root,"copy/untracked")))
   assert.equal(git(join(root,"copy"),"rev-parse","HEAD"),revision)
+})
+
+test("refuse the build if a compiler change brings absolute source paths back", t => {
+  const { run, record, root, file } = setup(t)
+  record()
+  file("Ferry/app/.exact/build/macos/Ferry.app/Contents/MacOS/Ferry", join(realpathSync(root),"Ferry/app/Local.swift"))
+  assert.match(run("--recipe").stderr,/still contains its checkout path/)
 })
