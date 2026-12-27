@@ -486,7 +486,7 @@ export async function matchUp(id: string, series: string, yes: boolean): Promise
   await act("remember", yes ? { id, series } : { id, not: series });
   return true;
 }
-type Trial = { source: string; whole: boolean; fresh: number; more: number; filled: number; same: number; removed: number; lost: number; parts: number; hides: number; scores: number; notes: number; odd: string[]; rows: Kept[] };
+type Trial = { picks: string; uncertain: number; review: (BackupChoice & { choices: BackupChoice[]; separate: boolean })[]; source: string; whole: boolean; fresh: number; more: number; filled: number; same: number; removed: number; lost: number; parts: number; hides: number; scores: number; notes: number; odd: string[]; rows: Kept[] };
 type MatchedField = { key: string; name: string; heading: string };
 export async function csvHeadings(file: string): Promise<{ names: string[]; fields: MatchedField[] }> {
   const { headers, fields } = await act("import", { file, headings: true });
@@ -495,12 +495,14 @@ export async function csvHeadings(file: string): Promise<{ names: string[]; fiel
   return { names: headers, fields: Object.entries(labels).map(([key, name]) => ({ key, name, heading: suggestions.get(key) ?? "" })) };
 }
 // A list from somewhere else: a file, or your name at a place that can be asked. `only` says what it would bring, and changes nothing.
-export async function importList(file: string, from: string, name: string, only: boolean, fields: MatchedField[]): Promise<Trial> {
+export async function importList(file: string, from: string, name: string, only: boolean, fields: MatchedField[], previous: string, row: string, choice: string): Promise<Trial> {
+  const picks = previous ? JSON.parse(previous) : {};
+  const resolve = JSON.stringify(row ? { ...picks, ...Object.fromEntries([[row, choice]]) } : picks);
   const columns = fields.length ? { columns: JSON.stringify(Object.fromEntries(fields.map(f => [f.key, f.heading]))) } : {};
-  const it = await act("import", { ...(file ? { file, ...columns } : { from, name }), try: only, most: 50 });
+  const it = await act("import", { ...(file ? { file, ...columns } : { from, name }), try: only, most: 50, resolve });
   const odd = it.odd.map((o: { title: string; why: string }) => `${o.title}. ${o.why}`);
   return {
-    source: it.from, whole: it.whole, fresh: it.new, more: it.more, filled: it.filled, same: it.same, removed: it.removed, lost: it.left, parts: it.parts, hides: it.private, scores: it.scores, notes: it.notes, odd: [...new Set<string>(odd)], rows: it.rows.map(told),
+    picks: resolve, uncertain: it.uncertain, review: it.review, source: it.from, whole: it.whole, fresh: it.new, more: it.more, filled: it.filled, same: it.same, removed: it.removed, lost: it.left, parts: it.parts, hides: it.private, scores: it.scores, notes: it.notes, odd: [...new Set<string>(odd)], rows: it.rows.map(told),
   };
 }
 // The engine writes it, and then you choose where it goes.

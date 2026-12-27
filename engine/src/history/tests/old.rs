@@ -89,7 +89,7 @@ fn what_you_said_yourself_stays_until_a_list_is_further() {
 fn a_link_or_a_day_is_worth_bringing_in() {
     let home = Home::new("filled");
     home.ask("remember", json!({ "title": "Mars Mail & Co", "upto": "50", "state": "reading" })).unwrap();
-    let said = home.ask("import", json!({ "file": home.file("a", xml("12", "Reading").as_bytes()) })).unwrap();
+    let said = home.resolve(xml("12", "Reading").as_bytes(), home.one("mars")["id"].as_str().unwrap());
     assert_eq!((counts(&said), &said["filled"]), ([0, 0, 0, 0], &json!(1)));
     assert_eq!(home.one("mars")["began"], "2019-05");
     assert_eq!(home.import(xml("12", "Reading").as_bytes()), [0, 0, 1, 0]);
@@ -124,7 +124,7 @@ fn a_pause_from_before_you_carried_on_is_over() {
     assert_eq!(home.one("mars")["state"], "paused");
 }
 #[test]
-fn only_a_link_you_removed_or_the_same_name_is_what_you_removed() {
+fn a_removed_link_stays_removed_even_with_another_live_title() {
     let home = Home::new("mars");
     home.ask("remember", json!({ "title": "Mars", "link": "mal/manga:1" })).unwrap();
     home.ask("remember", json!({ "link": "mal/manga:1", "off": true })).unwrap();

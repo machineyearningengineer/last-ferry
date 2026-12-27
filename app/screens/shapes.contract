@@ -68,7 +68,9 @@ type Kept = { id: string, title: string, kind: string, along: string, upto: stri
 type Named = { id: string, title: string }
 type Memory = { all: Kept[100], count: number }
 // What a list from somewhere else would bring.
-type Trial = { source: string, whole: bool, fresh: number, more: number, filled: number, same: number, removed: number, lost: number, parts: number, hides: number, scores: number, notes: number, odd: string[50], rows: Kept[50] }
+type MatchOption = { id: string, title: string, state: string, upto: string }
+type MatchRow = { id: string, title: string, state: string, upto: string, choices: MatchOption[50], separate: bool }
+type Trial = { picks: string, uncertain: number, review: MatchRow[50], source: string, whole: bool, fresh: number, more: number, filled: number, same: number, removed: number, lost: number, parts: number, hides: number, scores: number, notes: number, odd: string[50], rows: Kept[50] }
 type Found = { series: Series[60], guess: bool }
 type Shelf = { series: Series[60], next: string? }
 // A row of the shelf. It has series, or piles, or what's in an open pile.
