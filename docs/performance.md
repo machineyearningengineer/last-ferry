@@ -19,6 +19,10 @@ Run `cargo test -p ferry-engine one_change_among -- --nocapture` for the 8,500-e
 
 Run `FERRY_LARGE_SYNC=1 cargo test -p ferry-engine one_change_among -- --nocapture` for the 20,000-entry comparison. It repeats the edit on a second copy without cached file metadata and checks that both produce the same signed notice. Reusing verified metadata reduced folder reads from 2,009,951 to 32,912 bytes. Both runs wrote 32,912 bytes. These counts cover file contents only. Filesystem metadata, local database work and cloud transfer costs are separate.
 
+For direct pairing, run `node ferry/devices.test.mjs` after a release build. One page turn changes both the chapter position (`place`) and the device’s current location (`now`). This test checks both values, reopening and a repeat sync. The folder measurements above change one fact.
+
+Run `node ferry/bigpush.test.mjs` for a first sync with only the receiving device listening. Set `OLD_FERRY` to an earlier executable to check compatibility. The fixture transfers 32,000 titles and a removed bookmark. The sender fits whole rows into ordinary notes of at most 16 MiB, including punctuation, escaping and the authentication tag. It waits for each reply. If a reply is lost, the next sync compares the receiving shelf again. Run `cargo test -p ferry-engine interrupted_direct_push` for that case.
+
 Each device keeps the last complete history fingerprint and a local cache of file identity, size and timestamps. A changed stamp triggers a byte comparison. Losing the cache costs extra reads on the next edit. A newly paired device that sees a notice before all its pieces arrive waits for the missing files. A device that already held that exact history can repair it when publishing a change.
 
 For a regression, reproduce it first. Keep a test that fails on the old code. If the fix crosses a boundary, test both sides together.

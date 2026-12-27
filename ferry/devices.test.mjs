@@ -1,6 +1,7 @@
 // Your own devices, checked from outside: real ferries that pair, swap what was read, and are told to stop. node ferry/devices.test.mjs
 import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
+import { DatabaseSync } from "node:sqlite"
 import { randomBytes } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { connect, createServer } from "node:net"
@@ -47,6 +48,30 @@ await new Promise(ok => tap.listen(0, "127.0.0.1", ok))
 { const r = await ferry("stranger", "join", join); T("the link doesn't work twice", r.code === 2 && !existsSync(`${tmp}/stranger-data/ours`), r.said.trim().slice(0, 90)) }
 
 const both = async () => { const r = await ferry("tablet", "sync"); return r.code === 0 ? r.is.devices : r.said }
+// A normal page turn updates both the chapter position and the device's own position.
+// Watch the tablet push both facts to the desk before any folder is connected.
+{
+  const positions = who => {
+    const db = new DatabaseSync(`${tmp}/${who}-data/yours.db`, { readOnly: true })
+    try {
+      return db.prepare(`select lower(hex(p.about)) as chapter, p.value as page, p.at as turned,
+        hex(n.about) as device, n.at as moved from fact p join fact n
+        on n.value = lower(hex(p.about)) || ' ' || p.value
+        where p.what = 'place' and n.what = 'now' and p.value = '3'`).all()
+    } finally { db.close() }
+  }
+  const turned = await ferry("tablet", "read", await release("tablet", 5), "--page", "3")
+  const local = positions("tablet"), before = positions("desk"), peers = await both()
+  T("one page turn pushes both place and now directly to a paired device",
+    turned.code === 0 && local.length === 1 && !before.length && peers.length === 1 && peers[0].link &&
+    JSON.stringify(positions("desk")) === JSON.stringify(local))
+  const resume = (await ferry("desk", "reading")).is.series[0]?.now
+  const id = await release("desk", 5), opened = await ferry("desk", "pages", id)
+  T("the other shelf resumes the same chapter and page after reopening",
+    resume?.release === id && resume.page === 3 && resume.place === "3" && opened.is.page === 3 && !opened.is.done)
+  await both()
+  T("a repeated sync preserves both positions and their original times", JSON.stringify(positions("desk")) === JSON.stringify(local))
+}
 { await ferry("tablet", "read", await release("tablet", 5), "--page", "5"); await ferry("tablet", "mark", await release("tablet", 3), "--page", "2"); const r = await both(); T("each knows the other is there", r.every(d => d.name && d.link) && (await ferry("desk", "sync")).is.devices.every(d => d.name && d.link === null)); T("what you read on one is on the other", await page("desk") === 5 && r.length === 1, JSON.stringify(r)); T("so is what you marked", (await ferry("desk", "marks")).is.marks?.length === 1) }
 { await ferry("desk", "read", await release("desk", 5), "--off"); await both(); T("taking it back sticks on both", await page("tablet") === null && await page("desk") === null); await both(); await both(); T("and it stays taken back", await page("tablet") === null && await page("desk") === null) }
 { const id = async who => (await ferry(who, "series")).is.series[0].id; await ferry("tablet", "turn", await id("tablet"), "rtl"); await both(); const at = await ferry("desk", "shelf", "--series", await id("desk")); const way = await ferry("desk", "pages", await release("desk", 3)); T("a choice for a series finds it under another folder name", way.is.way === "rtl", JSON.stringify(way.is.way ?? at.is).slice(0, 60)) }

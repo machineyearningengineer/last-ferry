@@ -79,6 +79,9 @@ fn pieces(facts: &[Fact]) -> Vec<&[Fact]> {
 
 /// How a fact is written in a note: about, what, spot, value, at.
 type Row = (String, String, i64, String, i64);
+fn row(f: &Fact) -> Row {
+    (hex(&f.about), f.what.clone(), f.spot, f.value.clone(), f.at)
+}
 /// The shape of a note. Any other is from a newer Ferry.
 const SHAPE: u32 = 1;
 
@@ -157,14 +160,15 @@ impl Ours {
     /// The same words always close to the same bytes. This cipher is made for that: all it gives away is that two notes are
     /// the same.
     fn shut(&self, inside: serde_json::Value) -> R<(Print, Vec<u8>)> {
-        let mut note = serde_json::to_vec(&(SHAPE, inside))?;
+        self.sealed(serde_json::to_vec(&(SHAPE, inside))?)
+    }
+    fn sealed(&self, mut note: Vec<u8>) -> R<(Print, Vec<u8>)> {
         self.seal
             .seal_in_place_append_tag(Nonce::assume_unique_for_key([0; NONCE_LEN]), Aad::empty(), &mut note)
             .map_err(|_| "couldn't close the note")?;
         Ok((Print::of(&note), note))
     }
     fn shut_facts<'a>(&self, facts: impl IntoIterator<Item = &'a Fact>) -> R<(Print, Vec<u8>)> {
-        let row = |f: &Fact| -> Row { (hex(&f.about), f.what.clone(), f.spot, f.value.clone(), f.at) };
         self.shut(facts.into_iter().map(|f| serde_json::json!(row(f))).collect())
     }
     pub(crate) fn close(&self, facts: &[Fact]) -> R<Closed> {
@@ -221,6 +225,9 @@ impl Ours {
     /// Swaps what's new with one place, and says how many facts were new here. Only what the other doesn't have is given. A
     /// note that's lost or damaged is only written again, because every device has everything it knows.
     pub(crate) fn swap(&self, shelf: &Shelf, with: &mut dyn Spot) -> R<usize> {
+        self.swap_limit(shelf, with, MOST as usize)
+    }
+    fn swap_limit(&self, shelf: &Shelf, with: &mut dyn Spot, limit: usize) -> R<usize> {
         // An unreachable device or folder needs no copy of our reading history.
         let name = Thing::Newest(self.name());
         let theirs = match with.get(name, Latest::MOST)?.map(|notice| list::open::<Latest>(&notice, self.name())) {
@@ -260,8 +267,12 @@ impl Ours {
             // They have what they told us, and every piece that was the same.
             let ours = pieces(&facts).into_iter().zip(&mine.notes).filter(|(_, (print, _))| notes.contains(print));
             let known: HashSet<&Fact> = said.iter().chain(ours.flat_map(|(some, _)| some)).collect();
-            let new = self.shut_facts(now.iter().filter(|f| !known.contains(f)))?.1;
-            with.put(name, &all, &new, &notes)?;
+            let new = now.iter().filter(|f| !known.contains(f));
+            if folder {
+                with.put(name, &all, &self.shut_facts(new)?.1, &notes)?;
+            } else {
+                self.push(new, limit, |bytes| with.put(name, &all, bytes, &notes))?;
+            }
         }
         if let Some(f) = with.folder() {
             f.save(shelf, &all)?;
@@ -304,6 +315,7 @@ impl Spot for Device {
     }
 }
 mod folder;
+mod push;
 pub(crate) use folder::Folder;
 
 #[cfg(test)]
@@ -313,6 +325,74 @@ mod tests {
 
     fn fact(about: u8, value: &str, at: i64) -> Fact {
         Fact { about: vec![about; 32], what: "place".into(), spot: 0, value: value.into(), at }
+    }
+    #[test]
+    fn direct_batches_include_escaping_commas_and_seal_in_the_limit() -> R<()> {
+        let ours = Ours::from(&[3; 32])?;
+        let facts = (1..=5).map(|n| Fact { what: "note".into(), ..fact(n, "海\n\"\\", 9) }).collect::<Vec<_>>();
+        let limit = ours.shut_facts(&facts[..2])?.1.len();
+        let mut received = vec![];
+        ours.push(facts.iter(), limit, |bytes| {
+            assert!(bytes.len() <= limit);
+            received.push(bytes.to_vec());
+            Ok(())
+        })?;
+        assert_eq!(received.len(), 3);
+        for (bytes, expected) in received.iter().zip(facts.chunks(2)) {
+            assert_eq!(*bytes, ours.shut_facts(expected)?.1);
+            assert_eq!(ours.open(bytes.clone())?, expected);
+        }
+        let small = ours.shut_facts(&facts[..1])?.1.len() - 1;
+        assert!(ours.push(facts.iter(), small, |_| panic!("oversized request")).is_err());
+        ours.push([].iter(), limit, |_| panic!("empty request"))
+    }
+
+    #[test]
+    fn interrupted_direct_push_retries_only_missing_facts_and_keeps_removals() -> R<()> {
+        struct Direct<'a> {
+            ours: &'a Ours,
+            peer: &'a Shelf,
+            snapshot: Option<Closed>,
+            sent: Vec<Fact>,
+            interrupt: bool,
+        }
+        impl Spot for Direct<'_> {
+            fn get(&mut self, thing: Thing, _: u64) -> R<Option<Vec<u8>>> {
+                Ok(match thing {
+                    Thing::Newest(_) => {
+                        Some(self.snapshot.insert(self.ours.close(&self.peer.facts()?)?).notice.clone())
+                    }
+                    Thing::File(p) => self.snapshot.as_ref().and_then(|s| s.note(&p).cloned()),
+                    _ => None,
+                })
+            }
+            fn put(&mut self, _: Thing, _: &Closed, new: &[u8], _: &[Print]) -> R<()> {
+                assert!(new.len() as u64 <= MOST);
+                let facts = self.ours.open(new.to_vec())?;
+                self.peer.hear(&facts)?;
+                self.sent.extend(facts);
+                if self.interrupt {
+                    return Err("reply lost".into());
+                }
+                Ok(())
+            }
+        }
+        let desk = Desk::new("direct-retry");
+        let (ours, here, there) = (Ours::from(&[3; 32])?, desk.shelf(1), desk.shelf(2));
+        let facts = (1..=12).map(|n| fact(n, if n == 1 || n == 12 { "" } else { "4" }, 9)).collect::<Vec<_>>();
+        here.hear(&facts)?;
+        there.hear(&[fact(1, "8", 2), fact(12, "8", 2)])?;
+        let mut direct = Direct { ours: &ours, peer: &there, snapshot: None, sent: vec![], interrupt: true };
+        assert!(ours.swap_limit(&here, &mut direct, 250).is_err());
+        assert!(!direct.sent.is_empty() && direct.sent.len() < facts.len());
+        direct.interrupt = false;
+        ours.swap_limit(&here, &mut direct, 250)?;
+        assert_eq!(direct.sent, facts);
+        assert_eq!(here.facts()?, there.facts()?);
+        direct.sent.clear();
+        ours.swap(&here, &mut direct)?;
+        assert!(direct.sent.is_empty());
+        Ok(())
     }
     struct Desk(std::path::PathBuf);
     impl Desk {
