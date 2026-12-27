@@ -37,6 +37,8 @@ pub enum Thing {
     File(Print),
     /// Which pages of a release are here.
     Have(Print),
+    /// A fresh read of every page before another device lets go.
+    Verified(Print),
     /// The way in for one more device of yours. It works once.
     Pair(Print),
 }
@@ -53,6 +55,7 @@ impl Thing {
         match kind {
             "by" => PublicKey::read(name.strip_suffix(".json")?).map(Thing::Newest),
             "f" => print.map(Thing::File),
+            "verified" => print.map(Thing::Verified),
             "have" => print.map(Thing::Have),
             "work" => print.map(Thing::Work),
             "pair" => print.map(Thing::Pair),
@@ -74,6 +77,7 @@ impl Thing {
             Thing::Places => "/places".into(),
             Thing::Work(print) => format!("/work/{print}"),
             Thing::File(print) => format!("/f/{print}"),
+            Thing::Verified(print) => format!("/verified/{print}"),
             Thing::Have(print) => format!("/have/{print}"),
             Thing::Pair(print) => format!("/pair/{print}"),
         }
@@ -122,6 +126,7 @@ impl Request {
         let owner = caller == Caller::Owner && self.sees_all(caller);
         self.thing.filter(|thing| match thing {
             Thing::State | Thing::Works | Thing::Places | Thing::Work(_) => owner,
+            Thing::Verified(_) => caller == Caller::Mine && !self.only_head && self.from == 0,
             Thing::Pair(_) => caller == Caller::Pairing,
             Thing::Line(_) => caller != Caller::Stranger,
             Thing::Newest(_) if self.gives.is_some() => caller == Caller::Mine,
