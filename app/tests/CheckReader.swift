@@ -22,6 +22,8 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     stage.held = { menu = $0 }
     stage.middle = { controls += 1 }
     stage.beyond = { next = $0 }
+    var shortcuts: [String] = []
+    stage.shortcut = { shortcuts.append($0) }
     func tree(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { tree($0) } }
     var look = Stage.Look(rows: """
       [[{"at":1,"print":"cover","alt":"A moonlit pier.","wide":400,"tall":600,"opens":true}],
@@ -42,6 +44,13 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     let cover = tree(stage).first { $0.accessibilityIdentifier() == "page-1" }!
     precondition(cover.accessibilityRole() == .image && cover.accessibilityLabel() == "Page 1. A moonlit pier.")
     precondition(on == 1 && stage.accessibilityPerformShowMenu() && menu == 1, "The cover is on the right")
+    for digit in 0...9 { key(String(digit)) }
+    key("4", repeated: true)
+    key("f", .command)
+    key("g", .command)
+    key("\r", .command)
+    precondition(shortcuts == (0...9).map(String.init) + ["contents", "page", "return"])
+    precondition(on == 1 && controls == 0)
     // A chapter shortcut must never turn a page, even at either end of a series.
     key("\u{f703}", [.shift, .function])
     precondition(next == 1 && on == 1, "Shift-Right should request the next chapter")

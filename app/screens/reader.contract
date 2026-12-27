@@ -1,8 +1,11 @@
 use Gaps, Open, Strip, many from "./shapes.contract"
-use Dial from "../look/choice.contract"
+use Dial, Names, Pick from "../look/choice.contract"
 use Go, Pale, Round, chevron from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use { book-pages, give, long-page, strip-place, Spot } from "local/ferry"
+
+// A page covers an interval. In a 100-page chapter the 50% boundary starts page 51.
+fn pageAtPercent(total: number, percent: number) -> number = min(total, 1 + floor(total * percent / 100))
 
 // What the last leaf says.
 fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
@@ -149,11 +152,28 @@ members App:
   action enterPage:
     drag = 0
     nav = push(nav, path("pageentry"))
+  action jumpFromHere(n: number):
+    if ready && n != on && n >= 1 && n <= total && round(n) == n:
+      back_to = on
+      goTo(n)
+      bars = true
   action jumpToPage(n: number):
     if ready && n >= 1 && n <= total && round(n) == n:
-      if n != on:
-        goTo(n)
+      jumpFromHere(n)
       nav = back(nav)
+  action readerKey(key: string):
+    if top(nav).name == "read" && ready && !strip:
+      if key == "contents":
+        toContents()
+      elif key == "page":
+        enterPage()
+      elif key == "return":
+        if back_to > 0:
+          goBack()
+      else:
+        let digit = parseNumber(key) ?? -1
+        if digit >= 0 && digit <= 9 && digit == round(digit):
+          jumpFromHere(pageAtPercent(total, digit * 10))
   action goBack:
     let n = back_to
     goTo(n)
@@ -307,6 +327,7 @@ component Reader:
     held: action
     turned: action
     beyond: action
+    shortcut: action
     middle: action
     moved: action
     rested: action
@@ -349,7 +370,7 @@ component Reader:
                     column(width="100%", max-width="22rem"):
                       Go(says="Go on", press=next, off=false, id="go-on")
     else:
-      book-pages(rows=it.book, base=at, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, held=held, turned=turned, beyond=beyond, middle=middle, position="absolute", inset=0, testId="book")
+      book-pages(rows=it.book, base=at, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, position="absolute", inset=0, testId="book")
 
 // Entering a page changes nothing until Go. Return and the button use the same check.
 component PageEntry:
@@ -361,19 +382,27 @@ component PageEntry:
   inject:
     look: Look
   state typed = ""
-  derive n = parseNumber(typed.trim()) ?? 0
-  derive valid = n >= 1 && n <= total && round(n) == n && typed.trim() == `${n}`
+  state unit = "page"
+  derive percent = unit == "percent"
+  derive n = parseNumber(typed.trim()) ?? -1
+  derive valid = total > 0 && n >= (percent ? 0 : 1) && n <= (percent ? 100 : total) && round(n) == n && typed.trim() == `${n}`
+  derive destination = percent ? pageAtPercent(total, n) : n
+  action chooseUnit(value: string):
+    if value != unit:
+      typed = ""
+      unit = value
   action typePage(value: string):
     typed = value
   action submitPage:
     if valid:
-      jump(n)
+      jump(destination)
   view:
     column(width="100%", gap=12, padding=`8px ${edge}px 24px`, box-sizing="border-box"):
-      input(value=typed, input=typePage, submit=submitPage, inputmode="numeric", autofocus=true, enterkeyhint="go", placeholder=`Page ${on} of ${total}`, aria-label=`Page number, 1 to ${total}`, appearance="none", width="100%", min-height=54, box-sizing="border-box", padding="0 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="page-number")
+      Names(says="Jump by", all=[Pick(id="page", says="Page", icon=""), Pick(id="percent", says="Percent", icon="")], is=unit, pick=chooseUnit, id="page-unit")
+      input(value=typed, input=typePage, submit=submitPage, inputmode="numeric", autofocus=true, enterkeyhint="go", placeholder=(percent ? "0–100%" : `Page ${on} of ${total}`), aria-label=(percent ? "Percent, 0 to 100" : `Page number, 1 to ${total}`), appearance="none", width="100%", min-height=54, box-sizing="border-box", padding="0 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="page-number")
       if typed.trim() != "" && !valid:
-        text(`Enter a whole page number from 1 to ${total}.`, class=Small, color=look.alarm, role="alert", testId="page-invalid")
-      Go(says="Go", press=submitPage, off=(!valid), id="page-go")
+        text(percent ? "Enter a whole percentage from 0 to 100." : `Enter a whole page number from 1 to ${total}.`, class=Small, color=look.alarm, role="alert", testId="page-invalid")
+      Go(says=(valid && percent ? `Go to page ${destination}` : "Go"), press=submitPage, off=(!valid), id="page-go")
 
 // They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
 component Bars:

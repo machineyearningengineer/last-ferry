@@ -9,6 +9,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     var sides: Bool { wide && turn == "curl" }
   }
   var turned: (Int, Int) -> Void = { _, _ in }
+  var shortcut: (String) -> Void = { _ in }
   var beyond: (Int) -> Void = { _ in }
   var middle: () -> Void = {}
   /// Somebody wants to do something with this page.
@@ -203,7 +204,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   override var canBecomeFirstResponder: Bool { true }
   override var keyCommands: [UIKeyCommand]? {
     let keys = [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, " "]
-    return keys.flatMap { key in
+    let turns: [UIKeyCommand] = keys.flatMap { key in
       [UIKeyModifierFlags(), .shift].map { flags in
         let command = UIKeyCommand(input: key, modifierFlags: flags, action: #selector(pressed))
         command.wantsPriorityOverSystemBehavior = true
@@ -216,6 +217,17 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
         return command
       }
     }
+    return turns + Self.readerKeys.map { key in
+      let command = UIKeyCommand(input: key.input, modifierFlags: key.command ? .command : [], action: #selector(navigate))
+      command.discoverabilityTitle = key.title
+      return command
+    }
+  }
+  @objc private func navigate(_ command: UIKeyCommand) {
+    guard !busy, let key = Self.readerKeys.first(where: {
+      $0.input == command.input && $0.command == command.modifierFlags.contains(.command)
+    }) else { return }
+    shortcut(key.action)
   }
   @objc private func pressed(_ key: UIKeyCommand) {
     let right = key.input == UIKeyCommand.inputRightArrow

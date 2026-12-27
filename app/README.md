@@ -67,7 +67,8 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 | See the chapters | Tap a cover, including the big one you’re in the middle of |
 | Turn the page | Swipe, or tap a side. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. A long chapter ending scrolls before Space takes you on |
 | See the controls | Tap the middle or press Return on a Mac. Turning a page hides them |
-| Go to a page | Tap the page count and enter a page number, or drag the light along the route. It shows the page before you let go, and offers the way back |
+| Go to a page | Tap the page count, choose Page or Percent and enter a whole number. A percentage shows the destination before you go. Or drag the light along the route |
+| Jump by keyboard in paged mode | ⌘G opens the page picker. Keys 0–9 jump to 0–90% of the chapter. ⌘Return goes back after a jump. ⌘F opens the chapter list |
 | Go to a chapter | Use the chapter arrows, or tap the current chapter to search by number, volume or name. In paged mode, Shift with Left or Right changes chapters in the book’s reading direction |
 | Look closer | Tap the middle twice, or pinch |
 | Change how it reads | **AA** at the top. The page stays in view and changes as you choose. Tap the page to put it away |
