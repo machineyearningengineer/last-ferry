@@ -145,7 +145,7 @@ type Chapter = {
   came: bool,
 }
 // `opens` is whether this version can show it.
-type Page = { at: number, print: string, wide: number, tall: number, opens: bool }
+type Page = { at: number, print: string, wide: number, tall: number, opens: bool, alt: string? }
 // One chapter, ready to read.
 type Open = {
   release: string?,
@@ -178,9 +178,10 @@ type Elsewhere = { name: string, page: number, here: bool }
 // Rows of a long list, where a few of them aren't chapters.
 type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
+type MarkPage = { items: Mark[200], next: string }
 type Mark = { title: string, label: string, series: string?, release: string?, page: number, print: string }
 type Linked = { release: string, page: number }
-type Copied = { from: string, queued: number, unreadable: number }
+type Copied = { from: string, queued: number, coming: number, unreadable: number }
 // Something you removed from all your devices, and how long it can still come back. `here` is how much of it this one has.
 type Removed = { id: string, title: string, chapters: number, days: number, here: number, size: string }
 // What the people you invite can see. `open` is when anybody can, `all` counts visible series and `kept` counts those on your private list.

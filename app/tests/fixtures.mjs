@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { gzipSync } from "node:zlib"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { newKey, seal, sha } from "../../prototype/pack.mjs"
 import { zip } from "../../prototype/onefile.mjs"
 
 const ferry = process.env.FERRY ?? fileURLToPath(new URL("../../target/release/ferry", import.meta.url))
@@ -66,7 +67,8 @@ export async function streamPage(args) {
 }
 function unexpected() { throw Error("Unexpected native call in this fixture") }
 export { unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
-  unexpected as open, unexpected as save, unexpected as uncarry }
+  unexpected as open, unexpected as save }
+export async function uncarry() { return false }
 
 async function generate() {
   // A build in a checkout with URL-sensitive characters must reach the real directory.
@@ -92,6 +94,7 @@ async function generate() {
     },
   })
   const app = await import("../app.ts").finally(() => hook.deregister())
+  await assert.rejects(app.stopCarrying(), /stop using the folder/)
   const listing = await app.browse("opds-fixture")
   assert.deepEqual(listing.things.map(t => t.stream), [0, 0, 0, 0, 0, 0, 0, 0, 1, 6000, 4294967295])
   assert.equal(listing.things[2].progress, true)
@@ -219,6 +222,16 @@ async function generate() {
     const { exercise } = await import("./sharing.mjs")
     await exercise({ app, call, dir, root, ferry, page, print: chapter.all[0].print })
   }
+  // Two occurrences of the same picture can have different descriptions.
+  const key = newKey(), descriptions = ["A moonlit pier.", "The same pier, seen in a dream.", undefined]
+  const files = descriptions.map(alt => ({ print: sha(page), type: "image/jpeg", bytes: page.length, alt }))
+  const signed = seal(key, { kind: "release", by: key.id, title: "Pier", number: 1, docks: [], files })
+  writeFileSync(join(root, "Pier.cbz"), zip([...files.map((_, i) => [i + ".jpg", page]), ["ferry/release.json", Buffer.from(signed)]]))
+  call("look")
+  const described = await app.chapter(sha(signed), 1, true)
+  assert.deepEqual(described.all.map(p => p.alt ?? undefined), descriptions)
+  assert.deepEqual(JSON.parse(described.book).flat().map(p => p.alt ?? undefined), descriptions)
+  console.log("ok   signed page descriptions keep their position in strips and spreads")
 }
 // Finish loading this module before app.ts imports its bridge.
 generate().finally(() => rmSync(dir, { recursive: true, force: true }))

@@ -1,6 +1,7 @@
 // The first time you open Ferry. A lamp warms up, you come aboard, and your covers sail in. It's site/first, on a phone.
 // Nothing is asked for until you press the button that needs it, and there's nothing to sign up to.
 use { first-sea } from "local/ferry"
+use Switch from "../look/choice.contract"
 use Screen from "./shapes.contract"
 use Go, Pale, Said from "../look/parts.contract"
 use Look, Strong, Touch from "../look/style.contract"
@@ -21,6 +22,12 @@ component First:
     at: string
     screen: Screen
     mac: bool
+    sharing: bool
+    waiting: bool
+    unknown: bool
+    problem: string
+    flip: action
+    retry: action
     aboard: action
     add: action
     copy: action
@@ -49,7 +56,16 @@ component First:
             if shown == "hello":
               Said(big="Your library is yours.", small="Nobody can take it from you.", wide=wide, large=large, said=here)
               column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 700ms ease 1s, translate 700ms ease-out 1s"):
-                Go(says="Come aboard", press=aboard, off=false, id="aboard")
+                if unknown:
+                  Pale(says="Retry sharing settings", press=retry, id="first-sharing-retry")
+                elif waiting:
+                  text("Checking guest sharing…", class=Strong, color=look.pale, role="status")
+                else:
+                  column(width="100%", box-sizing="border-box", padding=16, background-color=look.bg, border-radius=look.card_corner):
+                    Switch(says="Share kept items with guests", more=(sharing ? "Invited readers can read them. On a public shelf, anyone can. Private items stay private." : "Paused. Your own devices can still read."), on=sharing, flip=flip, id="first-sharing")
+                if problem != "":
+                  text(problem, role="alert", class=Strong, color=look.pale, testId="first-sharing-error")
+                Go(says="Come aboard", press=aboard, off=waiting, id="aboard")
             elif shown == "bring":
               Said(big="Your shelf is empty", small="Bring something you already have, or connect to a shelf someone shared.", wide=wide, large=large, said=here)
               column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition="opacity 500ms ease 250ms, translate 500ms ease-out 250ms"):

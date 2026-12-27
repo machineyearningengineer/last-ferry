@@ -57,11 +57,14 @@ impl Shelf {
         }
         Ok(self.seal_of(&o.pages)?.filter(|s| s.fits(&o.pages)))
     }
+    /// The seal on this edition, never one from a previous version of its file.
+    pub(crate) fn current_seal(&self, work: i64) -> R<Option<Sealed>> {
+        let sql = "select release from work where id = ? and sealed = 1";
+        Ok(self.list_bytes(sql, [work])?.and_then(read))
+    }
     /// The last seal this work had, however often its file was changed since.
     fn last_seal(&self, work: i64, was: &[Found]) -> R<Option<Sealed>> {
-        let sql = "select release from work where id = ? and sealed = 1";
-        let raw = self.list_bytes(sql, [work])?;
-        Ok(raw.and_then(read).or(self.seal_of(was)?))
+        Ok(self.current_seal(work)?.or(self.seal_of(was)?))
     }
     /// What to say these pages were changed from, when they're signed as yours.
     pub(crate) fn changed_from(&self, pages: &[Found], by: PublicKey) -> R<Option<Item>> {

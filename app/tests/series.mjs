@@ -6,7 +6,7 @@ const calls = []
 let delay
 const chapter = (maker, lang) => ({ maker, lang, others: [] })
 const a = chapter("Ann", "en"), b = chapter("Bo", "fr")
-const shelves = { short: [a, a, b], long: [...Array(251).fill(a), ...Array(251).fill(b)], empty: [] }
+const shelves = { short: [a, a, b], long: [...Array(251).fill(a), ...Array(251).fill(b)], later: [...Array(251).fill(a), ...Array(252).fill(b)], empty: [] }
 export function ask({ name, told }) {
   const { series, words, after, most } = JSON.parse(told)
   calls.push(words ?? after ?? name)
@@ -34,21 +34,51 @@ async function check() {
   })
   const { about, chapters } = await import("../app.ts").finally(() => hook.deregister())
   const work = (...expected) => assert.deepEqual(calls.splice(0), expected)
-  for (const series of ["short", "long"]) {
+  for (const series of ["short", "long", "later"]) {
     const pages = series === "short" ? [""] : ["", "500"]
-    assert.equal((await about(series, 0)).usual, "Ann, in English")
+    const usual = series === "long" ? "" : series === "later" ? "Bo, in French" : "Ann, in English"
+    const end = series === "later" ? "" : "Bo, French"
+    assert.equal((await about(series, 0)).usual, usual)
+    work("about", ...pages)
     const rows = await chapters(series, "", false, 0)
-    work("about", "", ...pages)
+    work(...pages)
+    assert.equal(rows[0].credit, series === "short" ? "" : "Ann, English")
     assert.equal(rows.length, shelves[series].length)
     const reversed = await chapters(series, "", true, 0)
     work(...pages)
-    assert.equal(reversed[0].credit, "Bo, French")
+    assert.equal(reversed[0].credit, end)
     assert.deepEqual(reversed.map(c => c.credit), rows.map(c => c.credit).reverse())
     for (const words of ["1", "10", "101"]) {
-      assert.equal((await chapters(series, words, true, 0))[0].credit, "Bo, French")
+      assert.equal((await chapters(series, words, true, 0))[0].credit, end)
     }
     work("1", "10", "101")
   }
+
+  // The 5,001st chapter can break a tie without growing the displayed list.
+  shelves.huge = [...Array(2500).fill(a), ...Array(2501).fill(b)]
+  const huge = await chapters("huge", "", false, 0)
+  assert.equal(huge.length, 5000)
+  assert.equal(huge[0].credit, "Ann, English")
+  assert.equal(huge.at(-1).credit, "")
+  work("", ...Array.from({ length: 10 }, (_, i) => String(500 * (i + 1))))
+  shelves.unknown = [a, a, chapter("", "")]
+  assert.equal((await about("unknown", 0)).usual, "")
+  work("about", "")
+
+  // Both resources start together. Neither needs a second walk through the series.
+  const [header, rows] = await Promise.all([about("later", 1), chapters("later", "", false, 1)])
+  assert.equal(header.usual, "Bo, in French")
+  assert.equal(rows[0].credit, "Ann, English")
+  work("about", "", "500")
+  const [list, book] = await Promise.all([chapters("later", "", true, 2), about("later", 2)])
+  assert.equal(book.usual, "Bo, in French")
+  assert.equal(list[0].credit, "")
+  work("", "about", "500")
+
+  // With no header or complete list yet, a search needs every page of the unfiltered series once.
+  assert.equal((await chapters("later", "1", false, 3))[0].credit, "")
+  assert.equal((await chapters("later", "2", false, 3))[0].credit, "")
+  work("1", "", "500", "2")
 
   // A search can be the first request after switching series or editing credits.
   shelves.short = [b, b, b]

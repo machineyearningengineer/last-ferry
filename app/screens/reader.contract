@@ -64,8 +64,8 @@ members App:
   derive on = here > 0 ? here : page
   derive marked = marksNow.includes(on)
   state marksFor = ""
-  state marksNew: number[500] = []
-  derive marksNow = marksFor == release ? marksNew : it.marks.slice(0, 500)
+  state marksNew: number[5000] = []
+  derive marksNow = marksFor == release ? marksNew : it.marks.slice(0, 5000)
 
   mutation place as shape bool queue
   state saving_for = ""
@@ -81,10 +81,12 @@ members App:
     if unsaved:
       savePage(saving_page, saving_jump)
   state marking_for = ""
+  state marking_opening = 0
   state mark_problem = ""
   mutation marking as shape number[] then remark
     on failed(e):
-      mark_problem = marking_for
+      if marking_opening == opening:
+        mark_problem = marking_for
   state choosing_for = ""
   derive way_wrong = choosing_for == release && failed(chosen) && !pending(chosen)
   mutation chosen as shape bool refreshes it, story
@@ -96,6 +98,7 @@ members App:
     wanting_for = release
     send wanted = resume(release)
   action fresh(from: number):
+    dozed = ""
     linked_open = false
     previewing_link = false
     wanting_for = ""
@@ -104,6 +107,7 @@ members App:
     mark_problem = ""
     share_problem = ""
     target = from
+    marksFor = ""
     opening = opening + 1
     jumps = jumps + 1
     here = 0
@@ -243,11 +247,13 @@ members App:
     if ready && !pending(marking):
       mark_problem = ""
       marking_for = release
+      marking_opening = opening
       send marking = mark(release, on, marked)
       haptic("impact-light")
   action remark:
-    marksFor = marking_for
-    marksNew = (marking ?? []).slice(0, 500)
+    if marking_opening == opening:
+      marksFor = marking_for
+      marksNew = (marking ?? []).slice(0, 5000)
   action way(name: string):
     choosing_for = release
     send chosen = turn(it.id ?? "", name)
@@ -330,7 +336,7 @@ component Reader:
                   // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
                   row(position="absolute", inset=0, align-items="stretch"):
                     button(press=touched(-1), contextmenu=held(p.at), appearance="none", width="30%", aria-hidden=true)
-                    button(press=touched(0), contextmenu=held(p.at), appearance="none", flex=1, aria-label=(p.opens ? `Page ${p.at}` : `Page ${p.at}. This version can’t open this yet`), testId=`page-${p.at}`)
+                    button(press=touched(0), contextmenu=held(p.at), appearance="none", flex=1, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`page-${p.at}`)
                     button(press=touched(1), contextmenu=held(p.at), appearance="none", width="30%", aria-hidden=true, testId=`on-${p.at}`)
               none:
                 // The last 140 is kept clear for the controls that float there.

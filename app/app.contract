@@ -1,7 +1,7 @@
 use ImportLog, ImportHistory, Backup, BackupReview from "./screens/backup.contract"
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
 use { add, copying, hung, pick, put, take, which, woke } from "local/ferry"
-use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, Mark, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
+use Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Shelf, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, rowsOf, said, thumb, under from "./screens/shapes.contract"
 use Field, Go, Head, Plain, Problem, Secret from "./look/parts.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, standing, stands from "./screens/ways.contract"
@@ -630,6 +630,9 @@ component App:
   mutation sharing_changed as shape bool then checkSharing
     on failed(e):
       changeFailed(sharing_screen, "Ferry couldn’t change guest sharing. Try again.")
+  action firstSharing(enabled: bool):
+    if enabled == traffic.paused:
+      switchSharing()
   action switchSharing:
     if !pending(sharing_changed) && !pending(traffic) && !failed(traffic):
       clearChange()
@@ -674,6 +677,10 @@ component App:
   // The screen stays on while you read, and for ten minutes after you last did anything. Then it may sleep, because so may you.
   state dozed = ""
   derive stirred = `${release} ${on} ${bars}`
+  task stir when dozed != "" && dozed != stirred:
+    after(1, wakeScreen)
+  action wakeScreen:
+    dozed = ""
   task doze when release != "" key=stirred:
     after(600000, drift)
   action drift:
@@ -867,7 +874,7 @@ component App:
       via = ""
       linked_screen = ""
       trying_copy = false
-      copy_current = false
+      copy_screen = ""
       link = scanned
       nav = replace(nav, path("copy"))
     else:
@@ -1021,18 +1028,23 @@ component App:
       server_problem = said(e.message)
       password = ""
   mutation let_go as shape bool then looked
-  mutation keeping as shape bool then lookOut
+  mutation keeping as shape bool then keptThere
     on failed(e):
       fresh_keep = ""
-  // What you asked for just now, until it's had time to show up as arriving, and everything before it. So a page says what
-  // you've kept without asking the server again.
+  // Only a successful queue request can mark a comic kept. The short delay
+  // gives the refreshed queue time to show it as arriving.
   state fresh_keep = ""
+  state recent_keep = ""
   state begun: string[30] = []
-  task note_keep when fresh_keep != "" key=fresh_keep:
-    after(700, noteKeep)
-  action noteKeep:
-    begun = begun.concat([fresh_keep]).slice(-30)
+  action keptThere:
+    begun = begun.filter(b => b != fresh_keep).concat([fresh_keep]).slice(-30)
+    recent_keep = fresh_keep
     fresh_keep = ""
+    refresh moving
+  task note_keep when recent_keep != "" key=recent_keep:
+    after(700, clearFresh)
+  action clearFresh:
+    recent_keep = ""
   state just_connected = ""
   action toServers:
     just_connected = ""
@@ -1103,11 +1115,10 @@ component App:
     if seeking.trim() != "":
       nav = push(nav, path("there", `${first(params(nav, "at")) ?? ""} ${seeking.trim()}`, `“${seeking.trim()}”`))
   action keepThere(which: string, book: string, name: string):
-    haptic("selection")
-    if fresh_keep != "":
-      noteKeep()
-    fresh_keep = name
-    send keeping = keepFrom(which, book)
+    if fresh_keep == "":
+      haptic("selection")
+      fresh_keep = name
+      send keeping = keepFrom(which, book)
 
   state query = ""
   derive asked = filters(query) ? "" : query.trim()
@@ -1164,7 +1175,7 @@ component App:
   derive broken = failed(shelf_open) || failed(shelves) || eyes.why != ""
   derive why = eyes.why != "" ? said(eyes.why) : match failure(shelf_open) { case some(f) => said(f.message), case none => match failure(shelves) { case some(f) => said(f.message), case none => "" } }
   // Not while the first look is still going, because then nobody knows.
-  derive empty = opened && !(eyes.on && eyes.done == 0) && moving.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
+  derive empty = opened && !(eyes.on && eyes.done == 0) && moving.isEmpty() && going.isEmpty() && asked == "" && part == "" && !pending(shelves) && !failed(shelves) && (first(shelves.map(s => s.series.length)) ?? 0) == 0
   // A part of the shelf with nothing in it. An empty pile says so itself, except in Flow.
   derive nothing = sifted && stock.isEmpty() && (alone != "" ? shape == "flow" && !pending(inner) : !pending(shelves) && !failed(shelves))
   action onward:
@@ -1173,7 +1184,9 @@ component App:
   // The first start, once. Somebody who already has comics here never sees it.
   state welcomed = false persist
   state aboard = false
-  derive onboard = stock.length
+  // Wide shelves already include every continuing series except the first in stock.
+  derive boarding = (beside ? going.slice(0, 1) : going).concat(stock)
+  derive onboard = boarding.length
   derive greeting = !welcomed && !broken && (aboard || onboard == 0)
   derive stage = !aboard ? "hello" : onboard > 0 ? "arrive" : "bring"
   task settled when !welcomed && !aboard && onboard > 0:
@@ -1257,7 +1270,17 @@ component App:
   action flip:
     newest = !newest
 
-  resource marked_pages = marks(visit) as shape Mark[200] else empty() when top(nav).name == "marks"
+  // Keep only cursors in the back stack. A timestamp alone can skip simultaneous bookmarks.
+  state mark_before = ""
+  state mark_history: string[200] = []
+  resource marked_pages = marks(visit, mark_before) as shape MarkPage else empty() when top(nav).name == "marks"
+  action olderMarks:
+    if !pending(marked_pages) && !failed(marked_pages) && marked_pages.next != "":
+      mark_history = mark_history.slice(-199).concat([mark_before])
+      mark_before = marked_pages.next
+  action newerMarks:
+    mark_before = first(mark_history.slice(-1)) ?? ""
+    mark_history = mark_history.slice(0, max(0, mark_history.length - 1))
 
   // The editions of one chapter, from wherever you asked.
   derive aimed = first(params(nav, "edition")) ?? ""
@@ -1299,7 +1322,7 @@ component App:
   mutation linked_book as shape Linked then openLinked
   action typeVia(value: string):
     via = value
-    copy_current = false
+    copy_screen = ""
   action openLinked:
     if linked_screen == active_screen && top(nav).name == "copy":
       match linked_book:
@@ -1318,14 +1341,15 @@ component App:
             nav = replace(nav, path("read", item.release))
         none:
           linked_screen = ""
-  state copy_current = false
+  state copy_screen = ""
+  derive copy_current = copy_screen == active_screen
   mutation copied as shape Copied then landed
   action typed(value: string):
     if link != value:
       linked_screen = ""
       via = ""
       trying_copy = false
-      copy_current = false
+      copy_screen = ""
     link = value
   action fetchAll:
     if link.trim() != "" && !link_busy:
@@ -1349,14 +1373,15 @@ component App:
         trying_copy = approved
         send linked_book = openComic(link.trim(), via.trim(), approved)
       else:
-        copy_current = true
+        copy_screen = active_screen
         send copied = copyFrom(link.trim(), via.trim())
-  derive had_all = match copied { case some(c) => c.queued == 0 && c.unreadable == 0, case none => false }
+  derive waiting_copy = match copied { case some(c) => c.queued == 0 && c.coming > 0, case none => false }
+  derive had_all = match copied { case some(c) => c.queued == 0 && c.coming == 0 && c.unreadable == 0, case none => false }
   derive torn = match copied { case some(c) => c.unreadable, case none => 0 }
   action landed:
     refresh moving
-    if copy_current && top(nav).name == "copy" && !had_all && torn == 0:
-      copy_current = false
+    if copy_current && top(nav).name == "copy" && !had_all && !waiting_copy && torn == 0:
+      copy_screen = ""
       link = ""
       via = ""
       nav = back(nav)
@@ -1426,7 +1451,10 @@ component App:
     let reading_now = first(params(nav, "release")) ?? ""
     fresh(0)
     if reading_now != "":
-      nav = replace(back(nav), path("read", release))
+      if top(back(nav)).name == "contents":
+        nav = replace(back(back(nav)), path("read", release))
+      else:
+        nav = replace(back(nav), path("read", release))
     else:
       in_hand = ""
       nav = push(back(nav), path("read", release))
@@ -1457,7 +1485,7 @@ component App:
     link = ""
     trying_copy = false
     linked_screen = ""
-    copy_current = false
+    copy_screen = ""
     via = ""
     nav = push(nav, path("copy"))
   action openLink:
@@ -1477,9 +1505,10 @@ component App:
     nav = push(nav, path("dress"))
   // Somebody opened a link that belongs to this app.
   action follow(url: string):
+    // A second visit may reuse the same route id.
+    copy_screen = ""
     if top(nav).name == "copy" && url.startsWith("/join?"):
       linked_screen = ""
-      copy_current = false
       via = ""
       link = ""
       nav = go(back(nav), url)
@@ -1489,6 +1518,8 @@ component App:
     adding = false
     nav = push(nav, path("devices"))
   action toMarks:
+    mark_before = ""
+    mark_history = []
     nav = push(nav, path("marks"))
   action toTopics:
     words = ""
@@ -1522,7 +1553,7 @@ component App:
       link = ""
       via = ""
       linked_screen = ""
-      copy_current = false
+      copy_screen = ""
       trying_copy = false
     cover_target = ""
     looking_for = ""
@@ -1544,7 +1575,7 @@ component App:
       for e in stack(nav) key=e.id:
         if e.name == "home" && greeting:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", inset=0):
-            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=stock.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, aboard=comeAboard, add=choose, copy=toCopy, done=land)
+            First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, covers=boarding.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, sharing=!traffic.paused, waiting=(pending(traffic) || pending(sharing_changed)), unknown=failed(traffic), problem=(change_screen == active_screen ? change_wrong : ""), flip=firstSharing, retry=checkSharing, aboard=comeAboard, add=choose, copy=toCopy, done=land)
         elif e.name == "home":
           column(navigationKey=`${e.id}`, navigationScroll=(shape == "flow" ? "" : "shelf"), -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -1755,7 +1786,7 @@ component App:
             row(flex=1, min-height=0):
               if beside:
                 scroll(flex=1, min-width=0, min-height=0, padding=`${8 + (undoable == "" ? bar_top : 0)}px 0 0 ${max(0, side - 16)}px`):
-                  Hero(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askSource, apply_details=takeDetails, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), above=!mac, set_tag=tagStory)
+                  Hero(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askSource, apply_details=takeDetails, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=true, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), save_failed=(failed(labelled) && labelled_screen == active_screen), above=!mac, set_tag=tagStory)
               list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=48, testId="chapters"):
                 for l in (!beside && words.trim() == "" ? [Line(id="about", chapter=none, mark=0)].concat(lines) : lines) key=l.id:
                   column(width="100%"):
@@ -1764,7 +1795,7 @@ component App:
                         ChapterRow(c=c, newest=newest, now=current, mixed=(story.here < story.chapters), open=read, choose=toEditions, flip=flipOne)
                       none:
                         if l.id == "about":
-                          Hero(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askSource, apply_details=takeDetails, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=false, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), above=!mac, set_tag=tagStory)
+                          Hero(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askSource, apply_details=takeDetails, title=(story.title == "" ? called : story.title), editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, at=at, wide=false, open=read, keep=keepAll, roomy=roomy, busy=pending(left), stays=(veil_wrong != "" ? veil_wrong : stays_here), take_off=takeOff, rate=rateIt, look_for=lookFor, every=labels, asking=pending(labelled), save_failed=(failed(labelled) && labelled_screen == active_screen), above=!mac, set_tag=tagStory)
                         else:
                           text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
             column(id="whole", popover="auto", role="menu"):
@@ -1791,7 +1822,7 @@ component App:
               text(e.params.title, role="heading", aria-level=2)
               if !e.params.at.includes(" "):
                 input(type="search", value=seeking, input=typeSeeking, submit=seekThere, placeholder="Search this server", aria-label="Search this server", autocapitalize="none", testId="seek-there")
-            There(stream=startStream, streaming=pending(server_image), comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=fresh_keep, begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
+            There(stream=startStream, streaming=pending(server_image), comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=(fresh_keep == "" ? recent_keep : fresh_keep), saving=(fresh_keep != ""), begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
         elif e.name == "details":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg, testId="details-sheet"):
             if change_wrong != "" && change_screen == `${e.id}`:
@@ -1846,13 +1877,21 @@ component App:
         elif e.name == "marks":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Bookmarks", edge=(20 + gutter), close=back)
+            if mark_before != "" || (!failed(marked_pages) && marked_pages.next != ""):
+              row(padding=`0 ${20 + gutter}px 12px 20px`, gap=12):
+                if mark_before != "":
+                  column(flex=1, min-width=0):
+                    Plain(says=(mark_history.isEmpty() ? "Newest" : "Newer"), press=newerMarks, id="marks-newer")
+                if !failed(marked_pages) && marked_pages.next != "":
+                  column(flex=1, min-width=0):
+                    Plain(says="Older", press=olderMarks, id="marks-older")
             if failed(marked_pages):
               Problem(message="Ferry couldn’t load your bookmarks.", retry=true, press=retryMarks)
-            elif marked_pages.isEmpty() && !pending(marked_pages):
-              text(`${mac ? "Click" : "Tap"} the bookmark while you read, and the page waits here.`, padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-marks")
+            elif marked_pages.items.isEmpty() && !pending(marked_pages):
+              text(mark_before != "" ? "No older bookmarks." : `${mac ? "Click" : "Tap"} the bookmark while you read, and the page waits here.`, padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-marks")
             // A row is 86 tall. Many of them scroll.
-            list(id="marks-list", padding-bottom=20, virtualized=true, listStyle="none", height=(marked_pages.isEmpty() ? 0 : min(tall, 86 * marked_pages.length + 20)), estimated-item-height=86, testId="marks-list"):
-              for m in marked_pages key=`${m.release ?? ""}-${m.page}`:
+            list(id="marks-list", padding-bottom=20, virtualized=true, listStyle="none", height=(marked_pages.items.isEmpty() ? 0 : min(tall, 86 * marked_pages.items.length + 20)), estimated-item-height=86, testId="marks-list"):
+              for m in marked_pages.items key=`${m.release ?? ""}-${m.page}`:
                 button(press=toMark(m.release ?? "", m.page), appearance="none", width="100%", testId=`mark-${m.release ?? ""}-${m.page}`):
                   row(gap=12, padding=`8px ${20 + gutter}px 8px 20px`, align-items="center", width="100%", box-sizing="border-box"):
                     image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")
@@ -1895,7 +1934,7 @@ component App:
             Head(says="About this pile", edge=(20 + gutter), close=back)
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
-            Rest(edge=(20 + gutter), it=inner, edit=selectSeveral, rename=namePile, write=notePile, every=labels, asking=pending(labelled), above=!mac, set_tag=tagPile, look_for=lookFor, drop=dropPile, list_out=savePile, busy=pending(sent_saved), wrong=sent_wrong)
+            Rest(edge=(20 + gutter), it=inner, edit=selectSeveral, rename=namePile, write=notePile, every=labels, asking=pending(labelled), save_failed=(failed(labelled) && labelled_screen == active_screen), above=!mac, set_tag=tagPile, look_for=lookFor, drop=dropPile, list_out=savePile, busy=pending(sent_saved), wrong=sent_wrong)
         elif e.name == "join" && !scanned.includes("?pair="):
           column(navigationKey=`${e.id}`, navigationBar="none", width=leaf, background-color=look.bg):
             Head(says="Open a link", edge=(20 + gutter), close=back)
@@ -2019,6 +2058,8 @@ component App:
                 text("Ferry couldn’t finish copying. Your existing comics are still on the shelf. Check the full link and that the sender is still sharing, then press Copy again.", color=look.alarm, role="alert", testId="copy-failed")
               elif torn > 0 && copy_current && !pending(copied):
                 text(`${many(torn, "chapter")} there can’t be read. You have the rest, or it’s on its way.`, color=look.ink, role="status", testId="torn")
+              elif waiting_copy && copy_current && !pending(copied):
+                text("Some chapters haven’t arrived yet. Check Transfers for progress or paused downloads.", color=look.ink, role="status", testId="copy-coming")
               elif had_all && copy_current && !pending(copied):
                 text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
               Go(says=(link_busy ? "Looking…" : kavita_link ? "Open Kavita setup" : comic_link ? (link_failed ? "Copy and open" : "Open") : portable_name ? "Copy shelf" : "Copy"), press=fetchAll, off=(link.trim() == "" || link_busy), id="copy-go")

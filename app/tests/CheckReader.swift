@@ -24,9 +24,9 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     stage.beyond = { next = $0 }
     func tree(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { tree($0) } }
     var look = Stage.Look(rows: """
-      [[{"at":1,"print":"cover","wide":400,"tall":600,"opens":true}],
+      [[{"at":1,"print":"cover","alt":"A moonlit pier.","wide":400,"tall":600,"opens":true}],
        [{"at":2,"print":"a","wide":400,"tall":600,"opens":false},
-        {"at":3,"print":"b","wide":400,"tall":600,"opens":false}]]
+        {"at":3,"print":"b","alt":"A dark harbour.","wide":400,"tall":600,"opens":false}]]
       """, base: "http://[", wide: true, turn: "none", end: "Done", after: true)
     func show() {
       stage.show(look, taps: true, go: (1, 0))
@@ -40,7 +40,7 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     show()
     precondition(stage.accessibilityRole() == .group && stage.accessibilityLabel() == "Comic reader")
     let cover = tree(stage).first { $0.accessibilityIdentifier() == "page-1" }!
-    precondition(cover.accessibilityRole() == .image && cover.accessibilityLabel() == "Page 1")
+    precondition(cover.accessibilityRole() == .image && cover.accessibilityLabel() == "Page 1. A moonlit pier.")
     precondition(on == 1 && stage.accessibilityPerformShowMenu() && menu == 1, "The cover is on the right")
     key(" ")
     precondition(on == 2 && !stage.accessibilityPerformShowMenu(), "Unavailable pages have no menu")
@@ -63,7 +63,7 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     key("\u{f72d}", .function)
     precondition(on == 3)
     let unavailable = tree(stage).first { $0.accessibilityIdentifier() == "page-3" }!
-    precondition(unavailable.accessibilityLabel()?.contains(Page.cant) == true)
+    precondition(unavailable.accessibilityLabel() == "Page 3. \(Page.cant). A dark harbour.")
     print("Reader keys, controls and accessible page menus passed")
 
     look.end = String(repeating: "The next chapter has a long title. ", count: 9)
@@ -89,6 +89,15 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     precondition(next == 0 && clip.bounds.minY == 0)
     for _ in 0..<40 where next == 0 { key("\u{f72d}", .function) }
     precondition(next == 1)
+    for transition in ["slide", "fade"] {
+      look.turn = transition
+      stage.show(look, taps: true, go: (1, 1))
+      key(" ")
+      stage.show(look, taps: true, go: (1, 2))
+      key(" ")
+      RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+      precondition(on == 2, "A jump during a turn must not block the next page")
+    }
     print("Enlarged chapter endings fit horizontally and scroll before leaving the chapter")
 
     return stage

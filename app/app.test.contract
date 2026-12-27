@@ -16,7 +16,7 @@ answer call "resume" with true
 answer call "forget" with true
 answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
 answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[],"heading":"Volume 1","ends":"top ","credit":"","came":false},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":0,"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"heading":"","ends":" ","credit":"","came":true},{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"cover":"aa","sending":false,"missing":2,"others":[],"heading":"Volume 2","ends":" bottom","credit":"","came":false}]
-answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
+answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
 answer call "readTo" with true
 answer call "take" with true
 answer call "put" with true
@@ -25,7 +25,7 @@ answer call "finishTo" with {"id":"r2","says":"Marked 3 chapters as read","undo"
 answer call "keepPrivate" with ""
 answer call "seen" with {"open":false,"all":2,"kept":1,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":0,"shared":false}]}
 answer call "mark" with [5]
-answer call "marks" with [{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}]
+answer call "marks" with {"items":[{"title":"Blue Hour - Chapter 2","label":"Chapter 2","series":"Blue Hour","release":"r2","page":3,"print":"p3"}],"next":""}
 
 answer call "servers" with []
 answer call "tally" with {"fresh":2,"reading":1,"read":1,"lacking":0}
@@ -215,7 +215,7 @@ test "when the chapter cannot open you can retry without leaving the reader":
   expect tree has "chapter-failed"
   expect tree missing "reading"
   expect state release == "r2"
-  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
+  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
   tap "chapter-retry"
   clock data
   expect tree missing "chapter-failed"
@@ -257,6 +257,27 @@ test "a bookmark stays with the page":
   clock data
   expect state marked == true
   expect name "bookmark" == "Remove bookmark"
+
+test "opening the same chapter again uses its fresh bookmarks":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "bookmark"
+  clock data
+  expect state marked == true
+  back
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  expect state ready == true
+  expect state marked == false
 
 test "every bookmark is in one list, and opens its page":
   size 466x678
@@ -397,7 +418,7 @@ test "how it reads sits under the page, and touching the page puts it away":
   expect state release == "r2"
 
 test "a tall page draws in tiles without splitting the reading position":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":20000,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":20000,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 951x669
   clock data
   tap "series-2"
@@ -408,7 +429,7 @@ test "a tall page draws in tiles without splitting the reading position":
   expect layout "tiles-1" height >= 5000
 
 test "a failed progress write can retry the same page without leaving the chapter":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[1],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[1],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 390x844
   clock data
   tap "series-2"
@@ -431,13 +452,14 @@ test "a failed progress write can retry the same page without leaving the chapte
   expect state release == "s1"
 
 test "a long strip is one column, and stays where you were when the screen folds":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","alt":"A moonlit pier.","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 951x669
   clock data
   tap "series-2"
   clock settle
   clock data
   expect state release == "s1"
+  expect name "page-1" == "Page 1. A moonlit pier."
   expect layout "on-1" height == layout "page-1" height
   expect layout "on-1" height >= 600
   tap "page-1"
@@ -454,12 +476,13 @@ test "a long strip is one column, and stays where you were when the screen folds
   expect tree missing "paper"
 
 test "in a long strip, half a page is half of what's drawn, however wide the screen":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":700,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":700,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":700,"tall":1400,"opens":true,"alt":null},{"at":2,"print":"p2","wide":700,"tall":1400,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 1000x700
   clock data
   tap "series-2"
   clock settle
   clock data
+  expect name "page-1" == "Page 1"
   expect layout "page-1" height == 1400
   expect state half == 700
   resize 500x700
@@ -491,8 +514,41 @@ test "a name that isn't here says so, and clearing it brings the shelf back":
   clock data
   expect tree has "series-2"
 
+test "first start explains the audience and waits for a saved sharing choice":
+  size 390x844
+  answer call "shelf" with {"series":[],"next":null}
+  answer call "reading" with []
+  clock data
+  expect name "first-sharing" == "Share kept items with guests"
+  expect text "first-sharing-more" == "Invited readers can read them. On a public shelf, anyone can. Private items stay private."
+  fail call "pauseSharing" as unavailable times 1
+  tap "first-sharing"
+  clock data
+  expect tree has "first-sharing-error"
+  answer call "pauseSharing" with true
+  answer call "sharing" with {"recent":0,"paused":true,"sent":0,"today":"0 bytes","enabled":true}
+  tap "first-sharing"
+  clock data
+  expect tree missing "first-sharing-error"
+  expect text "first-sharing-more" == "Paused. Your own devices can still read."
+  tap "aboard"
+  clock +1000
+  expect tree has "first-add"
+
+test "first start retries a failed sharing read without claiming it is on":
+  answer call "shelf" with {"series":[],"next":null}
+  answer call "reading" with []
+  fail call "sharing" as unavailable times 1
+  clock data
+  expect tree missing "first-sharing"
+  answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false}
+  tap "first-sharing-retry"
+  clock data
+  expect tree has "first-sharing"
+
 test "the first start welcomes you, asks for nothing until you press, and lands on your shelf":
   answer call "shelf" with {"series":[],"next":null}
+  answer call "reading" with []
   clock data
   expect tree has "first"
   expect tree missing "first-add"
@@ -519,6 +575,7 @@ test "the first start welcomes you, asks for nothing until you press, and lands 
 
 test "nothing to read yet":
   answer call "shelf" with {"series":[],"next":null}
+  answer call "reading" with []
   clock data
   expect tree has "first"
   tap "aboard"
@@ -531,6 +588,7 @@ test "nothing to read yet":
 
 test "somebody with no comics can still come in, once and for good":
   answer call "shelf" with {"series":[],"next":null}
+  answer call "reading" with []
   clock data
   tap "aboard"
   clock +1000
@@ -557,6 +615,7 @@ test "it says what went wrong":
 
 test "the shelf fills while Ferry is still looking, and never says it's empty before it knows":
   answer call "shelf" with {"series":[],"next":null}
+  answer call "reading" with []
   clock data
   tap "aboard"
   clock +1000
@@ -656,7 +715,7 @@ test "a finished series joins the shelf by itself":
   expect tree missing "arriving-9"
 
 test "pages that aren't here yet keep their place in a long strip":
-  answer call "chapter" with {"release":"s1","gaps":[1],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[1],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   answer call "gaps" with {"release":"s1","pages":[1],"stuck":false,"with":null}
   size 951x669
   clock data
@@ -727,14 +786,16 @@ test "a copy failure stays with its link and goes away on retry":
   expect enabled "copy-go"
   type "link" "ferry://test.invalid/#b"
   expect tree missing "copy-failed"
-  answer call "copyFrom" with {"from":"Ann","queued":0,"unreadable":0}
+  answer call "copyFrom" with {"from":"Ann","coming":0,"queued":0,"unreadable":0}
   tap "copy-go"
   clock data
   expect tree has "had-all"
   expect tree missing "copy-failed"
+  type "link" "ferry://test.invalid/#c"
+  expect tree missing "had-all"
 
 test "copying a shelf you already have says so":
-  answer call "copyFrom" with {"from":"Ann","queued":0,"unreadable":0}
+  answer call "copyFrom" with {"from":"Ann","coming":0,"queued":0,"unreadable":0}
   size 466x678
   clock data
   tap "new"
@@ -746,7 +807,7 @@ test "copying a shelf you already have says so":
   expect tree has "had-all"
 
 test "a chapter that can't be read is said, and the rest still comes":
-  answer call "copyFrom" with {"from":"Ann","queued":3,"unreadable":2}
+  answer call "copyFrom" with {"from":"Ann","coming":0,"queued":3,"unreadable":2}
   size 466x678
   clock data
   tap "new"
@@ -944,7 +1005,7 @@ test "with no other device of yours, nothing offers to make room":
   expect tree missing "remove-one"
 
 test "you read on somewhere else, so opening it again starts there":
-  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":1,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
+  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":1,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
   size 466x678
   clock data
   tap "series-1"
@@ -962,7 +1023,7 @@ test "you read on somewhere else, so opening it again starts there":
   expect state ready == false
   back
   clock settle
-  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":7,"opening":3,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":{"name":"Tablet","page":1,"here":false}}
+  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"ltr","chosen":false,"start":7,"opening":3,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":{"name":"Tablet","page":1,"here":false}}
   tap "begin"
   clock settle
   clock data
@@ -970,7 +1031,7 @@ test "you read on somewhere else, so opening it again starts there":
   expect tree has "elsewhere"
 
 test "another device was somewhere else in this chapter, and one tap goes there":
-  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":{"name":"Tablet","page":1,"here":false}}
+  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"ltr","chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":{"name":"Tablet","page":1,"here":false}}
   size 466x678
   at "/read/r2"
   clock settle
@@ -1188,7 +1249,7 @@ test "the editions say what was fixed, and which one is the old one":
   expect state undo_says == "Removed Chapter 2"
 
 test "a page this version can't open says so, and nothing comes until you say":
-  answer call "chapter" with {"release":"s1","gaps":[2],"asks":true,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":false},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[2],"asks":true,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":false,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   answer call "gaps" with {"release":"s1","pages":[2],"stuck":false,"with":null}
   size 951x669
   clock data
@@ -1203,7 +1264,7 @@ test "a page this version can't open says so, and nothing comes until you say":
   expect tree has "reader-problem"
   expect tree has "keep-anyway"
   answer call "resume" with true
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":false},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":false,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   tap "keep-anyway"
   clock data
   clock data
@@ -1508,7 +1569,7 @@ test "a few spines stand taller when there's room to":
   expect layout "series-9" height == 340
 
 test "the page can be darker than the screen goes, and stays that way":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"ltr","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 466x678
   clock data
   tap "series-2"
@@ -1524,7 +1585,7 @@ test "the page can be darker than the screen goes, and stays that way":
   expect tree missing "dimmed"
 
 test "blank edges are only offered for a page on its own":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true}],"book":"[]","way":"ltr","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"ltr","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 466x678
   clock data
   tap "series-2"
@@ -1544,7 +1605,7 @@ test "blank edges are only offered for a page on its own":
   expect tree has "trim"
 
 test "a failed page share can be dismissed and cancelling a retry stays quiet":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 390x844
   clock data
   tap "series-2"
@@ -1563,7 +1624,7 @@ test "a failed page share can be dismissed and cancelling a retry stays quiet":
   expect state release == "s1"
 
 test "pages you chose to scroll have a gap between them, and a strip never does":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   answer call "give" with true
   size 1000x700
   clock data
@@ -1591,7 +1652,7 @@ test "pages you chose to scroll have a gap between them, and a strip never does"
   expect layout "page-1" height >= 699
 
 test "a comic drawn as a strip isn't cut in two":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 466x678
   clock data
   tap "series-2"
@@ -2273,7 +2334,7 @@ test "the engine opens the next unread chapter from the shelf":
   answer call "shelf" with {"series":[{"id":"53656120476c6173732f","title":"Sea Glass","here":3,"chapters":3,"missing":0,"read":1,"cover":"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08","first":"fixture-1","sending":false,"matched":null,"now":null,"coming":null,"job":""}],"next":null}
   answer call "about" with {"id":"53656120476c6173732f","title":"Sea Glass","here":3,"chapters":3,"missing":0,"read":1,"cover":"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08","first":"fixture-1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"2","release":"fixture-2","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"sources":null,"usual":"In English","blurb":"","also":[],"people":["Ann Lee"],"tags":["Quiet"],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
   answer call "chapters" with [{"title":"Chapter 1","label":"Chapter 1","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"1","release":"fixture-1","page":1,"pages":1,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"credit":"","came":true,"cover":"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08","sending":false,"others":[],"missing":0,"heading":"","ends":"top "},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"2","release":"fixture-2","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"credit":"","came":true,"cover":"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08","sending":false,"others":[],"missing":0,"heading":"","ends":" "},{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"3","release":"fixture-3","page":null,"pages":3,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null,"credit":"","came":false,"cover":"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08","sending":false,"others":[],"missing":0,"heading":"","ends":" bottom"}]
-  answer call "chapter" with {"release":"fixture-2","gaps":[],"asks":false,"id":"53656120476c6173732f","title":"Chapter 2","label":"Chapter 2","name":"","maker":"","lang":"English","series":"Sea Glass","all":[{"at":1,"print":"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08","wide":900,"tall":900,"opens":true},{"at":2,"print":"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08","wide":900,"tall":900,"opens":true}],"book":"[[{\"at\":1,\"print\":\"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08\",\"wide\":900,\"tall\":900,\"opens\":true}],[{\"at\":2,\"print\":\"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08\",\"wide\":900,\"tall\":900,\"opens\":true}]]","way":"ltr","chosen":false,"start":1,"opening":1,"marks":[],"others":[],"before":{"title":"Chapter 1","label":"Chapter 1","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"1","release":"fixture-1","page":1,"pages":1,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"3","release":"fixture-3","page":null,"pages":3,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"fixture-2","gaps":[],"asks":false,"id":"53656120476c6173732f","title":"Chapter 2","label":"Chapter 2","name":"","maker":"","lang":"English","series":"Sea Glass","all":[{"at":1,"print":"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08","wide":900,"tall":900,"opens":true,"alt":null},{"at":2,"print":"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08","wide":900,"tall":900,"opens":true,"alt":null}],"book":"[[{\"at\":1,\"print\":\"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08\",\"wide\":900,\"tall\":900,\"opens\":true,\"alt\":null}],[{\"at\":2,\"print\":\"8d1be48d6f43cb58b18834dba572a47934ec1425418a0b7d18c9ff59ce2d3f08\",\"wide\":900,\"tall\":900,\"opens\":true,\"alt\":null}]]","way":"ltr","chosen":false,"start":1,"opening":1,"marks":[],"others":[],"before":{"title":"Chapter 1","label":"Chapter 1","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"1","release":"fixture-1","page":1,"pages":1,"done":true,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"3","release":"fixture-3","page":null,"pages":3,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":0,"elsewhere":null}
   // End of generated fixture.
   clock data
   expect name "series-53656120476c6173732f" == "Sea Glass, 1 of 3 read"
@@ -2437,7 +2498,7 @@ test "bookmarks retry a failed load without claiming the list is empty":
   clock data
   expect tree has "load-error"
   expect tree missing "no-marks"
-  answer call "marks" with []
+  answer call "marks" with {"items":[],"next":""}
   tap "load-retry"
   clock data
   expect tree missing "load-error"
@@ -2621,7 +2682,7 @@ test "a new chapter link replaces the old reader even when it arrives mid-book":
   expect state link == ""
 
 test "the reader copies the current page or the chapter without turning a page":
-  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  answer call "chapter" with {"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1400,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1400,"opens":true,"alt":null}],"book":"[]","way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 390x844
   clock data
   tap "series-2"
@@ -3487,6 +3548,175 @@ test "A fresh session can reopen an older paused import without its backup":
   expect state backup_id == "one"
   expect tree has "backup-resume"
 
+test "choosing an edition from Contents replaces the chapter behind both sheets":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "contents"
+  clock settle
+  clock data
+  tap "others-r2"
+  clock settle
+  clock data
+  tap "edition-r9"
+  clock settle
+  expect state release == "r9"
+  back
+  clock settle
+  expect tree has "chapters"
+
+test "a failed Keep leaves the comic ready to retry":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden 1","on":"s1","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b1"},{"id":"b2","title":"Night Garden 2","on":"s1","at":null,"stream":0,"progress":false,"here":false,"why":"","keep":"keep-b2"}],"next":null}
+  size 466x678
+  clock data
+  tap "new"
+  tap "servers-open"
+  clock settle
+  clock data
+  expect tree missing "server-address"
+  tap "server-s1"
+  clock settle
+  clock data
+  fail call "keepFrom" as unavailable times 1
+  tap "keep-b1"
+  clock +750
+  clock data
+  expect tree missing "kept-b1"
+  expect tree has "keep-wrong"
+  expect enabled "keep-b1"
+  answer call "keepFrom" with true
+  tap "keep-b1"
+  clock data
+  clock +750
+  expect tree has "kept-b1"
+  expect tree missing "keep-wrong"
+
+test "a new visit to the copy sheet clears the previous result":
+  answer call "copyFrom" with {"from":"Ann","coming":0,"queued":0,"unreadable":0}
+  size 390x844
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "ferry://test.invalid/#a"
+  tap "copy-go"
+  clock data
+  expect tree has "had-all"
+  type "app" "/copy"
+  clock settle
+  clock data
+  clock settle
+  expect state link == "ferry://test.invalid/#a"
+  expect tree missing "had-all"
+  expect tree has "copy-go"
+
+test "an unfinished chapter is not reported as already here":
+  answer call "copyFrom" with {"from":"Ann","coming":1,"queued":0,"unreadable":0}
+  size 390x844
+  clock data
+  tap "new"
+  tap "copy"
+  clock settle
+  type "link" "ferry://test.invalid/#a"
+  tap "copy-go"
+  clock data
+  expect tree missing "had-all"
+  expect tree has "copy-coming"
+
+test "Flow search includes a matching pile even when no comic matches":
+  answer call "closet" with {"wearing":"Ferry","look":[],"covers":"medium","under":"everything","shelf":"flow","themes":[]}
+  answer call "find" with {"series":[],"guess":false}
+  size 390x844
+  clock data
+  clock settle
+  type "search" "Rainy"
+  clock data
+  clock settle
+  expect tree has "pile-p1"
+  expect text "flow-name" == "Rainy days"
+
+test "reopening the same page starts a fresh screen timeout":
+  size 390x844
+  clock data
+  tap "carry-1"
+  clock settle
+  clock data
+  clock +601000
+  expect state dozed == "r2 5 true"
+  back
+  clock settle
+  clock data
+  tap "carry-1"
+  clock settle
+  clock data
+  clock +10
+  expect state dozed == ""
+  clock +601000
+  expect state dozed == "r2 5 true"
+  tap "page-entry"
+  clock settle
+  type "page-number" "1"
+  tap "page-go"
+  clock settle
+  clock data
+  expect state on == 1
+  expect state dozed == ""
+  tap "go-back"
+  clock +10
+  expect state on == 5
+  expect state dozed == ""
+
+test "a single partly read series counts as a library":
+  answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}],"next":null}
+  size 390x844
+  clock data
+  clock settle
+  expect tree missing "first"
+  expect tree has "carry-1"
+  expect state onboard == 1
+
+test "flow hides Pause for a finished server job":
+  answer call "closet" with {"wearing":"Ferry","look":[],"covers":"medium","under":"everything","shelf":"flow","themes":[]}
+  answer call "coming" with [{"id":"keep-a","title":"Night Garden","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":{"release":"","label":"","have":0,"pages":0,"after":0,"paused":false,"stuck":false,"from":"Attic","why":"","over":true,"odd":["Skipped"]},"job":"keep-a"}]
+  answer call "piles" with []
+  size 390x844
+  clock data
+  clock settle
+  expect text "flow-name" == "Night Garden"
+  expect tree missing "hush-keep-a"
+
+test "the 501st bookmark can be removed and put back":
+  answer call "chapter" with {"release":"r2","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","way":"ltr","chosen":false,"start":501,"opening":null,"marks":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,255,256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,272,273,274,275,276,277,278,279,280,281,282,283,284,285,286,287,288,289,290,291,292,293,294,295,296,297,298,299,300,301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318,319,320,321,322,323,324,325,326,327,328,329,330,331,332,333,334,335,336,337,338,339,340,341,342,343,344,345,346,347,348,349,350,351,352,353,354,355,356,357,358,359,360,361,362,363,364,365,366,367,368,369,370,371,372,373,374,375,376,377,378,379,380,381,382,383,384,385,386,387,388,389,390,391,392,393,394,395,396,397,398,399,400,401,402,403,404,405,406,407,408,409,410,411,412,413,414,415,416,417,418,419,420,421,422,423,424,425,426,427,428,429,430,431,432,433,434,435,436,437,438,439,440,441,442,443,444,445,446,447,448,449,450,451,452,453,454,455,456,457,458,459,460,461,462,463,464,465,466,467,468,469,470,471,472,473,474,475,476,477,478,479,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,495,496,497,498,499,500,501],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
+  size 390x844
+  clock data
+  tap "carry-1"
+  clock settle
+  clock data
+  expect state on == 501
+  expect name "bookmark" == "Remove bookmark"
+  answer call "mark" with []
+  tap "bookmark"
+  clock data
+  expect state marked == false
+  answer call "mark" with [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,255,256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,272,273,274,275,276,277,278,279,280,281,282,283,284,285,286,287,288,289,290,291,292,293,294,295,296,297,298,299,300,301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318,319,320,321,322,323,324,325,326,327,328,329,330,331,332,333,334,335,336,337,338,339,340,341,342,343,344,345,346,347,348,349,350,351,352,353,354,355,356,357,358,359,360,361,362,363,364,365,366,367,368,369,370,371,372,373,374,375,376,377,378,379,380,381,382,383,384,385,386,387,388,389,390,391,392,393,394,395,396,397,398,399,400,401,402,403,404,405,406,407,408,409,410,411,412,413,414,415,416,417,418,419,420,421,422,423,424,425,426,427,428,429,430,431,432,433,434,435,436,437,438,439,440,441,442,443,444,445,446,447,448,449,450,451,452,453,454,455,456,457,458,459,460,461,462,463,464,465,466,467,468,469,470,471,472,473,474,475,476,477,478,479,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,495,496,497,498,499,500,501]
+  tap "bookmark"
+  clock data
+  expect state marked == true
+
+test "wide onboarding counts each continuing series once":
+  answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}},{"preview":null,"s":{"id":"2","title":"Low Tide","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}}]
+  size 951x669
+  clock data
+  clock settle
+  expect tree has "carry-1"
+  expect state onboard == 4
+
 test "a title match waits for an explicit choice before applying":
   size 390x844
   answer call "which__module" with "/tmp/list.json"
@@ -3509,3 +3739,79 @@ test "a title match waits for an explicit choice before applying":
   clock data
   expect tree missing "match-row-entry"
   expect tree has "trial-go"
+
+test "older bookmarks open the right page and newer returns to the first group":
+  size 390x844
+  clock data
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":3,"print":"p3"}],"next":"123:one:3"}
+  tap "other"
+  tap "marks"
+  clock settle
+  clock data
+  expect tree missing "marks-newer"
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":1,"print":"p1"}],"next":""}
+  tap "marks-older"
+  clock data
+  expect state mark_before == "123:one:3"
+  expect tree has "mark-r2-1"
+  expect tree missing "marks-older"
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":3,"print":"p3"}],"next":"123:one:3"}
+  tap "marks-newer"
+  clock data
+  expect state mark_before == ""
+  tap "mark-r2-3"
+  clock settle
+  clock data
+  expect state on == 3
+
+test "retry an older bookmark page without returning to the newest":
+  size 390x844
+  clock data
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":3,"print":"p3"}],"next":"123:one:3"}
+  tap "other"
+  tap "marks"
+  clock settle
+  clock data
+  fail call "marks" as unavailable times 1
+  tap "marks-older"
+  clock data
+  expect tree has "load-error"
+  expect tree missing "no-marks"
+  expect tree missing "marks-older"
+  answer call "marks" with {"items":[{"title":"Blue Hour","label":"Chapter 2","series":null,"release":"r2","page":1,"print":"p1"}],"next":""}
+  tap "load-retry"
+  clock data
+  expect state mark_before == "123:one:3"
+  tap "mark-r2-1"
+  clock settle
+  clock data
+  expect state on == 1
+
+test "a custom tag stays editable after a failed save on a narrow phone":
+  size 320x640
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "tags-add"
+  expect tree missing "tag-save"
+  type "new-tag" "  Harbour  "
+  expect tree missing "tag-save"
+  type "new-tag" "Winter"
+  expect name "tag-save" == "Add tag Winter"
+  expect layout "tag-save" right <= layout "tags-done" left
+  expect layout "tags-done" right <= 320
+  fail call "tagIt" as unavailable times 1
+  tap "tag-save"
+  clock data
+  expect name "tag-save" == "Add tag Winter"
+  expect focused "new-tag"
+  expect tree has "change-error"
+  answer call "tagIt" with {"id":"","says":"","undo":""}
+  tap "tag-save"
+  clock data
+  expect tree missing "change-error"
+  type "new-tag" "Summer"
+  expect name "tag-save" == "Add tag Summer"
+  tap "tags-done"
+  expect tree missing "new-tag"

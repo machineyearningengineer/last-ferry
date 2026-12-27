@@ -145,7 +145,10 @@ final class FerryModule: ExactModule {
   }
   /// Stops using the folder. What's in it stays, because your other devices may use it.
   func uncarry(context: CallContext, args: LocalFerry_UncarryArgs) async throws -> Bool {
-    (try? FileManager.default.removeItem(at: Self.kept)) != nil
+    do { try FileManager.default.removeItem(at: Self.kept) }
+    catch CocoaError.fileNoSuchFile { return true }
+    catch { return false }
+    return true
   }
   private nonisolated static let kept = Device.home.appending(path: "folder")
   private nonisolated static let using = OSAllocatedUnfairLock<URL?>(initialState: nil)
