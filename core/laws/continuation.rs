@@ -81,6 +81,30 @@ fn published_handoff_reopens_only_as_a_preview() -> Result<(), &'static str> {
 }
 
 #[test]
+fn redelivered_handoffs_keep_the_same_preview_across_source_activities() -> Result<(), &'static str> {
+    let recipient = Print::of(b"reader");
+    let primary = json!({"release":Print::of(b"comic"),"place":"3","selection":[2,3,100,200]});
+    let preview = json!({"version":2,"intent":"preview","primary":primary});
+    let expected = Checkpoint::decode(preview.to_string().as_bytes())?.encode()?;
+    for source in [
+        json!({"version":2,"intent":"read","primary":primary}),
+        json!({"version":2,"intent":"compare","primary":primary,"secondary":{"release":Print::of(b"other"),"place":"1"}}),
+        json!({"version":2,"intent":"draft","primary":primary,"draft":"private"}),
+        preview,
+    ] {
+        let local = Checkpoint::decode(source.to_string().as_bytes())?;
+        let bytes = local.project(recipient)?;
+        for _ in 0..3 {
+            let received = Checkpoint::receive(&bytes, recipient)?;
+            assert_eq!(received.encode()?, expected);
+            assert_eq!(received.project(recipient)?, bytes);
+            assert!(Checkpoint::receive(&bytes, Print::of(b"other reader")).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn positional_arrays_are_not_named_records_or_anchors() {
     let release = Print::of(b"comic");
     let to = Print::of(b"recipient");

@@ -235,6 +235,57 @@ theorem wake_safe (here : Anchor → Bool) (layout : Nat) (c : Checkpoint) (d : 
     result.2 = [] ∧ result.1.windows = d.windows ∧ result.1.facts = d.facts ∧
     result.1.drafts = d.drafts := ⟨rfl, rfl, rfl, rfl⟩
 
+/-- CO02. The public projection is decoded separately from the app's page-link
+callback. Both give the reader only a preview of the validated primary anchor.
+A recipient match is not an authority check. -/
+def receive (expected : Bytes) (p : Projection) : Option Checkpoint :=
+  if p.recipient = expected then some (.v2 p.primary .preview) else none
+
+theorem receive_preview (to : Bytes) (w : Window) (here : Anchor → Bool) (layout : Nat)
+    (found : here w.activity.primary = true) :
+    (receive to (project to w)).map (resolve here layout) =
+      some (.openWindow ⟨⟨w.activity.primary, .preview⟩, layout, none⟩) := by
+  simp [receive, project, resolve, migrate, available, found]
+
+/-- Successful openLinked completions, after local resolution. copyScreen is
+some active_screen exactly when Copy is on top. pending is linked_screen.
+Only a fresh user request can arm another callback. Keep the command history
+so a second navigation to an identical view is observable. -/
+structure Link (Fact : Type) where
+  device : Device Fact
+  copyScreen : Option Nat
+  pending : Option Nat
+  opening : Nat
+  history : List Command
+
+def completeLink (layout : Nat) (s : Link Fact) (target : Anchor) : Link Fact :=
+  if s.pending.isSome ∧ s.pending = s.copyScreen then
+    let next : View := .openWindow ⟨⟨target, .preview⟩, layout, none⟩
+    ⟨{ s.device with view := next }, none, none, s.opening + 1, .navigate :: s.history⟩
+  else s
+
+/-- Completion on the wrong screen or after consumption cannot move the reader,
+including after returning to Copy without making a new request. -/
+theorem inactive_link (layout : Nat) (s : Link Fact) (later : List Anchor)
+    (inactive : s.pending = none ∨ s.pending ≠ s.copyScreen) :
+    later.foldl (completeLink layout) s = s := by
+  induction later with
+  | nil => rfl
+  | cons first rest ih =>
+    have skip : completeLink layout s first = s := by
+      rcases inactive with empty | different <;> simp_all [completeLink]
+    rw [List.foldl_cons, skip, ih]
+
+/-- One current completion followed by any number of repeated or stale results
+opens the first preview exactly once and preserves all durable state. -/
+theorem link_once (layout screen : Nat) (s : Link Fact) (first : Anchor) (later : List Anchor)
+    (current : s.copyScreen = some screen) (requested : s.pending = some screen) :
+    (first :: later).foldl (completeLink layout) s =
+      ⟨{ s.device with view := .openWindow ⟨⟨first, .preview⟩, layout, none⟩ },
+       none, none, s.opening + 1, .navigate :: s.history⟩ := by
+  rw [List.foldl_cons, inactive_link layout _ later (Or.inl (by simp [completeLink, requested, current]))]
+  simp [completeLink, current, requested]
+
 end Ferry.Continuation
 
 #print axioms Ferry.Continuation.round_trip
@@ -251,3 +302,6 @@ end Ferry.Continuation
 #print axioms Ferry.Continuation.private_changes_invisible
 #print axioms Ferry.Continuation.wake_twice
 #print axioms Ferry.Continuation.wake_safe
+#print axioms Ferry.Continuation.receive_preview
+#print axioms Ferry.Continuation.inactive_link
+#print axioms Ferry.Continuation.link_once
