@@ -32,7 +32,18 @@ function typeOf(t) {
 }
 const table = (heads, rows) => `| ${heads.join(" | ")} |\n|${heads.map(() => "---").join("|")}|\n${rows.map(r => `| ${r.join(" | ")} |`).join("\n")}`
 const line = read("../../prototype/results/line.txt"), slow = line.match(/a second took ([\d.]+) s/)[1], drops = line.match(/(\d+) connections, (\d+) KB sent[^,]*, ([\d.]+) s/)
+function sizes() {
+  const rows = read("../../research/encodings/sizes.csv").trim().split("\n")
+  const [count, pieces, json, cb, pb, fb, rawC, rawP, rawF] = rows.at(-1).split(",").map(Number)
+  if (rows[0] !== "facts,pieces,json,cbor_hex,proto_hex,flat_hex,cbor_raw,proto_raw,flat_raw" ||
+      ![count, pieces, json, cb, pb, fb, rawC, rawP, rawF].every(n => Number.isSafeInteger(n) && n > 0)) throw Error("Check the encoding results")
+  const n = x => x.toLocaleString("en-US")
+  return table([`${n(count)} facts in ${n(pieces)} pieces`, "Hex IDs", "Raw IDs"], [
+    ["JSON", n(json), "—"], ["CBOR", n(cb), n(rawC)], ["Protocol Buffers", n(pb), n(rawP)], ["FlatBuffers", n(fb), n(rawF)]
+  ])
+}
 const fill = {
+  architecture: () => read("../../docs/architecture.md").trim(), sizes,
   size: () => Math.round(client.length / 1024),
   results: () => `In our tests, a 200 KB page arrived in ${slow} seconds at 20 KB a second. On a line that dropped every 50 KB it took ${drops[1]} connections, and ${drops[2]} KB was sent in all.`,
   lists: () => Object.values(LISTS).map(l => `### ${l.name}\n\n${l.what}. ${l.path ? `Stored at \`${l.path}\`.` : l.post ? `Sent to \`${l.post}\`.` : `Found inside a ${LISTS[l.inside].name.toLowerCase()}.`}\n\n${table(["Field", "Type", "Meaning"], Object.entries(l.fields).map(([k, [t, what, may]]) => [`\`${k}\``, typeOf(t), what + (may || String(t).endsWith("?") ? ". Optional" : "")]))}`).join("\n\n"),
