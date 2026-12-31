@@ -1,16 +1,24 @@
-// Count every bridge call made by the series screen, including credit lookups.
+// Count every bridge call made by the series screen, including credit lookups. Then what a note and its folder ask for.
 import assert from "node:assert/strict"
 import { registerHooks } from "node:module"
 
 const calls = []
-let delay
+let delay, notes = [], refuse = false
+const asked = []
 const chapter = (maker, lang) => ({ maker, lang, others: [] })
 const a = chapter("Ann", "en"), b = chapter("Bo", "fr")
 const shelves = { short: [a, a, b], long: [...Array(251).fill(a), ...Array(251).fill(b)], later: [...Array(251).fill(a), ...Array(252).fill(b)], empty: [] }
 export function ask({ name, told }) {
+  if (name === "notes") return JSON.stringify({ notes })
+  if (name === "note" || name === "notebook") {
+    asked.push([name, JSON.parse(told)])
+    if (refuse) throw Error("Not there")
+    return JSON.stringify({ id: "9" })
+  }
   const { series, words, after, most } = JSON.parse(told)
   calls.push(words ?? after ?? name)
   if (name === "about") return JSON.stringify({ id: series, people: [], makers: [] })
+  if (name === "whose") return JSON.stringify({ is: null, maybe: null })
   assert.equal(name, "shelf")
   const all = shelves[series]
   if (words) {
@@ -26,20 +34,25 @@ function unexpected() { throw Error("Unexpected bridge call") }
 export { unexpected as pointed, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
   unexpected as open, unexpected as save, unexpected as streamPage, unexpected as uncarry }
 
+export function notebookPlace({ how }) {
+  asked.push([how])
+  return "/notes/"
+}
+
 async function check() {
   const hook = registerHooks({
     resolve(name, context, next) {
       return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
     },
   })
-  const { about, chapters } = await import("../app.ts").finally(() => hook.deregister())
+  const { about, chapters, chooseNotebook, jot } = await import("../app.ts").finally(() => hook.deregister())
   const work = (...expected) => assert.deepEqual(calls.splice(0), expected)
   for (const series of ["short", "long", "later"]) {
     const pages = series === "short" ? [""] : ["", "500"]
     const usual = series === "long" ? "" : series === "later" ? "Bo, in French" : "Ann, in English"
     const end = series === "later" ? "" : "Bo, French"
     assert.equal((await about(series, 0)).usual, usual)
-    work("about", ...pages)
+    work("about", "whose", ...pages)
     const rows = await chapters(series, "", false, 0)
     work(...pages)
     assert.equal(rows[0].credit, series === "short" ? "" : "Ann, English")
@@ -63,17 +76,17 @@ async function check() {
   work("", ...Array.from({ length: 10 }, (_, i) => String(500 * (i + 1))))
   shelves.unknown = [a, a, chapter("", "")]
   assert.equal((await about("unknown", 0)).usual, "")
-  work("about", "")
+  work("about", "whose", "")
 
   // Both resources start together. Neither needs a second walk through the series.
   const [header, rows] = await Promise.all([about("later", 1), chapters("later", "", false, 1)])
   assert.equal(header.usual, "Bo, in French")
   assert.equal(rows[0].credit, "Ann, English")
-  work("about", "", "500")
+  work("about", "whose", "", "500")
   const [list, book] = await Promise.all([chapters("later", "", true, 2), about("later", 2)])
   assert.equal(book.usual, "Bo, in French")
   assert.equal(list[0].credit, "")
-  work("", "about", "500")
+  work("", "about", "whose", "500")
 
   // With no header or complete list yet, a search needs every page of the unfiltered series once.
   assert.equal((await chapters("later", "1", false, 3))[0].credit, "")
@@ -90,7 +103,7 @@ async function check() {
   shelves.short = [b, b, b]
   await about("short", 1)
   assert.equal((await chapters("short", "10", false, 1))[0].credit, "")
-  work("about", "", "10")
+  work("about", "whose", "", "10")
   // A list that finishes late cannot overwrite a refresh with the same key.
   const pending = Promise.withResolvers()
   delay = pending.promise
@@ -107,5 +120,25 @@ async function check() {
   assert.deepEqual(await chapters("empty", "1", false, 1), [])
   work("", "1")
   console.log("ok   series screen reads")
+
+  // A page has one note of its own, however often you write before Ferry says what it's called.
+  const kept = (id, page, more) => ({ id, page, note: "", quote: "", boxes: [], line: [], ...more })
+  const told = (...expected) => assert.deepEqual(asked.splice(0), expected)
+  assert.equal(await jot("r", 3, "", "note", "One", ""), "")
+  told(["note", { release: "r", page: 3, note: "One" }])
+  notes = [kept("1", 3, { boxes: [[1, 1, 1, 1]] }), kept("2", 4, { note: "Four" }), kept("3", 3, { note: "One" })]
+  await jot("r", 3, "", "note", "One more", "")
+  told(["note", { release: "r", page: 3, id: "3", note: "One more" }])
+  await jot("r", 3, "", "note", "", "")
+  told(["note", { release: "r", page: 3, id: "3", off: true }])
+  await jot("r", 5, "", "note", "", "")
+  told()
+  assert.equal(await jot("r", 3, "", "light", "Sea", "1 1 1 1"), "9")
+  told(["note", { release: "r", page: 3, boxes: "1 1 1 1", quote: "Sea" }])
+  // A folder that can't be used leaves the one before it.
+  refuse = true
+  await assert.rejects(chooseNotebook())
+  told(["choose"], ["notebook", { to: "/notes/", over: true }], ["back"])
+  console.log("ok   one note for each page, and a folder that works stays")
 }
 check()

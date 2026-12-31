@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
 use super::*;
 use crate::entry::tests::Home;
+use serde_json::json;
 
 fn want(id: &str, name: &str, says: &str) -> Want {
     let title = format!("title: \"{name}\"");
@@ -87,4 +88,32 @@ fn any_title_makes_a_name_that_stays_in_the_folder() {
         .for_each(|n| fs::write(dir.join(if n == 1 { "A.md".into() } else { format!("A {n}.md") }), "x").unwrap());
     assert!(keep(&dir, ".md", "me", &[want("a", "A", "one")], false).is_err());
     assert_eq!(all(&dir).len(), TRIES);
+}
+
+#[test]
+fn a_title_cant_hide_whose_file_it_is() {
+    let home = place("files-title");
+    let dir = home.0.join("out");
+    for title in ["ferry: 1 me a b".to_string(), "Low ".repeat(900)] {
+        let book = |says: &str| {
+            let title = format!("title: {}", json!(title));
+            let text = format!("---\n{SEAL}\n{title}\n---\n\n{says}\n");
+            Want { id: "a".into(), text, title, name: "Low".into() }
+        };
+        assert_eq!(keep(&dir, ".md", "me", &[book("one")], false).unwrap().written, 1);
+        let two = keep(&dir, ".md", "me", &[book("two")], false).unwrap();
+        assert_eq!((two.written, all(&dir).len()), (1, 1));
+        assert_eq!(keep(&dir, ".md", "me", &[], false).unwrap().removed, 1);
+    }
+}
+
+#[test]
+fn a_file_with_its_title_first_is_still_its_own() {
+    let home = place("files-order");
+    let dir = home.0.join("out");
+    let old =
+        Want { text: format!("---\ntitle: \"ferry: 1 x\"\n{SEAL}\n---\n\none\n"), ..want("a", "Low Tide", "one") };
+    keep(&dir, ".md", "me", &[old], false).unwrap();
+    let new = keep(&dir, ".md", "me", &[want("a", "Low Tide", "two")], false).unwrap();
+    assert_eq!((new.written, all(&dir)), (1, vec!["Low Tide.md".into()]));
 }

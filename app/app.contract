@@ -2683,7 +2683,7 @@ component App:
                   button(press=dismissProblem, appearance="none", width=48, height=48, display="flex", align-items="center", justify-content="center", aria-label="Dismiss", testId="reader-dismiss"):
                     Drawn(name="icon.close", size=20, color=look.pale)
             if desk > 0 && ready:
-              WritingDesk(source=`${at}/f/${first(it.all.filter(p => p.at == desk).map(p => p.print)) ?? ""}`, page=desk, marks=kept_raw, tool=desk_tool, chosen=desk_on, quote=desk_quote, note=desk_note, again=desk_again, wrong=desk_wrong, undo=(!desk_made.isEmpty()), top=(mac ? 0 : screen.safeAreaTop), bottom=(screen.keyboardHeight > 0 ? 0 : screen.safeAreaBottom), pick=pickTool, lit=litIt, drew=drewIt, chose=choseIt, typed=typeNote, take_back=takeBack, remove=removeIt, done=closeDesk)
+              WritingDesk(source=`${at}/f/${first(it.all.filter(p => p.at == desk).map(p => p.print)) ?? ""}`, page=desk, marks=kept_raw, tool=desk_tool, chosen=desk_on, quote=desk_quote, note=desk_note, again=desk_again, wrong=desk_wrong, stuck=desk_stuck, undo=(!desk_made.isEmpty()), top=(mac ? 0 : screen.safeAreaTop), bottom=(screen.keyboardHeight > 0 ? 0 : screen.safeAreaBottom), pick=pickTool, lit=litIt, drew=drewIt, chose=choseIt, typed=typeNote, take_back=takeBack, remove=removeIt, done=closeDesk, drop=shutDesk)
             // Reach for the top of the window and the controls come back.
             if mac && ready && !bars && desk == 0:
               column(position="absolute", left=0, right=0, top=0, height=28, hover=reachTop, aria-hidden=true, testId="reach-top")

@@ -5,6 +5,8 @@ import os
 struct KeptFolder: Sendable {
   private let at: URL
   private let using = OSAllocatedUnfairLock<URL?>(initialState: nil)
+  /// What was kept before the last choice, until the app closes.
+  private let before = OSAllocatedUnfairLock<Data?>(initialState: nil)
 
   init(_ at: URL) { self.at = at }
   var chosen: Bool { FileManager.default.fileExists(atPath: at.path(percentEncoded: false)) }
@@ -13,7 +15,15 @@ struct KeptFolder: Sendable {
     guard Device.reach(folder) else { return false }
     defer { folder.stopAccessingSecurityScopedResource() }
     guard let raw = try? folder.bookmarkData() else { return false }
-    return (try? raw.write(to: at, options: .atomic)) != nil
+    let was = try? Data(contentsOf: at)
+    guard (try? raw.write(to: at, options: .atomic)) != nil else { return false }
+    before.withLock { $0 = was }
+    return true
+  }
+  /// The one before the last choice again, or none if there wasn't one.
+  func back() -> Bool {
+    guard let was = before.withLock({ $0 }) else { return forget() }
+    return (try? was.write(to: at, options: .atomic)) != nil
   }
   /// Where it is now.
   func open() -> URL? {

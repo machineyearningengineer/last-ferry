@@ -59,7 +59,7 @@ fn every_key() -> Key[] = [
   Key(id="try-right", says="Next theme", on="theme", keys="ArrowRight l", menu=""),
   Key(id="try-keep", says="Keep this theme", on="theme", keys="Enter", menu=""),
   Key(id="step-back", says="Back a step", on="sheet", keys="Backspace", menu=""),
-  Key(id="leave", says="Back", on="home series there read strip sheet menu theme", keys="Escape", menu=""),
+  Key(id="leave", says="Back", on="home series there read strip desk sheet menu theme", keys="Escape", menu=""),
   Key(id="keys", says="Keys", on="home series there read strip sheet", keys="? Meta+/", menu="help"),
 ]
 
@@ -76,7 +76,7 @@ fn caps(k: Key) -> string[] = k.id == "tenth" ? ["0–9"] : k.keys.split(" ").ma
 
 members App:
   // Where a key would land. Whatever is open on top has it first.
-  derive keys_at = greeting ? "first" : choosing_theme ? "theme" : menu != "" ? "menu" : sheeted ? "sheet" : side_by && two_on ? (two_strip ? "strip" : "read") : top(nav).name == "read" ? (strip ? "strip" : "read") : top(nav).name
+  derive keys_at = greeting ? "first" : choosing_theme ? "theme" : menu != "" ? "menu" : sheeted ? "sheet" : desk > 0 && top(nav).name == "read" && !(side_by && two_on) ? "desk" : side_by && two_on ? (two_strip ? "strip" : "read") : top(nav).name == "read" ? (strip ? "strip" : "read") : top(nav).name
   mutation key_sent as shape bool queue
   action pressed_key(key: string, e: KeyboardEvent):
     stopPropagation()

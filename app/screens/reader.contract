@@ -131,6 +131,10 @@ members App:
     saving_for = ""
     mark_problem = ""
     share_problem = ""
+    // What you were writing belongs to the chapter you wrote it in.
+    if desk > 0:
+      saveNote()
+    desk_leaving = false
     desk = 0
     target = from
     marksFor = ""
@@ -192,7 +196,7 @@ members App:
       jumpFromHere(n)
       nav = below
   action readerKey(key: string):
-    if top(nav).name == "read" && ready:
+    if top(nav).name == "read" && ready && desk == 0:
       if key == "page":
         enterPage()
       elif key == "return":
@@ -214,7 +218,9 @@ members App:
       none:
         drag = 0
   action beyond(way: number):
-    if way > 0:
+    if desk > 0:
+      drag = 0
+    elif way > 0:
       next()
     elif way == -2:
       previous(0)

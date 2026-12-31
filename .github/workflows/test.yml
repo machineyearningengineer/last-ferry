@@ -98,6 +98,9 @@ jobs:
       - name: Read a generated PDF as a comic
         if: runner.os == 'macOS'
         run: app/tests/pdf.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: runner.os == 'macOS'
+        with: { node-version: 26 }
       - name: Check your places in what you read from a server
         if: runner.os == 'macOS'
         run: sh app/tests/online.sh && node app/tests/online.mjs

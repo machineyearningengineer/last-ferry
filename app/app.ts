@@ -481,9 +481,16 @@ export async function writtenIn(release: string, _opening: number): Promise<{ re
 }
 // `how` is what it's about: a note, a highlight, a line or taking it away. Says the id of something new, and nothing otherwise.
 export async function jot(release: string, page: number, id: string, how: string, text: string, boxes: string): Promise<string> {
+  // A page has one note of its own. Which one is looked up here, so writing more before the first is kept doesn't start another.
+  if (how === "note" && !id) {
+    const { notes } = await act("notes", { release });
+    id = notes.map(noted).find((n: ReturnType<typeof noted>) => n.page === page && n.kind === "page")?.id ?? "";
+    if (!text && !id) return "";
+    if (!text) how = "off";
+  }
   const what = how === "off" ? { off: true } : how === "note" ? { note: text } : how === "pen" ? { line: text, pen: 45 } : { boxes, ...(text ? { quote: text } : {}) };
   const made = await act("note", { release, page, ...(id ? { id } : {}), ...what });
-  return id ? "" : made.id;
+  return id || how === "note" ? "" : made.id;
 }
 // The latest first. However many lines you drew on a page, it's one drawing.
 export async function jottings(_visit: number, before: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
@@ -523,8 +530,8 @@ export async function chooseNotebook(): Promise<boolean> {
   try {
     if (to) await act("notebook", { to, over: true });
   } catch (e) {
-    // One that can't be written to, such as the folder with your comics, isn't kept.
-    await notebookPlace({ how: "stop" });
+    // One that can't be written to, such as the folder with your comics, isn't kept. The one before it still is.
+    await notebookPlace({ how: "back" });
     throw e;
   }
   return true;

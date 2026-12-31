@@ -70,11 +70,13 @@ fn read(dir: &Path, name: &str) -> Option<Found> {
     let mut whole = told.to_vec();
     file.read_to_end(&mut whole).ok()?;
     let whole = String::from_utf8(whole).ok()?;
-    let from = whole.find(SAYS)?;
+    // At the start of a line, or of a remark in a drawing. A title can say the same thing anywhere else.
+    let starts = |at: &usize| whole.get(..*at).is_some_and(|to| to.ends_with('\n') || to.ends_with("\n<!-- "));
+    let from = whole.match_indices(SAYS).map(|(at, _)| at).find(starts)?;
     let said: Vec<&str> = whole.get(from + SAYS.len()..)?.split_whitespace().take(3).collect();
     let [device, id, print] = said.as_slice() else { return None };
     let said = format!("{SAYS}{device} {id} {print}");
-    let blank = whole.replacen(&said, SEAL, 1);
+    let blank = format!("{}{SEAL}{}", whole.get(..from)?, whole.get(from..)?.strip_prefix(&said)?);
     let title = whole.lines().find(|line| line.starts_with("title: ")).unwrap_or_default().to_string();
     let (device, id) = (device.to_string(), id.to_string());
     let sound = sealed(name, &blank, &device, &id) == whole;

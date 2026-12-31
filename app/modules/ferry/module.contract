@@ -35,7 +35,8 @@ module:
   async folder() -> string
   async carried() -> string
   async uncarry() -> bool
-  // The folder what you kept is written to. `how` is "choose", "where" or "stop". Says where it is: nothing if there isn't one, or
+  // The folder what you kept is written to. `how` is "choose", "back" for the one before you
+  // chose, "where" or "stop". Says where it is: nothing if there isn't one, or
   // "/" if it can't be used now.
   async notebookPlace(how: string) -> string
   // While you read on a Mac, the window's own buttons go away with the rest of the controls. A phone has none.

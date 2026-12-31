@@ -58,7 +58,7 @@ fn everything_you_kept_is_in_one_file_for_each_series() {
              ## [Chapter 2]({second})\n\nStarred.\n"
         )
     );
-    assert!(text.starts_with("---\ntitle: \"Low Tide\"\nferry: 1 "));
+    assert!(text.starts_with("---\nferry: 1 ") && text.contains("\ntitle: \"Low Tide\"\n---\n"));
     // Nothing changed, so nothing is written.
     assert_eq!(kept.write()["written"], json!(0));
 }

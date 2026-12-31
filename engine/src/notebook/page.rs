@@ -60,7 +60,7 @@ fn chapter(book: &Book, chapter: &Chapter) -> Vec<String> {
     out
 }
 pub(super) fn write(book: &Book) -> String {
-    let top = format!("---\n{}\n{SEAL}\n---", title(book));
+    let top = format!("---\n{SEAL}\n{}\n---", title(book));
     let mut all = vec![top, format!("# {}", plain(&book.title))];
     all.extend(book.chapters.iter().flat_map(|one| chapter(book, one)));
     all.join("\n\n") + "\n"

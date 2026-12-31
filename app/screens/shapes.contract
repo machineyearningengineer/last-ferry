@@ -212,6 +212,8 @@ type Mark = { title: string, label: string, series: string?, release: string?, p
 type Noted = { id: string, page: number, kind: string, note: string, quote: string, title: string, release: string, print: string }
 // `raw` goes straight to whatever draws it.
 type Written = { release: string, raw: string, all: Noted[5000] }
+// What you wrote about something on the page, or about the whole page if `on` is empty.
+type Said = { on: string, note: string, kept: bool }
 // The folder it's all written to as well. Without a name, there isn't one, or it can't be opened if there's a reason.
 type Notebook = { name: string, why: string }
 type NotePage = { items: Noted[200], next: string }

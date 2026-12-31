@@ -157,11 +157,17 @@ final class FerryModule: ExactModule {
       let chosen = try await device.choose([.folder], many: false, copy: false) { $0.first.map { Self.notes.keep($0) } }
       guard let chosen else { return "" }
       guard chosen else { return "/" }
+    } else if args.how == "back" {
+      guard Self.notes.back() else { return "/" }
     } else if args.how == "stop" {
       return Self.notes.forget() ? "" : "/"
     }
     return await Task.detached(priority: .utility) {
-      Self.notes.chosen ? Self.notes.open()?.path(percentEncoded: false) ?? "/" : ""
+      guard Self.notes.chosen else { return "" }
+      if let folder = Self.notes.open() { return folder.path(percentEncoded: false) }
+      // One that can't be opened isn't worth losing the one before it.
+      if args.how == "choose" { _ = Self.notes.back() }
+      return "/"
     }.value
   }
   private nonisolated static let kept = KeptFolder(Device.home.appending(path: "folder"))
