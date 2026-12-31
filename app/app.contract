@@ -187,6 +187,9 @@ component App:
   resource file_progress = copying() as shape string else empty()
   resource wakes = woke() as shape number else empty()
   derive visit = changes + wakes
+  // A review belongs to the screen and foreground session that requested it.
+  // Capture this before sending a request so a late answer cannot renew consent.
+  derive review_context = `${active_screen}/${wakes}`
   state filling = 0
   resource shelf_open = home(visit) as shape Opening else empty()
   derive at = shelf_open.at
@@ -858,7 +861,8 @@ component App:
     grown = grown + 1
     changes = changes + 1
   resource bin = removed(visit) as shape Removed[500] else empty() when top(nav).name == "removed"
-  state sure = false
+  state bin_review = ""
+  derive sure = bin_review == review_context
   state emptied_screen = ""
   mutation emptied as shape bool then looked
     on failed(e):
@@ -869,9 +873,11 @@ component App:
       clearChange()
       emptied_screen = active_screen
       send emptied = emptyBin()
-    sure = !sure
+      bin_review = ""
+    else:
+      bin_review = review_context
   action toRemoved:
-    sure = false
+    bin_review = ""
     nav = push(nav, path("removed"))
 
   // Which series only you and your own devices can see.
@@ -925,11 +931,13 @@ component App:
   mutation joined as shape Joined then paired
   action typePair(value: string):
     pairing = value
+    pair_review = ""
     leaving = ""
   derive scanned = top(nav).name == "join" ? searchParam(top(nav), "link") : ""
   task scan when scanned != "" key=scanned:
     after(1, takeScanned)
   action takeScanned:
+    pair_review = ""
     // An invitation is to somebody else's shelf. Only a device of yours belongs on the pairing screen.
     if !scanned.startsWith("ferry://") || !scanned.includes("?pair="):
       pairing = ""
@@ -947,15 +955,22 @@ component App:
       adding = true
   // Who you'd leave. It's about one link, so typing another one asks again.
   state leaving = ""
+  state pair_review = ""
+  derive leaving_now = pair_review == review_context ? leaving : ""
   action pairNow:
-    if pairing.trim() != "":
-      send joined = join(pairing.trim(), leaving != "")
+    if pairing.trim() != "" && !pending(joined):
+      let replace_group = leaving_now != ""
+      pair_review = review_context
+      leaving = ""
+      send joined = join(pairing.trim(), replace_group)
   derive in_the_way = match joined { case some(j) => j.others.join(", "), case none => "" }
   action paired:
-    leaving = in_the_way
+    if pair_review == review_context:
+      leaving = in_the_way
     if in_the_way == "":
-      pairing = ""
-      adding = false
+      if pair_review == review_context:
+        pairing = ""
+        adding = false
       changes = changes + 1
 
   // What you read somewhere else. A list is only read at first, and nothing changes until you say so.
@@ -1084,6 +1099,8 @@ component App:
   state password = ""
   state connecting = false
   state dropping = ""
+  state drop_review = ""
+  derive forgetting_now = drop_review == review_context ? dropping : ""
   state disconnecting = ""
   mutation connected as shape Host then arrive_there
     on failed(e):
@@ -1130,7 +1147,7 @@ component App:
     pickServerKind("")
     connecting = true
   action setAddress(value: string):
-    server_origin = ""
+    address_review = ""
     server_problem = ""
     address = value
   action setUser(value: string):
@@ -1142,7 +1159,7 @@ component App:
       server_problem = ""
       send connected = connect(address.trim(), user.trim(), password, server_kind, server_origin)
   action arrive_there:
-    server_origin = ""
+    address_review = ""
     server_kind = ""
     address = ""
     user = ""
@@ -1153,11 +1170,12 @@ component App:
       connecting = false
       just_connected = it_is.at
   action letGo(which: string):
-    if dropping == which:
+    if forgetting_now == which:
       dropping = ""
       disconnecting = which
       send let_go = disconnect(which)
     else:
+      drop_review = review_context
       dropping = which
   // From the sheet, so it closes first.
   action openServer(which: string, title: string):
@@ -1427,7 +1445,9 @@ component App:
   derive portable_part = link.trim().startsWith("https://") ? (first(link.trim().slice(0, 4096).split("#").slice(1, 2)) ?? "") : link.trim()
   derive comic_link = portable_name && (first(portable_part.slice(0, 4096).split("?")) ?? "").includes("/")
   derive link_busy = pending(linked_book) || pending(copied)
-  derive link_failed = linked_screen == active_screen && failed(linked_book) && !pending(linked_book)
+  state link_review = ""
+  derive copy_attempt = link_review == review_context && trying_copy
+  derive link_failed = link_review == review_context && linked_screen == active_screen && failed(linked_book) && !pending(linked_book)
   mutation linked_book as shape Linked then openLinked
   action typeVia(value: string):
     via = value
@@ -1464,7 +1484,7 @@ component App:
     if link.trim() != "" && !link_busy:
       if kavita_link:
         server_kind = "Kavita"
-        server_origin = ""
+        address_review = ""
         server_login = false
         server_problem = ""
         server_help = false
@@ -1478,6 +1498,7 @@ component App:
         nav = replace(nav, path("servers"))
       elif comic_link:
         let approved = link_failed
+        link_review = review_context
         linked_screen = active_screen
         trying_copy = approved
         send linked_book = openComic(link.trim(), via.trim(), approved)
@@ -1673,7 +1694,7 @@ component App:
       address = ""
       user = ""
       password = ""
-      server_origin = ""
+      address_review = ""
     if top(nav).name == "copy":
       link = ""
       via = ""
@@ -2097,7 +2118,7 @@ component App:
             Head(says="Your devices", edge=(20 + gutter), close=back)
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
-            Yours(it=mine, mac=mac, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), tall=tall, adding=adding, leaving=leaving, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
+            Yours(it=mine, mac=mac, asking=pending(mine), link=pairing, joining=pending(joined), wrong=(match failure(joined) { case some(f) => said(f.message), case none => "" }), edge=(20 + gutter), tall=tall, adding=adding, leaving=leaving_now, more=addDevice, typed=typePair, join=pairNow, carry=useFolder, refused=(match failure(carrying) { case some(f) => said(f.message), case none => "" }), stop=leaveFolder)
         elif e.name == "topics":
           column(navigationKey=`${e.id}`, navigationScroll="topics-list", position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -2117,7 +2138,7 @@ component App:
         elif e.name == "discussion":
           column(navigationKey=`${e.id}`, navigationScroll="talk-list", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Discussion", edge=(20 + gutter), close=back)
-            Discussion(combined=all_talk, combine=readAllTalk, release=talk_release, label=talk_label, page=talk_page, edge=(20 + gutter), tall=(screen.height * 0.76), groups=communities, current=community, posts=talk_posts, loading=pending(talk_data), busy=(pending(talk_setup) || pending(talk_write)), warning=talk_warning, note=talk_note, attach=attachCommunity, select=selectCommunity, reload=refreshTalk, post=postTalk, retract=retractTalk)
+            Discussion(session=review_context, combined=all_talk, combine=readAllTalk, release=talk_release, label=talk_label, page=talk_page, edge=(20 + gutter), tall=(screen.height * 0.76), groups=communities, current=community, posts=talk_posts, loading=pending(talk_data), busy=(pending(talk_setup) || pending(talk_write)), warning=talk_warning, note=talk_note, attach=attachCommunity, select=selectCommunity, reload=refreshTalk, post=postTalk, retract=retractTalk)
         elif e.name == "pageentry":
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Go to page", edge=(20 + gutter), close=back)
@@ -2136,12 +2157,12 @@ component App:
                   else:
                     match access_list:
                       some(info):
-                        ServerReview(it=info, mode=access_mode, review=reviewServer, apply=confirmServer)
+                        ServerReview(it=info, mode=reviewed_mode, review=reviewServer, apply=confirmServer)
                       none:
                         text("No sharing details available.", color=look.sub)
             else:
               Head(says="Your servers", edge=(20 + gutter), close=back)
-              Servers(latest=just_connected, kind=server_kind, help=server_help, origin=server_origin, plain=server_plain, login=server_login, pick_kind=pickServerKind, show_help=showHelp, review=reviewAddress, edit=editAddress, all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=(pending(connected) || pending(inspected_server)), wrong=server_problem, leaving=dropping, forgetting=pending(let_go), forget_error=(failed(let_go) && !pending(let_go) ? disconnecting : ""), edge=(20 + gutter), tall=tall, open=openServer, inspect=inspectServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
+              Servers(latest=just_connected, kind=server_kind, help=server_help, origin=server_origin, plain=server_plain, login=server_login, pick_kind=pickServerKind, show_help=showHelp, review=reviewAddress, edit=editAddress, all=hosts, asking=pending(hosts), adding=connecting, address=address, user=user, password=password, busy=(pending(connected) || pending(inspected_server)), wrong=server_problem, leaving=forgetting_now, forgetting=pending(let_go), forget_error=(failed(let_go) && !pending(let_go) ? disconnecting : ""), edge=(20 + gutter), tall=tall, open=openServer, inspect=inspectServer, drop=letGo, more=addServer, set_address=setAddress, set_user=setUser, set_password=setPassword, connect=connectNow)
         elif e.name == "elsewhere":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Import reading history", edge=(20 + gutter), close=back)
@@ -2201,12 +2222,12 @@ component App:
               if !portable_name:
                 text(shelf_copy ? "Paste a shelf invitation." : "Paste a chapter link, shelf invitation or private Kavita link.", color=look.sub)
               Secret(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
-              if comic_link && !link_failed && !trying_copy:
+              if comic_link && !link_failed && !copy_attempt:
                 text("Look for this chapter on this device.", class=Small, color=look.sub, testId="link-local")
-              if portable_name && (!comic_link || link_failed || trying_copy):
+              if portable_name && (!comic_link || link_failed || copy_attempt):
                 text((comic_link ? "To get this chapter, use a saved source or paste a shelf invitation." : "Copy the whole shelf from a saved source or paste its invitation."), class=Small, color=look.sub, testId="link-source")
                 Field(value=via, typed=typeVia, send=fetchAll, hint="Shelf invitation (optional)", says="Shelf invitation", id="link-via")
-              if link_failed && trying_copy:
+              if link_failed && copy_attempt:
                 text("Couldn’t open this chapter. Check the link and the invitation, then try again.", color=look.alarm, role="alert", testId="link-failed")
               elif failed(copied) && copy_current && !pending(copied):
                 text("Ferry couldn’t finish copying. Your existing items are still on the shelf. Check the full link and that the sender is still sharing, then press Copy again.", color=look.alarm, role="alert", testId="copy-failed")

@@ -12,7 +12,9 @@ members App:
   state server_kind = ""
   state server_help = false
   state server_login = false
-  state server_origin = ""
+  state address_review = ""
+  state checked_origin = ""
+  derive server_origin = address_review == review_context ? checked_origin : ""
   state server_plain = false
   state server_problem = ""
   mutation inspected_server as shape Destination then reviewedAddress
@@ -23,7 +25,7 @@ members App:
       server_kind = kind
       server_help = false
       server_login = false
-      server_origin = ""
+      address_review = ""
       server_problem = ""
       address = ""
       user = ""
@@ -32,25 +34,29 @@ members App:
     server_help = !server_help
   action reviewAddress:
     if !pending(inspected_server) && !pending(connected) && address.trim() != "" && server_kind != "":
-      server_problem = ""
+      editAddress()
+      checked_origin = ""
+      address_review = review_context
       send inspected_server = destination(address.trim(), server_kind)
   action reviewedAddress:
-    if top(nav).name == "servers":
+    if top(nav).name == "servers" && address_review == review_context:
       match inspected_server:
         some(d):
-          server_origin = d.origin
+          checked_origin = d.origin
           server_plain = d.plain
         none:
-          server_origin = ""
+          address_review = ""
   action editAddress:
     if !pending(connected):
-      server_origin = ""
+      address_review = ""
       server_login = false
       password = ""
       user = ""
       server_problem = ""
   state access_at = ""
   state access_mode = ""
+  state access_review = ""
+  derive reviewed_mode = access_review == review_context ? access_mode : ""
   state access_wrong = ""
   mutation access_list as shape ServerAccess then reviewedServer
     on failed(e):
@@ -66,12 +72,13 @@ members App:
   action reviewServer(mode: string):
     if !pending(access_list) && access_at != "":
       access_wrong = ""
+      access_review = review_context
       access_mode = mode
       send access_list = serverSharing(access_at, mode, "")
   action confirmServer:
     let token = match access_list { case some(r) => r.confirm, case none => "" }
-    if !pending(access_list) && access_at != "" && access_wrong == "" && access_mode != "" && token != "":
-      send access_list = serverSharing(access_at, access_mode, token)
+    if !pending(access_list) && access_at != "" && access_wrong == "" && reviewed_mode != "" && token != "":
+      send access_list = serverSharing(access_at, reviewed_mode, token)
   action reviewedServer:
     if match access_list { case some(r) => r.applied, case none => false }:
       changes = changes + 1
