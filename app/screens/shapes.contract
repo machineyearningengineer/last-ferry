@@ -236,7 +236,7 @@ fn arriving(c: Coming) -> string = c.from != none ? coming(c) : c.paused ? `Paus
 // It’s here, and it can be opened once Ferry has looked through the rest.
 fn waits(s: Series) -> bool = s.here > 0 && s.first == none && s.coming == none
 fn under(s: Series) -> string = s.missing > 0 ? `${s.missing} missing, ${detail(s)}` : detail(s)
-fn detail(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => waits(s) ? "Almost ready" : why(s) }
+fn detail(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => waits(s) ? "Almost ready" : s.matched == none && s.read == 0 ? (match s.now { case some(now) => where(now), case none => why(s) }) : why(s) }
 fn spellingOf(words: string, m: Matched?) -> string = match m { case some(name) => `Closest match for “${words}” is “${name.name}”.`, case none => "" }
 fn closest(words: string, hits: Found) -> string = words == "" || !hits.guess ? "" : match first(hits.series) { case some(s) => spellingOf(words, s.matched), case none => "" }
 fn why(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }

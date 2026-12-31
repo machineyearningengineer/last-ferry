@@ -3,6 +3,7 @@
 use { first-sea } from "local/ferry"
 use Switch from "../look/choice.contract"
 use Screen from "./shapes.contract"
+use Menu, MenuRow, MenuTear, row_tall from "../look/menu.contract"
 use Go, Pale, Said from "../look/parts.contract"
 use Face, Look, Strong, Touch from "../look/style.contract"
 
@@ -29,11 +30,6 @@ component First:
     flip: action
     retry: action
     aboard: action
-    add: action
-    toServers: action
-    toElsewhere: action
-    openLink: action
-    toList: action
     copy: action
     done: action
   inject:
@@ -56,62 +52,64 @@ component First:
       first-sea(step=step, covers=covers.join(" "), base=at, wide=wide, words=words, ready=ready, position="absolute", inset=0, aria-hidden=true)
       scroll(position="absolute", left=0, bottom=0, width=(wide ? words : screen.width), height=(wide ? screen.height : words)):
         column(min-height="100%", box-sizing="border-box", gap=12, justify-content=(wide ? "center" : "flex-end"), align-items=(wide ? "flex-start" : "center"), padding=`24px ${large ? 64 : 24}px ${max(24, screen.safeAreaBottom + 12)}px`):
-          // Leaving is one quick fade. Each step's own words and buttons rise after it.
-          column(width="100%", gap=12, align-items=(wide ? "flex-start" : "center"), pointer-events=(ripe ? "auto" : "none"), opacity=(step == shown ? 1 : 0), transition=(reduced ? "none" : "opacity 250ms ease")):
+          // You leave the old words behind as you set off, and sail up to the next ones.
+          column(width="100%", gap=12, align-items=(wide ? "flex-start" : "center"), pointer-events=(ripe ? "auto" : "none"), opacity=(step == shown ? 1 : 0), translate=(step == shown || reduced ? "0px 0px" : "-32px 0px"), transition=(reduced || step == shown ? "none" : "opacity 200ms cubic-bezier(0.5, 0, 0.9, 0.55), translate 200ms cubic-bezier(0.5, 0, 0.9, 0.55)")):
             if shown == "hello":
-              Said(big="Your library is yours.", small="Read saved comics offline.", wide=wide, large=large, said=here)
-              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition=(reduced ? "none" : "opacity 700ms ease 1s, translate 700ms ease-out 1s")):
+              Said(big="Your library is yours.", small="Read saved comics offline.", wide=wide, large=large, said=here, from="0px 12px")
+              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0px 0px" : "0px 12px"), transition=(reduced ? "none" : "opacity 700ms cubic-bezier(0.2, 0.7, 0.1, 1) 1s, translate 700ms cubic-bezier(0.2, 0.7, 0.1, 1) 1s")):
                 if unknown:
                   Pale(says="Retry sharing settings", press=retry, id="first-sharing-retry")
                 elif waiting:
                   text("Checking guest sharing…", class=Strong, color=look.pale, role="status")
                 else:
-                  column(width="100%", box-sizing="border-box", padding=16, background-color=look.bg, border-radius=look.card_corner):
-                    Switch(says="Allow guest access", more=(sharing ? "If you share your shelf, guests can copy included series. This switch won’t invite anyone." : "Paused. Your own devices can still read."), on=sharing, flip=flip, id="first-sharing")
+                  column(width="100%", box-sizing="border-box", padding="4px 16px", background-color=look.bg, border-radius=look.card_corner):
+                    Switch(says="Let guests copy your shelf", more="", on=sharing, flip=flip, id="first-sharing")
                 if problem != "":
                   text(problem, role="alert", class=Strong, color=look.pale, testId="first-sharing-error")
                 Go(says="Come aboard", press=aboard, off=waiting, id="aboard")
             elif shown == "bring":
-              Said(big="Your shelf is empty", small="Bring something you already have, or connect to a shelf someone shared.", wide=wide, large=large, said=here)
-              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition=(reduced ? "none" : "opacity 500ms ease 250ms, translate 500ms ease-out 250ms")):
+              Said(big="Bring your comics aboard", small="", wide=wide, large=large, said=here, from="32px 0px")
+              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0px 0px" : "32px 0px"), transition=(reduced ? "none" : "opacity 500ms cubic-bezier(0.2, 0.7, 0.1, 1) 250ms, translate 500ms cubic-bezier(0.2, 0.7, 0.1, 1) 250ms")):
                 if wrong != "":
                   text(wrong, role="alert", class=Strong, color=look.pale, testId="first-error")
-                AddButton(progress=progress, adding=adding, add=add, toServers=toServers, toElsewhere=toElsewhere, toCopy=copy, openLink=openLink, toList=toList)
-                Pale(says="Copy a shelf", press=copy, id="first-copy")
+                AddButton(progress=progress, adding=adding)
                 // Nobody has to have a comic to come in.
                 button(press=done, appearance="none", class=Touch, width="100%", display="flex", align-items="center", justify-content="center", testId="first-look"):
-                  text("Look around first", class=Strong, color=look.pale, text-decoration="underline")
+                  text("Look around first", class=Strong, color=look.pale)
             else:
-              Said(big=(all >= 900 ? "All aboard" : `${all} aboard`), small="Yours to keep.", wide=wide, large=large, said=here)
-              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0 0px" : "0 12px"), transition=(reduced ? "none" : "opacity 500ms ease 250ms, translate 500ms ease-out 250ms")):
+              Said(big=(all >= 900 ? "All aboard" : `${all} aboard`), small="", wide=wide, large=large, said=here, from="32px 0px")
+              column(width="100%", max-width="22rem", gap=12, margin-top=12, opacity=(here ? 1 : 0), translate=(here ? "0px 0px" : "32px 0px"), transition=(reduced ? "none" : "opacity 500ms cubic-bezier(0.2, 0.7, 0.1, 1) 250ms, translate 500ms cubic-bezier(0.2, 0.7, 0.1, 1) 250ms")):
                 Go(says="Open my shelf", press=done, off=false, id="first-done")
 
 component AddButton:
   props:
+    progress: string
+    adding: bool
+  inject:
+    openAt: action
+  view:
+    column(id="first-add-at", width="100%"):
+      Go(says=(progress != "" ? progress : adding ? "Adding…" : "Add to shelf"), press=openAt("bring", "first-add-at"), off=adding, id="first-add")
+
+// Every way to bring something, wherever you ask.
+component AddMenu:
+  props:
+    wide: number
     add: action
     toServers: action
     toElsewhere: action
     toCopy: action
     openLink: action
     toList: action
-    progress: string
-    adding: bool
   inject:
-    look: Look
+    mac: bool
   view:
-    row(width="100%", border-radius=look.pill_corner, background-color=look.lamp, opacity=(adding ? 0.45 : 1)):
-      button(popovertarget="bring-menu", aria-haspopup="menu", disabled=adding, buttonStyle="plain", color=look.on, width="100%", min-height=54, padding="0 24px", testId="first-add"):
-        text((progress != "" ? progress : adding ? "Adding…" : "Add to shelf"), class=Face, font-weight=600, color=look.on)
-      column(id="bring-menu", popover="auto", role="menu", aria-label="Add to shelf"):
-        button(press=add, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-add"):
-          text("From this device")
-        button(press=toServers, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-servers-open"):
-          text("From a server")
-        button(press=toElsewhere, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-add-another"):
-          text("From another app")
-        button(press=toCopy, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-copy-shelf"):
-          text("Copy a shelf")
-        button(press=openLink, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-copy"):
-          text("Open a link")
-        button(press=toList, popovertarget="bring-menu", popovertargetaction="hide", testId="bring-pile-open"):
-          text("Open a list")
+    Menu(says="Add to shelf", wide=wide, tall=(25 + 6 * row_tall(mac)), id="shelf-menu"):
+      column(padding=8):
+        MenuRow(id="add", says="From this device", icon="symbol:sf/folder", picked="", off=false, run=add)
+        MenuRow(id="servers-open", says="From a server", icon="symbol:sf/server.rack", picked="", off=false, run=toServers)
+        MenuRow(id="add-another", says="From another app", icon="symbol:sf/square.and.arrow.down", picked="", off=false, run=toElsewhere)
+        MenuTear()
+        MenuRow(id="copy-shelf", says="Copy a shelf", icon="symbol:sf/square.on.square", picked="", off=false, run=toCopy)
+        MenuRow(id="copy", says="Open a link", icon="symbol:sf/link", picked="", off=false, run=openLink)
+        MenuRow(id="pile-open", says="Open a list", icon="symbol:sf/list.bullet", picked="", off=false, run=toList)

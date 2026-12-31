@@ -17,7 +17,7 @@ component Stop:
   view:
     column(width=size, height=size, box-sizing="border-box", flex-shrink=0, border-radius=99, border-width=2, border-style="solid", border-color=look.ink, background-color=(is == "done" ? look.ink : is == "here" ? look.lamp : look.bg))
 
-// Dashes are what's ahead. They're a drawing, because a Mac doesn't draw a dashed border.
+// Dashes are what's ahead. They're a drawing, so the two halves between stops always meet evenly.
 component Dashes:
   props:
     color: string
@@ -101,10 +101,10 @@ component Cover:
               path(d="M9 1H141A8 8 0 0 1 149 9V211A8 8 0 0 1 141 219H9A8 8 0 0 1 1 211V9A8 8 0 0 1 9 1Z", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
           // One box slides up as the picture inside it slides down, so the picture stays still and more of it shows.
           if src != "":
-            column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s ease-out")):
-              image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s ease-out"), aria-label="")
+            column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)")):
+              image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-label="")
           if part > 0:
-            column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s ease-out"), gap=4, aria-hidden=true):
+            column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), gap=4, aria-hidden=true):
               Dashes(color=look.ink, down=false, up=false)
               column(margin="0 8px"):
                 Dashes(color=look.ink, down=false, up=false)
@@ -141,7 +141,7 @@ component Go:
   inject:
     look: Look
   view:
-    button(press=press, disabled=off, appearance="none", border-radius=look.pill_corner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", background-color=look.lamp, opacity=(off ? 0.45 : 1), testId=id):
+    button(press=press, disabled=off, appearance="none", border-radius=look.pill_corner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", background-color=look.lamp, border-width=2, border-style="solid", border-color=look.lamp, opacity=(off ? 0.45 : 1), testId=id):
       text(says, class=Strong, color=look.on, text-align="center")
 
 // Any other button with words.
@@ -168,6 +168,22 @@ component Pale:
     button(press=press, appearance="none", border-radius=look.pill_corner, width="100%", min-height=54, box-sizing="border-box", padding="0 24px", display="flex", align-items="center", justify-content="center", border-width=2, border-style="solid", border-color=look.sub, testId=id):
       text(says, class=Strong, color=look.pale, text-align="center")
 
+// A button only as wide as its words, beside something else. `on` is `main`, `other`, or `over` when it floats
+// over somebody’s pictures. `label` is what a screen reader says.
+component Pill:
+  props:
+    says: string
+    label: string
+    press: action
+    on: string
+    off: bool
+    id: string
+  inject:
+    look: Look
+  view:
+    button(press=press, disabled=off, appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, box-sizing="border-box", padding="0 20px", display="flex", align-items="center", pointer-events="auto", background-color=(on == "main" ? look.lamp : on == "over" ? look.night : look.panel), border-width=2, border-style="solid", border-color=(on == "main" ? look.lamp : on == "over" ? look.night : look.ink), aria-label=label, testId=id):
+      text(says, class=Strong, color=(on == "main" ? look.on : on == "over" ? look.pale : look.ink))
+
 // The top of every sheet: what it is, and a way out. It stays put while the rest scrolls.
 component Head:
   props:
@@ -183,9 +199,53 @@ component Head:
         image("symbol:close", width=18, height=18, color=look.sub, aria-hidden=true)
 
 style Entry
-  width="100%" min-height=54 box-sizing="border-box" padding="0 16px" border-width=2 border-style="solid"
+  width="100%" min-height=54 box-sizing="border-box" padding="0 20px" border-width=0
 
-// A note uses the same paper and outline as a short field. Return adds a line.
+// One corner of a field. Only `Stub` needs it. It's solid, because a Mac can't dash a shape that follows the theme.
+component Bend:
+  props:
+    r: number
+    turn: string
+    left: string
+    right: string
+    top: string
+    bottom: string
+  inject:
+    look: Look
+  view:
+    svg(viewBox="0 0 27 27", width=27, height=27, color=look.rule, position="absolute", left=left, right=right, top=top, bottom=bottom, rotate=turn, pointer-events="none", aria-hidden=true):
+      path(d=(r < 7 ? "M7 1H1V7" : `M${r} 1A${r - 1} ${r - 1} 0 0 0 1 ${r}`), fill="none", stroke="currentColor", stroke-width=2)
+
+// The edge of a ticket, round whatever you fill in: dashes are what's still ahead. They're drawings, because a Mac paints a
+// dashed border solid. `Field` and the others already have it.
+component Stub:
+  slot
+  props:
+    tall: number
+    id: string
+  inject:
+    look: Look
+  // As round as the theme says, and never more than half of the lowest field.
+  derive r = min(27, parseNumber(first(look.card_corner.split("px")) ?? "") ?? 16)
+  derive from = max(r, 7) + 4
+  view:
+    column(width="100%", min-height=tall, box-sizing="border-box", position="relative", border-radius=look.card_corner, background-color=look.panel, testId=id):
+      children
+      column(position="absolute", left=from, right=from, top=0, height=2, pointer-events="none", aria-hidden=true):
+        Dashes(color=look.rule, down=false, up=false)
+      column(position="absolute", left=from, right=from, bottom=0, height=2, pointer-events="none", aria-hidden=true):
+        Dashes(color=look.rule, down=false, up=false)
+      if tall > 2 * from + 6:
+        column(position="absolute", left=0, top=from, bottom=from, width=2, pointer-events="none", aria-hidden=true):
+          Dashes(color=look.rule, down=true, up=false)
+        column(position="absolute", right=0, top=from, bottom=from, width=2, pointer-events="none", aria-hidden=true):
+          Dashes(color=look.rule, down=true, up=false)
+      Bend(r=r, turn="0deg", left="0px", right="auto", top="0px", bottom="auto")
+      Bend(r=r, turn="90deg", left="auto", right="0px", top="0px", bottom="auto")
+      Bend(r=r, turn="180deg", left="auto", right="0px", top="auto", bottom="0px")
+      Bend(r=r, turn="270deg", left="0px", right="auto", top="auto", bottom="0px")
+
+// A note uses the same paper and edge as a short field. Return adds a line.
 component NoteField:
   props:
     value: string
@@ -198,12 +258,12 @@ component NoteField:
   inject:
     look: Look
   view:
-    // The Mac text editor paints its own surface. Keep the outline on the frame around it.
-    column(width="100%", height=tall, box-sizing="border-box", padding="12px 16px", border-width=2, border-style="solid", border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, testId=`${id}-frame`):
-      if live:
-        textarea(value=value, input=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=(tall - 28), box-sizing="border-box", padding=0, border-width=0, background-color=look.panel, color=look.ink, testId=id)
-      else:
-        textarea(value=value, change=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=(tall - 28), box-sizing="border-box", padding=0, border-width=0, background-color=look.panel, color=look.ink, testId=id)
+    Stub(tall=tall, id=`${id}-frame`):
+      column(width="100%", height=tall, box-sizing="border-box", padding="16px 20px"):
+        if live:
+          textarea(value=value, input=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=(tall - 32), box-sizing="border-box", padding=0, border-width=0, background-color=look.panel, color=look.ink, testId=id)
+        else:
+          textarea(value=value, change=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=(tall - 32), box-sizing="border-box", padding=0, border-width=0, background-color=look.panel, color=look.ink, testId=id)
 
 // Somewhere to paste or type one thing. Return does the same as the button under it.
 component Field:
@@ -217,7 +277,8 @@ component Field:
   inject:
     look: Look
   view:
-    input(value=value, input=typed, submit=send, enterkeyhint="go", placeholder=hint, aria-label=says, autocapitalize="none", autocorrect="off", appearance="none", class=Entry, border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+    Stub(tall=54, id=`${id}-frame`):
+      input(value=value, input=typed, submit=send, enterkeyhint="go", autocapitalize="none", autocorrect="off", placeholder=hint, aria-label=says, appearance="none", class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
 
 // Somewhere to type a password. Nobody can read it over your shoulder, and your device can fill it in.
 component Secret:
@@ -231,7 +292,37 @@ component Secret:
   inject:
     look: Look
   view:
-    input(type="password", autocomplete="current-password", value=value, input=typed, submit=send, enterkeyhint="go", placeholder=hint, aria-label=says, appearance="none", class=Entry, border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+    Stub(tall=54, id=`${id}-frame`):
+      input(type="password", autocomplete="current-password", value=value, input=typed, submit=send, enterkeyhint="go", placeholder=hint, aria-label=says, appearance="none", class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+
+// What you call something. It's kept when you leave it.
+component NameField:
+  props:
+    value: string
+    named: action
+    hint: string
+    says: string
+    id: string
+  inject:
+    look: Look
+  view:
+    Stub(tall=54, id=`${id}-frame`):
+      input(value=value, change=named, enterkeyhint="done", placeholder=hint, aria-label=says, appearance="none", class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+
+// A number, on the keys a phone has for them. It's the only thing you came to do, so it's ready to type in.
+component NumberField:
+  props:
+    value: string
+    typed: action
+    send: action
+    hint: string
+    says: string
+    id: string
+  inject:
+    look: Look
+  view:
+    Stub(tall=54, id=`${id}-frame`):
+      input(value=value, input=typed, submit=send, inputmode="numeric", autofocus=true, enterkeyhint="go", placeholder=hint, aria-label=says, appearance="none", class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
 
 // A button with a picture, for floating over somebody's pages.
 component Round:
@@ -246,6 +337,47 @@ component Round:
   view:
     button(press=press, disabled=off, appearance="none", class=Touch, width=48, height=48, border-radius=look.pill_corner, display="flex", align-items="center", justify-content="center", background-color=look.night, opacity=(off ? 0.4 : 1), pointer-events="auto", aria-label=says, testId=id):
       image(icon, font-size=20, color=look.pale, aria-hidden=true)
+
+// How much of the ring round a download is filled, in twelfths, from the top. A little shows from the start.
+fn ring(part: number) -> string = (["M12 2 A10 10 0 0 1 17.00 3.34", "M12 2 A10 10 0 0 1 20.66 7.00", "M12 2 A10 10 0 0 1 22.00 12.00", "M12 2 A10 10 0 0 1 20.66 17.00", "M12 2 A10 10 0 0 1 17.00 20.66", "M12 2 A10 10 0 0 1 12.00 22.00", "M12 2 A10 10 0 1 1 7.00 20.66", "M12 2 A10 10 0 1 1 3.34 17.00", "M12 2 A10 10 0 1 1 2.00 12.00", "M12 2 A10 10 0 1 1 3.34 7.00", "M12 2 A10 10 0 1 1 7.00 3.34", "M12 2 A10 10 0 1 1 11.99 2"].at(min(11, max(0, floor(part * 12 + 0.001) - 1))) ?? "")
+// Getting something, wherever it is: one chapter, or all of them. An arrow asks for it, a ring fills as it comes, and a tick
+// says it's here. The ring only moves when something arrives, and pressing it shows what is. `part` is how much has, from 0
+// to 1.
+component Get:
+  props:
+    is: string
+    part: number
+    says: string
+    press: action
+    off: bool
+    big: bool
+    id: string
+  inject:
+    look: Look
+  derive side = big ? 54 : 48
+  derive drawn = big ? 28 : 20
+  view:
+    if is == "get":
+      button(press=press, disabled=off, appearance="none", width=side, height=side, flex-shrink=0, box-sizing="border-box", display="flex", align-items="center", justify-content="center", border-radius=look.pill_corner, border-width=(big ? 2 : 0), border-style="solid", border-color=look.rule, opacity=(off ? 0.45 : 1), title=says, aria-label=says, testId=`keep-${id}`):
+        image((big ? "symbol:sf/arrow.down" : "symbol:sf/arrow.down.circle"), width=20, height=20, color=(big ? look.ink : look.sub), aria-hidden=true)
+    elif is == "way":
+      button(press=press, disabled=off, appearance="none", width=side, height=side, flex-shrink=0, display="flex", align-items="center", justify-content="center", title=says, aria-label=says, testId=`way-${id}`):
+        column(width=(big ? 54 : 20), height=(big ? 54 : 20), position="relative", align-items="center", justify-content="center"):
+          // Two drawings, because an iPhone colours a line only from the drawing it's in.
+          if big:
+            svg(viewBox="1.6 1.6 20.8 20.8", width=54, height=54, color=look.rule, position="absolute", left=0, top=0, aria-hidden=true):
+              circle(cx=12, cy=12, r=10, fill="none", stroke="currentColor", stroke-width=0.77)
+            svg(viewBox="1.6 1.6 20.8 20.8", width=54, height=54, color=look.ink, position="absolute", left=0, top=0, aria-hidden=true):
+              path(d=ring(part), fill="none", stroke="currentColor", stroke-width=0.77)
+          else:
+            svg(viewBox="1 1 22 22", width=20, height=20, color=look.rule, position="absolute", left=0, top=0, aria-hidden=true):
+              circle(cx=12, cy=12, r=10, fill="none", stroke="currentColor", stroke-width=2.4)
+            svg(viewBox="1 1 22 22", width=20, height=20, color=look.ink, position="absolute", left=0, top=0, aria-hidden=true):
+              path(d=ring(part), fill="none", stroke="currentColor", stroke-width=2.4)
+          image("symbol:sf/arrow.down", width=(big ? 20 : 10), height=(big ? 20 : 10), color=look.ink, aria-hidden=true)
+    elif is == "got":
+      column(width=side, height=side, flex-shrink=0, align-items="center", justify-content="center"):
+        image("symbol:sf/checkmark.circle.fill", width=drawn, height=drawn, color=look.ink, aria-label=says, testId=`kept-${id}`)
 
 // A short word that opens something, such as "+2".
 component Tag:
@@ -285,12 +417,15 @@ component Said:
     wide: bool
     large: bool
     said: bool
+    // Where it comes from: up, or along with you once you’re under way.
+    from: string
   inject:
     reduced: bool
     look: Look
   view:
-    text(big, role="heading", aria-level=1, class=Title, font-size=(large ? "3.5rem" : "2.125rem"), color=look.pale, text-align=(wide ? "left" : "center"), opacity=(said ? 1 : 0), translate=(said ? "0 0px" : "0 12px"), transition=(reduced ? "none" : "opacity 700ms ease, translate 700ms ease-out"), testId="first-says")
-    text(small, font-size=(large ? "1.25rem" : "1.0625rem"), color=look.pale, opacity=(said ? 0.8 : 0), transition=(reduced ? "none" : "opacity 700ms ease 500ms"), max-width="24rem", text-align=(wide ? "left" : "center"))
+    text(big, role="heading", aria-level=1, class=Title, font-size=(large ? "3.5rem" : "2.125rem"), color=look.pale, text-align=(wide ? "left" : "center"), opacity=(said ? 1 : 0), translate=(said ? "0px 0px" : from), transition=(reduced ? "none" : "opacity 700ms cubic-bezier(0.2, 0.7, 0.1, 1), translate 700ms cubic-bezier(0.2, 0.7, 0.1, 1)"), testId="first-says")
+    if small != "":
+      text(small, font-size=(large ? "1.25rem" : "1.0625rem"), color=look.pale, opacity=(said ? 0.8 : 0), transition=(reduced ? "none" : "opacity 700ms cubic-bezier(0.2, 0.7, 0.1, 1) 500ms"), max-width="24rem", text-align=(wide ? "left" : "center"))
 
 // Retry a read here. A failed edit stays with the controls that made it.
 component Problem:
@@ -310,21 +445,33 @@ component Problem:
         button(press=press, appearance="none", width=48, height=48, aria-label="Dismiss", testId="dismiss-change"):
           image("symbol:close", width=18, height=18, color=look.sub)
 
-// Dismiss the shelf menu before opening its destination.
-component ShelfCommand:
+// Something you may not need. It opens more, or takes something back, and never competes with the main button.
+component Quiet:
   props:
-    id: string
     says: string
-    icon: string
-    mac: bool
-    dismiss: action
-    run: action
+    press: action
+    id: string
   inject:
     look: Look
-  action chooseCommand:
-    dismiss()
-    run()
   view:
-    button(press=chooseCommand, testId=id, appearance="none", width="100%", box-sizing="border-box", min-height=(mac ? 36 : 48), padding="4px 12px", display="flex", flex-direction="row", align-items="center", gap=12, aria-label=says):
-      image(icon, width=18, height=18, object-fit="contain", color=look.sub, flex-shrink=0, aria-hidden=true)
-      text(says, class=Small, color=look.ink, flex=1, text-align="left")
+    button(press=press, appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, align-self="flex-start", display="flex", align-items="center", testId=id):
+      text(says, class=Small, font-weight=600, color=look.sub, text-decoration="underline")
+
+// A link somebody can point a camera at. It's always dark on light, because some cameras need that.
+component Ticket:
+  props:
+    code: string
+    says: string
+    copied: bool
+    copy: action
+    close: action
+  inject:
+    look: Look
+  view:
+    column(width="100%", gap=16, align-items="center", testId="ticket"):
+      column(padding=8, border-radius=look.card_corner, border-width=2, border-style="solid", border-color=look.rule, background-color=look.pale, role="group", aria-label="A code to scan"):
+        svg(viewBox="0 0 55 55", width=220, height=220, color=look.night, aria-hidden=true):
+          path(d=code, fill="none", stroke="currentColor", stroke-width=1)
+      text(says, class=Small, color=look.sub, text-align="center")
+      Go(says=(copied ? "Copied" : "Copy the link instead"), press=copy, off=false, id="ticket-copy")
+      Plain(says="Done", press=close, id="ticket-done")

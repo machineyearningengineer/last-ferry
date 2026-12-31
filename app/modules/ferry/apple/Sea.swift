@@ -18,21 +18,12 @@ final class Sea: LocalFerry_FirstSea {
 }
 
 /// Moves one number to where it should be.
-private nonisolated struct Move {
-  enum Curve { case out, both, glide }
+private nonisolated struct Drift {
   let what: WritableKeyPath<Scene, Float>
   var from: Float?
-  let to: Float, long: Float, curve: Curve
+  let to: Float, long: Float, how: Move
   var late: Float
   var spent: Float = 0
-
-  func at(_ part: Float) -> Float {
-    switch curve {
-    case .out: 1 - pow(1 - part, 3)
-    case .both: part * part * (3 - 2 * part)
-    case .glide: 1 - pow(1 - part, 1.8)
-    }
-  }
 }
 /// A ferry that's bringing a cover in.
 nonisolated struct Crew {
@@ -45,10 +36,10 @@ nonisolated struct Scene {
   var warm: Float = 0, body: Float = 0, spread: Float = 0
   /// How fast your boat is going, and how far it's been, counted in grains of water.
   var way: Float = 0, run: Float = 0
-  /// How much of the bottom of a tall screen the words need.
-  var low: Float = 250
+  /// How much of the bottom of a tall screen the words need. The sea runs right down to them.
+  var low: Float = 262
   /// How far down the water your boat is, and how big.
-  var deep: Float = 0.5, size: Float = 1.9
+  var deep: Float = 0.5, size: Float = 1.75
   var crew = [Crew](repeating: Crew(), count: Light.covers)
 }
 nonisolated struct Boat {
@@ -71,9 +62,9 @@ final class Water: Board, MTKViewDelegate {
   var voyage: Voyage?
   private var greeted = false
   var s = Scene()
-  private var moves: [Move] = []
+  private var moves: [Drift] = []
   private var step = ""
-  private var wide = false
+  private(set) var wide = false
   private var words = CGRect.zero
   private var names: [String] = []
   var covers: [MTLTexture?] = []
@@ -135,18 +126,19 @@ final class Water: Board, MTKViewDelegate {
     if step != "hello", let v = voyage, v.left == nil { voyage?.left = v.t }
     switch step {
     case "bring":
-      // You're under way. The bow lifts, the sea runs past and a wake opens behind, then it all settles.
+      // You're under way. The bow lifts, the sea runs past and a wake opens behind, then it all settles. It's one long breath:
+      // it starts to slow the moment it's at its fastest, so nothing waits and nothing jerks.
       settle()
       knock(1)
-      move(\.low, 400, 0.9, .both)
-      move(\.way, 1, 2.2, .both)
-      move(\.way, 0, 4.4, .both, late: 2.8, add: true)
+      move(\.low, 262, 1.6, .swell)
+      move(\.way, 1, 1.6, .swell)
+      move(\.way, 0, 4.2, .swell, late: 1.6, add: true)
     case "arrive":
       settle()
-      move(\.low, 250, 0.9, .both)
-      move(\.way, 0, 1.2)
-      move(\.deep, 0.6, 2.6, .both)
-      move(\.size, 1.05, 2.6, .both)
+      move(\.low, 200, 2.6, .swell)
+      move(\.way, 0, 2.6, .swell)
+      move(\.deep, 0.6, 2.6, .swell)
+      move(\.size, 1.05, 2.6, .swell)
       for i in names.indices { sail(i, late: Float(i) * 0.22) }
     default: break
     }
@@ -160,18 +152,18 @@ final class Water: Board, MTKViewDelegate {
       move(\.warm, end.1, long, late: late, add: true)
       late += long
     }
-    move(\.body, 1, 1.1, .both, late: late)
-    move(\.spread, 1, 2.6, .both, late: late)
+    move(\.body, 1, 1.1, .swell, late: late)
+    move(\.spread, 1, 2.6, .swell, late: late)
     Task { ready() }
   }
   private func settle() { for key in [\Scene.warm, \.body, \.spread] { move(key, 1, 0.6) } }
-  private func move(_ what: WritableKeyPath<Scene, Float>, _ to: Float, _ long: Float, _ curve: Move.Curve = .out, late: Float = 0, add: Bool = false) {
+  private func move(_ what: WritableKeyPath<Scene, Float>, _ to: Float, _ long: Float, _ how: Move = .dock, late: Float = 0, add: Bool = false) {
     if !add { moves.removeAll { $0.what == what } }
-    if calm { s[keyPath: what] = to } else { moves.append(Move(what: what, to: to, long: long, curve: curve, late: late)) }
+    if calm { s[keyPath: what] = to } else { moves.append(Drift(what: what, to: to, long: long, how: how, late: late)) }
   }
   private func sail(_ i: Int, late: Float = 0) {
-    move(\.crew[i].way, 1, 4.6, .glide, late: late)
-    move(\.crew[i].alpha, 1, 1.1, .both, late: late)
+    move(\.crew[i].way, 1, 4.6, .swell, late: late)
+    move(\.crew[i].alpha, 1, 1.1, .swell, late: late)
   }
   /// One more cover. It may turn up while the others are already on their way.
   private func bring(_ name: String) {
@@ -275,7 +267,7 @@ final class Water: Board, MTKViewDelegate {
       guard m.spent >= m.late else { continue }
       let from = m.from ?? s[keyPath: m.what]
       moves[i].from = from
-      s[keyPath: m.what] = from + (m.to - from) * m.at(min(1, (m.spent - m.late) / m.long))
+      s[keyPath: m.what] = from + (m.to - from) * m.how.at(min(1, (m.spent - m.late) / m.long))
     }
     moves.removeAll { $0.spent >= $0.late + $0.long }
     clock += dt

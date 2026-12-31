@@ -138,7 +138,7 @@ component ManualDetails:
       apply(it.id, title.trim(), byline.trim(), summary.trim(), genres.trim(), "Manual")
   view:
     column(width="100%", gap=8):
-      text("Only filled fields will change. Tags are added.", class=Small, color=look.sub)
+      text("Tags are added to the ones you have.", class=Small, color=look.sub)
       Field(value=title, typed=setTitle, send=saveManual, hint=it.title, says="Title", id="manual-title")
       Field(value=byline, typed=setBy, send=saveManual, hint="Creator", says="Creator", id="manual-creator")
       Field(value=summary, typed=setSummary, send=saveManual, hint="Summary", says="Summary", id="manual-summary")

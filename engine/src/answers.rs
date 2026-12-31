@@ -231,7 +231,8 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     };
     let door = handover::door().map_or_else(bind, Ok)?;
     let port = door.local_addr()?.port();
-    let me = if open { my_address() } else { "127.0.0.1".into() };
+    let address = || my_address().unwrap_or("YOUR-ADDRESS".into());
+    let me = if open { address() } else { "127.0.0.1".into() };
     shelf.set("port", &port.to_string())?;
     let (page, link) = (owner::link(&shelf, a.home)?, format!("http://{me}:{port}/#{}", key.public()));
     let (data, found) = match seen {
@@ -254,9 +255,9 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
         "{found}\n\nRead it here, on this computer. The link shows it's you, so keep it to yourself:\n  {page}\n\n{who}"
     );
     let (home, private) = (a.home.to_path_buf(), tls::server()?);
-    let pass = owner::Pass { secret: owner::page(a.home)?, app: false };
+    let pass = owner::Pass { secret: owner::page(a.home)?, app: false, out: None };
     let (mine, name, at, lock) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf(), key.lock());
-    let here = move || open.then(|| format!("http://{}:{port}/#{name}", my_address()));
+    let here = move || open.then(|| format!("http://{}:{port}/#{name}", address()));
     mine.set("door", &here().unwrap_or_default())?;
     thread::spawn(move || devices::keep_up(&mine, &at, here));
     thread::spawn(move || share::run(shelf, home, key, private, door, pass));
@@ -264,13 +265,13 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     Ok(crate::spare::warn(Answer { stay: true, ..Answer::new(data, text) }, lock))
 }
 /// Nothing is sent. This only asks which address the computer would use.
-fn my_address() -> String {
+pub(crate) fn my_address() -> Option<String> {
     let ask = || {
         let s = UdpSocket::bind("0.0.0.0:0")?;
         s.connect("192.0.2.1:9")?;
         s.local_addr()
     };
-    ask().map_or("YOUR-ADDRESS".into(), |x: std::net::SocketAddr| x.ip().to_string())
+    ask().ok().map(|x: std::net::SocketAddr| x.ip().to_string())
 }
 
 pub(crate) fn keep_free(a: &Asked) -> u64 {

@@ -49,7 +49,7 @@ import AppKit
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
     guard !files(sender).isEmpty else { return [] }
     wantsLayer = true
-    outline.borderColor = NSColor.controlAccentColor.cgColor
+    outline.borderColor = Shade.lamp.cg()
     outline.borderWidth = 3
     layer?.addSublayer(outline)
     return draggingUpdated(sender)

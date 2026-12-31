@@ -22,8 +22,16 @@ import UniformTypeIdentifiers
       Self.part(window.toolbar)
       ComicDrop.install(in: window) { [weak self] files, pile in self?.drop(files, pile: pile) ?? false }
     }
+    Feel.shared.start()
     guard bars == nil else { return }
-    // Route sheets own Escape and Close. A stray click behind one must not discard a draft.
+    // Pressing outside a sheet closes it, the same as its own Close. It only closes: whatever was pressed isn't pressed too.
+    outside = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+      guard let window = event.window, let sheet = window.attachedSheet, sheet.attachedSheet == nil,
+            Self.closes(sheet), !sheet.frame.contains(window.convertPoint(toScreen: event.locationInWindow)) else { return event }
+      sheet.cancelOperation(nil)
+      return nil
+    }
+    // Route sheets own Escape and Close.
     shortcuts = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       guard let self, !self.reading, !self.open, let window = event.window, window === self.front,
             window.isKeyWindow, window.attachedSheet == nil, !event.isARepeat,
@@ -42,17 +50,17 @@ import UniformTypeIdentifiers
       Task { @MainActor in NSApp.windows.forEach { $0.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
     }
   }
-  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, shortcuts: Any?
-
-  func hung() -> Bool {
-    if panels == nil {
-      panels = NotificationCenter.default.addObserver(forName: NSPopover.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated { self?.shut = ProcessInfo.processInfo.systemUptime }
-      }
-    }
-    return ProcessInfo.processInfo.systemUptime - shut < 0.4
+  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, shortcuts: Any?, outside: Any?
+  /// Only a sheet of ours. One that asks a question, or picks a file, waits for an answer.
+  private static func closes(_ sheet: NSWindow) -> Bool {
+    !(sheet is NSPanel) && String(describing: type(of: sheet)) == "MacRouteSheet"
   }
-  private var panels: (any NSObjectProtocol)?, shut = 0.0
+
+  func pointed() -> String {
+    guard let window = front, let page = window.contentView else { return "" }
+    let at = window.mouseLocationOutsideOfEventStream
+    return page.bounds.contains(at) ? "\(at.x) \(page.bounds.height - at.y)" : ""
+  }
 
   /// While you read, the window's own buttons fade with everything else. Moving to the top of the window brings them back.
   func bare(_ yes: Bool) {
@@ -76,7 +84,11 @@ import UniformTypeIdentifiers
     let top = window.frame.maxY - NSEvent.mouseLocation.y, over = window.frame.contains(NSEvent.mouseLocation) && top < 64
     let to: CGFloat = reading && !over && !window.styleMask.contains(.fullScreen) && !NSWorkspace.shared.isVoiceOverEnabled ? 0 : 1
     guard bar.animator().alphaValue != to else { return }
-    NSAnimationContext.runAnimationGroup { $0.duration = 0.2; bar.animator().alphaValue = to }
+    NSAnimationContext.runAnimationGroup { how in
+      let move = to == 0 ? Move.cast : .dock
+      (how.duration, how.timingFunction) = (move.time, move.curve)
+      bar.animator().alphaValue = to
+    }
   }
   // AppKit keeps Search last and can collapse it to a button. Use the live
   // field's leading edge so a menu stays next to the commands at either width.

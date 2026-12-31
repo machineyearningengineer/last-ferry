@@ -62,9 +62,9 @@ final class Table: UIView {
     guard dot[3] > 230 else { return .zero }
     return SIMD4(Float(dot[0]) / 255, Float(dot[1]) / 255, Float(dot[2]) / 255, 1)
   }
-  func leave(_ long: TimeInterval) {
+  func leave() {
     isUserInteractionEnabled = false
-    UIView.animate(withDuration: long) { self.alpha = 0 } completion: { _ in
+    UIView.animate(withDuration: Move.cast.time) { self.alpha = 0 } completion: { _ in
       self.board.isPaused = true
       self.removeFromSuperview()
     }

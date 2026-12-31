@@ -115,6 +115,10 @@ pub(crate) fn asking(site: &Site, line: Option<Print>, asked: Option<&Request>, 
     });
     found.inspect_err(|e| eprintln!("ferry: {e}")).unwrap_or(Caller::Stranger)
 }
+/// Whether anybody has an invitation to this shelf that still works.
+pub(crate) fn any(shelf: &Shelf, home: &Path) -> R<bool> {
+    Ok(!mine(shelf, home)?.is_empty())
+}
 pub(crate) fn is_public(shelf: &Shelf) -> R<bool> {
     Ok(shelf.own("public")?.is_some_and(|yes| yes == "1"))
 }

@@ -10,7 +10,7 @@ export function reader(head, lockup, sample) {
   const top = head("Try Ferry · Temporary shelf", "try").replace("<title>", `<meta http-equiv="Content-Security-Policy" content="${policy}"><title>`)
   const body = read("page.html").replace("{{lockup}}", lockup)
   const themes = JSON.parse(read("../look/themes.json"))
-  return `${top}<style>${lettering}${read("style.css")}</style></head><body>${body}
+  return `${top}<style>${lettering}${read("../look.css")}${read("style.css")}</style></head><body>${body}
     <script>"use strict";const SAMPLE=${JSON.stringify(sample)}, THEMES=${JSON.stringify(themes)};
     const PRESET_SAMPLE = ${JSON.stringify(read("../../maker/sample.json")).replaceAll("<","\\u003c")};
     const createPresetHost = () => (${createPresetHost})(${JSON.stringify(schema)});

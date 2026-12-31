@@ -27,7 +27,7 @@ fn a_few_colours_are_enough_and_any_of_them_can_be_chosen() {
     assert_eq!((&*sea.dark["ink"], &*sea.dark["night"], &*sea.light["night"]), ("#ddeeff", "#001122", "#001122"));
     assert_eq!(sea.light["bg"], Look::ours().unwrap().colour["bg"].light);
     let lamp = wear(r##"{"name": "Blue", "light": {"lamp": "#8fb8ff"}}"##).unwrap();
-    assert_eq!(lamp.light["panel"], "#ffffff");
+    assert_eq!(lamp.light["panel"], Look::ours().unwrap().colour["panel"].light);
     assert_eq!(wear(r##"{"name": "x", "light": {"rule": "#123456"}}"##).unwrap().light["rule"], "#123456");
 }
 
@@ -58,7 +58,7 @@ fn a_theme_cannot_hide_what_a_mark_means() {
     let faint = r##"{"name": "x", "light": {"sub": "#cccccc"}}"##;
     assert!(why(faint).contains("light: sub on bg is 1.4 to 1"), "{}", why(faint));
     // Damage that looks like any other words, or a lamp nobody can see is lit.
-    assert!(why(r##"{"name": "x", "light": {"alarm": "#495a5f"}}"##).contains("alarm looks too much like sub"));
+    assert!(why(r##"{"name": "x", "light": {"alarm": "#525c5a"}}"##).contains("alarm looks too much like sub"));
     assert!(why(r##"{"name": "x", "dark": {"lamp": "#e9eeed"}}"##).contains("lamp looks too much like ink"));
     assert!(why(r##"{"name": "x", "light": {"lamp": "#203040"}}"##).contains("lamp on night"));
     assert!(

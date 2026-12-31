@@ -1,9 +1,15 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, folder, menuInset, onlinePlace, onlineShape, open, save, uncarry } from "local/ferry";
+import { ask, bare, carried, discussion, draft, folder, menuInset, onlinePlace, onlineShape, open, pointed, save, uncarry } from "local/ferry";
 
 // AppKit owns the toolbar. Measure it again on opening and resizing.
 export async function toolbarInset(_width: number, _menu: string): Promise<number> {
   return menuInset();
+}
+
+// Where the pointer is in the window, so a menu opens where you clicked. Noughts, if it isn't over it.
+export async function pointedAt(_id: string, _n: number): Promise<{ x: number; y: number; width: number; height: number }> {
+  const [x, y] = (await pointed()).split(" ").map(Number);
+  return { x: x ?? 0, y: y ?? 0, width: 0, height: 0 };
 }
 
 type Edition = {
@@ -434,6 +440,23 @@ export async function carry(): Promise<string> {
 export async function stopCarrying(): Promise<boolean> {
   if (!(await uncarry())) throw new Error("Ferry couldn’t stop using the folder. Try again.");
   await act("sync", { folder: "" });
+  return true;
+}
+// A link and its drawing, for one more device of yours or for somebody you invite.
+export async function showCode(kind: string, name: string): Promise<{ link: string; code: string }> {
+  try {
+    const { link, code } = await act(kind === "pair" ? "pair" : "invite", kind === "pair" ? {} : { name });
+    return { link, code };
+  } catch (e) {
+    if (e instanceof Error && e.message.includes("has a link already")) throw new Error(`${name} is already invited. End that invitation first.`);
+    throw e;
+  }
+}
+export async function invited(_visit: number): Promise<string[]> {
+  return (await act("guests", {})).guests.map((g: { name: string }) => g.name);
+}
+export async function uninvite(name: string): Promise<boolean> {
+  await act("uninvite", { name });
   return true;
 }
 export async function join(link: string, again: boolean): Promise<{ with: string | null; heard: number; others: string[] }> {

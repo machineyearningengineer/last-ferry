@@ -73,16 +73,43 @@ One amber button on a screen. If everything’s lit, nothing is.
 | Colour | Day | Night | For |
 |---|---|---|---|
 | `alarm` | `#b3341f` | `#ff9b87` | Something’s wrong. Always with words |
-| `bg` | `#eef2f2` | `#0e1b1e` | The page behind everything |
+| `bg` | `#f2f0e8` | `#0e1b1e` | The page behind everything. Paper by day, the sea by night |
 | `ink` | `#0e1b1e` | `#e9eeed` | Words, lines and stops |
 | `lamp` | `#ffc845` | `#ffc845` | Now, or the one main button |
 | `mist` | `#a6b6b9` | `#a6b6b9` | Words that matter less, on the night |
 | `night` | `#0e1b1e` | `#0e1b1e` | Controls that float over somebody’s pictures |
 | `on` | `#0e1b1e` | `#0e1b1e` | Words on the lamp |
 | `pale` | `#eef2f2` | `#eef2f2` | Words on the night |
-| `panel` | `#ffffff` | `#17282c` | Something lifted off the page |
-| `rule` | `#c5d0d2` | `#34494f` | Thin lines, and edges you don’t need to notice |
-| `sub` | `#495a5f` | `#a6b6b9` | Words that matter less |
+| `panel` | `#fbfaf6` | `#17282c` | Something lifted off the page |
+| `rule` | `#d3cfc1` | `#34494f` | Thin lines, and edges you don’t need to notice |
+| `sub` | `#525c5a` | `#a6b6b9` | Words that matter less |
+<!-- end -->
+
+### Paint
+
+What the sea, the lamp and blank paper are drawn with. They're the same in every theme, and only native code uses them, as `Shade.foam`. A screen can't.
+
+<!-- made: scene -->
+| Paint | Day | Night | For |
+|---|---|---|---|
+| `blank` | `#ebebeb` | `#1f1f1f` | Where a page is about to be |
+| `deep` | `#060d0f` | `#060d0f` | The night before anything is lit, and what’s behind the sea |
+| `dusk` | `#04090b` | `#04090b` | Night over your own desktop |
+| `edge` | `#dbd6c9` | `#dbd6c9` | The edges of all the pages under it |
+| `ember` | `#ff801e` | `#ff801e` | The edge of the lamp’s light |
+| `faint` | `#666666` | `#999999` | The number of a page that isn’t here yet |
+| `far` | `#33535a` | `#33535a` | Things the lamp doesn’t reach |
+| `flame` | `#ffb240` | `#ffb240` | The middle of the lamp’s light |
+| `foam` | `#4a6e74` | `#4a6e74` | The top of a wave, and the line where the sky starts |
+| `glow` | `#ffbe50` | `#ffbe50` | Mist with the lamp in it |
+| `hull` | `#203539` | `#203539` | A boat with no light on it |
+| `paper` | `#f2f0e8` | `#f2f0e8` | Paper with nothing printed on it |
+| `teal` | `#21575f` | `#21575f` | Mist, near |
+| `trough` | `#1b2f34` | `#1b2f34` | Between two waves |
+| `unknown` | `#808080` | `#808080` | A cover whose colour can’t be worked out |
+| `violet` | `#4a5078` | `#4a5078` | Mist, further off |
+| `warm` | `#ffe2a0` | `#ffe2a0` | Something right beside the lamp |
+| `water` | `#0b1619` | `#0b1619` | The sea at night |
 <!-- end -->
 
 ## Parts
@@ -93,7 +120,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | Part | When |
 |---|---|
 | `Stop` | Solid is done. Amber is where you are. Hollow is ahead. The shapes differ too, for a screen with no colour. |
-| `Dashes` | Dashes are what's ahead. They're a drawing, because a Mac doesn't draw a dashed border. |
+| `Dashes` | Dashes are what's ahead. They're a drawing, so the two halves between stops always meet evenly. |
 | `Route` | How far you are, drawn the way maps draw a ferry: solid behind you, dashes ahead. It's always about the person reading, and it never moves by itself. Sharing has the lamp. |
 | `Drawn` | One of our own pictures, in any colour. The words beside it say what it means. |
 | `Lamp` | Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away from the route. |
@@ -102,17 +129,25 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Go` | The one main button on a screen. |
 | `Plain` | Any other button with words. |
 | `Pale` | The same, on the night, whatever theme the rest wears. |
+| `Pill` | A button only as wide as its words, beside something else. `on` is `main`, `other`, or `over` when it floats over somebody’s pictures. `label` is what a screen reader says. |
 | `Head` | The top of every sheet: what it is, and a way out. It stays put while the rest scrolls. |
-| `NoteField` | A note uses the same paper and outline as a short field. Return adds a line. |
+| `Bend` | One corner of a field. Only `Stub` needs it. It's solid, because a Mac can't dash a shape that follows the theme. |
+| `Stub` | The edge of a ticket, round whatever you fill in: dashes are what's still ahead. They're drawings, because a Mac paints a dashed border solid. `Field` and the others already have it. |
+| `NoteField` | A note uses the same paper and edge as a short field. Return adds a line. |
 | `Field` | Somewhere to paste or type one thing. Return does the same as the button under it. |
 | `Secret` | Somewhere to type a password. Nobody can read it over your shoulder, and your device can fill it in. |
+| `NameField` | What you call something. It's kept when you leave it. |
+| `NumberField` | A number, on the keys a phone has for them. It's the only thing you came to do, so it's ready to type in. |
 | `Round` | A button with a picture, for floating over somebody's pages. |
+| `Get` | Getting something, wherever it is: one chapter, or all of them. An arrow asks for it, a ring fills as it comes, and a tick says it's here. The ring only moves when something arrives, and pressing it shows what is. `part` is how much has, from 0 to 1. |
 | `Tag` | A short word that opens something, such as "+2". |
 | `Rail` | One stop's piece of a longer route, running down the side of a list. |
 | `Said` | What the first screen says, over the water. It's bigger on a big window, and it can wait and fade in. |
 | `Problem` | Retry a read here. A failed edit stays with the controls that made it. |
-| `ShelfCommand` | Dismiss the shelf menu before opening its destination. |
+| `Quiet` | Something you may not need. It opens more, or takes something back, and never competes with the main button. |
+| `Ticket` | A link somebody can point a camera at. It's always dark on light, because some cameras need that. |
 | `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
+| `Named` | One name you can choose. Filled is chosen. |
 | `Names` | The same choice with no pictures, for names. It wraps, so there can be any number of them. |
 | `Dial` | The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with a screen reader, a keyboard or a thumb. |
 | `Slide` | Some of it, from none to `most`. What you see is ours, and what you touch is the device's own slider. |
@@ -202,22 +237,26 @@ Gaps and times are there too, but as a list to pick from. A screen writes the nu
 
 ## Paper and controls
 
-Keep the reading surface and side panels opaque. Use the theme’s panel colour, card corners and a two-point solid rule for text fields, passwords and notes. Align adjacent field edges. Return adds a line inside a note. In a search or single-line field, preserve its submit action.
+Keep the reading surface and side panels opaque. Use the theme’s panel colour, card corners and a two-point dashed rule for text fields, passwords and notes: a blank line on a ticket, waiting for you to fill it in. A solid rule is something you press. Align adjacent field edges. Return adds a line inside a note. In a search or single-line field, preserve its submit action.
 
 Use the system window controls, toolbar search, menus, file pickers, text selection and keyboard focus. Let the system handle transparency there. Keep Ferry’s own controls and content legible when transparency or motion is reduced.
 
 ## Movement and focus
 
-Use [the shared timings](app/look/motion.contract) as starting values. Tune them against real interactions on each device.
+Everything of ours moves like a ferry, and each move means one thing. You should be able to tell what happened from how it went, before you read a word.
 
-| Change | Milliseconds |
-|---|---:|
-| Press feedback | 90 |
-| Icon or chevron | 160 |
-| Insert or remove a tag | 200 |
-| Reveal inline content and shift its neighbours | 240 |
-| Open or fold a pile | 280 |
-| Open a panel | 300 |
+<!-- made: moves -->
+| Move | It says | Milliseconds | Curve | How it goes |
+|---|---|---:|---|---|
+| `cast` | It’s leaving | 200 | `cubic-bezier(0.5, 0, 0.9, 0.55)` | A moment to get going, and then it’s gone. Quicker than arriving, because you’ve finished with it |
+| `cross` | It’s the same thing, somewhere else | 240 | `cubic-bezier(0.45, 0, 0.1, 1)` | It sets off, crosses and comes to rest. Everything it moves aside goes with it |
+| `dock` | It’s arriving | 240 | `cubic-bezier(0.2, 0.7, 0.1, 1)` | Way on at once, engines cut early, and a long drift in. It never stops dead |
+| `give` | You touched it | 90 | `cubic-bezier(0.2, 0.6, 0.35, 1)` | It gives under your finger, and is back at once |
+| `swell` | The sea has hold of it | 2600 | `cubic-bezier(0.33, 0, 0.67, 1)` | Only for a boat, and the water under it. It gathers way and loses it as slowly |
+| `tide` | There’s more of it now | 1000 | `cubic-bezier(0.4, 0, 0.3, 1)` | It rises, slowly, and only when something came |
+<!-- end -->
+
+Pick the move by what happened, never by how it looks. A panel that pushes the page aside crosses with it, both ways, so the two never part. Something that only fades in has docked. A move can take longer when it goes further, from the times above, and its curve stays the same. Hold on to one meaning for each: if none of them fits, ask whether anything should move. `cargo gate` refuses any other curve, in a screen and in Swift. They’re defined in [brand/look.json](brand/look.json), and the same ones are made for screens and for what’s drawn natively.
 
 Open from the control that was touched. Reverse the same path on close. A second tap reverses from the current position. Keep neighbours in the same transition, without bounce, stagger or a jump at the end. Keep the same editor mounted as its width changes. Focus belongs in the field while editing and returns to the trigger on dismissal. Move with the keyboard. Reduce Motion settles the layout immediately. Apply these rules to tags, filters, ratings, piles, search, corrections, reader bars and panels. Check rapid reversal and intermediate frames as well as the result.
 

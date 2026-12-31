@@ -2,7 +2,7 @@
 use { pile-place, book-spine } from "local/ferry"
 use Tags from "./tags.contract"
 use Heap, Inside, Labelled, Member, Series, Shelfful, aloud, many, partly, under from "./shapes.contract"
-use Entry, NoteField, Cover, Dashes, Drawn, Field, Go, Plain, Route from "../look/parts.contract"
+use NameField, NoteField, Cover, Dashes, Drawn, Field, Go, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
 
 fn held(h: Heap) -> string = h.here < h.count ? `${h.here} of ${h.count} here` : h.count == 0 ? "Empty" : many(h.count, "item")
@@ -163,7 +163,7 @@ component Within:
     column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(m.number), dragenter=enter(me), dragover=over, dragleave=leave(me)):
       if m.s.id == "":
         // Nothing to open or drag. It keeps its place for a device that has it.
-        link(href=path("home"), press=settle, contextmenu=menu(pile, m.number, "", ""), contextPopover="cover-menu", text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, not on this device`):
+        link(id=`cover-${pile}-${m.number}-`, href=path("home"), press=settle, contextmenu=menu(pile, m.number, "", ""), text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, not on this device`):
           if layout == "spines":
             StandingMember(s=m.s, at=at, tall=tall)
           elif row:
@@ -177,7 +177,7 @@ component Within:
               text(m.s.title, class=Strong, color=look.sub, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
               text("Not on this device", class=Small, color=look.sub, line-clamp=1, text-align="left")
       else:
-        link(href=path("series", m.s.id, m.s.title), press=open(m.s), draggable=true, dataTransfer=DataTransfer(text=m.s.title, type="x-exact/comic", data=`${pile} ${m.number} ${m.s.id}`), dragstart=lift(me), dragend=settle, contextmenu=menu(pile, m.number, m.s.id, m.s.title), contextPopover="cover-menu", text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, ${aloud(m.s)}`):
+        link(id=`cover-${pile}-${m.number}-${m.s.id}`, href=path("series", m.s.id, m.s.title), press=open(m.s), draggable=true, dataTransfer=DataTransfer(text=m.s.title, type="x-exact/comic", data=`${pile} ${m.number} ${m.s.id}`), dragstart=lift(me), dragend=settle, contextmenu=menu(pile, m.number, m.s.id, m.s.title), text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, ${aloud(m.s)}`):
           if layout == "spines":
             StandingMember(s=m.s, at=at, tall=tall)
           elif row:
@@ -221,7 +221,7 @@ component Piles:
     look: Look
   view:
     scroll(id="piles-list", width="100%", max-height=tall, testId="piles"):
-      column(width="100%", min-width=0, box-sizing="border-box", gap=16, padding=`4px ${edge}px 40px 20px`):
+      column(width="100%", min-width=0, box-sizing="border-box", gap=16, padding=`4px ${edge}px 32px 20px`):
         column(width="100%"):
           for h in all key=h.id:
             button(press=flip(h.id, has.includes(h.id)), title=h.title, aria-label=`${h.title}, ${held(h)}`, appearance="none", width="100%", min-height=64, display="flex", align-items="center", gap=16, disabled=asking, role="checkbox", aria-checked=has.includes(h.id), testId=`into-${h.id}`):
@@ -262,10 +262,10 @@ component Rest:
   action flipRatings:
     ratings = !ratings
   view:
-    column(width="100%", min-width=0, box-sizing="border-box", gap=12, padding=`4px ${edge}px 40px 20px`):
+    column(width="100%", min-width=0, box-sizing="border-box", gap=12, padding=`4px ${edge}px 32px 20px`):
       if it.name != "" || !it.all.isEmpty():
         text(it.name == "" ? suggested(it) : it.name, role="heading", aria-level=2, class=Name, color=look.ink, width="100%", min-width=0, testId="pile-full-name")
-      input(value=it.name, change=rename, placeholder="Name", aria-label="Name", enterkeyhint="done", appearance="none", class=Entry, border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="rest-name")
+      NameField(value=it.name, named=rename, hint="Name", says="Name", id="rest-name")
       NoteField(value=it.note, typed=write, live=false, hint="Why they’re together", says="Note", tall=120, id="rest-note")
       if !it.all.isEmpty():
         column(gap=4, width="100%"):
@@ -277,7 +277,7 @@ component Rest:
           text(ratings ? "✓ Include my ratings" : "Include my ratings", class=Small, color=look.ink)
         Plain(says=(busy ? "Saving…" : "Save a reading list"), press=list_out(ratings, false), id="pile-save")
         Plain(says="Save as a web page", press=list_out(ratings, true), id="pile-page")
-        text("Both include titles in order, your note and any ratings you choose. The list file also includes fingerprints to match copies.", class=Small, color=look.sub)
+        text("Both include your note.", class=Small, color=look.sub)
         if wrong != "":
           text(wrong, class=Small, color=look.ink)
       Plain(says="Remove the pile", press=drop, id="drop-pile")
@@ -298,7 +298,7 @@ component SentList:
     look: Look
   view:
     scroll(id="sent-list", width="100%", max-height=tall):
-      column(gap=12, padding=`4px ${edge}px 40px 20px`):
+      column(gap=12, padding=`4px ${edge}px 32px 20px`):
         if wrong != "":
           text(wrong, class=Small, color=look.ink)
         match it:

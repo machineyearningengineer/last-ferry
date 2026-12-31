@@ -19,7 +19,7 @@ enum Paint {
     // Before the engine has answered there's only a name, so the device's own two do.
     guard let one = dark ? found.last : found.first else {
       let page = ["bg", "panel", "pale"].contains(said)
-      return CGColor(gray: page == dark ? 0.1 : 0.9, alpha: 1)
+      return (page ? Shade.bg : .ink).cg(dark: dark)
     }
     return mix(CGFloat(one >> 16 & 255) / 255, CGFloat(one >> 8 & 255) / 255, CGFloat(one & 255) / 255)
   }
@@ -199,8 +199,8 @@ final class Turned: CALayer {
       if let old, !CATransform3DEqualToTransform(old, card.layer.transform) {
         let slide = CABasicAnimation(keyPath: "transform")
         slide.fromValue = NSValue(caTransform3D: old)
-        slide.duration = 0.28
-        slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        slide.duration = Move.cross.time
+        slide.timingFunction = Move.cross.curve
         card.layer.add(slide, forKey: "pile")
       }
       let distance = abs(far)
@@ -230,7 +230,7 @@ final class Turned: CALayer {
   init(_ look: FlowLook, dark: Bool, scale: CGFloat) {
     makeBack = { Card(look, dark: dark, scale: scale) }
     func paint(_ said: String) -> CGColor { Paint.read(said, dark: dark) }
-    round = CGFloat(Double(look.corner.replacingOccurrences(of: "px", with: "")) ?? 6)
+    round = CGFloat(Double(look.corner.replacingOccurrences(of: "px", with: "")) ?? Corner.cover)
     layer.allowsEdgeAntialiasing = true
     (layer.cornerRadius, shade.cornerRadius, tide.cornerRadius) = (round, round, round)
     tide.masksToBounds = true
@@ -241,7 +241,8 @@ final class Turned: CALayer {
     (wave.fillColor, wave.strokeColor, wave.lineWidth, wave.lineDashPattern) = (nil, paint(look.ink), 2, [6, 4])
     shade.backgroundColor = paint(look.bg)
     lamp.backgroundColor = paint(look.night)
-    (lamp.cornerRadius, lamp.bounds.size) = (13, CGSize(width: 26, height: 26))
+    lamp.bounds.size = CGSize(width: 26, height: 26)
+    lamp.cornerRadius = lamp.bounds.height / 2
     let light = CAShapeLayer()
     (light.path, light.fillColor, light.frame) = (Paint.path(look.lit, size: 16), paint(look.lamp), CGRect(x: 5, y: 5, width: 16, height: 16))
     light.contentsScale = scale
@@ -285,8 +286,8 @@ final class Turned: CALayer {
     let moves = !calm && !grew && old.id == it.id && old.part != it.part
     CATransaction.begin()
     CATransaction.setDisableActions(!moves)
-    CATransaction.setAnimationDuration(1)
-    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+    CATransaction.setAnimationDuration(Move.tide.time)
+    CATransaction.setAnimationTimingFunction(Move.tide.curve)
     tide.frame = CGRect(x: 0, y: dry, width: size.width, height: size.height - dry)
     art.frame = CGRect(x: 0, y: -dry, width: size.width, height: size.height)
     wave.frame = CGRect(x: 0, y: dry, width: size.width, height: 8)

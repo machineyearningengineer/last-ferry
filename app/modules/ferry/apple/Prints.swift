@@ -65,7 +65,7 @@ nonisolated func unpack(_ data: Data, most: Int? = nil) async -> CGImage? {
       paper.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
       return true
     }
-    guard drawn else { return CGColor(gray: 0.5, alpha: 1) }
+    guard drawn else { return Shade.unknown.cg() }
     // Twelve families of colour, and one for greys. Greys count for less, so a white page with a red coat is red.
     var sums = [SIMD4<Double>](repeating: .zero, count: 13)
     for i in 0..<(w * h) {
@@ -76,7 +76,7 @@ nonisolated func unpack(_ data: Data, most: Int? = nil) async -> CGImage? {
       let grey = far < 0.12, weight = grey ? 0.25 : 0.3 + far
       sums[grey ? 12 : Int((hue * 2 + 12).rounded()) % 12] += SIMD4(r, g, b, 1) * weight
     }
-    guard let most = sums.max(by: { $0.w < $1.w }), most.w > 0 else { return CGColor(gray: 0.5, alpha: 1) }
+    guard let most = sums.max(by: { $0.w < $1.w }), most.w > 0 else { return Shade.unknown.cg() }
     return CGColor(srgbRed: most.x / most.w, green: most.y / most.w, blue: most.z / most.w, alpha: 1)
   }
 }

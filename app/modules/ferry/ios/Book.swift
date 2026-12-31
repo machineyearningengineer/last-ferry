@@ -147,7 +147,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     }
     busy = true
     if animated, look.turn == "fade" || (still && look.turn != "none") {
-      UIView.transition(with: book.view, duration: 0.15, options: .transitionCrossDissolve, animations: { set(false) {} }, completion: { _ in settle() })
+      UIView.transition(with: book.view, duration: Move.dock.time, options: .transitionCrossDissolve, animations: { set(false) {} }, completion: { _ in settle() })
     } else if animated, look.turn != "none" {
       set(true, settle)
     } else {

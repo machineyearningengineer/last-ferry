@@ -2,9 +2,9 @@ use Picker, PickCover from "./covers.contract"
 use Lookup, Search from "./lookup.contract"
 use Correct from "./correct.contract"
 use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./shapes.contract"
-use StoryRate, TagAdd, Tags from "./tags.contract"
+use Rating, TagAdd, Tags from "./tags.contract"
 use Names, Pick from "../look/choice.contract"
-use Cover, Dashes, Drawn, Go, Lamp, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
+use Cover, Dashes, Drawn, Get, Go, Lamp, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
 use Body, Look, Name, Small, Strong, Touch from "../look/style.contract"
 
 type Said = { says: string, all: string[40] }
@@ -63,10 +63,7 @@ component Hero:
     wide: bool
     open: action
     keep: action
-    roomy: bool
-    busy: bool
     stays: string
-    take_off: action
     editing: string
     wrong: string
     correcting: bool
@@ -82,6 +79,7 @@ component Hero:
   inject:
     look: Look
     reduced: bool
+    rateIt: action
   state whole = false
   state adding = false
   action toggleAdd:
@@ -92,16 +90,16 @@ component Hero:
   derive choosing = picker.target == it.id && it.id != ""
   derive finding = search.target == it.id && it.id != ""
   derive keep_label = it.missing > 0 ? `Save ${it.chapters - it.here} more` : "Save all"
-  derive kept_label = it.chapters == 1 ? "Saved" : it.missing > 0 ? `${it.chapters} saved` : `All ${it.chapters} saved`
+  derive all_says = `${it.here} of ${it.chapters} saved. ${it.missing > 0 ? keep_label : "Save them all"}`
   derive lists = [Said(says="Also called", all=it.also), Said(says="By", all=it.people)].filter(l => !l.all.isEmpty())
   view:
-    column(gap=12, padding="8px 16px 24px", testId="about", -exact-layout-transition=(reduced ? "none" : "240ms ease-out")):
+    column(gap=12, padding="8px 16px 24px", testId="about", -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)")):
       row(gap=(wide ? 24 : 16), align-items="flex-start"):
         column(width=(wide ? 180 : 120), flex-shrink=0):
           if it.here > 0 && it.cover != none:
             button(press=show_covers(it.id, "", 0), appearance="none", display="flex", position="relative", width="100%", aria-label="Choose a cover", testId="choose-cover"):
               Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
-              row(position="absolute", bottom=8, right=8, width=28, height=28, border-radius=look.pill_corner, background-color=look.bg, justify-content="center", align-items="center", pointer-events="none", aria-hidden=true):
+              row(position="absolute", bottom=8, right=8, width=28, height=28, box-sizing="border-box", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.bg, background-color=look.bg, justify-content="center", align-items="center", pointer-events="none", aria-hidden=true):
                 image("symbol:sf/pencil", width=14, height=14, color=look.ink, aria-hidden=true)
           else:
             Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
@@ -118,9 +116,13 @@ component Hero:
                   text(status, class=Small, color=look.sub, testId="read")
           if !choosing && !finding:
             if wide:
-              Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
-            row(width="100%", gap=8, align-items="flex-start", flex-wrap="wrap", -exact-layout-transition=(reduced ? "none" : "240ms ease-out")):
-              StoryRate(is=(it.rating ?? ""))
+              row(width="100%", gap=12, align-items="center"):
+                column(flex=1, min-width=0, max-width="20rem"):
+                  Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+                if it.here < it.chapters:
+                  Get(is="get", part=0, says=all_says, press=keep(it.id), off=false, big=true, id="all")
+            row(width="100%", gap=8, align-items="flex-start", flex-wrap="wrap", -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)")):
+              Rating(is=(it.rating ?? ""), rate=rate)
               if it.tags.isEmpty() && !adding:
                 TagAdd(empty=true, start=toggleAdd)
           elif finding && !choosing && wide && !search.sent:
@@ -132,22 +134,19 @@ component Hero:
           Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
       else:
         if !wide:
-          Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+          row(width="100%", gap=12, align-items="center"):
+            column(flex=1, min-width=0):
+              Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
+            if it.here < it.chapters:
+              Get(is="get", part=0, says=all_says, press=keep(it.id), off=false, big=true, id="all")
         // Only the empty shortcut lives beside Rate. One editor stays in the same place
         // while the keyboard is up, even after the first tag arrives from the shelf.
         if adding || !it.tags.isEmpty():
           Tags(adding=adding, toggle_add=toggleAdd, all=it.tags, every=every, asking=asking, save_failed=save_failed, above=above, set_tag=set_tag, look_for=look_for)
         // The rest is somewhere else, and each chapter comes when you open it.
         if it.here < it.chapters:
-          button(press=keep(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, testId="keep", aria-label=`${it.here} of ${it.chapters} saved. ${it.missing > 0 ? keep_label : "Save them all"}`):
-            text(saved(it.here, it.chapters), class=Small, color=look.sub, text-align="left")
-            text(keep_label, class=Strong, color=look.ink, text-decoration="underline", flex-shrink=0)
           for k in it.with key=`${k.name} ${k.when}`:
             text(kept(k), class=Small, color=look.sub, testId="kept")
-        elif roomy:
-          button(press=take_off(it.id), appearance="none", width="100%", min-height=48, display="flex", align-items="center", justify-content="space-between", gap=16, disabled=busy, testId="make-room", aria-label=`${kept_label}. Remove them from this device`):
-            text(kept_label, class=Small, color=look.sub, text-align="left")
-            text(busy ? "Asking your other devices…" : "Remove", class=Strong, color=look.ink, text-decoration=(busy ? "none" : "underline"), flex-shrink=0)
         if it.private:
           text("Private", class=Small, color=look.sub, testId="private")
         if stays != "":
@@ -266,7 +265,6 @@ component Editions:
         if !makers.isEmpty():
           column(gap=8):
             Names(says="Always open", all=[Pick(id="", says="Whoever I read last", icon="")].concat(makers.map(m => Pick(id=m, says=m, icon=""))), is=maker, pick=stay, id="stay")
-            text("Where they skipped a chapter, Ferry opens somebody else’s in the same language.", class=Small, color=look.sub)
         column(gap=12):
           for e in all.filter(e => e.release == some(now)) key=(e.release ?? e.title):
             Correct(target=now, chapter=true, title=e.name, number=(e.number ?? ""), editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
@@ -278,7 +276,7 @@ component Editions:
           elif away == "" && roomy:
             Plain(says=(busy ? "Asking your other devices…" : "Remove from this device"), press=take_off(now), id="remove-one")
             if stays == "":
-              text("It stays on your shelf, and comes back when you open it.", class=Small, color=look.sub)
+              text("It stays on your shelf.", class=Small, color=look.sub)
           if stays != "":
             text(stays, class=Small, color=look.sub, role="alert", testId="stays")
           Plain(says=(roomy ? "Remove from all your devices" : "Remove"), press=all_of_them(now), id="remove-everywhere")

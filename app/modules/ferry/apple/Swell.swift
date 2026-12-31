@@ -2,8 +2,8 @@ import simd
 
 /// How the sea and everything on it looks, from plain numbers. It's site/first/sea.js, for a graphics chip.
 extension Water {
-  private static let deepest = SIMD4<Float>(0.106, 0.184, 0.204, 1), mid = SIMD4<Float>(0.29, 0.431, 0.455, 1)
-  private static let pale = SIMD4<Float>(0.933, 0.949, 0.949, 1), amber = SIMD4<Float>(1, 0.784, 0.271, 1), wood = SIMD4<Float>(0.125, 0.208, 0.224, 1)
+  private static let deepest = Shade.trough.paint, mid = Shade.foam.paint
+  private static let pale = Shade.pale.paint, amber = Shade.lamp.paint, wood = Shade.hull.paint
   private func rnd(_ a: Float, _ b: Float = 0) -> Float {
     let x = sin(Double(a) * 127.1 + Double(b) * 311.7) * 43758.5453
     return Float(x - x.rounded(.down))
@@ -119,7 +119,7 @@ extension Water {
       let z = a * (exp((Float(n) + part) / q) - 1), y = p.horizon + z
       if y > h + 4 { break }
       let id = Float(n) - base, gap = (z + a) / q, one = grain(z, big: big), drift = (rnd(id, 4) + s.time * 0.012 * (rnd(id, 5) - 0.3)) * 8 - s.run
-      let thick = max(gap * 0.17, 0.9 * big), mist = ease(-2 - 4 * soft, 26 - 19 * soft, z), long = 0.24 / (gap + 1.5)
+      let thick = max(gap * 0.19, 0.9 * big), mist = ease(-2 - 4 * soft, 26 - 19 * soft, z), long = 0.24 / (gap + 1.5)
       // Each lamp lays a narrow path of light that widens towards you.
       let paths = lamps.compactMap { x, top, size, power -> (Float, Float, Float)? in
         let v = (y - top) / size
@@ -133,12 +133,15 @@ extension Water {
         let from = hypot(x - ours.at.x, (y - ours.at.y) * 1.7) / far, near = (soft + (1 - soft) * exp(-from * from * 4.2)) * mist
         if near < 0.03 { continue }
         let swell = sin(sea * long + id * 0.32 - s.time * 0.8) + 0.55 * sin(sea * long * 2.3 - id * 0.5 + s.time * 1.15)
-        var l = max(0, swell - 0.7) * 0.09 * near
+        // The tops of the waves show all the way across, so it's a sea and not only a lamp's reflection.
+        var l = max(0, swell - 0.45) * 0.2 * near
         for (at, wide, power) in paths {
           let u = (x - at) / wide
           if u * u < 16 { l += power * (0.8 * exp(-u * u) + 0.24 * exp(-u * u * 0.22)) }
         }
-        let clear = ease(4, 70, away(SIMD2(x, y), p.quiet)), r = rnd(k, id)
+        // None among the words, nor beside them on a tall screen.
+        let clear = ease(4, 70, away(SIMD2(wide ? x : p.quiet.x, y), p.quiet)), r = rnd(k, id)
+        if clear == 0 { continue }
         var white: Float = 0
         if !trail.isEmpty, x >= 0, x < p.size.x, let at = trail[Int(x / Self.step)] {
           // Two arms that spread as it leaves them, and what's churned up between.

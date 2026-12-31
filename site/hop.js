@@ -10,7 +10,7 @@ const FEET = { hull: "32px 58px", crate: "21px 34px", lamp: "46px 34px" }, calm 
 function hop(logo) {
   if (calm.matches || logo.hopping) return; logo.hopping = true
   const all = Object.entries(HOP).map(([part, steps]) => { const e = logo.querySelector("." + part); e.style.transformBox = "view-box"; e.style.transformOrigin = FEET[part]
-    return e.animate(steps.map(([offset, x, y, turn, w, h]) => ({ offset, transform: `translate(${x}px,${y}px) rotate(${turn}deg) scale(${w},${h})`, easing: offset === .15 ? "cubic-bezier(.2,.7,.4,1)" : offset === .29 && part === "hull" ? "cubic-bezier(.6,0,.9,.6)" : "ease-in-out" })), { duration: 1700 }).finished })
+    return e.animate(steps.map(([offset, x, y, turn, w, h]) => ({ offset, transform: `translate(${x}px,${y}px) rotate(${turn}deg) scale(${w},${h})`, easing: offset === .15 ? "cubic-bezier(0.2, 0.7, 0.1, 1)" : offset === .29 && part === "hull" ? "cubic-bezier(0.5, 0, 0.9, 0.55)" : "cubic-bezier(0.45, 0, 0.1, 1)" })), { duration: 1700 }).finished })
   return Promise.allSettled(all).then(() => { logo.hopping = false })
 }
 // On the page: as the ferry comes in on a first visit, then every half a minute or so. Pointing at it works too. Pausing the sea pauses this.

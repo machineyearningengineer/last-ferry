@@ -12,11 +12,36 @@ use std::collections::BTreeMap;
 /// A colour for each job, such as `ink` or `lamp`.
 pub type Side = BTreeMap<String, String>;
 
+/// One way to move. `curve` is a cubic Bézier, as CSS and Core Animation both write it.
+#[derive(Deserialize)]
+pub struct Move {
+    /// How long it takes, in thousandths of a second.
+    pub time: u32,
+    /// Its two handles.
+    pub curve: [f64; 4],
+    /// What it tells you happened.
+    pub says: String,
+    /// How it goes.
+    #[serde(rename = "for")]
+    pub job: String,
+}
+impl Move {
+    /// The way a screen writes it.
+    #[must_use]
+    pub fn css(&self) -> String {
+        let [a, b, c, d] = self.curve;
+        format!("cubic-bezier({a}, {b}, {c}, {d})")
+    }
+}
+
 /// `brand/look.json`: every colour, size and corner, and what has to be true of them.
 #[derive(Deserialize)]
 pub struct Look {
     /// Each colour's name is its job. These names never change, because people's themes use them.
     pub colour: BTreeMap<String, Colour>,
+    /// What the sea, the lamp and the paper are painted with. A theme doesn't change them, and a screen can't use them.
+    #[serde(default)]
+    pub scene: BTreeMap<String, Colour>,
     /// Words, then what's behind them. They have to be readable.
     pub reads: Vec<(String, String)>,
     /// Two that mean different things, so nobody may make them look the same.
@@ -32,6 +57,9 @@ pub struct Look {
     /// How long a movement may take or wait, in thousandths of a second, and when to use it.
     #[serde(default)]
     pub pace: BTreeMap<u32, String>,
+    /// The ways something moves. Each means one thing, so you can tell what happened from how it went.
+    #[serde(default)]
+    pub moves: BTreeMap<String, Move>,
     /// The smallest thing to press.
     pub touch: u32,
     /// What Apple calls it, if it has one. Everywhere else it's `app/assets/icons/NAME.svg`.

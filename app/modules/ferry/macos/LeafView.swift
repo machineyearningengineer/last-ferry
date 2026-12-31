@@ -43,7 +43,7 @@ final class LeafView: Sheet {
         addSubview(sheet)
         papers.append((slot, sheet))
         guard let page = slot.page else { continue }
-        sheet.layer?.backgroundColor = CGColor(gray: dark ? 0.12 : 0.92, alpha: 1)
+        sheet.layer?.backgroundColor = Shade.blank.cg(dark: dark)
         sheet.layer?.contentsGravity = .resize
         sheet.layer?.minificationFilter = .trilinear
         sheet.layer?.contentsRect = slot.part
@@ -86,7 +86,7 @@ final class LeafView: Sheet {
   }
   private static func words(_ words: String, on sheet: NSView, dark: Bool) -> NSTextField {
     let label = NSTextField(wrappingLabelWithString: words)
-    (label.alignment, label.font, label.textColor) = (.center, .preferredFont(forTextStyle: .title2), NSColor(white: dark ? 0.6 : 0.4, alpha: 1))
+    (label.alignment, label.font, label.textColor) = (.center, .preferredFont(forTextStyle: .title2), NSColor(cgColor: Shade.faint.cg(dark: dark)))
     label.translatesAutoresizingMaskIntoConstraints = false
     sheet.addSubview(label)
     NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo: sheet.centerXAnchor), label.centerYAnchor.constraint(equalTo: sheet.centerYAnchor), label.widthAnchor.constraint(lessThanOrEqualTo: sheet.widthAnchor, constant: -48)])

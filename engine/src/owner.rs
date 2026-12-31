@@ -6,7 +6,14 @@ use ferry_core::{
     Print,
     http::{self, Caller, Refusal, Request},
 };
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 /// The usual port, until this folder has been shared through another.
 pub(crate) const PORT: u16 = 7077;
@@ -17,6 +24,14 @@ pub(crate) struct Pass {
     pub(crate) secret: String,
     /// It's an app's own door, so there's nothing there for anybody else.
     pub(crate) app: bool,
+    /// It's open to the network too, for as long as this says so. An app does that for your other devices.
+    pub(crate) out: Option<Arc<AtomicBool>>,
+}
+impl Pass {
+    /// Whether anybody may still come in. Only a door that was opened to the network is ever shut.
+    pub(crate) fn lets_in(&self) -> bool {
+        self.out.as_ref().is_none_or(|on| on.load(Ordering::Acquire))
+    }
 }
 
 /// 32 letters nobody can guess.
@@ -71,7 +86,7 @@ pub(crate) fn who(
     way: &mut Option<Way>,
 ) -> (Result<Request, Refusal>, Caller) {
     let through = |pass: &str| http::request(head, Some(pass), true).ok().filter(|asked| asked.thing.is_some());
-    let Pass { secret, app } = &site.pass;
+    let Pass { secret, app, out } = &site.pass;
     if near && line.is_none() {
         // A browser says which website is asking, and other programs can say anything. So a website needs its own pass too.
         let website = || {
@@ -83,7 +98,7 @@ pub(crate) fn who(
             return (Ok(asked), Caller::Owner);
         }
     }
-    let heard = http::request(head, app.then_some(secret.as_str()), near);
+    let heard = http::request(head, (*app && out.is_none()).then_some(secret.as_str()), near);
     let caller = invite::asking(site, line, heard.as_ref().ok(), way);
     (heard, caller)
 }

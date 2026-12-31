@@ -24,6 +24,19 @@ component Choice:
             Drawn(name=p.icon, size=24, color=(p.id == is ? look.bg : look.ink))
             text(p.says, class=Small, font-weight=(p.id == is ? 600 : 400), color=(p.id == is ? look.bg : look.ink), text-align="center", line-clamp=1)
 
+// One name you can choose. Filled is chosen.
+component Named:
+  props:
+    it: Pick
+    on: bool
+    pick: action
+    id: string
+  inject:
+    look: Look
+  view:
+    button(press=pick(it.id), appearance="none", border-radius=look.pill_corner, min-height=48, box-sizing="border-box", padding="0 20px", display="flex", align-items="center", border-width=2, border-style="solid", border-color=(on ? look.ink : look.rule), background-color=(on ? look.ink : look.bg), role="radio", aria-checked=(on), testId=`${id}-${it.id}`):
+      text(it.says, class=Small, font-weight=(on ? 600 : 400), color=(on ? look.bg : look.ink), line-clamp=1)
+
 // The same choice with no pictures, for names. It wraps, so there can be any number of them.
 component Names:
   props:
@@ -39,8 +52,7 @@ component Names:
       text(says, class=Strong, color=look.ink)
       row(gap=8, width="100%", flex-wrap="wrap"):
         for p in all key=p.id:
-          button(press=pick(p.id), appearance="none", border-radius=look.pill_corner, min-height=48, box-sizing="border-box", padding="0 20px", display="flex", align-items="center", border-width=2, border-style="solid", border-color=(p.id == is ? look.ink : look.rule), background-color=(p.id == is ? look.ink : look.bg), role="radio", aria-checked=(p.id == is), testId=`${id}-${p.id}`):
-            text(p.says, class=Small, font-weight=(p.id == is ? 600 : 400), color=(p.id == is ? look.bg : look.ink), line-clamp=1)
+          Named(it=p, on=(p.id == is), pick=pick, id=id)
 
 // The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with
 // a screen reader, a keyboard or a thumb.

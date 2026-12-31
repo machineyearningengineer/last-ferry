@@ -131,7 +131,7 @@ test "empty views keep the same toolbar and actions on a Mac":
   clock data
   tap "devices-open"
   clock settle
-  expect tree has "no-devices"
+  expect tree has "pair-code"
 
 test "Privacy reaches shelf permissions and feedback from the Mac menu":
   size 960x640
@@ -141,10 +141,11 @@ test "Privacy reaches shelf permissions and feedback from the Mac menu":
   tap "privacy-open"
   clock settle
   expect tree missing "shelf-menu"
-  expect text "privacy-reports" == "Automatic reports are off"
+  expect text "privacy-reports" == "Ferry sends no usage or error reports"
   tap "privacy-audience"
   clock settle
   clock data
+  tap "seen-choose"
   expect tree has "seen-who"
   back
   clock settle
@@ -165,6 +166,9 @@ test "Mac More opens Feedback and discarding clears the text":
   expect disabled "feedback-review"
   type "feedback-observed" "The focus moved"
   expect enabled "feedback-review"
+  answer call "feedbackDraft" with "Reviewed draft"
+  tap "feedback-review"
+  clock data
   tap "feedback-discard"
   clock settle
   expect state draft_observed == ""

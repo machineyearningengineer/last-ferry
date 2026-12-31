@@ -39,9 +39,9 @@ component Bin:
   derive here = all.some(r => r.here > 0)
   view:
     scroll(id="removed-list", width="100%", max-height=tall, testId="removed"):
-      column(gap=16, padding=`4px ${edge}px 40px 20px`):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
         if all.isEmpty() && !asking:
-          text("What you remove from all your devices waits here for 30 days.", color=look.sub, testId="none-removed")
+          text("Removed comics wait here for 30 days.", color=look.sub, testId="none-removed")
         for r in all key=r.id:
           row(gap=12, width="100%", align-items="center"):
             column(gap=2, flex=1, min-width=0):
@@ -52,4 +52,4 @@ component Bin:
         if here:
           column(gap=8, padding="12px 0 0"):
             Plain(says=(sure ? "Yes, delete them for good" : "Delete them now"), press=empty, id="empty")
-            text(sure ? "This device can’t bring them back after that." : "Makes room on this device. Your other devices keep theirs.", class=Small, color=look.sub)
+            text("Your other devices keep theirs.", class=Small, color=look.sub)

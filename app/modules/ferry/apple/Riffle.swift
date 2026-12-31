@@ -16,8 +16,8 @@ struct Riffle {
     var frame: CGRect
     var face: Face
   }
-  /// How long each part takes, in seconds. `fade` is the live page taking over at the end.
-  static let lift = 0.5, open = 1.05, fade = 0.12
+  /// How long each part takes, in seconds.
+  static let lift = 0.5, open = 1.05
 
   var room = CGSize.zero
   /// Where the cover was, how round its corners are, and what to put in the gap it leaves.
@@ -112,8 +112,8 @@ struct Riffle {
     // As round as it was on the shelf when it leaves, then the corners of a real book.
     board.corner = Float((corner / max(lying, 0.001)) * CGFloat(1 - up) + closed.width * 0.012 * CGFloat(up) * (1 - grow))
     // The inside of a cover is pale, and there's no print on it.
-    board.tint = SIMD4(0.93, 0.92, 0.89, count == 0 ? Float(1 - grow) : 1)
-    if count > 0 { board.tint = SIMD4(simd_mix(SIMD3(0.93, 0.92, 0.89), SIMD3(repeating: paper), SIMD3(repeating: day)), 1) }
+    board.tint = SIMD4(Shade.paper.rgb(), count == 0 ? Float(1 - grow) : 1)
+    if count > 0 { board.tint = SIMD4(simd_mix(Shade.paper.rgb(), SIMD3(repeating: paper), SIMD3(repeating: day)), 1) }
     all.append(board)
 
     // On a narrow screen the pages you've turned have nowhere to lie, so they go.
@@ -306,14 +306,14 @@ final class Press: @unchecked Sendable {
       if (m.kind < 3 && m.kind > 0) {
         // The edges of all the pages under it.
         float line = .86 + .1 * sin(in.uv.y * 40);
-        return float4(float3(.86, .84, .79) * line * (m.kind == 1 ? .82 : .7), 1);
+        return float4(\(Shade.edge.metal) * line * (m.kind == 1 ? .82 : .7), 1);
       }
       bool front = dot(n, look) > 0;
       if (!front) n = -n;
       float along = in.uv.x, across = (front == (air.way > 0)) ? along : 1 - along;
       float4 part = front ? m.front : m.back; int which = front ? m.pictures.x : m.pictures.y;
       // Plain paper turns into whatever is round the page in the reader.
-      float3 c = mix(float3(.95, .94, .91), float3(m.blank), smoothstep(.3, .95, air.flat_));
+      float3 c = mix(\(Shade.paper.metal), float3(m.blank), smoothstep(.3, .95, air.flat_));
       if (which >= 0) c = pictures[clamp(which, 0, \(pictures - 1))].sample(s, part.xy + part.zw * float2(across, in.uv.y)).rgb;
       if (!front) c = mix(c, m.tint.rgb, m.tint.a);
       // A page facing you is exactly the colour it is. The light comes from above and a little to one side.

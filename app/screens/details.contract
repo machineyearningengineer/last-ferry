@@ -15,8 +15,12 @@ members App:
   // Leave room for the shelf. In a small window the pane floats over its right edge.
   derive reserved = inspector && screen.width - (docked ? 236 : 0) >= 980 ? 364 : 0
   resource detail = about(subject, visit + grown) as shape About else empty() when subject != ""
+  // One that's only on a server is about itself on its own page. It has nothing here to put in a pile or change.
+  derive held_away = held_id.startsWith("online/")
   action aboutHeld:
-    if held_id != "":
+    if held_away:
+      nav = push(nav, path("there", held_id.slice(7), held_title))
+    elif held_id != "":
       checkSharing()
       editDetails("")
       stays = ""
@@ -86,7 +90,7 @@ component Details:
   view:
     Head(says="About it", edge=edge, close=close)
     scroll(flex=1, min-height=0, testId="details"):
-      column(gap=16, padding=`8px ${edge}px 24px 20px`):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
         if it.id == subject && subject != "":
           row(gap=16, align-items="center"):
             if editing != subject && it.cover != none:

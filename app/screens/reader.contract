@@ -1,6 +1,7 @@
 use Gaps, Open, Strip, many, Page from "./shapes.contract"
 use Dial, Names, Pick from "../look/choice.contract"
-use Entry, Go, Pale, Round, chevron from "../look/parts.contract"
+use Menu, MenuRow, MenuTear, row_tall from "../look/menu.contract"
+use Go, NumberField, Pale, Pill, Round, chevron from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use { book-pages, give, long-page, strip-place, PageSize, Spot } from "local/ferry"
 
@@ -419,7 +420,7 @@ component PageEntry:
   view:
     column(width="100%", gap=12, padding=`8px ${edge}px 24px`, box-sizing="border-box"):
       Names(says="Jump by", all=[Pick(id="page", says="Page", icon=""), Pick(id="percent", says="Percent", icon="")], is=unit, pick=chooseUnit, id="page-unit")
-      input(value=typed, input=typePage, submit=submitPage, inputmode="numeric", autofocus=true, enterkeyhint="go", placeholder=(percent ? "0–100%" : `Page ${on} of ${total}`), aria-label=(percent ? "Percent, 0 to 100" : `Page number, 1 to ${total}`), appearance="none", class=Entry, border-color=look.rule, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId="page-number")
+      NumberField(value=typed, typed=typePage, send=submitPage, hint=(percent ? "0–100%" : `Page ${on} of ${total}`), says=(percent ? "Percent, 0 to 100" : `Page number, 1 to ${total}`), id="page-number")
       if typed.trim() != "" && !valid:
         text(percent ? "Enter a whole percentage from 0 to 100." : `Enter a whole page number from 1 to ${total}.`, class=Small, color=look.alarm, role="alert", testId="page-invalid")
       Go(says=(valid && percent ? `Go to page ${destination}` : "Go"), press=submitPage, off=(!valid), id="page-go")
@@ -465,6 +466,9 @@ component Bars:
     keep: action
   inject:
     look: Look
+    mac: bool
+    menu: string
+    openAt: action
   derive total = it.all.length
   derive rtl = it.way == "rtl"
   derive n = drag > 0 ? drag : on
@@ -485,7 +489,7 @@ component Bars:
             Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
         if it.asks:
           column(gap=12, border-radius=look.card_corner, padding="16px 20px", max-width="22rem", background-color=look.night, pointer-events="auto", testId="asks"):
-            text("This version can’t open some of this, so none of it has been copied. You can still keep it and pass it on.", role="status", class=Small, color=look.pale)
+            text("This version can’t open some of this, so none of it was copied.", role="status", class=Small, color=look.pale)
             Pale(says="Keep it anyway", press=keep, id="keep-anyway")
         elif stuck:
           column(border-radius=look.card_corner, padding="12px 20px", max-width="22rem", background-color=look.night):
@@ -506,14 +510,11 @@ component Bars:
               none:
                 column(height=0)
         elif !online && it.way != "down" && last == total && total > 0 && back_to == 0:
-          button(press=discuss, appearance="none", min-height=48, padding="0 20px", border-radius=look.pill_corner, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="end-discussion"):
-            text("Discuss this chapter", class=Strong, color=look.pale)
+          Pill(says="Discuss this chapter", label="Discuss this chapter", press=discuss, on="over", off=false, id="end-discussion")
         elif back_to > 0:
-          button(press=go_back, appearance="none", min-height=48, padding="0 20px", border-radius=look.pill_corner, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="go-back"):
-            text(`Back to page ${back_to}`, class=Strong, color=look.pale)
+          Pill(says=`Back to page ${back_to}`, label=`Back to page ${back_to}`, press=go_back, on="over", off=false, id="go-back")
         elif on == it.start && it.elsewhere != none:
-          button(press=go_there, appearance="none", min-height=48, padding="0 20px", border-radius=look.pill_corner, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="elsewhere"):
-            text(match it.elsewhere { case some(e) => e.here ? `You were on page ${e.page} here` : `${e.name} was on page ${e.page}`, case none => "" }, class=Strong, color=look.pale)
+          Pill(says=(match it.elsewhere { case some(e) => e.here ? `You were on page ${e.page} here` : `${e.name} was on page ${e.page}`, case none => "" }), label=(match it.elsewhere { case some(e) => e.here ? `You were on page ${e.page} here` : `${e.name} was on page ${e.page}`, case none => "" }), press=go_there, on="over", off=false, id="elsewhere")
         column(gap=2, width=control_width, max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto"):
           row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
             Round(icon=(rtl ? "symbol:icon.after" : "symbol:icon.before"), says="Previous chapter", press=previous(0), off=(it.before == none), id="previous")
@@ -529,24 +530,20 @@ component Bars:
             row(flex=1, min-width=48, justify-content="flex-end"):
               // Those are all about a chapter somebody signed.
               if !online:
-                button(popovertarget="reader-link-menu", aria-haspopup="menu", buttonStyle="plain", color=look.pale, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="More chapter actions", testId="reader-links"):
-                  image("symbol:more")
-                column(id="reader-link-menu", popover="auto", role="menu", aria-label="Chapter actions"):
-                  if can_share:
-                    button(press=share_page(on), popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-share-page"):
-                      text(last > on ? `Share page ${on}` : "Share page")
-                  if can_share_last:
-                    button(press=share_page(last), popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-share-last"):
-                      text(`Share page ${last}`)
-                  button(press=copy_link(on), disabled=linking, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-page"):
-                    text(`Copy page ${on} link`)
-                  if last > on:
-                    button(press=copy_link(last), disabled=linking, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-last"):
-                      text(`Copy page ${last} link`)
-                  button(press=copy_link(0), disabled=linking, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-chapter"):
-                    text("Copy chapter link")
-                  button(press=discuss, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-discuss"):
-                    text("Discuss this chapter")
-                  if !it.others.isEmpty():
-                    button(press=editions, popovertarget="reader-link-menu", popovertargetaction="hide", testId="editions-here"):
-                      text("Other editions")
+                column(id="reader-links-at"):
+                  Round(icon="symbol:more", says="More chapter actions", press=openAt("chapter", "reader-links-at"), off=false, id="reader-links")
+    if menu == "chapter":
+      Menu(says="Chapter actions", wide=232, tall=(16 + 7 * row_tall(mac)), id="reader-menu"):
+        column(padding=8):
+          if can_share:
+            MenuRow(id="reader-share-page", says=(last > on ? `Share page ${on}` : "Share page"), icon="symbol:sf/square.and.arrow.up", picked="", off=false, run=share_page(on))
+          if can_share_last:
+            MenuRow(id="reader-share-last", says=`Share page ${last}`, icon="symbol:sf/square.and.arrow.up", picked="", off=false, run=share_page(last))
+          MenuRow(id="reader-copy-page", says=`Copy page ${on} link`, icon="symbol:sf/link", picked="", off=linking, run=copy_link(on))
+          if last > on:
+            MenuRow(id="reader-copy-last", says=`Copy page ${last} link`, icon="symbol:sf/link", picked="", off=linking, run=copy_link(last))
+          MenuRow(id="reader-copy-chapter", says="Copy chapter link", icon="symbol:sf/link", picked="", off=linking, run=copy_link(0))
+          MenuTear()
+          MenuRow(id="reader-discuss", says="Discuss this chapter", icon="symbol:sf/bubble.left", picked="", off=false, run=discuss)
+          if !it.others.isEmpty():
+            MenuRow(id="editions-here", says="Other editions", icon="symbol:sf/square.on.square", picked="", off=false, run=editions)
