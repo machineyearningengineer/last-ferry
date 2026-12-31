@@ -8,15 +8,14 @@ use crate::{
     disk, gone,
     invite::SCHEME,
     known,
-    line::{Line, Place},
     ours::{self, Closed, Device, Folder, Ours},
     shelf::Shelf,
-    sign,
+    sign, typed,
     way::Way,
     whoami,
 };
 use ferry_core::{
-    Print,
+    Print, PublicKey,
     http::{Caller, Request, Thing},
 };
 use serde_json::json;
@@ -26,7 +25,7 @@ pub(crate) const DAY: u64 = 24 * 60 * 60;
 /// What a device says if it knows when it shares its folder with another one, with the day it last said so.
 pub(crate) const LOOKS: &str = "alone";
 /// How long a pairing link works for.
-const MINUTES: u64 = 10;
+pub(crate) const MINUTES: u64 = 10;
 
 /// How often devices that can reach each other swap what's new. If nothing is, it's one small question.
 const OFTEN: Duration = Duration::from_secs(60);
@@ -198,14 +197,14 @@ fn part(shelf: &Shelf, home: &Path) -> R<()> {
 }
 /// Who this device would stop sharing with if it joined the one at `to`. Nobody, if that's one of them already: then it's
 /// the one that started again.
-fn leaving(shelf: &Shelf, home: &Path, to: &Place) -> R<Vec<String>> {
+fn leaving(shelf: &Shelf, home: &Path, to: PublicKey) -> R<Vec<String>> {
     if ours::ours(home)?.is_none() {
         return Ok(vec![]);
     }
     let (me, mut others) = (whoami::device(home)?, vec![]);
     for (key, name) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
         let at = shelf.said_of(key.as_bytes(), "ferry")?;
-        if at.and_then(|at| link(&at).ok()).is_some_and(|at| at.by == to.by) {
+        if at.and_then(|at| link(&at).ok()).is_some_and(|at| at.by == to) {
             return Ok(vec![]);
         }
         others.push(name);
@@ -240,9 +239,12 @@ pub(crate) fn pair(a: &Asked) -> R<Answer> {
     // It never starts with http, because a browser would send the secret part where anybody on the network can read it.
     let (at, key) = door.strip_prefix("http://").and_then(|door| door.split_once("/#")).ok_or("a link has a key")?;
     let join = format!("{SCHEME}{at}/?pair={once}#{key}");
-    let text =
-        format!("On your other device, within {MINUTES} minutes:\n  ferry join '{join}' FOLDER\n\nIt works once.");
-    Ok(Answer::new(json!({ "link": join, "until": until }), text))
+    let typed = typed::show(&shelf, &door)?;
+    let short = typed.as_ref().map_or(String::new(), |code| format!("\n\nOr type {code} there, on the same network."));
+    let text = format!(
+        "On your other device, within {MINUTES} minutes:\n  ferry join '{join}' FOLDER{short}\n\nIt works once."
+    );
+    Ok(Answer::new(json!({ "link": join, "until": until, "typed": typed }), text))
 }
 /// Which devices a pairing link is for. When they start again with a new secret, the links they made end too.
 fn group(home: &Path) -> R<String> {
@@ -263,26 +265,19 @@ fn paired(shelf: &Shelf, home: &Path, once: Print) -> R<Option<Vec<u8>>> {
     if fits && shelf.used(&kept)? { ours::secret(home, false).map(Some) } else { Ok(None) }
 }
 pub(crate) fn join(a: &Asked) -> R<Answer> {
-    let wrong = "That isn't a pairing link. Copy just the ferry:// link from `ferry pair FOLDER`";
-    let said = a.text("link").and_then(|link| link.strip_prefix(SCHEME));
-    let (at, rest) = said.and_then(|link| link.split_once("/?pair=")).ok_or(wrong)?;
-    let (once, key) = rest.split_once('#').ok_or(wrong)?;
-    let (once, door) = (Print::read(once).ok_or(wrong)?, format!("http://{at}/#{key}"));
-    let shelf = a.shelf()?;
-    let to: Place = link(&door).map_err(|_| wrong)?;
-    // Before the link is used up, because it only works once.
-    let others = leaving(&shelf, a.home, &to)?;
-    if !others.is_empty() && !a.yes("again") {
+    let (shelf, mut others) = (a.shelf()?, vec![]);
+    let go = |by| {
+        others = leaving(&shelf, a.home, by)?;
+        Ok(others.is_empty() || a.yes("again"))
+    };
+    let Some((by, door, secret)) = typed::found(a.text("link").unwrap_or_default().trim(), go)? else {
         let text = format!(
             "Not paired. This device already shares what you've read with {}, and it would stop. To leave them for this \
              one, add --again",
             others.join(", ")
         );
         return Ok(Answer { well: false, ..Answer::new(json!({ "with": null, "heard": 0, "others": others }), text) });
-    }
-    let (by, to) = (to.by, Place { way: Some(Way::from_link(Caller::Pairing, once)), ..to });
-    let secret = Line::new(to).get(Thing::Pair(once), 32);
-    let secret = secret.map_err(|e| format!("Couldn't pair: {e}. A link works once, and for {MINUTES} minutes"))?;
+    };
     let ours = ours::join(a.home, &secret)?;
     known::not_a_guest(a.home, by)?;
     if !others.is_empty() {

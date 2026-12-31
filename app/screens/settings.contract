@@ -1,4 +1,5 @@
 use Choice, Names, Pick, Slide, Switch from "../look/choice.contract"
+use Plain from "../look/parts.contract"
 use Look, Small from "../look/style.contract"
 
 // What your hands can do on a page that nothing shows. A strip has no page to turn, and is as wide as you made it.
@@ -29,6 +30,9 @@ component Settings:
     set_taps: action
     set_paper: action
     set_pair: action
+    // The two pages that sit side by side can be the wrong two. Only for the series you're in.
+    shift: action
+    shift_wrong: bool
     trim: bool
     set_trim: action
     dim: number
@@ -48,7 +52,7 @@ component Settings:
     scroll(id="settings-list", width="100%", max-height=tall, testId="settings"):
       column(gap=(low ? 16 : 32), padding=(low ? "0 20px 16px" : `8px ${edge}px 40px 20px`)):
         if inside:
-          Choice(says="Direction for this series", all=[Pick(id="auto", says="Auto", icon=(way == "auto" ? `icon.${goes}` : "icon.auto")), Pick(id="ltr", says="Right", icon="icon.ltr"), Pick(id="rtl", says="Left", icon="icon.rtl"), Pick(id="down", says="Down", icon="icon.down")], is=way, pick=set_way, id="way", low=low)
+          Choice(says=(goes == "down" ? "Scroll down" : goes == "rtl" ? "Read right to left" : "Read left to right"), all=[Pick(id="auto", says="Auto", icon=(way == "auto" ? `icon.${goes}` : "icon.auto")), Pick(id="ltr", says="L → R", icon="icon.ltr"), Pick(id="rtl", says="R → L", icon="icon.rtl"), Pick(id="down", says="Scroll", icon="icon.down")], is=way, pick=set_way, id="way", low=low)
           if way_wrong:
             text("Ferry couldn’t save the reading direction. Choose it again.", role="alert", class=Small, color=look.alarm, testId="way-error")
         if strip && broad:
@@ -62,6 +66,10 @@ component Settings:
           Switch(says=`${mac ? "Click" : "Tap"} the sides to ${strip ? "scroll" : "turn"}`, more=hands(mac, taps, strip), on=taps, flip=set_taps, id="taps")
           if wide && !strip:
             Switch(says="Two pages side by side", more="", on=pair, flip=set_pair, id="pair")
+            if inside && broad && pair:
+              Plain(says="Move pairs by one page", press=shift, id="shift")
+              if shift_wrong:
+                text("Ferry couldn’t move the pairs. Try again.", role="alert", class=Small, color=look.alarm, testId="shift-error")
           if loose:
             Switch(says="Space between pages", more="", on=spaced, flip=set_spaced, id="spaced")
           // Two pages side by side keep their edges, or one would be bigger than the other.

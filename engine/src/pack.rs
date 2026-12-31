@@ -70,7 +70,7 @@ const SMALL: &str = "small/";
 const LEPTON: &str = "lepton";
 const AS_IT_WAS: &str = "";
 /// What you did with a comic. Everything else we know is about your devices, or is something you removed.
-const YOURS: [&str; 5] = ["place", "when", "done", "mark", "private"];
+const YOURS: [&str; 9] = ["place", "when", "done", "mark", "star", "jot", "jotted", "kept-in", "private"];
 /// Your piles go too, and what you said about a whole series.
 fn goes(what: &str) -> bool {
     YOURS.contains(&what) || what == view::WHAT || liked::WHAT.contains(&what) || piles::WHAT.contains(&what)

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import PDFKit
 import UniformTypeIdentifiers
 
 /// A PDF becomes one ordinary folder of numbered pictures. Keep all the work off the drawing thread.
@@ -96,6 +97,8 @@ struct PDFComic {
     input -= size
     guard let document = CGPDFDocument(file as CFURL) else { throw Trouble.unreadable }
     guard document.isUnlocked, document.allowsCopying else { throw Trouble.locked }
+    // The words go in with the pages, so they can be highlighted.
+    let text = PDFDocument(url: file)
     let count = document.numberOfPages
     guard count > 0 else { throw Trouble.unreadable }
     guard count <= pages else { throw Trouble.large }
@@ -112,7 +115,7 @@ struct PDFComic {
       try Task.checkCancellation()
       try autoreleasepool {
         guard let page = document.page(at: number) else { throw Trouble.unreadable }
-        let bytes = try render(page)
+        let bytes = try render(page, text?.page(at: number - 1))
         guard bytes.count <= output else { throw Trouble.large }
         output -= bytes.count
         try bytes.write(to: book.appending(path: String(format: "%04d.jpg", number)), options: .withoutOverwriting)
@@ -131,7 +134,7 @@ struct PDFComic {
     throw Trouble.write
   }
 
-  private nonisolated mutating func render(_ page: CGPDFPage) throws -> Data {
+  private nonisolated mutating func render(_ page: CGPDFPage, _ text: PDFPage?) throws -> Data {
     let crop = page.getBoxRect(.cropBox).intersection(page.getBoxRect(.mediaBox))
     let longest = max(crop.width, crop.height)
     guard !crop.isNull, !crop.isInfinite, crop.minX.isFinite, crop.minY.isFinite,
@@ -148,13 +151,18 @@ struct PDFComic {
     let rect = CGRect(x: 0, y: 0, width: width, height: height)
     canvas.setFillColor(gray: 1, alpha: 1)
     canvas.fill(rect)
-    canvas.concatenate(page.getDrawingTransform(.cropBox, rect: rect, rotate: 0, preserveAspectRatio: true))
+    // Apple only ever makes a page smaller this way, so it's placed at its own size first and then made bigger.
+    let own = CGRect(x: 0, y: 0, width: rotated ? crop.height : crop.width, height: rotated ? crop.width : crop.height)
+    let drawn = page.getDrawingTransform(.cropBox, rect: own, rotate: 0, preserveAspectRatio: true)
+      .concatenating(CGAffineTransform(scaleX: rect.width / own.width, y: rect.height / own.height))
+    canvas.concatenate(drawn)
     canvas.drawPDFPage(page)
     let bytes = NSMutableData()
     guard let image = canvas.makeImage(), let sink = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil)
     else { throw Trouble.write }
     CGImageDestinationAddImage(sink, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
     guard CGImageDestinationFinalize(sink) else { throw Trouble.write }
-    return bytes as Data
+    guard let text else { return bytes as Data }
+    return PageWords.of(text, drawn: drawn, size: rect.size).kept(in: bytes as Data)
   }
 }

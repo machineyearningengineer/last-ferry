@@ -16,7 +16,7 @@ private final class Zoom: NSScrollView {
 final class Stage: NSView {
   /// Everything that changes how the book is made. The rest can change while it's open.
   struct Look: Equatable {
-    var rows = "", base = "", rtl = false, wide = false, turn = "", end = "", paper = "", before = false, after = false, trim = false
+    var rows = "", base = "", rtl = false, wide = false, turn = "", end = "", paper = "", before = false, after = false, trim = false, shift = ""
   }
   var opened: (Stage) -> Void = { _ in }
   var turned: (Int, Int) -> Void = { _, _ in }
@@ -26,15 +26,24 @@ final class Stage: NSView {
   /// Somebody wants to do something with this page.
   var held: (Int) -> Void = { _ in }
 
+  /// The one that keys go to.
+  static weak var front: Stage?
+  var fronted: () -> Void = {}
+  var keyed = "", keys: [BookKey] = []
+  /// Nothing is moving, so a key can take you somewhere else.
+  var still: Bool { !busy && pull == nil }
+
   var look = Look()
   var taps = true
   var jump = -1.0
   /// The first page you can see.
   var at = 1
   private var here = 0
-  /// Which of two pages you came for: the one you asked for, or the nearer one when you turn back.
-  private var aim = 1
   private(set) var leaves: [Leaf] = []
+  private var rows: [[Page]] = []
+  var pairing = Pairing()
+  /// A page's shape came while another was turning.
+  private var late = false
   let pages = Pages()
   private let zoom = Zoom()
   private let table = Sheet()
@@ -64,6 +73,7 @@ final class Stage: NSView {
     zoom.documentView = table
     zoom.swiped = { [weak self] in self?.swiped($0) }
     addSubview(zoom)
+    pages.shaped = { [weak self] in _ = self?.pairUp() }
   }
   required init?(coder: NSCoder) { nil }
 
@@ -77,13 +87,17 @@ final class Stage: NSView {
   func build() {
     close()
     layer?.backgroundColor = paper
-    let rows = (try? JSONDecoder().decode([[Page]].self, from: Data(look.rows.utf8))) ?? []
+    rows = (try? JSONDecoder().decode([[Page]].self, from: Data(look.rows.utf8))) ?? []
+    rows = pairing.open(rows, shift: look.shift)
     guard !rows.isEmpty else { return }
     (pages.base, pages.trims) = (look.base, look.trim)
-    leaves = Leaf.all(rows, wide: look.wide, sides: false, rtl: look.rtl, before: look.before, after: look.after)
+    leaves = made()
     zoom.magnification = 1
     turn(to: leaf(with: at), animated: false)
     opened(self)
+  }
+  private func made() -> [Leaf] {
+    Leaf.all(rows, wide: look.wide, sides: false, rtl: look.rtl, before: look.before, after: look.after)
   }
   /// What's on the screen, if it's pages and you haven't zoomed in on them.
   var spread: Spread? {
@@ -111,11 +125,14 @@ final class Stage: NSView {
     super.viewDidMoveToWindow()
     window?.makeFirstResponder(self)
   }
+  override func becomeFirstResponder() -> Bool {
+    if Self.front !== self { (Self.front = self, fronted()) }
+    return true
+  }
 
   private func make(_ index: Int) -> LeafView? {
     guard leaves.indices.contains(index) else { return nil }
     let leaf = LeafView(leaf: leaves[index], index: index, pages: pages, words: look.end, dark: look.paper != "white")
-    leaf.apart = { [weak self, weak leaf] in if let self, let leaf, self.shown === leaf { self.part() } }
     leaf.frame = table.bounds
     table.addSubview(leaf)
     return leaf
@@ -175,30 +192,47 @@ final class Stage: NSView {
     if more != 0 { turn(to: here + more, animated: false) }
   }
   /// Somebody pressing quickly is never held up. What they pressed while a page was turning happens at once afterwards.
-  private func step(_ by: Int) {
+  func step(_ by: Int) {
     zoom.magnification = 1
     if busy { waiting += by } else if pull == nil { turn(to: here + by, animated: true) }
   }
-  /// A server doesn't say which of its pages are drawings across two. When one turns up beside another page, each gets a leaf
-  /// of its own. The pairs around them stay as they are.
-  @discardableResult private func part() -> Bool {
-    guard shown?.mixed == true, !busy, pull == nil, leaves.indices.contains(here), case .pages(let slots) = leaves[here].kind else { return false }
-    let pages = slots.compactMap(\.page).sorted { $0.at < $1.at }
-    guard pages.count == 2 else { return false }
-    leaves.replaceSubrange(here...here, with: pages.map { Leaf(kind: .pages([Leaf.Slot(page: $0)])) })
-    at = aim
-    turn(to: here + (aim >= pages[1].at ? 1 : 0), animated: false)
-    return true
+  /// An online chapter only knows each page's shape when it arrives, so the pages after it may pair up another way. What's in
+  /// front of you stays, unless it's two pages that can't share. Says whether the screen changed.
+  private func pairUp() -> Bool {
+    guard look.wide, shown != nil, leaves.indices.contains(here) else { return false }
+    late = busy || pull != nil
+    guard !late, let new = pairing.again(), new.map(\.count) != rows.map(\.count) else { return false }
+    let (was, left) = (leaves[here].pages, leaves.count - here)
+    rows = new
+    leaves = made()
+    let index = !was.isEmpty ? leaf(with: at) : here == 0 ? 0 : leaves.count - left
+    if leaves[index].pages != was {
+      turn(to: index, animated: false)
+      return true
+    }
+    here = index
+    shown?.index = index
+    ahead()
+    return false
   }
   private func settled() {
-    let numbers = leaves[here].pages
-    if let first = numbers.min(), let last = numbers.max() { aim = min(max(at, first), last) }
-    if part() { return }
+    if late {
+      // Coming back to a pair that can't stay together, you see its second page first.
+      let numbers = leaves[here].pages
+      if let first = numbers.min(), let last = numbers.max() { at = at > last ? last : first }
+      if look.wide { pairing.saw(numbers) }
+      if pairUp() { return }
+    }
     if case .beyond(let way) = leaves[here].kind { return beyond(way) }
+    let numbers = leaves[here].pages
     if let first = numbers.min(), let last = numbers.max() {
       at = first
+      if look.wide { pairing.saw(numbers) }
       turned(first, last)
     }
+    ahead()
+  }
+  private func ahead() {
     let (place, mine) = (here, generation)
     pages.around(leaves, here..<here + 1) { [weak self] in self?.here == place && self?.generation == mine }
   }
@@ -239,6 +273,7 @@ final class Stage: NSView {
     }) {
       self.coming?.removeFromSuperview()
       (self.coming, self.busy) = (nil, false)
+      if self.late { _ = self.pairUp() }
       let more = self.waiting
       self.waiting = 0
       if more != 0 { self.turn(to: self.here + more, animated: false) }
@@ -293,29 +328,31 @@ final class Stage: NSView {
 
   override var acceptsFirstResponder: Bool { true }
   override func keyDown(with event: NSEvent) {
-    let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
-    if flags.isEmpty || flags == .command,
-       let key = Self.readerKeys.first(where: { $0.input == event.charactersIgnoringModifiers && $0.command == flags.contains(.command) }) {
-      if !event.isARepeat && !busy && pull == nil { shortcut(key.action) }
-      return
-    }
-    guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return super.keyDown(with: event) }
-    if event.modifierFlags.contains(.shift), event.specialKey == .leftArrow || event.specialKey == .rightArrow {
-      if !event.isARepeat && !busy && pull == nil { chapterKey(right: event.specialKey == .rightArrow) }
-      return
-    }
-    switch event.specialKey {
-    case .leftArrow: step(look.rtl ? 1 : -1)
-    case .rightArrow: step(look.rtl ? -1 : 1)
-    case .pageDown, .downArrow: read(1)
-    case .pageUp, .upArrow: read(-1)
-    case _ where event.charactersIgnoringModifiers == " ": read(event.modifierFlags.contains(.shift) ? -1 : 1)
-    case _ where event.charactersIgnoringModifiers == "\r" || event.charactersIgnoringModifiers == "\u{3}":
-      if !event.isARepeat { middle() }
-    default: super.keyDown(with: event)
-    }
+    let chord = event.chord
+    guard let key = keys.first(where: { $0.chord == chord }) else { return super.keyDown(with: event) }
+    press(key, repeated: event.isARepeat)
   }
-  private func read(_ by: Int) {
-    if shown?.scrollEnding(by) != true { step(by) }
+  func read(_ by: Int) {
+    if !pan(0, CGFloat(by)), shown?.scrollEnding(by) != true { step(by) }
+  }
+  /// Moves around a page you've zoomed in on, most of a screen at a time. Says no once there's no more of it that way.
+  func pan(_ x: CGFloat, _ y: CGFloat) -> Bool {
+    guard zoom.near else { return false }
+    let clip = zoom.contentView, at = clip.bounds
+    let to = clip.constrainBoundsRect(at.offsetBy(dx: x * at.width * 0.6, dy: y * at.height * 0.6)).origin
+    guard hypot(to.x - at.minX, to.y - at.minY) > 1 else { return false }
+    clip.scroll(to: to)
+    zoom.reflectScrolledClipView(clip)
+    return true
+  }
+  func unzoom() -> Bool {
+    guard zoom.near else { return false }
+    zoom.animator().magnification = 1
+    return true
+  }
+  /// The middle of what you're looking at stays there. Nought is as close as a double click goes.
+  func closer(by: CGFloat) {
+    let clip = zoom.contentView.bounds, middle = NSPoint(x: clip.midX, y: clip.midY)
+    if by == 0 { magnify(middle) } else { zoom.animator().setMagnification(min(4, max(1, zoom.magnification * by)), centeredAt: middle) }
   }
 }

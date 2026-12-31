@@ -1,6 +1,6 @@
 // Two more ways to look at a shelf. Flow puts one cover in front of you, and Spines stands them all side by side.
 use Pile, Tray, held, heaped from "./piles.contract"
-use Heap, Inside, Series, Shelfful, aloud, filled, partly, under from "./shapes.contract"
+use Heap, Inside, Series, Shelfful, aloud, filled, partly, under, job_of, Way, leads from "./shapes.contract"
 use Cover, Hush, Lamp, Route from "../look/parts.contract"
 use drawing from "../look/drawings.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
@@ -94,7 +94,7 @@ component Flow:
             match s.coming:
               some(c):
                 if !c.over:
-                  Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
+                  Hush(id=s.id, job=job_of(s), called=s.title, paused=c.paused, part=c.part, press=hush)
               none:
                 column(width=0)
       if shown.length > 1:
@@ -185,9 +185,9 @@ component Rack:
       row(width="100%", height=(tall + 8), align-items="flex-end"):
         for h in heaps key=h.id:
           column(width=min(96, room / max(1, heaps.length)), height=tall, flex-shrink=0):
-            Pile(h=h, finder=finder, at=at, open=false, layout="spines", tall=tall, aim=aim, press=unfold, enter=enter, leave=leave, land=landIn)
+            Pile(h=h, finder=finder, at=at, open=false, layout="spines", way=Way(x=0, y=0, size=1, shown=1), glide="none", tall=tall, aim=aim, press=unfold, enter=enter, leave=leave, land=landIn)
         for s in all key=s.id:
-          link(id=`cover--0-${s.id}`, title=s.title, href=path("series", s.id, s.title), press=touch(s), hover=over(s.id), draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id), text-decoration="none", display="flex", position="relative", width=(thick(s, covers) * fit + (out == s.id ? cover : 0)), flex-shrink=0, height=tall, overflow="hidden", -exact-layout-transition=(reduced ? "none" : "280ms cubic-bezier(0.45, 0, 0.1, 1)"), testId=`series-${s.id}`, aria-label=whole(s)):
+          link(id=`cover--0-${s.id}`, title=s.title, href=leads(s, ""), press=touch(s), hover=over(s.id), draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id), text-decoration="none", display="flex", position="relative", width=(thick(s, covers) * fit + (out == s.id ? cover : 0)), flex-shrink=0, height=tall, overflow="hidden", -exact-layout-transition=(reduced ? "none" : "280ms cubic-bezier(0.45, 0, 0.1, 1)"), testId=`series-${s.id}`, aria-label=whole(s)):
             row(width="100%", height=tall):
               column(flex=1, min-width=0, height=tall, position="relative"):
                 book-spine(called=s.title, more=(s.missing > 0 || s.coming != none || s.matched != none ? under(s) : ""), cover=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), here=(s.coming == none ? s.here / max(1, s.chapters) : filled(s)), clear=(s.sending ? 30 : 0), ink=look.ink, sub=look.sub, rule=look.rule, pale=look.pale, night=look.night, family=look.font, corner=look.cover_corner, width="100%", height=tall)
@@ -213,6 +213,6 @@ component Rack:
             match s.coming:
               some(c):
                 if !c.over:
-                  Hush(id=s.id, called=s.title, paused=c.paused, press=hush)
+                  Hush(id=s.id, job=job_of(s), called=s.title, paused=c.paused, part=c.part, press=hush)
               none:
                 column(width=0)

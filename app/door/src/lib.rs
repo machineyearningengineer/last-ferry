@@ -1,5 +1,5 @@
 //! The way from a phone app into the engine. Words go in, and JSON comes out: the answer, or `{"error": "why"}`.
-use ferry_engine::{R, disk, private::Private, shelf::Shelf};
+use ferry_engine::{R, disk, private::Private, shelf::Shelf, spread::online};
 use serde_json::{Value, json};
 use std::{
     ffi::{CStr, CString, c_char},
@@ -20,6 +20,9 @@ fn open(folder: &str, home: &str, called: &str) -> R<Value> {
     Ok(Value::String(open.insert(same.unwrap_or_else(|| Private::new(folder, home))).open(called)?))
 }
 fn act(name: &str, told: &str) -> R<Value> {
+    if name == "pairs" {
+        return online(told); // it only counts, so it never waits for a shelf
+    }
     // The lock is let go first, so a long copy doesn't stop anybody reading.
     let room = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Private::room);
     let room = room.ok_or("Nothing is open")?;

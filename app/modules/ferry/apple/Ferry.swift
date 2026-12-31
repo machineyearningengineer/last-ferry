@@ -22,8 +22,13 @@ final class FerryModule: ExactModule {
       PilePlace.tag: PilePlace.factory { _, events in PilePlace(events: events) },
       CoverPlace.tag: CoverPlace.factory { _, events in CoverPlace(events: events) },
       Flow.tag: Flow.factory { _, events in Flow(events: events) }, Spine.tag: Spine.factory { _, events in Spine(events: events) },
+      PageDesk.tag: PageDesk.factory { _, events in PageDesk(events: events) }, PageMarks.tag: PageMarks.factory { _, events in PageMarks(events: events) },
       LongPage.tag: LongPage.factory { _, events in LongPage(events: events) },
-      StripPlace.tag: StripPlace.factory { _, events in StripPlace(events: events) },
+      StripPlace.tag: StripPlace.factory { _, events in StripPlace(events: events) }, SideLine.tag: SideLine.factory { _, events in SideLine(events: events) },
+      FoldMark.tag: FoldMark.factory { _, events in FoldMark(events: events) }, FoldBar.tag: FoldBar.factory { _, events in FoldBar(events: events) },
+      HoppingBoat.tag: HoppingBoat.factory { _, events in HoppingBoat(events: events) },
+      SheetGlide.tag: SheetGlide.factory { _, events in SheetGlide(events: events) }, FocusRing.tag: FocusRing.factory { _, events in FocusRing(events: events) },
+      PageHelm.tag: PageHelm.factory { _, events in PageHelm(events: events) },
     ]
   }
   let device = Device()
@@ -39,16 +44,12 @@ final class FerryModule: ExactModule {
     }
   }
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
-    await Self.say { ferry_ask(args.name, args.told) }
+    if args.name == "online-reader" { return try await OnlinePlaces.shared.answer(args.told) }
+    if args.name == "online-shapes" { return try Shapes.shared.answer(args.told) }
+    if args.name == "online-shape" { return try await StreamPages.shared.shape(args.told) }
+    return await Self.say { ferry_ask(args.name, args.told) }
   }
-  func onlinePlace(context: CallContext, args: LocalFerry_OnlinePlaceArgs) async throws -> String {
-    try await OnlinePlaces.shared.answer(args.told)
-  }
-  func onlineShape(context: CallContext, args: LocalFerry_OnlineShapeArgs) async throws -> String {
-    try await StreamPages.shared.shape(args.page)
-  }
-  /// The engine reads files and waits for servers, so it never does that on the thread that draws, or on Swift's few shared
-  /// ones.
+  /// The engine reads files and waits for servers, so it never does that on the thread that draws, or on Swift's few shared ones.
   private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async -> String {
     await Waiting.run {
       guard let answer = ask() else { return "null" }
@@ -83,15 +84,9 @@ final class FerryModule: ExactModule {
     device.bare(args.yes)
     return args.yes
   }
-  func menuInset(context: CallContext, args: LocalFerry_MenuInsetArgs) async throws -> Int64 {
-    #if os(macOS)
-    return await device.menuInset()
-    #else
-    return 0
-    #endif
-  }
 
   func pointed(context: CallContext, args: LocalFerry_PointedArgs) async throws -> String { await device.pointed() }
+  func steer(context: CallContext, args: LocalFerry_SteerArgs) async throws -> Bool { await device.steer(args.way) }
   func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
   func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool { await Taken.put(args.cover) }
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
@@ -147,10 +142,7 @@ final class FerryModule: ExactModule {
   func folder(context: CallContext, args: LocalFerry_FolderArgs) async throws -> String {
     try await device.choose([.folder], many: false, copy: false) { folders in
       guard let folder = folders.first else { return "" }
-      guard Device.reach(folder) else { return "/" }
-      defer { folder.stopAccessingSecurityScopedResource() }
-      guard let kept = try? folder.bookmarkData(), (try? kept.write(to: Self.kept, options: .atomic)) != nil else { return "/" }
-      return folder.lastPathComponent
+      return Self.kept.keep(folder) ? folder.lastPathComponent : "/"
     }
   }
   /// Where that folder is now, with what's in it brought here first. Nothing, if there isn't one.
@@ -158,26 +150,31 @@ final class FerryModule: ExactModule {
     await Task.detached(priority: .utility) { Self.carry() }.value
   }
   /// Stops using the folder. What's in it stays, because your other devices may use it.
-  func uncarry(context: CallContext, args: LocalFerry_UncarryArgs) async throws -> Bool {
-    do { try FileManager.default.removeItem(at: Self.kept) }
-    catch CocoaError.fileNoSuchFile { return true }
-    catch { return false }
-    return true
-  }
-  private nonisolated static let kept = Device.home.appending(path: "folder")
-  private nonisolated static let using = OSAllocatedUnfairLock<URL?>(initialState: nil)
-  private nonisolated static func carry() -> String {
-    var old = false
-    guard let raw = try? Data(contentsOf: kept), let folder = try? URL(resolvingBookmarkData: raw, bookmarkDataIsStale: &old) else { return "" }
-    // Once for as long as the app runs, because every start needs a stop.
-    let mine = using.withLock { now in
-      if now == folder { return true }
-      now?.stopAccessingSecurityScopedResource()
-      now = Device.reach(folder) ? folder : nil
-      return now != nil
+  func uncarry(context: CallContext, args: LocalFerry_UncarryArgs) async throws -> Bool { Self.kept.forget() }
+  /// Where what you kept is written, for reading without Ferry. What's there stays when it stops.
+  func notebookPlace(context: CallContext, args: LocalFerry_NotebookPlaceArgs) async throws -> String {
+    if args.how == "choose" {
+      let chosen = try await device.choose([.folder], many: false, copy: false) { $0.first.map { Self.notes.keep($0) } }
+      guard let chosen else { return "" }
+      guard chosen else { return "/" }
+    } else if args.how == "back" {
+      guard Self.notes.back() else { return "/" }
+    } else if args.how == "stop" {
+      return Self.notes.forget() ? "" : "/"
     }
-    guard mine else { return "" }
-    if old, let fresh = try? folder.bookmarkData() { try? fresh.write(to: kept, options: .atomic) }
+    return await Task.detached(priority: .utility) {
+      guard Self.notes.chosen else { return "" }
+      if let folder = Self.notes.open() { return folder.path(percentEncoded: false) }
+      // One that can't be opened isn't worth losing the one before it.
+      if args.how == "choose" { _ = Self.notes.back() }
+      return "/"
+    }.value
+  }
+  private nonisolated static let kept = KeptFolder(Device.home.appending(path: "folder"))
+  // Beside the engine's own folder. In there, a Mac's engine takes a file it doesn't know for a second library.
+  private nonisolated static let notes = KeptFolder(Device.home.deletingLastPathComponent().appending(path: "ferry-notebook"))
+  private nonisolated static func carry() -> String {
+    guard let folder = kept.open() else { return "" }
     for place in ["by", "f"] {
       let inside = try? FileManager.default.contentsOfDirectory(at: folder.appending(path: place), includingPropertiesForKeys: nil)
       for file in inside ?? [] { NSFileCoordinator().coordinate(readingItemAt: file, error: nil) { _ in } }
@@ -194,17 +191,24 @@ final class Book: LocalFerry_BookPages {
     super.init(events: events)
     #if os(macOS)
       stage.opened = { Taken.open(on: $0) }
+      stage.pairing.ask = { told in
+        guard let answer = ferry_ask("pairs", told) else { return nil }
+        defer { ferry_free(answer) }
+        return String(cString: answer)
+      }
     #endif
     stage.turned = { [weak self] at, last in try? self?.emitTurned(Spot(at: Double(at), last: Double(last))) }
     stage.shortcut = { [weak self] key in try? self?.emitShortcut(key) }
     stage.beyond = { [weak self] way in try? self?.emitBeyond(Double(way)) }
     stage.middle = { [weak self] in try? self?.emitMiddle("") }
+    stage.fronted = { [weak self] in try? self?.emitFront("") }
     stage.held = { [weak self] in try? self?.emitHeld(Double($0)) }
   }
   override func update(_ props: Props) {
+    stage.pages.mark(props.marks)
     stage.show(
-      Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after, trim: props.trim),
-      taps: props.taps, go: (Int(props.page), props.jump))
+      Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after, trim: props.trim, shift: props.shift),
+      keys: props.keys, taps: props.taps, go: (Int(props.page), props.jump))
   }
   override func destroy() { stage.close() }
 }
@@ -218,7 +222,7 @@ extension FlowStage {
       told = id
       middle(id)
       #if os(macOS)
-        noteFocusRingMaskChanged()
+        Steer.shared.draw()
       #endif
     }
     if reel.middle + 20 >= reel.all.count, asked != reel.all.count {

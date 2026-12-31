@@ -1,0 +1,171 @@
+// A title you remember, and what it is: a series on your shelf, one on a server, or nothing yet. However many it is, they
+// share one place, so you can start in one and go on in another.
+use Host, Series, Story, told_of from "./shapes.contract"
+use Field, Go, Plain from "../look/parts.contract"
+use Look, Name, Small, Strong, Touch from "../look/style.contract"
+
+type Tie = { id: string, title: string, detail: string }
+
+members App:
+  // What's being linked: "story ID", "here ID" or "there AT".
+  derive tie_key = first(params(nav, "tie")) ?? ""
+  derive tie_title = first(params(nav, "called")) ?? ""
+  derive tie_from = tie_key.slice(0, max(0, tie_key.indexOf(" ")))
+  derive tie_id = tie_key.slice(tie_key.indexOf(" ") + 1)
+  // How far you are says the shelf, which is what's under the sheet.
+  derive tie_upto = first(on_it.concat(hits.series.slice(0, 60)).filter(s => told_of(s) && s.id.slice(6) == tie_id).map(s => (match s.now { case some(now) => now.label, case none => "" }))) ?? ""
+  state tie_words = ""
+  // The one you went looking for. A server may call it something else, so what you open there asks about this one.
+  state sought: Story? = none
+  resource ties = linkable(tie_key, tie_title, tie_words.trim(), visit) as shape Tie[20] else empty() when tie_key != ""
+  derive tie_is = tie_from == "here" ? story.is : tie_from == "there" ? begun_there.is : none
+  derive asked_there = begun_there.is != none ? none : match begun_there.maybe { case some(m) => some(m), case none => begun_there.at == away && away_series ? sought : none }
+  state tie_screen = ""
+  state tie_to = ""
+  mutation tied as shape bool then tiedUp
+    on failed(e):
+      changeFailed(tie_screen, "Ferry couldn’t save this link. Try again.")
+  action toTie(key: string, title: string):
+    closeMenu()
+    tie_words = ""
+    openSheet("linked", path("linked", key, title), "")
+  action typeTie(value: string):
+    tie_words = value
+  action sendTie(key: string, title: string, to: string, yes: bool):
+    if !pending(tied):
+      haptic("selection")
+      clearChange()
+      tie_screen = active_screen
+      tie_to = to
+      send tied = link(key, title, to, yes)
+  action pickTie(to: string):
+    sendTie(tie_key, tie_title, to, true)
+  action unlinkTie(id: string):
+    sendTie(tie_key, tie_title, `story ${id}`, false)
+  action answerHere(id: string, yes: bool):
+    sendTie(`here ${inside}`, called, `story ${id}`, yes)
+  action answerThere(id: string, yes: bool):
+    sought = none
+    // One that's only on your shelf has nothing on your list to say no about.
+    if yes || !id.startsWith("here "):
+      sendTie(`there ${away}`, away_title, (id.startsWith("here ") ? id : `story ${id}`), yes)
+  // From a title you land on what it turned out to be, where you'd carry on.
+  action tiedUp:
+    changes = changes + 1
+    grown = grown + 1
+    if showing == "linked":
+      if tie_from == "story" && tie_to.startsWith("here "):
+        nav = push(below, path("series", tie_to.slice(5), tie_title))
+      else:
+        nav = below
+  action seekTie(where: string):
+    sought = match tie_is { case some(it) => some(it), case none => some(Story(id=(tie_from == "story" ? tie_id : tie_key), title=tie_title, upto=tie_upto.replaceAll("Up to ", ""), reached=0)) }
+    comparing = ""
+    seeking = ""
+    nav = push(below, path("there", `${where} ${tie_title}`, `“${tie_title}”`))
+  mutation let_story as shape bool then letStory
+    on failed(e):
+      changeFailed(tie_screen, "Ferry couldn’t remove this. Try again.")
+  action dropTie:
+    if !pending(let_story):
+      clearChange()
+      tie_screen = active_screen
+      send let_story = forgetStory(tie_id)
+  action letStory:
+    changes = changes + 1
+    if showing == "linked":
+      nav = below
+
+fn asks_of(it: Story, title: string) -> string = it.id.startsWith("here ") ? `Is this the ${it.title} on your shelf?` : it.upto == "" ? (it.title == title ? "Is this the one on your list?" : `Is this ${it.title}, from your list?`) : it.title == title ? `Were you at chapter ${it.upto} of this?` : `Is this ${it.title}, where you were at chapter ${it.upto}?`
+
+// Two can have one name, so only you can say. It's asked where the answer matters, and answered once.
+component YesNo:
+  props:
+    says: string
+    about: string
+    id: string
+    busy: bool
+    yes: action
+    no: action
+  inject:
+    look: Look
+  view:
+    row(gap=8, width="100%", align-items="center", role="group", aria-label=says):
+      text(says, class=Small, color=look.ink, min-width=0, line-clamp=3, testId=`asks-${id}`)
+      button(press=yes, disabled=busy, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`is-${id}`, aria-label=`Yes, it’s ${about}`):
+        text("Yes", class=Strong, color=look.ink, text-decoration="underline")
+      button(press=no, disabled=busy, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`isnt-${id}`, aria-label=`No, it isn’t ${about}`):
+        text("No", class=Strong, color=look.ink, text-decoration="underline")
+
+// The same sheet from either end. A title looks for its comic, and a comic for its title.
+component Ties:
+  props:
+    // "story", "here" or "there".
+    from: string
+    title: string
+    // How far you are, if it's a title. If it's a series, what it goes by.
+    upto: string
+    is: Story?
+    hosts: Host[100]
+    words: string
+    all: Tie[20]
+    asking: bool
+    busy: bool
+    wrong: string
+    edge: number
+    tall: number
+    typed: action
+    pick: action
+    unlink: action
+    seek_on: action
+    connect: action
+    add: action
+    forget: action
+  inject:
+    look: Look
+  view:
+    scroll(id="linked-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="linked"):
+      column(gap=12, padding=`4px ${edge}px 32px 20px`):
+        if from == "story":
+          column(gap=2, width="100%"):
+            text(title, class=Name, color=look.ink, line-clamp=3, testId="linked-title")
+            if upto != "":
+              text(upto, class=Small, color=look.sub, testId="linked-upto")
+          column(gap=4, width="100%", padding="4px 0 0"):
+            for h, i in hosts.slice(0, 6) key=h.at:
+              if i == 0:
+                Go(says=`Search ${h.title}`, press=seek_on(h.at), off=busy, id=`find-on-${h.at}`)
+              else:
+                Plain(says=`Search ${h.title}`, press=seek_on(h.at), id=`find-on-${h.at}`)
+            if hosts.isEmpty():
+              Go(says="Add its files", press=add, off=busy, id="linked-add")
+              Plain(says="Connect a server", press=connect, id="linked-connect")
+            else:
+              Plain(says="Add its files", press=add, id="linked-add")
+        match is:
+          some(s):
+            row(gap=12, width="100%", min-height=48, align-items="center"):
+              column(flex=1, min-width=0, gap=2):
+                text(s.title, class=Strong, color=look.ink, line-clamp=2, testId="linked-is")
+                if s.upto != "":
+                  text(`Up to ${s.upto}`, class=Small, color=look.sub)
+              button(press=unlink(s.id), disabled=busy, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId="unlink"):
+                text("Unlink", class=Strong, color=look.ink, text-decoration="underline")
+          none:
+            column(width=0)
+        if wrong != "":
+          text(wrong, color=look.alarm, role="alert", testId="linked-wrong")
+        Field(value=words, typed=typed, send=typed(words), hint=(from == "story" ? "Find it on your shelf" : "Find a title"), says=(from == "story" ? "Find it on your shelf" : "Find a title or another copy"), id="linked-find")
+        column(width="100%"):
+          for t in all key=t.id:
+            button(press=pick(t.id), disabled=busy, appearance="none", class=Touch, width="100%", testId=`tie-${t.id.replaceAll(" ", "-")}`):
+              column(gap=2, width="100%", min-height=52, justify-content="center", align-items="flex-start"):
+                text(t.title, class=Strong, color=look.ink, text-align="left", line-clamp=2)
+                text(t.detail, class=Small, color=look.sub, text-align="left")
+          if all.isEmpty() && !asking && words.trim() != "":
+            text(from == "story" ? "It isn’t on your shelf yet" : "Nothing is called that", class=Small, color=look.sub, padding="8px 0", testId="linked-none")
+        if from == "here":
+          for h in hosts.slice(0, 6) key=h.at:
+            Plain(says=`Search ${h.title}`, press=seek_on(h.at), id=`find-on-${h.at}`)
+        if from == "story":
+          Plain(says="Remove from this list", press=forget, id="linked-forget")

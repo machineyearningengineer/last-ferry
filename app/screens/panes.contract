@@ -1,0 +1,506 @@
+// A second place beside the page. Anything that has a place in Ferry can be opened in it: part of your shelf, a series, a
+// chapter, or a list of what you kept. The page keeps its own way back, and so does this.
+use Arriving, Book from "./shelf.contract"
+use ChapterRow, Others, ReadingProgress, begin from "./series.contract"
+use has_star from "./keep.contract"
+use Kept from "./filter.contract"
+use NotesList from "./notes.contract"
+use Person, View, Way from "./rail.contract"
+use About, Chapter, Heap, Mark, MarkPage, NotePage, Screen, Series, Shelf, across, art, beside_at, chapter_says, halves, kind_of, name_of, which_of, online, rowsOf, still, told_of, where, leads from "./shapes.contract"
+use Edge from "../look/edge.contract"
+use Near from "../look/menu.contract"
+use BarButton, Cover, Drawn, Go, Plain, Problem, Round, Stub, chevron, stageOn from "../look/parts.contract"
+use Look, Name, Small, Strong from "../look/style.contract"
+use { steer } from "local/ferry"
+
+fn any_more(all: NotePage[]) -> bool = all.slice(-1).some(p => p.next != "")
+
+members App:
+  // The last one is what you see, and the ones before it are the way back.
+  state pane: string[12] = [] persist
+  // What was in it when you put it away, so opening it again carries on.
+  state pane_was: string[12] = [] persist
+  // How much of the window the page keeps, in hundredths, and which side the other one is on.
+  state page_share = 50 persist
+  state pane_left = false persist
+  // A window with room for two things you could use, side by side.
+  derive two_fits = window.width >= 900 && window.width > window.height
+  derive pane_open = two_fits && !pane.isEmpty()
+  derive pane_at = first(pane.slice(-1)) ?? ""
+  // Neither side gets narrower than a phone.
+  derive least = 34000 / max(680, window.width)
+  derive page_wide = pane_open ? round(window.width * min(100 - least, max(least, page_share)) / 100) : window.width
+  derive pane_wide = window.width - page_wide
+  derive page_x = pane_open && pane_left ? pane_wide : 0
+  derive pane_x = pane_left ? 0 : page_wide
+  // Which side has been pulled far enough shut to put away.
+  state shut = ""
+
+  action paneGo(what: string):
+    paneGoAt(what, 0)
+  action paneGoAt(what: string, n: number):
+    haptic("impact-light")
+    pane = pane.slice(-11).concat([what])
+    if kind_of(what) == "read":
+      bars = true
+      two_on = true
+      twoFresh(n)
+    else:
+      two_on = false
+  action paneBack:
+    let under_it = pane.slice(0, -1)
+    if under_it.isEmpty():
+      paneClose()
+    else:
+      pane = under_it
+      if kind_of(first(under_it.slice(-1)) ?? "") == "read":
+        twoFresh(0)
+      else:
+        two_on = false
+  action paneClose:
+    pane_was = pane
+    pane = []
+    two_on = false
+    send key_sent = steer(way=(release == "" || strip ? "side-none" : "side-first"))
+  action paneToggle:
+    closeMenu()
+    if pane_open:
+      paneClose()
+    elif two_fits:
+      if pane_was.isEmpty():
+        pane = ["choose"]
+      else:
+        pane = pane_was
+        twoFresh(0)
+  action paneChoose:
+    if pane_at != "choose":
+      paneGo("choose")
+    else:
+      paneBack()
+  action paneSwap:
+    pane_left = !pane_left
+    moving_pane = false
+  // From a menu or a sheet on the page.
+  action openBeside(what: string):
+    if sheeted:
+      nav = below
+      stage_to = ""
+    paneGo(what)
+  // The other way: what's in here goes to the page, and this side goes back to what it had before.
+  action paneOver:
+    let what = pane_at
+    let its_page = two_at
+    let under_it = pane.slice(0, -1)
+    pane_was = pane
+    pane = under_it
+    two_on = false
+    if kind_of(what) == "read":
+      fresh(its_page)
+      in_hand = ""
+      bars = true
+      nav = release != "" ? replace(reading, path("read", which_of(what))) : push(below, path("read", which_of(what)))
+    elif kind_of(what) == "series":
+      words = ""
+      nav = push(below, path("series", which_of(what), name_of(what)))
+
+  // The line between them. Pulled nearly to an edge, it puts that side away.
+  action slidePane(x: number):
+    resizing = "pane"
+    page_share = pane_left ? 100 - x : x
+    shut = (pane_left ? 100 - x : x) < least * 0.6 ? "page" : (pane_left ? 100 - x : x) > 100 - least * 0.6 ? "pane" : ""
+  action letPane(how: string):
+    let gone_side = shut
+    resizing = ""
+    shut = ""
+    if how == "back":
+      page_share = 50
+    elif gone_side == "":
+      page_share = min(100 - least, max(least, page_share))
+    else:
+      page_share = 50
+      if gone_side == "pane":
+        paneClose()
+      elif ["read", "series"].includes(kind_of(pane_at)):
+        paneOver()
+        pane = []
+
+  // Taking something across. A comic opens as its series, and a chapter opens to read.
+  state moving_pane = false
+  action liftPane:
+    moving_pane = true
+  action restPane:
+    moving_pane = false
+  // It came from this side, so it isn't offered back to it.
+  state from_pane = false
+  action liftHere(key: string):
+    from_pane = true
+    grabbed = key
+  action settleHere:
+    from_pane = false
+    settle()
+  derive taking_over = pulling != "" || (grabbed != "" && !grabbed.startsWith("pile") && !from_pane)
+  derive grabbed_name = first(stock.concat(going).filter(s => s.id == grabbed).map(s => s.title)) ?? ""
+  action landBeside:
+    let chapter = pulling
+    let comic = grabbed
+    let its_name = grabbed_name
+    pulling = ""
+    grabbed = ""
+    if chapter != "":
+      openTwo(chapter)
+    elif comic != "":
+      paneGo(beside_at("series", comic, its_name))
+
+  // Pressing something in here opens it in here.
+  action paneOpen(s: Series):
+    leadTo(leads(s, "beside"))
+  action paneRead(one: string):
+    if one.startsWith("online."):
+      read(one)
+    elif one != "":
+      paneGo(beside_at("read", one, ""))
+  action paneMark(one: string, n: number):
+    if one != "":
+      paneGoAt(beside_at("read", one, ""), n)
+  // What a cover here can do. It hangs in this side.
+  action openPaneMenu(pile: string, n: number, id: string, title: string):
+    let from = frame(`cover-${pile}-${n}-${id}`)
+    pressed = Near(x=(from.x + 12), y=(from.y + 12), width=0, height=0)
+    menu = "paned"
+    held_title = title
+    held_in = ""
+    held_no = n
+    held_id = id
+  action heldBeside:
+    paneGo(beside_at("series", held_id, held_title))
+  action heldOver:
+    words = ""
+    nav = push(below, path("series", held_id, held_title))
+  derive pane_name = kind_of(pane_at) == "choose" ? "Open beside" : kind_of(pane_at) == "read" ? (two_ready ? chapter_says(two_it) : "") : name_of(pane_at)
+
+// The side itself: its bar, its edge, and whatever is in it.
+component Side:
+  slot
+  props:
+    left: bool
+    x: number
+    wide: number
+    says: string
+    // There's something to go back to.
+    deep: bool
+    choosing: bool
+    // A chapter fills it, and its bar lies over the page.
+    over: bool
+    bars: bool
+    paper: string
+    dimmed: bool
+    held: bool
+    top: number
+    back: action
+    choose: action
+    swap: action
+    close: action
+    lift: action
+    rest: action
+    slid: action(number)
+    settled: action(string)
+  inject:
+    look: Look
+    mac: bool
+    reduced: bool
+  view:
+    column(position="absolute", left=x, top=0, bottom=0, width=wide, box-sizing="border-box", background-color=(!over ? look.bg : paper == "white" ? look.pale : look.night), opacity=(dimmed ? 0.4 : 1), padding-top=(over || mac ? "0px" : "var(--exact-safe-area-inset-top)"), animation=(reduced ? "none" : left ? "sideInLeft 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "sideInRight 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), role="group", aria-label=(says == "" ? "Beside" : says), testId="side-two"):
+      if !over:
+        row(width="100%", min-height=(mac ? 52 : 56), box-sizing="border-box", flex-shrink=0, padding=`0 12px 0 ${top}px`, align-items="center", gap=4):
+          if deep:
+            BarButton(id="pane-back", icon="icon.back", says="Back on this side", open=false, off=false, press=back)
+          // Pull it across to move this side over. Only a link can be pulled on a Mac.
+          link(id="pane-name", href="/?does=choose", press=choose, draggable=true, dataTransfer=DataTransfer(text=says, type="x-exact/pane", data="pane"), dragstart=lift, dragend=rest, text-decoration="none", flex=1, min-width=0, min-height=36, display="flex", align-items="center", gap=4, padding=(deep ? "0 4px" : "0 8px"), aria-label=`${says}. Choose what’s here`, aria-expanded=choosing, testId="pane-name"):
+            text(says, class=Name, color=look.ink, min-width=0, line-clamp=1)
+            svg(viewBox="0 0 16 16", width=16, height=16, flex-shrink=0, color=look.sub, aria-hidden=true):
+              path(d=chevron(choosing), fill="currentColor")
+          BarButton(id="pane-swap", icon="icon.swap", says="Move to the other side", open=false, off=false, press=swap)
+          BarButton(id="pane-close", icon="icon.close", says="Close this side", open=false, off=false, press=close)
+      children
+      if over && bars:
+        row(position="absolute", left=0, right=0, top=0, box-sizing="border-box", gap=8, padding=(mac ? `2px 12px 0 ${top}px` : `calc(8px + var(--exact-safe-area-inset-top)) 12px 0 ${top}px`), align-items="center", pointer-events="none"):
+          if deep:
+            Round(icon="icon.back", says="Back on this side", press=back, off=false, id="pane-back")
+          column(flex=1, pointer-events="none")
+          Round(icon="icon.list", says="Choose what’s here", press=choose, off=false, id="pane-choose")
+          Round(icon="icon.swap", says="Move to the other side", press=swap, off=false, id="pane-swap")
+          Round(icon="icon.close", says="Close this side", press=close, off=false, id="pane-close")
+      Edge(right=left, held=held, says="Drag to give one side more room, or off the edge to put it away", slid=slid, settled=settled, rise=0, id="pane-edge")
+
+keyframes sideInRight:
+  from translate="32px 0" opacity=0
+  to translate="0 0" opacity=1
+
+keyframes sideInLeft:
+  from translate="-32px 0" opacity=0
+  to translate="0 0" opacity=1
+
+// A menu measures itself against the page. In here, this side is the page.
+component Hung:
+  slot
+  props:
+    wide: number
+    x: number
+    from: Near
+    whole: Screen
+  provide:
+    screen = Screen(prefersReducedMotion=whole.prefersReducedMotion, width=wide, height=whole.height, safeAreaTop=whole.safeAreaTop, safeAreaLeft=0, safeAreaRight=0, safeAreaBottom=whole.safeAreaBottom, keyboardHeight=whole.keyboardHeight)
+    near = Near(x=(from.x - x), y=from.y, width=from.width, height=from.height)
+  view:
+    children
+
+// Everything there is to put here.
+component PaneChoose:
+  props:
+    // The series the page is on, if it's on one.
+    here: string
+    here_name: string
+    going: Series[12]
+    all: View[]
+    kept: Kept[200]
+    piles: Heap[200]
+    people: Person[200]
+    at: string
+    pick: action
+  inject:
+    look: Look
+    mac: bool
+  view:
+    scroll(id="pane-choose-list", flex=1, min-height=0, width="100%", testId="pane-choose-list"):
+      column(width="100%", max-width="30rem", box-sizing="border-box", padding="4px 8px 24px"):
+        if here != "":
+          Way(says=`Chapters of ${here_name}`, n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("series", here, here_name)), id="beside-here")
+        if !going.isEmpty():
+          text("Carry on", role="heading", aria-level=3, class=Small, color=look.sub, padding="8px 12px 4px")
+          for s in going.filter(s => !online(s) && !told_of(s)).slice(0, 5) key=s.id:
+            match s.now:
+              some(now):
+                Way(says=`${s.title}, ${now.label}`, n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("read", now.release ?? "", "")), id=`beside-read-${s.id}`)
+              none:
+                column(width=0)
+        text("Your shelf", role="heading", aria-level=3, class=Small, color=look.sub, padding="16px 12px 4px")
+        for v in all key=v.id:
+          Way(says=v.says, n=v.n, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("shelf", v.id, v.says)), id=`beside-${v.id == "" ? "all" : v.id}`)
+        for v in kept key=v.id:
+          Way(says=v.name, n=v.count, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("shelf", `where ${v.where}`, v.name)), id=`beside-${v.id}`)
+        if !piles.isEmpty():
+          text("Piles", role="heading", aria-level=3, class=Small, color=look.sub, padding="16px 12px 4px")
+        for h in piles key=h.id:
+          Way(says=h.title, n=h.count, on=false, mac=mac, covers=h.covers, heap=true, at=at, press=pick(beside_at("shelf", `pile ${h.id}`, h.title)), id=`beside-${h.id}`)
+        if !people.isEmpty():
+          text("People", role="heading", aria-level=3, class=Small, color=look.sub, padding="16px 12px 4px")
+        for p in people key=p.where:
+          Way(says=p.name, n=p.count, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("shelf", `where ${p.where}`, p.name)), id=`beside-${p.where}`)
+        text("What you kept", role="heading", aria-level=3, class=Small, color=look.sub, padding="16px 12px 4px")
+        Way(says="Starred", n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("stars", "", "Starred")), id="beside-stars")
+        Way(says="Your notes", n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("notes", "", "Your notes")), id="beside-notes")
+        Way(says="Downloads", n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("downloads", "", "Downloads")), id="beside-downloads")
+
+// Part of your shelf. It's always covers in here, however the page lays them out.
+component PaneShelf:
+  props:
+    part: string
+    sort: string
+    // Goes up when the shelf may have changed.
+    turn: number
+    at: string
+    wide: number
+    covers: string
+    beneath: string
+    aim: string
+    open: action
+    hush: action
+    menu: action
+    lift: action
+    settle: action
+    enter: action
+    leave: action
+    land: action
+  inject:
+    look: Look
+    mac: bool
+    reduced: bool
+  resource shelves = shelf(after ?? "", part, sort)
+    pages after: string
+    next (page, prev) => page.next
+    limit 16
+    as shape Shelf
+  state seen = 0
+  task again when turn != seen key=turn:
+    after(1, askAgain)
+  action askAgain:
+    seen = turn
+    refresh shelves
+  action retry:
+    refresh shelves
+  action onward:
+    more shelves
+  derive gap = halves(wide) ? 24 : 16
+  derive each = max(2, across(wide, wide - 32, covers, false))
+  derive rows = shelves.slice(0, 16).map(p => rowsOf(p.series.slice(0, 60), each)).flat()
+  view:
+    if failed(shelves):
+      Problem(message="Ferry couldn’t load this part of your shelf.", retry=true, press=retry)
+    elif rows.isEmpty() && !pending(shelves):
+      column(flex=1, width="100%", align-items="center", justify-content="center", padding=24, box-sizing="border-box"):
+        text("Nothing here yet", class=Strong, color=look.sub, text-align="center", testId="pane-bare")
+    else:
+      list(id="pane-shelf", virtualized=true, listStyle="none", flex=1, min-height=0, width="100%", estimated-item-height=72, reachend=onward, reach-margin="100%", testId="pane-shelf"):
+        for r in rows key=r.id:
+          row(width="100%", box-sizing="border-box", min-width=0, gap=gap, padding="8px 16px", align-items="flex-start"):
+            for s in r.series key=s.id:
+              Book(s=s, side="beside", at=at, beneath=beneath, peek=(mac && !reduced), way=still(), glide="none", row=0, open=open, hush=hush, aim=aim, menu=menu, lift=lift, settle=settle, enter=enter, leave=leave, land=land)
+            for blank in range(max(0, each - r.series.length)) key=blank:
+              column(flex=1, min-width=0)
+
+// A series and its chapters. The first row is what it is, so that goes up with the rest.
+type PaneRow = { id: string, c: Chapter? }
+component PaneSeries:
+  props:
+    id: string
+    at: string
+    turn: number
+    stars: string[500]
+    read: action
+    choose: action
+    flip: action
+  inject:
+    look: Look
+  resource story = about(id, turn) as shape About else empty()
+  resource parts = chapters(id, "", false, turn) as shape Chapter[5000] else empty()
+  action retry:
+    refresh story
+    refresh parts
+  derive now = match story.now { case some(n) => n.release ?? "", case none => "" }
+  view:
+    if failed(parts) || failed(story):
+      Problem(message="Ferry couldn’t load the chapter list.", retry=true, press=retry)
+    list(id="pane-chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, width="100%", estimated-item-height=48, testId="pane-chapters"):
+      for r in (story.id == id ? [PaneRow(id="about", c=none)] : []).concat(parts.map(c => PaneRow(id=(c.release ?? c.title), c=some(c)))) key=r.id:
+        column(width="100%"):
+          match r.c:
+            some(c):
+              ChapterRow(c=c, starred=has_star(c, stars), id=`pane-work-${c.release ?? ""}`, off=false, newest=false, now=now, mixed=(story.here < story.chapters), to=`${path("read", c.release ?? "")}?does=beside-read&book=${encodeURIComponent(c.release ?? "")}`, open=read, choose=choose, flip=flip):
+                Others(c=c, choose=choose)
+            none:
+              row(width="100%", box-sizing="border-box", gap=16, padding="8px 16px 20px", align-items="flex-end"):
+                column(width=96, flex-shrink=0):
+                  Cover(src=art(at, story.cover), sending=false, part=1, small=false)
+                column(flex=1, min-width=0, gap=12, align-items="stretch"):
+                  if !story.people.isEmpty():
+                    text(story.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=1)
+                  ReadingProgress(it=story)
+                  Go(says=begin(story), press=read(now != "" ? now : story.first ?? ""), off=(now == "" && story.first == none), id="pane-begin")
+
+component PaneStars:
+  props:
+    at: string
+    turn: number
+    open: action
+  inject:
+    look: Look
+    mac: bool
+  resource starred = marks(turn, after ?? "")
+    pages after: string
+    next (page, prev) => page.next == "" ? none : some(page.next)
+    limit 16
+    as shape MarkPage
+  action retry:
+    refresh starred
+  action older:
+    more starred
+  derive all = starred.slice(0, 16).map(p => p.items).flat()
+  view:
+    if failed(starred):
+      Problem(message="Ferry couldn’t load what you starred.", retry=true, press=retry)
+    elif all.isEmpty() && !pending(starred):
+      text(`${mac ? "Click" : "Tap"} the star while you read.`, padding="8px 16px", color=look.sub, testId="pane-no-stars")
+    list(id="pane-stars", virtualized=true, listStyle="none", flex=1, min-height=0, width="100%", estimated-item-height=86, reachend=older, reach-margin="100%", testId="pane-stars"):
+      for m in all key=`${m.release ?? ""}-${m.page}`:
+        button(press=open(m.release ?? "", m.page), appearance="none", width="100%", testId=`pane-mark-${m.release ?? ""}-${m.page}`):
+          row(gap=12, padding="8px 16px", align-items="center", width="100%", box-sizing="border-box"):
+            image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")
+            column(flex=1, min-width=0, align-items="flex-start"):
+              text(m.series ?? m.title, class=Strong, line-clamp=1)
+              text([m.series == none ? "" : m.label, m.page > 0 ? `${m.series == none ? "Page" : "page"} ${m.page}` : m.series == none ? "All of it" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, line-clamp=1)
+
+component PaneNotes:
+  props:
+    at: string
+    turn: number
+    tall: number
+    open: action
+  inject:
+    look: Look
+  resource written = jottings(turn, after ?? "")
+    pages after: string
+    next (page, prev) => page.next == "" ? none : some(page.next)
+    limit 16
+    as shape NotePage
+  action retry:
+    refresh written
+  action older:
+    more written
+  derive all = written.slice(0, 16).map(p => p.items).flat()
+  view:
+    if failed(written):
+      Problem(message="Ferry couldn’t load your notes.", retry=true, press=retry)
+    elif all.isEmpty() && !pending(written):
+      text("While you read, open the menu beside the page number and choose Write on page.", padding="8px 16px", color=look.sub, testId="pane-no-notes")
+    NotesList(all=all, at=at, edge=16, tall=tall, open=open)
+    if any_more(written.slice(0, 16)):
+      row(padding="8px 16px 16px", width="100%", box-sizing="border-box"):
+        Plain(says="Older", press=older, id="pane-notes-older")
+
+// Where something lands when it's taken across. A comic has places to go on the page as well, so for one this is only a thin
+// strip at the edge until you reach it. Each takes one kind of thing, which has to be written out.
+component SideDrop:
+  props:
+    left: bool
+    x: number
+    wide: number
+    thin: bool
+    // What's being taken: chapter, comic or pane.
+    kind: string
+    tall: number
+    says: string
+    land: action
+  state over = false
+  action enter:
+    over = true
+  action out:
+    over = false
+  derive open = !thin || over
+  derive from = open || left ? x : x + wide - 28
+  derive across = open ? wide : 28
+  view:
+    if kind == "chapter":
+      column(position="absolute", left=from, top=0, bottom=0, width=across, dropAccept="x-exact/chapter", drop=land, dragenter=enter, dragleave=out, testId="two-drop"):
+        SidePlace(open=open, over=over, tall=tall, says=says)
+    elif kind == "comic":
+      column(position="absolute", left=from, top=0, bottom=0, width=across, dropAccept="x-exact/comic", drop=land, dragenter=enter, dragleave=out, testId="two-drop"):
+        SidePlace(open=open, over=over, tall=tall, says=says)
+    else:
+      column(position="absolute", left=from, top=0, bottom=0, width=across, dropAccept="x-exact/pane", drop=land, dragenter=enter, dragleave=out, testId="two-drop"):
+        SidePlace(open=open, over=over, tall=tall, says=says)
+
+component SidePlace:
+  props:
+    open: bool
+    over: bool
+    tall: number
+    says: string
+  inject:
+    look: Look
+    reduced: bool
+  view:
+    if open:
+      column(width="100%", padding=16, box-sizing="border-box", animation=(reduced ? "none" : "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both")):
+        Stub(tall=(tall - 32), id="two-place"):
+          column(width="100%", height=(tall - 32), align-items="center", justify-content="center", padding=24, box-sizing="border-box", border-radius=look.card_corner, border-width=(over ? 4 : 0), border-style="solid", border-color=look.lamp, background-color=look.panel):
+            text(says, class=Strong, color=look.ink, text-align="center")

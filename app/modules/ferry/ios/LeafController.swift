@@ -9,6 +9,7 @@ final class LeafController: UIViewController {
   private let paper: UIColor
   private let held: (Int) -> Void
   private var papers: [(slot: Leaf.Slot, view: UIView)] = []
+  private var marks: [Int: LeafMarks] = [:]
   private let label = UILabel()
 
   init(index: Int, leaf: Leaf, pages: Pages, words: String, paper: UIColor, held: @escaping (Int) -> Void) {
@@ -65,6 +66,11 @@ final class LeafController: UIViewController {
   private func show(_ image: CGImage, _ i: Int) {
     if case .pages(let slots) = leaf.kind { papers[i].slot = pages.trimmed(slots)[i] }
     (papers[i].view.layer.contents, papers[i].view.layer.contentsRect) = (image, papers[i].slot.part)
+    if let page = papers[i].slot.page, marks[i] == nil {
+      let over = LeafMarks(page, pages)
+      papers[i].view.layer.addSublayer(over.layer)
+      marks[i] = over
+    }
     view.setNeedsLayout()
   }
   private static func words(_ words: String, on sheet: UIView, dark: Bool) -> UILabel {
@@ -84,6 +90,7 @@ final class LeafController: UIViewController {
     for (i, (slot, sheet)) in papers.enumerated() {
       let room = CGRect(x: across * CGFloat(i), y: 0, width: across, height: view.bounds.height)
       if let frame = slot.frame(in: room) { sheet.frame = frame }
+      marks[i]?.fit(slot, in: sheet.bounds)
     }
   }
 }

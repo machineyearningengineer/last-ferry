@@ -3,6 +3,8 @@
 //!
 //! Your folder is shared with the people you invited, and what's on a server isn't meant for them. So a folder that Ferry
 //! makes for it is private before anything is in it, and nothing goes into a folder you already share.
+mod files;
+
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
@@ -19,7 +21,8 @@ use crate::{
     wanted::{Odd, Wanted, titled, wanted},
 };
 use ferry_core::{Print, name};
-use serde_json::json;
+use files::Files;
+use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashSet},
     ffi::OsStr,
@@ -63,10 +66,14 @@ pub(crate) fn place(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Vec<
 pub(crate) fn kept(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Print>> {
     Ok(shelf.own(&format!("kept {}.{book}", server.id))?.and_then(|same| Print::read(&same)))
 }
-/// The release a kept book opens as from your shelf, if its files are still here.
-pub(crate) fn release(shelf: &Shelf, same: &Print) -> R<Option<String>> {
-    let work = shelf.like(same)?.into_iter().find(|work| work.here() && work.release.is_some());
-    Ok(work.and_then(|work| work.release).map(|print| print.to_string()))
+/// Your own copy of a book on a server, and where you are in it.
+pub(crate) fn own(shelf: &Shelf, server: &Server, book: &str) -> R<Option<(Value, Value)>> {
+    let Some(same) = kept(shelf, server, book)? else { return Ok(None) };
+    let work = shelf.like(&same)?.into_iter().find(|w| w.here() && w.release.is_some());
+    Ok(work.map(|w| {
+        let release = w.release.map(|p| p.to_string());
+        (json!(release), json!({ "page": w.at.page, "pages": w.pages, "done": w.at.done }))
+    }))
 }
 fn here(shelf: &Shelf, same: &Print) -> R<bool> {
     Ok(shelf.like(same)?.iter().any(|work| work.here()))
@@ -98,6 +105,8 @@ pub(crate) struct Keeper<'a> {
     pub(crate) again: bool,
     /// Whether it's still wanted.
     pub(crate) go: &'a dyn Fn() -> bool,
+    /// Told how much of the one that's arriving is here, from 0 to 1, or nothing if nobody can tell.
+    pub(crate) far: &'a dyn Fn(Option<f64>),
 }
 
 fn keep(a: &Asked) -> R<Answer> {
@@ -127,6 +136,7 @@ fn keep(a: &Asked) -> R<Answer> {
         new,
         again: false,
         go: &|| true,
+        far: &|_| {},
     };
     let mut stopped = None;
     for book in &wanted {
@@ -210,7 +220,7 @@ impl Keeper<'_> {
         let part = self.shelf.root.join(format!("{}{}.part", copy::PART, std::process::id()));
         let title = titled(sent.name.as_deref(), book);
         self.server.check_title(&title)?;
-        let landed = self.arrive(sent, &part).and_then(|()| match opened(&part)? {
+        let landed = self.arrive(sent, book.pages, &part).and_then(|()| match opened(&part)? {
             Ok(found) => self.land(book, &found, &part, &title, done),
             Err(why) => {
                 done.odd.push((book.title.clone(), why));
@@ -221,11 +231,11 @@ impl Keeper<'_> {
         landed
     }
     /// Saves what's sent, and is sure that's all of it.
-    fn arrive(&self, sent: Sent, part: &Path) -> R<()> {
+    fn arrive(&self, sent: Sent, pages: Option<u32>, part: &Path) -> R<()> {
         let root = &self.shelf.root;
         room(root, sent.bytes.unwrap_or(0), self.free)?;
         let (mut file, mut body, mut some, mut have) = (File::create(part)?, sent.body, vec![0; SOME], 0u64);
-        let mut looked = Instant::now();
+        let (mut looked, mut files) = (Instant::now(), Files::default());
         loop {
             if looked.elapsed() > LOOK {
                 looked = Instant::now();
@@ -241,6 +251,12 @@ impl Keeper<'_> {
                 room(root, sent.bytes.map_or(0, |all| all.saturating_sub(have)), self.free)?;
             }
             file.write_all(new)?;
+            // A server that packs a comic as it sends it can't say how big it will be, but it said how many pages it has.
+            (self.far)(match (sent.bytes, pages) {
+                (Some(all @ 1..), _) => Some((have as f64 / all as f64).min(1.0)),
+                (_, Some(all @ 1..)) => Some((f64::from(files.more(new)) / f64::from(all)).min(1.0)),
+                _ => None,
+            });
         }
         if sent.bytes.is_some_and(|all| all != have) {
             return Err("The server stopped halfway through a comic".into());

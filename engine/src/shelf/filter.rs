@@ -47,7 +47,7 @@ impl Key {
     /// What it can say, if that's only a few things.
     fn can(self) -> &'static [&'static str] {
         match self {
-            Key::Is => &["new", "reading", "read", "unread", "saved", "private"],
+            Key::Is => &["new", "reading", "read", "unread", "updated", "saved", "private", "nocopy"],
             Key::Rated => &["loved", "liked", "no", "none"],
             Key::Added | Key::Opened => &["today", "week", "month", "year"],
             _ => &[],
@@ -133,6 +133,15 @@ impl Asks {
     }
 }
 
+/// Whether you're reading a series and it has a whole new chapter since you last opened it. Another edition of a chapter that
+/// was already here isn't one, and neither is anything you've finished. A file only just written has no time yet.
+macro_rules! gained {
+    () => {
+        "(stage = 1 and seen > 0 and came > seen * 1000000 and exists(select 1 from chapter c where c.part = series.id \
+         and c.done = 0 and (select min(iif(f.changed < 0, 9223372036854775807, f.changed)) from work w \
+         join file f on f.work = w.id where w.chapter = c.id) > series.seen * 1000000))"
+    };
+}
 /// What a filter needs to know of a series.
 pub(super) struct Seen {
     pub(super) id: i64,
@@ -142,9 +151,12 @@ pub(super) struct Seen {
     rating: String,
     seen: i64,
     came: i64,
+    gained: bool,
 }
 impl Seen {
-    pub(super) const COLUMNS: &str = "stage, lacks, private, rating, seen, came";
+    pub(super) const COLUMNS: &str = concat!("stage, lacks, private, rating, seen, came, ", gained!());
+    /// Only the series that gained something.
+    pub(super) const GAINED: &str = gained!();
     pub(super) fn at(&self, stage: Stage) -> bool {
         self.stage == stage as i64
     }
@@ -158,6 +170,7 @@ impl Seen {
             rating: r.get(from + 3)?,
             seen: r.get(from + 4)?,
             came: r.get::<_, i64>(from + 5)? / 1_000_000,
+            gained: r.get(from + 6)?,
         })
     }
 }
@@ -245,8 +258,11 @@ impl Tests {
             (Key::Is, "reading") => it.at(Stage::Reading),
             (Key::Is, "read") => it.at(Stage::Read),
             (Key::Is, "unread") => !it.at(Stage::Read),
+            (Key::Is, "updated") => it.gained,
             (Key::Is, "saved") => !it.lacks,
             (Key::Is, "private") => it.private,
+            // Those are only remembered, so `remembered` lists them.
+            (Key::Is, "nocopy") => false,
             (Key::Rated, "none") => Rating::read(&it.rating).is_none(),
             (Key::Rated, _) => it.rating == value,
             (Key::Added, _) => since(it.came),

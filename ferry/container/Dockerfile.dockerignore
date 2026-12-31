@@ -17,6 +17,8 @@
 !core/continuation/src/**
 !core/discussion/Cargo.toml
 !core/discussion/src/**
+!core/typed/Cargo.toml
+!core/typed/src/**
 !core/integrations/Cargo.toml
 !core/integrations/src/**
 !core/laws/**

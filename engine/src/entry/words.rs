@@ -24,6 +24,26 @@ pub(crate) fn link(text: &str) -> R<String> {
         Err("`link` is a place and an id, like anilist:30013. It isn't an address".into())
     }
 }
+/// A page on a tracker's site, as the link it stands for. Any other address says nothing.
+pub(crate) fn address(url: &str) -> Option<String> {
+    let rest = url.trim().split_once("://").filter(|(how, _)| matches!(*how, "http" | "https"))?.1;
+    let mut parts = rest.split(['?', '#']).next()?.split('/').filter(|part| !part.is_empty());
+    let site = parts.next()?.to_ascii_lowercase();
+    let (site, what, id) = (site.strip_prefix("www.").unwrap_or(&site), parts.next()?, parts.next()?);
+    let number = !id.is_empty() && id.len() < 12 && id.bytes().all(|b| b.is_ascii_digit());
+    let plain = id.len() <= 40 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    match (site, what) {
+        ("anilist.co", "manga") if number => Some(format!("anilist:{id}")),
+        ("myanimelist.net", "manga") if number => Some(format!("mal/manga:{id}")),
+        ("kitsu.app" | "kitsu.io", "manga") if number => Some(format!("kitsu/manga:{id}")),
+        // The site writes its numbers in letters. Backups have the number.
+        ("mangaupdates.com", "series") if plain => {
+            i64::from_str_radix(id, 36).ok().filter(|n| *n > 0).map(|n| format!("mangaupdates:{n}"))
+        }
+        ("mangadex.org", "title") if plain && id.len() == 36 => Some(format!("mangadex:{}", id.to_ascii_lowercase())),
+        _ => None,
+    }
+}
 /// "043.50" is "43.5".
 pub(crate) fn upto(text: &str) -> R<String> {
     let text = text.trim();

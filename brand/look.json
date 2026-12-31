@@ -54,6 +54,12 @@
     "tide": { "time": 1000, "curve": [0.4, 0, 0.3, 1], "says": "There’s more of it now", "for": "It rises, slowly, and only when something came" }
   },
   "touch": 48,
-  "icons": { "back": "chevron.left", "before": "backward.end.fill", "after": "forward.end.fill", "words": "textformat.size", "lamp": null, "lit": null,
-    "auto": null, "ltr": null, "rtl": null, "down": null, "curl": null, "slide": null, "fade": null, "still": null, "dark": null, "light": null, "check": null, "pause": null, "play": null }
+  "icons": { "back": null, "before": null, "after": null, "words": null, "lamp": null, "lit": null, "auto": null, "ltr": null, "rtl": null,
+    "down": null, "curl": null, "slide": null, "fade": null, "still": null, "dark": null, "light": null, "check": null,
+    "pause": null, "play": null, "close": null, "onward": null, "star": null, "starred": null, "link": null, "more": null,
+    "bin": null, "seek": null, "marker": null, "pen": null, "off": null, "less": null, "lock": null, "tick": null, "ticks": null,
+    "ring": null, "talk": null, "sort": null, "pile": null, "copies": null, "share": null, "bring": null, "save": null, "list": null,
+    "filter": null, "rail": null, "beside": null, "devices": null, "server": null, "web": null, "photo": null, "people": null,
+    "paint": null, "info": null, "heart": null, "loved": null, "good": null, "liked": null, "bad": null, "disliked": null,
+    "folder": null, "paper": null, "undo": null, "flag": null, "flagged": null, "add": null, "swap": null }
 }

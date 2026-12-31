@@ -8,7 +8,7 @@ The rule for anything new: say who learns what before it’s built.
 
 - **You choose who can visit your shelf.** A saved catalogue or reading list can also reveal titles to anyone with the files.
 - **Whoever you copy from sees your internet address, what you fetch and when.** Two computers that talk directly always see each other’s address.
-- **What you’ve read stays on your own devices by default.** You can send your place in one comic to a server you connected. Your bookmarks stay with you.
+- **What you’ve read stays on your own devices by default.** You can send your place in one comic to a server you connected. Your stars, notes, highlights and drawings go only to your own devices. [A test](../ferry/keep.test.mjs) follows everything a guest can reach and finds none of them. If you choose a folder for them under **Your notes**, Ferry also writes them there as plain text. Anybody who can open that folder can read them, and so can a service that carries it.
 - **Ferry isn’t anonymous,** and we never say it is.
 
 # What works today
@@ -132,7 +132,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, or w
 | Where | What |
 |---|---|
 | On your computer | Your comics, what you’ve read, whose shelves you’ve copied from, the invitations they gave you, signed shelf listings cached by `copy` and `copy --opened`, and the names you gave your guests. Ferry’s own folder can only be opened by you. One you chose with `--data` is left as you had it |
-| On your computer or phone, in `online.json` | For chapters you read from a server without keeping them: your page, bookmarks, the reading direction you chose, the series title and when you last read each. Only the Apple apps write it, and only you can open it. It isn’t shared, paired or exported. Forgetting the server leaves it there |
+| On your computer or phone, in `online.json` | For chapters you read from a server without keeping them: your page, bookmarks, the reading direction you chose, the titles of the series and the chapter, what comes after it and when you last read each. Only the Apple apps write it, and only you can open it. It isn’t shared, paired or exported. Forgetting the server leaves it there |
 | In the directory you give `ferry catalogue` | The shelf owner’s signed notice in `by/KEY.json` and the root list and parts under `f/`. Anyone with these files can read the metadata. A signature authenticates the list to the key you checked separately. Only local history can flag a return to an older version automatically |
 | In a [discussion folder](communities.md) | Anyone with the files can read the words, including spoilers and retracted comments, see who voted and identify a writer within that group. Your signing keys stay in private data |
 | In a file you made with `ferry export` | Everything you’ve read, marked and remember, your private series too. Nothing in it lets anybody in, but **anyone you give it to can read it** |

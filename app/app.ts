@@ -1,10 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, folder, menuInset, onlinePlace, onlineShape, open, pointed, save, uncarry } from "local/ferry";
-
-// AppKit owns the toolbar. Measure it again on opening and resizing.
-export async function toolbarInset(_width: number, _menu: string): Promise<number> {
-  return menuInset();
-}
+import { ask, bare, carried, discussion, draft, folder, notebookPlace, open, pointed, save, uncarry } from "local/ferry";
 
 // Where the pointer is in the window, so a menu opens where you clicked. Noughts, if it isn't over it.
 export async function pointedAt(_id: string, _n: number): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -22,11 +17,11 @@ type Series = {
   matched: { kind: string; name: string; release: string | null } | null; now: Edition | null; coming: Coming | null; job: string;
 };
 type Coming = {
-  release: string; label: string; have: number; pages: number; after: number; paused: boolean; stuck: boolean;
+  release: string; label: string; have: number; pages: number; part: number; whole: boolean; after: number; paused: boolean; stuck: boolean;
   from: string | null; why: string; over: boolean; odd: string[];
 };
 type Chapter = Edition & { cover: string | null; sending: boolean; missing: number; others: Edition[]; heading: string; ends: string; credit: string; came: boolean };
-type About = Omit<Series, "matched" | "coming" | "job"> & { sources: string | null; rating: string | null; usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
+type About = Whose & Omit<Series, "matched" | "coming" | "job"> & { sources: string | null; rating: string | null; usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number; opens: boolean; alt: string | null };
 
 function read(text: string) {
@@ -69,9 +64,18 @@ export async function looking(_look: number): Promise<{ on: boolean; done: numbe
 export async function shelf(after: string, show: string, sort: string): Promise<{ series: Series[]; next: string | null }> {
   // A pile is asked for by itself.
   if (show.startsWith("pile ")) return { series: [], next: null };
-  const part = show.startsWith("where ") ? { where: show.slice(6) } : show === "saved" ? { saved: true } : show ? { only: show } : {};
+  const which = titled(show), on = "story ";
+  const more = async (from: string, most: number) => {
+    const page = await titles(which ?? {}, from, most);
+    return { series: page.series, next: page.next && on + page.next };
+  };
+  if (after.startsWith(on)) return more(after.slice(on.length), 60);
+  const part = show.startsWith("where ") ? { where: show.slice(6) } : show === "updated" ? { where: "is:updated" } : show === "saved" ? { saved: true } : show ? { only: show } : {};
   const { series, next } = await act("series", { ...part, sort, after, most: 60 });
-  return { series: series.map(row), next };
+  if (next || !which) return { series: series.map(row), next };
+  if (series.length >= 60) return { series: series.map(row), next: on };
+  const rest = await more("", 60 - series.length);
+  return { series: [...series.map(row), ...rest.series], next: rest.next };
 }
 // Activity includes paired devices. Only guests count towards the daily allowance or obey the sharing pause.
 function amount(n: number) {
@@ -95,27 +99,169 @@ export async function pauseSharing(pause: boolean): Promise<boolean> {
 }
 
 // How many comics are in each part of the shelf.
-export async function tally(_at: string): Promise<{ fresh: number; reading: number; read: number; lacking: number }> {
-  const { new: fresh, reading, read, lacking } = await act("state", {});
-  return { fresh, reading, read, lacking };
+export async function tally(_at: string, _visit: number): Promise<{ fresh: number; reading: number; read: number; lacking: number; updated: number; other: number; nocopy: number }> {
+  const [{ new: fresh, reading, read, lacking, updated }, { counts: t }] = await Promise.all([act("state", {}), notHere({}, "", 1)]);
+  // None of the titles are saved here, so they count as lacking.
+  return { fresh: fresh + t.new, reading: reading + t.reading, read: read + t.read, lacking: lacking + t.new + t.reading + t.read, updated, other: t.other, nocopy: t.nocopy };
 }
+// Titles you brought from somewhere else, or wrote down, that nothing here is yet. They stand on the shelf by how far you are,
+// after what you can open, with an empty cover. What you're reading on a server is there by its name already.
+type Part = { only?: string; words?: string };
+async function notHere(part: Part, after: string, most: number) {
+  const online = (await begunOnline().catch(() => [])).map(({ s }) => `${s.id.slice(7)}\t${s.title}`).join("\n");
+  return act("remembered", { away: true, ...part, online, after, most });
+}
+async function titles(part: Part, after: string, most: number): Promise<{ series: Series[]; next: string | null }> {
+  const { remembered, next } = await notHere(part, after, most);
+  const blank = { name: "", date: "", maker: "", lang: "", revision: 1, volume: null, number: null, release: null, page: null, pages: 0, done: false, newer: null, fixed: null, note: null, changed: null };
+  return { next, series: remembered.map((e: Told & { at: string | null }) => ({
+    // One you've linked to a server opens there.
+    id: e.at ? `online/${e.at}` : `story/${e.id}`, title: e.title, here: 0, chapters: 1, missing: 0, read: 0, cover: null, first: null, sending: false, matched: null,
+    now: e.upto ? { ...blank, title: "", label: `Up to ${e.upto}`, away: e.at ? "online" : "" } : null, coming: null, job: "",
+  })) };
+}
+// Which of them are in a part of the shelf. Filters about files, tags or ratings are never about a title.
+function titled(show: string): Part | null {
+  const stages = ["new", "reading", "read"];
+  if (!show) return {};
+  if (!show.startsWith("where ")) return stages.includes(show) ? { only: show } : null;
+  const all = show.slice(6).split(" ").filter(Boolean), is = all.filter((w) => w.toLowerCase().startsWith("is:"));
+  const only = (is.at(0) ?? "").slice(3).toLowerCase(), words = all.filter((w) => !is.includes(w));
+  return is.length === 1 && [...stages, "nocopy"].includes(only) && !words.some((w) => w.includes(":")) ? { only, ...(words.length ? { words: words.join(" ") } : {}) } : null;
+}
+async function howMany(show: string): Promise<number> {
+  const part = titled(show);
+  return part ? (await notHere(part, "", 1)).all : 0;
+}
+// Which title a series is, here or on a server, and how far that says you are. `reached` is in thousandths of a chapter.
+type Story = { id: string; title: string; upto: string; reached: number };
+type Whose = { is: Story | null; maybe: Story | null };
+const story = (s: { id: string; title: string; upto: string | null; reached: number | null } | null): Story | null =>
+  s && { id: s.id, title: s.title, upto: s.upto ?? "", reached: s.reached ?? 0 };
+const whose = async (told: object): Promise<Whose> => {
+  const { is, maybe } = await act("whose", told);
+  return { is: story(is), maybe: story(maybe) };
+};
+// What is being linked: "here ID" for a series on the shelf, "there AT" for one on a server, and "story ID" for a title.
+const subject = (key: string) => key.startsWith("there ") ? { at: key.slice(6) } : { series: key.slice(5) };
+export async function link(key: string, title: string, to: string, yes: boolean): Promise<boolean> {
+  const id = to.slice(6);
+  if (key.startsWith("story ")) await act("whose", { series: to.slice(5), id: key.slice(6) });
+  else if (to.startsWith("story ")) await act("whose", { ...subject(key), ...(key.startsWith("there ") ? { title } : {}), ...(yes ? { id } : { not: id }) });
+  else if (key.startsWith("here ")) await act("remember", { series: key.slice(5), other: to.slice(5) });
+  else {
+    // A series here that nothing is remembered about becomes something you remember.
+    const { is } = await act("whose", { series: to.slice(5) });
+    const known = is ?? await act("remember", { series: to.slice(5) });
+    await act("whose", { ...subject(key), title, id: known.id });
+  }
+  return true;
+}
+export async function forgetStory(id: string): Promise<boolean> {
+  await act("remember", { id, off: true });
+  return true;
+}
+// What a title could be, or what a series could go by.
+type Tie = { id: string; title: string; detail: string };
+export async function linkable(key: string, title: string, words: string, _visit: number): Promise<Tie[]> {
+  // Before you type, a title offers what has exactly its name here.
+  if (!words && !key.startsWith("story ")) return [];
+  const same = (s: Series) => s.title.trim().toLowerCase() === title.trim().toLowerCase();
+  const here: Tie[] = (await act("find", { words: words || title, most: 12 })).series.filter((s: Series) => `here ${s.id}` !== key && (words || same(s)))
+    .map((s: Series) => ({ id: `here ${s.id}`, title: s.title, detail: `${s.chapters} ${s.chapters === 1 ? "chapter" : "chapters"} on your shelf` }));
+  if (key.startsWith("story ")) return here;
+  const { remembered } = await act("remembered", { words, most: 12 });
+  // One that's on the shelf already is found by what it is there.
+  const shown = new Set(here.map((p) => p.id));
+  const known: Tie[] = remembered.filter((e: Told) => !(e.series as { id: string }[] ?? []).some((s) => shown.has(`here ${s.id}`))).map((e: Told) => ({ id: `story ${e.id}`, title: e.title, detail: e.upto ? `Up to ${e.upto}` : "On your list" }));
+  return [...known, ...here].slice(0, 20);
+}
+// Here and online, whichever you read last first.
 export async function reading(_visit: number): Promise<{ s: Series; preview: string | null }[]> {
-  const { series } = await act("reading", { most: 12 });
-  return series.map((s: Series & { preview?: string }) => ({ s: row(s), preview: s.preview ?? null }));
+  const [{ series }, away] = await Promise.all([act("reading", { most: 12 }), begunOnline().catch(() => [])]);
+  const here = series.map((s: Series & { preview?: string; when?: number }) => ({ when: s.when ?? 0, s: row(s), preview: s.preview ?? null }));
+  return [...here, ...away].sort((a, b) => b.when - a.when).slice(0, 12).map(({ s, preview }) => ({ s, preview }));
+}
+// A chapter you've opened on a server. `at` is the first page of its series there, and `next` is what comes after it: empty at
+// the end, and nothing if nobody has said.
+type Been = { id: string; page: number; count: number; done: boolean; title: string; series: string; when: number; at: string; next?: string; nextTitle?: string };
+type Go = { release: string; label: string; page: number | null; pages: number };
+// All of them, for when what you're in the middle of is all you're looking at.
+export async function startedOnline(_visit: number): Promise<Series[]> {
+  return (await begunOnline().catch(() => [])).slice(0, 60).map(({ s }) => s);
+}
+const been = async (): Promise<Been[]> => JSON.parse(await ask({ name: "online-reader", told: JSON.stringify({ list: true }) }));
+const listOf = (id: string) => id.split("/")[1] ?? "";
+const serverOf = (at: string) => at.split(".")[0] ?? "";
+const labelOf = (title: string) => title.split(" · ")[0] ?? title;
+const releaseOf = (id: string) => ["online", id.split("/")[2], listOf(id)].join(".");
+// Where to go on in a series, from the chapter you read last.
+const onFrom = (last: Been): Go | null => !last.done
+  ? { release: releaseOf(last.id), label: labelOf(last.title), page: last.page, pages: last.count }
+  : last.next ? { release: last.next, label: labelOf(last.nextTitle ?? ""), page: null, pages: 0 } : null;
+// Everything here is on this device, so the shelf never waits for a server. One you've disconnected keeps your places, for if
+// it comes back.
+async function begunOnline() {
+  const [all, { servers }] = await Promise.all([been(), act("browse", {})]);
+  const on = new Set<string>(servers.map((s: Host) => serverOf(s.at))), seen = new Set<string>();
+  const rows: { when: number; s: Series; preview: null }[] = [];
+  for (const last of all) {
+    const at = last.at;
+    // Without a series of its own it's a loose chapter, or a note from before series were kept. That gets one the next time you
+    // open it there.
+    if (!at || !on.has(serverOf(at)) || !last.when || seen.has(at)) continue;
+    seen.add(at);
+    const go = onFrom(last);
+    if (!go && last.next === "") continue;
+    const now: Edition = {
+      title: go?.label ?? "", label: go?.label ?? "", name: "", date: "", maker: "", lang: "", revision: 1, volume: null, number: null,
+      release: go?.release ?? null, page: go?.page ?? null, pages: go?.pages ?? 0, done: false, away: "online", newer: null, fixed: null, note: null, changed: null,
+    };
+    rows.push({ when: last.when * 1000, preview: null, s: {
+      id: `online/${at}`, title: last.series, here: 1, chapters: 1, missing: 0, read: 0, cover: null, first: go?.release ?? null,
+      sending: false, matched: null, now, coming: null, job: "",
+    } });
+  }
+  return rows;
+}
+// Your places in one series on a server. `lists` are the pages of it that are on the screen. `after` is what you finished last,
+// when only the screen can say what follows it.
+export async function onlineSeries(at: string, lists: string, title: string, _visit: number): Promise<Whose & { at: string; all: { id: string; page: number; count: number; done: boolean }[]; read: number; now: Go | null; after: string }> {
+  const on = lists.split(" ");
+  const mine = (await been()).filter((b) => b.at === at || on.includes(listOf(b.id)));
+  const last = mine.find((b) => b.when), now = last ? onFrom(last) : null;
+  let ties = await whose({ at, title });
+  const finished = mine.filter((b) => b.done).map((b) => b.title);
+  if (ties.is && finished.length) ties = await whose({ at, title, finished: finished.join("\n") });
+  return {
+    ...ties, at, all: mine.slice(0, 5000).map(({ id, page, count, done }) => ({ id, page, count, done })), read: mine.filter((b) => b.done).length,
+    now, after: last?.done && !now ? last.id : "",
+  };
+}
+// Which series this page of a server's list belongs to, so the shelf can say its name with no internet.
+export async function noteSeries(lists: string, at: string, title: string): Promise<boolean> {
+  for (const list of lists.split(" ")) await online(`online/${list}/`, { home: { at, title } });
+  return true;
+}
+// Read or unread, from its row. The series it's in is noted first, so the shelf has its name by the time it asks.
+export async function finishOnline(release: string, off: boolean, count: number, title: string, next: string, nextTitle: string, lists: string, at: string, name: string): Promise<boolean> {
+  if (lists) await noteSeries(lists, at, name);
+  return online(onlineID(release), { done: !off, count, title, next, nextTitle });
 }
 export async function find(words: string, _visit: number): Promise<{ series: Series[]; guess: boolean }> {
-  const { series, guess } = await act("find", { words, most: 60 });
-  return { series: series.map(row), guess };
+  const [{ series, guess }, told] = await Promise.all([act("find", { words, most: 60 }), titles({ words }, "", 60)]);
+  // A title by that name is a better answer than a comic that's only spelt nearly like it.
+  return guess && told.series.length ? { series: told.series, guess: false } : { series: [...series.map(row), ...told.series].slice(0, 60), guess };
 }
 export async function about(series: string, visit: number): Promise<About> {
   const credits = creditsFor(series, visit, "header");
-  const it = await act("about", { series });
+  const [it, ties] = await Promise.all([act("about", { series }), whose({ series })]);
   const { matched: _, coming: __, job: ___, ...plain } = row(it);
   const { maker, lang } = await seriesCredits(credits);
   // Whoever made a chapter is named beside it, or in `usual`. Naming them here too would say it twice.
   const labels = new Map([["title", "Title"], ["creator", "Creator"], ["summary", "Summary"], ["genres", "Tags"]]);
   const sources = Object.entries(it.sources || {}).map(([field, label]) => (labels.get(field) || field) + ", " + label).join("\n");
-  return { ...plain, sources: sources || null, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, rating: it.rating ?? null, private: it.private, with: it.with };
+  return { ...plain, ...ties, sources: sources || null, usual: maker ? [maker, lang && `in ${lang}`].filter(Boolean).join(", ") : lang && `In ${lang}`, blurb: it.blurb, also: it.also, people: it.people.filter((p: string) => !it.makers.includes(p)), tags: it.tags, makers: it.makers, maker: it.maker, way: it.way, rating: it.rating ?? null, private: it.private, with: it.with };
 }
 // The header and list can start together. Share their read, then retain only
 // the two strings for searches. A later refresh gets its own result.
@@ -181,65 +327,81 @@ export async function chapters(series: string, words: string, newest: boolean, v
     return { ...e, credit, came: Boolean(all.at(newest ? i + 1 : Math.max(0, i - 1))?.done), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet", ends: words ? "top bottom" : `${i === 0 ? "top" : ""} ${i === all.length - 1 ? "bottom" : ""}` };
   });
 }
-// A chapter you read from a server without keeping it. Its release is `online.BOOK.AT`, and `AT` may have dots of its own.
-// The device knows it as `online/AT/BOOK`, and its pages by a number after that.
-const onServer = (release: string) => release.startsWith("online.");
-function onlineId(release: string): string {
-  const [, book = "", ...at] = release.split(".");
-  return `online/${at.join(".")}/${book}`;
+function onlineID(release: string) {
+  const [,book,...source] = release.split(".");
+  return "online/"+source.join(".")+"/"+book;
 }
-async function placed(release: string, told: object) {
-  return JSON.parse(await onlinePlace({ told: JSON.stringify({ id: onlineId(release), ...told }) }));
+async function online(id: string, extra: object) {
+  return JSON.parse(await ask({name:"online-reader", told:JSON.stringify({id,...extra})}));
 }
-type Book = { title: string; book: string; stream_pages?: number | null; local_release?: string | null; progress: boolean; here: boolean; why: string | null; keep: string };
-async function onlineChapter(release: string, opening: number) {
-  const id = onlineId(release), [, at = "", book = ""] = id.split("/");
-  const listing = await act("browse", { at });
-  const books: Book[] = listing.books, n = books.findIndex((b) => b.book === book), it = n < 0 ? undefined : books.at(n);
-  const count = Math.min(5000, streamCount(it?.stream_pages));
-  if (!it || !count) throw new Error("The server doesn’t have this chapter any more");
-  const series: string | null = listing.series ? listing.title : null;
-  const place = await placed(release, { count, series: series ?? "" });
-  // Nobody waits for a picture to open a chapter. Each page takes its own shape when it comes. The first time, though,
-  // only a page can say whether this is drawn as a strip, because the catalogue doesn't.
-  let { looks } = place;
-  if (!looks && place.way === "auto") {
-    const { wide, tall } = JSON.parse(await onlineShape({ page: `${id}/${place.page}` }));
-    looks = tall >= 2 * wide ? "down" : "ltr";
-    await placed(release, { looks });
-  }
-  const way = place.way === "auto" ? looks : place.way, [wide, tall] = (looks || way) === "down" ? [1, 3] : [2, 3];
-  const all: Page[] = Array.from({ length: count }, (_, i) => ({ at: i + 1, print: `${id}/${i + 1}`, wide, tall, opens: true, alt: null }));
-  const book_of = all.flatMap((_, i) => (i % 2 ? [] : [all.slice(i, i + 2)]));
-  const beside = (b: Book | undefined, on: string): Edition | null => !b || !(b.local_release || streamCount(b.stream_pages)) ? null : {
-    title: b.title, label: b.title, name: "", date: "", maker: "", lang: "", revision: 1, volume: null, number: null,
-    release: b.local_release || `online.${b.book}.${on}`, page: null, pages: streamCount(b.stream_pages), done: false, away: "", newer: null, fixed: null, note: null, changed: null,
-  };
-  // The next one can be on the server's next page. If that can't be asked now, this one still opens.
-  let after = beside(books.at(n + 1), listing.at);
-  if (n + 1 === books.length && listing.next) {
-    const more = await act("browse", { at: listing.next }).catch(() => null);
-    after = beside(more?.books.at(0), more?.at);
-  }
-  return {
-    release, gaps: [], asks: false, id, title: it.title, label: it.title, name: "", maker: "", lang: "", series, all, book: JSON.stringify(book_of), way, chosen: place.way !== "auto",
-    start: Math.min(place.page, count), opening, marks: place.marks, others: [], before: n > 0 ? beside(books.at(n - 1), listing.at) : null, after, missing: 0, elsewhere: null,
-  };
+// Which online pages sit side by side is up to the core too. A shape is known once its page has been here.
+async function shapes(id: string): Promise<Map<number, [number, number]>> {
+  const all: [number, number, number][] = JSON.parse(await ask({ name: "online-shapes", told: id }));
+  return new Map(all.map(([at, wide, tall]) => [at, [wide, tall]]));
+}
+async function pairs(pages: Page[], shift: string, flip: [number, number] | null): Promise<{ rows: number[]; shift: string; shifted: boolean }> {
+  return JSON.parse(await ask({ name: "pairs", told: JSON.stringify({ pages: pages.map((p) => [p.wide, p.tall]), shift, flip }) }));
+}
+function cut(all: Page[], rows: number[]): string {
+  let from = 0;
+  return JSON.stringify(rows.map((n) => all.slice(from, (from += n))));
+}
+type Book = { number?: number | null; local_release?: string; local_at?: { page: number | null; pages: number; done: boolean }; stream_pages?: number | null; progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string };
+function neighbour(b: Book | undefined, on: string): Edition | null {
+  if (!b || !(b.stream_pages || b.local_release)) return null;
+  const [label = "", maker = "", ...names] = b.title.split(" · ");
+  return { title: b.title, label, name: names.join(" · "), maker, lang: "", date: "", revision: 1, volume: null, number: null,
+    release: b.local_release || ["online", b.book, on].join("."), page: null, pages: b.stream_pages ?? 0,
+    done: false, away: "", newer: null, fixed: null, note: null, changed: null };
 }
 export async function chapter(release: string, opening: number, linked: boolean) {
-  if (onServer(release)) return onlineChapter(release, opening);
-  const { series_id, rows, pages, before, after, others, way, way_chosen, marks, ...it } = await act("pages", { release });
+  if (release.startsWith("online.")) {
+    const id = onlineID(release);
+    const parts = id.split("/");
+    const listing = await act("browse",{at:parts[1]});
+    const books = listing.books;
+    const index = books.findIndex((b: {book:string}) => b.book === parts[2]);
+    if (index < 0 || !books.at(index).stream_pages) throw new Error("This chapter is unavailable.");
+    const count = Math.min(5000,books.at(index).stream_pages);
+    const [label="", maker="", ...names] = books.at(index).title.split(" · ");
+    // The last one on this page of the list goes on to the first of the next.
+    const later = index === books.length - 1 && listing.next ? await act("browse",{at:listing.next}).catch(() => null) : null;
+    const before = index > 0 ? neighbour(books.at(index-1),parts[1] ?? "") : null;
+    const after = index + 1 < books.length ? neighbour(books.at(index+1),parts[1] ?? "") : later ? neighbour(later.books.at(0),later.at) : null;
+    // With no answer about the next page, nobody knows whether this is the end.
+    const known = after ? {next:after.release,nextTitle:after.title} : listing.next && !later ? {} : {next:"",nextTitle:""};
+    const state = await online(id,{count,title:books.at(index).title,series:listing.series ? listing.title : "",...known});
+    // Nobody waits for a picture to open a chapter. Each page takes its own shape when it arrives. The first time, though,
+    // only a page can say whether it's drawn as a strip, if its list doesn't.
+    let looks = listing.flow || state.looks;
+    if (!looks && state.way === "auto") {
+      const first = JSON.parse(await ask({name:"online-shape", told:`${id}/${state.page}`}));
+      looks = first.tall >= 2 * first.wide ? "down" : "ltr";
+      await online(id,{looks});
+    }
+    const strip = looks === "down";
+    const way = state.way === "auto" ? (looks || "ltr") : state.way;
+    const usual = strip && way === "down" ? [800,2400] : [2,3];
+    const seen = await shapes(id);
+    const all: Page[] = Array.from({length:count},(_,i)=>{
+      const [wide=2,tall=3] = seen.get(i+1) ?? usual;
+      return {at:i+1,print:id+"/"+(i+1),wide,tall,opens:true,alt:null};
+    });
+    const {rows,shift,shifted} = await pairs(all,state.pairs ?? "",null);
+    return {release, gaps:[], asks:false, id, title:label, label, name:names.join(" · "), maker, lang:"", series:state.series || (listing.title ?? null),
+      all, book:cut(all,rows),shift,shifted,way,chosen:state.way!=="auto",start:state.page,opening,marks:state.marks,
+      others:[],before,after,missing:0,elsewhere:null};
+  }
+  const { series_id, rows, pages, before, after, others, way, way_chosen, marks, shifted, ...it } = await act("pages", { release });
   // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
   if (!linked && it.away === "asleep") await act("resume", { id: release, ahead: 2 });
   else if (!linked && after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
   const all: Page[] = pages.map((p: Page, i: number) => ({ at: i + 1, print: p.print, wide: p.wide, tall: p.tall, opens: p.opens, alt: p.alt ?? null }));
   // Which pages sit side by side was decided by the core. This only cuts the list where it said.
-  let from = 0;
-  const book: Page[][] = rows.map((n: number) => all.slice(from, (from += n)));
   // Somebody who finished it is reading it again, so they start from the beginning, or at a page that was fixed since.
   const start = it.done && it.fixed?.length ? it.fixed[0] : it.page === null || (it.done && it.page >= all.length) ? 1 : it.page;
   return {
-    release: it.release, gaps: it.missing, asks: it.asks, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: JSON.stringify(book), way, chosen: way_chosen, start, opening, marks,
+    release: it.release, gaps: it.missing, asks: it.asks, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: cut(all, rows), shift: "", shifted, way, chosen: way_chosen, start, opening, marks,
     others: others.map(edition), before: before && edition(before), after: after && edition(after), missing: after?.missing ?? 0,
     elsewhere: it.elsewhere.at(0) ?? null,
   };
@@ -273,7 +435,7 @@ export async function localPage(_screen: string): Promise<{
   return { ...original, alternative: !state.available && next ? { release: next.release, page: Number(next.place) } : null };
 }
 export async function readTo(release: string, page: number, skipped: boolean): Promise<boolean> {
-  if (onServer(release)) return placed(release, { page });
+  if (release.startsWith("online.")) return online(onlineID(release), {page});
   const [state, saved] = await Promise.all([readerWindow(), act("read", { release, page, skipped })]);
   const previous = state?.record?.primary;
   if (state && saved.place && (previous?.release !== release || previous?.place !== saved.place)) {
@@ -296,17 +458,109 @@ export async function finishTo(release: string): Promise<Stacked> {
   return stacked(release, `Marked ${was.length} chapter${was.length === 1 ? "" : "s"} as read`, ...back);
 }
 export async function mark(release: string, page: number, off: boolean): Promise<number[]> {
-  if (onServer(release)) return placed(release, { page, off });
+  if (release.startsWith("online.")) return online(onlineID(release), {page,off});
   return (await act("mark", { release, page, off })).marks;
+}
+// The whole chapter. One you read online isn't on your shelf, so only its pages can be starred.
+export async function star(release: string, off: boolean): Promise<boolean> {
+  return (await act("mark", { release, whole: true, off })).starred;
+}
+// The chapters of one series you starred all of.
+export async function starred(series: string, _visit: number): Promise<string[]> {
+  if (series.startsWith("online/")) return [];
+  const { marks } = await act("marks", { series, most: 500 });
+  return marks.filter((m: { page: number | null; release: string | null }) => m.page === null && m.release).map((m: { release: string }) => m.release);
+}
+type Jotting = { id: string; page: number; note: string; quote: string; boxes: number[][]; line: number[][]; pen: number | null; title?: string; release?: string; print?: string };
+const noted = (n: Jotting) => ({ id: n.id, page: n.page, kind: n.line.length ? "pen" : n.boxes.length ? "light" : "page", note: n.note, quote: n.quote, title: n.title ?? "", release: n.release ?? "", print: n.print ?? "" });
+// What you wrote, highlighted and drew in one chapter.
+export async function writtenIn(release: string, _opening: number): Promise<{ release: string; raw: string; all: ReturnType<typeof noted>[] }> {
+  const { notes } = await act("notes", { release });
+  const drawn = notes.map(({ id, page, note, quote, boxes, line, pen }: Jotting) => ({ id, page, note, quote, boxes, line, pen }));
+  return { release, raw: JSON.stringify(drawn), all: notes.map(noted) };
+}
+// `how` is what it's about: a note, a highlight, a line or taking it away. Says the id of something new, and nothing otherwise.
+// `@` and the desk's number, then the page's own note as the desk opened, is that note. Writing more before the first is kept
+// doesn't start another, and a note the desk never showed is left alone.
+let pageNote = { desk: "", id: "" };
+export async function jot(release: string, page: number, id: string, how: string, text: string, boxes: string): Promise<string> {
+  const desk = how === "note" && id.startsWith("@") ? id : "";
+  if (desk) {
+    id = pageNote.desk === desk ? pageNote.id : desk.split(" ")[1] ?? "";
+    if (!text && !id) return "";
+    if (!text) how = "off";
+  }
+  const what = how === "off" ? { off: true } : how === "note" ? { note: text } : how === "pen" ? { line: text, pen: 45 } : { boxes, ...(text ? { quote: text } : {}) };
+  const made = await act("note", { release, page, ...(id ? { id } : {}), ...what });
+  if (desk) pageNote = { desk, id: how === "off" ? "" : id || made.id };
+  return id || how === "note" ? "" : made.id;
+}
+// The latest first. However many lines you drew on a page, it's one drawing.
+export async function jottings(_visit: number, before: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
+  const items: ReturnType<typeof noted>[] = [], drawn = new Set<string>();
+  let next: string | null = before;
+  do {
+    const more: { notes: Jotting[]; next: string | null } = await act("notes", { most: 100, ...(next ? { before: next } : {}) });
+    for (const n of more.notes.map(noted)) {
+      const page = `${n.release} ${n.page}`;
+      if (n.kind === "pen" && !n.note && drawn.has(page)) continue;
+      if (n.kind === "pen") drawn.add(page);
+      items.push(n);
+    }
+    next = more.next;
+  } while (next && items.length <= 100);
+  return { items, next: next ?? "" };
+}
+// What you kept, as Markdown in a folder you chose. Asking writes what's new. `why` is what went wrong.
+export async function notebook(_visit: number, _kept: number, _news: number): Promise<{ name: string; why: string }> {
+  const to = await notebookPlace({ how: "where" });
+  const last = to.split("/").filter(Boolean).at(-1) ?? "";
+  // What a phone calls the top of its own files, which nobody has seen in the Files app.
+  const name = last === "File Provider Storage" ? "Files" : last;
+  if (!to) return { name: "", why: "" };
+  if (!name) return { name: "", why: "Ferry can’t open the folder for your notes now." };
+  try {
+    await act("notebook", { to });
+    return { name, why: "" };
+  } catch (e) {
+    return { name, why: e instanceof Error ? e.message : "Ferry couldn’t write there." };
+  }
+}
+// The one you chose last is the one that writes there, if several devices use the same folder. Choosing nothing changes nothing.
+export async function chooseNotebook(): Promise<boolean> {
+  const to = await notebookPlace({ how: "choose" });
+  if (to === "/") throw new Error("That folder can’t be used.");
+  try {
+    if (to) await act("notebook", { to, over: true });
+  } catch (e) {
+    // One that can't be written to, such as the folder with your comics, isn't kept. The one before it still is.
+    await notebookPlace({ how: "back" });
+    throw e;
+  }
+  return true;
+}
+export async function stopNotebook(): Promise<boolean> {
+  if ((await notebookPlace({ how: "stop" })) === "/") throw new Error("Ferry couldn’t stop writing there.");
+  return true;
 }
 export async function marks(_visit: number, before: string): Promise<{ items: { title: string; label: string; series: string | null; release: string | null; page: number; print: string }[]; next: string }> {
   const { marks, next } = await act("marks", before ? { most: 200, before } : { most: 200 });
-  return { items: marks, next: next ?? "" };
+  return { items: marks.map((m: { page: number | null }) => ({ ...m, page: m.page ?? 0 })), next: next ?? "" };
 }
 export async function turn(series: string, way: string): Promise<boolean> {
-  if (series.startsWith("online/")) return JSON.parse(await onlinePlace({ told: JSON.stringify({ id: series, way }) }));
+  if (series.startsWith("online/")) return online(series,{way});
   await act("turn", { series, way });
   return true;
+}
+// Moves the pairs of a series along by one page, or back, so what's on the screen from `first` to `last` pairs up another way.
+export async function shiftPairs(release: string, book: string, was: string, off: boolean, first: number, last: number): Promise<boolean> {
+  if (!release.startsWith("online.")) { await act("shift", { release, off }); return true; }
+  const id = onlineID(release), known = await shapes(id);
+  const all = (JSON.parse(book) as Page[][]).flat().map((p) => {
+    const [wide, tall] = known.get(p.at) ?? [p.wide, p.tall];
+    return { ...p, wide, tall };
+  });
+  return online(id, { pairs: (await pairs(all, was, [first, last])).shift });
 }
 // Says which other series went with it.
 export async function keepPrivate(series: string, off: boolean): Promise<string> {
@@ -334,27 +588,52 @@ type Moving = {
   id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; missing: number; read: number; release: string | null;
   label: string | null; have: number; pages: number; after: number; paused: boolean; stuck: string | null;
   // Only from a server.
+  group?: string; whole?: boolean; now?: string | null; part?: number | null; left?: string[];
   place?: string | null; from?: string; comics?: number; over?: boolean; refused?: { title: string; why: string }[];
 };
-// Series with something on its way. They look like any other, with how much is here.
-export async function coming(_visit: number): Promise<Series[]> {
-  const { coming: all } = await act("coming", { most: 60 });
-  const rows: Series[] = [];
-  // What a server sends comes first, the newest of it, because a page there says "Kept" of whatever isn't in this list.
-  const [theirs, ours] = [(all as Moving[]).filter((c) => c.from), (all as Moving[]).filter((c) => !c.from)];
-  for (const c of [...theirs.slice(-60), ...ours].slice(0, 60)) {
-    // One from a server takes its place on the shelf once some of it is there. Two on their way to one place can't share it.
-    const place = c.from ? c.place : c.id;
-    const id = place && !rows.some((r) => r.id === place) ? place : c.id;
-    rows.push({
-      id, title: c.series ?? c.title, here: c.here, chapters: c.chapters, missing: c.missing ?? 0, read: c.read, cover: c.cover, first: c.release, sending: false, matched: null, now: null, job: c.from ? c.id : "",
-      coming: {
-        release: c.release ?? "", label: c.label ?? "", have: c.have, pages: c.comics ?? c.pages, after: c.after, paused: c.paused, stuck: Boolean(c.stuck),
-        from: c.from ?? null, why: c.from ? c.stuck ?? "" : "", over: c.over ?? false, odd: [...new Set((c.refused ?? []).map((o) => `${o.title}: ${o.why}`))].slice(0, 500),
-      },
-    });
+type Job = { id: string; group: string; whole: boolean; now: string; part: number; have: number; all: number; paused: boolean; over: boolean; left: string[] };
+// Everything on its way. A series is one row, however many of its comics you asked for one at a time. `landed` is what came
+// from a server since Ferry opened.
+export async function coming(_visit: number): Promise<{ all: Series[]; jobs: Job[]; landed: string[] }> {
+  const { coming: all, landed } = await act("coming", { most: 500 });
+  const groups = new Map<string, Moving[]>();
+  // What a server sends comes first, the newest of it.
+  for (const c of [...(all as Moving[]).filter((c) => c.from).reverse(), ...(all as Moving[]).filter((c) => !c.from)]) {
+    const key = c.group ?? c.id;
+    groups.set(key, [...(groups.get(key) ?? []), c]);
   }
-  return rows;
+  const jobs = (all as Moving[]).filter((c) => c.from).map((c) => ({
+    id: c.id, group: c.group ?? c.id, whole: c.whole ?? false, now: c.now ?? "", part: c.part ?? -1, have: c.have, all: c.comics ?? 0, paused: c.paused, over: c.over ?? false, left: (c.left ?? []).slice(0, 5000),
+  }));
+  // Two servers can have the same series. The first takes its place on the shelf, and the other is listed by itself.
+  const taken = new Set((all as Moving[]).filter((c) => !c.from).map((c) => c.id));
+  const rows = [...groups].slice(0, 60).map(([key, of]) => {
+    const row = asOne(key, of);
+    if (row.job && taken.has(row.id)) row.id = key;
+    taken.add(row.id);
+    return row;
+  });
+  return { all: rows, jobs, landed: landed.slice(-2000) };
+}
+function asOne(key: string, of: Moving[]): Series {
+  // If you asked for all of it, that's what's counted. Otherwise it's each one you asked for.
+  const whole = of.find((c) => c.whole && !c.over);
+  const going = whole ? [whole] : of.some((c) => !c.over) ? of.filter((c) => !c.over) : of;
+  const c = going.find((c) => c.now) ?? going[0];
+  const server = Boolean(c.from);
+  const have = server ? going.reduce((n, c) => n + c.have, 0) : c.have;
+  const pages = !server ? c.pages : whole ? whole.comics ?? 0 : going.reduce((n, c) => n + Math.max(1, c.comics ?? 0), 0);
+  const why = server ? of.map((c) => c.stuck ?? "").find((w) => w) ?? "" : "";
+  return {
+    // It takes its place on the shelf once some of it is there.
+    id: (server ? of.map((c) => c.place).find((p) => p) : c.id) ?? key,
+    title: c.series ?? c.title, here: c.here, chapters: c.chapters, missing: c.missing ?? 0, read: c.read, cover: of.map((c) => c.cover).find((p) => p) ?? null, first: c.release, sending: false, matched: null, now: null, job: server ? key : "",
+    coming: {
+      release: c.release ?? "", label: c.label ?? "", have, pages, part: Math.min(1, (have + (server ? c.part ?? 0 : 0)) / Math.max(1, pages)), whole: !server || Boolean(whole) || of.some((c) => c.whole),
+      after: c.after, paused: going.every((c) => c.paused), stuck: going.some((c) => Boolean(c.stuck)), from: c.from ?? null, why, over: of.every((c) => c.over ?? false),
+      odd: [...new Set(of.flatMap((c) => c.refused ?? []).map((o) => `${o.title}: ${o.why}`))].slice(0, 500),
+    },
+  };
 }
 // Pages that aren't here yet, in a chapter that's still arriving, and whether nobody who has them can be reached.
 export async function gaps(release: string): Promise<{ release: string; pages: number[]; stuck: boolean; with: string | null }> {
@@ -369,8 +648,9 @@ export async function hold(id: string): Promise<boolean> {
 export async function resume(id: string): Promise<boolean> {
   return (await act("resume", which(id))).left > 0;
 }
-export async function forget(id: string): Promise<boolean> {
-  return (await act("forget", { id })).forgotten > 0;
+// `of` is a series that goes on without this one.
+export async function forget(id: string, of: string): Promise<boolean> {
+  return (await act("forget", of ? { id, of } : { id })).forgotten > 0;
 }
 // Takes the pages off this device, if another of yours has them. Says why something had to stay.
 export async function remove(id: string): Promise<string> {
@@ -443,10 +723,10 @@ export async function stopCarrying(): Promise<boolean> {
   return true;
 }
 // A link and its drawing, for one more device of yours or for somebody you invite.
-export async function showCode(kind: string, name: string): Promise<{ link: string; code: string }> {
+export async function showCode(kind: string, name: string): Promise<{ link: string; code: string; typed: string | null }> {
   try {
-    const { link, code } = await act(kind === "pair" ? "pair" : "invite", kind === "pair" ? {} : { name });
-    return { link, code };
+    const { link, code, typed } = await act(kind === "pair" ? "pair" : "invite", kind === "pair" ? {} : { name });
+    return { link, code, typed: typed ?? null };
   } catch (e) {
     if (e instanceof Error && e.message.includes("has a link already")) throw new Error(`${name} is already invited. End that invitation first.`);
     throw e;
@@ -531,8 +811,8 @@ export async function serverSharing(server: string, mode: string, confirm: strin
   const result = await act("server-sharing", { server, ...change, ...(confirm ? { confirm } : {}) });
   return { server: result.server, series: result.series, public: result.public, confirm: result.confirm ?? "", applied: result.applied ?? false };
 }
-// `on` is the page it's on, which is where to keep it from. `local` is the chapter on your shelf, once you've kept it.
-type Thing = { local: string; stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
+// `on` is the page it's on, which is where to keep it from.
+type Thing = { n: number; local: string; stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string; spot: { page: number | null; pages: number; done: boolean } | null };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
 // `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
 // several are asked at once and each has its own trouble.
@@ -544,10 +824,11 @@ export async function browse(leaf: string): Promise<Listing> {
   } catch (e) {
     return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
   }
-  const folders = page.folders.map((f: Host) => ({ local: "", stream: 0, progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
-  const books = page.books.map((b: Book) => ({
+  const folders: Thing[] = page.folders.map((f: Host) => ({
+    local: "", stream: 0, progress: false, id: f.at, title: f.title, on: page.at, n: 0, at: f.at, here: false, why: "", keep: "", spot: null }));
+  const books: Thing[] = page.books.map((b: Book) => ({
     local: b.local_release ?? "", stream: streamCount(b.stream_pages), progress: !!b.progress, id: b.book, title: b.title, on: page.at,
-    at: null, here: b.here, why: b.why ?? "", keep: b.keep,
+    n: b.number ?? 0, at: null, here: b.here, why: b.why ?? "", keep: b.keep, spot: b.local_at ?? null,
   }));
   // A server may list one thing twice, and a list on a screen can't.
   const things: Thing[] = [...folders, ...books];
@@ -555,7 +836,7 @@ export async function browse(leaf: string): Promise<Listing> {
   const once = things.filter((t) => !seen.has(t.id) && seen.add(t.id));
   return { leaf, on: page.at, why: "", series: page.series, keep: page.keep, things: once.slice(0, 5000), next: page.next };
 }
-// OPDS counts fit a u32.
+// OPDS counts fit a u32. Only one page is held at a time, regardless of the book’s length.
 function streamCount(n?: number | null): number {
   return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 4294967295 ? n : 0;
 }
@@ -763,7 +1044,7 @@ export async function editSeveral(series: string, tag: string, off: boolean, rat
 // What was typed, as pills. The words are ours, and what they mean is the engine's.
 type Filter = { key: string; not: boolean; any: string[]; text: string };
 const SAYS = new Map([
-  ["is:new", "Not started"], ["is:reading", "Reading now"], ["is:read", "Finished"], ["is:unread", "Not finished"], ["is:saved", "Saved here"], ["is:private", "Private"],
+  ["is:new", "Not started"], ["is:reading", "Reading now"], ["is:read", "Finished"], ["is:unread", "Not finished"], ["is:saved", "Saved here"], ["is:private", "Private"], ["is:nocopy", "No copy yet"],
   ["rated:loved", "Loved it"], ["rated:liked", "Liked it"], ["rated:no", "Not for me"], ["rated:none", "Not rated"],
   ["added:today", "Added today"], ["added:week", "Added this week"], ["added:month", "Added this month"], ["added:year", "Added this year"],
   ["opened:today", "Opened today"], ["opened:week", "Opened this week"], ["opened:month", "Opened this month"], ["opened:year", "Opened this year"],
@@ -774,16 +1055,18 @@ type Offered = { value: string; text: string; on: boolean; off: boolean; include
 const offers = (all: Offered[], language = false) => all.map(({ value, text, on, off, include, exclude }) =>
   ({ text, on, off, include, exclude, says: language ? tongue(value.toLowerCase()) : value }));
 export async function sought(where: string, _visit: number) {
-  const it = await act("series", { where, most: 1, filters: true });
+  const [it, more] = await Promise.all([act("series", { where, most: 1, filters: true }), howMany(`where ${where}`)]);
   const all = it.where.slice(0, 100).map((f: Filter) => ({ key: f.key, text: f.text, not: f.not, says: `${f.not ? "Not " : ""}${f.any.map((v) => says(f.key, v)).join(" or ")}` }));
-  return { all, words: it.words, odd: it.odd, count: it.count, tags: offers(it.filters.tags), languages: offers(it.filters.languages, true), translators: offers(it.filters.translators) };
+  return { all, words: it.words, odd: it.odd, count: it.count + more, tags: offers(it.filters.tags), languages: offers(it.filters.languages, true), translators: offers(it.filters.translators) };
 }
 export async function kept(_visit: number): Promise<{ id: string; name: string; where: string; count: number }[]> {
-  return (await act("views", {})).views.map((v: { id: string; name: string; where: string; count: number }) => ({ id: v.id, name: v.name, where: v.where, count: v.count }));
+  const { views } = await act("views", {});
+  return Promise.all(views.map(async (v: { id: string; name: string; where: string; count: number }) => ({ id: v.id, name: v.name, where: v.where, count: v.count + await howMany(`where ${v.where}`) })));
 }
-export async function keepView(where: string, name: string): Promise<Stacked> {
-  const { view } = await act("view", { where, name });
-  return stacked(view.id, `Kept ${view.name}`, ["view", { id: view.id, off: true }]);
+// With an id it changes the tab you have, and undoing puts back what it was.
+export async function keepView(id: string, where: string, name: string, old_where: string, old_name: string): Promise<Stacked> {
+  const { view } = await act("view", { ...(id && { id }), where, name });
+  return stacked(view.id, `Saved ${view.name}`, ["view", id ? { id, where: old_where, name: old_name } : { id: view.id, off: true }]);
 }
 export async function dropView(id: string, name: string, where: string): Promise<Stacked> {
   await act("view", { id, off: true });
@@ -872,7 +1155,7 @@ export async function mihonBackup(file: string, previous: string, row: string, c
 }
 
 type ImportJob = {
-  operation: string; started: string; state: string; total: number; committed: number;
+  operation: string; from: string; started: string; state: string; total: number; committed: number;
   undone: number; skipped: number; conflicts: number;
 };
 export async function mihonHistory(skip: number): Promise<{ jobs: ImportJob[]; next: number }> {

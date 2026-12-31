@@ -123,6 +123,7 @@ impl Db {
     /// can't be held while the way of writing is changed, and a long scan would keep everybody else waiting for it.
     fn fresh(at: &Path) -> R<Connection> {
         let _turn = disk::turn(at.parent().unwrap_or(at), "index")?;
+        disk::only_yours(at)?;
         let mut db = Connection::open(at)?;
         db.busy_handler(Some(retry()))?;
         db.pragma_update(None, "journal_mode", "wal")?;
@@ -136,7 +137,9 @@ impl Db {
         // Keep the same schema fingerprint so existing shelves gain the index without a rescan.
         db.execute("create index if not exists work_rtl on work(part) where leftward or lang = 'ja'", [])?;
         reading::upgrade(&mut db)?;
+        super::jackets::upgrade(&mut db)?;
         super::names::letters::upgrade(&mut db)?;
+        disk::only_yours(&at.with_file_name("yours.db"))?;
         db.execute("attach ? as yours", [at.with_file_name("yours.db").to_string_lossy()])?;
         // SQLite's stronger Apple flush is connection-wide, including the attached reading history.
         #[cfg(target_vendor = "apple")]
@@ -164,8 +167,14 @@ impl Db {
         )?;
         db.execute("create index if not exists yours.listed_release on listed(shelf, who, release, scope)", [])?;
         db.execute("create index if not exists yours.theirs_same on theirs(shelf, same, who)", [])?;
-        db.execute("create index if not exists yours.fact_mark_page on fact(at, about, spot) where what = 'mark' and value <> ''", [])?;
+        super::yours::INDEXES.iter().try_for_each(|sql| db.execute(sql, []).map(drop))?;
         db.execute("create index if not exists yours.fact_gone on fact(at) where what = 'gone' and value <> ''", [])?;
+        // Which trackers a comic says it's on, and what you remember by them.
+        db.execute_batch(
+            "create table if not exists web(work integer not null references work on delete cascade, link text not null,
+             primary key(work, link)) without rowid;
+             create index if not exists yours.fact_link on fact(value) where what = 'link'",
+        )?;
         db.execute("create index if not exists yours.fact_now on fact(at) where what = 'now'", [])?;
         for (name, on) in [("private_by", "private"), ("fact_is", "is"), ("fact_joined", "joined")] {
             db.execute(&format!("create index if not exists yours.{name} on fact(spot) where what = '{on}'"), [])?;

@@ -14,6 +14,7 @@ minicbor = { version = "2.3.1", features = ["std"] } # compact private history p
 ferry-discussion = { path = "../core/discussion" }
 ferry-core = { path = "../core" }
 ferry-integrations = { path = "../core/integrations" }
+ferry-typed = { path = "../core/typed" }                # pairing by a code you type
 ferry-look = { path = "../brand" }                     # colours, and what a theme may change
 base64 = "0.23"                                       # how the web writes a name and password
 crc32fast = "1"                                        # the checksum inside every ZIP, the same one the core uses

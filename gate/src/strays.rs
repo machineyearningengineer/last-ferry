@@ -13,7 +13,9 @@ pub(crate) fn strays(path: &str, text: &str, never: &[String]) -> Vec<String> {
     let stray = |line: &str| {
         let hex =
             line.split('"').any(|s| s.starts_with('#') && s.len() > 3 && s[1..].bytes().all(|b| b.is_ascii_hexdigit()));
-        let borrowed = ["-label\"", "glass\"", "-background\"", "AccentColor"].iter().find(|b| line.contains(**b));
+        let borrowed = ["-label\"", "glass\"", "-background\"", "AccentColor"]
+            .iter()
+            .find(|b| line.replace("magnifyingglass", "").contains(**b));
         let borrowed = borrowed.filter(|_| !line.contains("-exact-grouped-background"));
         // `"ink"` or `"2px solid ink"`, where `look.ink` would follow the theme.
         let paints = |s: &str| s == s.trim() && (!s.contains(' ') || s.starts_with(|c: char| c.is_ascii_digit()));

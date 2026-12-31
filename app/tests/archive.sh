@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . tests/door.sh
-set -- -swift-version 6 -F "$work" modules/ferry/apple/ArchiveComic.swift modules/ferry/apple/PDFComic.swift tests/CheckArchive.swift
+set -- -swift-version 6 -F "$work" modules/ferry/apple/ArchiveComic.swift modules/ferry/apple/PDFComic.swift modules/ferry/apple/PageWords.swift tests/CheckArchive.swift
 swiftc "$@" -o "$work/check"
 python3 tests/archives.py "$work"
 TMPDIR="$work/" "$work/check" "$work"

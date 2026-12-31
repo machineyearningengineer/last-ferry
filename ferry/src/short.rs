@@ -51,7 +51,7 @@ fn script_says() -> String {
          Looks: {}\nRecords, which can be undone: {}\nOther changes, which can't: {}\n\
          `series`, `find` and `reading` return {{series = {{{{id, title, chapters, read, here, now}}}}, next}}. `shelf` returns \
          {{works = {{{{release, title, label, series, number, maker, lang, page, pages, done, others}}}}, next}}. `about` adds way, \
-         maker, makers, tags, people. `marks` returns {{marks = {{{{release, title, series, page}}}}, next}}. A list goes on while \
+         maker, makers, tags, people. `marks` returns {{marks = {{{{release, title, series, page}}}}, next}}, with no page for a whole starred chapter. A list goes on while \
          `next` isn't nil: pass it unchanged as `after` (as `before` for bookmark cursors, which are strings). `most` can be 500. What's empty is nil.\n\
          Example: local n = 0 for _, w in ferry.shelf{{series = id, most = 500}}.works do if not w.done then \
          ferry.read{{release = w.release}} n += 1 end end return n\n\

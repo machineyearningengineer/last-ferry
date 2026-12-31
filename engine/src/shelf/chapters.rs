@@ -84,6 +84,7 @@ impl Shelf {
     }
     /// Puts every series that changed back in order.
     pub(crate) fn settle(&self) -> R<()> {
+        self.dress()?;
         for (id, spot) in
             self.db.all("select id, spot from series where stale = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?
         {

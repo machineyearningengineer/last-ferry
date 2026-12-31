@@ -1,5 +1,5 @@
-use Closet, said from "./shapes.contract"
-use Names, Pick, Swatch from "../look/choice.contract"
+use Closet, Screen, said from "./shapes.contract"
+use Names, Pick, Swatch, Switch from "../look/choice.contract"
 use Go, Plain, Round from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 
@@ -16,14 +16,14 @@ members App:
       if theme_origin == top(nav).id:
         theme_wrong = said(e.message)
   action showProposed:
-    if top(nav).name == "dress" && theme_origin == top(nav).id:
+    if showing == "dress" && theme_origin == top(nav).id:
       match proposed_theme:
         case some(candidate):
           from_file = true
           trial_theme = candidate.wearing
           trial_colors = candidate.look
           theme_wrong = ""
-          nav = back(nav)
+          nav = below
         case none:
           theme_wrong = "Choose another theme file."
   derive preview_closet = from_file ? (proposed_theme ?? closet) : closet
@@ -38,8 +38,8 @@ members App:
           trial_theme = t.name
           trial_colors = t.look
           theme_wrong = ""
-          if top(nav).name == "dress":
-            nav = back(nav)
+          if showing == "dress":
+            nav = below
         case none:
           theme_wrong = "Choose an available theme."
   action cycleTheme(delta: number):
@@ -62,16 +62,13 @@ members App:
     trial_colors = []
     theme_wrong = ""
     refresh closet
-  action themeKey(key: string, event: KeyboardEvent):
-    if choosing_theme && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey:
-      if key == "ArrowLeft":
-        cycleTheme(-1)
-      elif key == "ArrowRight":
-        cycleTheme(1)
-      elif key == "Escape":
-        cancelTheme()
-      elif key == "Enter" && !event.repeat:
-        keepTheme()
+  action themeKey(id: string):
+    if id == "try-left":
+      cycleTheme(-1)
+    elif id == "try-right":
+      cycleTheme(1)
+    elif id == "try-keep":
+      keepTheme()
 
 component ThemePreview:
   props:
@@ -88,9 +85,9 @@ component ThemePreview:
       button(press=cancel, disabled=busy, appearance="none", position="absolute", inset=0, aria-label="Cancel theme preview", testId="theme-away")
       column(width="100%", max-width=360, box-sizing="border-box", padding=12, gap=8, background-color=look.panel, border-radius=look.card_corner, border-style="solid", border-width=1, border-color=look.rule):
         row(width="100%", align-items="center", gap=8):
-          Round(icon="symbol:sf/chevron.left", says="Previous theme", press=cycle(-1), off=busy, id="theme-prev")
+          Round(icon="icon.back", says="Previous theme", press=cycle(-1), off=busy, id="theme-prev")
           text(name, class=Strong, color=look.ink, flex=1, min-width=0, text-align="center", line-clamp=2, aria-live="polite", testId="theme-name")
-          Round(icon="symbol:sf/chevron.right", says="Next theme", press=cycle(1), off=busy, id="theme-next")
+          Round(icon="icon.onward", says="Next theme", press=cycle(1), off=busy, id="theme-next")
         if wrong != "":
           text(wrong, class=Small, color=look.alarm, role="alert", testId="theme-error")
         row(width="100%", gap=8, align-items="center"):
@@ -112,8 +109,11 @@ component Wardrobe:
     set_shelf: action
     bring: action
     drop: action
+    moves: bool
+    setMoves: action
   inject:
     look: Look
+    screen: Screen
   derive mine = it.themes.some(t => t.mine && t.name == it.wearing)
   view:
     scroll(id="dress-list", width="100%", max-height=tall, testId="dress"):
@@ -131,6 +131,9 @@ component Wardrobe:
           Names(says="Cover size", all=[Pick(id="small", says="Small", icon=""), Pick(id="medium", says="Medium", icon=""), Pick(id="large", says="Large", icon="")], is=it.covers, pick=set_covers, id="covers")
         if it.shelf == "grid":
           Names(says="Under a cover", all=[Pick(id="everything", says="Name and chapters", icon=""), Pick(id="name", says="Name", icon=""), Pick(id="nothing", says="Nothing", icon="")], is=it.under, pick=set_under, id="under")
+        // The device's own Reduce Motion goes first, and then there's nothing to choose.
+        if !screen.prefersReducedMotion:
+          Switch(says="Animations", more="", on=moves, flip=setMoves, id="moves")
         column(gap=12):
           Plain(says="Open a theme file", press=bring, id="bring")
           if mine:

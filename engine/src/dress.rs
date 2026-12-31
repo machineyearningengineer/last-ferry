@@ -2,12 +2,38 @@
 //! in `brand/`. This remembers the choice, in one file you can read.
 use crate::{
     R,
-    actions::{Answer, Asked},
+    action::may,
+    actions::{Action, Answer, Asked, Does, Kind},
     disk,
 };
 use ferry_look::{Lettering, Look, Theme, Worn};
 use serde_json::{Map, Value, json};
 use std::{fs, io::Write, path::Path};
+
+pub(crate) const THEME: Action = Action {
+    name: "theme",
+    says: "The theme and layout you're using, the others there are, and the colours a theme can choose",
+    needs: &[may("preview", Kind::Text, "Check a theme file as JSON and see its colours without saving it")],
+    does: Does::LooksFurther,
+    run: theme,
+};
+pub(crate) const RESTYLE: Action = Action {
+    name: "restyle",
+    says: "Change the theme or the layout, everywhere this ferry is shown. A theme that can't be read is refused, and says why",
+    needs: &[
+        may(
+            "theme",
+            Kind::Text,
+            "A name from `theme`, or a new one as JSON: {\"name\": \"Sea\", \"light\": {\"bg\": \"#e6f0f5\", \"ink\": \"#0a2233\", \"lamp\": \"#ffc845\"}, \"dark\": {...}}",
+        ),
+        may("remove", Kind::Text, "Forget a theme you added, by its name"),
+        may("covers", Kind::Text, "How big covers are: small, medium or large"),
+        may("under", Kind::Text, "What's under a cover: everything, name or nothing"),
+        may("shelf", Kind::Text, "How the shelf is laid out: grid, list, flow or spines"),
+    ],
+    does: Does::Changes,
+    run: restyle,
+};
 
 /// Each part of the layout, and what it can be. The first is what you get if you don't choose.
 const LAYOUT: [(&str, &[&str]); 3] = [

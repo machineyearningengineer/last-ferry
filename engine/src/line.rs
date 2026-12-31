@@ -112,7 +112,7 @@ impl Place {
         format!("http://{}/{}#{}", self.host, if self.plain { "?plain" } else { "" }, self.by)
     }
 }
-fn dial(host: &str) -> R<TcpStream> {
+pub(crate) fn dial(host: &str) -> R<TcpStream> {
     let mut last = None;
     let reach = |at| TcpStream::connect_timeout(&at, RING).map_err(|e| last = Some(e)).ok();
     let s = host.to_socket_addrs()?.find_map(reach);

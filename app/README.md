@@ -20,16 +20,20 @@ On an empty shelf, choose **Add to shelf**. The **+** button opens the same menu
 | Screen | Phone, or folded | Unfolded | Mac window |
 |---|---|---|---|
 | Shelf | Two covers across | Four, two each side of the crease | Two to six, as wide as you make it |
-| Series | Cover above the chapters | Cover on the left, chapters on the right | The same as unfolded |
+| Series | Cover above the chapters | The same, with more room beside the cover | The same as unfolded |
 | Reader | One page | Two pages that meet at the crease, like a book | Two pages side by side |
 
 A tablet is laid out like an open Duo, with six covers across. Held upright it shows one page at a time, because two would be tiny.
 
 Folding or unfolding keeps your page, and what you were searching for.
 
+## Read from a server
+
+Choose **Browse** in the list beside the shelf, then a server. A series there works like one of yours: **Continue** goes back to your page, and each chapter shows whether you’ve read it or downloaded it. Once you’ve started one, it’s on your shelf too, marked **Online**. Forgetting the server takes it off the shelf and keeps your place.
+
 ## Reopen a page offline
 
-Choose **⋯ → Bookmarks → Reopen page** to return to the last page you saved on this device, even if you read further on another one. Opening it leaves your shared reading position alone until you turn a page.
+Choose **⋯ → Starred → Reopen page** to return to the last page you saved on this device, even if you read further on another one. Opening it leaves your shared reading position alone until you turn a page.
 
 If that page is missing, Ferry may find the same page in a newer version of the chapter. Choose **Preview page** to see it at its new page number. To open the original, put that copy back on your shelf and choose **Check again**.
 
@@ -62,6 +66,7 @@ Press `/` on a Mac to search when you aren’t typing in another field. Close a 
 - **Find a translation.** Choose **Language** or **Translator** in the filters. Pick more than one to match any of those choices. Tags work together, so selecting two requires both. Use **Exclude** to leave out several choices. You can also type `lang:ja translator:"Blue Moon" -tag:horror -tag:crime`.
 - **Tag or rate several series.** Open **⋯** and choose **Edit multiple series**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
 - **Find details.** Search **On this shelf** or **Enter details** offline. Select a connected server or AniList to review the title before sending it. Server results can include series and book titles, authors, plain summaries and tags. Ferry reads the catalogue without downloading a book. Select the fields to keep. Ferry remembers the source label for each selected field locally.
+- **Keep a cover beside the chapters.** A picture called `cover`, `folder` or `poster` beside a series’ chapters is its cover, not one more chapter. A cover you choose comes first.
 - **Choose a cover.** Open the series menu, then **Find details** and **Choose a saved cover**. This uses pages on your device. Only **Ask AniList** sends the search title to AniList.
 - **Share a list.** In a pile’s details, save a reading list for another Ferry reader or a web page that opens offline. Both include the note. Ratings are optional. Neither includes comic files.
 
@@ -80,11 +85,16 @@ Open **More → Privacy** to review shelf access. To report a problem, choose **
 | Turn the page | Swipe, or tap a side. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. A long chapter ending scrolls before Space takes you on |
 | See the controls | Tap the middle or press Return on a Mac. Turning a page hides them |
 | Go to a page | Tap the page count, choose Page or Percent and enter a whole number. A percentage shows the destination before you go. Or drag the light along the route |
-| Jump by keyboard in paged mode | ⌘G opens the page picker. Keys 0–9 jump to 0–90% of the chapter. ⌘Return goes back after a jump. ⌘F opens the chapter list |
+| Use only the keyboard | Press **?** for every key. The arrows, or H J K L, move around the shelf, a menu or a sheet, and an amber ring shows where you are. Return opens, Escape goes back, **/** searches, **C** carries on. While you read, 0–9 jump to 0–90% of the chapter, N and P change chapter, B keeps the page and Z looks closer. On a Mac the ones with ⌘ are in the menus too |
 | Go to a chapter | Use the chapter arrows, or tap the current chapter to search by number, volume or name. In paged mode, Shift with Left or Right changes chapters in the book’s reading direction |
+| Read two things at once | On a wide window, drag a chapter out of its list to the right, or press **⋯** beside it and choose **Read beside**. It opens next to what you’re reading, or read last. Each side turns and keeps its page by itself. Tab moves the keys to the other side. Drag the line between them to give one more room, or to the edge to close it. Escape closes the second one first. Both come back after you quit |
 | Look closer | Tap the middle twice, or pinch |
+| Star a page or a chapter | The star at the top is for the page. For the whole chapter, use **⋯** beside the page number, or beside the chapter in its series. **⋯ → Starred** on the shelf lists them all and opens straight to each |
+| Write on a page | **⋯** beside the page number, then **Write on page**. Drag across words to highlight them, or anywhere else to highlight part of the picture, and type a note about it. The pen draws with a finger, a pencil or the mouse. Two fingers move the page and get closer. **⋯ → Your notes** on the shelf lists everything. The comic itself never changes |
+| Read what you kept without Ferry | **⋯ → Your notes → Keep these as files too**, then choose a folder, such as one in Obsidian. Ferry writes one Markdown file for each series, with your stars, highlights and notes by chapter and page, and keeps it up to date. What you drew is a picture in **Drawings**, beside them. The page under it isn’t copied. Each page links back to Ferry. If you change, move or rename a file, it’s yours: Ferry leaves it alone and starts another. Take back everything in a series and its file goes, if you never changed it. If two devices use one folder, the one that chose it last writes there |
 | Change how it reads | **AA** at the top. The page stays in view and changes as you choose. Tap the page to put it away |
 | Change direction | Left to right, right to left or one long strip. It’s kept for that series |
+| Put the right two pages side by side | A wide page, and a cover that’s called one, stand alone, and the pages around them pair up. If the wrong two still sit together, **AA**, then **Move pairs by one page**. It’s kept for that series |
 | Change how a page turns | Curl, slide, fade or none. If your phone is set to reduce motion, it fades |
 | Open a comic like a book | It’s already on. The cover lifts off the shelf and opens at your page. When you go back it closes, and lands on its cover. A tap skips it, **Open like a book** in the same settings turns it off, and it doesn’t run with reduced motion or VoiceOver. A long strip has no book to open, so its cover only lifts |
 | See what’s arriving | The lamp at the top lights for active downloads or recently sent pages. **Pause downloads** stops everything arriving |
@@ -92,10 +102,9 @@ Open **More → Privacy** to review shelf access. To report a problem, choose **
 | Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
 | Change how it looks | **⋯**, then **Theme and layout**. Choose a swatch or open a theme file to preview it on your shelf. Use the arrows to compare, then **Keep** (Enter) or **Cancel** (Escape). **Shelf** is covers, a list, **Flow** (one cover in front of you) or **Spines** (books standing side by side) |
 | Make room | **⋯** beside a chapter, then **Remove from this device**. It stays on your shelf and comes back when you open it. You only see this if another device of yours could have it, and Ferry asks that device first |
-| Read on several devices | **⋯**, then **Your devices**. **Add a device** shows a code. Point the other device’s camera at it. The code works once, for 10 minutes. If you were sent a link instead, choose **I have a link**. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
+| Read on several devices | **⋯**, then **Your devices**. Choose **Show a code** and scan it with the other device. If that one has no camera, choose **Enter a code** on it and type the 8 digits, on the same network. Either works once, for 10 minutes. If that doesn’t work, or there are no digits, copy the link and paste it in the same place. Your place, what you’ve finished and your stars and notes go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
 | Bring comics from a server of yours | **Add to shelf**, then **From a server**. Works with Komga, Kavita and Suwayomi. Look around, then **Keep them all**, or **Keep** beside one. They arrive by themselves while the app is open, a pause or a lost connection loses nothing, and only your own devices see them until you share them |
-| Read without keeping the book | Press **Read** beside a book in **From a server**. It works with any OPDS server that offers [page streaming](../docs/fitting-in.md#read-one-page-from-a-server). The first time for each server while the app is open, review the bookmark warning and choose **Continue streaming**. It opens in the same reader as your shelf: two pages side by side, right to left or one long strip. Your page, bookmarks and the direction you choose are kept on this device. Use **Keep** for offline reading |
-| Go back to a server | Open the list beside the shelf. Your servers are under **Servers** |
+| Read without keeping the book | Press **Read** beside a book in **From a server**. Review the bookmark warning and choose **Continue streaming** to request page one. If the server offers [page streaming](../docs/fitting-in.md#read-one-page-from-a-server), the arrows and slider request one page at a time. Use **Keep** for offline reading |
 | Compare reading progress | In **From a server**, open a comic you kept from Komga or Kavita and press **Compare places**. To advance the side that’s behind, press **Send my place** or **Use the server’s place**. [What goes to the server](../docs/fitting-in.md#compare-reading-progress) |
 | Bring in what you read elsewhere | **+**, then **From another app**. Say where: Mihon, MyAnimeList, AniList, [Goodreads, Letterboxd, a CSV file](../docs/fitting-in.md#a-spreadsheet-goodreads-or-letterboxd), another app or Ferry. Then choose the file, or type your name there. You see what it would bring before anything changes. **Save it all to a file** there writes down everything you did here |
 | Read with no internet | Open a series and press **Save all**. It says how many are saved |
@@ -119,10 +128,17 @@ EXACT=~/dev/exact node app/build.mjs simulator
 EXACT=~/dev/exact node app/build.mjs mac      # makes app/.exact/build/macos/Ferry.app
 cargo build --release -p ferry
 node app/tests/fixtures.mjs
-sh app/tests/stream.sh    # pages and places in chapters read from a server, on Mac
+sh app/tests/words.sh     # the words of a PDF, and highlights that stay on them
+python3 app/tests/keep.py app/.exact/build/macos/Ferry.app OUT # pictures of stars, notes and drawings in the real app
+sh app/tests/stream.sh    # temporary image storage and decoding on Mac
+sh app/tests/online.sh    # your places on a server, and the heading that follows the page
+node app/tests/online.mjs # which of them the shelf shows
+python3 app/tests/lab.py APP OUT wide-rtl # pages of odd shapes from a made-up server. Also wide-ltr and covers-late
+python3 app/tests/look.py APP OUT # pictures of the shelf, a server and a series, from made-up comics
 node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
 (cd app && exact test)    # screen tests without a phone
 EXACT=~/dev/exact sh app/tests/shelf-mac.sh  # check toolbars, redelivered events, touch and Mac layouts
+python3 app/tests/keys-mac.py  # work the built Mac app with keys, on a throwaway shelf
 ```
 
 The fixture check builds three comics in a temporary library, finishes one and runs the app’s own TypeScript against the local Ferry binary. It compares the shelf, series details, chapter list and next chapter with the answers in `app.test.contract`. Only the release IDs change with each temporary signing identity. The check verifies their links before giving them stable names. The default check needs no server or personal library. With `--sharing`, a temporary publisher listens only on loopback. A guest fetches a page, waits for the cover lamp to go out, and verifies requests stop and resume when the app changes sharing.

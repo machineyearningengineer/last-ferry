@@ -1,7 +1,9 @@
 // Piles: comics somebody put together. One is a stack on the shelf, and it opens where it is.
 use { pile-place, book-spine } from "local/ferry"
 use Tags from "./tags.contract"
-use Heap, Inside, Labelled, Member, Series, Shelfful, aloud, many, partly, under from "./shapes.contract"
+use Heap, Inside, Labelled, Member, Series, Shelfful, aloud, many, partly, under, Way, leads from "./shapes.contract"
+use Switch from "../look/choice.contract"
+use Deeds, MenuRow from "../look/menu.contract"
 use NameField, NoteField, Cover, Dashes, Drawn, Field, Go, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
 
@@ -86,11 +88,13 @@ component Pile:
     enter: action
     leave: action
     land: action
+    way: Way
+    glide: string
   inject:
     look: Look
   derive row = layout == "list"
   view:
-    column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(h.id), dragenter=enter(`pile ${h.id}`), dragleave=leave(`pile ${h.id}`)):
+    column(flex=1, min-width=0, position="relative", translate=`${way.x}px ${way.y}px`, scale=way.size, opacity=way.shown, transition=glide, dropAccept="x-exact/comic", drop=land(h.id), dragenter=enter(`pile ${h.id}`), dragleave=leave(`pile ${h.id}`)):
       button(press=press(h.id), title=h.title, min-width=0, appearance="none", width="100%", testId=`pile-${h.id}`, aria-label=`${h.title}, pile, ${held(h)}`, aria-expanded=open):
         if layout == "spines":
           Bound(h=h, at=at, tall=tall)
@@ -131,9 +135,9 @@ component Tray:
       row(width="100%", align-items="center"):
         input(value=it.name, change=rename, placeholder=suggested(it), title=(it.name == "" ? suggested(it) : it.name), aria-label="Name of this pile", enterkeyhint="done", appearance="none", flex=1, min-width=0, height=48, class=Name, color=look.ink, testId="pile-name")
         button(press=more, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="More about this pile", testId="pile-more"):
-          image("symbol:more", width=20, height=20, color=look.sub, aria-hidden=true)
+          Drawn(name="icon.more", size=22, color=look.sub)
         button(press=close(it.id), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Close this pile", testId="pile-close"):
-          image("symbol:close", width=18, height=18, color=look.sub, aria-hidden=true)
+          Drawn(name="icon.close", size=20, color=look.sub)
       if it.note != "":
         text(it.note, class=Small, color=look.sub, padding="0 12px 8px 0", line-clamp=4, white-space="pre-line", testId="pile-says")
 
@@ -163,7 +167,7 @@ component Within:
     column(flex=1, min-width=0, position="relative", dropAccept="x-exact/comic", drop=land(m.number), dragenter=enter(me), dragover=over, dragleave=leave(me)):
       if m.s.id == "":
         // Nothing to open or drag. It keeps its place for a device that has it.
-        link(id=`cover-${pile}-${m.number}-`, href=path("home"), press=settle, contextmenu=menu(pile, m.number, "", ""), text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, not on this device`):
+        link(id=`cover-${pile}-${m.number}-`, href="", press=settle, contextmenu=menu(pile, m.number, "", ""), text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, not on this device`):
           if layout == "spines":
             StandingMember(s=m.s, at=at, tall=tall)
           elif row:
@@ -177,7 +181,7 @@ component Within:
               text(m.s.title, class=Strong, color=look.sub, line-clamp=2, overflow="hidden", text-overflow="ellipsis", max-width="100%", text-align="left")
               text("Not on this device", class=Small, color=look.sub, line-clamp=1, text-align="left")
       else:
-        link(id=`cover-${pile}-${m.number}-${m.s.id}`, href=path("series", m.s.id, m.s.title), press=open(m.s), draggable=true, dataTransfer=DataTransfer(text=m.s.title, type="x-exact/comic", data=`${pile} ${m.number} ${m.s.id}`), dragstart=lift(me), dragend=settle, contextmenu=menu(pile, m.number, m.s.id, m.s.title), text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, ${aloud(m.s)}`):
+        link(id=`cover-${pile}-${m.number}-${m.s.id}`, href=leads(m.s, ""), press=open(m.s), draggable=true, dataTransfer=DataTransfer(text=m.s.title, type="x-exact/comic", data=`${pile} ${m.number} ${m.s.id}`), dragstart=lift(me), dragend=settle, contextmenu=menu(pile, m.number, m.s.id, m.s.title), text-decoration="none", title=m.s.title, min-width=0, width="100%", testId=`in-${m.number}`, aria-label=`${m.s.title}, ${aloud(m.s)}`):
           if layout == "spines":
             StandingMember(s=m.s, at=at, tall=tall)
           elif row:
@@ -259,8 +263,8 @@ component Rest:
   state adding = false
   action toggleAdd:
     adding = !adding
-  action flipRatings:
-    ratings = !ratings
+  action setRatings(on: bool):
+    ratings = on
   view:
     column(width="100%", min-width=0, box-sizing="border-box", gap=12, padding=`4px ${edge}px 32px 20px`):
       if it.name != "" || !it.all.isEmpty():
@@ -271,16 +275,16 @@ component Rest:
         column(gap=4, width="100%"):
           text("Tags on everything in it", class=Strong, color=look.ink)
           Tags(adding=adding, toggle_add=toggleAdd, all=it.tags, every=every, asking=asking, save_failed=save_failed, above=above, set_tag=set_tag, look_for=look_for)
-        if it.all.some(m => m.s.id != ""):
-          Plain(says="Edit multiple series", press=edit("pile"), id="batch-pile")
-        button(press=flipRatings, appearance="none", aria-pressed=ratings, class=Touch, testId="pile-ratings"):
-          text(ratings ? "✓ Include my ratings" : "Include my ratings", class=Small, color=look.ink)
-        Plain(says=(busy ? "Saving…" : "Save a reading list"), press=list_out(ratings, false), id="pile-save")
-        Plain(says="Save as a web page", press=list_out(ratings, true), id="pile-page")
-        text("Both include your note.", class=Small, color=look.sub)
-        if wrong != "":
-          text(wrong, class=Small, color=look.ink)
-      Plain(says="Remove the pile", press=drop, id="drop-pile")
+        Switch(says="Include my ratings", more="Your note goes too", on=ratings, flip=setRatings, id="pile-ratings")
+      Deeds():
+        if !it.all.isEmpty():
+          MenuRow(id="pile-save", says=(busy ? "Saving…" : "Save a reading list"), icon="icon.list", picked="", off=busy, run=list_out(ratings, false))
+          MenuRow(id="pile-page", says="Save as a web page", icon="icon.web", picked="", off=busy, run=list_out(ratings, true))
+          if it.all.some(m => m.s.id != ""):
+            MenuRow(id="batch-pile", says="Edit multiple series", icon="icon.pen", picked="", off=false, run=edit("pile"))
+        MenuRow(id="drop-pile", says="Remove the pile", icon="icon.bin", picked="", off=false, run=drop)
+      if wrong != "":
+        text(wrong, class=Small, color=look.ink, role="alert")
 
 type SentComic = { id: string, title: string, here: bool, source: string, rating: string }
 type SentPile = { name: string, note: string, print: string, here: number, comics: SentComic[500] }

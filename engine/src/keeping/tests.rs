@@ -89,6 +89,20 @@ fn what_cannot_be_kept_is_named_and_the_rest_arrives() {
     assert_eq!(app.ask("shown", json!({}))["private"][0]["title"], "Harbour Lights");
 }
 #[test]
+fn a_kept_comic_says_where_you_are_in_it_when_you_look_at_its_server() {
+    let (app, server) = (App::new("where"), Server::new());
+    server.has(&[("One", comic(1)), ("Two", Says::Broken)]);
+    app.keep(&server);
+    app.until("the first one comes", |row| row["have"] == 1);
+    let at = app.ask("browse", json!({ "at": "Attic" }))["folders"][0]["at"].clone();
+    let books = || app.ask("browse", json!({ "at": at }))["books"].clone();
+    let all = books();
+    assert_eq!(all[0]["local_at"], json!({ "page": null, "pages": 1, "done": false }));
+    assert!(all[1]["local_at"].is_null() && all[1]["local_release"].is_null(), "{all}");
+    app.ask("read", json!({ "release": all[0]["local_release"] }));
+    assert_eq!(books()[0]["local_at"]["done"], true);
+}
+#[test]
 fn one_broken_comic_does_not_hold_up_the_rest() {
     let (app, server) = (App::new("broken"), Server::new());
     server.has(&[("One", Says::Broken), ("Two", comic(2)), ("Three", comic(3))]);
@@ -252,4 +266,73 @@ fn connecting_again_while_the_old_password_is_turned_away_is_enough() {
     server.says("Two", comic(2));
     app.until("it comes by itself", Value::is_null);
     assert_eq!(app.files().len(), 2);
+}
+/// What the server's page calls each comic in the series.
+fn keeps(app: &App) -> Vec<Value> {
+    let at = app.ask("browse", json!({ "at": "Attic" }))["folders"][0]["at"].clone();
+    let books = app.ask("browse", json!({ "at": at }))["books"].clone();
+    books.as_array().unwrap().iter().map(|book| book["keep"].clone()).collect()
+}
+fn landed(app: &App) -> Vec<Value> {
+    app.ask("coming", json!({}))["landed"].as_array().unwrap().clone()
+}
+#[test]
+fn a_series_says_which_comic_is_coming_and_how_far_it_is() {
+    let (app, server) = (App::new("far"), Server::new());
+    server.has(&[("One", comic(1)), ("Two", slowly(2)), ("Three", comic(3))]);
+    app.keep(&server);
+    let keeps = keeps(&app);
+    let row = app.until("the second is on its way", |row| {
+        row["now"] == keeps[1] && row["part"].as_f64().is_some_and(|part| part > 0.0)
+    });
+    assert_eq!((&row["now"], &row["whole"], landed(&app)), (&keeps[1], &json!(true), vec![keeps[0].clone()]));
+    assert!(row["part"].as_f64().unwrap() < 1.0, "{row}");
+    app.ask("remove", json!({ "id": row["place"], "everywhere": true }));
+    assert!(landed(&app).is_empty(), "it isn't here any more");
+}
+#[test]
+fn one_comic_can_be_left_out_of_a_series_that_goes_on() {
+    let (app, server) = (App::new("skip"), Server::new());
+    server.has(&[("One", comic(1)), ("Two", slowly(2)), ("Three", slowly(3)), ("Four", comic(4))]);
+    app.keep(&server);
+    let keeps = keeps(&app);
+    let row = app.until("the second is on its way", |row| row["now"] == keeps[1] && app.half());
+    let skip = |n: usize| app.ask("forget", json!({ "id": keeps[n], "of": row["id"] }))["forgotten"].clone();
+    // One that's waiting, and the one that's arriving.
+    assert_eq!((skip(2), skip(2), skip(1)), (json!(1), json!(0), json!(1)));
+    let row = app.row();
+    assert_eq!((&row["left"], &row["comics"]), (&json!([keeps[2], keeps[1]]), &json!(2)), "{row}");
+    app.until("the rest comes", Value::is_null);
+    assert_eq!((app.files(), app.half()), (vec!["Four.cbz".into(), "One.cbz".into()], false));
+    // Asking for the series again brings them.
+    server.says("Two", comic(2));
+    server.says("Three", comic(3));
+    app.keep_series();
+    app.until("they come after all", |row| row.is_null() && app.files().len() == 4);
+}
+#[test]
+fn stopping_and_starting_quickly_ends_with_what_you_asked_for_last() {
+    let (app, server) = (App::new("quick"), Server::new());
+    server.has(&[("One", slowly(1)), ("Two", comic(2))]);
+    app.connect(&server);
+    let at = app.ask("browse", json!({ "at": "Attic" }))["folders"][0]["at"].clone();
+    let books = app.ask("browse", json!({ "at": at }))["books"].clone();
+    let start = |n: usize| app.ask("keep", json!({ "at": at, "book": books[n]["book"] }));
+    let stop = |n: usize| app.ask("forget", json!({ "id": books[n]["keep"] }));
+    start(0);
+    app.until("it's on its way", |_| app.half());
+    start(1);
+    let rows = app.ask("coming", json!({}))["coming"].as_array().unwrap().clone();
+    assert_eq!((rows.len(), &rows[0]["group"]), (2, &rows[1]["group"]));
+    for _ in 0..5 {
+        stop(0);
+        start(0);
+    }
+    stop(0);
+    app.until("only the other one comes", |row| row.is_null() && app.files() == ["Two.cbz"] && !app.half());
+    // Everything for one series can be stopped at once.
+    start(0);
+    assert_eq!(app.ask("hold", json!({ "id": rows[0]["group"] }))["paused"], 1);
+    assert_eq!(app.ask("forget", json!({ "id": rows[0]["group"] }))["forgotten"], 1);
+    assert!(app.row().is_null());
 }

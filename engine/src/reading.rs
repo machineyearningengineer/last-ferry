@@ -1,4 +1,4 @@
-//! What a reader needs: the pages, where you are, what's next, and the pages you marked.
+//! What a reader needs: the pages, where you are, what's next, and what you starred.
 use crate::{
     R,
     about::Kind,
@@ -12,6 +12,14 @@ use crate::{
 use ferry_core::{Print, picture::Size};
 use serde_json::{Value, json};
 use std::fmt::Write;
+
+pub(crate) mod notes;
+mod stars;
+mod ways;
+pub(crate) use notes::{NOTE, NOTES};
+pub(crate) use stars::{MARK, MARKS};
+pub(crate) use ways::{shift, stay, turn};
+
 pub(crate) fn work(a: &Asked, shelf: &Shelf) -> R<Work> {
     let release = a.text("release").and_then(Print::read).ok_or("`release` isn't from the list of works")?;
     shelf.work_of(&release)?.ok_or_else(|| "There's no such work on this shelf".into())
@@ -109,6 +117,7 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     let sizes: Vec<Size> = found.iter().map(|f| f.size).collect();
     let series = shelf.series_of(work.id)?;
     let chosen = series.as_ref().map(|s| shelf.way(s)).transpose()?.flatten();
+    let shift = series.as_ref().map(|s| shelf.shifted(s)).transpose()?.unwrap_or_default();
     let leans = series.as_ref().map(|s| shelf.leans(s)).transpose()?.flatten();
     let (before, after) = shelf.beside(work)?;
     let (mine, others): (Vec<Work>, Vec<Work>) = shelf.editions(work)?.into_iter().partition(|w| w.id == work.id);
@@ -135,13 +144,14 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
         "way_chosen": chosen.is_some(), "missing": missing, "asks": work.away() == "asleep" && !found.iter().all(Found::opens),
         "stuck": note.and_then(|note| note.why(&shelf.root)), "with": with,
         "elsewhere": shelf.elsewhere(work)?.iter().map(elsewhere).collect::<Vec<_>>(),
-        "marks": shelf.marks_in(work)?, "before": before.as_ref().map(link), "after": after
+        "marks": shelf.marks_in(work)?, "starred": shelf.starred(work)?, "before": before.as_ref().map(link), "after": after
     });
     if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
         out.extend(more);
     }
     out["pages"] = spread::pages(&found, shelf.current_seal(work.id)?);
-    out["rows"] = json!(spread::rows(&sizes));
+    out["rows"] = json!(spread::rows(&sizes, spread::covered(&found), shift));
+    out["shifted"] = shift.moves(&sizes).into();
     out["way"] = way(chosen, work.leftward, &sizes, leans).name().into();
     Ok(out)
 }
@@ -206,46 +216,13 @@ pub(crate) fn read(a: &Asked) -> R<Answer> {
     ))
 }
 
-pub(crate) fn mark(a: &Asked) -> R<Answer> {
-    let (shelf, off) = (a.shelf()?, a.yes("off"));
-    let work = work(a, &shelf)?;
-    let page = match shelf.position(&work, a.number("page"), a.text("place"))? {
-        Some(n) => {
-            u32::try_from(n).ok().filter(|n| *n > 0 && u64::from(*n) <= work.pages).ok_or("There's no such page")?
-        }
-        None => work.at.page.ok_or("Which page? You haven't started this one")?,
-    };
-    shelf.mark(&work, page, off)?;
-    let text = format!("{} page {page} of {}", if off { "Took the mark off" } else { "Marked" }, work.title);
-    let (place, fragment) = work.destination(Some(page));
-    Ok(Answer::new(json!({ "marks": shelf.marks_in(&work)?, "place": place, "fragment": fragment }), text))
-}
-pub(crate) fn marks(a: &Asked) -> R<Answer> {
-    let (shelf, most) = (a.shelf()?, most(a));
-    let legacy = a.number("before").unwrap_or(i64::MAX as u64).to_string();
-    let all = shelf.marks(a.text("before").unwrap_or(&legacy), most)?;
-    let row = |m: &crate::shelf::Mark| {
-        let release = m.work.release.map(|p| p.to_string());
-        let (place, fragment) = m.work.destination(Some(m.page));
-        json!({ "title": m.work.title, "label": m.work.label, "series": m.work.series, "release": release, "page": m.page, "place": place, "fragment": fragment, "print": m.print.to_string() })
-    };
-    let line = |m: &crate::shelf::Mark| {
-        let series = m.work.series.as_deref().map(|s| format!("{s}, ")).unwrap_or_default();
-        let name = if series.is_empty() { &m.work.title } else { &m.work.label };
-        format!("{series}{name}, page {}\n", m.page)
-    };
-    let text = if all.is_empty() { "Nothing marked".into() } else { all.iter().map(line).collect::<String>() };
-    let next = all.last().filter(|_| all.len() == most).map(|m| &m.cursor);
-    let data = json!({ "marks": all.iter().map(row).collect::<Vec<_>>(), "next": next });
-    Ok(Answer::new(data, text.trim_end().into()))
-}
-
 pub(crate) fn reading(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let (all, sending) = (shelf.reading(most(a))?, sending(&shelf)?);
     let row = |(s, w): &(Series, Work)| -> R<Value> {
         let mut row = one_series(s, &sending);
         row["now"] = link(w);
+        row["when"] = shelf.seen_at(s)?.into();
         row["preview"] = shelf.preview(w)?.map(|p| p.to_string()).into();
         Ok(row)
     };
@@ -309,36 +286,4 @@ pub(crate) fn about(a: &Asked) -> R<Answer> {
         text += &format!("\n\n{}", series.blurb);
     }
     Ok(Answer::new(data, text))
-}
-pub(crate) fn stay(a: &Asked) -> R<Answer> {
-    let shelf = a.shelf()?;
-    let series = series(a, &shelf)?;
-    let maker = a.text("maker").filter(|m| !m.is_empty());
-    if let Some(maker) = maker
-        && !shelf.makers(&series)?.iter().any(|m| m == maker)
-    {
-        return Err(format!("Nothing in {} says it's by {maker}", series.display()).into());
-    }
-    shelf.stay(&series, maker)?;
-    let text = match maker {
-        Some(maker) => format!("{} opens {maker}'s edition when there is one", series.display()),
-        None => format!("{} opens the edition most like the last one you read", series.display()),
-    };
-    Ok(Answer::new(json!({ "maker": maker }), text))
-}
-pub(crate) fn turn(a: &Asked) -> R<Answer> {
-    let shelf = a.shelf()?;
-    let series = series(a, &shelf)?;
-    let way = match a.text("way").unwrap_or("") {
-        "auto" => None,
-        name => Some(Way::read(name).ok_or("It's ltr, rtl, down or auto")?),
-    };
-    shelf.turn(&series, way)?;
-    let text = match way {
-        Some(Way::Ltr) => "reads from left to right",
-        Some(Way::Rtl) => "reads from right to left",
-        Some(Way::Down) => "reads as one long strip",
-        None => "reads whichever way it says",
-    };
-    Ok(Answer::new(json!({ "way": way.map(Way::name) }), format!("{} {text}", series.display())))
 }

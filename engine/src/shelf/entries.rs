@@ -226,8 +226,16 @@ impl Shelf {
         })?;
         Ok(seen.into_iter().map(|(part, (count, _))| (part, count)).collect())
     }
+    /// The series here that this entry is about.
+    pub(super) fn claims_of(&self, entry: &Id) -> R<BTreeSet<i64>> {
+        Ok(self.view(entry)?.claims().into_iter().map(|claim| claim.series).collect())
+    }
+    /// You said that it isn't about this one.
+    pub(crate) fn refuses(&self, entry: &Id, series: i64) -> R<bool> {
+        Ok(self.view(entry)?.refused(series))
+    }
     /// The entries that chapters of a series point at.
-    fn pointed(&self, series: i64) -> R<BTreeSet<Id>> {
+    pub(super) fn pointed(&self, series: i64) -> R<BTreeSet<Id>> {
         let sql = "select distinct yours.fact.spot from work cross join yours.fact on about = same and what = 'is' where part = ?";
         let mut all = BTreeSet::new();
         for n in self.db.all(sql, [series], |r| r.get::<_, i64>(0))? {
@@ -313,6 +321,15 @@ impl Shelf {
             _ => self.db.run("update series set checked = 0 where id in
                 (select part from yours.fact cross join work on same = about where what = 'is' and yours.fact.spot = ?)", [fact.spot]),
         }.map(drop)
+    }
+    /// Whether a series here only has its name, and you haven't said it isn't.
+    pub(crate) fn could_be(&self, entry: &Entry, which: &BTreeMap<i64, usize>) -> R<bool> {
+        let same: Vec<i64> = self.names_for(entry)?.into_iter().filter(|s| !which.contains_key(s)).collect();
+        if same.is_empty() {
+            return Ok(false);
+        }
+        let views = entry.every.iter().map(|id| self.view(id)).collect::<R<Vec<_>>>()?;
+        Ok(same.iter().any(|s| !views.iter().any(|view| view.refused(*s))))
     }
     /// The series an entry is about, and others that have its name and belong to none. Those are never joined by themselves.
     pub(crate) fn series_for(&self, entry: &Entry, n: usize, which: &BTreeMap<i64, usize>) -> R<[Vec<Series>; 2]> {

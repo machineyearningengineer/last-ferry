@@ -48,7 +48,7 @@ pub(crate) fn how(shelf: &Shelf) -> R<(Value, String)> {
     let row = |(file, why): &(PathBuf, String)| json!({ "file": file.display().to_string(), "why": why });
     let ([new, reading, read], lacking) = shelf.staged()?;
     let data = json!({
-        "new": new, "reading": reading, "read": read, "lacking": lacking, "works": works, "pages": pages, "bytes": bytes, "repeated_bytes": twice, "bytes_free": free,
+        "new": new, "reading": reading, "read": read, "lacking": lacking, "updated": shelf.gained()?, "works": works, "pages": pages, "bytes": bytes, "repeated_bytes": twice, "bytes_free": free,
         "last_check": checked, "sending_to": people, "paused": paused, "troubles": troubles.iter().map(row).collect::<Vec<_>>()
     });
     Ok((data, text))

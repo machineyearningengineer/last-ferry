@@ -1,0 +1,285 @@
+// A chapter in the other side, beside whatever the page is on. It turns, jumps and remembers its own place.
+use Gaps, Open, beside_at, chapter_says, kind_of, online, which_of, Written from "./shapes.contract"
+use Reader, pageAtPercent from "./reader.contract"
+use Dial from "../look/choice.contract"
+use Round, Stub, stageOn from "../look/parts.contract"
+use Look, Small, Strong from "../look/style.contract"
+use { give, side-line, steer, PageSize, Spot } from "local/ferry"
+
+
+members App:
+  // The chapter in the other side. The same one can't be open twice, or each would write down the other's place.
+  derive two = kind_of(pane_at) == "read" ? which_of(pane_at) : ""
+  derive side_by = pane_open && two != "" && two != release
+  state two_opening = 1
+  resource two_it = chapter(two, two_opening, false) as shape Open else empty() when side_by && opened
+  derive two_ready = two_it.release == some(two) && (two_it.opening ?? two_opening) == two_opening
+  derive two_strip = two_it.way == "down"
+  derive two_total = two_it.all.length
+  resource two_gaps = gaps(two) as shape Gaps else empty() when side_by && two_ready && !two_it.gaps.isEmpty()
+  // What you wrote on its pages. Writing more is for the first side.
+  resource two_written = writtenIn(two, two_opening) as shape Written else empty() when side_by && two_ready && !two.startsWith("online.")
+  derive two_absent = two_gaps.release == some(two) ? two_gaps.pages : two_it.gaps
+  task two_fill when side_by && two_ready && !two_absent.isEmpty():
+    every(1000, twoLook)
+  action twoLook:
+    refresh two_gaps
+  action retryTwo:
+    refresh two_it
+
+  // Keys go to the side you're on.
+  state two_on = false
+  action twoSide(on: bool):
+    two_on = on
+    send key_sent = steer(way=((on ? two_strip : strip || release == "") ? "side-none" : on != pane_left || release == "" ? "side-last" : "side-first"))
+  // They get ready in either order, and the one that just came is the one you want.
+  task two_land when side_by && two_ready && (release == "" || ready) key=`${two_opening}`:
+    after(200, twoLand)
+  action twoLand:
+    twoSide(true)
+  action firstFront(nothing: string):
+    two_on = false
+  action twoFront(nothing: string):
+    two_on = side_by
+
+  state two_target = 0
+  state two_jumps = 0
+  state two_here = 0
+  state two_last = 0
+  state two_drag = 0
+  state two_skipped = false
+  derive two_page = two_target > 0 ? min(two_target, max(1, two_total)) : two_it.start
+  derive two_at = two_here > 0 ? two_here : two_page
+  mutation two_place as shape bool queue
+  state two_saved = 0
+  derive two_unsaved = failed(two_place) && !pending(two_place)
+  action twoSave(n: number, jump: bool):
+    two_saved = n
+    send two_place = readTo(two, n, jump)
+  action twoRetry:
+    twoSave(two_saved, true)
+  action twoFresh(from: number):
+    two_target = from
+    two_here = 0
+    two_last = 0
+    two_drag = 0
+    two_top = 0
+    two_gone = 0
+    two_skipped = false
+    two_opening = two_opening + 1
+    two_jumps = two_jumps + 1
+  action twoTurned(s: Spot):
+    two_here = s.at
+    two_last = s.last
+    twoSave(s.last >= two_total ? s.last : s.at, two_skipped || two_strip)
+    two_skipped = false
+  action twoGo(n: number):
+    if two_ready && n >= 1 && n <= two_total:
+      two_drag = 0
+      two_target = n
+      two_jumps = two_jumps + 1
+      two_here = n
+      two_last = n
+      two_skipped = true
+      if two_strip:
+        twoSave(n, true)
+        scrollIntoView("strip-two", `${n}`)
+  action twoDragged(n: number):
+    if n != two_drag:
+      two_drag = n
+      haptic("selection")
+  action twoNext:
+    match two_it.after:
+      some(e):
+        let to = e.release ?? ""
+        if to != "" && to != release:
+          pane = pane.slice(0, -1).concat([beside_at("read", to, "")])
+          twoFresh(0)
+      none:
+        bars = true
+  action twoPrevious(from: number):
+    match two_it.before:
+      some(e):
+        let to = e.release ?? ""
+        if to != "" && to != release:
+          pane = pane.slice(0, -1).concat([beside_at("read", to, "")])
+          twoFresh(from)
+      none:
+        bars = true
+  // The page itself, or the talk about it. The same as on the other side.
+  action twoHeld(n: number):
+    match first(two_it.all.filter(p => p.at == n && p.opens && !p.print.startsWith("online/"))):
+      some(p):
+        haptic("impact-light")
+        share_problem = ""
+        sharing_for = release
+        send given = give(from=`${at}/f/${p.print}`, called=`${chapter_says(two_it)}, page ${n}`)
+      none:
+        two_drag = 0
+  action twoDiscuss:
+    if two_ready:
+      toDiscussion(two, two_it.label == "" ? two_it.title : two_it.label, two_at)
+  state two_marks_for = ""
+  state two_marking_for = ""
+  state two_marks: number[5000] = []
+  derive two_marked = (two_marks_for == two ? two_marks : two_it.marks).includes(two_at)
+  mutation two_marking as shape number[] then twoRemark
+  action twoMark:
+    if two_ready && !pending(two_marking):
+      two_marking_for = two
+      send two_marking = mark(two, two_at, two_marked)
+      haptic("impact-light")
+  action twoRemark:
+    two_marks = (two_marking ?? []).slice(0, 5000)
+    two_marks_for = two_marking_for
+  action twoBeyond(way: number):
+    if way > 0:
+      twoNext()
+    else:
+      twoPrevious(way == -2 ? 0 : 5000)
+
+  // A strip scrolls, so where you are is the first page with at least half of it showing.
+  state two_top = 0
+  state two_gone = 0
+  derive two_half = first(two_it.all.filter(p => p.at == max(1, two_top)).map(p => pane_wide / 2 / (p.wide / p.tall))) ?? 0
+  action twoMoved(x: number, y: number, e: ScrollEvent):
+    two_top = parseNumber(e.firstVisibleKey ?? "") ?? two_top
+    two_gone = e.firstVisibleOffset
+  action twoRested:
+    let n = min(two_total, max(1, two_gone > two_half ? two_top + 1 : two_top))
+    if n != two_here:
+      twoTurned(Spot(at=n, last=n))
+  action twoEnded:
+    if two_ready && two_total > 0 && two_absent.isEmpty():
+      twoSave(two_total, false)
+  action twoScroll(way: number):
+    scrollIntoView("strip-two", `${max(1, two_top)}`, behavior="smooth", offset=(two_gone + way * screen.height * 0.85))
+  action twoTouched(way: number):
+    two_on = true
+    if taps && way != 0:
+      twoScroll(way)
+    else:
+      middle("")
+  task two_settle key=(side_by && two_strip && two_ready ? `${two} ${pane_wide}` : ""):
+    after(50, twoSettled)
+  action twoSettled:
+    if two_strip && two_ready:
+      scrollIntoView("strip-two", `${two_at}`)
+
+  // The other half of `runKey`, for the side it doesn't know about. Turning and looking closer are the page's own.
+  action twoKey(id: string):
+    if id == "next":
+      twoNext()
+    elif id == "previous":
+      twoPrevious(0)
+    elif id == "page-first":
+      twoGo(1)
+    elif id == "page-last":
+      twoGo(two_total)
+    elif id == "bookmark":
+      twoMark()
+    elif id == "bars":
+      middle("")
+    elif id == "how":
+      menuByKey("how")
+    elif id == "read-on" || id == "read-back":
+      if two_strip:
+        twoScroll(id == "read-on" ? 1 : -1)
+      else:
+        send key_sent = steer(way=id)
+    else:
+      let digit = parseNumber(id) ?? -1
+      if digit >= 0 && digit <= 9:
+        twoGo(pageAtPercent(two_total, digit * 10))
+
+  // A chapter goes beside the page from its own menu, or by pulling it out of the list. Never beside itself.
+  derive can_beside = two_fits && aimed != release && !aimed.startsWith("online.")
+  action openTwo(one: string):
+    pulling = ""
+    if two_fits && one != "" && one != release && !one.startsWith("online."):
+      openBeside(beside_at("read", one, ""))
+  state pulling = ""
+  action pull(one: string):
+    pulling = one
+  action unpull:
+    pulling = ""
+
+// The second reader. It fills its side.
+component Beside:
+  props:
+    it: Open
+    ready: bool
+    wrong: bool
+    retry: action
+    unsaved: bool
+    save: action
+    at: string
+    absent: number[5000]
+    kept: string
+    kept_on: number[5000]
+    sizes: PageSize[5000]
+    measure: action
+    on: number
+    last: number
+    page: number
+    jumps: number
+    drag: number
+    style: string
+    paper: string
+    taps: bool
+    trim: bool
+    dim: number
+    bars: bool
+    // The keys come here.
+    active: bool
+    edge: number
+    front: action
+    shortcut: action
+    held: action
+    turned: action
+    beyond: action
+    middle: action
+    moved: action
+    rested: action
+    ended: action
+    touched: action
+    previous: action
+    next: action
+    discuss: action
+    dragged: action
+    dropped: action
+    marked: bool
+    mark: action
+  inject:
+    look: Look
+  derive rtl = it.way == "rtl"
+  derive total = it.all.length
+  action again:
+    if wrong:
+      retry()
+    else:
+      save()
+  view:
+    column(position="absolute", inset=0, overflow="hidden", background-color=(paper == "white" ? look.pale : look.night), testId="side-reader"):
+      if ready:
+        Reader(list="strip-two", sizes=sizes, measure=measure, discuss=discuss, it=it, absent=absent, at=at, kept=kept, kept_on=kept_on, wide=false, pair=false, page=page, jumps=jumps, on=on, style=(style == "curl" ? "slide" : style), paper=paper, taps=taps, trim=trim, share=100, loose=false, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+        if dim > 0:
+          column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true)
+      if bars || wrong || unsaved:
+        column(position="absolute", left=16, right=12, bottom=(max(16, edge + 8)), align-items="center", pointer-events="none"):
+          column(gap=2, width="100%", max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto", testId="two-bars"):
+            if wrong || unsaved:
+              row(align-items="center", width="100%", padding="0 0 0 8px", box-sizing="border-box"):
+                text(wrong ? "Ferry couldn’t open this chapter" : "Ferry couldn’t save your place", class=Small, color=look.pale, flex=1, role="alert", testId="two-wrong")
+                button(press=again, appearance="none", min-height=48, padding="0 8px", testId="two-retry"):
+                  text("Try again", class=Strong, color=look.pale)
+            if ready:
+              row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
+                Round(icon=(rtl ? "icon.after" : "icon.before"), says="Previous chapter on this side", press=previous(0), off=(it.before == none), id="two-previous")
+                Dial(on=on, last=last, total=total, rtl=rtl, dragged=dragged, dropped=dropped)
+                Round(icon=(rtl ? "icon.before" : "icon.after"), says="Next chapter on this side", press=next, off=(it.after == none), id="two-next")
+            row(align-items="center", width="100%", padding="0 0 0 8px", box-sizing="border-box"):
+              text(chapter_says(it), class=Strong, color=look.pale, flex=1, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", testId="two-reading")
+              text(drag > 0 ? `${drag} of ${total}` : `${on} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", padding="0 8px", testId="two-count")
+              if ready:
+                Round(icon=(marked ? "icon.starred" : "icon.star"), says=(marked ? "Take the star off this page" : "Star this page"), press=mark, off=false, id="two-bookmark")

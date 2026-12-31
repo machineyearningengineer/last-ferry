@@ -149,7 +149,7 @@ try {
   assert.equal(older.next, 0)
   assert.deepEqual([...recent.jobs, ...older.jobs], call("--list").jobs)
   for (const job of call("--list").jobs) {
-    assert.deepEqual(Object.keys(job).sort(), ["committed","conflicts","operation","skipped","started","state","total","undone"])
+    assert.deepEqual(Object.keys(job).sort(), ["committed","conflicts","from","operation","skipped","started","state","total","undone"])
   }
   save(comic("First batch", "/a21", 1), comic("Second batch", "/a22", 2), comic("Third batch", "/a23", 3))
   const multi = call("--file", file)

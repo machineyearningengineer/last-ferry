@@ -28,10 +28,10 @@ const CHOICES: [&str; 13] = [
 ];
 /// Which version a chapter of yours is counts too. If that were forgotten, a fix would look like something new. So does a
 /// publisher's seal that a file lost, or what you changed would look like yours alone, what people are called, and which
-/// comics on a server you kept.
+/// comics on a server you kept, or what you remember one there as.
 fn chosen(name: &str) -> bool {
     CHOICES.contains(&name)
-        || ["fix ", "heard ", "kept ", "seal ", "details "].iter().any(|kind| name.starts_with(kind))
+        || ["fix ", "heard ", "kept ", "seal ", "details ", "story "].iter().any(|kind| name.starts_with(kind))
 }
 /// Long enough that nobody is still going back and forth between two versions.
 const OLD: Duration = Duration::from_secs(30 * 86_400);
@@ -63,6 +63,18 @@ impl Shelf {
             return self.db.run(sql, params![self.called, name, value]).map(drop);
         }
         self.db.run("insert or replace into own values(?, ?)", [name, value]).map(drop)
+    }
+    /// Every choice whose name starts like this, by the rest of its name. `start` ends in a space.
+    pub(crate) fn own_under(&self, start: &str) -> R<Vec<(String, String)>> {
+        let sql = "select name, value from yours.choice where shelf = ?1 and name > ?2 and name < ?3";
+        let all = self.db.all(sql, params![self.called, start, format!("{}!", start.trim_end())], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?;
+        Ok(all.into_iter().filter_map(|(name, value)| Some((name.strip_prefix(start)?.to_owned(), value))).collect())
+    }
+    /// Changes it only if it's still `old`, so two who come at once can't both.
+    pub(crate) fn swap(&self, name: &str, old: &str, new: &str) -> R<bool> {
+        Ok(self.db.run("update own set value = ? where name = ? and value = ?", [new, name, old])? > 0)
     }
     /// Only for what isn't a choice. Those are changed, never forgotten.
     pub(crate) fn unset(&self, name: &str) -> R<()> {

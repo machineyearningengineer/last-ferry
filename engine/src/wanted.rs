@@ -3,6 +3,7 @@ use crate::{
     R,
     feed::Holds,
     fetch::plainly,
+    keeping::called,
     servers::{Server, Spot, cannot},
 };
 use ferry_core::name;
@@ -26,6 +27,9 @@ pub(crate) type Odd = (String, String);
 /// One comic on the server.
 pub(crate) struct Wanted {
     pub(crate) id: String,
+    /// What it's known by on its way, the same as `browse` says.
+    pub(crate) keep: String,
+    pub(crate) pages: Option<u32>,
     pub(crate) path: String,
     pub(crate) title: String,
     pub(crate) series: Option<String>,
@@ -38,6 +42,7 @@ pub(crate) fn wanted(server: &Server, mut spot: Spot, only: Option<&str>) -> R<(
         if only.is_none() && page.series.is_none() {
             return Err(Never("Keep one series at a time. `ferry browse` opens one, and its `at` goes here. Or --book keeps one comic".into()).into());
         }
+        let at = server.close(&spot)?;
         inside |= !page.feed.folders.is_empty();
         for book in &page.feed.books {
             let Some((id, path)) = server.book(&page, book) else { continue };
@@ -46,7 +51,11 @@ pub(crate) fn wanted(server: &Server, mut spot: Spot, only: Option<&str>) -> R<(
             }
             match cannot(book.holds) {
                 Some(why) => odd.push((book.title.clone(), why)),
-                None => wanted.push(Wanted { id, path, title: book.title.clone(), series: page.series.clone() }),
+                None => {
+                    let (keep, pages) = (called(&at, Some(&id)), book.stream.as_ref().map(|(_, pages)| *pages));
+                    let (title, series) = (book.title.clone(), page.series.clone());
+                    wanted.push(Wanted { id, keep, pages, path, title, series });
+                }
             }
         }
         let found = only.is_some() && !(wanted.is_empty() && odd.is_empty());

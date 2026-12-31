@@ -85,7 +85,7 @@ pub(crate) fn answer(
             text(script, "text/javascript")
         }
         // Only on a private line, and `talk` answers them there.
-        Thing::Line(_) | Thing::Pair(_) => Ok(None),
+        Thing::Line(_) | Thing::Pair(_) | Thing::Meet(_) | Thing::Met(_) => Ok(None),
         Thing::Who => text(&site.key.public().to_string(), "text/plain"),
         Thing::Newest(key) if key == site.key.public() => {
             // Between hiding something and signing the shelf again there's none. They ask again.

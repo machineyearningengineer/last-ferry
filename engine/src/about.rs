@@ -45,6 +45,8 @@ pub(crate) struct About {
     pub(crate) series: Vec<String>,
     /// When it came out, as much as is known: `2026`, `2026-12` or `2026-12-22`.
     pub(crate) date: String,
+    /// Where else it's known, like `anilist:30013`. It stays on this device.
+    pub(crate) links: BTreeSet<String>,
 }
 
 /// The longest name worth keeping, in letters. A longer one is left out.
@@ -211,6 +213,11 @@ pub(crate) fn read(raw: &[u8]) -> About {
             // Some programs put a year here.
             "Volume" => {
                 out.volume = said.parse().ok().filter(|v| VOLUMES.contains(v));
+                continue;
+            }
+            // Several can be here, with spaces between them.
+            "Web" => {
+                out.links = said.split_whitespace().take(16).filter_map(crate::entry::address).collect();
                 continue;
             }
             "LanguageISO" => {

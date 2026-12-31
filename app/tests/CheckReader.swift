@@ -14,6 +14,10 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
 
 // Exercise the real AppKit page stage, offscreen. No engine, real library, or app window.
 @main struct CheckReader {
+  // What the screen gives it, in the same words as `screens/keys.contract`.
+  private static let keys = ["ArrowLeft\tturn-left", "ArrowRight\tturn-right", "Space\tread-on", "PageDown\tread-on", "Shift+Space\tread-back", "Enter\tbars", "Meta+f\tfind", "Meta+g\tpage", "Meta+Enter\treturn", "Shift+ArrowLeft\tchapter-left", "Shift+ArrowRight\tchapter-right", "l\tturn-right", "h\tturn-left", "L\tchapter-right", "z\tzoom", "Escape\tleave", "+\tcloser"]
+    + (0...9).map { "\($0)\ttenth" }
+  static let told = keys.map { $0 + "\tSays" }.joined(separator: "\n")
   @MainActor static func checkReader() -> Stage {
     _ = NSApplication.shared
     let stage = Stage(frame: NSRect(x: 0, y: 0, width: 375, height: 470))
@@ -31,7 +35,7 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
         {"at":3,"print":"b","alt":"A dark harbour.","wide":400,"tall":600,"opens":false}]]
       """, base: "http://[", wide: true, turn: "none", end: "Done", after: true)
     func show() {
-      stage.show(look, taps: true, go: (1, 0))
+      stage.show(look, keys: Self.told, taps: true, go: (1, 0))
       stage.layoutSubtreeIfNeeded()
     }
     func key(_ text: String, _ flags: NSEvent.ModifierFlags = [], repeated: Bool = false) {
@@ -49,7 +53,7 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     key("f", .command)
     key("g", .command)
     key("\r", .command)
-    precondition(shortcuts == (0...9).map(String.init) + ["contents", "page", "return"])
+    precondition(shortcuts == (0...9).map(String.init) + ["find", "page", "return"])
     precondition(on == 1 && controls == 0)
     // A chapter shortcut must never turn a page, even at either end of a series.
     key("\u{f703}", [.shift, .function])
@@ -96,8 +100,26 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     precondition(on == 3)
     let unavailable = tree(stage).first { $0.accessibilityIdentifier() == "page-3" }!
     precondition(unavailable.accessibilityLabel() == "Page 3. \(Page.cant). A dark harbour.")
+    // The other hand's keys do the same, and a key nobody listed is left alone.
+    look.after = true
+    show()
+    next = 0
+    key("L", .shift)
+    precondition(next == 1)
+    key("h")
+    precondition(on == 2)
+    key("q")
+    precondition(on == 2 && shortcuts.count == 13)
+    key("l")
+    // Close up, an arrow moves around the page, and Escape steps back before it leaves.
+    key("+")
+    key("\u{1B}")
+    precondition(BookKey(chord: "Meta+Shift++", act: "", says: "").parts == ("+", ["Meta", "Shift"]))
+    precondition(BookKey(chord: "+", act: "", says: "").parts.key == "+")
+    show()
     print("Reader keys, controls and accessible page menus passed")
 
+    next = 0
     look.end = String(repeating: "The next chapter has a long title. ", count: 9)
     show()
     key(" ")
@@ -123,9 +145,9 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     precondition(next == 1)
     for transition in ["slide", "fade"] {
       look.turn = transition
-      stage.show(look, taps: true, go: (1, 1))
+      stage.show(look, keys: Self.told, taps: true, go: (1, 1))
       key(" ")
-      stage.show(look, taps: true, go: (1, 2))
+      stage.show(look, keys: Self.told, taps: true, go: (1, 2))
       key(" ")
       RunLoop.main.run(until: Date().addingTimeInterval(0.6))
       precondition(on == 2, "A jump during a turn must not block the next page")
@@ -135,68 +157,102 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     return stage
   }
 
-  /// Ten pages on a server, with a drawing across two at page 4. Nobody knows that until it comes.
-  @MainActor static func checkServer() async {
-    let asked = OSAllocatedUnfairLock(initialState: [Int]()), slow = DispatchSemaphore(value: 0)
-    func picture(_ wide: Int, _ tall: Int) -> Data {
-      let page = CGContext(data: nil, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!.makeImage()!
-      return NSBitmapImageRep(cgImage: page).representation(using: .png, properties: [:])!
-    }
-    let (one, two) = (picture(40, 60), picture(120, 60))
-    StreamPages.server = { told in
-      let input = try JSONSerialization.jsonObject(with: Data(told.utf8)) as! [String: Any], page = input["page"] as! Int
-      asked.withLock { $0.append(page) }
-      if page == 2 { slow.wait() }
-      let file = input["to"] as! String + ".png"
-      try (page == 4 ? two : one).write(to: URL(filePath: file))
-      return String(decoding: try JSONSerialization.data(withJSONObject: ["file": file, "page": page, "pages": 10]), as: UTF8.self)
-    }
-    func until(_ what: String, _ done: () -> Bool) async {
-      for _ in 0..<400 { if done() { return }; try? await Task.sleep(for: .milliseconds(5)) }
-      fatalError("Never happened: \(what). Asked for \(asked.withLock { $0 })")
-    }
-    let rows = stride(from: 1, to: 10, by: 2).map { n in "[" + [n, n + 1].map { #"{"at":\#($0),"print":"online/s1.x/b/\#($0)","wide":2,"tall":3,"opens":true}"# }.joined(separator: ",") + "]" }
-    let stage = Stage(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
-    var on = (0, 0)
+  /// Pages of an online chapter come one by one, and only then is it known how big they are.
+  @MainActor static func checkPairs() {
+    let stage = Stage(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+    var on = (0, 0), kept: [[Int]] = [], rows = "", asked = 0
     stage.turned = { on = ($0, $1) }
-    stage.show(Stage.Look(rows: "[" + rows.joined(separator: ",") + "]", rtl: true, wide: true, turn: "none", end: "Done"), taps: true, go: (1, 0))
-    await until("both pages on the screen") { asked.withLock { Set($0) == [1, 2] } }
-    try? await Task.sleep(for: .milliseconds(60))
-    precondition(on == (1, 2) && asked.withLock { $0.count } == 2, "What's on the screen comes first")
-    slow.signal()
-    await until("the next two pairs") { asked.withLock { $0.count } == 6 }
-    precondition(asked.withLock { $0.sorted() } == Array(1...6), "A few pages ahead, each once")
-    await until("page 4") { stage.pages.now("online/s1.x/b/4") != nil }
-    func key(_ text: String) {
-      stage.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)!)
+    stage.pairing.ask = { told in
+      let told = try! JSONSerialization.jsonObject(with: Data(told.utf8)) as! [String: Any]
+      kept = (told["kept"] as! [[Int]]).sorted { $0[0] < $1[0] }
+      asked += 1
+      return rows.isEmpty ? nil : "{\"rows\":\(rows)}"
     }
-    var seen = [String]()
-    for _ in 0..<3 { key(" "); seen.append("\(on.0)-\(on.1)") }
-    precondition(seen == ["3-3", "4-4", "5-6"], "\(seen)")
-    key("\u{f72c}")
-    precondition(on == (4, 4))
-    let slot = stage.spread!.slots[0].frame(in: CGRect(x: 0, y: 0, width: 800, height: 600))!
-    precondition(slot.width == 800 && slot.height == 400, "It's as wide as the window, in its own shape")
-    // Asking for the drawing itself, or turning back to it, lands on it and not on the page before.
-    stage.build()
-    stage.show(stage.look, taps: true, go: (4, 5))
-    precondition(on == (4, 4))
-    stage.build()
-    stage.show(stage.look, taps: true, go: (5, 6))
-    key("\u{f72c}")
-    precondition(on == (4, 4))
-    print("A server's pages come a few ahead, and a drawing across two gets the whole window")
+    let all = (1...8).map { "{\"at\":\($0),\"print\":\"online/pairs/b/\($0)\",\"wide\":2,\"tall\":3,\"opens\":false}" }
+    func pairs(_ counts: [Int]) -> String {
+      var from = 0
+      return "[" + counts.map { count in defer { from += count }; return "[\(all[from..<from + count].joined(separator: ","))]" }.joined(separator: ",") + "]"
+    }
+    func leaf() -> LeafView { stage.subviews[0].subviews.flatMap(\.subviews).flatMap(\.subviews).compactMap { $0 as? LeafView }.first! }
+    func came(_ page: Int, _ wide: Int, _ tall: Int) {
+      precondition(Shapes.shared.add("online/pairs/b/\(page)", wide: wide, tall: tall))
+      stage.pages.shaped()
+    }
+    for rtl in [false, true] {
+      var look = Stage.Look(rows: pairs([2, 2, 2, 2]), base: "http://[", rtl: rtl, wide: true, turn: "none", end: "Done")
+      rows = ""
+      stage.show(look, keys: Self.told, taps: true, go: (1, rtl ? 10 : 1))
+      precondition(on == (1, 2) && kept.isEmpty)
+      stage.turn(to: 1, animated: false)
+      precondition(on == (3, 4))
+      // A wide page further on pairs up what's between, and what you're looking at isn't even drawn again.
+      let before = leaf()
+      rows = "[2,2,1,1,2]"
+      came(6, 1200, 900 + (rtl ? 1 : 0))
+      precondition(kept == [[0, 2], [2, 2]] && leaf() === before && on == (3, 4))
+      stage.turn(to: before.index + 1, animated: false)
+      precondition(on == (5, 5))
+      stage.turn(to: 0, animated: false)
+      // Two pages in front of you that can't share: the one you're on stays.
+      rows = "[1,1,2,1,1,2]"
+      came(2, 1200, 900 + (rtl ? 1 : 0))
+      precondition(on == (1, 1) && leaf() !== before)
+      // The ending stays the ending, however many leaves come before it.
+      stage.turn(to: 99, animated: false)
+      let end = leaf(), last = end.index
+      rows = "[1,1,1,1,1,1,2]"
+      came(3, 1200, 900 + (rtl ? 1 : 0))
+      precondition(leaf() === end && end.index == last + 1)
+      // Another theme keeps what you saw. Moving the pairs yourself starts again, on the page you're on.
+      stage.turn(to: 6, animated: false)
+      precondition(on == (7, 8))
+      look.paper = "white"
+      stage.show(look, keys: Self.told, taps: true, go: (1, rtl ? 10 : 1))
+      precondition(on == (7, 8) && !kept.isEmpty)
+      (look.shift, look.rows, rows) = ("drawn", pairs([1, 1, 1, 1, 1, 1, 1, 1]), "[1,1,1,1,1,1,1,1]")
+      stage.show(look, keys: Self.told, taps: true, go: (1, rtl ? 10 : 1))
+      precondition(on == (7, 7) && kept.isEmpty, "\(on) \(kept)")
+    }
+    // A chapter on the shelf has its shapes already. Moving its pairs keeps your page too.
+    asked = 0
+    let shelf = { (counts: [Int]) in Stage.Look(rows: pairs(counts).replacingOccurrences(of: "online/", with: ""), base: "http://[", wide: true, turn: "none") }
+    stage.show(shelf([2, 2, 2, 2]), keys: Self.told, taps: true, go: (5, 20))
+    precondition(on == (5, 6))
+    stage.show(shelf([1, 2, 2, 2, 1]), keys: Self.told, taps: true, go: (5, 20))
+    precondition(on == (4, 5) && asked == 0)
+    print("Pages pair up as they come, and what you've seen stays where it is")
+  }
+
+  static func checkBlank() {
+    func page(_ draw: (CGContext) -> Void) -> CGRect {
+      let paper = CGContext(data: nil, width: 600, height: 900, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+      paper.setFillColor(gray: 1, alpha: 1)
+      paper.fill(CGRect(x: 0, y: 0, width: 600, height: 900))
+      paper.setFillColor(gray: 0, alpha: 1)
+      draw(paper)
+      return Trim.look(paper.makeImage()!)
+    }
+    precondition(page { _ in } == Trim.whole, "A blank page keeps its size")
+    precondition(page { $0.fill(CGRect(x: 0, y: 0, width: 600, height: 900)) } == Trim.whole, "So does a black one")
+    precondition(page { $0.fill(CGRect(x: 300, y: 450, width: 2, height: 2)) } == Trim.whole, "Dust isn't a drawing")
+    precondition(page { $0.fill(CGRect(x: 0, y: 0, width: 8, height: 900)) } == Trim.whole, "Nor is the shadow of a scan")
+    let drawn = page { $0.fill(CGRect(x: 60, y: 60, width: 480, height: 780)) }
+    precondition(drawn.width < 0.85 && drawn.height < 0.95, "\(drawn)")
+    let words = page { $0.fill(CGRect(x: 250, y: 440, width: 100, height: 20)) }
+    precondition(words.width < 0.8, "A few words in the middle are still a page to trim")
+    print("Trimming leaves blank pages as they are")
   }
 
   @MainActor static func main() async {
+    checkBlank()
     let stage = checkReader()
-    await checkServer()
+    checkPairs()
     precondition(URLProtocol.registerClass(TrimProbe.self))
     defer { URLProtocol.unregisterClass(TrimProbe.self) }
     let unsupported = Stage.Look(rows: """
       [[{"at":1,"print":"unavailable","wide":400,"tall":600,"opens":false}]]
       """, base: "trim-test://book", trim: true)
-    stage.show(unsupported, taps: true, go: (1, 1))
+    stage.show(unsupported, keys: Self.told, taps: true, go: (1, 1))
     precondition(stage.spread?.slots.first?.page?.opens == false)
     precondition(stage.zone(1) == -1 && stage.zone(stage.bounds.midX) == 0 && stage.zone(stage.bounds.maxX) == 1)
     await stage.known()

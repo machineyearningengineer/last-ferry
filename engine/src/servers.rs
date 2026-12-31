@@ -147,7 +147,7 @@ impl Server {
         Err("No server by that name is connected here. `ferry browse FOLDER` lists them".into())
     }
     /// The same place always gets the same `at`. That's safe with this kind of lock, and lets an app know where it was.
-    fn close(&self, spot: &Spot) -> R<String> {
+    pub(crate) fn close(&self, spot: &Spot) -> R<String> {
         let mut text = format!("{}\n{}", spot.path, spot.title).into_bytes();
         let once = Nonce::assume_unique_for_key([0; NONCE_LEN]);
         self.seal.seal_in_place_append_tag(once, Aad::empty(), &mut text).map_err(|_| "couldn't close a link")?;
@@ -292,11 +292,12 @@ fn browse(a: &Asked) -> R<Answer> {
         spot = server.search(words.trim())?;
     }
     let (shelf, page, at) = (a.shelf()?, server.catalogue(&spot, query.is_some())?, server.close(&spot)?);
+    let flow = spot.path.split_once('?').and_then(|(_, asked)| asked.split('&').find_map(|p| p.strip_prefix("flow=")));
+    let flow = flow.filter(|s| matches!(*s, "down" | "rtl" | "ltr"));
     let title = page.series.clone().unwrap_or(spot.title);
     let (mut folders, mut books, mut text) = (vec![], vec![], format!("{title}\n"));
     for (title, link) in &page.feed.folders {
-        let Some(to) = server.leads(&page, link, title) else { continue };
-        let to = server.close(&to)?;
+        let Some(to) = server.leads(&page, link, title).map(|to| server.close(&to)).transpose()? else { continue };
         writeln!(text, "  {title}\n    --at {to}")?;
         folders.push(json!({ "title": title, "at": to }));
     }
@@ -305,13 +306,12 @@ fn browse(a: &Asked) -> R<Answer> {
         let (here, why) = (keep::has(&shelf, &server, &id)?.unwrap_or(false), cannot(book.holds));
         let note = if here { ", kept".into() } else { why.as_ref().map_or(String::new(), |why| format!(" ({why})")) };
         writeln!(text, "  {id}  {}{note}", book.title)?;
-        let mut item = json!({ "title": book.title, "book": id, "stream_pages": stream::count(&server, &page, book), "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) });
+        let mut item = json!({ "number": crate::entry::number(&book.title, Some(&title)), "title": book.title, "book": id, "stream_pages": stream::count(&server, &page, book), "progress": progress::supported(&server.line, &path, book), "here": here, "why": why, "keep": keeping::called(&at, Some(&id)) });
         if let Some(details) = &book.details {
             item["details"] = json!(details);
         }
-        // One you've kept opens from your shelf.
-        if here && let Some(same) = keep::kept(&shelf, &server, &id)? {
-            item["local_release"] = json!(keep::release(&shelf, &same)?);
+        if here && let Some(own) = keep::own(&shelf, &server, &id)? {
+            (item["local_release"], item["local_at"]) = own;
         }
         books.push(item);
     }
@@ -335,7 +335,7 @@ fn browse(a: &Asked) -> R<Answer> {
         writeln!(text, "\nThere's more. `ferry browse --at {next} FOLDER` shows it")?;
     }
     let data = json!({
-        "server": server.name, "title": title, "at": at, "series": page.series.is_some(), "keep": keeping::called(&at, None),
+        "flow": flow, "server": server.name, "title": title, "at": at, "series": page.series.is_some(), "keep": keeping::called(&at, None),
         "folders": folders, "books": books, "next": next
     });
     Ok(Answer::new(data, text.trim_end().into()))

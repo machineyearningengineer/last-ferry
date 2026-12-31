@@ -1,0 +1,304 @@
+// What you write, highlight and draw on a page. It's kept apart from the comic, and guests never see it.
+use Noted, Notebook, NotePage, Said, Written from "./shapes.contract"
+use NightNote, Pale, Pill, Plain, Quiet, Round, Tool from "../look/parts.contract"
+use Look, Small, Strong from "../look/style.contract"
+use { page-desk, Lit } from "local/ferry"
+
+fn note_says(n: Noted) -> string = n.quote != "" && n.note != "" ? `“${n.quote}” ${n.note}` : n.quote != "" ? `“${n.quote}”` : n.note != "" ? n.note : n.kind == "pen" ? "Drawing" : "Highlight"
+
+// What a note says now: what you wrote since the desk opened, or else what the page had. Without an id, it's the page's own, which was `own`.
+fn note_now(said: Said[], here: Noted[], id: string, own: string) -> string:
+  let was = first(here.filter(n => n.id == (id == "" ? own : id)).map(n => n.note)) ?? ""
+  first(said.filter(s => s.on == id).map(s => s.note)) ?? was
+
+members App:
+  resource written = writtenIn(release, opening) as shape Written else empty() when release != "" && !release.startsWith("online.")
+  derive kept_raw = written.release == release ? written.raw : "[]"
+  derive kept_all = written.release == release ? written.all : []
+  // The page that's open for writing. Nothing is open at 0.
+  state desk = 0
+  // The same page, still known once it's shut.
+  state desk_at = 0
+  state desk_tries = 0
+  state desk_tool = "light"
+  // Which time it's open, and the page's own note as it opened. Another device can add one meanwhile, and that isn't yours to write over.
+  state desk_visit = 0
+  state desk_own = ""
+  derive desk_page = `@${desk_visit} ${desk_own}`
+  // What's chosen on it. Without a choice, the note is about the whole page.
+  state desk_on = ""
+  state desk_note = ""
+  // The words on the desk changed since they were last sent.
+  state desk_typed = false
+  // What you wrote since it opened, and whether it was kept. The page itself hears of it later, so this goes first.
+  state desk_said: Said[500] = []
+  // What was sent and not answered yet, in order.
+  state desk_sent: string[500] = []
+  state desk_release = ""
+  // Done waits until everything is kept, so nothing you wrote goes away with the desk.
+  state desk_leaving = false
+  state desk_stuck = false
+  // What you highlighted and drew since it opened, for taking back.
+  state desk_made: string[500] = []
+  state desk_again = 0
+  state desk_wrong = false
+  derive desk_here = kept_all.filter(n => n.page == desk)
+  derive desk_quote = first(desk_here.filter(n => n.id == desk_on).map(n => n.quote)) ?? ""
+  mutation jotted as shape string queue refreshes written then wroteIt
+    on failed(e):
+      let what = first(desk_sent) ?? ""
+      let others = desk_said.filter(s => `note ${s.on}` != what)
+      // It goes last, so the next try starts with the others.
+      desk_said = others.concat(desk_said.filter(s => `note ${s.on}` == what).map(s => Said(on=s.on, note=s.note, kept=false))).slice(-500)
+      desk_sent = desk_sent.slice(1)
+      desk_stuck = desk_leaving
+      desk_leaving = false
+      desk_wrong = true
+      desk_again = desk_again + 1
+  action openDesk(n: number):
+    if ready && n > 0:
+      closeMenu()
+      desk = n
+      desk_at = n
+      desk_tries = 0
+      desk_visit = desk_visit + 1
+      desk_own = first(kept_all.filter(x => x.page == n && x.kind == "page").map(x => x.id)) ?? ""
+      desk_release = release
+      desk_tool = "light"
+      desk_on = ""
+      desk_made = []
+      desk_said = []
+      desk_typed = false
+      desk_leaving = false
+      desk_stuck = false
+      desk_wrong = false
+      desk_note = first(kept_all.filter(x => x.page == n && x.kind == "page").map(x => x.note)) ?? ""
+  action wroteIt:
+    let id = jotted ?? ""
+    let what = first(desk_sent) ?? ""
+    desk_sent = desk_sent.slice(1)
+    // While you're still writing, it's written down once, at the end.
+    if desk == 0:
+      keptMore()
+    elif (what == `light ${desk_visit}` || what == `pen ${desk_visit}`) && id != "" && !desk_made.includes(id):
+      desk_made = desk_made.concat([id]).slice(-500)
+      // Something you just highlighted is what the next words are about.
+      if what == `light ${desk_visit}` && desk_tool == "light" && !desk_typed:
+        desk_on = id
+        desk_note = ""
+  derive desk_said_too = desk_typed ? desk_said.filter(s => s.on != desk_on).concat([Said(on=desk_on, note=desk_note.trim(), kept=true)]).slice(-500) : desk_said
+  derive desk_sent_too = desk_typed ? desk_sent.concat([`note ${desk_on}`]).slice(-500) : desk_sent
+  action sendNote:
+    if desk_typed:
+      send jotted = jot(desk_release, desk, desk_on == "" ? desk_page : desk_on, "note", desk_note.trim(), "")
+  action saveNote:
+    sendNote()
+    desk_said = desk_said_too.slice(-500)
+    desk_sent = desk_sent_too.slice(-500)
+    desk_typed = false
+    desk_wrong = false
+  action litIt(it: Lit):
+    sendNote()
+    send jotted = jot(desk_release, desk, "", "light", it.quote, it.boxes)
+    desk_said = desk_said_too.slice(-500)
+    desk_sent = desk_sent_too.concat([`light ${desk_visit}`]).slice(-500)
+    desk_typed = false
+    desk_wrong = false
+    haptic("selection")
+  action drewIt(line: string):
+    desk_sent = desk_sent.concat([`pen ${desk_visit}`]).slice(-500)
+    desk_wrong = false
+    send jotted = jot(desk_release, desk, "", "pen", line, "")
+  action choseIt(id: string):
+    if id != desk_on:
+      let now = note_now(desk_said, desk_here, id, desk_own)
+      saveNote()
+      desk_on = id
+      desk_note = now
+  action typeNote(value: string):
+    desk_note = value
+    desk_typed = true
+  action pickTool(name: string):
+    let now = desk_on == "" ? desk_note : note_now(desk_said, desk_here, "", desk_own)
+    saveNote()
+    desk_on = ""
+    desk_note = now
+    desk_tool = name
+    haptic("selection")
+  action removeIt(id: string):
+    if id != "":
+      let page_note = note_now(desk_said, desk_here, "", desk_own)
+      if desk_on == id:
+        desk_on = ""
+        desk_note = page_note
+        desk_typed = false
+      desk_made = desk_made.filter(m => m != id)
+      desk_said = desk_said.filter(s => s.on != id)
+      desk_sent = desk_sent.concat(["off"]).slice(-500)
+      desk_wrong = false
+      send jotted = jot(desk_release, desk, id, "off", "", "")
+      haptic("selection")
+  action takeBack:
+    removeIt(desk_made.at(-1) ?? "")
+  action closeDesk:
+    if !desk_typed && desk_sent.isEmpty() && desk_said.every(s => s.kept):
+      shutDesk()
+    else:
+      saveNote()
+      desk_leaving = true
+  task desk_closing when desk_leaving && desk_sent.isEmpty():
+    after(1, leaveDesk)
+  // Whatever wasn't kept is tried once more. Then the desk goes.
+  action leaveDesk:
+    if desk_typed:
+      saveNote()
+    else:
+      if desk_said.every(s => s.kept):
+        shutDesk()
+      else:
+        sendRest()
+  action sendRest:
+    match first(desk_said.filter(s => !s.kept)):
+      some(s):
+        desk_said = desk_said.map(x => x.on == s.on ? Said(on=x.on, note=x.note, kept=true) : x)
+        desk_sent = [`note ${s.on}`]
+        desk_wrong = false
+        desk_tries = desk_tries - 1
+        send jotted = jot(desk_release, desk_at, s.on == "" ? desk_page : s.on, "note", s.note, "")
+      none:
+        desk_tries = 0
+  // The chapter can change before everything is kept. What's left is tried a few times more.
+  task desk_rest when desk == 0 && desk_tries > 0 && desk_sent.isEmpty() && desk_said.some(s => !s.kept):
+    after(1, sendRest)
+  action shutDesk:
+    desk = 0
+    desk_on = ""
+    desk_typed = false
+    desk_leaving = false
+    desk_stuck = false
+    keptMore()
+
+  resource book = notebook(visit, kept_times, mine.news) as shape Notebook else empty() when opened
+  state book_wrong = false
+  mutation book_set as shape bool refreshes book
+    on failed(e):
+      book_wrong = true
+  action chooseBook:
+    book_wrong = false
+    send book_set = chooseNotebook()
+  mutation book_left as shape bool refreshes book
+    on failed(e):
+      book_wrong = true
+  action stopBook:
+    book_wrong = false
+    send book_left = stopNotebook()
+
+  state notes_before = ""
+  resource noted_pages = jottings(visit, notes_before) as shape NotePage else empty() when top(nav).name == "notes"
+  action retryNotes:
+    refresh noted_pages
+  action toNotes:
+    notes_before = ""
+    openSheet("notes", path("notes"), "")
+  action olderNotes:
+    notes_before = noted_pages.next
+  action newestNotes:
+    notes_before = ""
+
+// The page, and what you can do to it. The words at the foot are about what's chosen, or about the whole page.
+component WritingDesk:
+  props:
+    source: string
+    page: number
+    marks: string
+    tool: string
+    chosen: string
+    quote: string
+    note: string
+    again: number
+    wrong: bool
+    stuck: bool
+    undo: bool
+    top: number
+    bottom: number
+    pick: action
+    lit: action
+    drew: action
+    chose: action
+    typed: action
+    take_back: action
+    remove: action
+    done: action
+    drop: action
+  inject:
+    look: Look
+    berth: number
+  view:
+    column(position="absolute", inset=0, background-color=look.night, padding=`${top}px 0 0`, role="group", aria-label=`Writing on page ${page}`, testId="desk"):
+      row(width="100%", min-height=56, box-sizing="border-box", flex-shrink=0, padding=`4px 12px 4px ${max(12, berth)}px`, gap=4, align-items="center"):
+        Tool(icon="icon.marker", says="Highlight", on=(tool == "light"), press=pick("light"), id="tool-light")
+        Tool(icon="icon.pen", says="Draw", on=(tool == "pen"), press=pick("pen"), id="tool-pen")
+        Round(id="desk-undo", icon="icon.undo", says="Take back the last one", off=(!undo), press=take_back)
+        column(flex=1)
+        Pill(says="Done", label="Done writing", press=done, on="main", off=false, id="desk-done")
+      page-desk(source=source, page=page, marks=marks, tool=tool, chosen=chosen, again=again, lit=lit, drew=drew, chose=chose, flex=1, width="100%", min-height=0, testId="desk-page")
+      column(width="100%", max-width="40rem", align-self="center", box-sizing="border-box", flex-shrink=0, gap=12, padding=`12px 20px ${bottom + 12}px`):
+        if wrong:
+          text("Ferry couldn’t keep that. Try it again.", role="alert", class=Small, color=look.pale, testId="desk-wrong")
+        if stuck:
+          Pale(says="Leave without keeping it", press=drop, id="desk-drop")
+        if tool == "light" || chosen != "":
+          if quote != "":
+            text(`“${quote}”`, class=Small, color=look.mist, line-clamp=2, testId="desk-quote")
+          NightNote(value=note, typed=typed, hint=(chosen != "" ? "A note about this" : "A note about this page"), says=(chosen != "" ? "Note about what you chose" : "Note about this page"), id="desk-note")
+          if chosen != "":
+            Pale(says=(quote != "" || tool == "light" ? "Remove highlight" : "Remove drawing"), press=remove(chosen), id="desk-remove")
+
+// Where it's all written as files, so it can be read without Ferry.
+component NotebookFolder:
+  props:
+    it: Notebook
+    wrong: bool
+    edge: number
+    choose: action
+    stop: action
+  inject:
+    look: Look
+  state more = false
+  action explain:
+    more = !more
+  view:
+    column(gap=8, width="100%", box-sizing="border-box", padding=`0 ${edge}px 16px 20px`, align-items="flex-start"):
+      if it.name != "" || it.why != "":
+        row(width="100%", gap=16, align-items="center"):
+          text(it.name != "" ? `Also written to “${it.name}”` : "Your notes folder", class=Strong, color=look.ink, line-clamp=1, flex=1, min-width=0, testId="notebook-name")
+          Quiet(says="Stop", press=stop, id="notebook-stop")
+        if it.why != "":
+          text(it.why, class=Small, color=look.alarm, role="alert", testId="notebook-why")
+      else:
+        row(width="100%"):
+          Quiet(says="Keep these as files too", press=explain, id="notebook-more")
+        if more:
+          text("Ferry writes one Markdown file for each series and keeps it up to date. If you change a file, Ferry leaves it alone and starts another.", class=Small, color=look.sub)
+          Plain(says="Choose a folder", press=choose, id="notebook-choose")
+      if wrong:
+        text("Ferry couldn’t use that folder. Try another.", class=Small, color=look.alarm, role="alert", testId="notebook-wrong")
+
+component NotesList:
+  props:
+    all: Noted[]
+    at: string
+    edge: number
+    tall: number
+    open: action
+  inject:
+    look: Look
+  view:
+    list(id="notes-list", padding-bottom=20, virtualized=true, listStyle="none", height=(all.isEmpty() ? 0 : min(tall, 86 * all.length + 20)), estimated-item-height=86, testId="notes-list"):
+      for n in all key=n.id:
+        button(press=open(n.release, n.page), appearance="none", width="100%", testId=`note-${n.id}`):
+          row(gap=12, padding=`8px ${edge}px 8px 20px`, align-items="center", width="100%", height=86, box-sizing="border-box"):
+            image(`${at}/f/${n.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")
+            column(flex=1, min-width=0, align-items="flex-start"):
+              text(note_says(n), class=Strong, line-clamp=2, text-align="left")
+              text(`${n.title}, page ${n.page}`, class=Small, color=look.sub, line-clamp=1)

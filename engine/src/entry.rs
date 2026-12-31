@@ -3,15 +3,20 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, may},
     answers::{hex, more, most, unhex},
+    chapter::written_number,
     find::{fit, fold},
     reading::called,
-    shelf::{Entry, Id, LISTS, Says, Series, Shelf, by_link, short, shown, spot},
+    shelf::{Entry, Id, Says, Series, Shelf, by_link, short, shown, spot},
 };
 use serde_json::{Value, json};
 use std::{cmp::Reverse, collections::BTreeMap, fmt::Write};
 
+mod away;
+mod whose;
 mod words;
-pub(crate) use words::{date, kind, link, state, title, upto};
+use away::{Aways, order};
+pub(crate) use whose::{WHOSE, number};
+pub(crate) use words::{address, date, kind, link, state, title, upto};
 
 pub(crate) const REMEMBER: Action = Action {
     name: "remember",
@@ -27,6 +32,11 @@ pub(crate) const REMEMBER: Action = Action {
         may("ended", Kind::Text, "When you finished it, written the same way"),
         may("series", Kind::Text, "It's this series here, by its `id` from the list of series"),
         may("not", Kind::Text, "It isn't this series here"),
+        may(
+            "other",
+            Kind::Text,
+            "With `series`: it's the same story as this other series here, so they share one place",
+        ),
         may("off", Kind::Yes, "Remove it. Nothing in your folder changes"),
         may("back", Kind::Yes, "Bring back one you removed"),
         may("another", Kind::Yes, "Make a new one, though you remember something with that title already"),
@@ -43,6 +53,17 @@ pub(crate) const REMEMBERED: Action = Action {
         may("state", Kind::Text, "Only the ones you want, are reading, paused, dropped or finished"),
         may("series", Kind::Text, "Only the one this series is, by its `id` from the list of series"),
         may("maybe", Kind::Yes, "Only the ones that could be a series here, so you can say if they are"),
+        may(
+            "away",
+            Kind::Yes,
+            "Only the comics and books that nothing here is, or could be. What you're reading comes first",
+        ),
+        may("only", Kind::Text, "With `away`: new, reading or read, or nocopy for the ones on no server either"),
+        may(
+            "online",
+            Kind::Text,
+            "With `away`: leave out what you're reading on a server. An `at`, a tab and its name on each line",
+        ),
         may("off", Kind::Yes, "The ones you removed instead"),
         may("after", Kind::Text, "Carry on from the `next` in the last answer"),
         crate::actions::MOST,
@@ -119,17 +140,25 @@ fn remember(a: &Asked) -> R<Answer> {
     if a.text("state").is_none() && says.iter().any(|(what, _, day)| *what == "ended" && !day.is_empty()) {
         says.push(("state", 0, "finished".into()));
     }
-    let [is, isnt] = ["series", "not"].map(|name| a.text(name).map(|_| called(a, &shelf, name)).transpose());
-    let (is, isnt) = (is?, isnt?);
-    for one in is.iter().chain(&isnt) {
+    let [is, isnt, other] =
+        ["series", "not", "other"].map(|name| a.text(name).map(|_| called(a, &shelf, name)).transpose());
+    let (is, isnt, other) = (is?, isnt?, other?);
+    if let Some(other) = &other {
+        let clear = ["id", "title", "link", "not"].iter().all(|name| a.text(name).is_none());
+        if !clear || is.as_ref().is_none_or(|is| is.id == other.id) {
+            return Err("`other` goes with a different `series`, and nothing else that says which".into());
+        }
+    }
+    for one in is.iter().chain(&isnt).chain(&other) {
         shelf.known(one)?;
     }
 
     // Nothing else can change what's remembered between looking for it and saying something about it.
     let change = shelf.begin()?;
     let (all, at) = (shelf.entries()?, shelf.tick()?);
-    let which = if is.is_some() || isnt.is_some() { shelf.about_which(&all)? } else { BTreeMap::new() };
-    let here = is.as_ref().or(isnt.as_ref()).and_then(|one| which.get(&one.id).copied());
+    let which =
+        if is.is_some() || isnt.is_some() || other.is_some() { shelf.about_which(&all)? } else { BTreeMap::new() };
+    let here = other.as_ref().or(is.as_ref()).or(isnt.as_ref()).and_then(|one| which.get(&one.id).copied());
     let one = meant(a, &all, &kind, whole, here)?;
     let new = one.is_none();
     if new && (off || back || (isnt.is_some() && is.is_none())) {
@@ -141,7 +170,10 @@ fn remember(a: &Asked) -> R<Answer> {
     let id = match one {
         Some(one) => a.text("id").map_or(Ok(one.id), id)?,
         None => {
-            let name = told.clone().filter(|name| !name.is_empty()).or(is.as_ref().map(|one| title(&one.title)));
+            let name = told
+                .clone()
+                .filter(|name| !name.is_empty())
+                .or(other.as_ref().or(is.as_ref()).map(|one| title(&one.title)));
             says.push(("title", 0, name.ok_or("What's it called? Say its `title`")?));
             says.push(("off", 0, String::new()));
             let known = |id: &Id| all.iter().any(|one| !one.off && one.every.contains(id));
@@ -172,15 +204,28 @@ fn remember(a: &Asked) -> R<Answer> {
         shelf.note(each, [("off", 0, if off { "1" } else { "" }.into())], at)?;
     }
     if let Some(series) = &is {
-        let other = which.get(&series.id).and_then(|n| all.get(*n)).filter(|other| !other.every.contains(&id));
-        if let Some(other) = other {
-            shelf.part(series, &other.every, at)?;
+        let was = which.get(&series.id).and_then(|n| all.get(*n)).filter(|was| !was.every.contains(&id));
+        if let Some(was) = was {
+            shelf.part(series, &was.every, at)?;
+            // Two places in one story come to the furthest. If it was the wrong story, that place says nothing.
+            let far = |one: Option<&Entry>| one.and_then(|one| written_number(one.told("upto")));
+            if other.is_none() {
+                shelf.carry_place(series.id, true)?;
+            } else if far(Some(was)) > far(one) {
+                shelf.note(&id, [("upto", 0, was.told("upto").into())], at)?;
+            }
+        }
+        if let Some(other) = &other {
+            shelf.join(other, &id, at)?;
         }
         shelf.join(series, &id, at)?;
     }
     if let Some(series) = &isnt {
         shelf.part(series, one.map_or(&[id], |one| &one.every), at)?;
+        shelf.carry_place(series.id, true)?;
     }
+    shelf.carry_on([id])?;
+    shelf.meet_all()?;
     let all = shelf.entries()?;
     let which = shelf.about_which(&all)?;
     let n = all.iter().position(|one| one.every.contains(&id)).ok_or("it was just here")?;
@@ -234,19 +279,24 @@ fn remembered(a: &Asked) -> R<Answer> {
     let series = a.text("series").map(|_| called(a, &shelf, "series")).transpose()?;
     let all = shelf.entries()?;
     let which = shelf.about_which(&all)?;
+    let away = a.yes("away").then(|| Aways::read(a, &shelf, &all, &which)).transpose()?;
+    let part = a.text("only");
+    if part.is_some_and(|part| away.is_none() || !["new", "reading", "read", "nocopy"].contains(&part)) {
+        return Err("`only` is new, reading, read or nocopy, and goes with `away`".into());
+    }
     // What came at once goes by its name, or a long list from elsewhere would be in no order at all.
     let mut fits: Vec<(Reverse<i64>, String, usize)> = vec![];
-    let when = |one: &Entry| if one.at < LISTS { 0 } else { one.at };
     for (n, one) in all.iter().enumerate().filter(|(_, one)| one.off == off) {
         let called = words.as_ref().is_none_or(|words| fit(words, &fold(one.told("title"))).is_some());
         let here = series.as_ref().is_none_or(|series| which.get(&series.id) == Some(&n));
         let along = along.as_ref().is_none_or(|along| one.told("state") == along);
         let fit = called && here && along && only.as_ref().is_none_or(|kind| one.told("entry") == kind);
         if fit
+            && away.as_ref().is_none_or(|away| away.has(n, part))
             && (!a.yes("maybe")
                 || matches!(&shelf.series_for(one, n, &which)?, [is, maybe] if is.is_empty() && !maybe.is_empty()))
         {
-            fits.push((Reverse(when(one)), fold(one.told("title")), n));
+            fits.push((order(one, away.is_some()), fold(one.told("title")), n));
         }
     }
     fits.sort();
@@ -258,7 +308,10 @@ fn remembered(a: &Asked) -> R<Answer> {
     }
     let (mut rows, mut text) = (vec![], String::new());
     for (.., n) in fits.iter().skip(from).take(most) {
-        let (data, says) = row(&shelf, &all, *n, &which)?;
+        let (mut data, says) = row(&shelf, &all, *n, &which)?;
+        if let Some(away) = &away {
+            data["at"] = json!(away.at(*n));
+        }
         writeln!(text, "{says}\n  {}", hex(&all[*n].id))?;
         rows.push(data);
     }
@@ -274,7 +327,8 @@ fn remembered(a: &Asked) -> R<Answer> {
         }
         .into();
     }
-    let data = json!({ "remembered": rows, "all": count, "next": next });
+    let counts = away.map(|away| away.counts());
+    let data = json!({ "remembered": rows, "all": count, "next": next, "counts": counts });
     if last > from {
         text += &more(&data["next"], false);
     }

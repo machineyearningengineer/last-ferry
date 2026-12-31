@@ -9,6 +9,7 @@ use crate::{
     shelf::Shelf,
     tls,
 };
+use ferry_typed::DOORS;
 use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
 use std::{
     fmt::Write,
@@ -86,10 +87,13 @@ pub(crate) fn open(out: &Arc<Out>, folder: &Path, home: &Path) -> R<()> {
     if devices::door(&shelf)?.is_some() {
         return Ok(());
     }
-    // The usual place, so a device that's away finds this one where it was. Anywhere will do if that's taken.
-    // A Ferry that's only for this computer can have a port that still looks free from outside.
-    let usual = if taken(PORT) { 0 } else { PORT };
-    let door = TcpListener::bind(("0.0.0.0", usual)).or_else(|_| TcpListener::bind(("0.0.0.0", 0)))?;
+    // The usual place, so a device that's away finds this one where it was. The next few are places a
+    // typed code can lead to. Anywhere will do if they're taken. A Ferry that's only for this
+    // computer can have a port that still looks free from outside.
+    let door = (PORT..PORT + u16::from(DOORS))
+        .filter(|port| !taken(*port))
+        .find_map(|port| TcpListener::bind(("0.0.0.0", port)).ok())
+        .map_or_else(|| TcpListener::bind(("0.0.0.0", 0)), Ok)?;
     let port = door.local_addr()?.port();
     let (key, private, on) = (disk::key(home)?, tls::server()?, Arc::new(AtomicBool::new(true)));
     shelf.set("door", &place(home, port)?)?;

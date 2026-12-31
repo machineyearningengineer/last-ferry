@@ -1,7 +1,7 @@
 // Only pages already saved on this device. The shelf keeps the page's fingerprint, not another picture.
-use Look, Small, Strong from "../look/style.contract"
-use Cover, Plain from "../look/parts.contract"
-use said from "./shapes.contract"
+use Look, Name, Small, Strong from "../look/style.contract"
+use BarButton, Cover, Drawn, Quiet from "../look/parts.contract"
+use Screen, many, said from "./shapes.contract"
 
 type Candidate = { print: string, title: string, label: string, wide: number, tall: number, small: bool, page: number, pages: number, release: string }
 type Gallery = { pictures: Candidate[6], current: string?, picked: bool, next: number }
@@ -33,6 +33,43 @@ members App:
     cover_target = ""
     changes = changes + 1
 
+fn chapter(p: Candidate) -> string = p.label == "" ? p.title : p.label
+
+// One picture. Press it, or its name, to use it. Everything that's only true of one sits on the picture, so every card is as
+// tall as its neighbour.
+component Sample:
+  props:
+    p: Candidate
+    at: string
+    now: bool
+    // You're choosing among the pages of one chapter.
+    inside: bool
+    // Some here are small and some aren’t, so it’s worth saying which.
+    mixed: bool
+    pick: action
+    pages: action
+  inject:
+    look: Look
+  view:
+    column(flex=1, min-width=0, testId=`cover-card-${p.release}-${p.page}`):
+      button(press=pick(p.print), appearance="none", display="flex", flex-direction="column", width="100%", gap=8, align-items="flex-start", aria-pressed=now, aria-label=`Use ${p.title}, page ${p.page} as the cover${p.small ? ", small picture" : ""}`, testId=`pick-${p.release}-${p.page}`):
+        column(width="100%", position="relative"):
+          Cover(src=`${at}/f/${p.print}`, sending=false, part=1, small=false)
+          if now:
+            column(position="absolute", inset=0, box-sizing="border-box", border-width=2, border-style="solid", border-color=look.ink, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true)
+            row(position="absolute", top=8, right=8, width=28, height=28, box-sizing="border-box", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.on, background-color=look.lamp, justify-content="center", align-items="center", pointer-events="none", aria-hidden=true, testId=`current-${p.release}-${p.page}`):
+              Drawn(name="icon.check", size=16, color=look.on)
+          if p.small && mixed:
+            text("Small", class=Small, position="absolute", left=8, bottom=8, padding="2px 8px", border-radius=look.pill_corner, color=look.pale, background-color=look.night, pointer-events="none", testId=`size-${p.release}-${p.page}`)
+        text(inside ? `Page ${p.page}` : chapter(p), class=Strong, color=look.ink, max-width="100%", text-align="left", line-clamp=1)
+      if !inside:
+        if p.pages > 1:
+          button(press=pages(p.release), appearance="none", width="100%", min-height=48, display="flex", align-items="center", gap=4, aria-label=`${many(p.pages, "page")} in ${chapter(p)}`, testId=`cover-pages-${p.release}`):
+            text(many(p.pages, "page"), class=Small, color=look.sub, line-clamp=1)
+            Drawn(name="icon.onward", size=16, color=look.sub)
+        else:
+          column(width="100%", min-height=48)
+
 component PickCover:
   props:
     at: string
@@ -41,39 +78,48 @@ component PickCover:
     pick: action
   inject:
     look: Look
+    screen: Screen
   derive it = picker.gallery
+  derive inside = picker.chapter != ""
+  // Six come at a time, so six or three in a row always fill it.
+  derive roomy = screen.width >= 760
+  derive cols = roomy ? 6 : 3
+  derive from = match first(it.pictures.filter(p => p.release == picker.chapter)) { case some(p) => chapter(p), case none => "" }
+  action pages(release: string):
+    show(picker.target, release, 0)
   view:
     column(width="100%", gap=12, testId="cover-picker"):
-      text("Choose a saved page", class=Strong, color=look.ink)
+      row(width="100%", gap=4, align-items="center"):
+        if inside:
+          // The arrow lines up with the covers, and so does the cross.
+          column(position="relative", left=-12, flex-shrink=0):
+            BarButton(id="cover-chapters", icon="icon.back", says="Back to chapters", open=false, off=false, press=show(picker.target, "", 0))
+        text(inside && from != "" ? from : inside ? "Choose a page" : "Choose a cover", role="heading", aria-level=3, class=Name, color=look.ink, flex=1, min-width=0, line-clamp=1, testId="cover-heading")
+        column(position="relative", left=12, flex-shrink=0):
+          BarButton(id="cover-cancel", icon="icon.close", says="Cancel", open=false, off=false, press=show("", "", 0))
       if picker.problem != "":
-        text(picker.problem, role="alert", class=Small, color=look.sub)
+        text(picker.problem, role="alert", class=Small, color=look.alarm)
       if picker.busy:
         text("One moment…", class=Small, color=look.sub)
       elif it.pictures.isEmpty() && picker.problem == "":
         text("No saved pictures here.", class=Small, color=look.sub)
       else:
-        row(width="100%", gap=12, flex-wrap="wrap"):
-          for p in it.pictures key=`${p.release}-${p.page}`:
-            column(width="46%", align-items="flex-start", gap=4):
-              button(press=pick(p.print), appearance="none", display="flex", flex-direction="column", width="100%", gap=4, align-items="flex-start", aria-pressed=(it.current == some(p.print)), aria-label=`Use ${p.title}, page ${p.page} as the cover`, testId=`pick-${p.release}-${p.page}`):
-                Cover(src=`${at}/f/${p.print}`, sending=false, part=1, small=true)
-                text(`${p.label == "" ? p.title : p.label}, page ${p.page}`, class=Strong, color=look.ink, text-align="left", line-clamp=2)
-                if p.label != "" && p.title != p.label:
-                  text(p.title, class=Small, color=look.sub, text-align="left", line-clamp=2)
-                text(`${p.wide} × ${p.tall}${p.small ? ", small" : ""}`, class=Small, color=look.sub, text-align="left", testId=`size-${p.release}-${p.page}`)
-                if it.current == some(p.print):
-                  text("Current cover", class=Small, color=look.ink)
-              if picker.chapter == "" && p.pages > 1:
-                Plain(says="See pages", press=show(picker.target, p.release, 0), id=`cover-pages-${p.release}`)
-      if !picker.busy:
-        if picker.skip > 0 || it.next > 0:
-          row(gap=16, width="100%"):
-            if picker.skip > 0:
-              Plain(says="Previous", press=show(picker.target, picker.chapter, max(0, picker.skip - 6)), id="previous-covers")
-            if it.next > 0:
-              Plain(says="Next", press=show(picker.target, picker.chapter, it.next), id="next-covers")
-        if picker.chapter != "":
-          Plain(says="Back to chapters", press=show(picker.target, "", 0), id="cover-chapters")
-        if it.picked:
-          Plain(says="Use original cover", press=pick(""), id="cover-reset")
-      Plain(says="Cancel", press=show("", "", 0), id="cover-cancel")
+        column(width="100%", gap=(inside ? 16 : 4), testId="cover-grid"):
+          for r in range(2).filter(n => n * cols < it.pictures.length) key=r:
+            row(width="100%", gap=(roomy ? 24 : 12)):
+              for p in it.pictures.slice(r * cols, r * cols + cols) key=`${p.release}-${p.page}`:
+                Sample(p=p, at=at, now=(it.current == some(p.print)), inside=inside, mixed=it.pictures.some(o => !o.small), pick=pick, pages=pages)
+              // A short row keeps its covers the same size as a full one.
+              for gap in range(max(0, (r + 1) * cols - it.pictures.length)) key=gap:
+                column(flex=1, min-width=0)
+      if !picker.busy && (it.picked || picker.skip > 0 || it.next > 0):
+        // One line: the way back to the first cover, then the way through the rest. The arrows line up with the cross above.
+        row(width="100%", min-height=48, align-items="center", justify-content="space-between"):
+          if it.picked:
+            Quiet(says="Use original cover", press=pick(""), id="cover-reset")
+          else:
+            column(flex=1)
+          if picker.skip > 0 || it.next > 0:
+            row(position="relative", left=12, flex-shrink=0):
+              BarButton(id="covers-prev", icon="icon.back", says=(inside ? "Earlier pages" : "Earlier chapters"), open=false, off=(picker.skip <= 0), press=show(picker.target, picker.chapter, max(0, picker.skip - 6)))
+              BarButton(id="covers-next", icon="icon.onward", says=(inside ? "More pages" : "More chapters"), open=false, off=(it.next <= 0), press=show(picker.target, picker.chapter, it.next))

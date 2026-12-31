@@ -204,8 +204,10 @@ pub(crate) struct Series {
     pub(super) picked: bool,
 }
 pub(super) const SERIES: &str = "select id, place, title, works,
+    coalesce((select page.print from jacket join file on file.id = jacket.file join page on page.file = file.id
+     where jacket.place = series.place and file.hurt = 0 order by jacket.spot, jacket.file, page.spot limit 1),
     (select page.print from work join file on file.work = work.id join page on page.file = file.id where work.part = series.id
-     and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by work.spot, work.id, file.spot, file.id, page.spot limit 1),
+     and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by work.spot, work.id, file.spot, file.id, page.spot limit 1)),
     (select release from work where part = series.id order by spot limit 1), done,
     coalesce(nullif(synopsis, ''), (select blurb from work where part = series.id and blurb <> '' order by spot limit 1), ''), chapters, saved, rating, nullif(nickname, ''),
     case when jacket <> '' then (select page.print from page join file on file.id = page.file join work on work.id = page.work

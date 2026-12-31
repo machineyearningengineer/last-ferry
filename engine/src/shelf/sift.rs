@@ -156,6 +156,11 @@ impl Shelf {
         let [new, reading, read] = Stage::ALL.map(|stage| count(format!("stage = {}", stage as i64)));
         Ok(([new?, reading?, read?], count("lacks = 1".into())?))
     }
+    /// How many you're reading have a new chapter since you last opened them.
+    pub(crate) fn gained(&self) -> R<u64> {
+        let sql = format!("select count(*) from series where {}", Seen::GAINED);
+        Ok(self.db.one(&sql, [], |r| r.get::<_, i64>(0))?.unwrap_or_default().unsigned_abs())
+    }
 }
 
 #[cfg(test)]

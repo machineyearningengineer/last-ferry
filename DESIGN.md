@@ -12,8 +12,9 @@ The same everywhere, so nobody has to guess.
 |---|---|
 | A cover, or its name | Opens it. Even while it’s still arriving, paused or damaged, because you can read whatever is here |
 | The amber button | Goes straight to the page you were on |
-| Pause, beside the words | Stops that one arriving. It’s a button of its own, so it never gets in the way of opening |
-| The lamp at the top | Shows downloads and recent uploads. Pause downloads and guest sharing separately. Paired devices can still copy |
+| The ring, beside the words | Stops, pauses or carries on with that one. The mark inside says which: a square stops it, two bars pause it, an arrowhead carries on. It’s a button of its own, so it never gets in the way of opening |
+| The cross, in Downloads | Stops that one for good and takes it off the list. Comics that already finished stay |
+| Downloads, at the top | Lists everything on its way, and recent uploads. Pause downloads and guest sharing separately. Paired devices can still copy |
 | Hold a cover or a chapter | Everything else you can do with it |
 
 Pausing keeps every page that arrived. Resuming asks only for the rest. Pages arrive in reading order, and one you jump to goes first.
@@ -125,31 +126,44 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Drawn` | One of our own pictures, in any colour. The words beside it say what it means. |
 | `Lamp` | Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away from the route. |
 | `Cover` | Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the bottom like the tide, and only moves when a page arrives. |
-| `Hush` | Pauses one thing that's arriving, or carries on with it. It sits beside the words, so it never gets in the way of opening. |
+| `Hush` | Pauses one thing that's arriving, or carries on with it, inside a ring that shows how much is here. It sits beside the words, so it never gets in the way of opening. |
+| `Cross` | Takes something out of a list, or stops it. |
 | `Go` | The one main button on a screen. |
 | `Plain` | Any other button with words. |
 | `Pale` | The same, on the night, whatever theme the rest wears. |
 | `Pill` | A button only as wide as its words, beside something else. `on` is `main`, `other`, or `over` when it floats over somebody’s pictures. `label` is what a screen reader says. |
+| `TopBar` | The bar across the top, and its buttons. It's ours on a phone and on a Mac. Apple's bar on a phone would hold the whole screen still until its buttons had finished moving, so quick presses got lost. On a Mac you can drag the window by it. |
+| `BarButton` | One of the buttons in it. `open` is for one with a menu hanging from it. |
+| `Tool` | One of a few tools you hold one at a time, on the night. The one in your hand is filled in. |
+| `SeekBar` | The bar while you look for something in it. The cross empties it and brings the buttons back. |
+| `BarSeek` | The same, kept in the bar where there's room. The cross is only there when there's something to empty. |
+| `SeekLine` | One line to type in, as low as the buttons beside it. |
+| `Seek` | Somewhere to type what you're looking for. `now` puts the keyboard up as it arrives. |
+| `Stage` | What a sheet shows now. Going further in comes from the right and a step back comes from the left, the way pages do. What was there fades where it stood first, so you never read two things at once. `way` is read once, as it arrives. |
 | `Head` | The top of every sheet: what it is, and a way out. It stays put while the rest scrolls. |
 | `Bend` | One corner of a field. Only `Stub` needs it. It's solid, because a Mac can't dash a shape that follows the theme. |
 | `Stub` | The edge of a ticket, round whatever you fill in: dashes are what's still ahead. They're drawings, because a Mac paints a dashed border solid. `Field` and the others already have it. |
 | `NoteField` | A note uses the same paper and edge as a short field. Return adds a line. |
+| `NightNote` | The same on the night, beside somebody’s pictures, whatever theme the rest wears. |
 | `Field` | Somewhere to paste or type one thing. Return does the same as the button under it. |
 | `Secret` | Somewhere to type a password. Nobody can read it over your shoulder, and your device can fill it in. |
 | `NameField` | What you call something. It's kept when you leave it. |
 | `NumberField` | A number, on the keys a phone has for them. It's the only thing you came to do, so it's ready to type in. |
 | `Round` | A button with a picture, for floating over somebody's pages. |
-| `Get` | Getting something, wherever it is: one chapter, or all of them. An arrow asks for it, a ring fills as it comes, and a tick says it's here. The ring only moves when something arrives, and pressing it shows what is. `part` is how much has, from 0 to 1. |
+| `Gauge` | What pressing it does, inside a ring of how much is here. The ring is empty while it waits its turn, and goes round when something is coming but nobody can say how much (`part` is below 0). |
+| `Get` | Getting something, wherever it is: one chapter, or all of them. It's one button that does what it shows. An arrow starts it at once, a square stops it, a triangle carries on and a bent arrow tries again. A tick says it's here. |
+| `Cap` | One key on a keyboard, in the list of them. |
 | `Tag` | A short word that opens something, such as "+2". |
 | `Rail` | One stop's piece of a longer route, running down the side of a list. |
 | `Said` | What the first screen says, over the water. It's bigger on a big window, and it can wait and fade in. |
 | `Problem` | Retry a read here. A failed edit stays with the controls that made it. |
+| `Pager` | Back and on through a long list, a page at a time. Neither shows when there's nothing that way. |
 | `Quiet` | Something you may not need. It opens more, or takes something back, and never competes with the main button. |
 | `Ticket` | A link somebody can point a camera at. It's always dark on light, because some cameras need that. |
 | `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
 | `Named` | One name you can choose. Filled is chosen. |
 | `Names` | The same choice with no pictures, for names. It wraps, so there can be any number of them. |
-| `Dial` | The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with a screen reader, a keyboard or a thumb. |
+| `Dial` | The route, with a handle. It draws itself, so the handle is always right under your finger, and it works with a screen reader and a keyboard too. |
 | `Slide` | Some of it, from none to `most`. What you see is ours, and what you touch is the device's own slider. |
 | `Switch` | On or off. The stop sails across. |
 | `Swatch` | A theme to choose, wearing itself: its page, its words and a route in its own colours. |
@@ -159,9 +173,27 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 
 Draw the route once per view. When the chapter list is visible, put the count beside the language and leave the stops to the list. In About, the summary stands alone. Chapter lists and standalone summaries use the same 14-point stops and 2-point line. Leave 4 points between each stop and the next dash. A single chapter needs one stop. For two to six chapters, show each stop when all are unread or all are finished. For longer series, show the ends. While reading, use the progress route. The chapter list alone knows which chapters were skipped.
 
-Keep the title, reading action and personal choices in that order beside a wide cover. Leave 24 points between the cover and the words. Rate, Tag and Pile share a 40-point outline, a 48-point tap area, 18-point icon slots and the same semibold label. Give each named pill 12 points inside each end. Add room for the chevron on Rate. Keep 8 points between controls. In About, keep Rate and Pile together. Wrap whole controls when space runs out. The outline follows the button, including in Edit multiple series. Show a single pile by name and several by count. Use the same wide chevron for filters and rating choices. Keep button and field outlines solid, including add actions. Use ink for a selection and a lighter rule for an unset choice.
+Keep the title, reading action and personal choices in that order beside a wide cover, starting at its top, so what grows only grows down. On a phone the personal choices get the full width under the reading action. Leave 24 points between the cover and the words. Rate, Tag and Pile share a 40-point outline, a 48-point tap area, 18-point icon slots and the same semibold label. Give each named pill 12 points inside each end. The three ratings show at once, and the fill slides to the one you choose. Keep 8 points between controls. In About, keep Rate and Pile together. Wrap whole controls when space runs out. The outline follows the button, including in Edit multiple series. Show a single pile by name and several by count. Use the same wide chevron for filters and rating choices. Keep button and field outlines solid, including add actions. Use ink for a selection and a lighter rule for an unset choice.
 
-Dashes mark the route ahead, the perforated edge of a sliding rail or a place waiting for content. A cover still arriving and an empty pile can show that placeholder. The dashes belong to the missing content, never to the tap target. A plus already says what you can add.
+### What a shape means
+
+A shape says what something is, before anybody reads it. Nothing gets one for looks.
+
+| Shape | It’s | Where |
+|---|---|---|
+| A full round | Something you press | Buttons, filters and choices |
+| A card’s corner | Something that holds other things, or that you write in | Cards, sheets, menus and fields |
+| A cover’s corner | Paper | Covers and pages on the shelf |
+| No corner | The page itself, edge to edge | The reader, and the boat |
+| Dashes | Still ahead, or waiting for you | The route, a field to fill in, a tear between two kinds of thing |
+| A solid line | Here, done or pressable | The route behind you, buttons and cards |
+| Dots, like printed comics | A small round mark that stands for somebody or something without a picture | Marks only. Never a cover, the sea, a banner or behind words |
+
+### How many buttons
+
+One main button at a time, in yellow. One other, outlined, straight under it. A third is rare: it’s `Quiet`, in the middle under both, and it only opens more or takes something back. If two things do the same job, keep one. If something needs more than that, it needs another stage. A sheet never opens another sheet: it moves on a stage, with Back at its top.
+
+Dashes mark the route ahead, the perforated edge of something that slides or a place waiting for content. A cover still arriving and an empty pile can show that placeholder. The dashes belong to the missing content, never to the tap target. A plus already says what you can add.
 
 Every gap is one of these.
 
@@ -183,7 +215,7 @@ Every gap is one of these.
 ### Where a choice opens
 
 - A menu holds short commands. Open it by its button, clear of Search, and close it before opening the destination. Group related rows with a thin solid rule. Allow 36 points per row on Mac and 48 on touch. Let longer labels wrap. Keep imports under Add and shelf actions under More.
-- The left rail changes which books you see. The right rail shows details for the selected book while you browse. Only these sliding edges get perforations. When the list would squeeze the covers, slide it over the shelf as a temporary drawer.
+- The left rail changes which books you see. The right rail shows details for the selected book while you browse. Only these sliding edges, and the one between two sides of the window, get perforations. When the list would squeeze the covers, slide it over the shelf as a temporary drawer.
 - Use a sheet for a focused task with several steps, a form, or details that need more room on a narrow screen. Keep one way back to the item that opened it. Reserve a blocking confirmation for a consequential choice such as discarding a draft. Offer Undo for reversible changes.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
 - Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you.
@@ -214,11 +246,13 @@ The shelf has four layouts: covers, a list, Flow and Spines. In Flow and Spines 
 
 Piles come before the comics, in the same rows. Opening a pile replaces its stack with the name, controls and covers. Start in its own column when the controls fit. Otherwise use the next full row. The books after it move aside, and closing restores their order. Respect Reduce Motion. Whatever you’re about to drop on has a ring round it, and in an open pile a line shows where it goes. Everything you can drag, you can also do from a menu, and every drop has an Undo.
 
-The parts of your shelf are in one list: what you’re reading, what you haven’t started, what you’ve finished, what’s saved here, your piles, and the servers you’ve connected. On a Mac it sits beside the shelf, closed until you open it, and comes out by itself when you drag a comic to the edge. On a phone it’s a sheet. Each part is the same shelf with less on it, so nothing new has to be learned, and the order you pick holds everywhere.
+The parts of your shelf are in one list: what you’re reading, what you haven’t started, what you’ve finished, what’s saved here, and your piles. On a Mac it sits beside the shelf, closed until you open it, and comes out by itself when you drag a comic to the edge. On a phone it’s a sheet. Each part is the same shelf with less on it, so nothing new has to be learned, and the order you pick holds everywhere.
 
-There are three ratings, because nobody can tell a 7 from an 8. Pressing the one you chose takes it back. Tags you add look like the ones a comic came with, and you can take off either. They’re worked on where they stand. The plus turns into a tag you type in, and pressing one opens it up, with how many others have it and a way to take it off. Past nine, the rest wait behind a count.
+There are three ratings, because nobody can tell a 7 from an 8. Pressing the one you chose takes it back. Tags you add look like the ones a comic came with, and you can take off either. They’re worked on where they stand, in the same row as the rating. The plus turns into a tag you type in, no wider than 240 points, and stays put while the ones you add line up after it. Pressing one opens it up, with how many others have it and a way to take it off. Past nine, the rest wait behind a count, except while you add. A private series says so beside its chapter count, with the same hand as the menu.
 
-Filters are one short row over the shelf, and only there when you ask for them. Each pill opens a menu and then says what you chose. What’s in the search box is all there is: choosing writes it there, and typing `tag:rainy -is:read` fills in the pills. The bookmark keeps them as a view, which sits in the rail above your piles.
+Filters are one short row at the top of every part, there from the start. They narrow the part you’re in, and each part keeps its own until you clear them, so coming back finds it as you left it. Hide them and one quiet button brings them back: in the bar, or on a narrow phone where the pills will be, so the name keeps its room. Progress is left out where the part already says it. Each pill opens a menu and then says what you chose. What’s in the search box is all there is: choosing writes it there, and typing `tag:rainy -is:read` fills in the pills. A person or a tag you open never changes what a part remembers.
+
+A set of filters worth going back to becomes a tab of your own. Save, at the end of the pills, asks for a name where the pills were. Your tabs sit in the rail right under the built-in ones, and “Add a tab” is the last of them. Edit, in the same place as Save, renames one, changes what’s in it or removes it. Changing the pills in your own tab doesn’t change the tab until you save it.
 
 Pull a chapter to the left and let go to mark it read, or unread again. The word for what will happen comes in from the edge as you pull. Its sheet says the same, and can mark everything before it too, with an Undo.
 
@@ -239,7 +273,18 @@ Gaps and times are there too, but as a list to pick from. A screen writes the nu
 
 Keep the reading surface and side panels opaque. Use the theme’s panel colour, card corners and a two-point dashed rule for text fields, passwords and notes: a blank line on a ticket, waiting for you to fill it in. A solid rule is something you press. Align adjacent field edges. Return adds a line inside a note. In a search or single-line field, preserve its submit action.
 
-Use the system window controls, toolbar search, menus, file pickers, text selection and keyboard focus. Let the system handle transparency there. Keep Ferry’s own controls and content legible when transparency or motion is reduced.
+Use the system window controls, our own bar and search, menus, file pickers and text selection. What the keyboard is on wears one ring everywhere, `lamp` inside `night`, drawn by `Steer.swift`. Every key comes from the one table in `app/screens/keys.contract`. Let the system handle transparency there. Keep Ferry’s own controls and content legible when transparency or motion is reduced.
+
+### Two sides of the window
+
+A wide window can show two things at once: a shelf, a pile, a series, a chapter, your notes or your downloads. The second one stands beside the page, never over it.
+
+- Anything with a place can stand there. The button in the bar opens it, Open beside in a cover’s menu fills it, and pressing its name says what else could go there.
+- Each side keeps its own way back. What you open on a side opens on that side, and a sheet still covers both.
+- The perforated edge between them has a grip. Pull it to share out the room, and pull it off the window to put that side away. The covers follow your hand.
+- Both sides come back when Ferry opens again.
+- It takes a window at least 900 wide, and wider than it’s tall. Anything smaller shows the page alone.
+- On a Mac, a link’s address says what pressing it does, so dragging it and pressing it lead to the same place.
 
 ## Movement and focus
 
@@ -264,6 +309,6 @@ Yellow marks the primary action or current choice. Solid routes and filled stops
 
 ### Changing shelf views
 
-Keep the search field, sidebar and reading surface in place when a reader changes the sort or switches between Everything, Reading now, Not started and Finished. The selected stop changes immediately. Keep the previous shelf visible until the new rows or empty message are ready. Do not animate unrelated covers into each other. Reserve the sliding rows for opening and closing a pile.
+Keep the search field, sidebar and reading surface in place when a reader changes the sort or switches between Everything, Reading now, Not started and Finished. The selected stop changes immediately. Keep the previous shelf visible until the new rows or empty message are ready. A comic that’s in both crosses to its new place at its new size. One that’s new here, or comes from more than three rows away, docks in where it stands. Never turn one cover into another. The same goes for sorting, filtering, and the rail pushing the shelf aside. A window being pulled moves its covers at once, since your hand is already doing it.
 
-A shelf with no books offers one amber Add to shelf button. Copy a shelf and Pair a device are quieter alternatives. When the library has books but the selected view has none, say which view is empty and keep the same navigation. A pending count is never evidence of an empty library.
+A shelf with no books offers one amber Add to shelf button. Every way to add something is inside it. When the library has books but the selected view has none, say which view is empty and keep the same navigation. A pending count is never evidence of an empty library.

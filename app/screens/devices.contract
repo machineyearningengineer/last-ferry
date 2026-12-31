@@ -2,7 +2,7 @@ use Devices, ago, many, said from "./shapes.contract"
 use Field, Go, Plain, Quiet, Ticket from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 
-type Shown = { link: string, code: string }
+type Shown = { link: string, code: string, typed: string? }
 
 members App:
   // The code on the screen: `pair` for a device of yours, `invite` for somebody else, or nothing.
@@ -16,6 +16,7 @@ members App:
       code_for = ""
       code_wrong = said(e.message)
   derive code = match code_made { case some(c) => code_for == "" ? "" : c.code, case none => "" }
+  derive code_typed = match code_made { case some(c) => c.typed ?? "", case none => "" }
   action hideCode:
     code_for = ""
     code_wrong = ""
@@ -47,7 +48,7 @@ members App:
     hideCode()
     changes = changes + 1
   // Who may copy your shelf.
-  resource invited_now = invited(visit + changes) as shape string[] else empty() when top(nav).name == "seen"
+  resource invited_now = invited(visit + changes) as shape string[] else empty() when showing == "seen"
   state guest_name = ""
   action typeGuest(value: string):
     guest_name = value
@@ -88,6 +89,7 @@ component Yours:
     refused: string
     stop: action
     code: string
+    code_typed: string
     making: bool
     code_wrong: string
     copied: bool
@@ -105,9 +107,9 @@ component Yours:
     scroll(id="devices-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="devices"):
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
         if code != "":
-          Ticket(code=code, says="Point your other device’s camera at this. It works once, for 10 minutes.", copied=copied, copy=copy, close=done)
+          Ticket(code=code, typed=code_typed, says=(code_typed == "" ? "Scan it with your other device, or copy the link and open it there. It works once, for 10 minutes." : "Scan it, or type the code on your other device. It works once, for 10 minutes."), copied=copied, copy=copy, close=done)
         elif adding:
-          Field(value=link, typed=typed, send=join, hint="ferry://…", says="Pairing link", id="pair-link")
+          Field(value=link, typed=typed, send=join, hint="4827 1936", says="Pairing code", id="pair-link")
           if wrong != "":
             text(wrong, color=look.alarm, role="alert", testId="pair-wrong")
           if leaving != "":
@@ -115,7 +117,7 @@ component Yours:
           else:
             text("Only pair your own devices. They share what you’ve read.", class=Small, color=look.sub)
           Go(says=(joining ? "Pairing…" : leaving != "" ? "Leave them and pair" : "Pair"), press=join, off=(link.trim() == "" || joining), id="pair-go")
-          Quiet(says="Show a code instead", press=show, id="pair-code-instead")
+          Plain(says=(making ? "Making a code…" : "Show a code"), press=show, id="pair-code-instead")
         else:
           for d in devices key=d.id:
             column(gap=2, width="100%"):
@@ -123,8 +125,8 @@ component Yours:
               text(d.why != none ? `Couldn’t sync.${ago(d.on)}` : d.link == none ? `Connects when open.${ago(d.on)}` : d.heard == none ? "Waiting to sync" : d.unreadable > 0 ? `History synced. ${many(d.unreadable, "item")} unavailable` : "Reading history synced", class=Small, color=look.sub, testId=`device-status-${d.id}`)
           if code_wrong != "":
             text(code_wrong, color=look.alarm, role="alert", testId="code-wrong")
-          Go(says=(making ? "Making a code…" : "Add a device"), press=show, off=making, id="pair-code")
-          Plain(says="I have a link", press=more, id="devices-more")
+          Go(says=(making ? "Making a code…" : "Show a code"), press=show, off=making, id="pair-code")
+          Plain(says="Enter a code", press=more, id="devices-more")
           // Only worth saying once there's somebody to leave a note for.
           if !devices.isEmpty():
             match folder:

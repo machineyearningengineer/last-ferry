@@ -1,6 +1,7 @@
 //! What Ferry remembers about a folder. It can be thrown away and rebuilt, because the files are the truth.
 mod again;
 mod away;
+mod carry;
 mod change;
 mod chapters;
 mod checkpoint;
@@ -14,9 +15,11 @@ mod fixes;
 mod gone;
 mod health;
 mod hidden;
+mod jackets;
 pub(crate) mod liked;
 mod lists;
 mod names;
+mod news;
 mod origin;
 pub(crate) mod own;
 mod people;
@@ -46,13 +49,12 @@ pub use rows::News;
 pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, Work, told};
 use rows::{FOUND, WORK, bytes, path};
 use rusqlite::{Row, params};
-use serde_json::Value;
 pub(crate) use shown::{quoted, short, shown};
 pub(crate) use sift::{Sift, Sort, Stage};
 pub(crate) use signed::{Listed, named};
 use std::path::{Path, PathBuf};
 pub(crate) use trial::{Away as TrialHome, Put};
-pub(crate) use yours::{At, Fact, Mark, Reached, Way, same};
+pub(crate) use yours::{At, Fact, Mark, Reached, Way, kept::Adrift, notes::Note as Jot, same};
 
 /// An app’s folders on a phone move together, so store the path between them.
 fn way(from: &Path, to: &Path) -> PathBuf {
@@ -76,8 +78,12 @@ impl Shelf {
         crate::disk::make(home)?;
         let home = &home.canonicalize()?;
         let called = own::called(home, root);
-        let (db, _) = Db::open(&home.join(format!("{called}-{}.db", db::shape())), &db::IDLE)?;
-        Ok(Shelf { db, called, root: root.to_path_buf() })
+        let (db, new) = Db::open(&home.join(format!("{called}-{}.db", db::shape())), &db::IDLE)?;
+        let shelf = Shelf { db, called, root: root.to_path_buf() };
+        if new {
+            shelf.catch_up()?;
+        }
+        Ok(shelf)
     }
     /// For a program that answers many questions. Say no before it ends, so everything's tidied.
     pub fn keep_open(yes: bool) {
@@ -126,8 +132,9 @@ impl Shelf {
         if let Some(id) = id {
             self.db.run("delete from page where file = ?", [id])?;
         }
+        let jacket = self.jacket_of(short)?;
         let work = match old {
-            _ if o.pages.is_empty() => None,
+            _ if o.pages.is_empty() || jacket.is_some() => None,
             Some(work) if same => Some(work),
             _ => Some(self.work(lands.as_deref().unwrap_or(short), sealed, o.away.as_ref())?),
         };
@@ -147,6 +154,8 @@ impl Shelf {
             ],
         )?;
         let file = id.unwrap_or_else(|| self.db.last_id());
+        self.is_jacket(file, short, jacket.as_deref().filter(|_| !o.pages.is_empty()))?;
+        self.undress(short)?;
         if let Some(work) = work {
             if let Some(s) = sealed {
                 // Your own comic, back with your own seal in it. That's what you signed, so it isn't signed again.
@@ -161,13 +170,15 @@ impl Shelf {
             } else if old != Some(work) {
                 self.describe(work, self.said_beside(at).as_ref())?;
             }
+        }
+        if work.is_some() || jacket.is_some() {
             for (i, f) in o.pages.iter().enumerate() {
                 self.db.run(
                     "insert into page values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     params![
                         file,
                         i as i64,
-                        work,
+                        work.unwrap_or(0),
                         f.name,
                         f.print.as_bytes(),
                         f.kind.name(),
@@ -317,34 +328,11 @@ impl Shelf {
     }
     /// The work this page is in. If it's in several, any of them.
     pub(crate) fn work_with(&self, page: &Print) -> R<Option<i64>> {
-        self.db.one("select work from page where print = ? limit 1", [page.as_bytes()], |r| r.get(0))
+        self.db.one("select work from page where print = ? and work > 0 limit 1", [page.as_bytes()], |r| r.get(0))
     }
     /// The work with this signed list.
     pub(crate) fn work_of(&self, release: &Print) -> R<Option<Work>> {
         self.db.one(&format!("{WORK} where release = ? limit 1"), [release.as_bytes()], Work::read)
-    }
-    /// Writes something down for people and agents who follow along. The first look at a folder isn't news.
-    pub(crate) fn tell(&self, kind: &str, about: &Value) -> R<()> {
-        if self.own("known")?.is_none() {
-            return Ok(());
-        }
-        self.db.run("insert into news(at, kind, about) values(unixepoch(), ?, ?)", params![kind, about.to_string()])?;
-        self.db.run("delete from news where id <= ?", [self.db.last_id() - NEWS]).map(drop)
-    }
-    /// What happened after `after`, oldest first.
-    pub fn news(&self, after: i64, most: usize) -> R<Vec<News>> {
-        let sql = "select id, strftime('%Y-%m-%dT%H:%M:%SZ', at, 'unixepoch'), kind, about from news where id > ? order by id limit ?";
-        let rows = self
-            .db
-            .all(sql, params![after, most as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?)))?;
-        rows.into_iter()
-            .map(|(id, at, kind, about)| Ok(News { id, at, kind, about: serde_json::from_str(&about)? }))
-            .collect()
-    }
-    /// The first and last news we still have.
-    pub fn news_ends(&self) -> R<(i64, i64)> {
-        let end = |way| self.db.one(&format!("select id from news order by id {way} limit 1"), [], |r| r.get(0));
-        Ok((end("asc")?.unwrap_or(0), end("desc")?.unwrap_or(0)))
     }
 }
 #[cfg(test)]

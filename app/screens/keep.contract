@@ -1,0 +1,27 @@
+// What you keep from what you read: a star on a page or on a whole chapter.
+use Chapter from "./shapes.contract"
+
+fn has_star(c: Chapter, stars: string[500]) -> bool = stars.includes(c.release ?? "") || c.others.some(o => stars.includes(o.release ?? ""))
+
+members App:
+  // Goes up when there's more to write down.
+  state kept_times = 0
+  action keptMore:
+    kept_times = kept_times + 1
+  resource stars = starred(inside, visit) as shape string[500] else empty() when inside != ""
+  state starring_screen = ""
+  mutation star_changed as shape bool refreshes stars then keptMore
+    on failed(e):
+      changeFailed(starring_screen, "Ferry couldn’t change the star. Try again.")
+  action starIt(release: string, off: bool):
+    if release != "" && !pending(star_changed):
+      haptic("selection")
+      clearChange()
+      starring_screen = active_screen
+      send star_changed = star(release, off)
+  derive starred_here = stars.includes(release)
+  action starThis:
+    starIt(release, starred_here)
+  derive aimed_starred = stars.includes(aimed)
+  action starAimed:
+    starIt(aimed, aimed_starred)

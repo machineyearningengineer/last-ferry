@@ -4,6 +4,8 @@ use ferry_core::archive::Writer;
 use serde_json::Map;
 use std::path::PathBuf;
 
+mod place;
+
 pub(crate) struct Home(pub(crate) PathBuf);
 impl Drop for Home {
     fn drop(&mut self) {

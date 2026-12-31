@@ -1,19 +1,37 @@
 import CoreGraphics
+import Foundation
 
 /// Reader behaviour shared by the Mac and phone stages.
 extension Stage {
-  // Local to the paged reader. Text fields keep their normal responder chain.
-  static let readerKeys: [(input: String, command: Bool, action: String, title: String)] = [
-    ("f", true, "contents", "Find a chapter"),
-    ("g", true, "page", "Go to page"),
-    ("\r", true, "return", "Return after a jump"),
-  ] + (0...9).map { (String($0), false, String($0), "Go to \($0 * 10)%") }
+  /// A key from the list. What isn't about turning or looking closer is the screen's to do.
+  func press(_ key: BookKey, repeated: Bool = false) {
+    guard !repeated || BookKey.holds.contains(key.act) else { return }
+    if key.act == "leave", unzoom() { return }
+    if !does(key.act), still { shortcut(key.act == "tenth" ? key.chord : key.act) }
+  }
+  /// What a page can do by itself, or no.
+  func does(_ act: String) -> Bool {
+    switch act {
+    case "turn-left": if !pan(-1, 0) { step(look.rtl ? 1 : -1) }
+    case "turn-right": if !pan(1, 0) { step(look.rtl ? -1 : 1) }
+    case "read-on": read(1)
+    case "read-back": read(-1)
+    case "chapter-left": if still { chapterKey(right: false) }
+    case "chapter-right": if still { chapterKey(right: true) }
+    case "zoom": if !unzoom() { closer(by: 0) }
+    case "closer": closer(by: 1.5)
+    case "further": closer(by: 1 / 1.5)
+    case "bars": middle()
+    default: return false
+    }
+    return true
+  }
 
-
-  func show(_ new: Look, taps: Bool, go: (page: Int, jump: Double)) {
+  func show(_ new: Look, keys told: String, taps: Bool, go: (page: Int, jump: Double)) {
     self.taps = taps
+    if told != keyed { (keyed, keys) = (told, BookKey.all(told)) }
     // Another chapter always starts where it's told to. Folding and new settings keep your page.
-    let moved = go.jump != jump || new.rows != look.rows
+    let moved = go.jump != jump || (new.rows != look.rows && Self.prints(new.rows) != Self.prints(look.rows))
     if moved { (at, jump) = (go.page, go.jump) }
     if new != look {
       look = new
@@ -21,6 +39,11 @@ extension Stage {
     } else if moved {
       turn(to: leaf(with: at), animated: false)
     }
+  }
+
+  /// The pages without how they're paired. Pairing them another way isn't another chapter.
+  private static func prints(_ rows: String) -> [String] {
+    ((try? JSONDecoder().decode([[Page]].self, from: Data(rows.utf8))) ?? []).flatMap { $0 }.map(\.print)
   }
 
   // Shift follows the same physical direction as a page turn. Previous chapter

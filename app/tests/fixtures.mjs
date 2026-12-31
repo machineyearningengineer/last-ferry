@@ -34,12 +34,31 @@ function call(name, args = {}) {
 const counts = [undefined, null, 0, -1, 1.5, "3", 4294967296, 1, 6000, 4294967295]
 const places = []
 const shapes = []
+const paired = []
 let place, shape
 const serverCalls = []
 const searches = []
 const keptSeries = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), title: "Tide " + i, private: i % 2 === 0 }))
 export function ask({ name, told }) {
+  // One page's shape is asked of the server. The ones it has sent before are kept on this device.
+  if (name === "online-shape") {
+    shapes.push(told)
+    if (!shape) throw Error("The server didn’t answer")
+    return JSON.stringify(shape)
+  }
+  if (name === "online-shapes") return JSON.stringify([[2, 1600, 1200]])
   const args = JSON.parse(told)
+  // Stands in for the small file the device keeps. The Swift one has its own check in online.sh.
+  if (name === "online-reader") {
+    places.push(args)
+    if (args.off !== undefined) return JSON.stringify(args.off ? [] : [args.page])
+    return args.count ? JSON.stringify(place) : "true"
+  }
+  // The core has its own tests for which pages sit side by side. Here, only the cut matters.
+  if (name === "pairs") {
+    paired.push(args)
+    return JSON.stringify({ rows: args.pages.map((_, i, all) => i % 2 ? 0 : Math.min(2, all.length - i)).filter(Boolean), shift: args.shift, shifted: false })
+  }
   if (name === "feedback") {
     assert.deepEqual(Object.keys(args).sort(), ["category", "expected", "observed", "reproduction", "workaround"])
     return execFileSync(ferry, [name, root, "--category", args.category, "--expected", "--reproduction", "--workaround", "--json"], {
@@ -87,20 +106,8 @@ export function ask({ name, told }) {
   }
   return call(name, args)
 }
-// Stands in for the small file the device keeps. The Swift one has its own check in stream.sh.
-export async function onlinePlace({ told }) {
-  const args = JSON.parse(told)
-  places.push(args)
-  if (args.off !== undefined) return JSON.stringify(args.off ? [] : [args.page])
-  return args.count ? JSON.stringify(place) : "true"
-}
-export async function onlineShape({ page }) {
-  shapes.push(page)
-  if (!shape) throw Error("The server didn’t answer")
-  return JSON.stringify(shape)
-}
 function unexpected() { throw Error("Unexpected native call in this fixture") }
-export { unexpected as menuInset, unexpected as pointed, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
+export { unexpected as pointed, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder, unexpected as notebookPlace,
   unexpected as open, unexpected as save }
 export async function uncarry() { return false }
 
@@ -154,7 +161,7 @@ async function generate() {
   assert.equal(target.progress, false)
   assert.deepEqual([places, shapes], [[], []], "browsing must not request any pictures")
   assert.deepEqual(listing.things.map(t => t.local), listing.things.map(() => ""))
-  const first_open = { page: 1, marks: [], way: "auto", looks: "" }
+  const first_open = { page: 1, marks: [], way: "auto", looks: "", pairs: "", series: "Harbour" }
   const read = { id: "online/s1.a.b/c1" }
   place = first_open
   shape = { wide: 800, tall: 1200 }
@@ -162,10 +169,11 @@ async function generate() {
   assert.deepEqual([online.release, online.opening, online.series, online.label, online.way, online.chosen, online.start], ["online.c1.s1.a.b", 4, "Harbour", "Chapter 1", "ltr", false, 1])
   assert.deepEqual(online.all.map(p => p.print), [1, 2, 3, 4, 5].map(n => read.id + "/" + n))
   assert.deepEqual(JSON.parse(online.book).map(r => r.map(p => p.at)), [[1, 2], [3, 4], [5]])
+  assert.deepEqual(paired.splice(0), [{ pages: [[2, 3], [1600, 1200], [2, 3], [2, 3], [2, 3]], shift: "", flip: null }], "a page that has been here keeps its own shape")
   assert.equal(online.before, null)
   assert.equal(online.after.release, "kept", "one you kept opens from the shelf")
   assert.deepEqual(shapes, [read.id + "/1"])
-  assert.deepEqual(places.splice(0), [{ ...read, count: 5, series: "Harbour" }, { ...read, looks: "ltr" }])
+  assert.deepEqual(places.splice(0), [{ ...read, count: 5, title: "Chapter 1", series: "Harbour", next: "kept", nextTitle: "Chapter 2" }, { ...read, looks: "ltr" }])
   // Once that's known, or you've chosen, no picture is asked for before the chapter opens.
   for (const known of [{ looks: "down" }, { way: "rtl" }]) {
     place = { ...first_open, page: 3, marks: [2], ...known }
@@ -181,8 +189,8 @@ async function generate() {
   assert.equal((await app.chapter("online.c1.s1.a.b", 7, false)).way, "down")
   shape = null
   await assert.rejects(app.chapter("online.c1.s1.a.b", 8, false), /didn’t answer/)
-  await assert.rejects(app.chapter("online.gone.s1.a.b", 9, false), /doesn’t have this chapter/)
-  // Your place, bookmarks and direction never reach the engine's own, or the server.
+  await assert.rejects(app.chapter("online.gone.s1.a.b", 9, false), /unavailable/)
+  // Your place, stars and direction never reach the engine's own, or the server.
   places.length = 0
   await app.readTo("online.c1.s1.a.b", 2, false)
   assert.deepEqual(await app.mark("online.c1.s1.a.b", 2, false), [2])

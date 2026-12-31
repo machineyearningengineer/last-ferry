@@ -131,7 +131,7 @@ pub struct Room {
     out: Arc<Out>,
 }
 impl Room {
-    /// Where Ferry keeps its things.
+    /// Where Ferry keeps its things. On a Mac that's decided here, so an app beside it has to ask.
     pub fn home(&self) -> &Path {
         &self.home
     }
