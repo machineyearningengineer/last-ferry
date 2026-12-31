@@ -57,7 +57,7 @@ Each PDF can be up to 128 MiB and must allow copying. One selection can contain 
 
 On a Mac, drop a folder, CBZ, ZIP, PDF, CBR or CB7 onto the window. To put the imported series in a pile too, drop them onto its stack or the header of an open pile. The outline shows the destination. If a copied item has no readable comics, the copies stay on the shelf and the pile stays unchanged. When only some files work, the message shows how many arrived and names up to three that failed. Retry just the ones that failed to avoid duplicates.
 
-Press `/` on a Mac to search when you aren’t typing in another field. Close a sheet with Escape or its close button. Clicking behind the sheet keeps your draft open.
+Press `/` on a Mac to search when you aren’t typing in another field. Close a sheet with Escape, its close button or a click behind it. Unfinished feedback is kept.
 
 - **Find a translation.** Choose **Language** or **Translator** in the filters. Pick more than one to match any of those choices. Tags work together, so selecting two requires both. Use **Exclude** to leave out several choices. You can also type `lang:ja translator:"Blue Moon" -tag:horror -tag:crime`.
 - **Tag or rate several series.** Open **⋯** and choose **Edit multiple series**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
@@ -69,7 +69,7 @@ In **About it**, **Include on shared shelf** chooses whether the series is avail
 
 ## Privacy and feedback
 
-Open **More → Privacy** to review shelf access. To report a problem, choose **Write feedback → Review draft**. Check for private details, then save a JSON file or copy the text. You decide where to share it. [What stays on your device](../docs/privacy.md#feedback-drafts).
+Open **More → Privacy** to review shelf access. To report a problem, choose **Write feedback → Continue**. Check for private details, then save a JSON file or copy the text. You decide where to share it. [What stays on your device](../docs/privacy.md#feedback-drafts).
 
 ## Reading
 

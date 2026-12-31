@@ -2418,7 +2418,6 @@ test "you say what you made of it, and tag it where it stands":
   expect tree has "rating"
   tap "rate-loved"
   clock data
-  expect tree has "rating"
   expect name "rate-loved" == "Loved it. Select again to clear"
   expect tree has "tag-Rainy"
   // The plus turns into a tag you type in, with the ones you have under it.
@@ -2663,7 +2662,6 @@ test "About keeps the whole Rate outline tappable beside Add to pile":
   tap "about-it"
   clock settle
   clock data
-  expect layout "rating" width == layout "rating" width
   expect layout "details-piles" top == layout "rating" top
   expect layout "details-piles" left >= layout "rating" right
   expect layout "details-piles" right <= 300
@@ -2893,11 +2891,10 @@ test "select comics and give them tags and a rating in one change":
   tap "check-2"
   tap "batch-review"
   type "batch-tags" "Blue, Sea"
-  expect layout "rating" width == layout "rating" width
   tap "rate-no"
   expect name "rate-no" == "Not for me. Select again to clear"
   tap "rate-no"
-  expect tree has "rating"
+  expect name "rate-no" == "Not for me"
   expect tree missing "batch-replace"
   tap "rate-liked"
   expect name "rate-liked" == "Liked it. Select again to clear"
@@ -4173,11 +4170,10 @@ test "choosing a rating again clears the check and the pill":
   tap "rate-loved"
   clock data
   expect name "rate-loved" == "Loved it. Select again to clear"
-  expect name "rate-loved" == "Loved it. Select again to clear"
   answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":[],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
   tap "rate-loved"
   clock data
-  expect tree has "rating"
+  expect name "rate-loved" == "Loved it"
 
 test "adding the first tag keeps the full editor ready for another":
   size 402x874

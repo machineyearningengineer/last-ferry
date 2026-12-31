@@ -231,7 +231,7 @@ Pull a chapter to the left and let go to mark it read, or unread again. The word
 
 Colours, sizes, corners and icons are in [`brand/look.json`](brand/look.json). Change one, then run `cargo gate make`. The site, the app and the tables on this page follow.
 
-Gaps and times are there too, but as a list to pick from. A screen writes the number, and `cargo gate` refuses one that isn’t on the list. It checks the app, not the site.
+Gaps and times are there too, but as a list to pick from. A screen writes the number, and `cargo gate` refuses one that isn’t on the list. It checks those in the app only. In the site’s stylesheets it refuses a copy of a named colour, and a curve that isn’t ours.
 
 `cargo gate` refuses words too faint to read, a colour that a theme couldn’t reach, buttons too small to press, a screen that picks its own colour, size, gap, corner or time, a word we don’t say, and a table here that’s out of date.
 

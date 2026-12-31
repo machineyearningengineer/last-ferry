@@ -1566,15 +1566,19 @@ component App:
     let under = left_id == "" ? nav : push(nav, left_in == "there" ? path("there", left_id, left_title) : path("series", left_id, left_title))
     picked_up = true
     if top(nav).name == "home" && (chapter != "" || left_in != ""):
-      came_back = chapter
-      // Forgotten until it has been up for a moment. A chapter that can't be opened mustn't be waiting every time.
+      came_back = chapter != "" ? chapter : left_id
+      // Forgotten until it has been up for a moment. Something that can't be opened mustn't be waiting every time.
+      // A chapter that can't leaves its series to go back to, and a series that can't leaves the shelf.
       left_open = ""
+      if chapter == "":
+        left_in = ""
+        left_id = ""
       in_hand = ""
       fresh(0)
       bars = true
       nav = chapter != "" ? push(under, path("read", chapter)) : under
   task leave_mark when picked_up key=`${open_now} ${in_now} ${id_now}`:
-    after((came_back != "" && came_back == open_now ? 2000 : 1), leaveMark)
+    after((came_back != "" && came_back == (open_now != "" ? open_now : id_now) ? 2000 : 1), leaveMark)
   action leaveMark:
     left_open = open_now
     left_in = in_now

@@ -41,9 +41,13 @@ impl Drop for Out {
         }
     }
 }
+/// Whether anything on this computer is at that port.
+fn taken(port: u16) -> bool {
+    TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(200)).is_ok()
+}
 impl Open {
     fn answers(&self) -> bool {
-        TcpStream::connect_timeout(&([127, 0, 0, 1], self.port).into(), Duration::from_millis(200)).is_ok()
+        taken(self.port)
     }
     /// It's waiting for somebody, so somebody has to knock before it notices.
     fn shut(&self) {
@@ -70,15 +74,22 @@ pub(crate) fn again(out: &Arc<Out>, folder: &Path, home: &Path) -> R<()> {
 pub(crate) fn open(out: &Arc<Out>, folder: &Path, home: &Path) -> R<()> {
     disk::sharing(home)?;
     let mut held = out.0.lock().unwrap_or_else(PoisonError::into_inner);
-    if held.as_ref().is_some_and(Open::answers) {
-        return Ok(());
-    }
     let shelf = Shelf::open(home, folder)?;
+    if let Some(open) = held.as_ref().filter(|open| open.answers()) {
+        // This device may be on another network by now, or a `ferry share` that's only for this computer said there's no door.
+        return shelf.set("door", &place(home, open.port)?);
+    }
+    // A phone takes the door away while an app sleeps. Whoever kept that one has to stop, or two would say where we are.
+    if let Some(old) = held.take() {
+        old.shut();
+    }
     if devices::door(&shelf)?.is_some() {
         return Ok(());
     }
     // The usual place, so a device that's away finds this one where it was. Anywhere will do if that's taken.
-    let door = TcpListener::bind(("0.0.0.0", PORT)).or_else(|_| TcpListener::bind(("0.0.0.0", 0)))?;
+    // A Ferry that's only for this computer can have a port that still looks free from outside.
+    let usual = if taken(PORT) { 0 } else { PORT };
+    let door = TcpListener::bind(("0.0.0.0", usual)).or_else(|_| TcpListener::bind(("0.0.0.0", 0)))?;
     let port = door.local_addr()?.port();
     let (key, private, on) = (disk::key(home)?, tls::server()?, Arc::new(AtomicBool::new(true)));
     shelf.set("door", &place(home, port)?)?;
@@ -91,9 +102,9 @@ pub(crate) fn open(out: &Arc<Out>, folder: &Path, home: &Path) -> R<()> {
     Ok(())
 }
 fn keep(shelf: &Shelf, home: &Path, port: u16, on: &AtomicBool, out: &Weak<Out>) {
-    loop {
+    let done = loop {
         thread::sleep(OFTEN);
-        let Some(out) = out.upgrade().filter(|_| on.load(Ordering::Acquire)) else { break };
+        let Some(out) = out.upgrade().filter(|_| on.load(Ordering::Acquire)) else { break false };
         if needed(shelf, home).unwrap_or(true) {
             if let Err(e) = devices::once(shelf, home, place(home, port).ok()) {
                 eprintln!("ferry: {e}");
@@ -103,10 +114,12 @@ fn keep(shelf: &Shelf, home: &Path, port: u16, on: &AtomicBool, out: &Weak<Out>)
         if let Some(open) = out.0.lock().unwrap_or_else(PoisonError::into_inner).take_if(|open| open.port == port) {
             open.shut();
         }
-        break;
+        break true;
+    };
+    // Nobody should be sent to a door that's shut. Another may be open by now, and that one stays.
+    if done || matches!(devices::door(shelf), Ok(None)) {
+        let _ = shelf.set("door", "");
     }
-    // Nobody should be sent to a door that's shut.
-    let _ = shelf.set("door", "");
 }
 
 /// How many squares a pairing code has along each side, with the empty edge that cameras look for. It's always the same,
@@ -140,6 +153,7 @@ pub(crate) fn drawn(link: &str) -> R<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write as _};
 
     #[test]
     fn every_pairing_link_is_drawn_the_same_size() {
@@ -152,5 +166,29 @@ mod tests {
             assert!((1000..2048).contains(&steps), "Exact would draw nothing for {steps} steps");
         }
         assert!(drawn(&"a".repeat(400)).is_err());
+    }
+
+    /// What somebody with no invitation hears at a door on this computer, once its shelf is public.
+    fn stranger(name: &str, app: bool) -> String {
+        let home = crate::entry::tests::Home::new(name);
+        let (at, folder) = (home.0.join("home"), home.0.join("comics").canonicalize().unwrap());
+        std::fs::create_dir_all(&at).unwrap();
+        home.ask("public", serde_json::json!({})).unwrap();
+        let door = TcpListener::bind("127.0.0.1:0").unwrap();
+        let (to, key) = (door.local_addr().unwrap(), disk::key(&at).unwrap());
+        let out = app.then(|| Arc::new(AtomicBool::new(true)));
+        let pass = Pass { secret: owner::fresh().unwrap(), app, out };
+        let (shelf, private) = (Shelf::open(&at, &folder).unwrap(), tls::server().unwrap());
+        thread::spawn(move || share::run(shelf, at, key, private, door, pass));
+        let mut s = TcpStream::connect(to).unwrap();
+        write!(s, "GET /who HTTP/1.1\r\nhost: {to}\r\nconnection: close\r\n\r\n").unwrap();
+        let mut said = String::new();
+        s.read_to_string(&mut said).unwrap();
+        said.lines().next().unwrap_or_default().to_string()
+    }
+    #[test]
+    fn a_public_shelf_is_only_open_to_everybody_where_somebody_shared_it() {
+        assert_eq!(stranger("out-shared", false), "HTTP/1.1 200 OK");
+        assert_eq!(stranger("out-app", true), "HTTP/1.1 404 Not Here");
     }
 }
