@@ -134,6 +134,8 @@ members App:
     // What you were writing belongs to the chapter you wrote it in.
     if desk > 0:
       saveNote()
+      desk_tries = 3
+      keptMore()
     desk_leaving = false
     desk = 0
     target = from

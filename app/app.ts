@@ -480,16 +480,19 @@ export async function writtenIn(release: string, _opening: number): Promise<{ re
   return { release, raw: JSON.stringify(drawn), all: notes.map(noted) };
 }
 // `how` is what it's about: a note, a highlight, a line or taking it away. Says the id of something new, and nothing otherwise.
+// `@` and the desk's number, then the page's own note as the desk opened, is that note. Writing more before the first is kept
+// doesn't start another, and a note the desk never showed is left alone.
+let pageNote = { desk: "", id: "" };
 export async function jot(release: string, page: number, id: string, how: string, text: string, boxes: string): Promise<string> {
-  // A page has one note of its own. Which one is looked up here, so writing more before the first is kept doesn't start another.
-  if (how === "note" && !id) {
-    const { notes } = await act("notes", { release });
-    id = notes.map(noted).find((n: ReturnType<typeof noted>) => n.page === page && n.kind === "page")?.id ?? "";
+  const desk = how === "note" && id.startsWith("@") ? id : "";
+  if (desk) {
+    id = pageNote.desk === desk ? pageNote.id : desk.split(" ")[1] ?? "";
     if (!text && !id) return "";
     if (!text) how = "off";
   }
   const what = how === "off" ? { off: true } : how === "note" ? { note: text } : how === "pen" ? { line: text, pen: 45 } : { boxes, ...(text ? { quote: text } : {}) };
   const made = await act("note", { release, page, ...(id ? { id } : {}), ...what });
+  if (desk) pageNote = { desk, id: how === "off" ? "" : id || made.id };
   return id || how === "note" ? "" : made.id;
 }
 // The latest first. However many lines you drew on a page, it's one drawing.

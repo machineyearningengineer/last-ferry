@@ -6,9 +6,9 @@ use { page-desk, Lit } from "local/ferry"
 
 fn note_says(n: Noted) -> string = n.quote != "" && n.note != "" ? `“${n.quote}” ${n.note}` : n.quote != "" ? `“${n.quote}”` : n.note != "" ? n.note : n.kind == "pen" ? "Drawing" : "Highlight"
 
-// What a note says now: what you wrote since the desk opened, or else what the page had. Without an id, it's the page's own.
-fn note_now(said: Said[], here: Noted[], id: string) -> string:
-  let was = first(here.filter(n => id == "" ? n.kind == "page" : n.id == id).map(n => n.note)) ?? ""
+// What a note says now: what you wrote since the desk opened, or else what the page had. Without an id, it's the page's own, which was `own`.
+fn note_now(said: Said[], here: Noted[], id: string, own: string) -> string:
+  let was = first(here.filter(n => n.id == (id == "" ? own : id)).map(n => n.note)) ?? ""
   first(said.filter(s => s.on == id).map(s => s.note)) ?? was
 
 members App:
@@ -17,7 +17,14 @@ members App:
   derive kept_all = written.release == release ? written.all : []
   // The page that's open for writing. Nothing is open at 0.
   state desk = 0
+  // The same page, still known once it's shut.
+  state desk_at = 0
+  state desk_tries = 0
   state desk_tool = "light"
+  // Which time it's open, and the page's own note as it opened. Another device can add one meanwhile, and that isn't yours to write over.
+  state desk_visit = 0
+  state desk_own = ""
+  derive desk_page = `@${desk_visit} ${desk_own}`
   // What's chosen on it. Without a choice, the note is about the whole page.
   state desk_on = ""
   state desk_note = ""
@@ -52,6 +59,10 @@ members App:
     if ready && n > 0:
       closeMenu()
       desk = n
+      desk_at = n
+      desk_tries = 0
+      desk_visit = desk_visit + 1
+      desk_own = first(kept_all.filter(x => x.page == n && x.kind == "page").map(x => x.id)) ?? ""
       desk_release = release
       desk_tool = "light"
       desk_on = ""
@@ -69,17 +80,17 @@ members App:
     // While you're still writing, it's written down once, at the end.
     if desk == 0:
       keptMore()
-    elif (what == "light" || what == "pen") && id != "" && !desk_made.includes(id):
+    elif (what == `light ${desk_visit}` || what == `pen ${desk_visit}`) && id != "" && !desk_made.includes(id):
       desk_made = desk_made.concat([id]).slice(-500)
       // Something you just highlighted is what the next words are about.
-      if what == "light" && desk_tool == "light" && !desk_typed:
+      if what == `light ${desk_visit}` && desk_tool == "light" && !desk_typed:
         desk_on = id
         desk_note = ""
   derive desk_said_too = desk_typed ? desk_said.filter(s => s.on != desk_on).concat([Said(on=desk_on, note=desk_note.trim(), kept=true)]).slice(-500) : desk_said
   derive desk_sent_too = desk_typed ? desk_sent.concat([`note ${desk_on}`]).slice(-500) : desk_sent
   action sendNote:
     if desk_typed:
-      send jotted = jot(desk_release, desk, desk_on, "note", desk_note.trim(), "")
+      send jotted = jot(desk_release, desk, desk_on == "" ? desk_page : desk_on, "note", desk_note.trim(), "")
   action saveNote:
     sendNote()
     desk_said = desk_said_too.slice(-500)
@@ -90,17 +101,17 @@ members App:
     sendNote()
     send jotted = jot(desk_release, desk, "", "light", it.quote, it.boxes)
     desk_said = desk_said_too.slice(-500)
-    desk_sent = desk_sent_too.concat(["light"]).slice(-500)
+    desk_sent = desk_sent_too.concat([`light ${desk_visit}`]).slice(-500)
     desk_typed = false
     desk_wrong = false
     haptic("selection")
   action drewIt(line: string):
-    desk_sent = desk_sent.concat(["pen"]).slice(-500)
+    desk_sent = desk_sent.concat([`pen ${desk_visit}`]).slice(-500)
     desk_wrong = false
     send jotted = jot(desk_release, desk, "", "pen", line, "")
   action choseIt(id: string):
     if id != desk_on:
-      let now = note_now(desk_said, desk_here, id)
+      let now = note_now(desk_said, desk_here, id, desk_own)
       saveNote()
       desk_on = id
       desk_note = now
@@ -108,7 +119,7 @@ members App:
     desk_note = value
     desk_typed = true
   action pickTool(name: string):
-    let now = desk_on == "" ? desk_note : note_now(desk_said, desk_here, "")
+    let now = desk_on == "" ? desk_note : note_now(desk_said, desk_here, "", desk_own)
     saveNote()
     desk_on = ""
     desk_note = now
@@ -116,7 +127,7 @@ members App:
     haptic("selection")
   action removeIt(id: string):
     if id != "":
-      let page_note = note_now(desk_said, desk_here, "")
+      let page_note = note_now(desk_said, desk_here, "", desk_own)
       if desk_on == id:
         desk_on = ""
         desk_note = page_note
@@ -142,14 +153,23 @@ members App:
     if desk_typed:
       saveNote()
     else:
-      match first(desk_said.filter(s => !s.kept)):
-        some(s):
-          desk_said = desk_said.map(x => x.on == s.on ? Said(on=x.on, note=x.note, kept=true) : x)
-          desk_sent = [`note ${s.on}`]
-          desk_wrong = false
-          send jotted = jot(desk_release, desk, s.on, "note", s.note, "")
-        none:
-          shutDesk()
+      if desk_said.every(s => s.kept):
+        shutDesk()
+      else:
+        sendRest()
+  action sendRest:
+    match first(desk_said.filter(s => !s.kept)):
+      some(s):
+        desk_said = desk_said.map(x => x.on == s.on ? Said(on=x.on, note=x.note, kept=true) : x)
+        desk_sent = [`note ${s.on}`]
+        desk_wrong = false
+        desk_tries = desk_tries - 1
+        send jotted = jot(desk_release, desk_at, s.on == "" ? desk_page : s.on, "note", s.note, "")
+      none:
+        desk_tries = 0
+  // The chapter can change before everything is kept. What's left is tried a few times more.
+  task desk_rest when desk == 0 && desk_tries > 0 && desk_sent.isEmpty() && desk_said.some(s => !s.kept):
+    after(1, sendRest)
   action shutDesk:
     desk = 0
     desk_on = ""

@@ -124,15 +124,20 @@ async function check() {
   // A page has one note of its own, however often you write before Ferry says what it's called.
   const kept = (id, page, more) => ({ id, page, note: "", quote: "", boxes: [], line: [], ...more })
   const told = (...expected) => assert.deepEqual(asked.splice(0), expected)
-  assert.equal(await jot("r", 3, "", "note", "One", ""), "")
+  assert.equal(await jot("r", 3, "@1 ", "note", "One", ""), "")
   told(["note", { release: "r", page: 3, note: "One" }])
-  notes = [kept("1", 3, { boxes: [[1, 1, 1, 1]] }), kept("2", 4, { note: "Four" }), kept("3", 3, { note: "One" })]
-  await jot("r", 3, "", "note", "One more", "")
-  told(["note", { release: "r", page: 3, id: "3", note: "One more" }])
-  await jot("r", 3, "", "note", "", "")
-  told(["note", { release: "r", page: 3, id: "3", off: true }])
-  await jot("r", 5, "", "note", "", "")
+  await jot("r", 3, "@1 ", "note", "One more", "")
+  told(["note", { release: "r", page: 3, id: "9", note: "One more" }])
+  await jot("r", 3, "@1 ", "note", "", "")
+  told(["note", { release: "r", page: 3, id: "9", off: true }])
+  await jot("r", 3, "@1 ", "note", "", "")
   told()
+  // The next desk opened on a note, and stays with it. One it never showed isn't touched.
+  await jot("r", 3, "@2 4", "note", "Two", "")
+  await jot("r", 3, "@2 4", "note", "Two more", "")
+  told(["note", { release: "r", page: 3, id: "4", note: "Two" }], ["note", { release: "r", page: 3, id: "4", note: "Two more" }])
+  await jot("r", 3, "@3 ", "note", "Mine", "")
+  told(["note", { release: "r", page: 3, note: "Mine" }])
   assert.equal(await jot("r", 3, "", "light", "Sea", "1 1 1 1"), "9")
   told(["note", { release: "r", page: 3, boxes: "1 1 1 1", quote: "Sea" }])
   // A folder that can't be used leaves the one before it.

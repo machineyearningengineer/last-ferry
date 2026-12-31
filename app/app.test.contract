@@ -535,8 +535,11 @@ test "a note about a page is kept when you’re done, and is there next time":
   clock data
   clock +1
   expect tree missing "desk"
+  // It opened on nothing, so a note that came meanwhile wasn't this one. The next time, it is.
+  expect state desk_page == "@1 "
   tap "reader-links"
   tap "reader-write"
+  expect state desk_page == "@2 n1"
   expect state desk_note == "Come back"
   tap "tool-pen"
   expect tree missing "desk-note"
@@ -665,11 +668,20 @@ test "a note you were writing is kept when the chapter changes":
   tap "reader-write"
   clock data
   type "desk-note" "Come back"
-  // This only passes if the note is sent.
+  // This only passes if the note is sent, and sent again.
   fail call "jot" as unavailable times 1
   tap "next"
   clock data
   expect tree missing "desk"
+  expect state desk_tries == 3
+  answer call "jot" with ""
+  clock +1
+  clock data
+  expect state desk_tries == 2
+  expect state desk_wrong == false
+  clock +1
+  clock data
+  expect state desk_tries == 2
 
 test "everything you wrote is in one list that opens its page":
   size 466x678
