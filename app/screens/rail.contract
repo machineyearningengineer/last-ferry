@@ -1,6 +1,6 @@
 // Which part of the shelf you're looking at. On a Mac it stays beside the shelf, and on a phone it's a sheet.
 use Kept from "./filter.contract"
-use Heap from "./shapes.contract"
+use Heap, Host from "./shapes.contract"
 use Stack from "./piles.contract"
 use Drawn, Stop from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
@@ -16,6 +16,10 @@ fn bare_view(show: string) -> string = show == "reading" ? "You’re not in the 
 
 component Rail:
   props:
+    // The servers you've connected.
+    sources: Host[100]
+    browse_source: action
+    manage_sources: action
     all: View[]
     show: string
     piles: Heap[200]
@@ -57,6 +61,18 @@ component Rail:
               Way(says=h.title, n=h.count, on=(show == `pile ${h.id}`), mac=mac, covers=h.covers, heap=true, at=at, press=pick(`pile ${h.id}`), id=`view-${h.id}`)
               if aim == `rail ${h.id}`:
                 column(position="absolute", inset=0, border-width=2, border-style="solid", border-color=look.ink, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true)
+          row(width="100%", align-items="center", box-sizing="border-box", padding=`${mac ? 8 : 12}px 0 0 12px`):
+            text("Servers", role="heading", aria-level=3, class=Small, color=look.sub, flex=1)
+            if !sources.isEmpty():
+              button(press=manage_sources, appearance="none", width=48, min-height=(mac ? 36 : 48), display="flex", align-items="center", justify-content="center", aria-label="Manage servers", testId="browse-manage"):
+                image("symbol:more", width=16, height=16, color=look.sub, aria-hidden=true)
+          for s in sources key=s.at:
+            button(press=browse_source(s.at, s.title), appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, display="flex", align-items="center", testId=`browse-source-${s.at}`, aria-label=`Browse ${s.title}`):
+              text(s.title, class=Strong, color=look.ink, flex=1, min-width=0, line-clamp=1, text-align="left")
+          if sources.isEmpty():
+            button(press=manage_sources, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, display="flex", align-items="center", gap=8, testId="browse-add"):
+              image("symbol:plus", width=14, height=14, color=look.sub, aria-hidden=true)
+              text("Connect a server", class=Small, color=look.sub, text-align="left")
           if !people.isEmpty():
             text("People", role="heading", aria-level=3, class=Small, color=look.sub, padding=`${mac ? 16 : 20}px 12px 4px`)
           for p in people key=p.where:

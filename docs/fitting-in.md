@@ -199,7 +199,11 @@ The same local operation is available to a person on the command line. Start wit
 
 **Streaming can change your bookmark on the server.** Ferry cannot verify the installed server version from its catalogue. [Kavita 0.9.2.0 honored the opt-out in our trial](../research/server-pages.md). A different deployment may move your saved place forward or backward when it serves a page.
 
-In **From a server**, press **Read** beside a book. Choose **Continue streaming** to request the first image, or go back without requesting it. Use the arrows to turn pages. Moving the slider shows a page number. Let go to fetch that page. **Try again** asks for the same page after a failure. Leaving the book takes you back to its listing. Choose **Keep** to read offline or remember your place.
+In **From a server**, press **Read** beside a book. Choose **Continue streaming** to request the first image, or go back without requesting it. Ferry asks once for each server while the app is open. The book opens in the reader you use for your shelf, and fetches a few pages ahead of you. A slow page holds up nothing else, and one that fails is asked for again by itself. Moving the slider shows a page number. Let go to fetch that page.
+
+The catalogue doesn’t say which way a book reads. If its first page is at least twice as tall as it’s wide, it opens as one long strip, and otherwise left to right. Change it under **AA**. Your choice stays with that series on that server. **Next chapter** follows the order the server lists them in.
+
+Ferry keeps your page and bookmarks for these books [on this device](privacy.md#whats-written-down). They aren’t in **Bookmarks** and don’t reach your other devices. Choose **Keep** for those, or to read offline.
 
 On the command line, use `ferry browse --at NAME ~/Comics --json`. For a book with a `stream_pages` count, use the catalogue’s `at` and the book’s `book` to ask for one picture.
 
@@ -209,7 +213,7 @@ ferry server-page AT BOOK ~/Desktop/sample --page 3 --width 1200 ~/Comics
 
 Ferry checks the current catalogue and asks for page 3 without downloading the archive. Leave off `--page` for page 1. Servers with a width option get a request for up to 1600 pixels unless you choose another width. Give a new filename outside your shelf and Ferry’s data folder. Ferry adds the picture’s extension if you omit it.
 
-This needs a book with a download link and a compatible [OPDS page stream](https://vaemendis.net/opds-pse/) on the same server. Ferry checks the picture header and size. There’s no publisher signature for the picture. The server sees which page you request and may record it. Ferry leaves your shelf and local reading place alone. The Apple apps can stream pictures up to 16 MiB each. For a larger page, keep the book.
+This needs a book with a download link and a compatible [OPDS page stream](https://vaemendis.net/opds-pse/) on the same server. Ferry checks the picture header and size. There’s no publisher signature for the picture. The server sees which page you request and may record it. This command leaves your shelf and local reading place alone. The Apple apps can stream pictures up to 16 MiB each. For a larger page, keep the book.
 
 ### Compare reading progress
 

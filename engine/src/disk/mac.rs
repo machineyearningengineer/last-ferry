@@ -84,6 +84,15 @@ mod tests {
         fs::write(common.join("yours.db"), "cli")?;
         assert_eq!(both()?, [common.clone(), common.clone()]);
         sharing(&common)?;
+        // An app keeps files of its own in the folder it was given. In the other one, a single new file wins, and the next
+        // start opens an empty shelf.
+        fs::write(app_home(old.clone())?.join("online.json"), "{}")?;
+        assert_eq!(both()?, [common.clone(), common.clone()]);
+        fs::write(old.join("online.json"), "{}")?;
+        assert_eq!(both()?, [old.clone(), common.clone()]);
+        for home in [&old, &common] {
+            fs::remove_file(home.join("online.json"))?;
+        }
         fs::write(old.join("yours.db"), "app")?;
         assert_eq!(both()?, [old.clone(), common.clone()]);
         assert!(sharing(&common).is_err() && sharing(&old).is_err());

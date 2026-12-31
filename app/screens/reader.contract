@@ -1,14 +1,17 @@
-use Gaps, Open, Strip, many from "./shapes.contract"
+use Gaps, Open, Strip, many, Page from "./shapes.contract"
 use Dial, Names, Pick from "../look/choice.contract"
 use Entry, Go, Pale, Round, chevron from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
-use { book-pages, give, long-page, strip-place, Spot } from "local/ferry"
+use { book-pages, give, long-page, strip-place, PageSize, Spot } from "local/ferry"
 
 // A page covers an interval. In a 100-page chapter the 50% boundary starts page 51.
 fn pageAtPercent(total: number, percent: number) -> number = min(total, 1 + floor(total * percent / 100))
 
 // What the last leaf says.
 fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
+
+// How wide a page is for its height. A page from a server says so itself once it's here.
+fn ratio(p: Page, sizes: PageSize[5000]) -> number = first(sizes.filter(s => s.key == p.print).map(s => s.ratio)) ?? p.wide / p.tall
 
 // Where you are, and everything you can do about it.
 members App:
@@ -29,7 +32,15 @@ members App:
   state opening = 0
   state linked_open = false
   state previewing_link = false
-  resource it = chapter(release, opening, linked_open) as shape Open else empty() when release != ""
+  // A chapter you're reading from a server, without keeping it. Nothing is asked for before you've read what that means there.
+  derive online = release.startsWith("online.")
+  derive its_server = release.split(".").slice(2, 3).join("")
+  state agreed: string[100] = []
+  derive unasked = online && !agreed.includes(its_server)
+  action agreeStream:
+    if online:
+      agreed = agreed.concat([its_server]).slice(-100)
+  resource it = chapter(release, opening, linked_open) as shape Open else empty() when release != "" && !unasked
   derive ready = it.release == some(release) && (it.opening ?? opening) == opening
   action retryChapter:
     refresh it
@@ -121,7 +132,8 @@ members App:
     back_to = 0
     drag = 0
   action turned(s: Spot):
-    let moved_page = here > 0 && s.at != here
+    // A pair can split when one of its pages turns out to be wide. That leaves you where you were.
+    let moved_page = here > 0 && (s.at < here || s.at > last)
     let save_turn = !previewing_link || moved_page
     if moved_page:
       previewing_link = false
@@ -248,7 +260,7 @@ members App:
     share_problem = ""
     mark_problem = ""
   action held(n: number):
-    match first(it.all.filter(p => p.at == n && p.opens)):
+    match first(it.all.filter(p => p.at == n && p.opens && !online)):
       some(p):
         haptic("impact-light")
         share_problem = ""
@@ -281,12 +293,16 @@ members App:
     send chosen = turn(it.id ?? "", name)
 
   // A long strip scrolls, so where you are is the first page with at least half of it showing.
+  state sizes: PageSize[5000] = []
+  action measured(size: PageSize):
+    if size.ratio > 0 && !sizes.some(s => s.key == size.key):
+      sizes = sizes.concat([size]).slice(-5000)
   state top_page = 0
   state gone = 0
   action moved(x: number, y: number, e: ScrollEvent):
     top_page = parseNumber(e.firstVisibleKey ?? "") ?? top_page
     gone = e.firstVisibleOffset
-  derive half = first(it.all.filter(p => p.at == max(1, top_page)).map(p => p.tall / p.wide * screen.width * share / 200)) ?? 0
+  derive half = first(it.all.filter(p => p.at == max(1, top_page)).map(p => screen.width / ratio(p, sizes) * share / 200)) ?? 0
   action rested:
     let n = min(total, max(1, gone > half ? top_page + 1 : top_page))
     if n != here:
@@ -310,6 +326,9 @@ members App:
 
 component Reader:
   props:
+    online: bool
+    sizes: PageSize[5000]
+    measure: action
     it: Open
     absent: number[5000]
     at: string
@@ -352,8 +371,8 @@ component Reader:
                   elif absent.includes(p.at):
                     column(width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), align-items="center", justify-content="center"):
                       text(`${p.at}`, class=Name, color=look.mist, aria-hidden=true)
-                  elif p.wide > 0 && p.tall >= 8192 && p.tall >= p.wide * 4:
-                    long-page(source=`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), pointer-events="none", aria-hidden=true, testId=`tiles-${p.at}`)
+                  elif online || (p.wide > 0 && p.tall >= 8192 && p.tall >= p.wide * 4):
+                    long-page(measured=measure, source=`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=ratio(p, sizes), pointer-events="none", aria-hidden=true, testId=`tiles-${p.at}`)
                   else:
                     image(`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
                   // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
@@ -365,7 +384,8 @@ component Reader:
                 // The last 140 is kept clear for the controls that float there.
                 column(gap=20, align-items="center", padding=`64px 32px ${140}px`):
                   text(ending(it), text-align="center", white-space="pre-line", class=Name)
-                  Pale(says="Discuss this chapter", press=discuss, id="end-discussion")
+                  if !online:
+                    Pale(says="Discuss this chapter", press=discuss, id="end-discussion")
                   if it.after != none:
                     column(width="100%", max-width="22rem"):
                       Go(says="Go on", press=next, off=false, id="go-on")
@@ -407,6 +427,7 @@ component PageEntry:
 // They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
 component Bars:
   props:
+    online: bool
     docked: bool
     it: Open
     stuck: bool
@@ -472,7 +493,8 @@ component Bars:
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if link_note != "":
           text(link_note, role="status", class=Small, color=look.pale, background-color=look.night, padding="12px 20px", border-radius=look.card_corner, max-width="100%", box-sizing="border-box", testId="reader-link-note")
-        if drag > 0:
+        // Only letting go asks a server for a page.
+        if drag > 0 && !online:
           column(width=control_width, align-items="center"):
             match under:
               some(p):
@@ -483,7 +505,7 @@ component Bars:
                     text("This version can’t open this yet", class=Small, color=look.pale, text-align="center")
               none:
                 column(height=0)
-        elif it.way != "down" && last == total && total > 0 && back_to == 0:
+        elif !online && it.way != "down" && last == total && total > 0 && back_to == 0:
           button(press=discuss, appearance="none", min-height=48, padding="0 20px", border-radius=look.pill_corner, background-color=look.night, display="flex", align-items="center", pointer-events="auto", testId="end-discussion"):
             text("Discuss this chapter", class=Strong, color=look.pale)
         elif back_to > 0:
@@ -505,24 +527,26 @@ component Bars:
             button(press=enter_page, appearance="none", min-height=48, min-width=48, padding="0 8px", display="flex", align-items="center", justify-content="center", aria-label=`Page ${page_count}. Go to page`, testId="page-entry"):
               text(page_count, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="count")
             row(flex=1, min-width=48, justify-content="flex-end"):
-              button(popovertarget="reader-link-menu", aria-haspopup="menu", buttonStyle="plain", color=look.pale, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="More chapter actions", testId="reader-links"):
-                image("symbol:more")
-              column(id="reader-link-menu", popover="auto", role="menu", aria-label="Chapter actions"):
-                if can_share:
-                  button(press=share_page(on), popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-share-page"):
-                    text(last > on ? `Share page ${on}` : "Share page")
-                if can_share_last:
-                  button(press=share_page(last), popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-share-last"):
-                    text(`Share page ${last}`)
-                button(press=copy_link(on), disabled=linking, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-page"):
-                  text(`Copy page ${on} link`)
-                if last > on:
-                  button(press=copy_link(last), disabled=linking, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-last"):
-                    text(`Copy page ${last} link`)
-                button(press=copy_link(0), disabled=linking, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-chapter"):
-                  text("Copy chapter link")
-                button(press=discuss, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-discuss"):
-                  text("Discuss this chapter")
-                if !it.others.isEmpty():
-                  button(press=editions, popovertarget="reader-link-menu", popovertargetaction="hide", testId="editions-here"):
-                    text("Other editions")
+              // Those are all about a chapter somebody signed.
+              if !online:
+                button(popovertarget="reader-link-menu", aria-haspopup="menu", buttonStyle="plain", color=look.pale, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="More chapter actions", testId="reader-links"):
+                  image("symbol:more")
+                column(id="reader-link-menu", popover="auto", role="menu", aria-label="Chapter actions"):
+                  if can_share:
+                    button(press=share_page(on), popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-share-page"):
+                      text(last > on ? `Share page ${on}` : "Share page")
+                  if can_share_last:
+                    button(press=share_page(last), popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-share-last"):
+                      text(`Share page ${last}`)
+                  button(press=copy_link(on), disabled=linking, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-page"):
+                    text(`Copy page ${on} link`)
+                  if last > on:
+                    button(press=copy_link(last), disabled=linking, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-last"):
+                      text(`Copy page ${last} link`)
+                  button(press=copy_link(0), disabled=linking, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-copy-chapter"):
+                    text("Copy chapter link")
+                  button(press=discuss, popovertarget="reader-link-menu", popovertargetaction="hide", testId="reader-discuss"):
+                    text("Discuss this chapter")
+                  if !it.others.isEmpty():
+                    button(press=editions, popovertarget="reader-link-menu", popovertargetaction="hide", testId="editions-here"):
+                      text("Other editions")

@@ -28,10 +28,9 @@ final class FerryModule: ExactModule {
   }
   let device = Device()
   let discussions = LocalDiscussions()
-  private let streamed = StreamPages()
 
   func open(context: CallContext, args: LocalFerry_OpenArgs) async throws -> String {
-    try? await streamed.prepare()
+    try? await StreamPages.shared.prepare()
     let called = device.called
     device.clear()
     guard let comics = Device.comics else { return Device.lost }
@@ -42,20 +41,20 @@ final class FerryModule: ExactModule {
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
     await Self.say { ferry_ask(args.name, args.told) }
   }
-  func streamPage(context: CallContext, args: LocalFerry_StreamPageArgs) async throws -> String {
-    try await streamed.fetch(at: args.at, book: args.book, page: args.page) { told in
-      guard let answer = ferry_ask("server-page", told) else { throw URLError(.badServerResponse) }
-      defer { ferry_free(answer) }
-      return String(cString: answer)
-    }
+  func onlinePlace(context: CallContext, args: LocalFerry_OnlinePlaceArgs) async throws -> String {
+    try await OnlinePlaces.shared.answer(args.told)
   }
-  /// The engine reads files while you wait, so it never does that on the thread that draws.
+  func onlineShape(context: CallContext, args: LocalFerry_OnlineShapeArgs) async throws -> String {
+    try await StreamPages.shared.shape(args.page)
+  }
+  /// The engine reads files and waits for servers, so it never does that on the thread that draws, or on Swift's few shared
+  /// ones.
   private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async -> String {
-    await Task.detached(priority: .userInitiated) {
+    await Waiting.run {
       guard let answer = ask() else { return "null" }
       defer { ferry_free(answer) }
       return String(cString: answer)
-    }.value
+    }
   }
 
   func copying(context: CallContext) -> AsyncStream<String> { device.imports.stream }

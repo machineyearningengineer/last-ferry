@@ -5,6 +5,7 @@ import ImageIO
 @main struct CheckTiles {
   static func main() {
     checkCaching()
+    checkRaster()
     let pixels = CGSize(width: 1000, height: 100000)
     let frame = CGRect(x: 0, y: 0, width: 375, height: 37500)
     for top in stride(from: 0, through: 37500, by: 512) {
@@ -41,6 +42,18 @@ import ImageIO
     }
     precondition(memcmp(original.data!, drawn.data!, width * height * 4) == 0)
     print("Visible tile bounds and all reassembled pixels passed")
+  }
+
+  static func checkRaster() {
+    let webp = try! Data(contentsOf: URL(filePath: "../prototype/page1.webp"))
+    precondition(StripPicture(encoded(StripPicture(webp)!.original))!.raster == nil, "Only WebP is drawn in one go")
+    var held = (0..<3).map { _ in StripPicture(webp)! }
+    precondition(held.allSatisfy { $0.raster?.image.width == $0.original.width && $0.raster?.image.height == $0.original.height })
+    // A fourth is still drawn, a tile at a time.
+    precondition(StripPicture(webp)!.raster == nil)
+    held.removeLast()
+    precondition(StripPicture(webp)!.raster != nil)
+    print("At most three WebP strips are held decoded, and the rest are drawn in tiles")
   }
 
   static func encoded(_ image: CGImage, type: String = "public.png") -> Data {

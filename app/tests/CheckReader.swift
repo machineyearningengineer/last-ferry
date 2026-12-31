@@ -135,8 +135,62 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     return stage
   }
 
+  /// Ten pages on a server, with a drawing across two at page 4. Nobody knows that until it comes.
+  @MainActor static func checkServer() async {
+    let asked = OSAllocatedUnfairLock(initialState: [Int]()), slow = DispatchSemaphore(value: 0)
+    func picture(_ wide: Int, _ tall: Int) -> Data {
+      let page = CGContext(data: nil, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!.makeImage()!
+      return NSBitmapImageRep(cgImage: page).representation(using: .png, properties: [:])!
+    }
+    let (one, two) = (picture(40, 60), picture(120, 60))
+    StreamPages.server = { told in
+      let input = try JSONSerialization.jsonObject(with: Data(told.utf8)) as! [String: Any], page = input["page"] as! Int
+      asked.withLock { $0.append(page) }
+      if page == 2 { slow.wait() }
+      let file = input["to"] as! String + ".png"
+      try (page == 4 ? two : one).write(to: URL(filePath: file))
+      return String(decoding: try JSONSerialization.data(withJSONObject: ["file": file, "page": page, "pages": 10]), as: UTF8.self)
+    }
+    func until(_ what: String, _ done: () -> Bool) async {
+      for _ in 0..<400 { if done() { return }; try? await Task.sleep(for: .milliseconds(5)) }
+      fatalError("Never happened: \(what). Asked for \(asked.withLock { $0 })")
+    }
+    let rows = stride(from: 1, to: 10, by: 2).map { n in "[" + [n, n + 1].map { #"{"at":\#($0),"print":"online/s1.x/b/\#($0)","wide":2,"tall":3,"opens":true}"# }.joined(separator: ",") + "]" }
+    let stage = Stage(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    var on = (0, 0)
+    stage.turned = { on = ($0, $1) }
+    stage.show(Stage.Look(rows: "[" + rows.joined(separator: ",") + "]", rtl: true, wide: true, turn: "none", end: "Done"), taps: true, go: (1, 0))
+    await until("both pages on the screen") { asked.withLock { Set($0) == [1, 2] } }
+    try? await Task.sleep(for: .milliseconds(60))
+    precondition(on == (1, 2) && asked.withLock { $0.count } == 2, "What's on the screen comes first")
+    slow.signal()
+    await until("the next two pairs") { asked.withLock { $0.count } == 6 }
+    precondition(asked.withLock { $0.sorted() } == Array(1...6), "A few pages ahead, each once")
+    await until("page 4") { stage.pages.now("online/s1.x/b/4") != nil }
+    func key(_ text: String) {
+      stage.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)!)
+    }
+    var seen = [String]()
+    for _ in 0..<3 { key(" "); seen.append("\(on.0)-\(on.1)") }
+    precondition(seen == ["3-3", "4-4", "5-6"], "\(seen)")
+    key("\u{f72c}")
+    precondition(on == (4, 4))
+    let slot = stage.spread!.slots[0].frame(in: CGRect(x: 0, y: 0, width: 800, height: 600))!
+    precondition(slot.width == 800 && slot.height == 400, "It's as wide as the window, in its own shape")
+    // Asking for the drawing itself, or turning back to it, lands on it and not on the page before.
+    stage.build()
+    stage.show(stage.look, taps: true, go: (4, 5))
+    precondition(on == (4, 4))
+    stage.build()
+    stage.show(stage.look, taps: true, go: (5, 6))
+    key("\u{f72c}")
+    precondition(on == (4, 4))
+    print("A server's pages come a few ahead, and a drawing across two gets the whole window")
+  }
+
   @MainActor static func main() async {
     let stage = checkReader()
+    await checkServer()
     precondition(URLProtocol.registerClass(TrimProbe.self))
     defer { URLProtocol.unregisterClass(TrimProbe.self) }
     let unsupported = Stage.Look(rows: """

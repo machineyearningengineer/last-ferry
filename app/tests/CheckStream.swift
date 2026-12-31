@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // Exercise the real cache and ImageIO. Only the engine response is simulated, entirely offline.
 private struct Fixture: Sendable {
@@ -8,12 +9,12 @@ private struct Fixture: Sendable {
   var other: URL { root.appending(path: "untouched.jpg") }
 
   enum Reply: CaseIterable {
-    case success, failed, cancelled, message, malformed, wrongPage, outside, noExtension
+    case success, failed, message, malformed, wrongPage, outside, noExtension
     case missing, empty, symlink, directory, tooLarge, notAnImage
   }
 
-  func request(_ cache: StreamPages, _ page: UInt32, _ reply: Reply = .success) async throws -> String {
-    try await cache.fetch(at: "catalogue", book: "chapter", page: Double(page)) { told in
+  func request(_ cache: StreamPages, _ page: UInt32, _ reply: Reply = .success) async throws -> Data {
+    try await cache.bytes("online/catalogue/chapter/\(page)") { told in
       let input = try JSONSerialization.jsonObject(with: Data(told.utf8)) as! [String: Any]
       precondition(Set(input.keys) == ["at", "book", "page", "to"])
       precondition(input["at"] as? String == "catalogue" && input["book"] as? String == "chapter")
@@ -24,7 +25,7 @@ private struct Fixture: Sendable {
       precondition(UUID(uuidString: slot.lastPathComponent) != nil)
       let file = slot.appending(path: "page.jpg")
       let files = FileManager.default
-      var result: [String: Any] = ["file": file.path, "page": page]
+      var result: [String: Any] = ["file": file.path, "page": page, "pages": Int(UInt32.max)]
       switch reply {
       case .missing: break
       case .empty: try Data().write(to: file)
@@ -35,7 +36,6 @@ private struct Fixture: Sendable {
         try image.write(to: file)
         switch reply {
         case .failed: throw URLError(.timedOut)
-        case .cancelled: withUnsafeCurrentTask { $0?.cancel() }
         case .message: result["error"] = "Unavailable"
         case .malformed: return "{"
         case .wrongPage: result["page"] = page + 1
@@ -54,21 +54,24 @@ private struct Fixture: Sendable {
     }
   }
 
-  // Check the exact files as well as the count. Even an empty temporary slot left over is a failure.
-  func check(_ expected: [String]) throws {
-    let files = FileManager.default
-    let slots = try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-    precondition(slots.count == expected.count && slots.count <= 3)
-    for slot in slots {
-      let contents = try files.contentsOfDirectory(atPath: slot.path)
-      precondition(contents == ["page.jpg"])
-      precondition(expected.contains("app:/tmp/ferry-stream/\(slot.lastPathComponent)/page.jpg"))
-      let data = try Data(contentsOf: slot.appending(path: "page.jpg"))
-      precondition(data == image)
-    }
+  // Even an empty temporary slot left over is a failure.
+  func check() throws {
+    let left = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    precondition(left.isEmpty, "Left behind: \(left)")
     let original = try Data(contentsOf: other)
     precondition(original == image)
   }
+}
+
+private final class Ahead: Sendable {
+  private let all = OSAllocatedUnfairLock(initialState: [Int]())
+  func note(_ page: Int) { all.withLock { $0.append(page) } }
+  var pages: [Int] { all.withLock { $0.sorted() } }
+}
+
+private actor Count {
+  private(set) var asked = 0
+  func one() { asked += 1 }
 }
 
 @main struct CheckStream {
@@ -76,15 +79,15 @@ private struct Fixture: Sendable {
     let root = URL(filePath: CommandLine.arguments[1]).resolvingSymlinksInPath().appending(path: UUID().uuidString)
     let fixture = Fixture(root: root, image: try Data(contentsOf: URL(filePath: "../ferry/page.jpg")))
     let cache = StreamPages(root: root)
-    for n: Double in [-1, 0, 0.5, .nan, .infinity, Double(UInt32.max) + 1] {
+    for page in ["-1", "0", "0.5", "nan", "4294967296", "x"] {
       do {
-        _ = try await cache.fetch(at: "catalogue", book: "chapter", page: n) { _ in fatalError("Invalid page sent") }
+        _ = try await cache.bytes("online/catalogue/chapter/\(page)") { _ in fatalError("Invalid page sent") }
         fatalError("Invalid page accepted")
       } catch URLError.badURL {}
     }
     let cancelled = Task {
       withUnsafeCurrentTask { $0?.cancel() }
-      return try await cache.fetch(at: "catalogue", book: "chapter", page: 1) { _ in fatalError("Already cancelled") }
+      return try await cache.bytes("online/catalogue/chapter/1") { _ in fatalError("Already cancelled") }
     }
     do {
       _ = try await cancelled.value
@@ -93,30 +96,76 @@ private struct Fixture: Sendable {
     precondition(!FileManager.default.fileExists(atPath: root.path))
     try await cache.prepare()
     try fixture.image.write(to: fixture.other)
-    var recent = [String]()
-    for page: UInt32 in [1, 2, 3, 4, 4, .max] {
-      let link = try await fixture.request(cache, page)
-      precondition(!recent.contains(link))
-      recent = Array((recent + [link]).suffix(3))
-      try await cache.prepare()
-      try fixture.check(recent)
-    }
-    print("Only three page files survive repeated requests and wake-ups.")
+
     for reply in Fixture.Reply.allCases where reply != .success {
       do {
-        _ = try await Task { try await fixture.request(cache, 7, reply) }.value
+        _ = try await fixture.request(cache, 7, reply)
         fatalError("Accepted \(reply)")
-      } catch {
-        if reply == .cancelled { precondition(error is CancellationError) }
-        if reply == .failed { precondition((error as? URLError)?.code == .timedOut) }
-      }
-      try fixture.check(recent)
+      } catch { if reply == .failed { precondition((error as? URLError)?.code == .timedOut) } }
+      try fixture.check()
     }
-    print("Bad requests, invalid replies, engine errors and cancellation leave the last three pages intact.")
-    let next = try await fixture.request(cache, 8)
-    try fixture.check(Array(recent.suffix(2)) + [next])
+    print("Engine errors and invalid replies leave nothing behind, and a retry is asked again.")
+
+    for page: UInt32 in [7, .max] {
+      let data = try await fixture.request(cache, page)
+      precondition(data == fixture.image)
+    }
+    // It answers from memory, so turning back never asks the server.
+    let again = try await cache.bytes("online/catalogue/chapter/7") { _ in fatalError("Asked twice") }
+    precondition(again == fixture.image)
+    try fixture.check()
+    for page: UInt32 in 100..<130 { _ = try await fixture.request(cache, page) }
+    let old = Task { try await cache.bytes("online/catalogue/chapter/7") { _ in throw URLError(.notConnectedToInternet) } }
+    do {
+      _ = try await old.value
+      fatalError("Memory never lets go")
+    } catch URLError.notConnectedToInternet {}
+    print("Recent pages stay in memory, old ones go, and no page file is kept.")
+
+    // The bug this replaces: one slow download held up every other page, and opening the shelf.
+    let gate = DispatchSemaphore(value: 0), count = Count()
+    let slow = (0..<2).map { _ in
+      Task { try await cache.bytes("online/catalogue/chapter/200") { _ in
+        Task { await count.one() }
+        gate.wait()
+        throw URLError(.timedOut)
+      } }
+    }
+    try await Task.sleep(for: .milliseconds(50))
+    let started = ContinuousClock.now
+    _ = try await fixture.request(cache, 201)
+    try await cache.prepare()
+    precondition(ContinuousClock.now - started < .seconds(1), "A slow page held up another one")
+    gate.signal()
+    for task in slow { if case .success = await task.result { fatalError("Expected a timeout") } }
+    let asked = await count.asked
+    precondition(asked == 1, "The same page was asked for \(asked) times")
+    print("A slow page holds up nothing, and is only asked for once.")
+
+    // Two pages ahead in a strip, and none after the last.
+    let ahead = Ahead()
+    StreamPages.server = { told in
+      let input = try JSONSerialization.jsonObject(with: Data(told.utf8)) as! [String: Any]
+      ahead.note(input["page"] as! Int)
+      let file = input["to"] as! String + ".jpg"
+      try fixture.image.write(to: URL(filePath: file))
+      // The engine names the same folder by where it really is.
+      let real = file.hasPrefix("/var/") ? "/private" + file : file
+      return String(decoding: try JSONSerialization.data(withJSONObject: ["file": real, "page": input["page"]!, "pages": 4]), as: UTF8.self)
+    }
+    for (page, all) in [(1, [1, 2, 3]), (3, [1, 2, 3, 4]), (4, [1, 2, 3, 4])] {
+      _ = try await cache.bytes("online/catalogue/strip/\(page)")
+      await cache.after("online/catalogue/strip/\(page)")
+      for _ in 0..<200 where ahead.pages.count < all.count { try await Task.sleep(for: .milliseconds(5)) }
+      try await Task.sleep(for: .milliseconds(20))
+      precondition(ahead.pages == all, "Asked for \(ahead.pages)")
+    }
+    try fixture.check()
+    print("A strip asks two pages ahead, each once, and stops at the last.")
+
+    try Data().write(to: fixture.folder.appending(path: "left-by-a-crash"))
     try await StreamPages(root: root).prepare()
-    try fixture.check([])
-    print("A retry succeeds. A cold start removes only the stream cache.")
+    try fixture.check()
+    print("A cold start removes only the stream cache.")
   }
 }

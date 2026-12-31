@@ -8,12 +8,23 @@ import ExactAppModules
 final class LongPage: LocalFerry_LongPage {
   private let page = TiledPage()
   override var view: ExactNativeView { page }
+  override init(events: ExactNativeEvents) {
+    super.init(events: events)
+    page.measured = { [weak self] key, ratio in
+      try? self?.emitMeasured(PageSize(key: key, ratio: ratio))
+    }
+  }
   override func update(_ props: Props) { page.show(props.source) }
 }
 
 private final class TiledPage: ExactNativeView {
+  /// Says how wide a server's page is for its height, once it's here.
+  var measured: (String, Double) -> Void = { _, _ in }
   private var source = ""
-  private var drawing: StripLayer?
+  private var drawing: CALayer?
+  #if os(macOS)
+    private var raster: StripRaster?
+  #endif
   private var pending: Task<Void, Never>?
   func show(_ address: String) {
     guard source != address else { return }
@@ -21,10 +32,34 @@ private final class TiledPage: ExactNativeView {
     pending?.cancel()
     drawing?.removeFromSuperlayer()
     drawing = nil
+    #if os(macOS)
+      raster = nil
+    #endif
     guard let url = URL(string: address) else { return }
     pending = Task { [weak self] in
-      guard let picture = await StripLayer.load(url), !Task.isCancelled,
-            let self, self.source == address else { return }
+      let online = StripLayer.online(url)
+      var found = await StripLayer.load(url), pause = 1
+      // Our own engine says when a page comes. A server is asked again for as long as its page is wanted, less and less often.
+      while found == nil, online != nil, !Task.isCancelled, self != nil {
+        pause = min(30, pause * 3)
+        try? await Task.sleep(for: .seconds(pause))
+        if !Task.isCancelled, self != nil { found = await StripLayer.load(url) }
+      }
+      guard let picture = found, !Task.isCancelled, let self, self.source == address else { return }
+      if let online { self.measured(online, Double(picture.original.width) / Double(picture.original.height)) }
+      #if os(macOS)
+        if let raster = picture.raster {
+          self.raster = raster
+          wantsLayer = true
+          let surface = CALayer()
+          surface.frame = bounds
+          surface.contents = raster.image
+          surface.contentsGravity = .resize
+          drawing = surface
+          layer?.addSublayer(surface)
+          return
+        }
+      #endif
       let tiles = StripLayer(picture)
       drawing = tiles
       tiles.frame = bounds

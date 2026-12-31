@@ -29,10 +29,15 @@ struct Leaf {
     var hug: Side?
     /// What's left without its blank edges.
     var trim = Trim.whole
+    /// How wide the whole picture turned out to be for its height, when nobody could say before it came.
+    var found: CGFloat?
     /// Which part of the drawing this shows.
     var part: CGRect { half.map { CGRect(x: $0 == .left ? 0 : 0.5, y: 0, width: 0.5, height: 1) } ?? trim }
     /// How wide that part is for its height.
-    var shape: CGFloat? { page.flatMap { $0.tall > 0 && $0.wide > 0 ? CGFloat($0.wide / $0.tall) * part.width / part.height : nil } }
+    var shape: CGFloat? {
+      let whole = found ?? page.flatMap { $0.tall > 0 && $0.wide > 0 ? CGFloat($0.wide / $0.tall) : nil }
+      return whole.map { $0 * part.width / part.height }
+    }
     /// Where it goes, as big as it fits.
     func frame(in room: CGRect) -> CGRect? {
       guard let shape else { return nil }
@@ -99,17 +104,25 @@ struct Leaf {
 
   /// Leaves out blank edges.
   var trims = false
+  /// A server only says how many pages it has. Each one's shape is known once it's here.
+  private var shapes: [String: CGFloat] = [:]
   private var inked: [String: CGRect] = [:]
 
   func now(_ print: String) -> CGImage? { trims && inked[print] == nil ? nil : ready.object(forKey: print as NSString) }
   /// The same page without its blank edges, once they're known. Two pages side by side keep theirs, or one would be bigger
   /// than the other.
   func trimmed(_ slots: [Leaf.Slot]) -> [Leaf.Slot] {
+    let slots = slots.map { slot in
+      var slot = slot
+      slot.found = slot.page.flatMap { shapes[$0.print] }
+      return slot
+    }
     guard trims, slots.count == 1, var slot = slots.first, slot.half == nil, slot.hug == nil, let page = slot.page else { return slots }
     slot.trim = inked[page.print] ?? Trim.whole
     return [slot]
   }
   private func bytes(_ print: String) async -> Data? {
+    if StreamPages.online(print) { return try? await StreamPages.shared.bytes(print) }
     guard let url = URL(string: "\(base)/f/\(print)") else { return nil }
     return try? await URLSession.shared.data(from: url).0
   }
@@ -129,18 +142,23 @@ struct Leaf {
     coming[print] = task
     let image = await task.value
     coming[print] = nil
-    if let image { ready.setObject(image, forKey: print as NSString) }
+    if let image {
+      ready.setObject(image, forKey: print as NSString)
+      if StreamPages.online(print), image.height > 0 { shapes[print] = CGFloat(image.width) / CGFloat(image.height) }
+    }
     return image
   }
   /// A page that may still be on its way, looked for again for as long as somebody `waits`. `late` is called once, if it
   /// wasn't here the first time.
   func get(_ print: String, waits: () -> Bool, late: () -> Void) async -> CGImage? {
-    var told = false
+    var told = false, pause = 400
     while waits() {
       if let image = await get(print) { return image }
       if !told { late() }
       told = true
-      try? await Task.sleep(for: .milliseconds(400))
+      // Our own engine can be asked often. Somebody's server is given longer each time.
+      if StreamPages.online(print) { pause = min(30_000, pause * 3) }
+      try? await Task.sleep(for: .milliseconds(pause))
     }
     return nil
   }
@@ -149,6 +167,19 @@ struct Leaf {
     await Prints.shared.get("\(base)/f/\(print)", most: 360)?.image
   }
   func soon(_ prints: [String]) { for print in prints where now(print) == nil { Task { _ = await get(print) } } }
+  /// Gets what's near the leaves you're on ready. A server's pages only come a few ahead, and after the ones on the screen,
+  /// because each is a question to somebody else's computer. `still` says whether you're on the same ones.
+  func around(_ leaves: [Leaf], _ here: Range<Int>, still: @escaping () -> Bool) {
+    let shown = leaves[here].flatMap(\.prints)
+    guard shown.contains(where: StreamPages.online) else {
+      return soon(leaves[max(0, here.lowerBound - 2)..<min(leaves.count, here.lowerBound + 6)].flatMap(\.prints))
+    }
+    let next = leaves[here.upperBound..<min(leaves.count, here.upperBound + 2 * here.count)].flatMap(\.prints)
+    Task {
+      for print in shown where await get(print) == nil { return }
+      if still() { soon(next) }
+    }
+  }
 }
 
 /// What the reader shows: the pages on the screen from left to right, and every page there is.

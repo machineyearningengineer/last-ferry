@@ -63,6 +63,11 @@ pub(crate) fn place(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Vec<
 pub(crate) fn kept(shelf: &Shelf, server: &Server, book: &str) -> R<Option<Print>> {
     Ok(shelf.own(&format!("kept {}.{book}", server.id))?.and_then(|same| Print::read(&same)))
 }
+/// The release a kept book opens as from your shelf, if its files are still here.
+pub(crate) fn release(shelf: &Shelf, same: &Print) -> R<Option<String>> {
+    let work = shelf.like(same)?.into_iter().find(|work| work.here() && work.release.is_some());
+    Ok(work.and_then(|work| work.release).map(|print| print.to_string()))
+}
 fn here(shelf: &Shelf, same: &Print) -> R<bool> {
     Ok(shelf.like(same)?.iter().any(|work| work.here()))
 }

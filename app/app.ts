@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, folder, menuInset, open, save, streamPage, uncarry } from "local/ferry";
+import { ask, bare, carried, discussion, draft, folder, menuInset, onlinePlace, onlineShape, open, save, uncarry } from "local/ferry";
 
 // AppKit owns the toolbar. Measure it again on opening and resizing.
 export async function toolbarInset(_width: number, _menu: string): Promise<number> {
@@ -175,7 +175,53 @@ export async function chapters(series: string, words: string, newest: boolean, v
     return { ...e, credit, came: Boolean(all.at(newest ? i + 1 : Math.max(0, i - 1))?.done), cover: c.cover, sending: c.sending, others: c.others.map(edition), missing: words ? 0 : c.missing, heading: !begins ? "" : c.volume ? `Volume ${c.volume}` : "Not in a volume yet", ends: words ? "top bottom" : `${i === 0 ? "top" : ""} ${i === all.length - 1 ? "bottom" : ""}` };
   });
 }
+// A chapter you read from a server without keeping it. Its release is `online.BOOK.AT`, and `AT` may have dots of its own.
+// The device knows it as `online/AT/BOOK`, and its pages by a number after that.
+const onServer = (release: string) => release.startsWith("online.");
+function onlineId(release: string): string {
+  const [, book = "", ...at] = release.split(".");
+  return `online/${at.join(".")}/${book}`;
+}
+async function placed(release: string, told: object) {
+  return JSON.parse(await onlinePlace({ told: JSON.stringify({ id: onlineId(release), ...told }) }));
+}
+type Book = { title: string; book: string; stream_pages?: number | null; local_release?: string | null; progress: boolean; here: boolean; why: string | null; keep: string };
+async function onlineChapter(release: string, opening: number) {
+  const id = onlineId(release), [, at = "", book = ""] = id.split("/");
+  const listing = await act("browse", { at });
+  const books: Book[] = listing.books, n = books.findIndex((b) => b.book === book), it = n < 0 ? undefined : books.at(n);
+  const count = Math.min(5000, streamCount(it?.stream_pages));
+  if (!it || !count) throw new Error("The server doesn’t have this chapter any more");
+  const series: string | null = listing.series ? listing.title : null;
+  const place = await placed(release, { count, series: series ?? "" });
+  // Nobody waits for a picture to open a chapter. Each page takes its own shape when it comes. The first time, though,
+  // only a page can say whether this is drawn as a strip, because the catalogue doesn't.
+  let { looks } = place;
+  if (!looks && place.way === "auto") {
+    const { wide, tall } = JSON.parse(await onlineShape({ page: `${id}/${place.page}` }));
+    looks = tall >= 2 * wide ? "down" : "ltr";
+    await placed(release, { looks });
+  }
+  const way = place.way === "auto" ? looks : place.way, [wide, tall] = (looks || way) === "down" ? [1, 3] : [2, 3];
+  const all: Page[] = Array.from({ length: count }, (_, i) => ({ at: i + 1, print: `${id}/${i + 1}`, wide, tall, opens: true, alt: null }));
+  const book_of = all.flatMap((_, i) => (i % 2 ? [] : [all.slice(i, i + 2)]));
+  const beside = (b: Book | undefined, on: string): Edition | null => !b || !(b.local_release || streamCount(b.stream_pages)) ? null : {
+    title: b.title, label: b.title, name: "", date: "", maker: "", lang: "", revision: 1, volume: null, number: null,
+    release: b.local_release || `online.${b.book}.${on}`, page: null, pages: streamCount(b.stream_pages), done: false, away: "", newer: null, fixed: null, note: null, changed: null,
+  };
+  // The next one can be on the server's next page. If that can't be asked now, this one still opens.
+  let after = beside(books.at(n + 1), listing.at);
+  if (n + 1 === books.length && listing.next) {
+    const more = await act("browse", { at: listing.next }).catch(() => null);
+    after = beside(more?.books.at(0), more?.at);
+  }
+  return {
+    release, gaps: [], asks: false, id, title: it.title, label: it.title, name: "", maker: "", lang: "", series, all, book: JSON.stringify(book_of), way, chosen: place.way !== "auto",
+    start: Math.min(place.page, count), opening, marks: place.marks, others: [], before: n > 0 ? beside(books.at(n - 1), listing.at) : null, after, missing: 0, elsewhere: null,
+  };
+}
 export async function chapter(release: string, opening: number, linked: boolean) {
+  if (onServer(release)) return onlineChapter(release, opening);
   const { series_id, rows, pages, before, after, others, way, way_chosen, marks, ...it } = await act("pages", { release });
   // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
   if (!linked && it.away === "asleep") await act("resume", { id: release, ahead: 2 });
@@ -221,6 +267,7 @@ export async function localPage(_screen: string): Promise<{
   return { ...original, alternative: !state.available && next ? { release: next.release, page: Number(next.place) } : null };
 }
 export async function readTo(release: string, page: number, skipped: boolean): Promise<boolean> {
+  if (onServer(release)) return placed(release, { page });
   const [state, saved] = await Promise.all([readerWindow(), act("read", { release, page, skipped })]);
   const previous = state?.record?.primary;
   if (state && saved.place && (previous?.release !== release || previous?.place !== saved.place)) {
@@ -243,6 +290,7 @@ export async function finishTo(release: string): Promise<Stacked> {
   return stacked(release, `Marked ${was.length} chapter${was.length === 1 ? "" : "s"} as read`, ...back);
 }
 export async function mark(release: string, page: number, off: boolean): Promise<number[]> {
+  if (onServer(release)) return placed(release, { page, off });
   return (await act("mark", { release, page, off })).marks;
 }
 export async function marks(_visit: number, before: string): Promise<{ items: { title: string; label: string; series: string | null; release: string | null; page: number; print: string }[]; next: string }> {
@@ -250,6 +298,7 @@ export async function marks(_visit: number, before: string): Promise<{ items: { 
   return { items: marks, next: next ?? "" };
 }
 export async function turn(series: string, way: string): Promise<boolean> {
+  if (series.startsWith("online/")) return JSON.parse(await onlinePlace({ told: JSON.stringify({ id: series, way }) }));
   await act("turn", { series, way });
   return true;
 }
@@ -459,8 +508,8 @@ export async function serverSharing(server: string, mode: string, confirm: strin
   const result = await act("server-sharing", { server, ...change, ...(confirm ? { confirm } : {}) });
   return { server: result.server, series: result.series, public: result.public, confirm: result.confirm ?? "", applied: result.applied ?? false };
 }
-// `on` is the page it's on, which is where to keep it from.
-type Thing = { stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
+// `on` is the page it's on, which is where to keep it from. `local` is the chapter on your shelf, once you've kept it.
+type Thing = { local: string; stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
 // `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
 // several are asked at once and each has its own trouble.
@@ -472,9 +521,9 @@ export async function browse(leaf: string): Promise<Listing> {
   } catch (e) {
     return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
   }
-  const folders = page.folders.map((f: Host) => ({ stream: 0, progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
-  const books = page.books.map((b: { stream_pages?: number | null; progress: boolean; title: string; book: string; here: boolean; why: string | null; keep: string }) => ({
-    stream: streamCount(b.stream_pages), progress: !!b.progress, id: b.book, title: b.title, on: page.at,
+  const folders = page.folders.map((f: Host) => ({ local: "", stream: 0, progress: false, id: f.at, title: f.title, on: page.at, at: f.at, here: false, why: "", keep: "" }));
+  const books = page.books.map((b: Book) => ({
+    local: b.local_release ?? "", stream: streamCount(b.stream_pages), progress: !!b.progress, id: b.book, title: b.title, on: page.at,
     at: null, here: b.here, why: b.why ?? "", keep: b.keep,
   }));
   // A server may list one thing twice, and a list on a screen can't.
@@ -483,13 +532,9 @@ export async function browse(leaf: string): Promise<Listing> {
   const once = things.filter((t) => !seen.has(t.id) && seen.add(t.id));
   return { leaf, on: page.at, why: "", series: page.series, keep: page.keep, things: once.slice(0, 5000), next: page.next };
 }
-// OPDS counts fit a u32. Only one page is held at a time, regardless of the book’s length.
+// OPDS counts fit a u32.
 function streamCount(n?: number | null): number {
   return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 4294967295 ? n : 0;
-}
-export async function streamed(at: string, book: string, page: number): Promise<string> {
-  if (!streamCount(page)) throw new Error("Choose a page in this book.");
-  return streamPage({ at, book, page });
 }
 // A comparison never sends the local page. Only the button for that direction includes a flag.
 export async function serverProgress(at: string, book: string, direction: string): Promise<{ server: string; here: string; there: string; ahead: boolean; behind: boolean }> {

@@ -23,7 +23,7 @@ use Guests from "./screens/seen.contract"
 use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
 use Filters, Kept, Sought, filters, tagged from "./screens/filter.contract"
 use Here, Person, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
-use Destination, Comparison, ServerAccess, ServerReview, Servers, StreamReader, There from "./screens/servers.contract"
+use Destination, Comparison, ServerAccess, ServerReview, Servers, StreamNotice, There from "./screens/servers.contract"
 use Headings, MatchedField from "./screens/columns.contract"
 use Elsewhere from "./screens/elsewhere.contract"
 
@@ -38,7 +38,6 @@ routes nav:
   read "/read/:release"
   // Somewhere on a server of yours.
   there "/there/:at/:title"
-  stream "/stream"
   details "/details/:subject" modal detents="medium,large"
   topics "/topics" modal detents="medium,large"
   discussion "/discussion" modal detents="medium,large"
@@ -1079,7 +1078,7 @@ component App:
       send wrote = exportAll()
 
   // The servers you've connected, and what you keep from them.
-  resource hosts = servers(visit) as shape Host[100] else empty() when top(nav).name == "servers"
+  resource hosts = servers(visit) as shape Host[100] else empty() when opened || top(nav).name == "servers"
   state address = ""
   state user = ""
   state password = ""
@@ -1111,7 +1110,14 @@ component App:
   action clearFresh:
     recent_keep = ""
   state just_connected = ""
+  // From the list beside the shelf. On a phone that's a sheet, so it closes first.
+  action browseSource(which: string, title: string):
+    peek = false
+    comparing = ""
+    seeking = ""
+    nav = push(top(nav).name == "rail" ? back(nav) : nav, path("there", which, title))
   action toServers:
+    peek = false
     just_connected = ""
     pickServerKind("")
     closeServerReview()
@@ -1119,7 +1125,7 @@ component App:
     connecting = false
     dropping = ""
     password = ""
-    nav = push(nav, path("servers"))
+    nav = push(top(nav).name == "rail" ? back(nav) : nav, path("servers"))
   action addServer:
     pickServerKind("")
     connecting = true
@@ -1281,7 +1287,7 @@ component App:
     live = shown
 
   // The series you're looking at, or the one you're reading from.
-  derive inside = first(params(nav, "id")) ?? (it.id ?? "")
+  derive inside = first(params(nav, "id")) ?? (online ? "" : it.id ?? "")
   derive called = first(params(nav, "title")) ?? ""
   resource story = about(inside, visit + grown) as shape About else empty() when inside != ""
   state words = ""
@@ -1635,7 +1641,11 @@ component App:
     nav = push(nav, path("topics"))
   action toContents:
     words = ""
-    nav = push(nav, path("contents"))
+    // What's on a server is listed where you came from.
+    if online:
+      leave()
+    else:
+      nav = push(nav, path("contents"))
   action toEditions(release: string):
     if release != "":
       nav = push(nav, path("editions", release))
@@ -1722,7 +1732,7 @@ component App:
                 column(width=236, flex-shrink=0, min-height=0, box-sizing="border-box", padding=`${undoable != "" && undoable != "pile" ? 0 : bar_top}px 0 0`, background-color=look.bg, position="relative", animation=(reduced ? "none" : "leftIn 240ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms ease-in both"), testId="docked")
                   column(position="absolute", top=0, bottom=0, right=0, width=2, pointer-events="none", aria-hidden=true):
                     Dashes(color=look.rule, down=true, up=false)
-                  Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+                  Rail(sources=hosts, browse_source=browseSource, manage_sources=toServers, all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
               column(flex=1, min-width=0, min-height=0, background-color=look.bg, -exact-layout-transition=(mac && !reduced ? "240ms ease-out" : "none"), pointer-events=(crossing ? "none" : "auto")):
                 if piled && !broken && !empty:
                   Filters(it=looked_for, view=(first(views_kept.filter(v => v.where == query.trim()).map(v => v.id)) ?? ""), side=side, top=(undoable == "" || undoable == "pile" ? bar_top : 0), mac=mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, done=clearFilters)
@@ -1841,7 +1851,7 @@ component App:
               column(position="absolute", left=0, top=0, bottom=0, width=252, box-sizing="border-box", padding=`${bar_top}px 0 0`, background-color=look.panel, animation=(reduced ? "none" : "leftIn 240ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms ease-in both"), testId="peeking")
                 column(position="absolute", top=0, bottom=0, right=0, width=2, pointer-events="none", aria-hidden=true):
                   Dashes(color=look.rule, down=true, up=false)
-                Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+                Rail(sources=hosts, browse_source=browseSource, manage_sources=toServers, all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
             // Take a comic to the edge, and the piles come out to meet it.
             if mac && grabbed != "" && !railing:
               column(position="absolute", left=0, top=0, bottom=0, width=28, dropAccept="x-exact/comic", drop=landOff("edge"), dragenter=peekOut, testId="edge")
@@ -1937,12 +1947,6 @@ component App:
                 text(story.private ? (traffic.audience == "public" ? "Include on public shelf" : "Include on shared shelf") : "Keep private")
               button(press=removeSeries, popovertarget="whole", popovertargetaction="hide", testId="remove-all"):
                 text(roomy ? "Remove from all your devices" : "Remove")
-        elif e.name == "stream":
-          column(navigationKey=`${e.id}`, -exact-safe-area="auto", position="absolute", inset=0, background-color=look.night, color-scheme="dark", wakelock="screen"):
-            header(padding="8px 16px"):
-              button("Back", id="back", press=back)
-              text(stream_title, role="heading", aria-level=2)
-            StreamReader(picture=(server_image ?? ""), asking=pending(server_image), wrong=failed(server_image), n=stream_number, drag=stream_drag, total=stream_total, pick=pickStream, show=showStream)
         elif e.name == "there":
           column(navigationKey=`${e.id}`, navigationScroll=`there-${e.params.at}`, -exact-safe-area=edges, position="absolute", inset=0, background-color=look.bg):
             header(padding="8px 16px"):
@@ -1950,7 +1954,7 @@ component App:
               text(e.params.title, role="heading", aria-level=2)
               if !e.params.at.includes(" "):
                 input(type="search", value=seeking, input=typeSeeking, submit=seekThere, placeholder="Search this server", aria-label="Search this server", autocapitalize="none", testId="seek-there")
-            There(stream=startStream, streaming=pending(server_image), comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=(fresh_keep == "" ? recent_keep : fresh_keep), saving=(fresh_keep != ""), begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
+            There(stream=startStream, comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, fresh=(fresh_keep == "" ? recent_keep : fresh_keep), saving=(fresh_keep != ""), begun=begun, side=side, wrong=(match failure(keeping) { case some(f) => said(f.message), case none => "" }), open=goInto, keep=keepThere, arriving=toArriving)
         elif e.name == "details":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", position="absolute", left=0, top=0, bottom=0, width=leaf, background-color=look.bg, testId="details-sheet"):
             if change_wrong != "" && change_screen == `${e.id}`:
@@ -2070,7 +2074,7 @@ component App:
             Head(says="Your shelf", edge=(20 + gutter), close=back)
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
-            Rail(all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+            Rail(sources=hosts, browse_source=browseSource, manage_sources=toServers, all=views(counts, show), show=(composing && part == "" ? "none" : part), piles=stacks, kept=views_kept, people=people, composing=(piled && !views_kept.some(v => v.where == query.trim())), compose=compose, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
         elif e.name == "sent":
           column(navigationKey=`${e.id}`, navigationScroll="", navigationBar="none", -exact-safe-area="none", position="absolute", left=0, top=0, width=leaf, background-color=look.bg):
             Head(says="Reading list", edge=(20 + gutter), close=back)
@@ -2224,7 +2228,9 @@ component App:
                   image(marked ? "symbol:sf/bookmark.fill" : "symbol:sf/bookmark")
                 button(press=openHow, aria-label="How it reads", testId="options"):
                   image("symbol:sf/textformat.size")
-            if failed(it) && !ready:
+            if unasked:
+              StreamNotice(mac=mac, agree=agreeStream, leave=back)
+            elif failed(it) && !ready:
               column(flex=1, width="100%", align-items="center", justify-content="center", padding="16px 24px", box-sizing="border-box", background-color=look.bg, testId="chapter-failed"):
                 column(width="100%", max-width="22rem", gap=12):
                   text("Ferry couldn’t open this chapter", class=Name, role="alert", color=look.ink, text-align="center")
@@ -2233,11 +2239,11 @@ component App:
                   if !mac:
                     Plain(says="Back", press=back, id="chapter-back")
             elif ready:
-              Reader(discuss=discussHere, it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=readerKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+              Reader(online=online, sizes=sizes, measure=measured, discuss=discussHere, it=it, absent=absent, at=at, wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=readerKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
               if dim > 0:
                 column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
               if bars && !tuning:
-                Bars(discuss=discussHere, screen_width=screen.width, enter_page=enterPage, share_page=held, absent=absent, screen_left=screen.safeAreaLeft, copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), docked=mac, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt)
+                Bars(online=online, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, share_page=held, absent=absent, screen_left=screen.safeAreaLeft, copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), docked=mac, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=screen.safeAreaTop, screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=last, drag=drag, back_to=back_to, marked=marked, back=back, contents=toContents, options=toHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt)
               else:
                 // The thinnest sign of how far you are, for when everything else is out of the way.
                 row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):
