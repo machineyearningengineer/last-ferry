@@ -58,7 +58,8 @@ const SEA = (() => {
         const swell = Math.sin(sea * long + id * .32 - s.t * .8) + .55 * Math.sin(sea * long * 2.3 - id * .5 + s.t * 1.15)
         let l = Math.max(0, swell - .7) * .09 * near; for (const [px, wide, power] of paths) { const u = (x - px) / wide; if (u * u < 16) l += power * (.8 * Math.exp(-u * u) + .24 * Math.exp(-u * u * .22)) }
         const h = rnd(k, id); let foam = 0; const at = trail[Math.round(x / COL)]; if (at) { const d = Math.abs(y - at.y) / at.size * 3.4, arm = .1 + at.age * .3; foam = 1.5 * at.way * Math.exp(-at.age * .5) * (.85 * Math.exp(-(((d - arm) / (.09 + at.age * .05)) ** 2)) + .5 * Math.exp(-((d / arm) ** 2) * 2) * (h > .35)) }
-        const clear = e ? ease(4, 70, Math.hypot(Math.max(e.left - x, x - e.right, 0), Math.max(e.top - y, y - e.bottom, 0))) : 1, show = ease(0, .3, (.3 + l * .75 + foam * .9 + swell * .05) * clear - h * .92 - Math.sin(s.t * 1.3 + h * 40) * .05); if (show < .04) continue
+        const clear = e ? ease(4, 70, Math.hypot(Math.max(e.left - x, x - e.right, 0), Math.max(e.top - y, y - e.bottom, 0))) : 1; if (!clear) continue
+        const show = ease(0, .3, (.3 + l * .75 + foam * .9 + swell * .05) * clear - h * .92 - Math.sin(s.t * 1.3 + h * 40) * .05); if (show < .04) continue
         const half = w * (.44 * show + .1 * s.way), warm = l + (rnd(k, id + .5) - .5) * .34 * Math.min(1, l * 4), hue = foam > .12 && foam > l * .7 ? 2 : warm < .07 ? 0 : warm < .24 ? 1 : warm < .46 ? 2 : 3, clarity = Math.min(4, Math.floor(near * mist * 5))
         lines[hue * 5 + clarity].push(x - half, x + half, y + swell * gap * .24)
       }

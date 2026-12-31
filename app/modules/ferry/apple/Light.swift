@@ -148,7 +148,7 @@ struct Air {
       } else if (in.fill == 2) {
         // Light adds to what's there, and hides only a little of it.
         float r = min(length(in.uv * 2 - 1), 1.0), g = in.colour.a * (1 - r * r) * (1 - r * r) / (1 + r * r * in.more);
-        return float4(float3(1, (178 - r * 50) / 255, (64 - r * 34) / 255) * g, g * .4);
+        return float4(mix(\(Shade.flame.metal), \(Shade.ember.metal), r) * g, g * .4);
       } else if (in.fill >= 3) {
         constexpr sampler s(filter::linear, mip_filter::linear);
         float2 uv = in.fill == 4 ? float2(in.uv.x, mix(in.more, in.spare, in.uv.y)) : in.uv;
@@ -156,7 +156,7 @@ struct Air {
       }
       if (in.lit.z > 0) {
         float d = saturate((length(in.p - in.lit.xy) / in.lit.z - .07) / .93);
-        float3 warm = mix(colour, float3(1, .886, .627), in.lit.w), far = mix(colour, float3(.2, .325, .353), .34);
+        float3 warm = mix(colour, \(Shade.warm.metal), in.lit.w), far = mix(colour, \(Shade.far.metal), .34);
         colour = d < .45 ? mix(warm, colour, d / .45) : mix(colour, far, (d - .45) / .55);
       }
       // The water comes up the hull, and never in a straight line.
@@ -169,16 +169,16 @@ struct Air {
     }
     fragment float4 sky(Whole in [[stage_in]], constant Air &air [[buffer(0)]]) {
       float2 p = in.uv * air.size; float t = air.time, wide = max(air.size.x, air.size.y);
-      float3 c = mix(float3(.024, .051, .059), float3(.043, .086, .098), air.spread);
-      const float3 where_[3] = { float3(.2, .1, .75), float3(.8, .3, .8), float3(.5, .65, .6) };
-      const float3 tint[3] = { float3(.129, .341, .373), float3(.29, .314, .471), float3(.129, .341, .373) };
+      float3 c = mix(\(Shade.deep.metal), \(Shade.water.metal), air.spread);
+      const float2 where_[3] = { float2(.2, .1), float2(.8, .3), float2(.5, .65) }; const float reach[3] = { .75, .8, .6 };
+      const float3 tint[3] = { \(Shade.teal.metal), \(Shade.violet.metal), \(Shade.teal.metal) };
       const float sway[3] = { .11, .08, .13 };
       for (int i = 0; i < 3; i++) {
-        float2 at = float2(air.size.x * (where_[i].x + sin(t * sway[i] + where_[i].z * 9) * .12), air.horizon * where_[i].y);
-        c = mix(c, tint[i], .2 * air.spread * max(0.0, 1 - length(p - at) / (wide * where_[i].z)));
+        float2 at = float2(air.size.x * (where_[i].x + sin(t * sway[i] + reach[i] * 9) * .12), air.horizon * where_[i].y);
+        c = mix(c, tint[i], .2 * air.spread * max(0.0, 1 - length(p - at) / (wide * reach[i])));
       }
       float low = (air.size.y - air.horizon) * .5;
-      return float4(mix(c, float3(.29, .431, .455), .2 * air.spread * max(0.0, 1 - abs(p.y - air.horizon) / low)), 1);
+      return float4(mix(c, \(Shade.foam.metal), .2 * air.spread * max(0.0, 1 - abs(p.y - air.horizon) / low)), 1);
     }
     // Night over your desktop. It's thinner where the lamp is, and clears from the lamp outwards where the window is.
     // `spare` is how dark, how far the lamp reaches and how much it shows.
@@ -187,7 +187,7 @@ struct Air {
       float2 middle = (air.quiet.xy + air.quiet.zw) / 2, q = abs(p - middle) - (air.quiet.zw - air.quiet.xy) / 2 + 16;
       float in_window = 1 - smoothstep(-.5, .5, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 16), far = min(d / max(air.reach, 1.0), 1.0);
       a *= 1 - in_window * pow(1 - far * far, 1.5);
-      return float4(float3(.016, .035, .043) * a, a);
+      return float4(\(Shade.dusk.metal) * a, a);
     }
     // How thick it is, and how far it leans from teal to violet.
     float2 field(float2 pos, float T) {
@@ -210,9 +210,9 @@ struct Air {
     fragment float4 fog(Whole in [[stage_in]], constant Air &air [[buffer(0)]], texture2d<float> small [[texture(0)]]) {
       constexpr sampler s(filter::linear);
       float2 m = small.sample(s, in.uv).xy, p = in.uv * air.size; float sea = air.horizon / air.size.y;
-      float3 c = mix(float3(.13, .34, .37), float3(.33, .36, .52), m.y) * m.x * m.x * 2;
+      float3 c = mix(\(Shade.teal.metal), \(Shade.violet.metal), m.y) * m.x * m.x * 2;
       float down = in.uv.y < sea ? mix(.8, 1.0, in.uv.y / sea) : mix(1.0, .2, (in.uv.y - sea) / (1 - sea));
-      float3 light = mix(float3(down), float3(1, .745, .314), air.warm * max(0.0, 1 - length(p - air.lamp) / air.reach));
+      float3 light = mix(float3(down), \(Shade.glow.metal), air.warm * max(0.0, 1 - length(p - air.lamp) / air.reach));
       float2 middle = (air.quiet.xy + air.quiet.zw) / 2, room = max((air.quiet.zw - air.quiet.xy) * .8, 1.0);
       light *= 1 - .6 * (1 - smoothstep(.4, 1.0, length((p - middle) / room)));
       return float4(c * light * air.spread, 0);

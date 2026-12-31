@@ -62,7 +62,7 @@ dialog details p{margin-bottom:.75rem}
 .stats-total{font-size:2rem;font-weight:700}.stats canvas{display:block;max-width:100%;height:auto}.stats .poster{width:min(100%,26rem)}.stats .chart{width:100%}.stats>*{min-width:0}
 @media(max-width:42rem){header{padding-block:1rem;gap:.6rem}nav{margin:0;gap:.2rem}header button{padding-inline:.5rem}.brand svg{height:1.55rem}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{grid-template-columns:minmax(0,30%) minmax(0,1fr);gap:1rem;align-items:start}.hero .details{gap:.65rem}main{margin-block:1.25rem}}
 @media(max-width:25rem){.hero{display:block}.hero .cover{max-width:8rem;margin-bottom:1rem}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))}}
-@media(prefers-reduced-motion:no-preference){.book{transition:transform .2s ease-out}.book:hover{transform:translateY(-4px)}.hero,.cards{animation:in .24s ease-out}@keyframes in{from{opacity:.5;transform:translateY(5px)}}}
+@media(prefers-reduced-motion:no-preference){.book{transition:transform .2s var(--move-dock)}.book:hover{transform:translateY(-4px)}.hero,.cards{animation:in .24s var(--move-dock)}@keyframes in{from{opacity:.5;transform:translateY(5px)}}}
 
 .reading header,.reading footer{display:none}
 .reading main{margin:0}.reading .row{margin-block:.7rem}

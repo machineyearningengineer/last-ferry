@@ -3,16 +3,16 @@
     "name": "Ferry",
     "light": {
       "alarm": "#b3341f",
-      "bg": "#eef2f2",
+      "bg": "#f2f0e8",
       "ink": "#0e1b1e",
       "lamp": "#ffc845",
       "mist": "#a6b6b9",
       "night": "#0e1b1e",
       "on": "#0e1b1e",
       "pale": "#eef2f2",
-      "panel": "#ffffff",
-      "rule": "#c5d0d2",
-      "sub": "#495a5f"
+      "panel": "#fbfaf6",
+      "rule": "#d3cfc1",
+      "sub": "#525c5a"
     },
     "dark": {
       "alarm": "#ff9b87",

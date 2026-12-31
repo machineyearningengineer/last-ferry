@@ -100,7 +100,7 @@ export async function onlineShape({ page }) {
   return JSON.stringify(shape)
 }
 function unexpected() { throw Error("Unexpected native call in this fixture") }
-export { unexpected as menuInset, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
+export { unexpected as menuInset, unexpected as pointed, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
   unexpected as open, unexpected as save }
 export async function uncarry() { return false }
 

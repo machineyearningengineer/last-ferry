@@ -37,7 +37,7 @@ final class LeafController: UIViewController {
         view.addSubview(sheet)
         papers.append((slot, sheet))
         guard let page = slot.page else { continue }
-        sheet.backgroundColor = UIColor(white: white < 0.5 ? 0.12 : 0.92, alpha: 1)
+        sheet.backgroundColor = UIColor(cgColor: Shade.blank.cg(dark: white < 0.5))
         sheet.isAccessibilityElement = true
         sheet.accessibilityTraits = .image
         sheet.accessibilityLabel = page.says
@@ -74,7 +74,7 @@ final class LeafController: UIViewController {
     label.numberOfLines = 0
     label.textAlignment = .center
     label.font = .preferredFont(forTextStyle: .title3)
-    label.textColor = UIColor(white: dark ? 0.6 : 0.4, alpha: 1)
+    label.textColor = UIColor(cgColor: Shade.faint.cg(dark: dark))
     sheet.addSubview(label)
     return label
   }

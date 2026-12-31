@@ -42,7 +42,7 @@ component MatchColumns:
   view:
     column(gap=4, width="100%", testId="match-columns"):
       text("Match the columns", class=Strong, color=look.ink, role="heading", aria-level=3)
-      text("Choose a title. Leave the rest out if you like. Without a kind, each title is a comic.", class=Small, color=look.sub)
+      text("Only the title is needed.", class=Small, color=look.sub)
       for f in fields key=f.key:
         row(align-items="center", gap=12, width="100%"):
           text(f.name, class=Small, color=look.ink, flex=1)

@@ -100,7 +100,7 @@ component Batch:
       save(tags.trim(), off, rating, replace)
   view:
     scroll(id="edit-several", width="100%", max-height=tall):
-      column(width="100%", gap=12, box-sizing="border-box", padding=`4px ${edge}px 40px 20px`):
+      column(width="100%", gap=12, box-sizing="border-box", padding=`4px ${edge}px 32px 20px`):
         if wrong != "":
           text(wrong, class=Small, color=look.ink, role="alert", testId="batch-error")
         if editing:
@@ -112,8 +112,7 @@ component Batch:
           text("Rating", class=Strong, color=look.ink)
           Rating(is=rating, rate=rate)
           if rating != "":
-            Switch(says="Replace existing ratings", more=(replace ? "Every selected item gets this rating." : "Only items without a rating get it."), on=replace, flip=replaceRatings, id="batch-replace")
-          text("Leave a field blank to keep it as it is.", class=Small, color=look.sub)
+            Switch(says="Replace existing ratings", more="", on=replace, flip=replaceRatings, id="batch-replace")
           Go(says=(busy ? "Saving…" : `Save for ${many(ids.length, "item")}`), press=apply, off=!ready, id="batch-apply")
         else:
           Field(value=words, typed=narrow, send=narrow(words), hint="Find an item", says="Find an item", id="batch-search")

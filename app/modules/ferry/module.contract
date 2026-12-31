@@ -40,9 +40,8 @@ module:
   async uncarry() -> bool
   // While you read on a Mac, the window's own buttons go away with the rest of the controls. A phone has none.
   async bare(yes: bool) -> bool
-  // Whether a panel was shut a moment ago. Pressing the button it hangs from shuts it before the press is
-  // heard, so without this the same press would open it again. A phone has none.
-  async hung() -> bool
+  // Where the pointer is in the window, as "x y" from the top left. Nothing, on a device without one.
+  async pointed() -> string
   // Room to the right of the shelf commands in the current window.
   async menuInset() -> int
   // Takes the book with this cover off the shelf, and says whether it did. It opens at your page once the reader has one, and

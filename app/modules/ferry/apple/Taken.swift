@@ -76,6 +76,8 @@ final class StripPlace: LocalFerry_StripPlace {
     guard now == nil, let slip = Slips.find(cover), let table = Table(over: slip, cover: cover, back: false, chip: press.chip) else { return false }
     let taken = Taken(press, table, picture)
     taken.lie(in: slip)
+    // It's a picture of where you were, and drawing is what takes it away. If nothing gets drawn, what you opened still shows.
+    Task { try? await Task.sleep(for: .seconds(Riffle.lift + 1.2 + Riffle.open + 0.5)); taken.finish() }
     shape = taken.book.slot.width / max(taken.book.slot.height, 1)
     return true
   }
@@ -182,7 +184,7 @@ final class StripPlace: LocalFerry_StripPlace {
     over = true
     coming?.cancel()
     Self.now = nil
-    table.leave(Riffle.fade)
+    table.leave()
   }
 
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}

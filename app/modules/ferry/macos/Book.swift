@@ -139,25 +139,25 @@ final class Stage: NSView {
     if look.turn == "none" { return land(index) }
     if look.turn == "fade" || still {
       next.alphaValue = 0
-      move(0.15, { next.animator().alphaValue = 1 }) { self.land(index) }
+      move({ next.animator().alphaValue = 1 }) { self.land(index) }
     } else {
       next.frame.origin.x = side(index) * (table.bounds.width + Self.gap)
-      slide(index, 0.3)
+      slide(index)
     }
   }
   private static let gap: CGFloat = 16
-  private func slide(_ index: Int, _ long: TimeInterval) {
+  private func slide(_ index: Int) {
     let way = side(index)
-    move(long, {
+    move({
       self.coming?.animator().setFrameOrigin(.zero)
       self.shown?.animator().setFrameOrigin(NSPoint(x: -way * (self.table.bounds.width + Self.gap), y: 0))
     }) { self.land(index) }
   }
-  private func move(_ long: TimeInterval, _ what: @escaping () -> Void, then: @escaping @MainActor @Sendable () -> Void) {
+  private func move(_ what: @escaping () -> Void, then: @escaping @MainActor @Sendable () -> Void) {
     busy = true
     let mine = generation
     NSAnimationContext.runAnimationGroup { how in
-      (how.duration, how.timingFunction) = (long, CAMediaTimingFunction(controlPoints: 0.22, 0.8, 0.3, 1))
+      (how.duration, how.timingFunction) = (Move.dock.time, Move.dock.curve)
       what()
     } completionHandler: {
       // A jump can replace the pages without changing the chapter or its settings.
@@ -231,9 +231,9 @@ final class Stage: NSView {
     let quick = abs(speed) > 6 && (speed < 0) == (far < 0)
     pull = nil
     speed = 0
-    if meant, let index = coming?.index, quick || abs(far) > table.bounds.width * 0.3 { return slide(index, 0.22) }
+    if meant, let index = coming?.index, quick || abs(far) > table.bounds.width * 0.3 { return slide(index) }
     let back = (far < 0 ? 1 : -1) * (table.bounds.width + Self.gap)
-    move(0.22, {
+    move({
       self.shown?.animator().setFrameOrigin(.zero)
       self.coming?.animator().setFrameOrigin(NSPoint(x: back, y: 0))
     }) {

@@ -80,7 +80,6 @@ component BackupReview:
       if item.state == "awaiting_approval":
         text("Review Mihon backup", class=Strong, color=look.ink, testId="backup-title")
         text(`${item.total} changes, ${item.skipped} skipped, ${item.uncertain} to match`, color=look.sub, testId="backup-count")
-        text("Only your reading history changes. Comics stay where they are.", color=look.sub, class=Small)
         for r in item.rows key=r.id:
           column(width="100%", gap=4):
             text(r.title, class=Strong, color=look.ink)
@@ -105,7 +104,7 @@ component BackupReview:
           Go(says="Continue import", press=saved("resume"), off=false, id="backup-resume")
           Plain(says="Stop here", press=saved("cancel"), id="backup-cancel")
         if item.state != "undone" && item.committed > 0:
-          text("Undo keeps later edits. You have 30 days after finishing or stopping the import.", color=look.sub)
+          text("You can undo this for 30 days. Later edits stay.", color=look.sub)
           Plain(says=(item.state == "undoing" ? "Continue undo" : "Undo this import"), press=saved("undo"), id="backup-undo")
 
 component ImportHistory:

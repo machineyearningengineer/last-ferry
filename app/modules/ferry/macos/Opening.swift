@@ -79,7 +79,7 @@ import MetalKit
     say()
     guard let night else { return Self.now = nil }
     night.ignoresMouseEvents = true
-    NSAnimationContext.runAnimationGroup { $0.duration = 0.35; night.animator().alphaValue = 0 } completionHandler: {
+    NSAnimationContext.runAnimationGroup { ($0.duration, $0.timingFunction) = (Move.cast.time, Move.cast.curve); night.animator().alphaValue = 0 } completionHandler: {
       MainActor.assumeIsolated {
         (night.contentView as? MTKView)?.isPaused = true
         night.close()

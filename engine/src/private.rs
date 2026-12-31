@@ -7,6 +7,7 @@ use crate::{
     copy::{Copier, Done, KEEP},
     disk, keeping,
     looks::Looks,
+    out::{self, Out},
     owner::{self, Pass},
     scan, share,
     shelf::Shelf,
@@ -53,7 +54,8 @@ impl Private {
                 let pass = owner::fresh()?;
                 let door = TcpListener::bind(("127.0.0.1", 0))?;
                 let at = door.local_addr()?;
-                let (home, private, inside) = (home.clone(), tls::server()?, Pass { secret: pass.clone(), app: true });
+                let (home, private, inside) =
+                    (home.clone(), tls::server()?, Pass { secret: pass.clone(), app: true, out: None });
                 thread::spawn(move || share::run(shelf, home, key, private, door, inside));
                 self.door.insert((at, pass))
             }
@@ -63,6 +65,9 @@ impl Private {
         self.room.looks.ask(move || {
             let found = look(&root, &room.home, &open)?;
             room.carry_on();
+            if let Err(e) = out::again(&room.out, &root, &room.home) {
+                eprintln!("ferry: {e}");
+            }
             Ok(found)
         })?;
         Ok(at)
@@ -70,7 +75,7 @@ impl Private {
     /// A folder of comics, and where to keep Ferry's key and index. Nothing happens until [`Private::open`].
     pub fn new(folder: PathBuf, home: PathBuf) -> Private {
         Private {
-            room: Room { folder, home, worker: Arc::default(), looks: Arc::default() },
+            room: Room { folder, home, worker: Arc::default(), looks: Arc::default(), out: Arc::default() },
             door: None,
             open: Arc::default(),
         }
@@ -122,6 +127,8 @@ pub struct Room {
     home: PathBuf,
     worker: Arc<Worker>,
     looks: Arc<Looks>,
+    /// The door your other devices come to.
+    out: Arc<Out>,
 }
 impl Room {
     /// Where Ferry keeps its things.
@@ -152,6 +159,11 @@ impl Room {
         if copies {
             told.insert("later".into(), json!(true));
         }
+        // A command line says to leave `ferry share` running. An app opens the door itself, and draws the link.
+        let shows = matches!(name, "invite" | "pair");
+        if shows {
+            out::open(&self.out, &self.folder.canonicalize()?, &self.home)?;
+        }
         let _turn = AFTER.contains(&name).then(|| self.looks.turn());
         // Until it's known what's here, everything on your other devices would look like it's missing.
         if name == "sync" && !self.shelf().and_then(|shelf| shelf.looked()).unwrap_or(true) {
@@ -162,7 +174,14 @@ impl Room {
         if copies || name == "connect" {
             self.carry_on();
         }
-        Ok(said.data)
+        let mut data = said.data;
+        if name == "pair" {
+            self.shelf()?.set("welcome", "1")?;
+        }
+        if shows {
+            data["code"] = json!(out::drawn(data["link"].as_str().unwrap_or_default())?);
+        }
+        Ok(data)
     }
     #[cfg(test)]
     pub(crate) fn looks(&self) -> &Arc<Looks> {
@@ -256,6 +275,33 @@ mod tests {
         app.open("A phone").unwrap();
         app.room().looks.wait();
         assert_eq!(works(), 0);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Two apps, and nobody types a command. One shows a code, the other takes its link, and then they know each other.
+    #[test]
+    fn an_app_shows_a_code_and_another_joins_it() {
+        let base = std::env::temp_dir().join(format!("ferry-pair-{}", std::process::id()));
+        let app = |name: &str| {
+            let mut app = Private::new(base.join(name).join("shelf"), base.join(name).join("home"));
+            app.open(name).unwrap();
+            app.room().looks.wait();
+            app
+        };
+        let (desk, phone) = (app("Desk"), app("Phone"));
+        let said = desk.room().ask("pair", &Map::new()).unwrap();
+        assert!(said["code"].as_str().unwrap().starts_with("M3 3.5h7M"), "{said}");
+        let link = json!({"link": said["link"]});
+        let joined = phone.room().ask("join", link.as_object().unwrap()).unwrap();
+        assert_eq!(joined["with"], "Desk");
+        assert!(phone.room().ask("join", link.as_object().unwrap()).is_err(), "a code works once");
+        let met = phone.room().ask("sync", &Map::new()).unwrap();
+        assert_eq!((&met["devices"][0]["name"], &met["devices"][0]["why"]), (&json!("Desk"), &Value::Null), "{met}");
+        // Its other device comes back to it after the app has been closed.
+        drop(desk);
+        let _again = app("Desk");
+        let met = phone.room().ask("sync", &Map::new()).unwrap();
+        assert_eq!(met["devices"][0]["why"], Value::Null, "{met}");
         let _ = fs::remove_dir_all(&base);
     }
 }

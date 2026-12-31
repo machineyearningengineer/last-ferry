@@ -319,7 +319,7 @@ pub(crate) fn run(
         site.desk.hold();
         listener.incoming().next()
     };
-    for s in std::iter::from_fn(next) {
+    for s in std::iter::from_fn(next).take_while(|_| site.pass.lets_in()) {
         let Ok(mut s) = s else {
             // A phone takes the door away while an app sleeps, and it never comes back. Anything else gets better.
             failed += 1;

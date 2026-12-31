@@ -21,7 +21,7 @@ Open **More → Privacy** to check what guests can copy or to write feedback. Au
 
 Ferry never sends feedback automatically. The draft contains your answers, a new random number and the software version. It includes no logs or library details unless you type them. Ferry catches some addresses, paths and codes. Check the whole draft for private details before sharing it.
 
-In the app, choose **More → Write feedback**, then **Review draft**. **Save draft** writes the reviewed text as a JSON file wherever you choose. Pick a local folder to keep it off cloud services. Cancelling takes you back to the draft. **Copy draft** puts the same text on the clipboard. Closing clears the form and leaves saved files alone. A copy can remain on your clipboard, in clipboard history or on devices that share your clipboard.
+In the app, choose **More → Write feedback**, then **Continue**. **Save** writes the reviewed text as a JSON file wherever you choose. Pick a local folder to keep it off cloud services. Cancelling takes you back to the draft. **Copy** puts the same text on the clipboard. Closing keeps what you wrote until you save it, choose **Discard** or quit Ferry. It isn’t written to the disk before you save. Saved files stay either way. A copy can remain on your clipboard, in clipboard history or on devices that share your clipboard.
 
 Run `ferry feedback .` to review a draft in the terminal. To save one privately, run the following in a folder you control. Choose a new filename. Type what happened first, then what you expected. Press Return after each answer.
 
@@ -75,7 +75,7 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 - **A [second address](fitting-in.md#i-want-to-send-someone-a-link)** is optional. If the first address is unreachable, the second can see your IP address and connection timing. Ferry remembers the route privately with that invitation for downloads and repairs.
 - **Keep private** turns **Include on shared shelf** off. On a public shelf, the switch says **Include on public shelf**. Your paired devices still see the series. Turning it back on lets people with shelf access see it again. It doesn't start sharing. Check `ferry shown` for other series affected by the change.
 - **Pause guest sharing** blocks new guest requests, including public readers. Your own devices can still copy. An answer already in flight can finish. Resuming restores the same audience.
-- **Pair** gives another device access to your private library and reading history. Use it only for your own devices. **Choose a folder** lets them exchange encrypted notes through a service like iCloud Drive. The service can see file sizes and when they change. **Stop using this folder** stops syncing through it. It doesn't erase copies already there.
+- **Pair** gives another device access to your private library and reading history. Use it only for your own devices. The app opens a door on your network when you show a code or invite somebody, and again each time it starts while that device is paired or that invitation is open. Only your devices and the people you invited can come in there, even if your shelf is public. A device that joined yours opens no door by itself. It closes within a minute once nobody needs it. **Choose a folder** lets them exchange encrypted notes through a service like iCloud Drive. The service can see file sizes and when they change. **Stop using this folder** stops syncing through it. It doesn't erase copies already there.
 - **Save a reading list** and **Save as a web page** include the pile name, note and titles in order, **even private titles**. Anyone with the file can read them. Ratings stay out unless you select **Include my ratings**. The JSON list also includes fingerprints to match copies. Neither file grants access to the comics.
 - **A [pile invitation](fitting-in.md#include-the-comics)** grants access separately. Adding titles later doesn't expand it. Deleting the pile doesn't cancel it. Use `ferry uninvite` to end the invitation. A public shelf still lets anyone in until you run `ferry public --off`.
 - **A [saved catalogue](fitting-in.md#save-a-signed-catalogue)** contains the full shelf metadata visible through the link. Even a filtered search saves the whole catalogue when you use `--from`. A private shelf can expose names, titles and release fingerprints this way. Keep the directory and the JSON output private. Ending an invitation doesn’t recall copies. An invitation typed on the command line may also remain in shell history.
@@ -85,7 +85,7 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 
 ## Who can ask your ferry
 
-Without `--network`, `ferry share` only answers your own computer. With it, this is what each request says, and to whom. The addresses are in [the format](../spec/README.md).
+Without `--network`, `ferry share` only answers your own computer. With it, or while the app has a paired device or an invitation, this is what each request says, and to whom. The addresses are in [the format](../spec/README.md).
 
 | Request | Who gets an answer | What it tells them |
 |---|---|---|

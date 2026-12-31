@@ -83,7 +83,7 @@ component Elsewhere:
     look: Look
   view:
     scroll(id="elsewhere-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="elsewhere"):
-      column(gap=16, padding=`4px ${edge}px 40px 20px`):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
         match trial:
           some(t):
             text((t.uncertain > 0 ? `${t.uncertain} to match before importing` : offers(t)), class=Strong, color=look.ink, role="status", testId="trial-says")
@@ -143,7 +143,7 @@ component Elsewhere:
                       if along(k) != "":
                         text(along(k), class=Small, color=look.sub)
                       Ask(k=k, press=is_it)
-                text("Bring in what you read and how far you got. The comics don’t come with it.", color=look.sub, testId="elsewhere-says")
+                text("Brings your reading history, not the comics.", color=look.sub, testId="elsewhere-says")
                 column(width="100%"):
                   for o in origins() key=o.id:
                     button(press=start(o.id), appearance="none", class=Touch, width="100%", testId=`from-${o.id}`):

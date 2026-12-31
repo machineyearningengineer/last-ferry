@@ -61,10 +61,10 @@ final class Table: Sheet {
     guard let at = photo.colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB), at.alphaComponent > 0.9 else { return .zero }
     return SIMD4(Float(at.redComponent), Float(at.greenComponent), Float(at.blueComponent), 1)
   }
-  func leave(_ long: TimeInterval) {
+  func leave() {
     keys.map(NSEvent.removeMonitor)
     keys = nil
-    NSAnimationContext.runAnimationGroup { $0.duration = long; animator().alphaValue = 0 } completionHandler: {
+    NSAnimationContext.runAnimationGroup { ($0.duration, $0.timingFunction) = (Move.cast.time, Move.cast.curve); animator().alphaValue = 0 } completionHandler: {
       MainActor.assumeIsolated {
         self.board.isPaused = true
         self.removeFromSuperview()

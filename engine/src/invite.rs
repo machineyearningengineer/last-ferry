@@ -92,7 +92,9 @@ fn proved(shelf: &Shelf, home: &Path, me: PublicKey, line: Print, proof: Print) 
 }
 /// Who somebody is, from what they proved when they came in. It's worked out again for each question, so an invitation that
 /// ends stops working on a line that's already open, and is forgotten.
-fn caller(shelf: &Shelf, home: &Path, way: &mut Option<Way>) -> R<Caller> {
+/// Anybody may come in at a public shelf's `ferry share`, which somebody started to share it. An app's door opens for your
+/// devices and guests, on whatever network you're on, so there everybody has to prove it.
+fn caller(shelf: &Shelf, home: &Path, way: &mut Option<Way>, app: bool) -> R<Caller> {
     if way.is_some() {
         let all = ways(shelf, home);
         way.take_if(|way| !all.contains(way));
@@ -100,7 +102,7 @@ fn caller(shelf: &Shelf, home: &Path, way: &mut Option<Way>) -> R<Caller> {
     if let Some(way) = way {
         return Ok(way.caller);
     }
-    Ok(if is_public(shelf)? { Caller::Guest } else { Caller::Stranger })
+    Ok(if !app && is_public(shelf)? { Caller::Guest } else { Caller::Stranger })
 }
 /// Who's asking, after everything they've proved on this line. If we can't tell, they're a stranger.
 pub(crate) fn asking(site: &Site, line: Option<Print>, asked: Option<&Request>, way: &mut Option<Way>) -> Caller {
@@ -111,9 +113,13 @@ pub(crate) fn asking(site: &Site, line: Option<Print>, asked: Option<&Request>, 
         {
             *way = Some(new);
         }
-        caller(shelf, &site.home, way)
+        caller(shelf, &site.home, way, site.pass.out.is_some())
     });
     found.inspect_err(|e| eprintln!("ferry: {e}")).unwrap_or(Caller::Stranger)
+}
+/// Whether anybody has an invitation to this shelf that still works.
+pub(crate) fn any(shelf: &Shelf, home: &Path) -> R<bool> {
+    Ok(!mine(shelf, home)?.is_empty())
 }
 pub(crate) fn is_public(shelf: &Shelf) -> R<bool> {
     Ok(shelf.own("public")?.is_some_and(|yes| yes == "1"))

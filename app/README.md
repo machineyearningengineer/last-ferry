@@ -57,7 +57,7 @@ Each PDF can be up to 128 MiB and must allow copying. One selection can contain 
 
 On a Mac, drop a folder, CBZ, ZIP, PDF, CBR or CB7 onto the window. To put the imported series in a pile too, drop them onto its stack or the header of an open pile. The outline shows the destination. If a copied item has no readable comics, the copies stay on the shelf and the pile stays unchanged. When only some files work, the message shows how many arrived and names up to three that failed. Retry just the ones that failed to avoid duplicates.
 
-Press `/` on a Mac to search when you aren’t typing in another field. Close a sheet with Escape or its close button. Clicking behind the sheet keeps your draft open.
+Press `/` on a Mac to search when you aren’t typing in another field. Close a sheet with Escape, its close button or a click behind it. Unfinished feedback is kept.
 
 - **Find a translation.** Choose **Language** or **Translator** in the filters. Pick more than one to match any of those choices. Tags work together, so selecting two requires both. Use **Exclude** to leave out several choices. You can also type `lang:ja translator:"Blue Moon" -tag:horror -tag:crime`.
 - **Tag or rate several series.** Open **⋯** and choose **Edit multiple series**, or open a pile’s details to start with that pile selected. Check the selection, choose the changes and save. Existing ratings stay unless you choose **Replace existing ratings**. One undo covers the batch.
@@ -69,7 +69,7 @@ In **About it**, **Include on shared shelf** chooses whether the series is avail
 
 ## Privacy and feedback
 
-Open **More → Privacy** to review shelf access. To report a problem, choose **Write feedback → Review draft**. Check for private details, then save a JSON file or copy the text. You decide where to share it. [What stays on your device](../docs/privacy.md#feedback-drafts).
+Open **More → Privacy** to review shelf access. To report a problem, choose **Write feedback → Continue**. Check for private details, then save a JSON file or copy the text. You decide where to share it. [What stays on your device](../docs/privacy.md#feedback-drafts).
 
 ## Reading
 
@@ -88,11 +88,11 @@ Open **More → Privacy** to review shelf access. To report a problem, choose **
 | Change how a page turns | Curl, slide, fade or none. If your phone is set to reduce motion, it fades |
 | Open a comic like a book | It’s already on. The cover lifts off the shelf and opens at your page. When you go back it closes, and lands on its cover. A tap skips it, **Open like a book** in the same settings turns it off, and it doesn’t run with reduced motion or VoiceOver. A long strip has no book to open, so its cover only lifts |
 | See what’s arriving | The lamp at the top lights for active downloads or recently sent pages. **Pause downloads** stops everything arriving |
-| Check guest sharing | Open the lamp. When the same shelf is shared from the command line, it shows how much went to guests today. **Pause guest sharing** stops new guest requests. Your own paired devices can still copy. Resuming downloads leaves guest sharing alone |
+| Check guest sharing | Open the lamp. While guests can copy, it shows how much went to guests today. **Pause guest sharing** stops new guest requests. Your own paired devices can still copy. Resuming downloads leaves guest sharing alone |
 | Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
 | Change how it looks | **⋯**, then **Theme and layout**. Choose a swatch or open a theme file to preview it on your shelf. Use the arrows to compare, then **Keep** (Enter) or **Cancel** (Escape). **Shelf** is covers, a list, **Flow** (one cover in front of you) or **Spines** (books standing side by side) |
 | Make room | **⋯** beside a chapter, then **Remove from this device**. It stays on your shelf and comes back when you open it. You only see this if another device of yours could have it, and Ferry asks that device first |
-| Read on several devices | **⋯**, then **Your devices**. On your computer, leave `ferry share --network ~/Comics` running. In a second terminal run `ferry pair ~/Comics`. Use your shelf folder in both commands. Scan the code or paste the one-use link within 10 minutes. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
+| Read on several devices | **⋯**, then **Your devices**. **Add a device** shows a code. Point the other device’s camera at it. The code works once, for 10 minutes. If you were sent a link instead, choose **I have a link**. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
 | Bring comics from a server of yours | **Add to shelf**, then **From a server**. Works with Komga, Kavita and Suwayomi. Look around, then **Keep them all**, or **Keep** beside one. They arrive by themselves while the app is open, a pause or a lost connection loses nothing, and only your own devices see them until you share them |
 | Read without keeping the book | Press **Read** beside a book in **From a server**. It works with any OPDS server that offers [page streaming](../docs/fitting-in.md#read-one-page-from-a-server). The first time for each server while the app is open, review the bookmark warning and choose **Continue streaming**. It opens in the same reader as your shelf: two pages side by side, right to left or one long strip. Your page, bookmarks and the direction you choose are kept on this device. Use **Keep** for offline reading |
 | Go back to a server | Open the list beside the shelf. Your servers are under **Servers** |

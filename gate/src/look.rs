@@ -11,10 +11,16 @@ fn read(json: &str) -> Any<Look> {
 pub(crate) fn css(json: &str) -> Any<String> {
     let look = read(json)?;
     let ours = Theme::built_in()?.remove(0).wear(&look)?;
+    let mut rest = format!("--touch:{}px", look.touch);
+    for (name, c) in &look.scene {
+        write!(rest, ";--paint-{name}:{}", c.dark)?;
+    }
+    for (name, m) in &look.moves {
+        write!(rest, ";--move-{name}:{}", m.css())?;
+    }
     Ok(format!(
-        "/* Made from brand/look.json by `cargo gate make`. Don't edit it here. */\n{}:root{{--touch:{}px}}\n",
-        ours.css(),
-        look.touch
+        "/* Made from brand/look.json by `cargo gate make`. Don't edit it here. */\n{}:root{{{rest}}}\n",
+        ours.css()
     ))
 }
 /// Every theme Ferry comes with, worked out, for the site to try on.
@@ -99,12 +105,46 @@ pub(crate) fn styles(json: &str) -> Any<String> {
     Ok(out)
 }
 
+/// Everything native code may use: how it moves, what it's painted with and how round it is.
+pub(crate) fn native(json: &str) -> Any<String> {
+    let look = read(json)?;
+    let mut out = include_str!("native.swift").to_string();
+    let mut moves = String::new();
+    for (name, m) in &look.moves {
+        let [a, b, c, d] = m.curve;
+        let time = f64::from(m.time) / 1000.0;
+        writeln!(moves, "  /// {}. {}.", m.says, m.job)?;
+        writeln!(moves, "  static let {name} = Move(time: {time}, a: {a}, b: {b}, c: {c}, d: {d})")?;
+    }
+    let mut shades = String::new();
+    for (name, c) in look.colour.iter().chain(&look.scene) {
+        let hex = |s: &str| s.trim_start_matches('#').to_uppercase();
+        writeln!(shades, "  /// {}.", c.job)?;
+        writeln!(shades, "  static let {name} = Shade(light: 0x{}, dark: 0x{})", hex(&c.light), hex(&c.dark))?;
+    }
+    let mut corners = String::new();
+    for (name, px) in &look.corner {
+        writeln!(corners, "  static let {name}: CGFloat = {px}")?;
+    }
+    for (mark, made) in [("  // MOVES\n", moves), ("  // SHADES\n", shades), ("  // CORNERS\n", corners)] {
+        out = out.replace(mark, &made);
+    }
+    Ok(out)
+}
+
 /// The tables in `DESIGN.md`. The words around them are written by hand, and these can't fall behind.
 pub(crate) fn design(json: &str, parts: &[String], page: &str) -> Any<String> {
     let look = read(json)?;
     let mut colours = "| Colour | Day | Night | For |\n|---|---|---|---|\n".to_string();
     for (name, c) in &look.colour {
         writeln!(colours, "| `{name}` | `{}` | `{}` | {} |", c.light, c.dark, c.job)?;
+    }
+    let mut scene = "| Paint | Day | Night | For |\n|---|---|---|---|\n".to_string();
+    for (name, c) in &look.scene {
+        if look.colour.contains_key(name) {
+            return Err(format!("brand/look.json: “{name}” is a colour and a paint. One name means one thing").into());
+        }
+        writeln!(scene, "| `{name}` | `{}` | `{}` | {} |", c.light, c.dark, c.job)?;
     }
     let mut sizes: Vec<_> = look.words.iter().collect();
     sizes.sort_by_key(|(_, w)| std::cmp::Reverse((w.size, w.weight)));
@@ -119,12 +159,18 @@ pub(crate) fn design(json: &str, parts: &[String], page: &str) -> Any<String> {
         }
         writeln!(table, "| `{name}` | {when} |")?;
     }
+    let page = &fill(page, "scene", &scene)?;
     let page = fill(page, "lettering", &lettering)?;
     let steps = |head: &str, all: &std::collections::BTreeMap<u32, String>| {
         all.iter().fold(format!("| {head} | For |\n|---|---|\n"), |t, (n, job)| t + &format!("| {n} | {job} |\n"))
     };
     let page = fill(&page, "room", &steps("Points", &look.room))?;
     let page = fill(&page, "pace", &steps("Thousandths of a second", &look.pace))?;
+    let mut moves = "| Move | It says | Milliseconds | Curve | How it goes |\n|---|---|---:|---|---|\n".to_string();
+    for (name, m) in &look.moves {
+        writeln!(moves, "| `{name}` | {} | {} | `{}` | {} |", m.says, m.time, m.css(), m.job)?;
+    }
+    let page = fill(&page, "moves", &moves)?;
     fill(&fill(&page, "colours", &colours)?, "parts", &table)
 }
 /// Every part in a file, with the comment above it.
@@ -156,7 +202,7 @@ mod tests {
     #[test]
     fn a_part_says_when_to_use_it() {
         let look = r##"{"colour":{},"reads":[],"words":{},"corner":{},"touch":48}"##;
-        let page = ["lettering", "colours", "parts", "room", "pace"]
+        let page = ["lettering", "colours", "parts", "room", "pace", "moves", "scene"]
             .map(|t| format!("<!-- made: {t} -->\nold\n<!-- end -->\n"))
             .concat();
         let made = |part: &str| design(look, &[part.into()], &page);

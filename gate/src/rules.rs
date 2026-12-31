@@ -104,6 +104,15 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
         wrong.extend(strays::strays(path, &read(path)?, &never));
     }
 
+    for path in files.iter().filter(|p| p.starts_with("app/modules/") && p.ends_with(".swift")) {
+        wrong.extend(strays::native(path, &read(path)?));
+    }
+
+    let kinds = [".css", ".js", ".mjs"];
+    for path in files.iter().filter(|p| p.starts_with("site/") && kinds.iter().any(|k| p.ends_with(k))) {
+        wrong.extend(strays::site(path, &read(path)?));
+    }
+
     wrong.extend(unproved(&read("paper/claims.json")?, |path| read(path).ok())?);
 
     wrong.extend(grid::holes(&read("spec/grid.json")?, |path| read(path).ok())?);

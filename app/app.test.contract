@@ -3,13 +3,17 @@ answer call "home" with {"at":"http://127.0.0.1:5000/pass","look":1}
 answer call "looking" with {"on":false,"done":1,"found":0,"why":""}
 answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}},{"id":"2","title":"Low Tide","here":1,"chapters":1,"missing":0,"read":0,"cover":"bb","first":"s1","sending":true,"matched":null,"coming":null,"job":"","now":null},{"id":"3","title":"Moth Season","here":4,"chapters":4,"missing":0,"read":0,"cover":"cc","first":"t1","sending":false,"matched":null,"coming":null,"job":"","now":null},{"id":"4","title":"Tin Whale","here":2,"chapters":2,"missing":0,"read":2,"cover":"dd","first":"u1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}
 answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}}]
-answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
 answer call "toolbarInset" with 340
+answer call "pointedAt" with {"x":200,"y":300,"width":0,"height":0}
 answer call "restyle" with true
 answer call "coming" with []
 answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false,"audience":"none"}
 answer call "pauseSharing" with true
 answer call "devices" with {"all":[],"news":0}
+answer call "showCode" with {"link":"ferry://192.168.1.4:7077/?pair=ab#key","code":"M3 3.5h7"}
+answer call "invited" with []
+answer call "uninvite" with true
 answer call "join" with {"with":"Desk","heard":3,"others":[]}
 answer call "hold" with true
 answer call "bare" with true
@@ -122,8 +126,8 @@ test "the first phone tag shares a row with Rate and opens into a full width edi
   tap "series-1"
   clock settle
   clock data
-  expect layout "tags-add" top == layout "rate-open" top
-  expect layout "tags-add" left >= layout "rate-open" right
+  expect layout "tags-add" top == layout "rating" top
+  expect layout "tags-add" left >= layout "rating" right
   expect layout "tags-add" width >= 80
   expect layout "tag-frame" top == layout "rate-frame" top
   expect layout "tag-frame" height == layout "rate-frame" height
@@ -132,7 +136,7 @@ test "the first phone tag shares a row with Rate and opens into a full width edi
   expect tree has "new-tag"
   expect layout "tags" width >= 360
   tap "tags-done"
-  expect layout "tags-add" top == layout "rate-open" top
+  expect layout "tags-add" top == layout "rating" top
 
 test "a longer rating wraps the tag control within a small phone":
   size 375x812
@@ -141,9 +145,9 @@ test "a longer rating wraps the tag control within a small phone":
   tap "series-1"
   clock settle
   clock data
-  expect text "rate-current" == "Not for me"
+  expect name "rate-no" == "Not for me. Select again to clear"
   expect layout "tags-add" right <= 359
-  expect layout "tags-add" top >= layout "rate-open" bottom
+  expect layout "tags-add" top >= layout "rating" bottom
   expect layout "tags-add" bottom <= layout "begin" top
 
 test "a single finished chapter has one stop without a slider":
@@ -527,7 +531,7 @@ test "Privacy explains local reporting without changing the shelf":
   tap "privacy-feedback"
   clock settle
   expect disabled "feedback-review"
-  tap "feedback-discard"
+  tap "close"
   clock settle
   expect state draft_preview == ""
 
@@ -546,7 +550,7 @@ test "saving a reviewed draft keeps cancellation, failures and success distinct"
   tap "feedback-save"
   clock data
   expect text "feedback-preview" == "First reviewed version"
-  expect text "feedback-save" == "Save draft"
+  expect text "feedback-save" == "Save"
   expect tree missing "feedback-save-error"
   expect tree missing "feedback-saved"
   fail call "saveFeedback" as unavailable times 1
@@ -566,7 +570,7 @@ test "saving a reviewed draft keeps cancellation, failures and success distinct"
   tap "feedback-review"
   clock data
   expect text "feedback-preview" == "Updated version"
-  expect text "feedback-save" == "Save draft"
+  expect text "feedback-save" == "Save"
   tap "feedback-discard"
   clock settle
   expect state draft_preview == ""
@@ -580,9 +584,12 @@ test "feedback stays here until copied and goes away on discard":
   clock settle
   expect disabled "feedback-review"
   tap "feedback-kind-idea"
+  expect tree missing "feedback-more"
+  tap "feedback-kind-bug"
+  expect tree missing "feedback-expected"
+  tap "feedback-more"
   expect layout "feedback-observed-frame" left == layout "feedback-expected" left
   expect layout "feedback-observed-frame" right == layout "feedback-expected" right
-  expect layout "feedback-observed-frame" height == 108
   type "feedback-observed" "An idea"
   type "feedback-expected" "Better"
   type "feedback-steps" "Open"
@@ -600,7 +607,7 @@ test "feedback stays here until copied and goes away on discard":
   clock data
   expect text "feedback-preview" == "New draft"
   tap "feedback-copy"
-  expect text "feedback-copy" == "Copied to clipboard"
+  expect text "feedback-copy" == "Copied"
   tap "feedback-discard"
   clock settle
   tap "other"
@@ -616,7 +623,7 @@ test "feedback stays here until copied and goes away on discard":
   expect state draft_preview == ""
   expect state draft_copied == false
 
-test "feedback clears reviewed text on Back and unsaved text on reload":
+test "feedback keeps your words on Back and forgets them on reload":
   answer call "feedbackDraft" with "Old draft"
   size 1120x740
   clock data
@@ -633,23 +640,21 @@ test "feedback clears reviewed text on Back and unsaved text on reload":
   expect state draft_preview == ""
   expect state draft_observed == "Replacement"
   tap "feedback-review"
+  clock data
   back
   clock settle
-  clock data
-  expect state draft_observed == ""
-  expect state draft_preview == ""
   tap "other"
   tap "feedback-open"
   clock settle
-  expect tree missing "feedback-copy"
-  expect disabled "feedback-review"
+  expect text "feedback-preview" == "Old draft"
+  tap "feedback-edit"
   type "feedback-observed" "Do not save"
   reload
   clock data
   expect state draft_observed == ""
   expect state draft_preview == ""
 
-test "feedback keeps rejected text editable and clears it on close":
+test "feedback keeps rejected text editable and keeps your words when it closes":
   fail call "feedbackDraft" as unavailable times 1
   size 320x568
   clock data
@@ -669,6 +674,12 @@ test "feedback keeps rejected text editable and clears it on close":
   clock data
   expect text "feedback-preview" == "Safe draft"
   tap "close"
+  clock settle
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  expect text "feedback-preview" == "Safe draft"
+  tap "feedback-discard"
   clock settle
   expect state draft_observed == ""
   expect state draft_preview == ""
@@ -844,8 +855,7 @@ test "first start explains the audience and waits for a saved sharing choice":
   answer call "shelf" with {"series":[],"next":null}
   answer call "reading" with []
   clock data
-  expect name "first-sharing" == "Allow guest access"
-  expect text "first-sharing-more" == "If you share your shelf, guests can copy included series. This switch won’t invite anyone."
+  expect name "first-sharing" == "Let guests copy your shelf"
   fail call "pauseSharing" as unavailable times 1
   tap "first-sharing"
   clock data
@@ -855,7 +865,6 @@ test "first start explains the audience and waits for a saved sharing choice":
   tap "first-sharing"
   clock data
   expect tree missing "first-sharing-error"
-  expect text "first-sharing-more" == "Paused. Your own devices can still read."
   tap "aboard"
   clock +1000
   expect tree has "first-add"
@@ -886,9 +895,9 @@ test "the first start welcomes you, asks for nothing until you press, and lands 
   answer call "add__module" with 1
   expect name "first-add" == "Add to shelf"
   tap "first-add"
-  expect name "bring-add" == "From this device"
-  expect name "bring-copy" == "Open a link"
-  tap "bring-add"
+  expect name "add" == "From this device"
+  expect name "copy" == "Open a link"
+  tap "add"
   clock settle
   clock +1000
   expect tree has "first-done"
@@ -909,7 +918,8 @@ test "nothing to read yet":
   expect tree has "first"
   tap "aboard"
   clock +1000
-  tap "first-copy"
+  tap "first-add"
+  tap "copy-shelf"
   clock settle
   expect disabled "copy-go"
   type "link" "http://192.168.1.4:7077/#key"
@@ -928,19 +938,19 @@ test "somebody with no comics can still come in, once and for good":
   expect tree has "first-devices"
   expect name "first-add" == "Add to shelf"
   tap "first-add"
-  expect name "bring-servers-open" == "From a server"
-  expect name "bring-copy-shelf" == "Copy a shelf"
-  expect name "bring-pile-open" == "Open a list"
+  expect name "servers-open" == "From a server"
+  expect name "copy-shelf" == "Copy a shelf"
+  expect name "pile-open" == "Open a list"
   reload
   clock data
   expect tree missing "aboard"
   expect tree has "first-devices"
   tap "first-devices"
   clock settle
-  expect tree has "pair-link"
+  expect tree has "pair-code"
   tap "close"
   clock settle
-  expect tree missing "pair-link"
+  expect tree missing "pair-code"
 
 test "it says what went wrong":
   fail call "home" as unavailable times 1
@@ -1075,20 +1085,14 @@ test "another device of yours joins with a link, and no account":
   tap "other"
   tap "devices-open"
   clock settle
-  expect tree has "no-devices"
-  expect text "pair-share" == "ferry share --network ~/Comics"
-  expect text "pair-command" == "ferry pair ~/Comics"
+  tap "devices-more"
   expect disabled "pair-go"
   type "pair-link" "ferry://192.168.1.4:7077/?pair=ab#key"
-  expect tree missing "pair-share"
-  expect tree missing "pair-command"
-  expect tree has "no-devices"
   answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"k2","name":"Phone","link":null,"heard":null,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
   tap "pair-go"
   clock data
   clock settle
   clock data
-  expect tree missing "no-devices"
   expect text "device-status-k1" == "Reading history synced"
   expect text "device-status-k2" == "Connects when open. Last seen today"
   expect tree missing "pair-link"
@@ -1106,6 +1110,85 @@ test "a device seen earlier is not proof of a successful sync or a local copy":
   expect text "device-status-old" == "Couldn’t sync. Last seen 3 days ago"
   expect text "device-status-partial" == "History synced. 1 item unavailable"
 
+test "a device is added by showing it a code, and nobody types a command":
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "pair-code"
+  clock data
+  expect tree has "ticket"
+  expect tree missing "pair-code"
+  tap "ticket-copy"
+  expect text "ticket-copy" == "Copied"
+  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
+  clock +3100
+  clock data
+  clock +10
+  clock data
+  expect tree missing "ticket"
+  expect tree has "device-status-k1"
+
+test "a code that couldn't be made says why":
+  fail call "showCode" as unavailable times 1
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "pair-code"
+  clock data
+  expect tree has "code-wrong"
+  expect tree has "pair-code"
+
+test "somebody is invited by name, and can be stopped":
+  size 466x678
+  clock data
+  tap "other"
+  tap "seen-open"
+  clock settle
+  clock data
+  expect disabled "invite-go"
+  type "invite-name" "Sam"
+  tap "invite-go"
+  clock data
+  expect tree has "ticket"
+  answer call "invited" with ["Sam"]
+  tap "ticket-done"
+  clock data
+  expect tree missing "ticket"
+  expect tree has "end-Sam"
+  answer call "invited" with []
+  tap "end-Sam"
+  clock data
+  clock data
+  expect tree missing "end-Sam"
+
+test "Ferry opens on the series you left":
+  size 1120x760
+  clock data
+  tap "series-1"
+  clock settle
+  clock +10
+  expect state left_id == "1"
+  reload
+  clock data
+  clock +10
+  clock settle
+  clock data
+  expect state inside == "1"
+
+test "a menu shuts when you press outside it":
+  size 1120x760
+  clock data
+  tap "series-1" contextmenu
+  clock data
+  expect tree has "about-it"
+  tap "dismiss-menu"
+  expect tree missing "about-it"
+  expect tree has "series-1"
+
 test "joining somebody else's devices asks before it leaves yours":
   answer call "join" with {"with":null,"heard":0,"others":["Desk","Tablet"]}
   size 466x678
@@ -1113,6 +1196,7 @@ test "joining somebody else's devices asks before it leaves yours":
   tap "other"
   tap "devices-open"
   clock settle
+  tap "devices-more"
   type "pair-link" "ferry://192.168.1.9:7077/?pair=cd#key"
   tap "pair-go"
   clock data
@@ -1167,19 +1251,19 @@ test "a chapter that can't be read is said, and the rest still comes":
   type "link" "http://192.168.1.4:7077/#key"
   tap "copy-go"
   clock data
-  expect text "torn" == "2 chapters there can’t be read. You have the rest, or it’s on its way."
+  expect text "torn" == "2 chapters there can’t be read."
   expect tree missing "had-all"
 
 test "a theme changes every colour at once, and the layout is a separate choice":
   size 466x678
   clock data
   clock settle
-  expect state look.bg == "light-dark(#eef2f2, #0e1b1e)"
+  expect state look.bg == "light-dark(#f2f0e8, #0e1b1e)"
   tap "other"
   tap "dress-open"
   clock settle
   expect tree has "theme-Ferry"
-  answer call "closet" with {"wearing":"Paper","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"],"covers":"small","under":"nothing","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  answer call "closet" with {"wearing":"Paper","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"],"covers":"small","under":"nothing","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
   tap "theme-Paper"
   clock settle
   expect tree has "theme-preview"
@@ -1202,7 +1286,7 @@ test "a list has one row for each, and two columns that miss the crease":
   answer call "piles" with []
   size 951x669
   prefer safe-area "0 85 0 0"
-  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"list","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"list","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
   clock data
   clock settle
   expect state each == 2
@@ -1211,7 +1295,7 @@ test "a list has one row for each, and two columns that miss the crease":
 
 test "Flow says what's in the middle, and why a search found it":
   answer call "piles" with []
-  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"flow","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"flow","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
   size 466x678
   clock data
   clock settle
@@ -1231,7 +1315,7 @@ test "Flow says what's in the middle, and why a search found it":
 
 test "Flow never hides what's arriving, and it can be paused there":
   answer call "piles" with []
-  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"flow","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"flow","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
   answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 951x669
   prefer safe-area "0 85 0 0"
@@ -1245,7 +1329,7 @@ test "Flow never hides what's arriving, and it can be paused there":
 // Hostless tests run as a Mac, where a click opens a spine. A finger slides it out first.
 test "spines stand in order, say what's arriving, and open with a click":
   answer call "piles" with []
-  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"spines","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"spines","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
   answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 951x669
   prefer safe-area "0 85 0 0"
@@ -1283,7 +1367,7 @@ test "a theme that breaks a rule is refused, and says so":
   expect tree has "theme-error"
   expect text "theme-error" == "restyle: the verification world returned Unavailable."
   tap "theme-cancel"
-  expect state look.bg == "light-dark(#eef2f2, #0e1b1e)"
+  expect state look.bg == "light-dark(#f2f0e8, #0e1b1e)"
   expect tree missing "theme-preview"
 
 test "an imported theme previews on this shelf without replacing the saved one":
@@ -1308,7 +1392,7 @@ test "an imported theme previews on this shelf without replacing the saved one":
   expect text "theme-name" == "Sea"
   tap "theme-cancel"
   expect state from_file == false
-  expect state look.bg == "light-dark(#eef2f2, #0e1b1e)"
+  expect state look.bg == "light-dark(#f2f0e8, #0e1b1e)"
 
 test "a rejected theme file leaves the layout settings open for another try":
   size 390x844
@@ -1343,7 +1427,7 @@ test "on a narrow shelf a theme preview wraps, cancels and leaves the saved pale
   tap "theme-prev"
   expect text "theme-name" == "Paper"
   tap "theme-cancel"
-  expect state look.bg == "light-dark(#eef2f2, #0e1b1e)"
+  expect state look.bg == "light-dark(#f2f0e8, #0e1b1e)"
   expect state closet.wearing == "Ferry"
   expect tree missing "theme-preview"
   expect tree has "series-2"
@@ -1355,15 +1439,15 @@ test "a series that's mostly on another device says what's saved, and one button
   tap "series-1"
   clock settle
   clock data
-  expect name "keep" == "3 of 10 saved. Save them all"
+  expect name "keep-all" == "3 of 10 saved. Save them all"
   expect tree has "kept"
   answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
   answer call "coming" with [{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":1,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
-  tap "keep"
+  tap "keep-all"
   clock data
   clock +10
   clock data
-  expect tree missing "keep"
+  expect tree missing "keep-all"
 
 test "a scanned code opens the app with the link filled in, and waits for a yes":
   size 466x678
@@ -1392,7 +1476,7 @@ test "an incoming invitation cancels a theme preview without saving it":
   expect enabled "copy-go"
   expect state trial_theme == ""
   expect state closet.wearing == "Ferry"
-  expect state look.bg == "light-dark(#eef2f2, #0e1b1e)"
+  expect state look.bg == "light-dark(#f2f0e8, #0e1b1e)"
 
 test "an incoming invitation clears a private draft before showing the invitation":
   answer call "feedbackDraft" with "Reviewed draft"
@@ -1522,6 +1606,7 @@ test "a folder can carry notes between your devices, once there are two":
   answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0}
   clock +20000
   clock data
+  tap "folder-why"
   expect tree has "folder-choose"
   answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"/x/Ferry/","name":"Ferry","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":true}],"news":0}
   tap "folder-choose"
@@ -1547,6 +1632,7 @@ test "a folder that can't be used says so":
   clock settle
   clock data
   expect tree missing "folder-wrong"
+  tap "folder-why"
   tap "folder-choose"
   clock data
   expect tree has "folder-wrong"
@@ -1654,8 +1740,9 @@ test "one screen shows what others can see, and shares a private one again":
   tap "seen-open"
   clock settle
   clock data
-  expect text "seen-who" == "A shelf invitation lets someone copy 2 series while you share."
-  expect text "seen-help" == "These switches don’t send invitations. Turning a series off leaves existing copies alone."
+  tap "seen-choose"
+  expect text "seen-who" == "Guests can copy 2 series."
+  expect text "seen-help" == "They keep copies they already have."
   expect name "share-3" == "Moth Season"
   expect text "share-3-more" == "Private"
   answer call "seen" with {"open":false,"all":3,"kept":0,"series":[{"id":"1","title":"Blue Hour","chapters":10,"shared":true},{"id":"2","title":"Low Tide","chapters":1,"shared":true},{"id":"3","title":"Moth Season","chapters":4,"shared":true}]}
@@ -2029,7 +2116,7 @@ test "the screen stays on while you read, and sleeps once you've stopped":
 
 test "a few spines stand taller when there's room to":
   answer call "piles" with []
-  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"spines","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#eef2f2, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#ffffff, #17282c)","light-dark(#c5d0d2, #34494f)","light-dark(#495a5f, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"spines","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
   answer call "coming" with [{"id":"9","title":"Night Garden","here":0,"chapters":1,"missing":0,"read":0,"cover":"nn","first":"n1","sending":false,"matched":null,"now":null,"coming":{"release":"n1","label":"Chapter 1","have":12,"pages":40,"after":2,"paused":false,"stuck":false,"from":null,"why":"","over":false,"odd":[]},"job":""}]
   size 1120x760
   clock data
@@ -2181,7 +2268,6 @@ test "nobody has to drag, and what you did can be undone":
   size 466x678
   clock data
   tap "series-2" contextmenu
-  tap "menu-piles"
   tap "add-to-pile"
   clock settle
   clock data
@@ -2328,13 +2414,11 @@ test "you say what you made of it, and tag it where it stands":
   expect tree has "tag-Harbour"
   expect tree missing "new-tag"
   answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["Harbour","Rainy"],"makers":[],"maker":null,"way":null,"rating":"loved","private":false,"with":[]}
-  expect tree has "rate-open"
-  expect text "rate-current" == "Rate"
-  tap "rate-open"
+  expect tree has "rating"
+  expect tree has "rating"
   tap "rate-loved"
   clock data
-  expect tree has "rate-open"
-  expect text "rate-current" == "Loved it"
+  expect name "rate-loved" == "Loved it. Select again to clear"
   expect tree has "tag-Rainy"
   // The plus turns into a tag you type in, with the ones you have under it.
   tap "tags-add"
@@ -2498,11 +2582,10 @@ test "About it keeps progress, source and personal controls on the selected comi
   tap "edit-title"
   expect tree has "your-title"
   tap "cancel-correction"
-  tap "rate-open"
   answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":"liked","private":false,"with":[{"name":"Desk","yours":true,"works":5,"when":"5 minutes ago"}]}
   tap "rate-liked"
   clock data
-  expect text "rate-current" == "Liked it"
+  expect name "rate-liked" == "Liked it. Select again to clear"
   answer call "keepPrivate" with "This also hides Low Tide."
   tap "details-share"
   clock settle
@@ -2579,17 +2662,16 @@ test "About keeps the whole Rate outline tappable beside Add to pile":
   tap "about-it"
   clock settle
   clock data
-  expect layout "rate-open" width == layout "rating" width
-  expect layout "details-piles" top == layout "rate-open" top
-  expect layout "details-piles" left >= layout "rate-open" right
+  expect layout "details-piles" top == layout "rating" top
+  expect layout "details-piles" left >= layout "rating" right
   expect layout "details-piles" right <= 300
   expect layout "details-piles" height == 48
   expect layout "details-piles" width >= 80
-  expect layout "rate-open" width <= 112
+  expect layout "rating" width <= 136
   expect layout "rate-frame" height == 40
   expect layout "pile-frame" height == layout "rate-frame" height
   expect layout "pile-frame" top == layout "rate-frame" top
-  expect layout "rate-open" height == 48
+  expect layout "rating" height == 48
   expect name "details-piles" == "Add to a pile"
   tap "details-piles"
   clock settle
@@ -2606,8 +2688,8 @@ test "About wraps a long pile name without shrinking either target":
   clock settle
   clock data
   expect name "details-piles" == "Change piles. In Save for the long train ride home next winter"
-  expect layout "details-piles" top >= layout "rate-open" bottom
-  expect layout "details-piles" left == layout "rate-open" left
+  expect layout "details-piles" top >= layout "rating" bottom
+  expect layout "details-piles" left == layout "rating" left
   expect layout "details-piles" right <= 300
   expect layout "details-membership" right <= layout "details-piles" right
   expect layout "details-piles" height >= 48
@@ -2623,10 +2705,10 @@ test "About counts several piles beside a long rating":
   tap "about-it"
   clock settle
   clock data
-  expect text "rate-current" == "Not for me"
+  expect name "rate-no" == "Not for me. Select again to clear"
   expect text "details-membership" == "2 piles"
-  expect layout "details-piles" top == layout "rate-open" top
-  expect layout "details-piles" left >= layout "rate-open" right
+  expect layout "details-piles" top == layout "rating" top
+  expect layout "details-piles" left >= layout "rating" right
   expect layout "details-piles" right <= 344
   expect layout "details-share" top >= layout "details-piles" bottom
 
@@ -2643,7 +2725,7 @@ test "About it shows the comic without opening its chapter list":
   expect text "details-membership" == "Rainy days"
   expect name "details-share" == "Include on shared shelf"
   expect text "details-share-more" == "No guests yet. A shelf invitation would let someone copy this series."
-  expect tree has "rate-open"
+  expect tree has "rating"
   tap "edit-title"
   expect tree has "your-title"
   tap "cancel-correction"
@@ -2809,17 +2891,13 @@ test "select comics and give them tags and a rating in one change":
   tap "check-2"
   tap "batch-review"
   type "batch-tags" "Blue, Sea"
-  expect layout "rating" width == layout "rate-open" width
-  tap "rate-open"
   tap "rate-no"
-  expect text "rate-current" == "Not for me"
-  tap "rate-open"
+  expect name "rate-no" == "Not for me. Select again to clear"
   tap "rate-no"
-  expect text "rate-current" == "Rate"
+  expect name "rate-no" == "Not for me"
   expect tree missing "batch-replace"
-  tap "rate-open"
   tap "rate-liked"
-  expect text "rate-current" == "Liked it"
+  expect name "rate-liked" == "Liked it. Select again to clear"
   expect tree has "batch-replace"
   tap "batch-apply"
   clock data
@@ -2978,13 +3056,11 @@ test "a rating problem stays beside the comic until the reader tries again":
   clock settle
   clock data
   fail call "rate" as unavailable times 1
-  tap "rate-open"
   tap "rate-loved"
   clock data
   expect text "change-error" == "Ferry couldn’t save your rating. Try again."
-  expect text "rate-current" == "Rate"
+  expect tree has "rating"
   answer call "rate" with true
-  tap "rate-open"
   tap "rate-liked"
   clock data
   expect tree missing "change-error"
@@ -2996,7 +3072,6 @@ test "a late rating failure must not follow the reader to a second comic":
   clock settle
   clock data
   fail call "rate" as unavailable times 1
-  tap "rate-open"
   tap "rate-loved"
   back
   clock settle
@@ -3010,7 +3085,6 @@ test "a failed pile still has the name you typed":
   size 390x844
   clock data
   tap "series-2" contextmenu
-  tap "menu-piles"
   tap "add-to-pile"
   clock settle
   clock data
@@ -3085,7 +3159,6 @@ test "a failed Removed lookup is not an empty bin":
   expect tree missing "none-removed"
 
 test "a reading direction that could not be saved can be chosen again":
-  answer call "hung" with false
   size 390x844
   clock data
   tap "series-1"
@@ -3225,7 +3298,6 @@ test "a chapter link on launch waits for Open, then goes to the linked page":
   expect state pairing == ""
   expect tree missing "pair-link"
   expect tree missing "link-via"
-  expect tree has "link-local"
   expect state release == ""
   answer call "openComic" with {"release":"r2","page":3}
   tap "copy-go"
@@ -3398,7 +3470,6 @@ test "a new incoming link clears the previous request and its private invitation
   expect state release == ""
   expect state via == ""
   expect state link == "ferry:author/second"
-  expect tree has "link-local"
 
 test "a chapter on a server opens in the same reader, once it has said what the server sees":
   answer call "servers" with [{"at":"s1","title":"Attic"}]
@@ -3506,7 +3577,6 @@ test "a chapter on a server that didn't open can be tried again":
   expect tree has "book"
 
 test "a strip on a server scrolls, and bookmarks and direction work in it":
-  answer call "hung" with false
   answer call "servers" with [{"at":"s1","title":"Attic"}]
   answer call "browse" with {"leaf":"s1","on":"s1","why":"","series":true,"keep":"keep-1","things":[{"id":"b1","title":"Night Garden","on":"s1","at":null,"local":"","stream":3,"progress":true,"here":false,"why":"","keep":"keep-b1"}],"next":null}
   answer call "chapter" with {"release":"online.b1.s1","gaps":[],"asks":false,"id":"online/s1/b1","title":"Night Garden","label":"Night Garden","name":"","maker":"","lang":"","series":"Attic","all":[{"at":1,"print":"online/s1/b1/1","wide":1,"tall":3,"opens":true,"alt":null},{"at":2,"print":"online/s1/b1/2","wide":1,"tall":3,"opens":true,"alt":null},{"at":3,"print":"online/s1/b1/3","wide":1,"tall":3,"opens":true,"alt":null}],"book":"[[{\"at\":1,\"print\":\"online/s1/b1/1\",\"wide\":1,\"tall\":3,\"opens\":true,\"alt\":null},{\"at\":2,\"print\":\"online/s1/b1/2\",\"wide\":1,\"tall\":3,\"opens\":true,\"alt\":null}],[{\"at\":3,\"print\":\"online/s1/b1/3\",\"wide\":1,\"tall\":3,\"opens\":true,\"alt\":null}]]","way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
@@ -3636,7 +3706,7 @@ test "hiding from guests discards a failed confirmation and requires a fresh rev
   clock data
   tap "sharing-s1"
   clock data
-  expect text "access-who" == "A shelf invitation lets someone copy shared series while you share."
+  expect text "access-who" == "Guests can copy shared series."
   expect tree missing "access-share"
   answer call "serverSharing" with {"server":"Attic","public":false,"series":[{"id":"b","title":"Garden","private":false}],"confirm":"hide-checked","applied":false}
   tap "access-hide"
@@ -4096,21 +4166,14 @@ test "choosing a rating again clears the check and the pill":
   tap "series-1"
   clock settle
   clock data
-  expect tree missing "rate-selected"
-  expect name "rate-open" == "Rate this series"
   answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":[],"makers":[],"maker":null,"way":null,"rating":"loved","private":false,"with":[]}
-  tap "rate-open"
   tap "rate-loved"
   clock data
-  expect text "rate-current" == "Loved it"
-  tap "rate-open"
-  expect tree has "rate-selected"
   expect name "rate-loved" == "Loved it. Select again to clear"
   answer call "about" with {"sources":null,"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":[],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
   tap "rate-loved"
   clock data
-  expect text "rate-current" == "Rate"
-  expect tree missing "rate-selected"
+  expect name "rate-loved" == "Loved it"
 
 test "adding the first tag keeps the full editor ready for another":
   size 402x874

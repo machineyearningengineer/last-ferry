@@ -4,16 +4,16 @@ forma ferry
 theme
   AccentColor = light-dark(#0e1b1e, #ffc845)
   alarm = light-dark(#b3341f, #ff9b87)
-  bg = light-dark(#eef2f2, #0e1b1e)
+  bg = light-dark(#f2f0e8, #0e1b1e)
   ink = light-dark(#0e1b1e, #e9eeed)
   lamp = #ffc845  scheme=fixed
   mist = #a6b6b9  scheme=fixed
   night = #0e1b1e  scheme=fixed
   on = #0e1b1e  scheme=fixed
   pale = #eef2f2  scheme=fixed
-  panel = light-dark(#ffffff, #17282c)
-  rule = light-dark(#c5d0d2, #34494f)
-  sub = light-dark(#495a5f, #a6b6b9)
+  panel = light-dark(#fbfaf6, #17282c)
+  rule = light-dark(#d3cfc1, #34494f)
+  sub = light-dark(#525c5a, #a6b6b9)
 
 icons
   icon.after = icon(sf "forward.end.fill", svg "icons/after.svg")

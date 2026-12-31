@@ -1,22 +1,21 @@
 use { saveFeedback } from "local/ferry"
-use Names, Pick from "../look/choice.contract"
-use NoteField, Field, Go, Plain from "../look/parts.contract"
+use Named, Pick from "../look/choice.contract"
+use NoteField, Field, Go, Plain, Quiet from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 use said from "./shapes.contract"
 
 members App:
-  // A system dismissal can pop the sheet without calling the Close button.
-  state draft_open = false
-  task discard_feedback when draft_open && top(nav).name != "feedback":
-    after(1, clearFeedback)
+  // What you wrote stays while Ferry is open, so closing the sheet by accident loses nothing. It's never written down.
+  action discardFeedback:
+    clearFeedback()
+    back()
   action toPrivacy:
     nav = push(nav, path("privacy"))
   action toFeedback:
-    clearFeedback()
-    draft_open = true
+    if draft_written ?? false:
+      clearFeedback()
     nav = push(nav, path("feedback"))
   action clearFeedback:
-    draft_open = false
     draft_edit()
     draft_category = "bug"
     draft_observed = ""
@@ -83,32 +82,27 @@ component Privacy:
     edge: number
     feedback: action
     audience: action
-    mac: bool
   inject:
     look: Look
   view:
     scroll(id="privacy-body", width="100%", max-height=tall):
-      column(width="100%", gap=20, box-sizing="border-box", padding=`4px ${edge}px 40px 20px`):
+      column(width="100%", gap=20, box-sizing="border-box", padding=`4px ${edge}px 32px 20px`):
         column(gap=4):
-          text("Automatic reports are off", class=Strong, color=look.ink, testId="privacy-reports")
-          text("Ferry doesn’t collect usage or error reports. There’s no queue to clear.", class=Small, color=look.sub)
+          text("Ferry sends no usage or error reports", class=Strong, color=look.ink, testId="privacy-reports")
         column(gap=8):
           text("Feedback", class=Strong, color=look.ink)
-          text("Review your words, the app version and a random draft number. Closing clears the form. Files and clipboard copies can stay on your devices.", class=Small, color=look.sub)
           Plain(says="Write feedback", press=feedback, id="privacy-feedback")
         column(gap=8):
           text("Reading and sharing", class=Strong, color=look.ink, testId="privacy-reading")
-          text("Paired devices can copy your reading history. Guests can copy shared series, but they can’t see your bookmarks.", class=Small, color=look.sub)
+          text("Your devices get your reading history. Guests only get shared series.", class=Small, color=look.sub)
           Plain(says="Shared series", press=audience, id="privacy-audience")
-        column(gap=4):
-          text("Updates", class=Strong, color=look.ink, testId="privacy-updates")
-          text(mac ? "This app doesn’t check for updates. Running ferry update in Terminal contacts GitHub for the command-line program." : "This app doesn’t check for updates or send update reports.", class=Small, color=look.sub)
+        text("Ferry doesn’t check for updates", class=Strong, color=look.ink, testId="privacy-updates")
 
 component Feedback:
   props:
     tall: number
     edge: number
-    close: action
+    discard: action
     busy: bool
     category: string
     observed: string
@@ -132,29 +126,36 @@ component Feedback:
     save_failed: bool
   inject:
     look: Look
+  state more = false
+  action addMore:
+    more = true
   view:
     scroll(id="feedback-body", width="100%", max-height=tall):
-      column(width="100%", gap=12, box-sizing="border-box", padding=`4px ${edge}px 40px 20px`):
+      column(width="100%", gap=12, box-sizing="border-box", padding=`4px ${edge}px 32px 20px`):
         if preview == "":
-          text("Nothing is sent. Review your draft before saving or copying it. Leave out names, links and private details.", class=Small, color=look.sub)
-          Names(says="What’s this about?", all=[Pick(id="bug", says="Bug", icon=""), Pick(id="idea", says="Idea", icon=""), Pick(id="accessibility", says="Accessibility", icon="")], is=category, pick=choose, id="feedback-kind")
-          text(category == "idea" ? "What would you change?" : "What happened?", class=Strong, color=look.ink)
-          NoteField(value=observed, typed=describe, live=true, hint="Describe it in your own words", says=(category == "idea" ? "What would you change?" : "What happened?"), tall=108, id="feedback-observed")
-          text("More details (optional)", class=Strong, color=look.ink)
-          Field(value=expected, typed=expectInstead, send=review, hint="What did you expect?", says="What did you expect?", id="feedback-expected")
-          Field(value=steps, typed=reproduce, send=review, hint="How can we reproduce it?", says="Steps to reproduce", id="feedback-steps")
-          Field(value=workaround, typed=worked, send=review, hint="What helped?", says="What helped?", id="feedback-workaround")
+          NoteField(value=observed, typed=describe, live=true, hint=(category == "idea" ? "What would make Ferry better?" : category == "accessibility" ? "What’s hard to use, see or hear?" : "What went wrong?"), says=(category == "idea" ? "What would you change?" : "What happened?"), tall=132, id="feedback-observed")
+          row(gap=8, width="100%", flex-wrap="wrap", role="radiogroup", aria-label="What’s this about?"):
+            for k in [Pick(id="bug", says="Problem", icon=""), Pick(id="idea", says="Idea", icon=""), Pick(id="accessibility", says="Accessibility", icon="")] key=k.id:
+              Named(it=k, on=(category == k.id), pick=choose, id="feedback-kind")
+          if category != "idea":
+            if more:
+              Field(value=expected, typed=expectInstead, send=review, hint="What did you expect?", says="What did you expect?", id="feedback-expected")
+              Field(value=steps, typed=reproduce, send=review, hint="How does it happen?", says="Steps to reproduce", id="feedback-steps")
+              Field(value=workaround, typed=worked, send=review, hint="Did anything help?", says="What helped?", id="feedback-workaround")
+            else:
+              Quiet(says="Add details", press=addMore, id="feedback-more")
           if wrong != "":
             text(wrong, class=Small, color=look.ink, role="alert", testId="feedback-error")
-          Go(says="Review draft", press=review, off=(busy || observed.trim() == ""), id="feedback-review")
+          Go(says="Continue", press=review, off=(busy || observed.trim() == ""), id="feedback-review")
         else:
-          text("Check for private details. Save a JSON file in a folder you trust or copy this text. Discarding the draft leaves those copies in place.", class=Small, color=look.sub)
+          text("Take out anything private first.", class=Small, color=look.sub)
           text(preview, class=Small, color=look.ink, white-space="pre-wrap", testId="feedback-preview")
           if save_failed:
             text("Couldn’t save the file. Try another folder or copy the draft.", class=Small, color=look.ink, role="alert", testId="feedback-save-error")
           if saved && !saving && !save_failed:
             text("Saved a copy. Nothing sent.", class=Small, color=look.ink, role="status", testId="feedback-saved")
-          Go(says=(saving ? "Saving…" : saved && !save_failed ? "Save another copy" : "Save draft"), press=saveDraft, off=saving, id="feedback-save")
-          Plain(says=(copied ? "Copied to clipboard" : "Copy draft"), press=copyDraft, id="feedback-copy")
-          Plain(says="Edit draft", press=edit, id="feedback-edit")
-        Plain(says="Discard draft", press=close, id="feedback-discard")
+          Go(says=(saving ? "Saving…" : saved && !save_failed ? "Save another copy" : "Save"), press=saveDraft, off=saving, id="feedback-save")
+          Plain(says=(copied ? "Copied" : "Copy"), press=copyDraft, id="feedback-copy")
+          row(width="100%", gap=20):
+            Quiet(says="Edit", press=edit, id="feedback-edit")
+            Quiet(says="Discard", press=discard, id="feedback-discard")

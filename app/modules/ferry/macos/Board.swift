@@ -13,7 +13,7 @@ class Board: ExactNativeView {
   override init(frame: CGRect) {
     super.init(frame: frame)
     wantsLayer = true
-    layer?.backgroundColor = CGColor(srgbRed: 0.024, green: 0.051, blue: 0.059, alpha: 1)
+    layer?.backgroundColor = Shade.deep.cg()
     setAccessibilityElement(false)
     addSubview(screen)
   }

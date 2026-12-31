@@ -1,8 +1,73 @@
-use Devices, ago, many from "./shapes.contract"
-use Field, Go, Plain from "../look/parts.contract"
+use Devices, ago, many, said from "./shapes.contract"
+use Field, Go, Plain, Quiet, Ticket from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 
-// Your other devices, and the way to add this one to them. There's no account, so there's nothing to sign in to.
+type Shown = { link: string, code: string }
+
+members App:
+  // The code on the screen: `pair` for a device of yours, `invite` for somebody else, or nothing.
+  state code_for = ""
+  state code_wrong = ""
+  state code_copied = false
+  state had_devices = 0
+  state beat = 0
+  mutation code_made as shape Shown
+    on failed(e):
+      code_for = ""
+      code_wrong = said(e.message)
+  derive code = match code_made { case some(c) => code_for == "" ? "" : c.code, case none => "" }
+  action hideCode:
+    code_for = ""
+    code_wrong = ""
+    code_copied = false
+    code_made = none
+  action askCode(kind: string, name: string):
+    if !pending(code_made):
+      code_wrong = ""
+      code_copied = false
+      code_for = kind
+      had_devices = mine.all.length
+      send code_made = showCode(kind, name)
+  action copyCode:
+    match code_made:
+      some(c):
+        copyText(c.link)
+        code_copied = true
+      none:
+        code_copied = false
+  // The other device says when it has joined, so nobody has to press anything here.
+  task wait_for_device when code_for == "pair" && code != "" key=beat:
+    after(3000, lookForDevice)
+  action lookForDevice:
+    beat = beat + 1
+    refresh mine
+  task device_came when code_for == "pair" && code != "" && mine.all.length > had_devices:
+    after(1, deviceCame)
+  action deviceCame:
+    hideCode()
+    changes = changes + 1
+  // Who may copy your shelf.
+  resource invited_now = invited(visit + changes) as shape string[] else empty() when top(nav).name == "seen"
+  state guest_name = ""
+  action typeGuest(value: string):
+    guest_name = value
+    code_wrong = ""
+  action inviteGuest:
+    if guest_name.trim() != "":
+      askCode("invite", guest_name.trim())
+  action codeDone:
+    hideCode()
+    guest_name = ""
+    changes = changes + 1
+  mutation uninvited as shape bool then guestGone
+    on failed(e):
+      code_wrong = said(e.message)
+  action endGuest(name: string):
+    send uninvited = uninvite(name)
+  action guestGone:
+    changes = changes + 1
+
+// Your other devices, and the way to add one. There's no account, so there's nothing to sign in to.
 component Yours:
   props:
     it: Devices
@@ -22,48 +87,57 @@ component Yours:
     carry: action
     refused: string
     stop: action
+    code: string
+    making: bool
+    code_wrong: string
+    copied: bool
+    show: action
+    copy: action
+    done: action
   inject:
     look: Look
+  state apart = false
+  action whenApart:
+    apart = !apart
   derive devices = it.all.filter(d => !d.folder)
   derive folder = first(it.all.filter(d => d.folder))
   view:
     scroll(id="devices-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="devices"):
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
-        for d in devices key=d.id:
-          column(gap=2, width="100%"):
-            text(d.name, class=Strong, color=look.ink, line-clamp=1)
-            text(d.why != none ? `Couldn’t sync.${ago(d.on)}` : d.link == none ? `Connects when open.${ago(d.on)}` : d.heard == none ? "Waiting to sync" : d.unreadable > 0 ? `History synced. ${many(d.unreadable, "item")} unavailable` : "Reading history synced", class=Small, color=look.sub, testId=`device-status-${d.id}`)
-        if devices.isEmpty() && !asking:
-          text("Pair only your own devices. They share your library, bookmarks and reading history.", color=look.sub, testId="no-devices")
-        if adding || (devices.isEmpty() && !asking):
+        if code != "":
+          Ticket(code=code, says="Point your other device’s camera at this. It works once, for 10 minutes.", copied=copied, copy=copy, close=done)
+        elif adding:
           Field(value=link, typed=typed, send=join, hint="ferry://…", says="Pairing link", id="pair-link")
           if wrong != "":
             text(wrong, color=look.alarm, role="alert", testId="pair-wrong")
           if leaving != "":
             text(`This ${mac ? "Mac" : "phone"} already shares with ${leaving}. Pairing with this one leaves them.`, color=look.ink, role="alert", testId="pair-leaving")
-          elif link.trim() != "" && !devices.isEmpty():
-            text("Only do this with a computer of your own. You’ll share your library and what you’ve read.", class=Small, color=look.sub)
+          else:
+            text("Only pair your own devices. They share what you’ve read.", class=Small, color=look.sub)
           Go(says=(joining ? "Pairing…" : leaving != "" ? "Leave them and pair" : "Pair"), press=join, off=(link.trim() == "" || joining), id="pair-go")
-          if link.trim() == "":
-            column(gap=8, width="100%"):
-              text("On the computer with your shelf, leave this running in Terminal. Replace ~/Comics with your folder in both commands.", color=look.sub)
-              text("ferry share --network ~/Comics", class=Strong, color=look.ink, testId="pair-share")
-              text("In a second Terminal window, run", class=Small, color=look.sub)
-              text("ferry pair ~/Comics", class=Strong, color=look.ink, testId="pair-command")
-              text((mac ? "Paste the one-use link here within 10 minutes." : "Scan the code with your camera or paste the link here within 10 minutes."), color=look.sub)
-        elif !devices.isEmpty():
-          Plain(says="Add another", press=more, id="devices-more")
-        // Only worth saying once there's somebody to leave a note for.
-        if !devices.isEmpty() && !adding:
-          match folder:
-            some(f):
-              column(gap=2, width="100%", padding="12px 0 0"):
-                text(`Catching up through “${f.name}”`, class=Strong, color=look.ink, line-clamp=1, testId="carried")
-                if f.why != none:
-                  text("Can’t open the folder now", class=Small, color=look.sub)
-              Plain(says="Stop using this folder", press=stop, id="folder-stop")
-            none:
-              text("Never on at the same time? They can catch up through a folder they share, like one in iCloud Drive. Choose the same one on each.", class=Small, color=look.sub, padding="12px 0 0")
-              Plain(says="Choose a folder", press=carry, id="folder-choose")
-              if refused != "":
-                text(refused, color=look.alarm, role="alert", testId="folder-wrong")
+          Quiet(says="Show a code instead", press=show, id="pair-code-instead")
+        else:
+          for d in devices key=d.id:
+            column(gap=2, width="100%"):
+              text(d.name, class=Strong, color=look.ink, line-clamp=1)
+              text(d.why != none ? `Couldn’t sync.${ago(d.on)}` : d.link == none ? `Connects when open.${ago(d.on)}` : d.heard == none ? "Waiting to sync" : d.unreadable > 0 ? `History synced. ${many(d.unreadable, "item")} unavailable` : "Reading history synced", class=Small, color=look.sub, testId=`device-status-${d.id}`)
+          if code_wrong != "":
+            text(code_wrong, color=look.alarm, role="alert", testId="code-wrong")
+          Go(says=(making ? "Making a code…" : "Add a device"), press=show, off=making, id="pair-code")
+          Plain(says="I have a link", press=more, id="devices-more")
+          // Only worth saying once there's somebody to leave a note for.
+          if !devices.isEmpty():
+            match folder:
+              some(f):
+                column(gap=2, width="100%"):
+                  text(`Catching up through “${f.name}”`, class=Strong, color=look.ink, line-clamp=1, testId="carried")
+                  if f.why != none:
+                    text("Can’t open the folder now", class=Small, color=look.sub)
+                Quiet(says="Stop using this folder", press=stop, id="folder-stop")
+              none:
+                Quiet(says="Never on at the same time?", press=whenApart, id="folder-why")
+                if apart:
+                  text("Choose the same shared folder on each, like one in iCloud Drive.", class=Small, color=look.sub)
+                  Plain(says="Choose a folder", press=carry, id="folder-choose")
+            if refused != "":
+              text(refused, color=look.alarm, role="alert", testId="folder-wrong")

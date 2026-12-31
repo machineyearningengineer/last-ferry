@@ -490,6 +490,7 @@ dependencies = [
  "miniz_oxide",
  "proptest",
  "prost",
+ "qrcodegen",
  "roxmltree",
  "rusqlite",
  "rustix",

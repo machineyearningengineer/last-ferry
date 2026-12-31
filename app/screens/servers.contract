@@ -146,7 +146,7 @@ component Servers:
     scroll(id="servers-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="servers"):
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
         if latest != "":
-          text("Connected. Browse when you’re ready. Keeping a comic is private and sending progress is a separate choice.", color=look.sub, testId="server-connected")
+          text("Connected.", color=look.sub, testId="server-connected")
         for s in all key=s.at:
           column(width="100%"):
             row(gap=12, width="100%", align-items="center"):
@@ -157,9 +157,9 @@ component Servers:
               button(press=drop(s.at), disabled=forgetting, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`forget-${s.at}`, aria-label=(leaving == s.at ? `Yes, forget ${s.title}` : `Forget ${s.title}`)):
                 text(leaving == s.at ? "Yes, forget it" : "Forget", class=Strong, color=look.ink, text-decoration="underline")
             if forget_error == s.at && leaving != s.at:
-              text("Ferry couldn’t forget this server. Your saved comics stay here. Press Forget to try again.", class=Small, color=look.alarm, role="alert", testId="forget-error")
+              text("Couldn’t forget this server. Try again.", class=Small, color=look.alarm, role="alert", testId="forget-error")
             if leaving == s.at:
-              text("What you kept from it stays. Anything still on its way won’t come.", class=Small, color=look.sub, role="alert", testId="forget-says")
+              text("What you kept stays. Downloads from it stop.", class=Small, color=look.sub, role="alert", testId="forget-says")
         if adding || (all.isEmpty() && !asking):
           if kind == "":
             text("Which server do you use?", class=Strong, color=look.ink, testId="servers-say")
@@ -178,7 +178,8 @@ component Servers:
             Plain(says="Change server type", press=pick_kind(""), id="server-back")
           else:
             text(origin, class=Strong, color=look.ink, testId="server-origin")
-            text(kind == "Kavita" ? "Your private link will go to this server. Connecting saves the link and reads its catalogue. It won’t share your shelf or send progress." : "Ferry will contact this server and save the connection if it works. Your shelf stays private.", class=Small, color=look.sub)
+            if kind == "Kavita":
+              text("Connecting sends your private link to this server.", class=Small, color=look.sub)
             if plain:
               text("This connection isn’t encrypted. Other people on the network can see what you request. Sign-in is unavailable.", color=look.alarm, testId="server-plain")
             if login:
@@ -347,7 +348,7 @@ component ServerReview:
       elif it.series.isEmpty():
         text("You haven’t kept any series from this server.", color=look.sub, testId="access-empty")
       else:
-        text(it.public ? "Anyone who can reach your public shelf can copy shared series." : "A shelf invitation lets someone copy shared series while you share.", color=look.sub, testId="access-who")
+        text(it.public ? "Anyone who can reach your public shelf can copy shared series." : "Guests can copy shared series.", color=look.sub, testId="access-who")
         text(sharing ? "Share these series?" : hiding ? "Make these series private?" : `${it.series.length} kept from this server`, class=Strong, color=look.ink, testId="access-intent")
         if it.series.length > 30:
           text(`${skipped + 1}–${min(skipped + 30, it.series.length)} of ${it.series.length}`, class=Small, color=look.sub, testId="access-range")
@@ -361,7 +362,7 @@ component ServerReview:
         if !last:
           Plain(says="Next", press=pageList(skipped + 30), id="access-next")
         else:
-          text("Later chapters follow these settings. New series stay private. Your paired devices may follow this change.", class=Small, color=look.sub, testId="access-scope")
+          text("New series stay private.", class=Small, color=look.sub, testId="access-scope")
           if mode == "":
             if it.series.some(s => s.private):
               Plain(says="Preview sharing", press=review("share"), id="access-share")
@@ -369,7 +370,7 @@ component ServerReview:
               Plain(says="Preview making private", press=review("hide"), id="access-hide")
           elif it.confirm != "":
             if hiding:
-              text("Copies people already have stay with them.", class=Small, color=look.sub)
+              text("They keep copies they already have.", class=Small, color=look.sub)
             Go(says=(sharing ? (it.public ? "Share publicly" : "Share with guests") : "Make private"), press=apply, off=false, id="access-apply")
           else:
             text("The list changed. Review it again.", color=look.alarm, role="alert")

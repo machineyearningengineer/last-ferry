@@ -1,6 +1,7 @@
 use Seen, Sharing, many from "./shapes.contract"
 use Switch from "../look/choice.contract"
-use Look, Small from "../look/style.contract"
+use Field, Go, Quiet, Ticket from "../look/parts.contract"
+use Look, Small, Strong from "../look/style.contract"
 
 // What the people you invite can see, and what you keep to yourself.
 component Guests:
@@ -13,22 +14,49 @@ component Guests:
     wrong: string
     also: string
     share: action
+    all: string[]
+    name: string
+    typed: action
+    invite: action
+    end: action
+    code: string
+    making: bool
+    code_wrong: string
+    copied: bool
+    copy: action
+    done: action
   inject:
     look: Look
+  state choosing = false
+  action choose:
+    choosing = !choosing
   view:
     scroll(id="seen-list", width="100%", max-height=tall, testId="seen"):
-      column(gap=16, padding=`4px ${edge}px 40px 20px`):
-        if wrong != "":
-          text(wrong, class=Small, color=look.alarm, role="alert", testId="seen-wrong")
-        if also != "":
-          text(also, class=Small, color=look.sub, role="alert", testId="seen-also")
-        if !asking:
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        if code != "":
+          Ticket(code=code, says=`For ${name.trim()} only. They can copy your shelf while Ferry is open here and you’re on the same network.`, copied=copied, copy=copy, close=done)
+        else:
+          for g in all key=g:
+            row(width="100%", gap=12, align-items="center"):
+              text(g, class=Strong, color=look.ink, flex=1, min-width=0, line-clamp=1)
+              Quiet(says="End", press=end(g), id=`end-${g}`)
+          Field(value=name, typed=typed, send=invite, hint="Who’s it for?", says="Name of the person you’re inviting", id="invite-name")
+          if code_wrong != "":
+            text(code_wrong, class=Small, color=look.alarm, role="alert", testId="invite-wrong")
+          Go(says=(making ? "Making a code…" : "Invite"), press=invite, off=(making || name.trim() == ""), id="invite-go")
+          Quiet(says=(choosing ? "Hide what they can see" : "Choose what they can see"), press=choose, id="seen-choose")
+        if code == "" && choosing:
+          if wrong != "":
+            text(wrong, class=Small, color=look.alarm, role="alert", testId="seen-wrong")
+          if also != "":
+            text(also, class=Small, color=look.sub, role="alert", testId="seen-also")
+          if !asking:
+            column(gap=8):
+              text(it.all + it.kept == 0 ? "Your shelf is empty." : traffic.paused ? "Guest sharing is paused." : it.open || traffic.audience == "public" ? `Anyone who can reach your public shelf can copy ${it.all} series.` : traffic.audience == "piles" ? "Pile invitations only cover their own chapters." : `Guests can copy ${it.all} series.`, color=look.sub, testId="seen-who")
+              if it.all + it.kept > 0:
+                text("They keep copies they already have.", class=Small, color=look.sub, testId="seen-help")
           column(gap=8):
-            text(it.all + it.kept == 0 ? "Your shelf is empty." : traffic.paused ? "Guest access is paused. These choices apply when you resume." : it.open || traffic.audience == "public" ? `Anyone who can reach your public shelf can copy ${it.all} series.` : traffic.audience == "piles" ? "Pile invitations only cover the chapters chosen for each link." : `A shelf invitation lets someone copy ${it.all} series while you share.`, color=look.sub, testId="seen-who")
-            if it.all + it.kept > 0:
-              text("These switches don’t send invitations. Turning a series off leaves existing copies alone.", class=Small, color=look.sub, testId="seen-help")
-        column(gap=8):
-          for s in it.series key=s.id:
-            Switch(says=s.title, more=(s.shared ? many(s.chapters, "chapter") : "Private"), on=s.shared, flip=share(s.id), id=`share-${s.id}`)
-        if it.all + it.kept > it.series.length:
-          text(`And ${it.all + it.kept - it.series.length} more`, class=Small, color=look.sub, testId="seen-more")
+            for s in it.series key=s.id:
+              Switch(says=s.title, more=(s.shared ? many(s.chapters, "chapter") : "Private"), on=s.shared, flip=share(s.id), id=`share-${s.id}`)
+          if it.all + it.kept > it.series.length:
+            text(`And ${it.all + it.kept - it.series.length} more`, class=Small, color=look.sub, testId="seen-more")
