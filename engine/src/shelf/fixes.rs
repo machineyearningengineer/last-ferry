@@ -213,7 +213,7 @@ impl Shelf {
     /// Everything you did in one version, done in another one at the very same time. So doing this twice changes nothing, all
     /// your devices end up with the same, and whatever you did later still counts. `tell` says which pages are new to you.
     pub(super) fn carry(&self, from: (&[u8], &[Print]), to: (&[u8], &[Print]), tell: bool) -> R<()> {
-        let sql = "select what, spot, value, at from yours.fact where about = ? and what in ('place', 'done', 'mark', 'when', 'way', 'maker', 'rating', 'tag', 'nickname', 'retitle', 'renumber', 'byline', 'synopsis', 'jacket')";
+        let sql = "select what, spot, value, at from yours.fact where about = ? and what in ('place', 'done', 'mark', 'star', 'when', 'way', 'maker', 'rating', 'tag', 'nickname', 'retitle', 'renumber', 'byline', 'synopsis', 'jacket')";
         let read = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?));
         let did: Vec<(String, i64, String, i64)> = self.db.all(sql, [from.0], read)?;
         // Another length, and not one page the same: that's another book with the same name.
@@ -222,10 +222,11 @@ impl Shelf {
             return Ok(());
         }
         self.follows(from.0, to.0)?;
+        let map = moved(from.1, to.1);
+        self.carry_jots(from.0, to.0, |page| to_page(&map, page))?;
         if did.is_empty() {
             return Ok(());
         }
-        let map = moved(from.1, to.1);
         let (first, last) = (from.1.len() as i64, to.1.len() as i64);
         let done = did.iter().any(|(what, _, value, _)| what == "done" && !value.is_empty());
         let place = did.iter().find(|(what, _, value, _)| what == "place" && !value.is_empty());
@@ -277,10 +278,10 @@ impl Shelf {
             if from.same == opens.same {
                 break;
             }
-            let sql =
-                "select spot from yours.fact where about = ? and what = 'mark' and at = ? and value <> '' limit 1";
-            let there = self.db.one(sql, params![opens.same, at], |r| r.get::<_, u32>(0))?;
-            let goes = to_page(&moved(&from.pages(), &opens.pages()), page.into()).is_some();
+            let sql = "select spot from yours.fact where about = ? and what = ? and at = ? and value <> '' limit 1";
+            let what = if page == 0 { super::yours::marks::STAR } else { "mark" };
+            let there = self.db.one(sql, params![opens.same, what, at], |r| r.get::<_, u32>(0))?;
+            let goes = page == 0 || to_page(&moved(&from.pages(), &opens.pages()), page.into()).is_some();
             let to = all.iter().position(|w| w.id == opens.work);
             return Ok(match (there, to) {
                 (Some(page), Some(to)) => Some((all.swap_remove(to), page)),

@@ -1,16 +1,21 @@
 //! Where you are in everything, and what you marked.
 mod clock;
 mod forget;
-mod marks;
+pub(crate) mod kept;
+pub(crate) mod marks;
+pub(crate) mod notes;
 
 use super::{
     Shelf, liked,
     rows::{SERIES, Series, WORK, Work},
 };
-use crate::R;
+use crate::{R, spread::Shift};
 use ferry_core::Print;
 use rusqlite::{Row, params};
 use std::collections::BTreeSet;
+
+/// So the latest of what you kept is found without reading everything you did.
+pub(super) const INDEXES: [&str; 2] = [marks::INDEX, notes::INDEX];
 
 /// Which way the pages go.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -44,9 +49,10 @@ pub(crate) struct At {
 }
 /// A chapter you've opened: its page, out of how many, whether you finished it, and when.
 pub(crate) type Reached = (Print, u32, u32, bool, i64);
-/// A page you marked.
+/// A page you starred, or a whole chapter.
 pub(crate) struct Mark {
     pub(crate) work: Work,
+    /// 0 is the whole chapter.
     pub(crate) page: u32,
     pub(crate) print: Print,
     pub(crate) cursor: String,
@@ -85,6 +91,8 @@ impl Fact {
         let page = match self.what.as_str() {
             "place" => self.value.is_empty() || self.value.parse::<u32>().is_ok_and(|page| page > 0),
             "mark" => u32::try_from(self.spot).is_ok_and(|page| page > 0),
+            marks::STAR => self.spot == 0,
+            what @ (notes::JOT | notes::JOTTED) => notes::sound(what, self.spot, &self.value),
             "retitle" | "nickname" | "byline" => self.value.is_empty() || crate::correct::title(&self.value),
             "jacket" => self.value.is_empty() || Print::read(&self.value).is_some(),
             "renumber" => self.value.is_empty() || crate::chapter::written_number(&self.value).is_some(),
@@ -166,7 +174,7 @@ impl Shelf {
         for f in all.iter().filter(|f| f.fits()) {
             if self.keep(f)? {
                 news += 1;
-                if ["place", "done", "mark", WHEN].contains(&f.what.as_str()) {
+                if ["place", "done", "mark", marks::STAR, WHEN, notes::JOT, notes::JOTTED].contains(&f.what.as_str()) {
                     let sql = "select chapter from work where same = ? and chapter is not null";
                     read.extend(self.db.all(sql, [&f.about], |r| r.get::<_, i64>(0))?);
                 }
@@ -176,6 +184,7 @@ impl Shelf {
                     what if liked::WHAT.contains(&what) => told.extend(self.meant(&f.about, &mut names)?),
                     "gone" => self.moves(&f.about)?,
                     "is" | "joined" => self.unfollowed(f)?,
+                    "upto" | "link" => self.unlevel(&f.about)?,
                     _ => {}
                 }
             }
@@ -239,36 +248,25 @@ impl Shelf {
     pub(super) fn does(&self, work: &Work, all: impl Iterator<Item = (&'static str, String)>) -> R<At> {
         let same = work.same.as_ref().ok_or("run `ferry look` first")?;
         let at = self.reading_tick(same, "place", 0)?;
+        let mut finished = false;
         for (what, value) in all {
             if let Some(page) = (what == "place").then_some(&value).and_then(|page| page.parse().ok()) {
                 self.now_at(same, page)?;
             }
+            // Finishing one that was carried here is going through it again.
+            if what == "done" && value == "1" && self.carried(work)? {
+                continue;
+            }
+            finished |= what == "done" && value == "1";
             self.keep(&Fact { about: same.clone(), what: what.into(), spot: 0, value, at })?;
         }
         self.remember(same)?;
         work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
+        if finished && let Some(series) = self.series_of(work.id)? {
+            self.onward(series.id)?;
+        }
         let read = |r: &Row| Ok(At { page: r.get(0)?, done: r.get(1)? });
         Ok(self.db.one("select page, done from work where id = ?", [work.id], read)?.unwrap_or_default())
-    }
-
-    pub(crate) fn mark(&self, work: &Work, page: u32, off: bool) -> R<()> {
-        let change = self.begin_for(work)?;
-        let about = work.same.as_ref().ok_or("run `ferry look` first")?;
-        // Marking it twice doesn't move it to the top.
-        let sql = "select 1 from yours.fact where about = ? and what = 'mark' and spot = ? and value <> ''";
-        if self.db.one(sql, params![about, page], |_| Ok(()))?.is_some() != off {
-            return change.finish();
-        }
-        let value = if off { "" } else { "1" }.into();
-        let at = self.reading_tick(about, "mark", page.into())?;
-        self.keep(&Fact { about: about.clone(), what: "mark".into(), spot: page.into(), value, at })?;
-        work.chapter.map(|chapter| self.bring_in(chapter)).transpose()?;
-        change.finish()
-    }
-    /// The pages you marked in one work.
-    pub(crate) fn marks_in(&self, work: &Work) -> R<Vec<u32>> {
-        let sql = "select spot from yours.fact where about = ? and what = 'mark' and value <> '' order by spot";
-        self.db.all(sql, [&work.same], |r| r.get(0))
     }
     /// Every chapter you opened, in the order of the shelf.
     pub(crate) fn begun(&self) -> R<Vec<Work>> {
@@ -303,14 +301,9 @@ impl Shelf {
         }
         Ok(out)
     }
-    /// The one to open next in a series. Nothing, if you haven't started or there's no more.
-    pub(crate) fn now_in(&self, series: &Series) -> R<Option<Work>> {
-        let sql = format!("{WORK} where part = ? and seen > 0 order by seen desc limit 1");
-        let Some(last) = self.db.one(&sql, [series.id], Work::read)? else { return Ok(None) };
-        let last = self.latest(last)?;
-        // Finished, but going through it again.
-        let again = last.at.page.is_some_and(|p| u64::from(p) < last.pages);
-        Ok(if last.at.done && !again { self.beside(&last)?.1.map(|(work, _)| work) } else { Some(last) })
+    /// When you last read any of it, in milliseconds.
+    pub(crate) fn seen_at(&self, series: &Series) -> R<i64> {
+        Ok(self.db.one("select seen from series where id = ?", [series.id], |r| r.get(0))?.unwrap_or(0))
     }
     /// The series a work is in.
     pub(crate) fn series_of(&self, work: i64) -> R<Option<Series>> {
@@ -326,6 +319,13 @@ impl Shelf {
     /// The way you chose for a series, if you did.
     pub(crate) fn way(&self, series: &Series) -> R<Option<Way>> {
         Ok(self.choice(series, "way")?.and_then(|w| Way::read(&w)))
+    }
+    /// How you moved its pairs along, and the same to change it.
+    pub(crate) fn shifted(&self, series: &Series) -> R<Shift> {
+        Ok(self.choice(series, "pairs")?.map_or_else(Shift::default, |name| Shift::read(&name)))
+    }
+    pub(crate) fn shift(&self, series: &Series, shift: Shift) -> R<()> {
+        self.choose(series, "pairs", 0, shift.name())
     }
 }
 

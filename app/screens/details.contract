@@ -3,7 +3,7 @@ use About, Heap, Sharing, kept from "./shapes.contract"
 use ReadingProgress, begin from "./series.contract"
 use ActionFace, Rating from "./tags.contract"
 use Correct from "./correct.contract"
-use Cover, Go, Head, Plain from "../look/parts.contract"
+use Cover, Go, Plain from "../look/parts.contract"
 use Switch from "../look/choice.contract"
 use Look, Small from "../look/style.contract"
 
@@ -13,12 +13,14 @@ members App:
   derive subject = mac ? inspected : (first(params(nav, "subject")) ?? "")
   derive inspector = mac && inspected != ""
   // Leave room for the shelf. In a small window the pane floats over its right edge.
-  derive reserved = inspector && screen.width - (docked ? 236 : 0) >= 980 ? 364 : 0
+  derive reserved = inspector && screen.width - (docked ? rail_wide : 0) - info_wide >= 616 ? info_wide : 0
   resource detail = about(subject, visit + grown) as shape About else empty() when subject != ""
   // One that's only on a server is about itself on its own page. It has nothing here to put in a pile or change.
-  derive held_away = held_id.startsWith("online/")
+  derive held_away = held_id.startsWith("online/") || held_id.startsWith("story/")
   action aboutHeld:
-    if held_away:
+    if held_id.startsWith("story/"):
+      toTie(`story ${held_id.slice(6)}`, held_title)
+    elif held_away:
       nav = push(nav, path("there", held_id.slice(7), held_title))
     elif held_id != "":
       checkSharing()
@@ -28,20 +30,20 @@ members App:
       if mac:
         inspected = held_id
       else:
-        nav = push(nav, path("details", held_id))
+        openSheet("details", path("details", held_id), held_id)
   action closeDetails:
     correcting = ""
     if mac:
       inspected = ""
     else:
-      nav = back(nav)
+      nav = below
   action fullSeries:
     let selected = detail.id
     let title = detail.title
     inspected = ""
     correcting = ""
     words = ""
-    nav = push(mac ? nav : back(nav), path("series", selected, title))
+    nav = push(below, path("series", selected, title))
   action carryOn:
     let work = match detail.now { case some(now) => now.release ?? "", case none => detail.first ?? "" }
     let cover = detail.cover ?? ""
@@ -76,7 +78,6 @@ component Details:
     busy: bool
     edit: action
     amend: action
-    close: action
     read: action
     more: action
     rate: action
@@ -88,7 +89,6 @@ component Details:
   derive filing_label = piles.isEmpty() ? "Pile" : piles.length == 1 ? (first(piles) ?? "") : `${piles.length} piles`
   derive can_read = match it.now { case some(now) => now.release != none, case none => it.first != none }
   view:
-    Head(says="About it", edge=edge, close=close)
     scroll(flex=1, min-height=0, testId="details"):
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
         if it.id == subject && subject != "":

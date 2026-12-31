@@ -34,7 +34,7 @@ component Guests:
     scroll(id="seen-list", width="100%", max-height=tall, testId="seen"):
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
         if code != "":
-          Ticket(code=code, says=`For ${name.trim()} only. They can copy your shelf while Ferry is open here and you’re on the same network.`, copied=copied, copy=copy, close=done)
+          Ticket(code=code, typed="", says=`For ${name.trim()} only. They can copy your shelf while Ferry is open here and you’re on the same network.`, copied=copied, copy=copy, close=done)
         else:
           for g in all key=g:
             row(width="100%", gap=12, align-items="center"):

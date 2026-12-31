@@ -3,6 +3,11 @@ use crate::R;
 use rusqlite::{Connection, TransactionBehavior};
 
 pub(super) fn upgrade(db: &mut Connection) -> R<()> {
+    // What you chose for a series, copied from yours.db like the other choices.
+    let paired = "select exists(select 1 from pragma_table_info('series') where name = 'pairs')";
+    if !db.query_row(paired, [], |r| r.get::<_, bool>(0))? {
+        db.execute("alter table series add column pairs text not null default ''", [])?;
+    }
     db.execute("create index if not exists work_blurb on work(part, spot) where blurb <> ''", [])?;
     let installed = "select exists(select 1 from sqlite_schema where name = 'work_seen_out')";
     if db.query_row(installed, [], |r| r.get::<_, bool>(0))? {

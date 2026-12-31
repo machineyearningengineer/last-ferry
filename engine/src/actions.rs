@@ -6,21 +6,20 @@ use crate::{
     approve,
     arriving::{coming, copy, forget, hold, resume},
     devices::{join, pair, sync},
-    dress::{restyle, theme},
     entry, gone, hide, history, invite, keep, liking, limit, pack, people, pile,
-    reading::{about, mark, marks, pages, read, reading, stay, turn},
+    reading::{MARK, MARKS, NOTE as JOT, NOTES, about, pages, read, reading, shift, stay, turn},
     room, servers, sites, spare, view,
 };
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
-const PLACE: Need = may("place", Kind::Text, "A place from a chapter or bookmark, instead of a page");
-const RELEASE: Need = Need { name: "release", kind: Kind::Text, must: true, says: "A `release` from works" };
+pub(crate) const PLACE: Need = may("place", Kind::Text, "A place from a chapter or a star, instead of a page");
+pub(crate) const RELEASE: Need = Need { name: "release", kind: Kind::Text, must: true, says: "A `release` from works" };
 pub(crate) const SERIES: Need = Need { name: "series", kind: Kind::Text, must: true, says: "An id from series" };
 pub(crate) const MOST: Need = may("most", Kind::Number, "How many to list, up to 500. 50 unless you say otherwise");
 const COMING: Need =
     may("id", Kind::Text, "One `id` from `coming`, the `id` of a series, or a `release`. Everything, unless you say");
 const KEEP_FREE: Need = may("keep-free", Kind::Number, "Gigabytes of disk to leave alone. 2 unless you say otherwise");
 const NOTE: Need = may("note", Kind::Text, "What you fixed, like \"Fixed a typo on page 9\"");
-const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, saved or private; rated:loved, liked, no or none; tag:, by:, lang:, translator:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
+const WHERE: &str = "Only the ones that fit all of this, like `tag:horror -is:read added:month`. There's is:new, reading, read, unread, updated, saved, private or nocopy, which is for titles in `remembered` and never a series; rated:loved, liked, no or none; tag:, by:, lang:, translator:, pile: and from:, which is whose shelf has it too; added: and opened: with today, week, month, year or a date like 2026-12. A dash means not, a comma means any of these, and quotes keep words together. Other words are part of a name";
 /// Everything Ferry can do.
 pub const ALL: &[Action] = &[
     crate::feedback::DRAFT,
@@ -122,31 +121,24 @@ pub const ALL: &[Action] = &[
         does: Does::Records,
         run: read,
     },
-    Action {
-        name: "mark",
-        says: "Bookmark a page. Without one, that's the page you're on",
-        needs: &[
-            RELEASE,
-            may("page", Kind::Number, "The first is 1"),
-            PLACE,
-            may("off", Kind::Yes, "Take the mark off"),
-        ],
-        does: Does::Records,
-        run: mark,
-    },
-    Action {
-        name: "marks",
-        says: "The pages you bookmarked, the latest first",
-        needs: &[may("before", Kind::Text, "Carry on from `next`. Older numeric timestamps still work"), MOST],
-        does: Does::Looks,
-        run: marks,
-    },
+    MARK,
+    MARKS,
+    JOT,
+    NOTES,
+    crate::notebook::NOTEBOOK,
     Action {
         name: "turn",
         says: "Choose which way a series reads: ltr, rtl, down, or auto for whatever it says",
         needs: &[SERIES, Need { name: "way", kind: Kind::Text, must: true, says: "ltr, rtl, down or auto" }],
         does: Does::Records,
         run: turn,
+    },
+    Action {
+        name: "shift",
+        says: "Move a series' pairs of pages along by one, for when the wrong two sit side by side. Chapters with a drawing across two pages are moved apart from chapters without",
+        needs: &[RELEASE, may("off", Kind::Yes, "Move them back")],
+        does: Does::Records,
+        run: shift,
     },
     Action {
         name: "stay",
@@ -181,6 +173,7 @@ pub const ALL: &[Action] = &[
     hide::SHOWN,
     entry::REMEMBER,
     entry::REMEMBERED,
+    entry::WHOSE,
     pile::PILES,
     pile::PILE,
     pile::PUT,
@@ -225,7 +218,7 @@ pub const ALL: &[Action] = &[
         name: "join",
         says: "Make this one of your devices",
         needs: &[
-            Need { name: "link", kind: Kind::Text, must: true, says: "The link that `ferry pair FOLDER` printed" },
+            Need { name: "link", kind: Kind::Text, must: true, says: "The code or link `ferry pair` printed" },
             may("again", Kind::Yes, "Leave the devices this one is already paired with"),
         ],
         does: Does::Keys,
@@ -293,7 +286,14 @@ pub const ALL: &[Action] = &[
     Action {
         name: "forget",
         says: "Stop copying something that hasn't finished. Finished chapters stay",
-        needs: &[Need { must: true, says: "One `id` from `coming`, a series `id` or a `release`", ..COMING }],
+        needs: &[
+            Need { must: true, says: "One `id` from `coming`, a series `id` or a `release`", ..COMING },
+            may(
+                "of",
+                Kind::Text,
+                "The `keep` of a series that's coming from a server. Only this one is left out, and the rest goes on",
+            ),
+        ],
         does: Does::Changes,
         run: forget,
     },
@@ -312,30 +312,8 @@ pub const ALL: &[Action] = &[
     keep::KEEP,
     pack::PACK,
     pack::UNPACK,
-    Action {
-        name: "theme",
-        says: "The theme and layout you're using, the others there are, and the colours a theme can choose",
-        needs: &[may("preview", Kind::Text, "Check a theme file as JSON and see its colours without saving it")],
-        does: Does::LooksFurther,
-        run: theme,
-    },
-    Action {
-        name: "restyle",
-        says: "Change the theme or the layout, everywhere this ferry is shown. A theme that can't be read is refused, and says why",
-        needs: &[
-            may(
-                "theme",
-                Kind::Text,
-                "A name from `theme`, or a new one as JSON: {\"name\": \"Sea\", \"light\": {\"bg\": \"#e6f0f5\", \"ink\": \"#0a2233\", \"lamp\": \"#ffc845\"}, \"dark\": {...}}",
-            ),
-            may("remove", Kind::Text, "Forget a theme you added, by its name"),
-            may("covers", Kind::Text, "How big covers are: small, medium or large"),
-            may("under", Kind::Text, "What's under a cover: everything, name or nothing"),
-            may("shelf", Kind::Text, "How the shelf is laid out: grid, list, flow or spines"),
-        ],
-        does: Does::Changes,
-        run: restyle,
-    },
+    crate::dress::THEME,
+    crate::dress::RESTYLE,
 ];
 /// The action with this name.
 pub fn find(name: &str) -> Option<&'static Action> {

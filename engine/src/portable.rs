@@ -61,6 +61,12 @@ impl Portable {
     }
 }
 
+/// The link to one release here. Nothing, if its signed list is gone.
+pub(crate) fn link(shelf: &crate::shelf::Shelf, id: &Print) -> crate::R<Option<String>> {
+    let Some(raw) = shelf.release(id)? else { return Ok(None) };
+    let signed: ferry_core::format::Release = ferry_core::list::open_claimed(&raw)?;
+    Ok(Some(format!("ferry:{}/{id}", signed.by)))
+}
 /// Return the requested position separately. Opening a link cannot mark a page read.
 pub(crate) fn pages(a: &crate::action::Asked, shelf: &crate::shelf::Shelf) -> crate::R<serde_json::Value> {
     let input = a.text("release").unwrap_or_default();

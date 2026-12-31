@@ -1,11 +1,11 @@
-use Go, Plain from "../look/parts.contract"
-use Look, Small, Strong from "../look/style.contract"
+use Go, Pager, Plain, Drawn from "../look/parts.contract"
+use Look, Small, Strong, Touch from "../look/style.contract"
 
 type BackupChoice = { id: string, title: string, state: string, upto: string }
 type BackupRow = { id: string, title: string, state: string, upto: string, change: string, choices: BackupChoice[] }
 type Backup = { operation: string, state: string, confirm: string, total: number, committed: number, undone: number, skipped: number, conflicts: number, uncertain: number, rows: BackupRow[], next: number, picks: string }
 
-type ImportJob = { operation: string, started: string, state: string, total: number, committed: number, undone: number, skipped: number, conflicts: number }
+type ImportJob = { operation: string, from: string, started: string, state: string, total: number, committed: number, undone: number, skipped: number, conflicts: number }
 type ImportLog = { jobs: ImportJob[], next: number }
 
 members App:
@@ -31,7 +31,7 @@ members App:
   state backup_error = ""
   mutation backup_result as shape Backup then backupReady
     on failed(e):
-      backup_error = "Couldn’t finish. Check the saved import before trying again, or choose a fresh Mihon backup."
+      backup_error = "Couldn’t finish. Check the saved import before trying again."
   action backupReady:
     match backup_result:
       some(r):
@@ -90,10 +90,7 @@ component BackupReview:
               if !r.choices.isEmpty():
                 Plain(says="Keep separate", press=page(offset, r.id, "new"), id=`backup-new-${r.id}`)
               Plain(says="Skip this one", press=page(offset, r.id, "skip"), id=`backup-skip-${r.id}`)
-        if offset > 0:
-          Plain(says="Previous titles", press=page(offset - 20, "", ""), id="backup-prev")
-        if item.next > 0:
-          Plain(says="More titles", press=page(item.next, "", ""), id="backup-next")
+        Pager(id="backup", before=(offset > 0), after=(item.next > 0), back=page(offset - 20, "", ""), next=page(item.next, "", ""))
         if item.confirm != "" && item.uncertain == 0:
           Go(says=(item.total == 1 ? "Apply 1 change" : `Apply ${item.total} changes`), press=apply, off=false, id="backup-apply")
       else:
@@ -118,12 +115,11 @@ component ImportHistory:
   view:
     column(width="100%", gap=8):
       if log.jobs.isEmpty():
-        text("No saved imports on this shelf.", color=look.sub, testId="jobs-empty")
+        text("Nothing brought in yet.", color=look.sub, testId="jobs-empty")
       for job in log.jobs key=job.operation:
-        column(width="100%", gap=4):
-          text(job.started == "" ? `Import ${job.operation.slice(0, 8)}` : job.started, class=Small, color=look.sub)
-          Plain(says=`${job.state == "partial" ? "Paused" : job.state == "undoing" ? "Undo paused" : job.state == "cancelled" ? "Stopped" : job.state == "undone" ? "Undo finished" : "Finished"}, ${job.committed} of ${job.total} brought in`, press=inspect(job.operation), id=`job-${job.operation}`)
-      if offset > 0:
-        Plain(says="Newer imports", press=page(offset - 20), id="jobs-prev")
-      if log.next > 0:
-        Plain(says="Older imports", press=page(log.next), id="jobs-next")
+        button(press=inspect(job.operation), appearance="none", class=Touch, width="100%", display="flex", flex-direction="row", gap=12, align-items="center", testId=`job-${job.operation}`):
+          column(flex=1, min-width=0, align-items="flex-start"):
+            text(job.from, class=Strong, color=look.ink, text-align="left")
+            text([`${job.state == "partial" ? "Paused" : job.state == "undoing" ? "Undo paused" : job.state == "cancelled" ? "Stopped" : job.state == "undone" ? "Undo finished" : "Finished"}, ${job.committed} of ${job.total} brought in`, job.started].filter(v => v != "").join(", "), class=Small, color=look.sub, text-align="left")
+          Drawn(name="icon.onward", size=16, color=look.sub)
+      Pager(id="jobs", before=(offset > 0), after=(log.next > 0), back=page(offset - 20), next=page(log.next))

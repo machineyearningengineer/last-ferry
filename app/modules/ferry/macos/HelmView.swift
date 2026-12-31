@@ -1,0 +1,67 @@
+import AppKit
+
+/// The route under a page, on a Mac: a pointer, or VoiceOver. It never takes the keys, so after a click the arrows still turn
+/// pages. `Dial` hears them once Tab has reached it.
+final class HelmView: NSView {
+  let helm = Helm()
+  private var pale = "pale", lamp = "lamp", told = ""
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    layer?.addSublayer(helm.root)
+    setAccessibilityElement(true)
+    setAccessibilityRole(.slider)
+    setAccessibilityLabel("Page")
+    setAccessibilityIdentifier("slider")
+    setAccessibilityOrientation(.horizontal)
+    helm.calm = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    helm.rested = { [weak self] in
+      guard let self else { return }
+      if told != helm.says { NSAccessibility.post(element: self, notification: .valueChanged) }
+      told = helm.says
+    }
+  }
+  required init?(coder: NSCoder) { nil }
+  override var isFlipped: Bool { true }
+
+  func show(_ place: Helm.Place, pale: String, lamp: String) {
+    (self.pale, self.lamp) = (pale, lamp)
+    paint()
+    helm.show(place)
+  }
+  private func paint() {
+    let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    helm.paint(pale: Paint.read(pale, dark: dark), lamp: Paint.read(lamp, dark: dark), scale: window?.backingScaleFactor ?? 2)
+  }
+  override func layout() {
+    super.layout()
+    helm.fit(bounds.size)
+  }
+  override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); paint() }
+  override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); paint() }
+  override func viewWillMove(toWindow new: NSWindow?) {
+    super.viewWillMove(toWindow: new)
+    if new == nil { helm.cancel(gone: true) }
+  }
+
+  override var mouseDownCanMoveWindow: Bool { false }
+  private func x(_ event: NSEvent) -> CGFloat { convert(event.locationInWindow, from: nil).x }
+  override func mouseDown(with event: NSEvent) { helm.press(x(event), reach: Helm.knob / 2) }
+  override func mouseDragged(with event: NSEvent) { helm.move(x(event)) }
+  override func mouseUp(with event: NSEvent) {
+    helm.move(x(event))
+    helm.release()
+  }
+
+  override func isAccessibilityEnabled() -> Bool { helm.works }
+  override func accessibilityValue() -> Any? { NSNumber(value: helm.stop) }
+  override func setAccessibilityValue(_ value: Any?) {
+    if let page = (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap(Double.init), page.isFinite, abs(page) < 1e6 { helm.jump(to: Int(page.rounded())) }
+  }
+  override func accessibilityValueDescription() -> String? { helm.says }
+  override func accessibilityMinValue() -> Any? { NSNumber(value: 1) }
+  override func accessibilityMaxValue() -> Any? { NSNumber(value: helm.place.total) }
+  override func accessibilityPerformIncrement() -> Bool { helm.step(1) }
+  override func accessibilityPerformDecrement() -> Bool { helm.step(-1) }
+}

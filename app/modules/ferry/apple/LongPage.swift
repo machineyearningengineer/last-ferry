@@ -46,7 +46,10 @@ private final class TiledPage: ExactNativeView {
         if !Task.isCancelled, self != nil { found = await StripLayer.load(url) }
       }
       guard let picture = found, !Task.isCancelled, let self, self.source == address else { return }
-      if let online { self.measured(online, Double(picture.original.width) / Double(picture.original.height)) }
+      if let online {
+        Shapes.shared.add(online, wide: picture.original.width, tall: picture.original.height)
+        self.measured(online, Double(picture.original.width) / Double(picture.original.height))
+      }
       #if os(macOS)
         if let raster = picture.raster {
           self.raster = raster
@@ -54,7 +57,7 @@ private final class TiledPage: ExactNativeView {
           let surface = CALayer()
           surface.frame = bounds
           surface.contents = raster.image
-          surface.contentsGravity = .resize
+          surface.contentsGravity = online != nil ? .resizeAspect : .resize
           drawing = surface
           layer?.addSublayer(surface)
           return

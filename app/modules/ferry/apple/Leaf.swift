@@ -29,15 +29,11 @@ struct Leaf {
     var hug: Side?
     /// What's left without its blank edges.
     var trim = Trim.whole
-    /// How wide the whole picture turned out to be for its height, when nobody could say before it came.
-    var found: CGFloat?
     /// Which part of the drawing this shows.
     var part: CGRect { half.map { CGRect(x: $0 == .left ? 0 : 0.5, y: 0, width: 0.5, height: 1) } ?? trim }
     /// How wide that part is for its height.
-    var shape: CGFloat? {
-      let whole = found ?? page.flatMap { $0.tall > 0 && $0.wide > 0 ? CGFloat($0.wide / $0.tall) : nil }
-      return whole.map { $0 * part.width / part.height }
-    }
+    var measured: CGFloat? = nil
+    var shape: CGFloat? { measured ?? page.flatMap { $0.tall > 0 && $0.wide > 0 ? CGFloat($0.wide / $0.tall) * part.width / part.height : nil } }
     /// Where it goes, as big as it fits.
     func frame(in room: CGRect) -> CGRect? {
       guard let shape else { return nil }
@@ -75,6 +71,7 @@ struct Leaf {
     func open(_ row: [Page]) -> [Leaf] {
       guard let page = row.first else { return [] }
       if row.count > 1 { return pair(Slot(page: page), Slot(page: row[1])) }
+      if !sides { return [Leaf(kind: .pages([Slot(page: page)]))] }
       if page.wide >= page.tall {
         let (first, second): (Side, Side) = rtl ? (.right, .left) : (.left, .right)
         return sides
@@ -100,23 +97,31 @@ struct Leaf {
   var base = ""
   private let ready = NSCache<NSString, CGImage>()
   private var coming: [String: Task<CGImage?, Never>] = [:]
+  /// An online page came, and now its shape is known.
+  var shaped: () -> Void = {}
   init() { ready.countLimit = 12 }
+
+  /// What's kept on each page. Every leaf that's on the screen hears when it changes.
+  private(set) var marks: [PageMark] = []
+  private var said = ""
+  private(set) var words: [String: PageWords] = [:]
+  private let marked = NSHashTable<LeafMarks>.weakObjects()
+  func mark(_ text: String) {
+    guard text != said else { return }
+    said = text
+    marks = PageMark.read(text)
+    marked.allObjects.forEach { $0.show() }
+  }
+  func hears(_ leaf: LeafMarks) { marked.add(leaf) }
 
   /// Leaves out blank edges.
   var trims = false
-  /// A server only says how many pages it has. Each one's shape is known once it's here.
-  private var shapes: [String: CGFloat] = [:]
   private var inked: [String: CGRect] = [:]
 
   func now(_ print: String) -> CGImage? { trims && inked[print] == nil ? nil : ready.object(forKey: print as NSString) }
   /// The same page without its blank edges, once they're known. Two pages side by side keep theirs, or one would be bigger
   /// than the other.
   func trimmed(_ slots: [Leaf.Slot]) -> [Leaf.Slot] {
-    let slots = slots.map { slot in
-      var slot = slot
-      slot.found = slot.page.flatMap { shapes[$0.print] }
-      return slot
-    }
     guard trims, slots.count == 1, var slot = slots.first, slot.half == nil, slot.hug == nil, let page = slot.page else { return slots }
     slot.trim = inked[page.print] ?? Trim.whole
     return [slot]
@@ -137,6 +142,7 @@ struct Leaf {
     if let image = ready.object(forKey: print as NSString) { return image }
     let task = coming[print] ?? Task {
       guard let data = await bytes(print) else { return nil }
+      words[print] = await Task.detached { PageWords.read(data) }.value
       return await unpack(data)
     }
     coming[print] = task
@@ -144,7 +150,7 @@ struct Leaf {
     coming[print] = nil
     if let image {
       ready.setObject(image, forKey: print as NSString)
-      if StreamPages.online(print), image.height > 0 { shapes[print] = CGFloat(image.width) / CGFloat(image.height) }
+      if Shapes.shared.add(print, wide: image.width, tall: image.height) { shaped() }
     }
     return image
   }
@@ -180,6 +186,23 @@ struct Leaf {
       if still() { soon(next) }
     }
   }
+}
+
+/// What's kept on one page of the book, over the part of it that shows.
+@MainActor final class LeafMarks: NSObject {
+  let layer = MarkLayer()
+  private let page: Page, pages: Pages
+  init(_ page: Page, _ pages: Pages) {
+    (self.page, self.pages) = (page, pages)
+    super.init()
+    pages.hears(self)
+    show()
+  }
+  func show() {
+    layer.words = pages.words[page.print] ?? PageWords()
+    layer.marks = pages.marks.filter { $0.page == page.at }
+  }
+  func fit(_ slot: Leaf.Slot, in bounds: CGRect) { (layer.part, layer.frame) = (slot.part, bounds) }
 }
 
 /// What the reader shows: the pages on the screen from left to right, and every page there is.

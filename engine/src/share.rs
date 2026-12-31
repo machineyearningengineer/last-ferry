@@ -5,18 +5,19 @@ use crate::{
     given::{Body, answer},
     guests::{Guests, write_down},
     handover::{self, Busy, Desk},
+    hear::{given, listen},
     invite,
     limit::{self, Day},
-    ours,
     owner::{self, Pass},
     reading, rounds,
     shelf::Shelf,
     sites, tls,
     turns::Turns,
+    typed,
     wire::{Timed, Wire},
 };
 use ferry_core::{
-    Fault, Print, SecretKey,
+    Print, SecretKey,
     http::{self, Caller, Refusal, Thing},
 };
 use std::{
@@ -123,41 +124,6 @@ impl Site {
     }
 }
 
-/// Reads the top of one request, up to 8 KB. Nothing means they left.
-fn listen(s: &mut impl Wire, kept: &mut Vec<u8>) -> Result<Option<Vec<u8>>, Refusal> {
-    let (mut b, mut seen) = ([0; 2048], 0);
-    let end = loop {
-        if let Some(end) = http::end(kept, seen) {
-            break end;
-        }
-        if kept.len() > http::HEAD {
-            return Err(Refusal::TooMuch);
-        }
-        seen = kept.len();
-        match s.read(&mut b) {
-            Ok(0) | Err(_) => return Ok(None),
-            Ok(n) => kept.extend(b.iter().take(n)),
-        }
-    };
-    Ok(Some(kept.drain(..end).collect()))
-}
-/// Reads what one of your devices is giving us. Some of it may have come with the question.
-fn given(s: &mut impl Wire, kept: &mut Vec<u8>, size: u64) -> R<Vec<u8>> {
-    if size > ours::MOST {
-        return Err(Fault::TooBig.into());
-    }
-    let (size, mut b) = (size as usize, vec![0; 64 << 10]);
-    let mut all: Vec<u8> = kept.drain(..size.min(kept.len())).collect();
-    while all.len() < size {
-        s.give(PATIENCE);
-        let n = s.read(b.get_mut(..(size - all.len()).min(64 << 10)).unwrap_or_default())?;
-        if n == 0 {
-            return Err(Fault::Damaged.into());
-        }
-        all.extend(b.iter().take(n));
-    }
-    Ok(all)
-}
 fn serve(site: &Site, s: TcpStream, who: Guest<'_>, guest: Busy<'_>) -> R<()> {
     let mut s = Timed::new(s, PATIENCE)?;
     s.give(FIRST);
@@ -173,6 +139,7 @@ fn serve(site: &Site, s: TcpStream, who: Guest<'_>, guest: Busy<'_>) -> R<()> {
 /// stranger can't learn whose ferry this is, what's on it, or what state it's in.
 fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, guest: Busy<'_>) -> io::Result<()> {
     let (who, mut kept, mut note, mut guest, mut way) = (at.who, vec![], None, Some(guest), None);
+    let mut meeting = None;
     let near = who.is_loopback();
     loop {
         // The first question is timed from when they came in. Each one after that gets time of its own.
@@ -185,6 +152,20 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             Err(no) => (Err(no), invite::asking(site, line, None, &mut way)),
         };
         s.give(PATIENCE);
+        // A device being paired by a typed code isn't anybody yet, so it's heard before the rules send strangers away.
+        if let (Some(line), Ok(asked)) = (line, &heard)
+            && let Some(thing @ (Thing::Meet(_) | Thing::Met(_))) = asked.thing
+        {
+            let said = site.with(|s| typed::answer(s, &site.home, site.key.public(), line, asked, &mut meeting));
+            if let Some(said) = said.inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten() {
+                let (head, _) = http::reply(asked, thing, "application/octet-stream", said.len() as u64, &[]);
+                s.write_all(&[head.as_bytes(), &said].concat())?;
+                if !asked.stay || site.desk.leaving() {
+                    return Ok(());
+                }
+                continue;
+            }
+        }
         let asked = match http::admit(heard, caller) {
             Ok(asked) => asked,
             Err(no) => return s.write_all(no.reply().as_bytes()),
@@ -199,7 +180,7 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         let _busy = guest.take().unwrap_or_else(|| site.desk.start());
         // Your own devices aren't guests, so they don't wait for a pause to end or count towards a limit.
         if line.is_some() {
-            let given = |size| given(s, &mut kept, size);
+            let given = |size| given(s, &mut kept, size, PATIENCE);
             let ours = site.with(|shelf| devices::answer(shelf, &site.home, &asked, caller, &mut note, given));
             if let (Some(thing), Some(said)) =
                 (asked.thing, ours.inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten())
@@ -217,7 +198,8 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         }
         // Where you are, from our own page on your own computer. A website open there isn't the owner.
         if let (Some(size @ ..=SMALL), Some(Thing::Places)) = (asked.gives, asked.may(caller)) {
-            let taken = given(s, &mut kept, size).and_then(|raw| site.with(|shelf| reading::placed(shelf, &raw)));
+            let taken =
+                given(s, &mut kept, size, PATIENCE).and_then(|raw| site.with(|shelf| reading::placed(shelf, &raw)));
             let ok = taken.inspect_err(|e| eprintln!("ferry: {e}")).is_ok();
             let (head, _) = http::reply(&asked, Thing::Places, JSON, 0, &[]);
             s.write_all(if ok { head } else { Refusal::NotHere.reply() }.as_bytes())?;

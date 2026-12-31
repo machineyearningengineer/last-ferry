@@ -18,7 +18,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod live;
 mod run;
+pub(crate) use live::landed;
 pub(crate) use run::carry_on;
 
 const KIND: &str = "keeping";
@@ -27,7 +29,7 @@ const KIND: &str = "keeping";
 /// `id`, `at` and `book` as they were asked for, `server` and `from` (its id and its name), `title`,
 /// `now` (the comic that's arriving), `place` (where they go, once that's known), `have`, `all`, `paused`,
 /// `why` (what's wrong), `shut` (the server doesn't let you in), `over` (nothing more will come), `odd` (what was left out),
-/// `bad` (what went wrong last time, so it goes last) and `missing` (how often each thing wasn't there).
+/// `bad` (what went wrong last time, so it goes last), `skip` (what you stopped, out of a series that goes on) and `missing` (how often each thing wasn't there).
 struct Jobs {
     at: PathBuf,
 }
@@ -67,13 +69,23 @@ impl Jobs {
     fn wants(&self, id: &str) -> bool {
         self.all().is_ok_and(|rows| rows.iter().any(|row| row["id"] == id && waits(row)))
     }
+    /// Whether you stopped this one, out of a series that goes on.
+    fn skips(&self, id: &str, keep: &str) -> bool {
+        self.all().is_ok_and(|rows| rows.iter().any(|row| row["id"] == id && skips(row, keep)))
+    }
 }
 /// Whether there's something to do for it.
 fn waits(row: &Value) -> bool {
     ["paused", "shut", "over"].iter().all(|no| row[no] != true)
 }
 fn is(row: &Value, id: &str) -> bool {
-    row["id"] == id || row["place"] == id
+    row["id"] == id || row["place"] == id || live::group(row) == id
+}
+fn skipped(row: &Value) -> &[Value] {
+    row["skip"].as_array().map_or(&[], Vec::as_slice)
+}
+fn skips(row: &Value, keep: &str) -> bool {
+    skipped(row).iter().any(|one| one == keep)
 }
 
 /// What it's known by while it's on its way, so an app can tell it's the one you're looking at.
@@ -91,9 +103,16 @@ pub(crate) fn ask(a: &Asked, server: &Server, spot: &Spot, book: Option<&str>) -
     });
     disk::make(a.home)?;
     Jobs::of(a.home, &shelf).change(|rows| {
+        // You want it after all.
+        for row in rows.iter_mut().filter(|row| skips(row, &id)) {
+            row["skip"] = skipped(row).iter().filter(|one| **one != id.as_str()).cloned().collect();
+        }
         // Asking again for one that's on its way only wakes it up.
         match rows.iter_mut().find(|row| row["id"] == id.as_str() && row["over"] != true) {
-            Some(was) => open(was),
+            Some(was) => {
+                open(was);
+                was["skip"] = Value::Null;
+            }
             None => {
                 rows.retain(|row| row["id"] != id.as_str());
                 rows.push(row);
@@ -129,6 +148,25 @@ pub(crate) fn forget(home: &Path, shelf: &Shelf, id: &str) -> R<usize> {
         let before = rows.len();
         rows.retain(|row| !is(row, id));
         before - rows.len()
+    })
+}
+/// Leaves one comic out of a series that goes on. If that was the last of it, there's nothing left to wait for.
+pub(crate) fn skip(home: &Path, shelf: &Shelf, series: &str, keep: &str) -> R<usize> {
+    Jobs::of(home, shelf).change(|rows| {
+        let Some(at) = rows.iter().position(|row| row["id"] == series && row["over"] != true && !skips(row, keep))
+        else {
+            return 0;
+        };
+        let row = &mut rows[at];
+        let mut all = skipped(row).to_vec();
+        all.push(keep.into());
+        let left = row["all"].as_u64().unwrap_or(0).saturating_sub(all.len() as u64);
+        let done = row["all"].as_u64().is_some_and(|n| n > 0) && left <= row["have"].as_u64().unwrap_or(0);
+        row["skip"] = all.into();
+        if done && row["odd"].as_array().is_none_or(Vec::is_empty) {
+            rows.remove(at);
+        }
+        1
     })
 }
 /// The same for everything on its way to this series, even if none of it is there yet.
@@ -173,13 +211,18 @@ pub(crate) fn rows(home: &Path, shelf: &Shelf) -> R<Vec<Value>> {
         let place = row["place"].as_str();
         let series = place.and_then(unhex).map(|at| shelf.series_at(&at)).transpose()?.flatten();
         let cover = series.as_ref().and_then(|s| s.cover).map(|p| p.to_string());
+        let (now, part) = live::now(row["id"].as_str().unwrap_or(""));
+        let odd = row["odd"].as_array().into_iter().flatten().map(|one| &one["keep"]).filter(|keep| keep.is_string());
+        let left: Vec<_> = skipped(&row).iter().chain(odd).collect();
+        let comics = row["all"].as_u64().unwrap_or(0).saturating_sub(skipped(&row).len() as u64);
         Ok(json!({
+            "group": live::group(&row), "whole": row["book"].is_null(), "now": now, "part": part, "left": left,
             "id": row["id"], "place": series.is_some().then_some(place), "from": row["from"],
             "series": row["title"], "title": row["title"], "label": row["now"], "after": 0, "cover": cover,
             "release": series.as_ref().and_then(|s| s.first).map(|p| p.to_string()),
             "missing": series.as_ref().map_or(0, |s| s.missing),
             "here": series.as_ref().map_or(0, |s| s.saved), "chapters": series.as_ref().map_or(0, |s| s.chapters),
-            "read": series.as_ref().map_or(0, |s| s.done), "stuck": row["why"], "have": row["have"], "comics": row["all"],
+            "read": series.as_ref().map_or(0, |s| s.done), "stuck": row["why"], "have": row["have"], "comics": comics,
             "paused": row["paused"] == true || row["shut"] == true, "over": row["over"] == true, "refused": row["odd"].as_array().unwrap_or(&vec![])
         }))
     };

@@ -29,6 +29,8 @@ cases! {
         Have(Print) => "Which pages of a release are here.",
         Verified(Print) => "A fresh read of every page before another device lets go.",
         Pair(Print) => "The way in for one more device of yours. It works once.",
+        Meet(Print) => "The first word from somebody typing a code that's on the screen here. Nobody may have it by these rules.",
+        Met(Print) => "Their proof that they had the code. The same goes for this.",
     }
 }
 impl Thing {
@@ -40,17 +42,13 @@ impl Thing {
             return Some(thing);
         }
         let (kind, name) = path.strip_prefix('/')?.split_once('/')?;
-        let print = Print::read(name);
-        match kind {
-            "by" => PublicKey::read(name.strip_suffix(".json")?).map(Thing::Newest),
-            "f" => print.map(Thing::File),
-            "verified" => print.map(Thing::Verified),
-            "have" => print.map(Thing::Have),
-            "work" => print.map(Thing::Work),
-            "pair" => print.map(Thing::Pair),
-            "line" => print.map(|proof| Thing::Line(Some(proof))),
-            _ => None,
+        if kind == "by" {
+            return PublicKey::read(name.strip_suffix(".json")?).map(Thing::Newest);
         }
+        let (print, line) = (Print::read(name)?, |proof| Thing::Line(Some(proof)));
+        let named =
+            [Thing::File, Thing::Verified, Thing::Have, Thing::Work, Thing::Pair, Thing::Meet, Thing::Met, line];
+        named.map(|thing: fn(Print) -> Thing| thing(print)).into_iter().find(|thing| thing.path() == path)
     }
     /// The path to ask for it.
     pub fn path(self) -> String {
@@ -69,6 +67,8 @@ impl Thing {
             Thing::Verified(print) => format!("/verified/{print}"),
             Thing::Have(print) => format!("/have/{print}"),
             Thing::Pair(print) => format!("/pair/{print}"),
+            Thing::Meet(says) => format!("/meet/{says}"),
+            Thing::Met(proof) => format!("/met/{proof}"),
         }
     }
     /// Named after its own bytes, so it can be kept for ever.
@@ -114,6 +114,7 @@ impl Request {
             Thing::State | Thing::Works | Thing::Places | Thing::Work(_) => owner,
             Thing::Verified(_) => caller == Caller::Mine && !self.only_head && self.from == 0,
             Thing::Pair(_) => caller == Caller::Pairing,
+            Thing::Meet(_) | Thing::Met(_) => false, // engine/src/typed.rs hears these first
             Thing::Line(_) => caller != Caller::Stranger,
             Thing::Newest(_) if self.gives.is_some() => caller == Caller::Mine,
             _ => !matches!(caller, Caller::Stranger | Caller::Pairing),

@@ -1,0 +1,277 @@
+// Every key Ferry answers to, once. The keys themselves, the Mac's menus and the sheet that lists them all come from
+// `every_key`, so none of them can say something the others don't.
+use Cap from "../look/parts.contract"
+use Look, Name, Small, Strong from "../look/style.contract"
+use { steer } from "local/ferry"
+
+// `on` is where it works: home, series, there, read, strip, sheet, menu, theme or first. `keys` are chords, written the way
+// `aria-keyshortcuts` writes them. `menu` is the menu it's in on a Mac, if it has a chord with Command.
+type Key = { id: string, says: string, on: string, keys: string, menu: string }
+type KeyGroup = { id: string, says: string }
+
+fn every_key() -> Key[] = [
+  Key(id="up", says="Move up", on="home series there sheet menu first", keys="ArrowUp k", menu=""),
+  Key(id="down", says="Move down", on="home series there sheet menu first", keys="ArrowDown j", menu=""),
+  Key(id="left", says="Move left", on="home series there sheet menu first", keys="ArrowLeft h", menu=""),
+  Key(id="right", says="Move right", on="home series there sheet menu first", keys="ArrowRight l", menu=""),
+  Key(id="page-up", says="Up a screen", on="home series there sheet", keys="PageUp", menu=""),
+  Key(id="page-down", says="Down a screen", on="home series there sheet", keys="PageDown", menu=""),
+  Key(id="top", says="The first one", on="home series there sheet", keys="Home g", menu=""),
+  Key(id="bottom", says="The last one", on="home series there sheet", keys="End G", menu=""),
+  Key(id="start", says="Open", on="home series there sheet menu first", keys="Enter Space", menu=""),
+  Key(id="act", says="Everything else you can do with it", on="home series", keys="m Control+Enter", menu=""),
+  Key(id="carry", says="Carry on reading", on="home series", keys="c Meta+r", menu="file"),
+  Key(id="turn-left", says="Turn to the left", on="read", keys="ArrowLeft h", menu=""),
+  Key(id="turn-right", says="Turn to the right", on="read", keys="ArrowRight l", menu=""),
+  Key(id="read-on", says="Read on", on="read strip", keys="Space ArrowDown PageDown j", menu=""),
+  Key(id="read-back", says="Read back", on="read strip", keys="Shift+Space ArrowUp PageUp k", menu=""),
+  Key(id="page-first", says="First page", on="read strip", keys="Home g", menu=""),
+  Key(id="page-last", says="Last page", on="read strip", keys="End G", menu=""),
+  Key(id="page", says="Go to a page", on="read strip", keys="Meta+g", menu="go"),
+  Key(id="tenth", says="Go to that many tenths of it", on="read strip", keys="0 1 2 3 4 5 6 7 8 9", menu=""),
+  Key(id="return", says="Return after a jump", on="read strip", keys="Meta+Enter", menu="go"),
+  Key(id="chapter-left", says="Chapter to the left", on="read", keys="Shift+ArrowLeft H", menu=""),
+  Key(id="chapter-right", says="Chapter to the right", on="read", keys="Shift+ArrowRight L", menu=""),
+  Key(id="next", says="Next chapter", on="read strip", keys="n Meta+ArrowDown", menu="go"),
+  Key(id="previous", says="Previous chapter", on="read strip", keys="p Meta+ArrowUp", menu="go"),
+  Key(id="bookmark", says="Star this page", on="read strip", keys="b Meta+d", menu="file"),
+  Key(id="zoom", says="Look closer, or back", on="read", keys="z Meta+0", menu="view"),
+  Key(id="closer", says="Closer", on="read", keys="+ = Meta+=", menu="view"),
+  Key(id="further", says="Further away", on="read", keys="- Meta+-", menu="view"),
+  Key(id="bars", says="Show or hide the controls", on="read strip", keys="Enter", menu=""),
+  Key(id="other-side", says="The other side, with two open", on="read strip", keys="Tab", menu=""),
+  Key(id="beside", says="Open something beside it, or close it", on="home series there read strip", keys="\\ Meta+\\", menu="view"),
+  Key(id="how", says="How it reads", on="read strip", keys="a", menu=""),
+  Key(id="find", says="Search", on="home series there read strip sheet", keys="/ Meta+f", menu="go"),
+  Key(id="filter", says="Filter", on="home", keys="f Meta+Shift+f", menu="view"),
+  Key(id="rail", says="Parts of your shelf", on="home", keys="s Control+Meta+s", menu="view"),
+  Key(id="all", says="Everything", on="home", keys="Meta+1", menu="view"),
+  Key(id="reading", says="Reading now", on="home", keys="Meta+2", menu="view"),
+  Key(id="new", says="Not started", on="home", keys="Meta+3", menu="view"),
+  Key(id="done", says="Finished", on="home", keys="Meta+4", menu="view"),
+  Key(id="add", says="Add to shelf", on="home", keys="a Meta+o", menu="file"),
+  Key(id="arriving", says="Downloads", on="home", keys="d", menu=""),
+  Key(id="order", says="Turn the list over", on="series", keys="r", menu=""),
+  Key(id="more", says="More", on="home series read strip", keys="o", menu=""),
+  Key(id="undo", says="Undo", on="home series", keys="u Meta+z", menu=""),
+  Key(id="settings", says="Reading settings", on="home series there", keys="Meta+,", menu="app"),
+  Key(id="try-left", says="Theme before", on="theme", keys="ArrowLeft h", menu=""),
+  Key(id="try-right", says="Next theme", on="theme", keys="ArrowRight l", menu=""),
+  Key(id="try-keep", says="Keep this theme", on="theme", keys="Enter", menu=""),
+  Key(id="step-back", says="Back a step", on="sheet", keys="Backspace", menu=""),
+  Key(id="leave", says="Back", on="home series there read strip sheet menu theme", keys="Escape", menu=""),
+  Key(id="keys", says="Keys", on="home series there read strip sheet", keys="? Meta+/", menu="help"),
+]
+
+// What was pressed, written the way the list writes it. Shift is already in a letter or a mark, so it's only said for the rest.
+fn chord(key: string, shift: bool, control: bool, option: bool, command: bool) -> string = `${control ? "Control+" : ""}${option ? "Alt+" : ""}${command ? "Meta+" : ""}${shift && (key.length > 1 || key == " " || command) ? "Shift+" : ""}${key == " " ? "Space" : command ? key.toLowerCase() : key}`
+fn has(words: string, word: string) -> bool = words.split(" ").includes(word)
+fn key_for(place: string, pressed: string) -> string = first(every_key().filter(k => has(k.on, place) && has(k.keys, pressed)).map(k => k.id)) ?? ""
+// The pages turn themselves, so they're given their part of the list: a chord and what it does, on a line each.
+fn book_keys() -> string = every_key().filter(k => has(k.on, "read")).map(k => k.keys.split(" ").map(c => `${c}\t${k.id}\t${k.says}`)).flat().join("\n")
+
+fn cap(key: string) -> string = match key { case "ArrowLeft" => "←", case "ArrowRight" => "→", case "ArrowUp" => "↑", case "ArrowDown" => "↓", case "Enter" => "Return", case "Escape" => "Esc", case "PageUp" => "Page Up", case "PageDown" => "Page Down", case "Backspace" => "⌫", case _ => key.length > 1 ? key : key == key.toLowerCase() ? key.toUpperCase() : `⇧${key}` }
+fn spelt(chord: string) -> string = chord.split("+").filter(x => x != "").isEmpty() ? chord : `${chord.includes("Control+") ? "⌃" : ""}${chord.includes("Shift+") ? "⇧" : ""}${chord.includes("Meta+") ? "⌘" : ""}${cap(first(chord.split("+").slice(-1)) ?? "")}`
+fn caps(k: Key) -> string[] = k.id == "tenth" ? ["0–9"] : k.keys.split(" ").map(c => spelt(c))
+
+members App:
+  // Where a key would land. Whatever is open on top has it first.
+  derive keys_at = greeting ? "first" : choosing_theme ? "theme" : menu != "" ? "menu" : sheeted ? "sheet" : side_by && two_on ? (two_strip ? "strip" : "read") : top(nav).name == "read" ? (strip ? "strip" : "read") : top(nav).name
+  mutation key_sent as shape bool queue
+  action pressed_key(key: string, e: KeyboardEvent):
+    stopPropagation()
+    let its = key_for(keys_at, chord(key, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey))
+    // Those with Command are buttons in a menu. A phone's pages take their own keys, and this hears them as well.
+    if its != "" && !e.metaKey && !e.isComposing && (mac || keys_at != "read"):
+      if !e.repeat || ["up", "down", "left", "right", "read-on", "read-back", "page-up", "page-down", "turn-left", "turn-right", "try-left", "try-right"].includes(its):
+        runKey(its == "tenth" ? key : its)
+  task into_menu when keyed_menu && menu != "" key=menu:
+    after(160, intoMenu)
+  state keyed_menu = false
+  action intoMenu:
+    keyed_menu = false
+    send key_sent = steer(way="into")
+  action menuByKey(which: string):
+    keyed_menu = true
+    toggleMenu(which)
+  action runKey(id: string):
+    if ["up", "down", "left", "right", "page-up", "page-down", "top", "bottom", "start", "act", "turn-left", "turn-right", "chapter-left", "chapter-right", "zoom", "closer", "further"].includes(id):
+      if id == "act":
+        keyed_menu = true
+      send key_sent = steer(way=id)
+    elif id == "leave":
+      keyLeave()
+    elif id == "find":
+      keyFind()
+    elif id == "more":
+      if keys_at == "home":
+        menuByKey("other")
+      elif keys_at == "series":
+        menuByKey("whole")
+      elif ready:
+        bars = true
+        more_wanted = true
+    elif id == "keys":
+      openSheet("keys", path("keys"), "")
+    elif id == "beside":
+      paneToggle()
+    elif id == "settings":
+      toSettings()
+    elif id == "undo":
+      if undoable != "":
+        undoIt(undoable)
+    elif id == "step-back":
+      if deep:
+        stepBack()
+    elif id == "carry":
+      if keys_at == "series":
+        read(match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" })
+      else:
+        match first(going):
+          some(s):
+            read(match s.now { case some(now) => now.release ?? "", case none => "" })
+          none:
+            send key_sent = steer(way="start")
+    elif id == "order":
+      flip()
+    elif keys_at == "theme":
+      themeKey(id)
+    elif keys_at == "home":
+      shelfKey(id)
+    elif keys_at == "read" || keys_at == "strip":
+      readKey(id)
+  action shelfKey(id: string):
+    if id == "filter":
+      compose()
+    elif id == "rail":
+      openRail()
+    elif id == "add":
+      if empty:
+        send key_sent = steer(way="start")
+      else:
+        menuByKey("new")
+    elif id == "arriving":
+      toArriving()
+    else:
+      pickView(id == "all" ? "" : id == "done" ? "read" : id)
+  action readKey(id: string):
+    if id == "other-side":
+      if side_by:
+        twoSide(!two_on)
+    elif side_by && two_on:
+      twoKey(id)
+    elif id == "how":
+      menuByKey("how")
+    elif id == "bookmark":
+      bookmark()
+    elif id == "bars":
+      middle("")
+    elif id == "next":
+      next()
+    elif id == "previous":
+      previous(0)
+    elif id == "page-first":
+      jumpFromHere(1)
+    elif id == "page-last":
+      jumpFromHere(total)
+    elif id == "read-on" || id == "read-back":
+      if strip:
+        scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + (id == "read-on" ? 1 : -1) * screen.height * 0.6))
+      else:
+        send key_sent = steer(way=id)
+    else:
+      readerKey(id)
+  // The menu hangs from a button that may only just be on its way.
+  state more_wanted = false
+  task more_there when more_wanted:
+    after(60, moreHere)
+  action moreHere:
+    more_wanted = false
+    if (it.release ?? "").startsWith("online."):
+      menuByKey("how")
+    elif menu != "chapter":
+      keyed_menu = true
+      openAt("chapter", "reader-links-at")
+  action keyFind:
+    if keys_at == "read" || keys_at == "strip":
+      if ready && !two_on:
+        seek_now = true
+        toContents()
+    elif keys_at == "sheet":
+      focus(showing == "topics" ? "topics-search" : "seek-here")
+    elif !search_out:
+      openSeek()
+    else:
+      focus(keys_at == "home" ? "search" : keys_at == "series" ? "seek" : "seek-there")
+  // Opened by a key, the list of chapters is ready to type in.
+  state seek_now = false
+  task seek_rest when seek_now:
+    after(750, seekHere)
+  action seekHere:
+    seek_now = false
+    if keys_at == "sheet":
+      focus("seek-here")
+  action keyLeave:
+    if menu != "":
+      closeMenu()
+      if opener != "":
+        focus(opener)
+    elif keys_at == "theme":
+      cancelTheme()
+    elif side_by && two_on && !sheeted:
+      paneBack()
+    elif keys_at != "home":
+      back()
+    elif peek:
+      peekIn()
+    elif inspector:
+      closeDetails()
+    elif query != "" || visiting != "":
+      clearFilters()
+    elif unfolded != "":
+      unfold(unfolded)
+
+// The same list as menus on a Mac, and what makes a chord with Command work. Nobody sees them on the page.
+component KeyMenus:
+  props:
+    here: string
+    run: action
+  derive all = every_key().map(k => Key(id=k.id, says=k.says, on=k.on, keys=k.keys.split(" ").filter(c => c.includes("Meta+")).join(" "), menu=k.menu)).filter(k => k.keys != "")
+  view:
+    column(position="absolute", left=0, top=0, width=1, height=1, overflow="hidden", opacity=0, aria-hidden=true):
+      for k in all.filter(k => k.menu == "app") key=k.id:
+        button(-exact-menu="app", tabindex=-1, press=run(k.id), disabled=!has(k.on, here), aria-label=k.says, aria-keyshortcuts=k.keys, appearance="none", width=1, height=1, testId=`key-${k.id}`)
+      for k in all.filter(k => k.menu == "file") key=k.id:
+        button(-exact-menu="file", tabindex=-1, press=run(k.id), disabled=!has(k.on, here), aria-label=k.says, aria-keyshortcuts=k.keys, appearance="none", width=1, height=1, testId=`key-${k.id}`)
+      for k in all.filter(k => k.menu == "view") key=k.id:
+        button(-exact-menu="view", tabindex=-1, press=run(k.id), disabled=!has(k.on, here), aria-label=k.says, aria-keyshortcuts=k.keys, appearance="none", width=1, height=1, testId=`key-${k.id}`)
+      for k in all.filter(k => k.menu == "go") key=k.id:
+        button(-exact-menu="go", tabindex=-1, press=run(k.id), disabled=!has(k.on, here), aria-label=k.says, aria-keyshortcuts=k.keys, appearance="none", width=1, height=1, testId=`key-${k.id}`)
+      for k in all.filter(k => k.menu == "help") key=k.id:
+        button(-exact-menu="help", tabindex=-1, press=run(k.id), disabled=!has(k.on, here), aria-label=k.says, aria-keyshortcuts=k.keys, appearance="none", width=1, height=1, testId=`key-${k.id}`)
+      for k in all.filter(k => k.menu == "") key=k.id:
+        button(-exact-menu="none", tabindex=-1, press=run(k.id), disabled=!has(k.on, here), aria-label=k.says, aria-keyshortcuts=k.keys, appearance="none", width=1, height=1, testId=`key-${k.id}`)
+
+// The list, with the screen you came from first.
+component KeyList:
+  props:
+    // The page under the sheet.
+    under: string
+    edge: number
+    tall: number
+  inject:
+    look: Look
+  derive groups = [KeyGroup(id="read", says="While you read"), KeyGroup(id="home", says="On your shelf"), KeyGroup(id="series", says="In a series")]
+  derive mine = groups.filter(g => g.id == under).concat(groups.filter(g => g.id != under))
+  view:
+    scroll(id="key-list", width="100%", max-height=tall, testId="key-list"):
+      column(gap=32, padding=`4px ${edge}px 40px 20px`, width="100%", box-sizing="border-box"):
+        for g in mine key=g.id:
+          column(width="100%", gap=4):
+            text(g.says, role="heading", aria-level=3, class=Strong, color=look.ink, padding="0 0 4px")
+            for k in every_key().filter(k => has(k.on, g.id)) key=k.id:
+              row(width="100%", gap=12, min-height=36, align-items="center", testId=`says-${g.id}-${k.id}`):
+                text(k.says, class=Small, color=look.ink, flex=1, min-width=0)
+                row(gap=4, flex-wrap="wrap", justify-content="flex-end", max-width="60%"):
+                  for c in caps(k) key=c:
+                    Cap(says=c)

@@ -157,4 +157,19 @@ const both = async () => { const r = await ferry("tablet", "sync"); return r.cod
   await Promise.all(Array.from({ length: 6 }, async () => { for (let w; w = todo.pop();) await ferry("desk", "read", w.release) })); await ferry("phone", "sync"); const done = (await all("phone")).filter(w => w.done).length
   T("a long note crosses in pieces, and nothing's missed", count === 270 && done === count, `${done} chapters`) }
 
+// A code can only lead to one of four doors, so this needs one that nothing else on this computer is using.
+{ const free = port => new Promise(ok => { const s = createServer().once("error", () => ok(false)).listen(port, "0.0.0.0", () => s.close(() => ok(true))) })
+  let port = 0; for (const p of [7080, 7079, 7078, 7077]) if (!port && await free(p)) port = p
+  if (!port) T("a typed code needs a free door from 7077 to 7080", false, "all four are in use")
+  else {
+    for (const who of ["typed", "typist"]) mkdirSync(`${tmp}/${who}`)
+    await share("typed", port); const { typed } = (await ferry("typed", "pair")).is, ours = who => readFileSync(`${tmp}/${who}-data/ours`)
+    T("a device at a usual door shows eight digits too", /^\d{4} \d{4}$/.test(typed), typed)
+    // The next secret, for the same place.
+    const all = +typed.replace(" ", ""), near = `${all < 1024 ? all + 1024 : all - 1024}`.padStart(8, "0"), no = await ferry("typist", "join", near)
+    T("a wrong code gets nothing", no.code === 2 && /didn't work/.test(no.said) && !existsSync(`${tmp}/typist-data/ours`), no.said.trim().slice(0, 90))
+    const yes = await ferry("typist", "join", typed); T("the right one pairs them", yes.code === 0 && ours("typed").equals(ours("typist")), yes.said.trim().slice(0, 90))
+    const again = await ferry("stranger", "join", typed, "--again"); T("and works once", again.code === 2, again.said.trim().slice(0, 90)); await stops.get("typed")()
+  } }
+
 exit()

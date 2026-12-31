@@ -63,6 +63,19 @@ pub fn home() -> R<PathBuf> {
 pub(crate) fn make(home: &Path) -> R<()> {
     Ok(fs::DirBuilder::new().recursive(true).mode(0o700).create(home)?)
 }
+/// Makes sure nobody else can read an index or what you've read, even in a folder other people can look in. A code for
+/// pairing is in the index while it's on the screen. SQLite gives the files beside it the same rights.
+pub(crate) fn only_yours(at: &Path) -> R<()> {
+    fs::OpenOptions::new().append(true).create(true).mode(0o600).open(at)?;
+    for end in ["", "-wal", "-shm"] {
+        let mut name = at.as_os_str().to_owned();
+        name.push(end);
+        if fs::metadata(&name).is_ok_and(|m| m.permissions().mode() & 0o077 != 0) {
+            fs::set_permissions(&name, fs::Permissions::from_mode(0o600))?;
+        }
+    }
+    Ok(())
+}
 /// Shuts one that's already there to everybody else. Older versions left it open. This is only for Ferry's usual place or an
 /// app's own: a folder somebody named may be shared on purpose.
 pub fn shut(home: &Path) {

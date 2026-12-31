@@ -1,6 +1,7 @@
 // No request goes out when opening a series. Let the reader see and edit what will leave the device first.
 use About, Host, said from "./shapes.contract"
-use Field, Go, Plain from "../look/parts.contract"
+use Into from "../look/menu.contract"
+use Field, Go, Pager, Plain from "../look/parts.contract"
 use Switch from "../look/choice.contract"
 use Look, Small, Strong from "../look/style.contract"
 
@@ -78,11 +79,12 @@ component Lookup:
           text("Find details", class=Strong, color=look.ink)
           if (it.sources ?? "") != "":
             text(it.sources ?? "", class=Small, color=look.sub, testId="detail-sources")
-          Plain(says="On this shelf", press=selectSource("library", "This shelf"), id="source-library")
-          Plain(says="Enter details", press=selectSource("manual", "Manual"), id="source-manual")
-          for host in search.servers key=host.at:
-            Plain(says=host.title, press=selectSource(`server:${host.at}`, `Server “${host.title}”`), id=`source-${host.at}`)
-          Plain(says="AniList", press=selectSource("anilist", "AniList"), id="source-anilist")
+          column(width="100%"):
+            Into(says="On this shelf", press=selectSource("library", "This shelf"), id="source-library")
+            for host in search.servers key=host.at:
+              Into(says=host.title, press=selectSource(`server:${host.at}`, `Server “${host.title}”`), id=`source-${host.at}`)
+            Into(says="AniList", press=selectSource("anilist", "AniList"), id="source-anilist")
+            Into(says="Enter details", press=selectSource("manual", "Manual"), id="source-manual")
           Plain(says="Cancel", press=edit("", ""), id="cancel-lookup")
         elif source == "manual":
           ManualDetails(it=it, search=search, apply=apply)
@@ -101,12 +103,8 @@ component Lookup:
           elif all.isEmpty():
             text("No matches. Try fewer words.", class=Small, color=look.sub, testId="lookup-empty")
           else:
-            row(width="100%", align-items="center", justify-content="space-between"):
-              if which > 0:
-                Plain(says="Previous", press=move(-1), id="previous-match")
-              text(`Match ${which + 1} of ${all.length}`, class=Small, color=look.sub, testId="lookup-count")
-              if which + 1 < all.length:
-                Plain(says="Next", press=move(1), id="next-match")
+            text(`Match ${which + 1} of ${all.length}`, class=Small, color=look.sub, testId="lookup-count")
+            Pager(id="match", before=(which > 0), after=(which + 1 < all.length), back=move(-1), next=move(1))
             for m in all.slice(which, which + 1) key=m.id:
               Compare(source=provider, it=it, found=m, busy=search.busy, apply=apply)
           if search.sent && !search.busy:

@@ -1,6 +1,6 @@
 // What you're looking for, as pills. Each one is a few words you could have typed in the search box, and it's written there too.
-use Menu, MenuRow, row_tall from "../look/menu.contract"
-use chevron from "../look/parts.contract"
+use Menu, MenuRow, MenuTear, Near, row_tall from "../look/menu.contract"
+use chevron, Drawn from "../look/parts.contract"
 use Face, Look, Small from "../look/style.contract"
 
 type Term = { key: string, text: string, says: string, not: bool }
@@ -13,7 +13,7 @@ fn filters(typed: string) -> bool = typed.split(" ").some(w => ["is:", "rated:",
 fn tagged(tag: string) -> string = tag.includes(" ") || tag.includes(",") ? `tag:"${tag}"` : `tag:${tag}`
 
 // What each menu offers. Progress, rating and when it came are one at a time. Tags can be several.
-fn stages() -> Offer[3] = [Offer(text="is:new", says="Not started"), Offer(text="is:reading", says="Reading now"), Offer(text="is:read", says="Finished")]
+fn stages() -> Offer[5] = [Offer(text="is:updated", says="New chapters"), Offer(text="is:new", says="Not started"), Offer(text="is:reading", says="Reading now"), Offer(text="is:read", says="Finished"), Offer(text="is:nocopy", says="No copy yet")]
 fn ratings() -> Offer[4] = [Offer(text="rated:loved", says="Loved it"), Offer(text="rated:liked", says="Liked it"), Offer(text="rated:no", says="Not for me"), Offer(text="rated:none", says="Not rated")]
 fn times() -> Offer[3] = [Offer(text="added:week", says="This week"), Offer(text="added:month", says="This month"), Offer(text="added:year", says="This year")]
 fn holds(it: Sought, text: string) -> bool = it.all.some(t => t.text.toLowerCase() == text.toLowerCase())
@@ -25,53 +25,129 @@ fn wearing(it: Sought, key: string) -> string[] = it.all.filter(t => t.key == ke
 fn picked(it: Sought, key: string) -> string = `${first(wearing(it, key)) ?? ""}${wearing(it, key).length > 1 ? ` +${wearing(it, key).length - 1}` : ""}`
 fn called(it: Sought) -> string = joined([it.all.map(t => t.says).join(", ")], it.words).trim()
 
+// What each part of the shelf already asks for, in the words you'd type. The engine knows every one of them.
+fn section(show: string) -> string = ["updated", "reading", "new", "read", "saved"].includes(show) ? `is:${show}` : ""
+// Each part keeps its own filters: a line for each, with the part's name first.
+fn recall(all: string[], show: string) -> string = first(all.filter(r => r.startsWith(`${show} `)).map(r => r.slice(show.length + 1))) ?? ""
+fn noted(all: string[], show: string, typed: string) -> string[] = all.filter(r => !r.startsWith(`${show} `)).concat(typed.trim() == "" ? [] : [`${show} ${typed.trim()}`])
+
 component Filters:
   props:
     it: Sought
-    // The view these make, if you kept one.
-    view: string
+    // Something's chosen, so there's something to clear.
+    on: bool
+    // The part of the shelf it narrows, when that's not everything, and whether being in it already says how far you've read.
+    within: string
+    staged: bool
+    // Everything these ask for, with the part's own. The tab that is, if you have one, and the tab you opened to get here.
+    whole: string
+    making: bool
+    tab: Kept
+    was: Kept
     side: number
-    // How far down it starts, under a bar that floats.
-    top: number
     mac: bool
     asking: bool
     set: action
     keep: action
     drop: action
-    done: action
+    clear: action
+    hide: action
   inject:
     look: Look
-  action flip:
-    if view == "":
-      keep(called(it))
-    else:
-      drop(view)
+  // Naming a tab takes the place of the pills, so nothing under it moves. Going anywhere else puts it away.
+  state naming_at = ""
+  state name = ""
+  derive naming = naming_at != "" && naming_at == whole
+  action startNaming:
+    name = (tab.id != "" ? tab.name : was.id != "" ? was.name : within == "" ? called(it) : `${within}, ${called(it)}`)
+    naming_at = whole
+  action typeName(value: string):
+    name = value
+  action stopNaming:
+    naming_at = ""
+  action saveTab:
+    if name.trim() != "" && !asking:
+      naming_at = ""
+      keep(name.trim())
+  action removeTab:
+    naming_at = ""
+    drop(tab.id)
   view:
-    row(width="100%", box-sizing="border-box", padding=`${top}px ${side}px 4px`, gap=8, align-items="center", role="group", aria-label="Filters", testId="filters"):
-      scroll(overflow-x="auto", overflow-y="hidden", flex=1, min-width=0):
-        row(gap=8, align-items="center", height=(mac ? 40 : 48)):
-          // Exclusions and the other filters you typed.
-          for t in it.all.filter(t => t.not || !["is", "rated", "tag", "lang", "translator", "added"].includes(t.key)) key=t.text:
-            button(press=set(without(it, t.text)), appearance="none", min-height=(mac ? 40 : 48), flex-shrink=0, display="flex", align-items="center", aria-label=`Take off ${t.says}`, testId=`off-${t.text}`):
-              row(height=(mac ? 32 : 40), max-width=240, box-sizing="border-box", gap=8, align-items="center", padding="0 12px", border-radius=look.pill_corner, background-color=look.ink):
-                text(t.says, class=Small, font-weight=600, color=look.bg, line-clamp=1)
-                image("symbol:close", width=10, height=10, color=look.bg, aria-hidden=true)
-          FilterPill(kind="progress", name="Progress", current=picked(it, "is"), mac=mac)
-          FilterPill(kind="rating", name="Rating", current=picked(it, "rated"), mac=mac)
-          if !it.tags.isEmpty():
-            FilterPill(kind="tag", name="Tags", current=picked(it, "tag"), mac=mac)
-          if !it.languages.isEmpty():
-            FilterPill(kind="lang", name="Language", current=picked(it, "lang"), mac=mac)
-          if !it.translators.isEmpty():
-            FilterPill(kind="translator", name="Translator", current=picked(it, "translator"), mac=mac)
-          FilterPill(kind="added", name="Added", current=picked(it, "added"), mac=mac)
-          if !it.odd.isEmpty():
-            text(first(it.odd) ?? "", class=Small, color=look.sub, line-clamp=1, flex-shrink=0, testId="filter-odd")
-      if !it.all.isEmpty():
-        button(press=flip, disabled=asking, appearance="none", width=40, min-height=(mac ? 40 : 48), flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label=(view == "" ? "Keep this view" : "Remove this view"), testId="view-keep"):
-          image(view == "" ? "symbol:bookmark" : "symbol:bookmark-fill", width=18, height=18, color=look.ink, aria-hidden=true)
-      button(press=done, appearance="none", width=40, min-height=(mac ? 40 : 48), flex-shrink=0, display="flex", align-items="center", justify-content="flex-end", aria-label="Close filters", testId="show-all"):
-        image("symbol:close", width=16, height=16, color=look.sub, aria-hidden=true)
+    if naming:
+      row(width="100%", box-sizing="border-box", padding=`0 ${side}px 4px`, gap=16, align-items="center", height=(mac ? 44 : 52), role="group", aria-label="Name this tab", testId="tab-naming"):
+        row(flex=1, min-width=0, max-width=360, height=(mac ? 32 : 40), box-sizing="border-box", padding="0 12px", align-items="center", border-radius=look.pill_corner, background-color=look.panel):
+          input(id="tab-name", value=name, input=typeName, submit=saveTab, autofocus=true, enterkeyhint="done", placeholder="Name this tab", aria-label="Name of this tab", appearance="none", class=Small, flex=1, min-width=0, height="100%", padding=0, border-width=0, border-radius=0, background-color="transparent", color=look.ink, testId="tab-name")
+        FilterWord(says="Save", strong=true, off=(name.trim() == "" || asking), mac=mac, press=saveTab, id="tab-save")
+        if tab.id != "":
+          FilterWord(says="Remove", strong=false, off=asking, mac=mac, press=removeTab, id="tab-remove")
+        FilterWord(says="Cancel", strong=false, off=false, mac=mac, press=stopNaming, id="tab-cancel")
+    else:
+      row(width="100%", box-sizing="border-box", padding=`0 ${side}px 4px`, gap=8, align-items="center", role="group", aria-label="Filters", testId="filters"):
+        scroll(overflow-x="auto", overflow-y="hidden", flex=1, min-width=0):
+          row(gap=8, align-items="center", height=(mac ? 40 : 48)):
+            // Exclusions and the other filters you typed.
+            for t in it.all.filter(t => t.not || !["is", "rated", "tag", "lang", "translator", "added"].includes(t.key) || (staged && t.key == "is")) key=t.text:
+              button(press=set(without(it, t.text)), appearance="none", min-height=(mac ? 40 : 48), flex-shrink=0, display="flex", align-items="center", aria-label=`Take off ${t.says}`, testId=`off-${t.text}`):
+                row(height=(mac ? 32 : 40), max-width=240, box-sizing="border-box", gap=8, align-items="center", padding="0 12px", border-radius=look.pill_corner, background-color=look.ink):
+                  text(t.says, class=Small, font-weight=600, color=look.bg, line-clamp=1)
+                  Drawn(name="icon.close", size=14, color=look.bg)
+            if !staged:
+              FilterPill(kind="progress", name="Progress", current=picked(it, "is"), mac=mac)
+            FilterPill(kind="rating", name="Rating", current=picked(it, "rated"), mac=mac)
+            FilterPill(kind="added", name="Added", current=picked(it, "added"), mac=mac)
+            if !it.tags.isEmpty():
+              FilterPill(kind="tag", name="Tags", current=picked(it, "tag"), mac=mac)
+            if !it.languages.isEmpty():
+              FilterPill(kind="lang", name="Language", current=picked(it, "lang"), mac=mac)
+            if !it.translators.isEmpty():
+              FilterPill(kind="translator", name="Translator", current=picked(it, "translator"), mac=mac)
+            if !it.odd.isEmpty():
+              text(first(it.odd) ?? "", class=Small, color=look.sub, line-clamp=1, flex-shrink=0, testId="filter-odd")
+        if on:
+          FilterWord(says=(tab.id == "" ? "Save" : "Edit"), strong=true, off=asking, mac=mac, press=startNaming, id="view-keep")
+        if on || making:
+          FilterWord(says=(on ? "Clear" : "Cancel"), strong=false, off=false, mac=mac, press=clear, id="filters-clear")
+        else:
+          button(press=hide, appearance="none", width=40, min-height=(mac ? 40 : 48), flex-shrink=0, display="flex", align-items="center", justify-content="flex-end", aria-label="Hide filters", testId="filters-close"):
+            Drawn(name="icon.close", size=20, color=look.sub)
+
+// What you can do with the filters you have on.
+component FilterWord:
+  props:
+    says: string
+    strong: bool
+    off: bool
+    mac: bool
+    press: action
+    id: string
+  inject:
+    look: Look
+  view:
+    button(press=press, disabled=off, appearance="none", min-height=(mac ? 40 : 48), flex-shrink=0, display="flex", align-items="center", opacity=(off ? 0.4 : 1), testId=id):
+      text(says, class=Small, font-weight=(strong ? 600 : 400), color=(strong ? look.ink : look.sub))
+
+// A phone's bar has no room beside the name of the part, so filtering starts where the pills will be, and nothing moves.
+component FilterStart:
+  props:
+    side: number
+    off: bool
+    press: action
+  inject:
+    look: Look
+  view:
+    row(width="100%", box-sizing="border-box", flex-shrink=0, padding=`0 ${side}px 4px`):
+      button(press=press, disabled=off, appearance="none", height=48, flex-shrink=0, display="flex", align-items="center", aria-expanded=false, testId="filter-open"):
+        row(height=40, box-sizing="border-box", gap=8, align-items="center", padding="0 12px", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.rule):
+          Drawn(name="icon.filter", size=20, color=look.ink)
+          text("Filter", class=Small, color=look.ink)
+
+keyframes turnOver:
+  from rotate="0deg"
+  to rotate="180deg"
+
+keyframes turnUnder:
+  from rotate="180deg"
+  to rotate="0deg"
 
 // One filter. It says what it's set to, and opens what else it could be.
 component FilterPill:
@@ -83,19 +159,33 @@ component FilterPill:
   inject:
     look: Look
     menu: string
+    reduced: bool
     openAt: action
+  // It hasn't turned until you've opened it, so it's still when it first appears.
+  state turned = false
+  action unfold_menu:
+    turned = true
+    openAt(kind, `by-${kind}`)
   view:
-    button(id=`by-${kind}`, press=openAt(kind, `by-${kind}`), appearance="none", border-radius=look.pill_corner, aria-haspopup="menu", aria-expanded=(menu == kind), flex-shrink=0, box-sizing="border-box", height=(mac ? 32 : 40), max-width=240, padding="0 12px", display="flex", align-items="center", gap=8, border-width=2, border-style="solid", border-color=(current == "" && menu != kind ? look.rule : look.ink), background-color=(current == "" ? look.bg : look.ink), aria-label=(current == "" ? name : `${name}: ${current}`), testId=`by-${kind}`):
+    button(id=`by-${kind}`, press=unfold_menu, appearance="none", border-radius=look.pill_corner, aria-haspopup="menu", aria-expanded=(menu == kind), flex-shrink=0, box-sizing="border-box", height=(mac ? 32 : 40), max-width=240, padding="0 12px", display="flex", align-items="center", gap=8, border-width=2, border-style="solid", border-color=(current == "" && menu != kind ? look.rule : look.ink), background-color=(current == "" ? look.bg : look.ink), aria-label=(current == "" ? name : `${name}: ${current}`), testId=`by-${kind}`):
       text(current == "" ? name : current, class=Face, font-weight=(current == "" ? 400 : 600), color=(current == "" ? look.ink : look.bg), line-clamp=1)
-      svg(viewBox="0 0 16 16", width=16, height=16, flex-shrink=0, color=(current == "" ? look.ink : look.bg), aria-hidden=true):
-        path(d=chevron(false), fill="currentColor")
+      // It turns over while its menu is open, and back again after.
+      row(width=16, height=16, flex-shrink=0, rotate=(menu == kind ? "180deg" : "0deg"), animation=(reduced || !turned ? "none" : menu == kind ? "turnOver 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "turnUnder 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), aria-hidden=true):
+        svg(viewBox="0 0 16 16", width=16, height=16, color=(current == "" ? look.ink : look.bg)):
+          path(d=chevron(false), fill="currentColor")
 
 fn facets(it: Sought, kind: string) -> Option[40] = kind == "tag" ? it.tags : kind == "lang" ? it.languages : kind == "translator" ? it.translators : []
-fn offers(kind: string) -> Offer[4] = kind == "progress" ? stages() : kind == "rating" ? ratings() : kind == "added" ? times() : []
-fn keyed(kind: string) -> string = kind == "progress" ? "is" : kind == "rating" ? "rated" : "added"
+fn offers(kind: string) -> Offer[5] = kind == "progress" ? stages() : kind == "rating" ? ratings() : kind == "added" ? times() : []
+fn keyed(kind: string) -> string = kind == "progress" ? "is" : kind == "rating" ? "rated" : kind
 fn filtering(kind: string) -> bool = ["progress", "rating", "added", "tag", "lang", "translator"].includes(kind)
+// The same filters without anything chosen from this menu. What you left out has a pill of its own.
+fn cleared(it: Sought, key: string) -> string = joined(it.all.filter(t => t.not || t.key != key).map(t => t.text), it.words)
+// As wide as its longest choice.
+fn broad(kind: string) -> number = kind == "progress" ? 176 : offers(kind).isEmpty() ? 264 : 164
+// Everything in the menu that's open, for the arrow keys.
+fn choices(it: Sought, kind: string) -> string[] = offers(kind).map(o => `offer-${o.text}`).concat(facets(it, kind).map(o => `offer-${o.text}`)).concat(wearing(it, keyed(kind)).isEmpty() ? [] : ["filter-clear"])
 
-// What a filter opens. You choose one, or leave one out.
+// What a filter opens. You choose one, leave one out, or clear what you chose.
 component FilterMenu:
   props:
     it: Sought
@@ -104,18 +194,23 @@ component FilterMenu:
     look: Look
     mac: bool
     menu: string
+    near: Near
     closeMenu: action
   action leaveOut(typed: string):
     closeMenu()
     set(typed)
+  derive some_on = !wearing(it, keyed(menu)).isEmpty()
   view:
-    Menu(says="Filter", wide=(offers(menu).isEmpty() ? 264 : 200), tall=(16 + row_tall(mac) * (offers(menu).length + facets(it, menu).length)), id="filter-menu"):
-      column(padding=8, role="radiogroup", aria-label="Filter"):
+    Menu(says="Filter", wide=max(near.width, broad(menu)), tall=(20 + row_tall(mac) * (offers(menu).length + facets(it, menu).length) + (some_on ? row_tall(mac) + 10 : 0)), id="filter-menu"):
+      column(padding=8):
         for o in offers(menu) key=o.text:
           MenuRow(id=`offer-${o.text}`, says=o.says, icon="", picked=(holds(it, o.text) ? "yes" : "no"), off=false, run=set(chosen(it, keyed(menu), o.text)))
         for o in facets(it, menu) key=o.text:
           row(width="100%", align-items="center"):
             column(flex=1, min-width=0):
               MenuRow(id=`offer-${o.text}`, says=o.says, icon="", picked=(o.on ? "yes" : "no"), off=false, run=set(o.include))
-            button(press=leaveOut(o.exclude), appearance="none", border-radius=look.pill_corner, width=row_tall(mac), height=row_tall(mac), flex-shrink=0, display="flex", align-items="center", justify-content="center", background-color=(o.off ? look.ink : look.panel), aria-pressed=o.off, aria-label=`Leave out ${o.says}`, testId=`omit-${o.text}`):
-              image("symbol:sf/minus", width=12, height=12, color=(o.off ? look.bg : look.sub), aria-hidden=true)
+            button(tabindex=0, press=leaveOut(o.exclude), appearance="none", border-radius=look.pill_corner, width=row_tall(mac), height=row_tall(mac), flex-shrink=0, display="flex", align-items="center", justify-content="center", background-color=(o.off ? look.ink : look.panel), aria-pressed=o.off, aria-label=`Leave out ${o.says}`, testId=`omit-${o.text}`):
+              Drawn(name="icon.less", size=16, color=(o.off ? look.bg : look.sub))
+        if some_on:
+          MenuTear()
+          MenuRow(id="filter-clear", says="Clear", icon="icon.close", picked="", off=false, run=set(cleared(it, keyed(menu))))

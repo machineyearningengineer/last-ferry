@@ -5,18 +5,17 @@ use Stack from "./piles.contract"
 use Drawn, Stop from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 
-type Tally = { fresh: number, reading: number, read: number, lacking: number }
+type Tally = { fresh: number, reading: number, read: number, lacking: number, updated: number, other: number, nocopy: number }
 type Person = { name: string, where: string, count: number }
 type View = { id: string, says: string, n: number }
 
-fn views(t: Tally, show: string) -> View[] = [View(id="", says="Everything", n=(t.fresh + t.reading + t.read)), View(id="reading", says="Reading now", n=t.reading), View(id="new", says="Not started", n=t.fresh), View(id="read", says="Finished", n=t.read)].concat(t.lacking > 0 || show == "saved" ? [View(id="saved", says="Saved here", n=max(0, t.fresh + t.reading + t.read - t.lacking))] : [])
-fn titled(show: string, pile: string) -> string = show == "reading" ? "Reading now" : show == "new" ? "Not started" : show == "read" ? "Finished" : show == "saved" ? "Saved here" : show == "" ? "Shelf" : pile
+fn views(t: Tally, show: string) -> View[] = [View(id="", says="Everything", n=(t.fresh + t.reading + t.read + t.other))].concat(t.updated > 0 || show == "updated" ? [View(id="updated", says="New chapters", n=t.updated)] : []).concat([View(id="reading", says="Reading now", n=t.reading), View(id="new", says="Not started", n=t.fresh), View(id="read", says="Finished", n=t.read)]).concat(t.lacking > 0 || show == "saved" ? [View(id="saved", says="Saved here", n=max(0, t.fresh + t.reading + t.read - t.lacking))] : [])
+fn titled(show: string, pile: string) -> string = show == "updated" ? "New chapters" : show == "reading" ? "Reading now" : show == "new" ? "Not started" : show == "read" ? "Finished" : show == "saved" ? "Saved here" : show == "" ? "Shelf" : pile
 // What it says when there's nothing in one of them.
-fn bare_view(show: string) -> string = show == "reading" ? "You’re not in the middle of anything" : show == "new" ? "You’ve started everything" : show == "read" ? "Nothing finished yet" : "Nothing is saved here yet"
+fn bare_view(show: string) -> string = show == "updated" ? "You’ve seen every new chapter" : show == "reading" ? "You’re not in the middle of anything" : show == "new" ? "You’ve started everything" : show == "read" ? "Nothing finished yet" : "Nothing is saved here yet"
 
 component Rail:
   props:
-    // The servers you've connected.
     sources: Host[100]
     browse_source: action
     manage_sources: action
@@ -25,8 +24,6 @@ component Rail:
     piles: Heap[200]
     kept: Kept[200]
     people: Person[200]
-    composing: bool
-    compose: action
     at: string
     sort: string
     // Rows are lower under a pointer than under a finger.
@@ -35,6 +32,9 @@ component Rail:
     tall: number
     aim: string
     pick: action
+    // You're choosing what goes in a new one.
+    adding: bool
+    add: action
     order: action
     enter: action
     leave: action
@@ -51,9 +51,23 @@ component Rail:
               Way(says=v.says, n=v.n, on=(v.id == show), mac=mac, covers=[], heap=false, at=at, press=pick(v.id), id=`view-${v.id == "" ? "all" : v.id}`)
           for v in kept key=v.id:
             Way(says=v.name, n=v.count, on=(show == `where ${v.where}`), mac=mac, covers=[], heap=false, at=at, press=pick(`where ${v.where}`), id=`view-${v.id}`)
-          button(press=compose, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(composing ? look.rule : "transparent"), display="flex", align-items="center", gap=8, aria-pressed=composing, testId="compose"):
-            image("symbol:plus", width=14, height=14, color=look.sub, aria-hidden=true)
-            text("Filter", class=Small, color=look.sub, text-align="left")
+          button(press=add, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(adding ? look.rule : "transparent"), display="flex", align-items="center", gap=12, aria-current=(adding ? "page" : "false"), testId="tab-new"):
+            // Its middle is under the middles of the stops above.
+            row(width=10, height=10, flex-shrink=0, align-items="center", justify-content="center"):
+              Drawn(name="icon.add", size=16, color=(adding ? look.ink : look.sub))
+            text(adding ? "New tab" : "Add a tab", class=Small, font-weight=(adding ? 600 : 400), color=(adding ? look.ink : look.sub))
+          row(width="100%", align-items="center", padding=`${mac ? 8 : 12}px 12px 0`, box-sizing="border-box", gap=12):
+            text("Browse", role="heading", aria-level=3, class=Small, color=look.sub, flex=1)
+            if !sources.isEmpty():
+              // Its last letter is under the last figure of the counts above.
+              button(press=manage_sources, appearance="none", min-height=(mac ? 32 : 48), aria-label="Manage servers", testId="browse-manage"):
+                text("Manage", class=Small, color=look.sub)
+          for src in sources key=src.at:
+            Way(says=src.title, n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=browse_source(src.at, src.title), id=`browse-source-${src.at}`)
+          if sources.isEmpty():
+            button(press=manage_sources, appearance="none", width="100%", min-height=(mac ? 36 : 48), box-sizing="border-box", padding="0 12px", display="flex", align-items="center", gap=12, testId="browse-add"):
+              Stop(is="ahead", size=10)
+              text("Connect a server", class=Small, color=look.ink)
           if !piles.isEmpty():
             text("Piles", role="heading", aria-level=3, class=Small, color=look.sub, padding=`${mac ? 16 : 20}px 12px 4px`)
           for h in piles key=h.id:
@@ -61,18 +75,6 @@ component Rail:
               Way(says=h.title, n=h.count, on=(show == `pile ${h.id}`), mac=mac, covers=h.covers, heap=true, at=at, press=pick(`pile ${h.id}`), id=`view-${h.id}`)
               if aim == `rail ${h.id}`:
                 column(position="absolute", inset=0, border-width=2, border-style="solid", border-color=look.ink, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true)
-          row(width="100%", align-items="center", box-sizing="border-box", padding=`${mac ? 8 : 12}px 0 0 12px`):
-            text("Servers", role="heading", aria-level=3, class=Small, color=look.sub, flex=1)
-            if !sources.isEmpty():
-              button(press=manage_sources, appearance="none", width=48, min-height=(mac ? 36 : 48), display="flex", align-items="center", justify-content="center", aria-label="Manage servers", testId="browse-manage"):
-                image("symbol:more", width=16, height=16, color=look.sub, aria-hidden=true)
-          for s in sources key=s.at:
-            button(press=browse_source(s.at, s.title), appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, display="flex", align-items="center", testId=`browse-source-${s.at}`, aria-label=`Browse ${s.title}`):
-              text(s.title, class=Strong, color=look.ink, flex=1, min-width=0, line-clamp=1, text-align="left")
-          if sources.isEmpty():
-            button(press=manage_sources, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, display="flex", align-items="center", gap=8, testId="browse-add"):
-              image("symbol:plus", width=14, height=14, color=look.sub, aria-hidden=true)
-              text("Connect a server", class=Small, color=look.sub, text-align="left")
           if !people.isEmpty():
             text("People", role="heading", aria-level=3, class=Small, color=look.sub, padding=`${mac ? 16 : 20}px 12px 4px`)
           for p in people key=p.where:
@@ -89,24 +91,11 @@ component Rail:
               if o == sort && mac:
                 Drawn(name="icon.check", size=18, color=look.ink)
 
-// Which part this is, and the way back to all of it.
-component Here:
-  props:
-    says: string
-    side: number
-    all: action
-  inject:
-    look: Look
-  view:
-    row(width="100%", box-sizing="border-box", padding=`0 ${side}px`, gap=16, align-items="center", testId="here"):
-      text(says, role="heading", aria-level=2, class=Name, color=look.ink, min-width=0, flex=1, title=says)
-      button(press=all(""), appearance="none", min-height=48, flex-shrink=0, testId="show-all"):
-        text("Show everything", class=Small, color=look.sub, text-decoration="underline")
-
 // One place to go.
 component Way:
   props:
     says: string
+    // How many are there. Below 0 is a place that isn't counted, like a server.
     n: number
     on: bool
     mac: bool
@@ -118,11 +107,12 @@ component Way:
   inject:
     look: Look
   view:
-    button(press=press, title=says, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(on ? look.rule : "transparent"), display="flex", align-items="center", gap=12, aria-current=(on ? "page" : "false"), aria-label=`${says}, ${n}`, testId=id):
+    button(press=press, title=says, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(on ? look.rule : "transparent"), display="flex", align-items="center", gap=12, aria-current=(on ? "page" : "false"), aria-label=(n < 0 ? `Browse ${says}` : `${says}, ${n}`), testId=id):
       if heap:
         column(width=(mac ? 22 : 30), flex-shrink=0):
           Stack(covers=covers, at=at, small=true)
       if !heap:
         Stop(is=(on ? "here" : "ahead"), size=10)
       text(says, class=Small, font-weight=(on ? 600 : 400), color=look.ink, flex=1, min-width=0, text-align="left", line-clamp=2, overflow="hidden", text-overflow="ellipsis")
-      text(`${n}`, class=Small, color=(on ? look.ink : look.sub), font-variant-numeric="tabular-nums")
+      if n >= 0:
+        text(`${n}`, class=Small, color=(on ? look.ink : look.sub), font-variant-numeric="tabular-nums")

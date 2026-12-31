@@ -313,8 +313,9 @@ impl Shelf {
                     format!("{} → {}", at(was, before), at(now, after))
                 }
                 "done" => if now.is_empty() { "finished → not finished" } else { "not finished → finished" }.into(),
-                "mark" if now.is_empty() => format!("takes the bookmark off page {}", put.spot),
-                "mark" => format!("bookmarks page {}", put.spot),
+                "mark" if now.is_empty() => format!("takes the star off page {}", put.spot),
+                "mark" => format!("stars page {}", put.spot),
+                "star" => if now.is_empty() { "takes the star off" } else { "stars all of it" }.into(),
                 "fixed" if now.is_empty() => "stops saying which pages were fixed".into(),
                 "fixed" => format!("says these pages were fixed: {}", flat(now)),
                 what => format!("{} {}: {} → {}", flat(what), put.spot, or(was, "nothing"), or(now, "nothing")),

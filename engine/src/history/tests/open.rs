@@ -314,3 +314,28 @@ fn title_only_exports_omit_missing_optional_fields() {
     expected[0]["links"] = json!([]);
     assert_eq!(export["things"], expected);
 }
+
+#[test]
+fn a_list_from_anywhere_can_be_found_again_and_undone() {
+    let home = Home::new("undo-any-list");
+    let first = list(json!([{"title":"Moon","kind":"comic","upto":3,"links":["myapp:1"]}]));
+    home.import(&first);
+    let later =
+        list(json!([{"title":"Moon","kind":"comic","upto":9,"links":["myapp:1"]}, {"title":"Rain","kind":"comic"}]));
+    // Looking at a list leaves nothing behind.
+    home.ask("import", json!({"file":home.file("list",&later),"try":true})).unwrap();
+    assert_eq!(home.ask("mihon", json!({"list":true})).unwrap()["jobs"].as_array().unwrap().len(), 1);
+    assert_eq!(home.import(&later), [1, 1, 0, 0]);
+    // The same list again changes nothing, so there's nothing to undo.
+    assert_eq!(home.import(&later), [0, 0, 2, 0]);
+    let jobs = home.ask("mihon", json!({"list":true})).unwrap()["jobs"].clone();
+    assert_eq!(jobs.as_array().unwrap().len(), 2, "{jobs}");
+    assert_eq!(
+        [&jobs[0]["from"], &jobs[0]["state"], &jobs[0]["committed"]],
+        [&json!("My reader"), &json!("complete"), &json!(2)]
+    );
+    let said = home.ask("mihon", json!({"undo":jobs[0]["operation"]})).unwrap();
+    assert_eq!([&said["state"], &said["conflicts"]], [&json!("undone"), &json!(0)]);
+    assert_eq!(home.one("Moon")["upto"], "3");
+    assert_eq!(home.ask("remembered", json!({"words":"Rain"})).unwrap()["all"], 0);
+}

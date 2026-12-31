@@ -5,7 +5,7 @@ import UIKit
 final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDelegate, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
   /// Everything that changes how the book is made. The rest can change while it's open.
   struct Look: Equatable {
-    var rows = "", base = "", rtl = false, wide = false, turn = "", end = "", paper = "", before = false, after = false, trim = false
+    var rows = "", base = "", rtl = false, wide = false, turn = "", end = "", paper = "", before = false, after = false, trim = false, shift = ""
     var sides: Bool { wide && turn == "curl" }
   }
   var turned: (Int, Int) -> Void = { _, _ in }
@@ -14,6 +14,12 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   var middle: () -> Void = {}
   /// Somebody wants to do something with this page.
   var held: (Int) -> Void = { _ in }
+
+  /// The one that keys go to.
+  static weak var front: Stage?
+  var fronted: () -> Void = {}
+  var keyed = "", keys: [BookKey] = []
+  var still: Bool { !busy }
 
   var look = Look()
   var taps = true
@@ -106,7 +112,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   override func didMoveToWindow() {
     super.didMoveToWindow()
     adopt()
-    if window != nil { becomeFirstResponder() }
+    if window != nil { come() }
   }
   override func layoutSubviews() {
     super.layoutSubviews()
@@ -156,7 +162,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     }
   }
   /// Somebody tapping quickly is never held up. What they tapped while a page was turning happens at once afterwards.
-  private func step(_ by: Int) {
+  func step(_ by: Int) {
     if busy { waiting += by } else { turn(to: here + by * (look.sides ? 2 : 1), animated: true) }
   }
   func pageViewController(_: UIPageViewController, didFinishAnimating _: Bool, previousViewControllers _: [UIViewController], transitionCompleted done: Bool) {
@@ -179,7 +185,13 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     tap !== twice || zoom.zoomScale > 1 || zone(touch.location(in: self).x) == 0
   }
   func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { false }
+  /// Keys come to whichever was touched last.
+  private func come() {
+    becomeFirstResponder()
+    if Self.front !== self { (Self.front = self, fronted()) }
+  }
   @objc private func tapped() {
+    come()
     let side = zoom.zoomScale > 1 ? 0 : zone(once.location(in: self).x)
     if side == 0 { middle() } else { step(look.rtl ? -side : side) }
   }
@@ -203,41 +215,46 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
 
   override var canBecomeFirstResponder: Bool { true }
   override var keyCommands: [UIKeyCommand]? {
-    let keys = [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, " "]
-    let turns: [UIKeyCommand] = keys.flatMap { key in
-      [UIKeyModifierFlags(), .shift].map { flags in
-        let command = UIKeyCommand(input: key, modifierFlags: flags, action: #selector(pressed))
-        command.wantsPriorityOverSystemBehavior = true
-        let forward = key == " " ? flags.isEmpty : (key == UIKeyCommand.inputRightArrow) != look.rtl
-        if flags == .shift && key != " " {
-          command.discoverabilityTitle = forward ? "Next chapter" : "Previous chapter"
-        } else {
-          command.discoverabilityTitle = forward ? "Next page" : "Previous page"
-        }
-        return command
-      }
-    }
-    return turns + Self.readerKeys.map { key in
-      let command = UIKeyCommand(input: key.input, modifierFlags: key.command ? .command : [], action: #selector(navigate))
-      command.discoverabilityTitle = key.title
+    keys.map { key in
+      let (name, held) = key.parts
+      let input = Self.inputs[name] ?? name.lowercased()
+      var flags: UIKeyModifierFlags = []
+      if held.contains("Control") { flags.insert(.control) }
+      if held.contains("Meta") { flags.insert(.command) }
+      // A capital is the same key with Shift.
+      if held.contains("Shift") || (Self.inputs[name] == nil && name != name.lowercased()) { flags.insert(.shift) }
+      let command = UIKeyCommand(title: "", action: #selector(pressed), input: input, modifierFlags: flags, propertyList: key.chord)
+      command.discoverabilityTitle = key.says
+      command.wantsPriorityOverSystemBehavior = true
+      command.allowsAutomaticLocalization = false
       return command
     }
   }
-  @objc private func navigate(_ command: UIKeyCommand) {
-    guard !busy, let key = Self.readerKeys.first(where: {
-      $0.input == command.input && $0.command == command.modifierFlags.contains(.command)
-    }) else { return }
-    shortcut(key.action)
+  private static let inputs = [
+    "ArrowLeft": UIKeyCommand.inputLeftArrow, "ArrowRight": UIKeyCommand.inputRightArrow, "ArrowUp": UIKeyCommand.inputUpArrow, "ArrowDown": UIKeyCommand.inputDownArrow,
+    "PageUp": UIKeyCommand.inputPageUp, "PageDown": UIKeyCommand.inputPageDown, "Home": UIKeyCommand.inputHome, "End": UIKeyCommand.inputEnd,
+    "Escape": UIKeyCommand.inputEscape, "Enter": "\r", "Space": " ",
+  ]
+  @objc private func pressed(_ command: UIKeyCommand) {
+    guard let key = keys.first(where: { $0.chord == command.propertyList as? String }) else { return }
+    press(key)
   }
-  @objc private func pressed(_ key: UIKeyCommand) {
-    let right = key.input == UIKeyCommand.inputRightArrow
-    if key.modifierFlags.contains(.shift) {
-      if key.input == " " { step(-1) }
-      else if !busy { chapterKey(right: right) }
-    } else {
-      step(key.input == " " ? 1 : right == look.rtl ? -1 : 1)
-    }
+  func read(_ by: Int) { if !pan(0, CGFloat(by)) { step(by) } }
+  /// Moves around a page you've zoomed in on. Says no once there's no more of it that way.
+  func pan(_ x: CGFloat, _ y: CGFloat) -> Bool {
+    guard zoom.zoomScale > 1.01 else { return false }
+    let at = zoom.contentOffset, room = CGSize(width: zoom.contentSize.width - bounds.width, height: zoom.contentSize.height - bounds.height)
+    let to = CGPoint(x: min(max(0, at.x + x * bounds.width * 0.6), max(0, room.width)), y: min(max(0, at.y + y * bounds.height * 0.6), max(0, room.height)))
+    guard hypot(to.x - at.x, to.y - at.y) > 1 else { return false }
+    zoom.setContentOffset(to, animated: !UIAccessibility.isReduceMotionEnabled)
+    return true
   }
+  func unzoom() -> Bool {
+    guard zoom.zoomScale > 1.01 else { return false }
+    zoom.setZoomScale(1, animated: true)
+    return true
+  }
+  func closer(by: CGFloat) { zoom.setZoomScale(min(4, max(1, zoom.zoomScale * (by == 0 ? 2 : by))), animated: true) }
   override func accessibilityScroll(_ way: UIAccessibilityScrollDirection) -> Bool {
     switch way {
     case .left, .next: step(look.rtl && way == .left ? -1 : 1)

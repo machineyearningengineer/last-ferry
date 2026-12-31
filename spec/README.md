@@ -213,12 +213,25 @@ A browser won’t open these lines, because it only accepts certificates from th
 
 `PROOF` is HMAC-SHA256 with the key `K`, in hex, over the text `ferry line 1 WHO KEY LINE`. `KEY` is the one in the link, and `LINE` is the SHA-256 from step 1, in hex. So a proof fits one line to one ferry. Played again, or passed on, it’s worth nothing. The secret itself is never sent, and the ferry only keeps `K`.
 
-**The guest proves it first. Until then every question gets the same answer,** a `404`, and the ferry hangs up. That goes for `/line` and `/who` as well, for things that don’t exist, for nonsense, and for anything asked in the open. So a stranger can learn that something answers there, and nothing about whose it is or what’s on it.
+**The guest proves it first. Until then every question gets the same answer,** a `404`, and the ferry hangs up. The one exception is [a typed code](#pairing-by-a-typed-code), while one is on the screen. That goes for `/line` and `/who` as well, for things that don’t exist, for nonsense, and for anything asked in the open. So a stranger can learn that something answers there, and nothing about whose it is or what’s on it.
 
 - **It’s checked again for each question.** When an invitation ends, a line that’s already open ends too.
 - **A public shelf lets in anybody,** so its link needs no secret. The owner has to choose that.
 - **A pairing link opens the pairing and nothing else.** A guest can’t read or write the owner’s notes between devices.
 - **It never starts with `http`,** because a browser would send `SECRET` in the open.
+
+### Pairing by a typed code
+
+A device that can’t scan the link can type eight digits instead. As a number they’re `SECRET × 1024 + DOOR × 256 + LAST`, where `SECRET` is random and below 97,656, `LAST` is the last number of the ferry’s IPv4 address, and its port is 7077 + `DOOR`, from 0 to 3. The other device takes the rest of the address from its own, so **the first three numbers of both addresses have to match**. On a bigger network, or with a VPN on, they may not, and then only the link works. A ferry has no code if its address isn’t private (10, 172.16 to 172.31, or 192.168), or its port isn’t one of those four.
+
+The digits are never sent. Both sides run [CPace](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-cpace-14) with ristretto255 and SHA-512 inside a private line. The password is the eight digits, `CI` is `ferry pair by code 1`, and `sid` is `LINE` as 32 bytes.
+
+1. Whoever typed the code asks for `GET /meet/YA`, with their point in hex.
+2. The answer is `YB`, 32 bytes, then the ferry’s key as text. That text is `ADb`, and `ADa` is empty.
+3. They ask for `GET /met/PROOF`. A proof is SHA-256 over three parts: `ferry typed proof 1`, then `asks` or `answers`, then the key both worked out. Each part has its length before it, the way CPace writes one.
+4. The answer is the ferry’s own proof, 32 bytes, then what the owner’s devices share.
+
+**Each `meet` uses one of five tries, before it’s answered.** After that, or ten minutes, or once the code or its link has been used, everybody hears the same `404` as a stranger. So somebody guessing at the ferry is right about once in 20,000 codes. Somebody who pretends to be the ferry gets one guess each time a person types the code, right once in 97,656. Whoever only listens gets none. Anybody on the network can use up the tries, and then the link still works. While a code can still be tried, somebody on the same network can learn that this ferry is pairing, and its key.
 
 **The owner’s own page is at `http://127.0.0.1:PORT/PASS/`,** and everything on it is under that path. The link never says `localhost`, because that can also mean `[::1]`, where another program could be waiting. `PASS` is 16 random bytes in hex, in a file only the owner can read. Calling from the same computer isn’t enough, because a tunnel or a web server there calls for other people. Without `PASS`, a caller from this computer is a stranger, or a guest if the shelf is public. `PASS` opens nothing from another computer. A website the owner lets in gets a path of its own, the first 16 bytes of HMAC-SHA256 with the key `PASS` over the text `ferry website 1 ADDRESS`, in hex. It only works when the browser says that website is asking, and it shows what guests see.
 
@@ -233,8 +246,8 @@ What you’ve read isn’t published, so no other program has to understand this
 | | Is |
 |---|---|
 | `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter. For a device, a number it picks for itself: 32 random hex digits, as text |
-| `what` | `place`, `done` or `mark`. `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. The rest are about [what you remember](#what-you-remember) and [your piles](#piles). Keep one you don’t know, and pass it on |
-| `spot` | The page, for a mark. The number of a choice, for `private`. Otherwise 0 |
+| `what` | `place`, `done`, `mark` or `star`, which is a mark on the whole chapter. `jot` and `jotted` are [what you wrote on a page](#what-you-write-on-a-page). `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. `kept-in` is where a chapter was when you kept something in it: the series’ own id on that device, its title and the chapter’s, with a new line between. It’s said once, so [your files](../app/README.md) can still name a chapter that’s gone. The rest are about [what you remember](#what-you-remember) and [your piles](#piles). Keep one you don’t know, and pass it on |
+| `spot` | The page, for a mark. A number of its own, for `jot` and `jotted`. The number of a choice, for `private`. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
 | `at` | Milliseconds since 1970. A local reading edit advances past the prior time for its key. For a place, include [related reading facts for the same chapter](../engine/src/shelf/yours/clock.rs), including other indexed editions. Ignore unrelated chapters’ future timestamps. What [a list](#a-list-from-anywhere) says is much earlier |
 
@@ -251,6 +264,25 @@ Each series you keep private has a number, up to 2⁵³. Any will do, if the sam
 | Each of its chapters | `chapter` |
 
 A series is private if its name or any of its chapters points at a number that says `1`, unless you shared that very series later. A device may also keep, with `spot` 0, which number each of its folders goes by. Only that device can read it, and the others pass it on.
+
+### What you write on a page
+
+A note, a highlight or a line you drew is a `jot` about its chapter. Its `spot` is a random number from 1 to 2^53, so two devices never pick the same one. Its value is three whole numbers with a space between: **the page, where its words begin and how many parts they’re in.**
+
+The words are in `jotted` facts about the same chapter. The first part’s `spot` is where the words begin, a random multiple of 256, and the next ones follow it. There are at most 256, each cut between two letters. Put together they’re one JSON object:
+
+| | Is |
+|---|---|
+| `note` | What you wrote |
+| `quote` | The words you highlighted, if the page has any |
+| `boxes` | What’s highlighted: left, top, width and height for each line |
+| `line`, `pen` | Each point of a line you drew, across and down, and how thick it is |
+
+Everything on the page is a whole number out of 10000, from its top left, so it fits at any size. Leave out what’s empty.
+
+**Changing one writes new parts and then a new `jot`. A part that’s been written never changes, except to be taken back.** So when two devices change the same note at once, one of them wins whole. Show nothing until every part is here. In a [fixed](#fixing-something) version, the page in the `jot` is where that page went, and highlighted words are looked for again.
+
+**A guest is never told any of this.** A page made from a PDF keeps its own words in the comment part of its JPEG, starting `ferry words 1` and a new line. Each line is a box like the ones above, then a word. That’s part of the comic, so it goes wherever the page goes.
 
 ### What you remember
 
@@ -274,6 +306,10 @@ A comic, a book, a film or anything else you want to remember is an entry, and n
 **A series is found by its chapters,** because its folder can be called something else on every device. Take the number of `entry name `, the entry’s 16 bytes and the series’ plain title, and clear its last 4 bits. That’s N, and it leaves room for 16 series with one name: take the first that no other series here goes by. Then each chapter of the series gets a fact `is`, with `spot` N and `value` `1`. A plain title is Unicode NFC, without space at either end, in lower case, and then NFC again.
 
 A series here is what the entry is about if one of its chapters points at a number of its own name, and the last thing said about any of those was `1`. Its new chapters then get the same facts. If no series here has the name, it’s one that has more than half of the chapters that point there, or is more than half made of them. That one doesn’t pass anything on, or a book of the best chapters would hand it to everything else in it. So saying “it isn’t this” counts on every device where the series has the same name, and where it has another, you say it there.
+
+**Your place belongs to the entry, so every series it’s about has it.** The chapters up to `upto` get a `done` there, by their numbers. Its `at` is 1 more than the chapter’s number in thousandths, so it’s older than anything you did, and whatever you did yourself counts instead. It never says `place`, because you didn’t open a page. If two chapters of a series have one number, neither is told anything. Finish the next chapter in any of them and `upto` moves on, as far as nothing is missing in between, and the others follow. Saying “it isn’t this” takes back only those old marks.
+
+**A file can say which entry it is.** If its `ComicInfo.xml` has a `Web` address on a site whose numbers we know, like `https://anilist.co/manga/30013`, and an entry has that `link`, the series is what that entry is about. You can still say it isn’t, and that counts. A name never does this by itself.
 
 For `anilist:30013` the entry is `6de5adfb9f75b7d77ad0284dc8a4b146`. The number of `anilist` is `446345481778200`, and N for a series called `One Piece` is `471881286517392`.
 

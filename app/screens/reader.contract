@@ -1,18 +1,16 @@
-use Gaps, Open, Strip, many, Page from "./shapes.contract"
+use Gaps, Open, Strip, many from "./shapes.contract"
 use Dial, Names, Pick from "../look/choice.contract"
 use Menu, MenuRow, MenuTear, row_tall from "../look/menu.contract"
 use Go, NumberField, Pale, Pill, Round, chevron from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
-use { book-pages, give, long-page, strip-place, PageSize, Spot } from "local/ferry"
+use book_keys from "./keys.contract"
+use { book-pages, give, long-page, page-marks, strip-place, PageSize, Spot } from "local/ferry"
 
 // A page covers an interval. In a 100-page chapter the 50% boundary starts page 51.
 fn pageAtPercent(total: number, percent: number) -> number = min(total, 1 + floor(total * percent / 100))
 
 // What the last leaf says.
 fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
-
-// How wide a page is for its height. A page from a server says so itself once it's here.
-fn ratio(p: Page, sizes: PageSize[5000]) -> number = first(sizes.filter(s => s.key == p.print).map(s => s.ratio)) ?? p.wide / p.tall
 
 // Where you are, and everything you can do about it.
 members App:
@@ -33,13 +31,12 @@ members App:
   state opening = 0
   state linked_open = false
   state previewing_link = false
-  // A chapter you're reading from a server, without keeping it. Nothing is asked for before you've read what that means there.
-  derive online = release.startsWith("online.")
-  derive its_server = release.split(".").slice(2, 3).join("")
+  // Every page read online is a question to somebody else's computer, so each server is asked about once before the first.
+  derive its_server = release.startsWith("online.") ? release.split(".").slice(2, 3).join("") : ""
   state agreed: string[100] = []
-  derive unasked = online && !agreed.includes(its_server)
+  derive unasked = its_server != "" && !agreed.includes(its_server)
   action agreeStream:
-    if online:
+    if its_server != "":
       agreed = agreed.concat([its_server]).slice(-100)
   resource it = chapter(release, opening, linked_open) as shape Open else empty() when release != "" && !unasked
   derive ready = it.release == some(release) && (it.opening ?? opening) == opening
@@ -73,6 +70,17 @@ members App:
   state last = 0
   state skipped = false
   state bars = true
+  state last_direction = ""
+  state direction_hint = ""
+  task notice_direction when ready && it.way != last_direction:
+    after(1, noticeDirection)
+  action noticeDirection:
+    last_direction = it.way
+    direction_hint = it.way
+  task clear_direction when direction_hint != "" key=direction_hint:
+    after(1900, clearDirection)
+  action clearDirection:
+    direction_hint = ""
   state drag = 0
   state back_to = 0
   derive page = target > 0 ? min(target, max(1, total)) : it.start
@@ -107,20 +115,23 @@ members App:
   mutation chosen as shape bool refreshes it, story
   state wanting_for = ""
   derive keep_wrong = wanting_for == release && failed(wanted) && !pending(wanted)
-  mutation wanted as shape bool refreshes it, moving
+  mutation wanted as shape bool refreshes it, flow
   action keepIt:
     haptic("selection")
     wanting_for = release
     send wanted = resume(release)
   action fresh(from: number):
+    direction_hint = ""
     dozed = ""
     linked_open = false
     previewing_link = false
     wanting_for = ""
     choosing_for = ""
+    shifting_for = ""
     saving_for = ""
     mark_problem = ""
     share_problem = ""
+    desk = 0
     target = from
     marksFor = ""
     opening = opening + 1
@@ -133,12 +144,14 @@ members App:
     back_to = 0
     drag = 0
   action turned(s: Spot):
-    // A pair can split when one of its pages turns out to be wide. That leaves you where you were.
-    let moved_page = here > 0 && (s.at < here || s.at > last)
+    // The second page of an open book is where you asked to be, though the book says its first.
+    let same_spread = skipped && s.at <= here && here <= s.last
+    let moved_page = here > 0 && s.at != here && !same_spread
     let save_turn = !previewing_link || moved_page
     if moved_page:
       previewing_link = false
       bars = false
+      drag = 0
       if !skipped:
         back_to = 0
     here = s.at
@@ -150,35 +163,37 @@ members App:
     skipped = false
   action goTo(n: number):
     previewing_link = false
-    if (n - on) * (n - on) > 4:
-      back_to = on
+    // Nothing turns for a page you can already see. A strip still goes to the top of it, unless you only changed your mind.
+    let seen = n == on || (n > on && n <= last)
+    let settled_here = seen && (!strip || drag > 0)
     drag = 0
-    target = n
-    jumps = jumps + 1
-    here = n
-    // The previous spread no longer describes what is visible while the new one loads.
-    last = n
-    skipped = true
-    if strip:
-      savePage(n, true)
-      scrollIntoView("strip", `${n}`)
+    if !settled_here:
+      if (n - on) * (n - on) > 4:
+        back_to = on
+      target = n
+      jumps = jumps + 1
+      here = n
+      // The previous spread no longer describes what is visible while the new one loads.
+      last = n
+      skipped = true
+      if strip:
+        savePage(n, true)
+        scrollIntoView("strip", `${n}`)
   action enterPage:
     drag = 0
-    nav = push(nav, path("pageentry"))
+    openSheet("pageentry", path("pageentry"), "")
   action jumpFromHere(n: number):
-    if ready && n != on && n >= 1 && n <= total && round(n) == n:
+    if ready && n != on && !(n > on && n <= last) && n >= 1 && n <= total && round(n) == n:
       back_to = on
       goTo(n)
       bars = true
   action jumpToPage(n: number):
     if ready && n >= 1 && n <= total && round(n) == n:
       jumpFromHere(n)
-      nav = back(nav)
+      nav = below
   action readerKey(key: string):
-    if top(nav).name == "read" && ready && !strip:
-      if key == "contents":
-        toContents()
-      elif key == "page":
+    if top(nav).name == "read" && ready:
+      if key == "page":
         enterPage()
       elif key == "return":
         if back_to > 0:
@@ -261,7 +276,7 @@ members App:
     share_problem = ""
     mark_problem = ""
   action held(n: number):
-    match first(it.all.filter(p => p.at == n && p.opens && !online)):
+    match first(it.all.filter(p => p.at == n && p.opens && !p.print.startsWith("online/"))):
       some(p):
         haptic("impact-light")
         share_problem = ""
@@ -273,6 +288,7 @@ members App:
     if tuning:
       nav = reading
     else:
+      drag = 0
       bars = !bars
   action dragged(n: number):
     if n != drag:
@@ -289,21 +305,35 @@ members App:
     if marking_opening == opening:
       marksFor = marking_for
       marksNew = (marking ?? []).slice(0, 5000)
+      keptMore()
+  state shifting_for = ""
+  derive shift_wrong = shifting_for == release && failed(moved_pairs) && !pending(moved_pairs)
+  mutation moved_pairs as shape bool refreshes it
+  action shiftPages:
+    if ready && !pending(moved_pairs):
+      shifting_for = release
+      send moved_pairs = shiftPairs(release, it.book, it.shift, it.shifted, on, max(on, last))
   action way(name: string):
     choosing_for = release
     send chosen = turn(it.id ?? "", name)
 
   // A long strip scrolls, so where you are is the first page with at least half of it showing.
-  state sizes: PageSize[5000] = []
-  action measured(size: PageSize):
-    if size.ratio > 0 && !sizes.some(s => s.key == size.key):
-      sizes = sizes.concat([size]).slice(-5000)
+  state measured_pages: PageSize[5000] = []
+  action measuredPage(size: PageSize):
+    if !measured_pages.some(m => m.key == size.key) && size.ratio > 0:
+      let across = screen.width * share / 100
+      let was = strip && gone > 0 ? first(it.all.filter(p => p.at == top_page && p.print == size.key).map(p => across * p.tall / p.wide)) ?? 0 : 0
+      measured_pages = measured_pages.concat([size]).slice(-5000)
+      // The list keeps your place when a page above the screen changes. When you're at the end of that page, keep the next one still.
+      if was > 0 && was != across / size.ratio && gone + screen.height > was:
+        scrollIntoView("strip", `${top_page}`, offset=(gone + across / size.ratio - was))
   state top_page = 0
   state gone = 0
   action moved(x: number, y: number, e: ScrollEvent):
     top_page = parseNumber(e.firstVisibleKey ?? "") ?? top_page
     gone = e.firstVisibleOffset
-  derive half = first(it.all.filter(p => p.at == max(1, top_page)).map(p => screen.width / ratio(p, sizes) * share / 200)) ?? 0
+  // A page from a server has its own shape once it's here.
+  derive half = first(it.all.filter(p => p.at == max(1, top_page)).map(p => screen.width * share / 200 / (first(measured_pages.filter(m => m.key == p.print).map(m => m.ratio)) ?? (p.wide / p.tall)))) ?? 0
   action rested:
     let n = min(total, max(1, gone > half ? top_page + 1 : top_page))
     if n != here:
@@ -317,7 +347,7 @@ members App:
       scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + way * screen.height * 0.85))
     else:
       middle("")
-  task settle key=(strip && ready ? `${release} ${beside} ${share}` : ""):
+  task settle key=(strip && ready ? `${release} ${beside} ${share} ${screen.width}` : ""):
     after(50, settled)
   action settled:
     // It may have been two pages side by side until now.
@@ -327,12 +357,17 @@ members App:
 
 component Reader:
   props:
-    online: bool
+    list: string
+    // The keys come to this one now.
+    front: action
     sizes: PageSize[5000]
     measure: action
     it: Open
     absent: number[5000]
     at: string
+    // What you kept on its pages, and which pages that is.
+    kept: string
+    kept_on: number[5000]
     wide: bool
     pair: bool
     page: number
@@ -360,7 +395,7 @@ component Reader:
   view:
     if it.way == "down":
       strip-place(position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
-      list(id="strip", virtualized=true, listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId="strip"):
+      list(id=list, virtualized=true, listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId=list):
         for s in it.all.map(p => Strip(id=`${p.at}`, page=some(p))).concat([Strip(id="end", page=none)]) key=s.id:
           column(width="100%"):
             match s.page:
@@ -372,10 +407,12 @@ component Reader:
                   elif absent.includes(p.at):
                     column(width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), align-items="center", justify-content="center"):
                       text(`${p.at}`, class=Name, color=look.mist, aria-hidden=true)
-                  elif online || (p.wide > 0 && p.tall >= 8192 && p.tall >= p.wide * 4):
-                    long-page(measured=measure, source=`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=ratio(p, sizes), pointer-events="none", aria-hidden=true, testId=`tiles-${p.at}`)
+                  elif p.print.startsWith("online/") || (p.wide > 0 && p.tall >= 8192 && p.tall >= p.wide * 4):
+                    long-page(measured=measure, source=`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(first(sizes.filter(m => m.key == p.print).map(m => m.ratio)) ?? (p.wide / p.tall)), pointer-events="none", aria-hidden=true, testId=`tiles-${p.at}`)
                   else:
                     image(`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
+                  if kept_on.includes(p.at):
+                    page-marks(source=`${at}/f/${p.print}`, page=p.at, marks=kept, position="absolute", top=0, bottom=0, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`kept-${p.at}`)
                   // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
                   row(position="absolute", inset=0, align-items="stretch"):
                     button(press=touched(-1), contextmenu=held(p.at), appearance="none", width="30%", aria-hidden=true)
@@ -385,13 +422,12 @@ component Reader:
                 // The last 140 is kept clear for the controls that float there.
                 column(gap=20, align-items="center", padding=`64px 32px ${140}px`):
                   text(ending(it), text-align="center", white-space="pre-line", class=Name)
-                  if !online:
-                    Pale(says="Discuss this chapter", press=discuss, id="end-discussion")
+                  Pale(says="Discuss this chapter", press=discuss, id="end-discussion")
                   if it.after != none:
                     column(width="100%", max-width="22rem"):
                       Go(says="Go on", press=next, off=false, id="go-on")
     else:
-      book-pages(rows=it.book, base=at, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, position="absolute", inset=0, testId="book")
+      book-pages(keys=book_keys(), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, position="absolute", inset=0, testId="book")
 
 // Entering a page changes nothing until Go. Return and the button use the same check.
 component PageEntry:
@@ -428,8 +464,7 @@ component PageEntry:
 // They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
 component Bars:
   props:
-    online: bool
-    docked: bool
+    hint: string
     it: Open
     stuck: bool
     who_has: string
@@ -445,6 +480,9 @@ component Bars:
     drag: number
     back_to: number
     marked: bool
+    starred: bool
+    star: action
+    write: action
     back: action
     contents: action
     enter_page: action
@@ -467,8 +505,12 @@ component Bars:
   inject:
     look: Look
     mac: bool
+    berth: number
     menu: string
     openAt: action
+    pullable: bool
+    beside_on: bool
+    toggle_side: action
   derive total = it.all.length
   derive rtl = it.way == "rtl"
   derive n = drag > 0 ? drag : on
@@ -478,15 +520,17 @@ component Bars:
   derive can_share = !absent.includes(on) && it.all.slice(max(0, on - 1), on).some(p => p.opens)
   derive can_share_last = last > on && !absent.includes(last) && it.all.slice(max(0, last - 1), last).some(p => p.opens)
   derive under = first(it.all.slice(max(0, drag - 1)).slice(0, 1))
+  derive along = total > 1 ? min(1, max(0, (drag - 1) / (total - 1))) : 0
   view:
-    column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${docked ? 2 : screen_top + 8}px ${screen_right + 12}px ${max(16, screen_bottom + 8)}px ${screen_left + 12}px`):
+    column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${screen_top + (mac ? 2 : 8)}px ${screen_right + 12}px ${max(16, screen_bottom + 8)}px ${screen_left + 12}px`):
       column(gap=8, width="100%", align-items="flex-start", pointer-events="none"):
-        row(gap=8, width="100%", align-items="center", pointer-events="none"):
-          if !docked:
-            Round(icon="symbol:icon.back", says="Back", press=back, off=false, id="back")
-            column(flex=1, pointer-events="none")
-            Round(icon=(marked ? "symbol:bookmark-fill" : "symbol:bookmark"), says=(marked ? "Remove bookmark" : "Bookmark this page"), press=bookmark, off=false, id="bookmark")
-            Round(icon="symbol:icon.words", says="How it reads", press=options, off=false, id="options")
+        row(gap=8, width="100%", box-sizing="border-box", padding=`0 0 0 ${max(0, berth - 12)}px`, align-items="center", pointer-events="none"):
+          Round(icon="icon.back", says="Back", press=back, off=false, id="back")
+          column(flex=1, pointer-events="none")
+          Round(icon=(marked ? "icon.starred" : "icon.star"), says=(marked ? "Take the star off this page" : "Star this page"), press=bookmark, off=false, id="bookmark")
+          Round(icon="icon.words", says="How it reads", press=options, off=false, id="options")
+          if pullable && !beside_on:
+            Round(icon="icon.beside", says="Open something beside it", press=toggle_side, off=false, id="beside-reader")
         if it.asks:
           column(gap=12, border-radius=look.card_corner, padding="16px 20px", max-width="22rem", background-color=look.night, pointer-events="auto", testId="asks"):
             text("This version can’t open some of this, so none of it was copied.", role="status", class=Small, color=look.pale)
@@ -497,29 +541,33 @@ component Bars:
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if link_note != "":
           text(link_note, role="status", class=Small, color=look.pale, background-color=look.night, padding="12px 20px", border-radius=look.card_corner, max-width="100%", box-sizing="border-box", testId="reader-link-note")
-        // Only letting go asks a server for a page.
-        if drag > 0 && !online:
-          column(width=control_width, align-items="center"):
-            match under:
-              some(p):
-                if p.opens:
-                  image(`${at}/f/${p.print}`, border-radius=look.cover_corner, height=200, aspect-ratio="600 / 880", object-fit="contain", background-color=look.night, aria-label="", testId="peek")
-                else:
-                  column(height=200, aspect-ratio="600 / 880", padding=12, box-sizing="border-box", align-items="center", justify-content="center", border-radius=look.cover_corner, background-color=look.night, testId="peek"):
-                    text("This version can’t open this yet", class=Small, color=look.pale, text-align="center")
-              none:
-                column(height=0)
-        elif !online && it.way != "down" && last == total && total > 0 && back_to == 0:
+        if drag > 0:
+          // It stands over the knob, wherever that is, and has its number on it until its picture comes.
+          row(width=control_width, max-width="30rem", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, pointer-events="none"):
+            row(flex=max(0.001, along), min-width=0)
+            column(position="relative", height=200, aspect-ratio="600 / 880", flex-shrink=0, align-items="center", justify-content="center", overflow="hidden", border-radius=look.cover_corner, background-color=look.night, testId="peek"):
+              match under:
+                some(p):
+                  text(p.opens ? `${drag}` : "This version can’t open this yet", class=Small, color=look.pale, text-align="center", padding=12)
+                  if p.opens:
+                    image(`${at}/f/${p.print}`, position="absolute", inset=0, width="100%", height="100%", object-fit="contain", aria-label="")
+                none:
+                  text(`${drag}`, class=Small, color=look.pale)
+            row(flex=max(0.001, 1 - along), min-width=0)
+        elif !(it.release ?? "").startsWith("online.") && it.way != "down" && last == total && total > 0 && back_to == 0:
           Pill(says="Discuss this chapter", label="Discuss this chapter", press=discuss, on="over", off=false, id="end-discussion")
         elif back_to > 0:
           Pill(says=`Back to page ${back_to}`, label=`Back to page ${back_to}`, press=go_back, on="over", off=false, id="go-back")
         elif on == it.start && it.elsewhere != none:
           Pill(says=(match it.elsewhere { case some(e) => e.here ? `You were on page ${e.page} here` : `${e.name} was on page ${e.page}`, case none => "" }), label=(match it.elsewhere { case some(e) => e.here ? `You were on page ${e.page} here` : `${e.name} was on page ${e.page}`, case none => "" }), press=go_there, on="over", off=false, id="elsewhere")
+        if hint != "" && hint == it.way:
+          column(padding="8px 16px", border-radius=look.pill_corner, background-color=look.night, pointer-events="none", role="status", testId="direction-hint"):
+            text(hint == "down" ? "↓  Scroll down" : hint == "rtl" ? "←  Read right to left" : "Read left to right  →", class=Small, color=look.pale)
         column(gap=2, width=control_width, max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto"):
           row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
-            Round(icon=(rtl ? "symbol:icon.after" : "symbol:icon.before"), says="Previous chapter", press=previous(0), off=(it.before == none), id="previous")
-            Dial(n=n, total=total, rtl=rtl, dragged=dragged, dropped=dropped)
-            Round(icon=(rtl ? "symbol:icon.before" : "symbol:icon.after"), says="Next chapter", press=next, off=(it.after == none), id="next")
+            Round(icon=(rtl ? "icon.after" : "icon.before"), says="Previous chapter", press=previous(0), off=(it.before == none), id="previous")
+            Dial(on=on, last=last, total=total, rtl=rtl, dragged=dragged, dropped=dropped)
+            Round(icon=(rtl ? "icon.before" : "icon.after"), says="Next chapter", press=next, off=(it.after == none), id="next")
           row(align-items="center", width="100%"):
             button(press=contents, appearance="none", flex=1, min-width=0, min-height=48, padding="0 0 0 8px", display="flex", gap=4, align-items="center", aria-label=`${chapter_name}. Choose chapter`, testId="contents"):
               text(chapter_name, class=Strong, color=look.pale, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", testId="reading")
@@ -528,22 +576,28 @@ component Bars:
             button(press=enter_page, appearance="none", min-height=48, min-width=48, padding="0 8px", display="flex", align-items="center", justify-content="center", aria-label=`Page ${page_count}. Go to page`, testId="page-entry"):
               text(page_count, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="count")
             row(flex=1, min-width=48, justify-content="flex-end"):
-              // Those are all about a chapter somebody signed.
-              if !online:
+              if (it.release ?? "").startsWith("online."):
+                Round(icon="icon.words", says="How it reads", press=options, off=false, id="online-options")
+              else:
                 column(id="reader-links-at"):
-                  Round(icon="symbol:more", says="More chapter actions", press=openAt("chapter", "reader-links-at"), off=false, id="reader-links")
+                  Round(icon="icon.more", says="More chapter actions", press=openAt("chapter", "reader-links-at"), off=false, id="reader-links")
     if menu == "chapter":
-      Menu(says="Chapter actions", wide=232, tall=(16 + 7 * row_tall(mac)), id="reader-menu"):
+      Menu(says="Chapter actions", wide=232, tall=(16 + 10 * row_tall(mac)), id="reader-menu"):
         column(padding=8):
           if can_share:
-            MenuRow(id="reader-share-page", says=(last > on ? `Share page ${on}` : "Share page"), icon="symbol:sf/square.and.arrow.up", picked="", off=false, run=share_page(on))
+            MenuRow(id="reader-write", says=`Write on page ${on}`, icon="icon.marker", picked="", off=false, run=write(on))
           if can_share_last:
-            MenuRow(id="reader-share-last", says=`Share page ${last}`, icon="symbol:sf/square.and.arrow.up", picked="", off=false, run=share_page(last))
-          MenuRow(id="reader-copy-page", says=`Copy page ${on} link`, icon="symbol:sf/link", picked="", off=linking, run=copy_link(on))
+            MenuRow(id="reader-write-last", says=`Write on page ${last}`, icon="icon.marker", picked="", off=false, run=write(last))
+          if can_share:
+            MenuRow(id="reader-share-page", says=(last > on ? `Share page ${on}` : "Share page"), icon="icon.share", picked="", off=false, run=share_page(on))
+          if can_share_last:
+            MenuRow(id="reader-share-last", says=`Share page ${last}`, icon="icon.share", picked="", off=false, run=share_page(last))
+          MenuRow(id="reader-copy-page", says=`Copy page ${on} link`, icon="icon.link", picked="", off=linking, run=copy_link(on))
           if last > on:
-            MenuRow(id="reader-copy-last", says=`Copy page ${last} link`, icon="symbol:sf/link", picked="", off=linking, run=copy_link(last))
-          MenuRow(id="reader-copy-chapter", says="Copy chapter link", icon="symbol:sf/link", picked="", off=linking, run=copy_link(0))
+            MenuRow(id="reader-copy-last", says=`Copy page ${last} link`, icon="icon.link", picked="", off=linking, run=copy_link(last))
+          MenuRow(id="reader-copy-chapter", says="Copy chapter link", icon="icon.link", picked="", off=linking, run=copy_link(0))
           MenuTear()
-          MenuRow(id="reader-discuss", says="Discuss this chapter", icon="symbol:sf/bubble.left", picked="", off=false, run=discuss)
+          MenuRow(id="reader-star", says=(starred ? "Take the star off this chapter" : "Star this chapter"), icon=(starred ? "icon.starred" : "icon.star"), picked="", off=false, run=star)
+          MenuRow(id="reader-discuss", says="Discuss this chapter", icon="icon.talk", picked="", off=false, run=discuss)
           if !it.others.isEmpty():
-            MenuRow(id="editions-here", says="Other editions", icon="symbol:sf/square.on.square", picked="", off=false, run=editions)
+            MenuRow(id="editions-here", says="Other editions", icon="icon.copies", picked="", off=false, run=editions)

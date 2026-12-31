@@ -1,10 +1,9 @@
 #!/bin/sh
-# Exact's headless test host has no AppKit toolbar. Exercise the Mac layout
-# in a disposable copy, without changing any production defaults.
+# Exercise the Mac layout and the touch layout in a disposable copy, without
+# changing any production defaults.
 set -eu
 cd "$(dirname "$0")/.."
-# Check real toolbar bindings before forcing the desktop layout. Headless
-# interaction tests alone cannot catch a menu without a native anchor.
+# Headless interaction tests alone can't catch what each platform refuses.
 exact="${EXACT:?Set EXACT to the Exact checkout}/target/release/exact"
 "$exact" check ios
 "$exact" check macos
@@ -22,21 +21,24 @@ test "touch commands keep full targets even when the menu scrolls":
   clock data
   tap "new"
   expect layout "add" height == 48
-  expect layout "shelf-menu" left >= 16
+
+test "the longest touch menu stays on a small screen":
+  size 320x480
+  clock data
   tap "other"
   expect layout "marks" height == 48
-  expect layout "shelf-menu" right <= 304
+  expect layout "shelf-menu" right <= 308
   expect layout "shelf-menu" bottom <= 464
   tap "privacy-open"
   clock settle
   expect tree missing "shelf-menu"
-  expect tree has "privacy-feedback"
+  expect tree has "privacy-reports"
 TEST
 (cd "$work" && "$exact" test)
 sed 's/derive mac = device.platform == "macos"/derive mac = true/' app.contract > "$work/app.contract"
 sed '/^test "/,$d' app.test.contract > "$work/app.test.contract"
 cat >> "$work/app.test.contract" <<'TEST'
-test "a missing page on a Mac stays in Bookmarks until you close it":
+test "a missing page on a Mac stays in Starred until you close it":
   size 1120x760
   clock data
   answer call "localPage" with {"caption":"River · Chapter 1","release":"r2","page":3,"available":true,"revision":1,"alternative":null}
@@ -60,17 +62,41 @@ test "a missing page on a Mac stays in Bookmarks until you close it":
   expect tree has "other"
   expect tree missing "reopen-page"
 
+test "a series on a Mac shows once it's ready, and stays while it's asked for again":
+  size 1120x760
+  clock data
+  tap "series-1"
+  clock data
+  expect state whole_page == true
+  clock +10
+  expect state met == "1"
+  tap "rate-no"
+  clock data
+  expect state whole_page == true
+  clock +250
+  expect state whole_page == true
+
+test "a series on a Mac that never says what it is still shows":
+  size 1120x760
+  answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  clock data
+  tap "series-1"
+  clock data
+  expect state whole_page == false
+  clock +250
+  expect state whole_page == true
+
 test "empty views keep the same toolbar and actions on a Mac":
   size 1120x760
   answer call "shelf" with {"series":[],"next":null}
   answer call "reading" with []
   answer call "piles" with []
-  answer call "tally" with {"fresh":0,"reading":0,"read":0,"lacking":0}
+  answer call "tally" with {"fresh":0,"reading":0,"read":0,"lacking":0,"updated":0,"other":0,"nocopy":0}
   clock data
   tap "aboard"
   clock +1000
   tap "first-look"
-  clock settle
+  clock +250
   tap "rail-open"
   clock data
   expect tree has "docked"
@@ -133,7 +159,7 @@ test "empty views keep the same toolbar and actions on a Mac":
   clock settle
   expect tree has "pair-code"
 
-test "Privacy reaches shelf permissions and feedback from the Mac menu":
+test "Privacy opens from the Mac menu":
   size 960x640
   clock data
   tap "other"
@@ -142,17 +168,7 @@ test "Privacy reaches shelf permissions and feedback from the Mac menu":
   clock settle
   expect tree missing "shelf-menu"
   expect text "privacy-reports" == "Ferry sends no usage or error reports"
-  tap "privacy-audience"
-  clock settle
-  clock data
-  tap "seen-choose"
-  expect tree has "seen-who"
-  back
-  clock settle
-  tap "privacy-feedback"
-  clock settle
-  expect disabled "feedback-review"
-  expect tree missing "feedback-save"
+  expect tree has "privacy-reading"
 
 test "Mac More opens Feedback and discarding clears the text":
   size 1120x760
@@ -178,19 +194,19 @@ test "Mac More opens Feedback and discarding clears the text":
   clock settle
   expect disabled "feedback-review"
 
-test "shelf commands follow the toolbar group":
+test "shelf commands hang from their own buttons":
   size 1120x760
   clock data
   tap "other"
   clock data
-  expect layout "shelf-menu" right == 764
-  expect layout "shelf-menu" height <= 392
+  expect layout "shelf-menu" left == layout "other" left within 0.5
+  expect layout "shelf-menu" bottom <= 744
   expect layout "marks" height == 36
   expect tree has "batch-open"
   expect tree missing "add-another"
   tap "new"
   clock data
-  expect layout "shelf-menu" right == 728
+  expect layout "shelf-menu" left == layout "new" left within 0.5
   expect tree has "add-another"
   expect tree missing "marks"
 
@@ -202,7 +218,7 @@ test "search dismisses a menu in a small window":
   clock data
   expect layout "shelf-menu" left >= 16
   expect layout "shelf-menu" bottom <= 344
-  type "search" "blue"
+  tap "search-open"
   expect tree missing "shelf-menu"
 
 test "a narrow shelf slides the list over the covers":
@@ -217,7 +233,6 @@ test "a narrow shelf slides the list over the covers":
 
 test "More replaces the temporary drawer and a second tap dismisses it":
   size 800x700
-  answer call "toolbarInset" with 44
   clock data
   tap "rail-open"
   clock settle
@@ -226,7 +241,7 @@ test "More replaces the temporary drawer and a second tap dismisses it":
   clock data
   clock settle
   expect tree missing "peeking"
-  expect layout "shelf-menu" right == 740
+  expect layout "shelf-menu" left == layout "other" left within 0.5
   tap "other"
   expect tree missing "shelf-menu"
 

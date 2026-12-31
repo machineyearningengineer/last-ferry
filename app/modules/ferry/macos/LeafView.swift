@@ -10,12 +10,11 @@ private final class Ending: NSScrollView {
 
 /// One leaf of the book, on a Mac.
 final class LeafView: Sheet {
-  let index: Int
-  /// Called when a page from a server turns out not to belong beside the other one.
-  var apart: () -> Void = {}
-  private(set) var mixed = false
+  /// Which leaf it is. The ones before it can change while it's on the screen.
+  var index: Int
   private let leaf: Leaf, pages: Pages
   private var papers: [(slot: Leaf.Slot, view: NSView)] = []
+  private var marks: [Int: LeafMarks] = [:]
   private var ending: (scroll: Ending, label: NSTextField)?
 
   init(leaf: Leaf, index: Int, pages: Pages, words: String, dark: Bool) {
@@ -71,16 +70,17 @@ final class LeafView: Sheet {
   required init?(coder: NSCoder) { nil }
   /// Its edges are known by now, so it can be as big as what's on it.
   private func show(_ image: CGImage, _ i: Int) {
-    if case .pages(let slots) = leaf.kind {
-      papers[i].slot = pages.trimmed(slots)[i]
-      // The engine pairs only upright pages. The same goes for these, once they can be seen.
-      if slots.count == 2, slots.allSatisfy({ $0.page != nil }), let print = slots[i].page?.print, StreamPages.online(print),
-         image.width >= image.height || image.height >= 2 * image.width {
-        mixed = true
-        apart()
-      }
+    if case .pages(let slots) = leaf.kind { papers[i].slot = pages.trimmed(slots)[i] }
+    if papers[i].slot.page?.print.hasPrefix("online/") == true {
+      let part = papers[i].slot.part
+      papers[i].slot.measured = CGFloat(image.width) / CGFloat(image.height) * part.width / part.height
     }
     papers[i].view.layer?.contents = image
+    if let page = papers[i].slot.page, marks[i] == nil {
+      let over = LeafMarks(page, pages)
+      papers[i].view.layer?.addSublayer(over.layer)
+      marks[i] = over
+    }
     papers[i].view.layer?.contentsRect = papers[i].slot.part
     needsLayout = true
   }
@@ -115,6 +115,7 @@ final class LeafView: Sheet {
     let across = bounds.width / CGFloat(max(1, papers.count))
     for (i, (slot, sheet)) in papers.enumerated() {
       if let frame = slot.frame(in: CGRect(x: across * CGFloat(i), y: 0, width: across, height: bounds.height)) { sheet.frame = frame }
+      marks[i]?.fit(slot, in: sheet.bounds)
     }
   }
 }

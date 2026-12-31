@@ -323,6 +323,11 @@ final class Turned: CALayer {
       CATransaction.begin()
       CATransaction.setDisableActions(true)
       self.art.contents = ready.image
+      if !calm {
+        let dock = CATransition()
+        (dock.type, dock.duration, dock.timingFunction) = (.fade, Move.dock.time, Move.dock.curve)
+        self.art.add(dock, forKey: "dock")
+      }
       CATransaction.commit()
     }
   }

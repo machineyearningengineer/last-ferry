@@ -1,0 +1,24 @@
+[package]
+name = "ferry-typed"
+description = "Pairing by a short code somebody types"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+curve25519-dalek = { version = "5.1", default-features = false, features = ["alloc", "precomputed-tables", "zeroize"] }  # the group the exchange is in
+ferry-core = { path = ".." }
+sha2 = { version = "0.11", default-features = false }
+
+[dev-dependencies]
+proptest = "1"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "typed"
+path = "../laws/typed/rules.rs"

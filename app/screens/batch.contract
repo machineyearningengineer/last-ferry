@@ -1,7 +1,7 @@
 // Start with a pile or a few ticks on the shelf. Only send the ids the reader saw and chose.
-use Found, Series, Stacked, closest, many, said from "./shapes.contract"
+use Found, Series, Stacked, closest, many, said, online, told_of from "./shapes.contract"
 use Rating from "./tags.contract"
-use Cover, Drawn, Field, Go, Plain from "../look/parts.contract"
+use Cover, Drawn, Field, Go, Pager, Plain from "../look/parts.contract"
 use Switch from "../look/choice.contract"
 use Look, Small, Strong from "../look/style.contract"
 
@@ -20,7 +20,7 @@ members App:
       chosen_ids = whole_pile ? inner.all.map(m => m.s.id).filter(id => id != "").slice(0, 500) : source == "held" && held_id != "" ? [held_id] : []
       batch_words = source == "held" ? held_title : whole_pile ? "" : asked
       batch_wrong = ""
-      nav = push(source == "pile" ? back(nav) : nav, path("batch"))
+      openSheet("batch", path("batch"), "")
   action chooseOne(id: string):
     batch_wrong = ""
     if chosen_ids.includes(id):
@@ -31,10 +31,11 @@ members App:
       batch_wrong = "Choose up to 500 items at a time."
   action narrowBatch(value: string):
     batch_words = value
-  resource batch_hits = find(batch_words.trim(), visit) as shape Found else empty() when top(nav).name == "batch" && batch_pile == "" && batch_words.trim() != ""
+  resource batch_hits = find(batch_words.trim(), visit) as shape Found else empty() when showing == "batch" && batch_pile == "" && batch_words.trim() != ""
   derive batch_members = inner.id == batch_pile ? inner.all.map(m => m.s).filter(s => s.id != "") : []
   derive batch_spelling = batch_pile != "" || pending(batch_hits) ? "" : closest(batch_words.trim(), batch_hits)
-  derive batch_rows = batch_pile != "" ? batch_members.filter(s => s.title.toLowerCase().includes(batch_words.trim().toLowerCase())) : batch_words.trim() == "" ? on_it : batch_hits.series
+  // A title with no copy has nothing to edit here.
+  derive batch_rows = (batch_pile != "" ? batch_members.filter(s => s.title.toLowerCase().includes(batch_words.trim().toLowerCase())) : batch_words.trim() == "" ? on_it : batch_hits.series).filter(s => !online(s) && !told_of(s))
   action saveSeveral(tags: string, remove: bool, rating: string, replace: bool):
     if !pending(many_edits) && !chosen_ids.isEmpty():
       batch_wrong = ""
@@ -44,8 +45,8 @@ members App:
     if done.undo == "":
       batch_wrong = done.says
     else:
-      if top(nav).name == "batch":
-        nav = back(nav)
+      if showing == "batch":
+        nav = below
       step_back = done.undo
       undo_says = done.says
       undoable = "pile"
@@ -129,7 +130,4 @@ component Batch:
               column(width=24, height=24, border-width=2, border-radius=look.card_corner, border-style="solid", border-color=look.ink, align-items="center", justify-content="center"):
                 if ids.includes(s.id):
                   Drawn(name="icon.check", size=16, color=look.ink)
-          if skipped > 0:
-            Plain(says="Previous", press=turn(max(0, skipped - 30)), id="batch-prev")
-          if all.length > skipped + 30:
-            Plain(says="Next", press=turn(skipped + 30), id="batch-next")
+          Pager(id="batch", before=(skipped > 0), after=(all.length > skipped + 30), back=turn(max(0, skipped - 30)), next=turn(skipped + 30))

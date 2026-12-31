@@ -15,7 +15,7 @@ pub(crate) const MIHON: Action = Action {
     name: "mihon",
     says: "Review reading history from a local Mihon backup, bring it in, continue, or undo. No comics are copied",
     needs: &[
-        may("list", Kind::Yes, "Show saved Mihon imports for this shelf, newest first"),
+        may("list", Kind::Yes, "Show what you've brought in to this shelf from anywhere, newest first"),
         may("file", Kind::Text, "A local Mihon backup to review"),
         may("resolve", Kind::Text, "JSON from row id to a choice id, new or skip. Review again before confirming"),
         may("most", Kind::Number, "Rows to show, up to 500. The default is 50"),
@@ -36,10 +36,10 @@ const APPLY: &str = "history.apply";
 const UNDO: &str = "history.undo";
 
 fn receipt(operation: &str, effect: &str, job: Receipt) -> Answer {
-    let data = json!({"operation":operation, "effect":effect, "state":job.state, "confirm":"",
+    let data = json!({"operation":operation, "from":job.from, "effect":effect, "state":job.state, "confirm":"",
         "total":job.total,"committed":job.committed,"undone":job.undone,"skipped":job.skipped,"conflicts":job.conflicts,
         "uncertain":0,"rows":[],"next":0});
-    let mut text = format!("Mihon import {operation}\n{} of {} brought in", job.committed, job.total);
+    let mut text = format!("{} import {operation}\n{} of {} brought in", job.from, job.committed, job.total);
     match job.state.as_str() {
         "partial" => {
             let _ = write!(text, ". Continue with --resume {operation}");
@@ -92,16 +92,18 @@ fn journey(a: &Asked) -> R<Answer> {
         let mut rows = shelf.history_jobs(from, count + 1)?;
         let next = if rows.len() > count { from.saturating_add(count as u64) } else { 0 };
         rows.truncate(count);
-        let mut text = String::from("Saved Mihon imports");
+        let mut text = String::from("Saved imports");
         let mut jobs = vec![];
         for (operation, started, job) in rows {
             write!(
                 text,
-                "\n{operation} {started} {} ({} of {} brought in, {} reviewed for undo)",
-                job.state, job.committed, job.total, job.undone
+                "\n{operation} {} {started} {} ({} of {} brought in, {} reviewed for undo)",
+                job.from, job.state, job.committed, job.total, job.undone
             )?;
-            jobs.push(json!({"operation":operation,"started":started,"state":job.state,"total":job.total,
-                "committed":job.committed,"undone":job.undone,"skipped":job.skipped,"conflicts":job.conflicts}));
+            jobs.push(
+                json!({"operation":operation,"from":job.from,"started":started,"state":job.state,"total":job.total,
+                "committed":job.committed,"undone":job.undone,"skipped":job.skipped,"conflicts":job.conflicts}),
+            );
         }
         if jobs.is_empty() {
             text.push_str("\nNo imports on this page");
@@ -149,7 +151,7 @@ fn journey(a: &Asked) -> R<Answer> {
         if token.is_empty() || said != token {
             return Err("This backup, the choices or reading history changed. Review the backup again".into());
         }
-        let mut job = shelf.start_history(&operation, &mut review.items, review.skipped)?;
+        let mut job = shelf.start_history("Mihon", &operation, &mut review.items, review.skipped)?;
         shelf.advance_history(&operation, &mut job, "resume", batch)?;
         change.finish()?;
         return Ok(receipt(&operation, effect, job));

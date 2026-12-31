@@ -7,14 +7,15 @@ use crate::{
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{many, most},
     fetch::Line,
-    shelf::{Fact, Shelf},
+    shelf::{Fact, Shelf, receipts::Item},
 };
 use ferry_core::Print;
 use miniz_oxide::inflate::decompress_to_vec_with_limit;
-use plan::{Did, Plan};
+use plan::{Did, One, Plan};
 use row::Found;
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     fmt::Write as _,
     fs::{self, File},
     io::{Read, Write as _},
@@ -254,11 +255,32 @@ impl Brought {
             "filled": if whole { 0 } else { filled }, "same": same, "removed": removed, "left": left, "parts": parts,
             "private": hides, "scores": scores, "notes": notes, "rows": rows, "odd": odd
         });
-        for one in done {
-            one.says.into_iter().try_for_each(|(says, at)| shelf.note(&one.id, [says], at))?;
+        if whole {
+            for one in done {
+                one.says.into_iter().try_for_each(|(says, at)| shelf.note(&one.id, [says], at))?;
+                shelf.carry_on([one.id])?;
+            }
+            shelf.meet_all()?;
+        } else if !only {
+            record(shelf, &from, done, same + removed)?;
         }
         Ok(Answer::new(data, text))
     }
+}
+
+/// Writes down what a list changed, with a receipt, so it can be looked up and undone later.
+fn record(shelf: &Shelf, from: &str, done: Vec<One>, skipped: usize) -> R<()> {
+    let entries = shelf.entries()?;
+    let before: HashMap<_, _> = entries.iter().map(|e| (e.id, e)).collect();
+    let changed = done.into_iter().filter(|one| !one.says.is_empty());
+    let mut items: Vec<_> = changed.map(|one| Item::new(one.id, before.get(&one.id).copied(), one.says)).collect();
+    if items.is_empty() {
+        return Ok(());
+    }
+    let operation = Print::of(&serde_json::to_vec(&(from, shelf.folder(), shelf.history_snapshot()?, &items))?);
+    let (operation, all) = (operation.to_string(), items.len());
+    let mut job = shelf.start_history(from, &operation, &mut items, skipped)?;
+    shelf.advance_history(&operation, &mut job, "resume", all)
 }
 
 fn export(a: &Asked) -> R<Answer> {

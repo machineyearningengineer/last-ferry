@@ -62,6 +62,7 @@ impl Shelf {
                 self.set("changed", "1")?;
             }
         }
+        self.on_sites(work, &told.links)?;
         self.call(work, about)
     }
     /// What a work says about itself, to put in its signed list.

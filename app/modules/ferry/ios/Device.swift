@@ -1,4 +1,5 @@
 import UIKit
+import ExactAppModules
 import UniformTypeIdentifiers
 
 /// Comics live in the app's own Documents folder. The key and the index are kept where nobody tidies them away.
@@ -14,6 +15,8 @@ import UniformTypeIdentifiers
   /// A phone has no window to tidy.
   func clear() {}
   func bare(_ yes: Bool) {}
+  /// A phone moves its own focus. Only the pages are turned from here.
+  func steer(_ way: String) -> Bool { Stage.front?.does(way) ?? false }
   func pointed() -> String { "" }
   private var picker: Picker?
 
@@ -112,4 +115,11 @@ private nonisolated func keep(_ file: URL, in folder: URL) -> Bool {
   let (name, kind) = (file.deletingPathExtension().lastPathComponent, file.pathExtension)
   let names = ["\(name).\(kind)"] + (2...99).map { "\(name) \($0).\(kind)" }
   return names.contains { (try? FileManager.default.moveItem(at: file, to: folder.appending(path: $0))) != nil }
+}
+
+/// A phone draws its own.
+final class FocusRing: LocalFerry_FocusRing {
+  private let spot = ExactNativeView()
+  override var view: ExactNativeView { spot }
+  override func update(_ props: Props) {}
 }

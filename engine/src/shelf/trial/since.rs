@@ -9,7 +9,7 @@ pub(super) type Beside = (Vec<u8>, String, i64);
 impl Put {
     /// Only facts that a script can list, check and put back. The rest belong to their own actions.
     pub(super) fn supported(what: &str) -> Option<&str> {
-        matches!(what, "place" | "done" | "mark" | "fixed" | "way" | "maker").then_some(what)
+        matches!(what, "place" | "done" | "mark" | "star" | "fixed" | "way" | "maker").then_some(what)
     }
     pub(super) fn fact(&self, value: &str, at: i64) -> Fact {
         Fact { about: self.about.clone(), what: self.what.clone(), spot: self.spot, value: value.into(), at }
@@ -17,7 +17,7 @@ impl Put {
 }
 
 impl Shelf {
-    /// What this record belongs with: the same thing in every version of what it's about. `mark` tells bookmarks apart.
+    /// What this record belongs with: the same thing in every version of what it's about. `mark` tells pages apart.
     /// A choice belongs with the others for the same series.
     pub(super) fn goes_with(&self, put: &Put, mark: i64) -> R<Vec<Beside>> {
         if put.series() {
@@ -32,16 +32,15 @@ impl Shelf {
         };
         Ok(self.lines_of(&put.about)?.into_iter().map(|line| (line, kind.into(), at)).collect())
     }
-    /// Bookmarks you made or took off later than this.
+    /// Stars you gave or took off later than this, on a page or a chapter.
     pub(super) fn marks_since(&self, at: i64, back: &[Put]) -> R<Vec<Fact>> {
-        let sql = "select about, spot, value, at from yours.fact where at > ? and what = 'mark'";
-        let read = |r: &Row| {
-            Ok(Fact { about: r.get(0)?, what: "mark".into(), spot: r.get(1)?, value: r.get(2)?, at: r.get(3)? })
-        };
+        let sql = "select about, what, spot, value, at from yours.fact where at > ? and what in ('mark', 'star')";
+        let read =
+            |r: &Row| Ok(Fact { about: r.get(0)?, what: r.get(1)?, spot: r.get(2)?, value: r.get(3)?, at: r.get(4)? });
         let mut marks = self.db.all(sql, [at], read)?;
         // A newer edition can have its own edit after the corresponding script entry
         // but no later than the script's last change to a different page.
-        let sql = "select about, spot, value, at from yours.fact where what = 'mark'
+        let sql = "select about, what, spot, value, at from yours.fact where what = 'mark'
             and about = ? and spot = ? and at > ? and at <= ?";
         let mut seen: std::collections::HashSet<_> =
             back.iter().filter(|p| p.what == "mark").map(|p| p.fact(&p.value, p.at)).collect();
@@ -56,12 +55,12 @@ impl Shelf {
         }
         Ok(marks)
     }
-    /// Says these bookmarks again, in the same order, if one of them isn't what you made it any more.
+    /// Says these stars again, in the same order, if one of them isn't what you made it any more.
     pub(super) fn say_again(&self, marks: &[Fact]) -> R<()> {
-        let sql = "select 1 from yours.fact where about = ? and what = 'mark' and spot = ? and value = ?";
+        let sql = "select 1 from yours.fact where about = ? and what = ? and spot = ? and value = ?";
         let mut same = true;
         for f in marks {
-            same &= self.db.one(sql, params![f.about, f.spot, f.value], |_| Ok(()))?.is_some();
+            same &= self.db.one(sql, params![f.about, f.what, f.spot, f.value], |_| Ok(()))?.is_some();
         }
         if !same {
             let (times, now) = (ranks(marks.iter().map(|f| f.at)), self.tick()?);

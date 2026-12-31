@@ -1,0 +1,28 @@
+// The edge of a rail. It's the perforation, with a tab halfway down to take hold of. The whole edge can be dragged, a
+// little either side of the line, and a double click puts it back.
+use { side-line } from "local/ferry"
+use Dashes from "./parts.contract"
+use Look from "./style.contract"
+
+component Edge:
+  props:
+    // Which side of the rail it's on.
+    right: bool
+    held: bool
+    says: string
+    slid: action(number)
+    settled: action(string)
+    // How far it goes up past the rail, across the bar.
+    rise: number
+    id: string
+  inject:
+    look: Look
+  state near = false
+  action pointed(on: bool):
+    near = on
+  view:
+    column(position="absolute", top=-rise, bottom=0, left=(right ? "100%" : 0), width=16, translate=(right ? "-9px 0" : "-7px 0"), z-index=5, align-items="center", justify-content="center", hover=pointed, role="separator", aria-orientation="vertical", aria-label=says, testId=id):
+      column(position="absolute", top=0, bottom=0, left=7, width=2, pointer-events="none", aria-hidden=true):
+        Dashes(color=(held ? look.lamp : look.rule), down=true, up=false)
+      column(width=6, height=(held || near ? 48 : 40), position="relative", border-radius=99, background-color=(held ? look.lamp : near ? look.ink : look.sub), pointer-events="none", aria-hidden=true)
+      side-line(slid=slid, settled=settled, position="absolute", inset=0)

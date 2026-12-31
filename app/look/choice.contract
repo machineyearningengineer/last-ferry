@@ -1,5 +1,6 @@
 use Dashes, Drawn from "./parts.contract"
 use Look, Small, Strong, wear from "./style.contract"
+use { page-helm } from "local/ferry"
 
 type Pick = { id: string, says: string, icon: string }
 
@@ -54,35 +55,47 @@ component Names:
         for p in all key=p.id:
           Named(it=p, on=(p.id == is), pick=pick, id=id)
 
-// The route, with a handle. What you see is ours, and what you touch is the device's own slider, so it works with
-// a screen reader, a keyboard or a thumb.
+// The route, with a handle. It draws itself, so the handle is always right under your finger, and it works with a screen
+// reader and a keyboard too.
 component Dial:
   props:
-    n: number
+    on: number
+    last: number
     total: number
     rtl: bool
     dragged: action
     dropped: action
   inject:
     look: Look
-  derive been = max(0, min(n, total) - 1)
-  derive left = max(0, total - max(1, n))
+    mac: bool
+  // The keys are here.
+  state reached = false
+  action reach:
+    reached = true
+  action leave:
+    reached = false
+  action go(n: number):
+    if total > 1 && n >= 1 && n <= total:
+      dropped(n)
+  // The next pages you can’t see yet, or the ones before. Read right to left, on is to the left.
+  action keyed(key: string):
+    if key == "ArrowUp" || key == (rtl ? "ArrowLeft" : "ArrowRight"):
+      go(max(on, last) + 1)
+    elif key == "ArrowDown" || key == (rtl ? "ArrowRight" : "ArrowLeft"):
+      go(on - 1)
+    elif key == "Home":
+      go(1)
+    elif key == "End":
+      go(total)
   view:
-    column(flex=1, min-width=0, height=48, position="relative", justify-content="center"):
-      row(width="100%", padding="0 4px", box-sizing="border-box", align-items="center", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true):
-        if been > 0:
-          column(flex=been, min-width=0, height=2, background-color=look.pale)
-        column(width=22, height=22, flex-shrink=0, box-sizing="border-box", border-radius=99, background-color=look.lamp, border-width=3, border-style="solid", border-color=look.pale)
-        if left > 0:
-          column(flex=left, min-width=0):
-            Dashes(color=look.pale, down=false, up=false)
-      // iOS always counts a slider from the left, so right to left it's turned around.
-      // The box is what's clear, because a Mac draws its slider solid whatever it's told.
-      column(position="absolute", inset=0, justify-content="center", opacity=0.02):
-        if rtl:
-          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), rotate="180deg", width="100%", aria-label="Page", testId="slider")
-        else:
-          input(type="range", min=1, max=max(2, total), step=1, value=n, input=dragged, change=dropped, disabled=(total < 2), width="100%", aria-label="Page", testId="slider")
+    if mac:
+      // Tab stops at a box, and never at a view of our own.
+      column(flex=1, min-width=0, height=48, tabindex=(total > 1 ? 0 : -1), keydown=keyed, focus=reach, blur=leave, position="relative", testId="slider-keys"):
+        if reached:
+          column(position="absolute", inset=0, box-sizing="border-box", border-width=2, border-style="solid", border-color=look.pale, border-radius=look.pill_corner, pointer-events="none", aria-hidden=true)
+        page-helm(page=on, last=last, total=total, rtl=rtl, pale=look.pale, lamp=look.lamp, dragged=dragged, dropped=dropped, width="100%", height=48, testId="slider")
+    else:
+      page-helm(page=on, last=last, total=total, rtl=rtl, pale=look.pale, lamp=look.lamp, dragged=dragged, dropped=dropped, flex=1, min-width=0, height=48, testId="slider")
 
 // Some of it, from none to `most`. What you see is ours, and what you touch is the device's own slider.
 component Slide:

@@ -2,13 +2,15 @@ import AppKit
 import ExactAppModules
 
 /// Flow on a Mac: two fingers, a wheel, the arrow keys or a click.
-class FlowStage: ExactNativeView {
+class FlowStage: ExactNativeView, Ringed {
   var middle: (String) -> Void = { _ in }
   var open: (String) -> Void = { _ in }
   var near: () -> Void = {}
   /// Somebody has asked for less movement.
   var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
+  /// The one on the shelf. Exact's list of what can be reached only has its own parts in it.
+  static weak var front: FlowStage?
   let reel = Reel()
   private let glide = Glide()
   private var look = FlowLook(), jump = -1.0
@@ -130,22 +132,23 @@ class FlowStage: ExactNativeView {
   override var canBecomeKeyView: Bool { true }
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
+    if window != nil { Self.front = self }
     // The arrow keys work at once, unless somebody is typing.
     if let window, window.firstResponder === window { window.makeFirstResponder(self) }
   }
-  override func drawFocusRingMask() { NSBezierPath(roundedRect: focusRingMaskBounds, xRadius: 6, yRadius: 6).fill() }
-  override var focusRingMaskBounds: NSRect { reel.all.isEmpty ? .zero : reel.frame(reel.middle).insetBy(dx: -4, dy: -4) }
-  override func keyDown(with event: NSEvent) {
-    guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), !reel.all.isEmpty else { return super.keyDown(with: event) }
-    switch event.specialKey {
-    case .leftArrow: move(to: heading - 1)
-    case .rightArrow: move(to: heading + 1)
-    case .home: move(to: 0)
-    case .end: move(to: reel.all.count - 1)
-    case .carriageReturn, .enter: open(reel.all[reel.middle].id)
-    case _ where event.charactersIgnoringModifiers == " ": open(reel.all[reel.middle].id)
-    default: super.keyDown(with: event)
+  var ring: NSRect { reel.all.isEmpty ? .zero : reel.frame(reel.middle) }
+  /// The same as the shelf's other layouts, from the same list of keys. Up and down leave it.
+  func steer(_ way: String) -> Bool {
+    guard !reel.all.isEmpty else { return false }
+    switch way {
+    case "left": move(to: heading - 1)
+    case "right": move(to: heading + 1)
+    case "top": move(to: 0)
+    case "bottom": move(to: reel.all.count - 1)
+    case "start": open(reel.all[reel.middle].id)
+    default: return false
     }
+    return true
   }
 
   override func layout() {

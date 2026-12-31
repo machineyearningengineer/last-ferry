@@ -10,11 +10,11 @@ members App:
     clearFeedback()
     back()
   action toPrivacy:
-    nav = push(nav, path("privacy"))
+    openSheet("privacy", path("privacy"), "")
   action toFeedback:
     if draft_written ?? false:
       clearFeedback()
-    nav = push(nav, path("feedback"))
+    openSheet("feedback", path("feedback"), "")
   action clearFeedback:
     draft_edit()
     draft_category = "bug"
@@ -80,8 +80,6 @@ component Privacy:
   props:
     tall: number
     edge: number
-    feedback: action
-    audience: action
   inject:
     look: Look
   view:
@@ -90,12 +88,8 @@ component Privacy:
         column(gap=4):
           text("Ferry sends no usage or error reports", class=Strong, color=look.ink, testId="privacy-reports")
         column(gap=8):
-          text("Feedback", class=Strong, color=look.ink)
-          Plain(says="Write feedback", press=feedback, id="privacy-feedback")
-        column(gap=8):
           text("Reading and sharing", class=Strong, color=look.ink, testId="privacy-reading")
           text("Your devices get your reading history. Guests only get shared series.", class=Small, color=look.sub)
-          Plain(says="Shared series", press=audience, id="privacy-audience")
         text("Ferry doesn’t check for updates", class=Strong, color=look.ink, testId="privacy-updates")
 
 component Feedback:
@@ -138,7 +132,7 @@ component Feedback:
             for k in [Pick(id="bug", says="Problem", icon=""), Pick(id="idea", says="Idea", icon=""), Pick(id="accessibility", says="Accessibility", icon="")] key=k.id:
               Named(it=k, on=(category == k.id), pick=choose, id="feedback-kind")
           if category != "idea":
-            if more:
+            if more || expected != "" || steps != "" || workaround != "":
               Field(value=expected, typed=expectInstead, send=review, hint="What did you expect?", says="What did you expect?", id="feedback-expected")
               Field(value=steps, typed=reproduce, send=review, hint="How does it happen?", says="Steps to reproduce", id="feedback-steps")
               Field(value=workaround, typed=worked, send=review, hint="Did anything help?", says="What helped?", id="feedback-workaround")
@@ -156,6 +150,4 @@ component Feedback:
             text("Saved a copy. Nothing sent.", class=Small, color=look.ink, role="status", testId="feedback-saved")
           Go(says=(saving ? "Saving…" : saved && !save_failed ? "Save another copy" : "Save"), press=saveDraft, off=saving, id="feedback-save")
           Plain(says=(copied ? "Copied" : "Copy"), press=copyDraft, id="feedback-copy")
-          row(width="100%", gap=20):
-            Quiet(says="Edit", press=edit, id="feedback-edit")
-            Quiet(says="Discard", press=discard, id="feedback-discard")
+          Quiet(says="Discard", press=discard, id="feedback-discard")

@@ -17,7 +17,7 @@ final class PilePlace: LocalFerry_PilePlace {
 final class CoverPlace: LocalFerry_CoverPlace {
   private let slip = Slip()
   override var view: ExactNativeView { slip }
-  override func update(_ props: Props) { (slip.cover, slip.round) = (props.cover, CGFloat(Double(props.round.dropLast(2)) ?? 0)) }
+  override func update(_ props: Props) { (slip.round, slip.cover) = (CGFloat(Double(props.round.dropLast(2)) ?? 0), props.cover) }
 }
 
 /// Says a strip is there. It draws nothing either.

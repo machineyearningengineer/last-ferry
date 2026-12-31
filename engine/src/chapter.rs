@@ -6,6 +6,8 @@ use number::{Number, ONE, Sort, cut, numbers, part, said, value};
 use std::collections::BTreeMap;
 
 mod number;
+mod pictures;
+pub(crate) use pictures::{cover, jacket};
 
 /// What a name says.
 #[derive(Clone, Debug, Default, PartialEq)]

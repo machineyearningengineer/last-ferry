@@ -19,11 +19,12 @@ import UniformTypeIdentifiers
   func clear() {
     for window in NSApp.windows where window.styleMask.contains(.titled) && window.sheetParent == nil {
       (window.titleVisibility, window.titlebarSeparatorStyle) = (.hidden, .none)
-      Self.part(window.toolbar)
+      settle(window)
       ComicDrop.install(in: window) { [weak self] files, pile in self?.drop(files, pile: pile) ?? false }
     }
     Feel.shared.start()
-    guard bars == nil else { return }
+    Steer.shared.start()
+    guard bars.isEmpty else { return }
     // Pressing outside a sheet closes it, the same as its own Close. It only closes: whatever was pressed isn't pressed too.
     outside = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
       guard let window = event.window, let sheet = window.attachedSheet, sheet.attachedSheet == nil,
@@ -31,34 +32,43 @@ import UniformTypeIdentifiers
       sheet.cancelOperation(nil)
       return nil
     }
-    // Route sheets own Escape and Close.
-    shortcuts = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      guard let self, !self.reading, !self.open, let window = event.window, window === self.front,
-            window.isKeyWindow, window.attachedSheet == nil, !event.isARepeat,
-            SearchKey.accepts(event.characters, event.modifierFlags, editing: window.firstResponder is NSText),
-            let item = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first,
-            item.isEnabled, item.searchField.isEnabled else { return event }
-      item.beginSearchInteraction()
-      return nil
-    }
-    bars = NotificationCenter.default.addObserver(forName: NSToolbar.willAddItemNotification, object: nil, queue: .main) { _ in
-      // Every button is on it by the time this runs.
-      Task { @MainActor in NSApp.windows.forEach { Self.part($0.toolbar) } }
+    // AppKit puts the buttons back where it likes them whenever it lays the window out.
+    bars = [NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didEndSheetNotification].map {
+      NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { NSApp.windows.forEach { self?.settle($0) } }
+      }
     }
     // A Mac won't quit, or turn off, while a sheet is open. Nothing on ours is worth waiting for.
     sheets = NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { _ in
       Task { @MainActor in NSApp.windows.forEach { $0.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
     }
   }
-  private var bars: (any NSObjectProtocol)?, sheets: (any NSObjectProtocol)?, shortcuts: Any?, outside: Any?
+  private var bars: [any NSObjectProtocol] = [], sheets: (any NSObjectProtocol)?, outside: Any?
   /// Only a sheet of ours. One that asks a question, or picks a file, waits for an answer.
   private static func closes(_ sheet: NSWindow) -> Bool {
     !(sheet is NSPanel) && String(describing: type(of: sheet)) == "MacRouteSheet"
   }
 
+  /// The bar across the top is drawn on the page, 52 high, and the window's three buttons sit in the middle of it. The strip
+  /// they're in is made as tall as the bar, or the part of them past its foot couldn't be pressed.
+  private func settle(_ window: NSWindow) {
+    guard window.styleMask.contains(.titled), window.sheetParent == nil, window.titleVisibility == .hidden, window.toolbar == nil,
+          !window.styleMask.contains(.fullScreen),
+          let first = window.standardWindowButton(.closeButton), let strip = first.superview, let holder = strip.superview, let all = holder.superview else { return }
+    let tall: CGFloat = 52
+    holder.frame = NSRect(x: 0, y: all.bounds.height - tall, width: all.bounds.width, height: tall)
+    strip.frame = holder.bounds
+    for (n, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+      guard let one = window.standardWindowButton(kind) else { continue }
+      one.setFrameOrigin(NSPoint(x: 20 + CGFloat(n) * 20, y: (tall - one.frame.height) / 2))
+    }
+  }
+
+  func steer(_ way: String) -> Bool { Steer.shared.go(way) }
+  /// Where the pointer is, or what the keyboard is on if a key asked.
   func pointed() -> String {
     guard let window = front, let page = window.contentView else { return "" }
-    let at = window.mouseLocationOutsideOfEventStream
+    let at = Steer.shared.place ?? window.mouseLocationOutsideOfEventStream
     return page.bounds.contains(at) ? "\(at.x) \(page.bounds.height - at.y)" : ""
   }
 
@@ -90,23 +100,6 @@ import UniformTypeIdentifiers
       bar.animator().alphaValue = to
     }
   }
-  // AppKit keeps Search last and can collapse it to a button. Use the live
-  // field's leading edge so a menu stays next to the commands at either width.
-  func menuInset() -> Int64 {
-    guard let window = NSApp.keyWindow ?? front,
-          let item = window.toolbar?.visibleItems?.compactMap({ $0 as? NSSearchToolbarItem }).first else { return 0 }
-    let field = item.searchField
-    guard field.window === window, !field.isHiddenOrHasHiddenAncestor, field.bounds.width > 0 else { return 44 }
-    let x = field.convert(field.bounds, to: nil).minX
-    return Int64(max(0, window.frame.width - x).rounded())
-  }
-
-  /// The name used to hold the buttons over on the right. Now a space does, with Back on the other side of it.
-  private static func part(_ bar: NSToolbar?) {
-    guard let bar, !bar.items.isEmpty, !bar.items.contains(where: { $0.itemIdentifier == .flexibleSpace }) else { return }
-    bar.insertItem(withItemIdentifier: .flexibleSpace, at: bar.items.prefix { $0.isNavigational }.count)
-  }
-
   private nonisolated static let kept = home.appending(path: "comics")
   /// Nothing, if you chose a folder and it's gone.
   nonisolated static var comics: URL? {

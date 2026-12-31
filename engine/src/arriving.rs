@@ -194,7 +194,8 @@ pub(crate) fn forget(a: &Asked) -> R<Answer> {
     mine.iter().try_for_each(|note| coming::drop(&shelf, note))?;
     change.commit()?;
     coming::tidy(&shelf)?;
-    let all = mine.len() + keeping::forget(a.home, &shelf, id)?;
+    let left_out = a.text("of").map_or(Ok(0), |of| keeping::skip(a.home, &shelf, of, id))?;
+    let all = mine.len() + keeping::forget(a.home, &shelf, id)? + left_out;
     let text = format!("{} won't be copied. Finished ones are still yours", many(all as u64, "work"));
     Ok(Answer::new(json!({ "forgotten": all }), text))
 }
@@ -230,7 +231,8 @@ pub(crate) fn coming(a: &Asked) -> R<Answer> {
     if rows.is_empty() {
         text += "Nothing is arriving";
     }
-    Ok(Answer::new(json!({ "coming": rows }), text.trim_end().into()))
+    let landed = keeping::landed(a.home, &shelf)?;
+    Ok(Answer::new(json!({ "coming": rows, "landed": landed }), text.trim_end().into()))
 }
 
 /// One cover on its way: the chapter that's arriving now, and how many of its series come after it.

@@ -15,7 +15,7 @@ fn what_you_type_is_what_it_means() {
     // Half typed, or something it can't be.
     let odd = Asks::read("tag: is:good opened:12-2026 is:new");
     assert_eq!((odd.all.len(), odd.odd.len()), (1, 3));
-    assert_eq!(odd.odd[1], "`is:` can be new, reading, read, unread, saved, private");
+    assert_eq!(odd.odd[1], "`is:` can be new, reading, read, unread, updated, saved, private, nocopy");
     assert_eq!(Asks::read("  "), Asks::default());
 }
 
@@ -73,6 +73,38 @@ fn each_filter_does_what_it_says() {
     assert_eq!((&odd["words"], &odd["where"][0]["text"]), (&json!("ash"), &json!("tag:horror")));
     assert!(odd["odd"][0].as_str().unwrap().starts_with("`is:` can be new"));
     assert_eq!(home.ask("series", json!({})).unwrap().get("where"), None::<&Value>);
+}
+
+#[test]
+fn a_new_chapter_of_something_you_read_is_found_until_you_read_it() {
+    let home = Home::new("updated");
+    let dated = |at: &str, n: u8, ahead: bool| {
+        home.put(at, n);
+        let hour = std::time::Duration::from_secs(3600);
+        let now = std::time::SystemTime::now();
+        let file = std::fs::File::options().write(true).open(home.0.join("comics").join(at)).unwrap();
+        file.set_modified(if ahead { now + hour } else { now - hour }).unwrap();
+    };
+    let count = || home.ask("state", json!({})).unwrap()["updated"].as_u64().unwrap();
+    let updated = || titles(&home, json!({ "where": "is:updated" }));
+    for (n, at) in ["Ash/1.cbz", "Ash/2.cbz", "Birch/1.cbz", "Cedar/1.cbz"].into_iter().enumerate() {
+        dated(at, n as u8 + 1, false);
+    }
+    let ids = home.series();
+    read(&home, &ids["Ash"], false);
+    read(&home, &ids["Birch"], false);
+    assert_eq!((updated(), count()), (vec![], 0), "what was here when you read isn't new");
+    // Birch was finished, and Cedar was never opened.
+    dated("Birch/2.cbz", 11, true);
+    dated("Cedar/2.cbz", 12, true);
+    // Another edition of a chapter you had.
+    dated("Ash/2 [Red].cbz", 13, true);
+    home.series();
+    assert_eq!((updated(), count()), (vec!["Birch".into()], 1));
+    assert_eq!(titles(&home, json!({ "where": "is:reading -is:updated" })), ["Ash"]);
+    let works = home.ask("shelf", json!({ "series": ids["Birch"] })).unwrap();
+    home.ask("read", json!({ "release": works["works"][1]["release"], "page": 1 })).unwrap();
+    assert_eq!((updated(), count()), (vec![], 0), "you've read it");
 }
 
 #[test]

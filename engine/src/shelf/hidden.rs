@@ -274,7 +274,9 @@ impl Shelf {
                     continue;
                 }
                 if !checked {
+                    self.meet(id)?;
                     self.follow(id)?;
+                    self.carry_place(id, false)?;
                 }
                 let now = self.hides(&Known { id, place: &place, title: &title }, was)?;
                 self.db.run("update series set private = ?, checked = 1 where id = ?", params![now, id])?;

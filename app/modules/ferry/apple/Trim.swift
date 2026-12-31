@@ -39,6 +39,17 @@ enum Trim {
       // A sliver is left on, so nothing touches the side of the screen.
       return Double(max(0, ((0..<far).first { !plain($0) } ?? far) - 2)) / Double(lines)
     }
+    // Only a page that's dark in every corner is on black paper. A scan can have a shadow down one side.
+    let paper = [0, wide - 1, (tall - 1) * wide, tall * wide - 1].allSatisfy { dots[$0] < 25 } ? 0 : 255
+    /// Whether any line across the middle has something on it.
+    func marked(_ lines: Int, _ long: Int, _ dot: (Int, Int) -> UInt8) -> Bool {
+      let (skip, ends) = (Int(Double(lines) * deep), Int(Double(long) * deep))
+      return (skip..<lines - skip).contains { line in
+        (ends..<long - ends).count { abs(Int(dot(line, $0)) - paper) > faint } * 100 > long
+      }
+    }
+    // A blank page has no edges to take off. It stays as big as the page beside it.
+    guard marked(tall, wide, { dots[$0 * wide + $1] }) || marked(wide, tall, { dots[$1 * wide + $0] }) else { return whole }
     let left = edge(wide, tall) { dots[$1 * wide + $0] }, right = edge(wide, tall) { dots[$1 * wide + wide - 1 - $0] }
     let top = edge(tall, wide) { dots[$0 * wide + $1] }, bottom = edge(tall, wide) { dots[(tall - 1 - $0) * wide + $1] }
     return CGRect(x: left, y: top, width: 1 - left - right, height: 1 - top - bottom)

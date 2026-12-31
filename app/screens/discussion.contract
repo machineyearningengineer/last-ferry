@@ -18,7 +18,7 @@ members App:
   state talk_note = ""
   state talk_visit = 0
   state talk_writers: Community[16] = []
-  derive talking = top(nav).name == "discussion" && talk_release != ""
+  derive talking = showing == "discussion" && talk_release != ""
   derive talk_scope = all_talk ? "all:" + communities.map(g => g.key).join(",") : community
   resource talk_data = readTalk(talk_scope, talk_release, talk_visit) as shape Conversation else empty() when talking && community != ""
   derive talk_ready = talking && community != "" && talk_data.group == talk_scope && talk_data.release == talk_release && !pending(talk_data) && !failed(talk_data)
@@ -38,7 +38,7 @@ members App:
       talk_note = ""
       talk_warning = ""
       talk_visit = talk_visit + 1
-      nav = push(nav, path("discussion"))
+      openSheet("discussion", path("discussion"), "")
   action discussHere:
     if ready:
       toDiscussion(release, it.label == "" ? it.title : it.label, on)
@@ -101,6 +101,7 @@ component Discussion:
     combined: bool
     combine: action
     current: string
+    session: string
     posts: ThreadView
     loading: bool
     busy: bool
@@ -121,6 +122,8 @@ component Discussion:
   state composing = false
   state review = ""
   state taking = ""
+  state reviewed_in = ""
+  derive reviewed = reviewed_in == session && review == current && current != ""
   state limit = 25
   derive room = first(groups.filter(g => !combined && g.key == current).map(g => g.title)) ?? ""
   derive messages = page_only ? posts.messages.filter(m => m.page == some(page)) : posts.messages
@@ -162,18 +165,21 @@ component Discussion:
     taking = ""
   action checkWords:
     if by.trim() != "" && words.trim() != "" && !busy:
+      reviewed_in = session
       review = current
   action editWords:
     review = ""
   action sign:
-    if review == current && !busy:
+    if reviewed && !busy:
       post(review, release, by, words, page_only ? page : 0)
       resetDraft()
   action askRetract(id: string):
+    reviewed_in = session
     taking = id
   action takeBack:
-    retract(current, release, taking)
-    taking = ""
+    if reviewed_in == session && taking != "" && !busy:
+      retract(current, release, taking)
+      taking = ""
   action filterHere:
     page_only = !page_only
     resetDraft()
@@ -213,7 +219,7 @@ component Discussion:
         else:
           if composing:
             text(`Anyone with access to ${room} can read your signed comment, including anyone who gets a copy.`, class=Small)
-            if review == current:
+            if reviewed:
               text(current, class=Small, color=look.sub)
               text(page_only ? `${label}, Page ${page}` : label, class=Strong)
               text(by, class=Strong)
@@ -251,7 +257,7 @@ component Discussion:
                 text(m.say)
                 text(match m.page { case some(n) => `Page ${n}, ${m.votes} votes`, case none => `${m.votes} votes` }, class=Small, color=look.sub)
                 if !combined && m.by == posts.mine && posts.mine != "":
-                  if taking == m.id:
+                  if reviewed_in == session && taking == m.id:
                     text("Copies people already have may keep the words.", class=Small)
                     Plain(says="Confirm retraction", press=takeBack, id="talk-confirm-retract")
                     Plain(says="Cancel", press=askRetract(""), id="talk-cancel-retract")

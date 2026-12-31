@@ -1,0 +1,14 @@
+use { hopping-boat } from "local/ferry"
+use Look from "./style.contract"
+
+// The ferry, where the shelf has nothing on it yet. It hops as it comes in, and again when you tap it.
+component Boat:
+  inject:
+    look: Look
+    reduced: bool
+  state hops = 0
+  action hop:
+    hops = hops + 1
+  view:
+    button(press=hop, appearance="none", width=56, height=56, aria-hidden=true, testId="boat"):
+      hopping-boat(ink=look.ink, lamp=look.lamp, hops=hops, calm=reduced, width=56, height=56, pointer-events="none", aria-hidden=true)

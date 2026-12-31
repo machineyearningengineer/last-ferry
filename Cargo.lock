@@ -484,6 +484,7 @@ dependencies = [
  "ferry-discussion",
  "ferry-integrations",
  "ferry-look",
+ "ferry-typed",
  "getrandom 0.4.4",
  "lepton_jpeg",
  "minicbor",
@@ -518,6 +519,16 @@ name = "ferry-mldsa"
 version = "0.1.0"
 dependencies = [
  "ml-dsa",
+]
+
+[[package]]
+name = "ferry-typed"
+version = "0.1.0"
+dependencies = [
+ "curve25519-dalek",
+ "ferry-core",
+ "proptest",
+ "sha2",
 ]
 
 [[package]]

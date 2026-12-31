@@ -6,6 +6,7 @@ mod format;
 mod grid;
 mod look;
 mod rules;
+mod sheets;
 mod ship;
 mod strays;
 

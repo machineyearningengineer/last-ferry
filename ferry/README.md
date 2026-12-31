@@ -21,7 +21,7 @@ ferry find "nihgt gardn" ~/Comics     # Night Garden (3 works)
 
 `find` takes any part of a name, who made it or a tag, in any language.
 
-`ferry marks --most 20 --json ~/Comics` returns your latest bookmarks. Pass the exact `next` string to `--before` to continue. Stop when `next` is null. Scripts and MCP clients use the same string as `before`. Older numeric timestamps still work, but can skip bookmarks made in the same millisecond.
+`ferry marks --most 20 --json ~/Comics` returns the pages and chapters you starred, latest first. A whole chapter has `page: null`. Add `--series ID` for one series. `ferry note RELEASE --page 3 --note 'Look again' ~/Comics` keeps a note on a page, and `ferry notes` lists them. An agent isn’t offered either one. `ferry notebook --to ~/Notes ~/Comics` writes all of it as Markdown, one file for each series, and what you drew as SVG in `Drawings`. Run it again to bring the files up to date. It never changes a file you wrote or edited. Pass the exact `next` string to `--before` to continue. Stop when `next` is null. Scripts and MCP clients use the same string as `before`. Older numeric timestamps still work, but can skip bookmarks made in the same millisecond.
 
 ```sh
 ferry share --network ~/Comics        # your own devices can reach it now. Nobody else can
@@ -45,7 +45,7 @@ ferry resume ~/Comics                 # asks only for the rest
 ```sh
 ferry share --network ~/Comics        # leave this running on your computer
 ferry pair ~/Comics                   # second terminal, same folder. The link works once for 10 minutes
-ferry join 'LINK' ~/Comics            # on that one. Now both know what you've read
+ferry join 'LINK' ~/Comics            # on that one, or the 8 digits it printed. Now both know what you've read
 ferry sync --folder ~/Cloud ~/Comics  # for devices that are never on together
 ferry sync --shelves ~/Comics         # lists the whole library here too, without its pages
 ```

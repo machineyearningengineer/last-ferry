@@ -1,5 +1,5 @@
 //! Does what's written down: fetches each comic, one at a time, and notes how it went.
-use super::{Jobs, waits};
+use super::{Jobs, live, waits};
 use crate::{
     R,
     answers::{hex, many},
@@ -12,7 +12,7 @@ use crate::{
     wanted::{Never, Wanted, wanted},
 };
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::{cell::RefCell, collections::HashSet};
 
 /// How many comics in a row may fail before the rest wait too. One bad file shouldn't hold up a series.
 const BAD: usize = 2;
@@ -109,7 +109,10 @@ fn one(by: &Copier, jobs: &Jobs, row: &Value, kept: &mut usize, between: &dyn Fn
         let never = never.iter().map(|(title, why)| json!({ "title": title, "why": why }));
         never.chain(odd.iter().cloned()).collect()
     };
-    let go = || jobs.wants(id);
+    // The one that's arriving. You may stop it alone.
+    let current = RefCell::new(String::new());
+    let on = live::On(id);
+    let go = || jobs.wants(id) && !jobs.skips(id, &current.borrow());
     jobs.tell(id, json!({ "all": all.len(), "why": null, "odd": told(&odd) }))?;
     let mut keeper = Keeper {
         shelf,
@@ -121,6 +124,7 @@ fn one(by: &Copier, jobs: &Jobs, row: &Value, kept: &mut usize, between: &dyn Fn
         new: HashSet::new(),
         again: true,
         go: &go,
+        far: &|part| on.far(part),
     };
     let (mut done, mut failed, mut why, mut known) = (Done::default(), 0, None, row["place"].is_string());
     for book in &all {
@@ -135,23 +139,31 @@ fn one(by: &Copier, jobs: &Jobs, row: &Value, kept: &mut usize, between: &dyn Fn
         if odd.iter().any(|one| one["id"] == book.id.as_str()) {
             continue;
         }
-        if !go() {
+        if !jobs.wants(id) {
             return Ok(End::Left);
         }
+        if jobs.skips(id, &book.keep) {
+            continue;
+        }
+        current.replace(book.keep.clone());
+        on.start(&book.keep);
         jobs.tell(id, json!({ "now": book.title, "have": done.had + done.kept }))?;
         let mut leave = |why: String| {
-            odd.push(json!({ "id": book.id, "title": book.title, "why": why }));
+            odd.push(json!({ "id": book.id, "keep": book.keep, "title": book.title, "why": why }));
             jobs.tell(id, json!({ "odd": told(&odd) }))
         };
         match fetch(by, &mut keeper, book, &mut done) {
             Ok(came) => {
                 (failed, *kept) = (0, *kept + usize::from(came));
-                if let Some((_, why)) = done.odd.pop() {
-                    leave(why)?;
+                match done.odd.pop() {
+                    Some((_, why)) => leave(why)?,
+                    None => live::land(&server, book),
                 }
             }
             Err(e) if matches!(e.downcast_ref(), Some(Fail::Login)) => return Err(e),
-            Err(_) if !go() => return Ok(End::Left),
+            Err(_) if !jobs.wants(id) => return Ok(End::Left),
+            // You stopped only this one.
+            Err(_) if !go() => {}
             Err(e) if matches!(e.downcast_ref(), Some(Fail::Nothing)) && missing(jobs, id, &book.id)? => {
                 leave(e.to_string())?;
             }

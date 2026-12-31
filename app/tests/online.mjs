@@ -1,0 +1,58 @@
+// What the shelf says about series you've started on a server. Everything it needs is on this device.
+import assert from "node:assert/strict"
+import { registerHooks } from "node:module"
+
+const note = (at, book, more) => ({ id: `online/${at}/${book}`, page: 7, count: 20, done: false, title: "Chapter 3 · Moth", series: "Blue Hour", when: 500, at, ...more })
+const asked = []
+let notes = [], servers = [{ at: "s1.top", title: "Attic" }], here = [], broken = false
+export async function ask({ name, told }) {
+  const { list, at } = JSON.parse(told)
+  asked.push(name)
+  if (name === "online-reader" && list) { if (broken) throw Error("Unreadable"); return JSON.stringify(notes) }
+  // With no place to go, this is only the list of servers. With one, it would ask the server.
+  if (name === "browse") { assert.equal(at, undefined); return JSON.stringify({ servers }) }
+  if (name === "reading") return JSON.stringify({ series: here })
+  // Whether it's a title on your list. None of these are.
+  if (name === "whose") return JSON.stringify({ is: null, maybe: null })
+  throw Error(`Unexpected ${name}`)
+}
+function unexpected() { throw Error("Unexpected bridge call") }
+export { unexpected as pointed, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder, unexpected as notebookPlace,
+  unexpected as open, unexpected as save, unexpected as streamPage, unexpected as uncarry }
+
+async function check() {
+  const hook = registerHooks({
+    resolve(name, context, next) {
+      return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
+    },
+  })
+  const { reading, startedOnline, onlineSeries } = await import("../app.ts").finally(() => hook.deregister())
+  const shelf = async () => (await reading(0)).map(({ s }) => s.id)
+  const mine = { id: "1", title: "Blue Hour", here: 3, chapters: 3, missing: 0, read: 1, cover: "aa", first: "r1", now: null, when: 400_000 }
+
+  here = [mine]; notes = [note("s1.a", "b3")]
+  assert.deepEqual(await shelf(), ["online/s1.a", "1"], "The same name is still two series, latest first")
+  here = [{ ...mine, when: 600_000 }]
+  assert.deepEqual(await shelf(), ["1", "online/s1.a"])
+  const [one] = await startedOnline(0)
+  assert.equal(one.title, "Blue Hour")
+  assert.deepEqual([one.now.release, one.now.label, one.now.page, one.now.pages], ["online.b3.s1.a", "Chapter 3", 7, 20])
+
+  here = []
+  notes = [note("s2.a", "b1"), note("", "b1"), note("s1.b", "b1", { when: 0 })]
+  assert.deepEqual(await shelf(), [], "A server you've left, a loose chapter and one you marked unread")
+
+  notes = [note("s1.a", "b3", { done: true, next: "online.b4.s1.a", nextTitle: "Chapter 4 · Moth" }), note("s1.a", "b2", { when: 400 })]
+  assert.deepEqual((await startedOnline(0)).map(s => [s.now.release, s.now.label, s.now.page]), [["online.b4.s1.a", "Chapter 4", null]], "Once each, at what comes next")
+  notes = [note("s1.a", "b3", { done: true, next: "" })]
+  assert.deepEqual(await shelf(), [], "Nothing is left of it")
+  notes = [note("s1.a", "b3", { done: true })]
+  assert.deepEqual((await startedOnline(0)).map(s => s.now.release), [null], "Nobody knows what comes next, so it opens its chapters")
+  assert.equal((await onlineSeries("s1.a", "s1.a", "Blue Hour", 0)).after, "online/s1.a/b3")
+
+  here = [mine]; broken = true
+  assert.deepEqual(await shelf(), ["1"], "Trouble with one never hides the other")
+  assert.deepEqual([...new Set(asked)].sort(), ["browse", "online-reader", "reading", "whose"])
+  console.log("ok   what you've started online")
+}
+check()

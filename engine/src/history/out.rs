@@ -24,9 +24,9 @@ use std::{
 
 /// What can go in and out this way. A file can come from anybody, so it can't remove a comic or open one that's private, and
 /// it says nothing about your devices.
-const PARTS: [&str; 15] = [
-    "place", "done", "mark", "fixed", "entry", "title", "state", "upto", "began", "ended", "off", "link", "joined",
-    "is", "score",
+const PARTS: [&str; 19] = [
+    "place", "done", "mark", "star", "fixed", "entry", "title", "state", "upto", "began", "ended", "off", "link",
+    "joined", "is", "score", "jot", "jotted", "kept-in",
 ];
 fn goes(fact: &Fact) -> bool {
     let private = fact.what == "private" && fact.spot != 0 && ["1", "name", "chapter"].contains(&fact.value.as_str());

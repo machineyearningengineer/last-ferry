@@ -1,7 +1,8 @@
-// How wide a page of a server's turned out to be for its height. `key` is what the page is known by.
-type PageSize = { key: string, ratio: number }
 // The pages you can see: the first and the last.
+type PageSize = { key: string, ratio: number }
 type Spot = { at: number, last: number }
+// What somebody highlighted: the words, if there are any, and a box for each line.
+type Lit = { quote: string, boxes: string }
 
 // One cover in Flow. `part` is how much of it is here.
 type Shown = { id: string, says: string, cover: string, layers: string[3], part: number, sending: bool }
@@ -13,10 +14,6 @@ module:
   async ask(name: string, told: string) -> string
   // Only a local discussion folder the reader picked for this public key during this session.
   async discussion(action: string, group: string, told: string) -> string
-  // Your place, bookmarks and direction in a chapter on a server. They stay on this device.
-  async onlinePlace(told: string) -> string
-  // How big a server's page is. It has to be fetched to know, and then it's ready to show.
-  async onlineShape(page: string) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
   stream copying: string latest-value
@@ -38,18 +35,26 @@ module:
   async folder() -> string
   async carried() -> string
   async uncarry() -> bool
+  // The folder what you kept is written to. `how` is "choose", "where" or "stop". Says where it is: nothing if there isn't one, or
+  // "/" if it can't be used now.
+  async notebookPlace(how: string) -> string
   // While you read on a Mac, the window's own buttons go away with the rest of the controls. A phone has none.
   async bare(yes: bool) -> bool
   // Where the pointer is in the window, as "x y" from the top left. Nothing, on a device without one.
   async pointed() -> string
-  // Room to the right of the shelf commands in the current window.
-  async menuInset() -> int
+  // Moves what the keyboard is on, or turns the page: `way` is an id from the list of keys. Says whether anything moved.
+  async steer(way: string) -> bool
   // Takes the book with this cover off the shelf, and says whether it did. It opens at your page once the reader has one, and
   // takes itself away. Open the reader either way.
   async take(cover: string) -> bool
   // Closes the book that's open, and says whether it did. It goes back to where that cover is on the next screen. Leave the
   // reader either way, once this has answered.
   async put(cover: string) -> bool
+  // The ring round what the keyboard is on. It's drawn over everything, wherever this is.
+  view focus-ring:
+    prop line: string
+    prop edge: string
+    prop round: string
   // Where a Finder drop adds the imported series to a pile.
   view pile-place:
     prop pile: string
@@ -57,8 +62,50 @@ module:
   view cover-place:
     prop cover: string
     prop round: string
+  // The line between two sides, to drag. `slid` says how far across the window it is, out of 100.
+  // `settled` says "back" for a double click, which puts it where it started.
+  view side-line:
+    event slid(x: number)
+    event settled(nothing: string)
   // A strip is on the screen. It isn't a book, so one that's been taken off the shelf only fades into it.
   view strip-place:
+  // The ferry. `hops` goes up for another hop.
+  view hopping-boat:
+    prop ink: string
+    prop lamp: string
+    prop hops: number
+    prop calm: bool
+  // Inside a sheet, says which stage it's on. The sheet glides to its next height instead of jumping. It draws nothing.
+  view sheet-glide:
+    prop stage: string
+    prop calm: bool
+  // Where the big heading of a page ends. It draws nothing.
+  view fold-mark:
+  // Slides whatever it's inside down from its top edge as that mark goes past it, a point for a point. `list` is the page's
+  // testId, and `calm` is for somebody who doesn't want things to slide. It draws nothing.
+  view fold-bar:
+    prop list: string
+    prop calm: bool
+    // All of it is there, or it isn't any more.
+    event folded(on: bool)
+  // One page, open for writing. `tool` is light or pen, `marks` is everything kept in the chapter, and `again` goes up to
+  // forget what couldn't be saved.
+  view page-desk:
+    prop source: string
+    prop page: number
+    prop marks: string
+    prop tool: string
+    prop chosen: string
+    prop again: number
+    event lit(it: Lit)
+    event drew(line: string)
+    // Pressed on something that's kept, or on nothing.
+    event chose(id: string)
+  // What's kept on one page of a strip. It only draws.
+  view page-marks:
+    prop source: string
+    prop page: number
+    prop marks: string
   view long-page:
     prop source: string
     event measured(size: PageSize)
@@ -74,8 +121,12 @@ module:
     event ready(nothing: string)
   // Turns pages, one at a time or two on an open book. `turn` is curl, slide, fade or none. `jump` goes up to go to `page`.
   view book-pages:
+    // A chord, what it does and what that's called, a line each.
+    prop keys: string
     prop rows: string
     prop base: string
+    // What's kept on its pages.
+    prop marks: string
     prop page: number
     prop jump: number
     prop rtl: bool
@@ -88,14 +139,29 @@ module:
     prop after: bool
     // Leaves out the blank edges of a page that's on its own.
     prop trim: bool
+    // What you chose about which pages sit side by side, for a chapter whose shapes aren't known yet.
+    prop shift: string
     event turned(spot: Spot)
     // Past the end is 1, and before the start is -1.
     // 1 opens the next chapter. -1 crosses a page boundary. -2 selects the previous chapter.
     event beyond(way: number)
     event shortcut(key: string)
     event middle(nothing: string)
+    // Keys come here now, because somebody pressed on it or moved to it.
+    event front(nothing: string)
     // Held down, or pressed with the other button.
     event held(page: number)
+  // The route under a page, with a handle you can drag. `page` and `last` are the pages you can see.
+  view page-helm:
+    prop page: number
+    prop last: number
+    prop total: number
+    prop rtl: bool
+    prop pale: string
+    prop lamp: string
+    // The handle is over another page, and nothing has turned yet. A drop always comes after it.
+    event dragged(page: number)
+    event dropped(page: number)
   // Covers side by side, with the middle one facing you. `jump` goes up to bring `go` to the middle.
   view cover-flow:
     prop all: Shown[]

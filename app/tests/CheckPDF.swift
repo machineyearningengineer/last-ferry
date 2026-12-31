@@ -24,9 +24,12 @@ import ImageIO
     precondition((page.width, page.height) == (red ? (180, 300) : (300, 180)))
     let canvas = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-    canvas.draw(page, in: CGRect(x: -page.width / 2, y: -page.height / 2, width: page.width, height: page.height))
-    let pixel = canvas.data!.assumingMemoryBound(to: UInt8.self)
-    precondition(pixel[red ? 0 : 2] > 220 && pixel[1] < 20 && pixel[red ? 2 : 0] < 20)
+    // The page fills its picture, all the way into the corners.
+    for (x, y) in [(page.width / 2, page.height / 2), (3, 3), (page.width - 4, page.height - 4)] {
+      canvas.draw(page, in: CGRect(x: -x, y: -y, width: page.width, height: page.height))
+      let pixel = canvas.data!.assumingMemoryBound(to: UInt8.self)
+      precondition(pixel[red ? 0 : 2] > 220 && pixel[1] < 20 && pixel[red ? 2 : 0] < 20)
+    }
   }
 
   // CI has already built the reader. Ask it to open the generated pictures in a fresh shelf.

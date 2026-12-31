@@ -18,6 +18,8 @@ fn requests_are_read_exactly() {
         Thing::Line(None),
         Thing::Line(Some(print)),
         Thing::Pair(print),
+        Thing::Meet(print),
+        Thing::Met(print),
         Thing::State,
         Thing::Works,
         Thing::Places,
@@ -83,6 +85,7 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
         Thing::State | Thing::Works | Thing::Places | Thing::Work(_) => true,
         Thing::Home | Thing::Part(_) | Thing::Who | Thing::Line(_) | Thing::Newest(_) => false,
         Thing::File(_) | Thing::Have(_) | Thing::Verified(_) | Thing::Pair(_) => false,
+        Thing::Meet(_) | Thing::Met(_) => false,
     };
     let all = [
         Thing::Home,
@@ -99,6 +102,8 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
         Thing::Have(print),
         Thing::Verified(print),
         Thing::Pair(print),
+        Thing::Meet(print),
+        Thing::Met(print),
     ];
     for thing in all {
         for method in ["GET", "HEAD", "PUT"] {
@@ -109,6 +114,12 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
                 continue;
             };
             let may = |caller| asked.may(caller).is_some();
+            if matches!(thing, Thing::Meet(_) | Thing::Met(_)) {
+                for caller in [Caller::Mine, Caller::Guest, Caller::Owner, Caller::Pairing, Caller::Stranger] {
+                    assert!(!may(caller), "{head}");
+                }
+                continue;
+            }
             if matches!(thing, Thing::Verified(_)) {
                 for caller in [Caller::Mine, Caller::Guest, Caller::Owner, Caller::Pairing, Caller::Stranger] {
                     assert_eq!(may(caller), caller == Caller::Mine && method == "GET");
@@ -143,7 +154,7 @@ proptest! {
     fn a_stranger_hears_the_same_whatever_they_ask(
         raw in prop_oneof![
             proptest::collection::vec(any::<u8>(), 0..200),
-            ("(GET|HEAD|PUT|POST|[A-Z]{1,8})", "/(who|line|works|state|(f|have|work|pair|line)/[0-9a-f]{64}|[ -~]{0,40})",
+            ("(GET|HEAD|PUT|POST|[A-Z]{1,8})", "/(who|line|works|state|(f|have|work|pair|line|meet|met)/[0-9a-f]{64}|[ -~]{0,40})",
              "(host: (localhost|10.0.0.2:7077|evil.example)\r\n)?", "(content-length: [0-9]{1,5}\r\n)?")
                 .prop_map(|(method, path, host, long)| format!("{method} {path} HTTP/1.1\r\n{host}{long}\r\n").into_bytes()),
         ],

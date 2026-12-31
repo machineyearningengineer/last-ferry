@@ -1,7 +1,7 @@
 // What the engine's answers look like, and how to say them.
 use Dress from "../look/choice.contract"
 
-type Screen = { prefersReducedMotion: bool, width: number, height: number, safeAreaTop: number, safeAreaLeft: number, safeAreaRight: number, safeAreaBottom: number }
+type Screen = { prefersReducedMotion: bool, width: number, height: number, safeAreaTop: number, safeAreaLeft: number, safeAreaRight: number, safeAreaBottom: number, keyboardHeight: number }
 type Place = { platform: string }
 // Where the pictures are, and how looking through your folder is going.
 type Opening = { at: string, look: number }
@@ -53,8 +53,8 @@ type Series = {
 type Reading = { s: Series, preview: string? }
 // The chapter that's arriving, how much of it is here, and how many come after it.
 // From a server it’s comics that are counted, not pages. `why` is what’s wrong, `over` is when nothing more will come, and
-// `odd` is what couldn’t be kept.
-type Coming = { release: string, label: string, have: number, pages: number, after: number, paused: bool, stuck: bool, from: string?, why: string, over: bool, odd: string[500] }
+// `odd` is what couldn’t be kept. `part` is how much of all that is here, from 0 to 1. `whole` is when you asked for all of it.
+type Coming = { release: string, label: string, have: number, pages: number, part: number, whole: bool, after: number, paused: bool, stuck: bool, from: string?, why: string, over: bool, odd: string[500] }
 // `with` is the device of yours that has them.
 type Gaps = { release: string?, pages: number[5000], stuck: bool, with: string? }
 // A server you’ve connected, and one page of what’s on it. A thing with an `at` leads somewhere, and one without is a comic.
@@ -62,7 +62,27 @@ type Gaps = { release: string?, pages: number[5000], stuck: bool, with: string? 
 type Host = { at: string, title: string }
 type Listing = { leaf: string, on: string, why: string, series: bool, keep: string, things: Thing[5000], next: string? }
 type Onward = { of: string, at: string }
-type Thing = { local: string, stream: number, progress: bool, id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string }
+type Thing = { n: number, local: string, stream: number, progress: bool, id: string, title: string, on: string, at: string?, here: bool, why: string, keep: string, spot: Own? }
+// Where you are in your own copy of it.
+type Own = { page: number?, pages: number, done: bool }
+// Your places in one series on a server. `now` is where to go on. `after` is what you finished last, if only the list can say
+// what follows it.
+// A title you remember. `reached` is the last chapter you finished, in thousandths, so a half chapter is a whole number.
+type Story = { id: string, title: string, upto: string, reached: number }
+type Begun = { is: Story?, maybe: Story?, at: string, all: Been[5000], read: number, now: Onto?, after: string }
+type Been = { id: string, page: number, count: number, done: bool }
+type Onto = { release: string, label: string, page: number?, pages: number }
+// What every row of a series on a server needs from the whole list. A component works its own derives out again wherever
+// they're read, so with a few hundred chapters these would hold everything up. The app works each out once.
+type Known = { at: string, things: Thing[5000], usual: string, now: string }
+// What’s on its way. `jobs` are what you asked a server for: a whole series, or one comic. `now` is the comic a job is on, and
+// `part` how much of that is here, or -1 if nobody can tell. `left` is what a series goes on without.
+type Flow = { all: Series[60], jobs: Job[500], landed: string[2000] }
+type Job = { id: string, group: string, whole: bool, now: string, part: number, have: number, all: number, paused: bool, over: bool, left: string[5000] }
+// What you just pressed, until the download says so itself.
+type Wish = { id: string, is: string }
+// Where getting something has come to, as `Get` draws it.
+type Step = { is: string, part: number }
 // Something you remember, whether or not it’s here. `maybe` is a series that only has the same name.
 type Kept = { id: string, title: string, kind: string, along: string, upto: string, score: string, here: bool, maybe: Named? }
 type Named = { id: string, title: string }
@@ -84,6 +104,9 @@ type Inside = { id: string, name: string, note: string, tags: string[], all: Mem
 // What was done to a pile, and how to take it back. Both are empty if nothing changed.
 type Stacked = { id: string, says: string, undo: string }
 type About = {
+  // The title you remember it as, or one that only has the same name.
+  is: Story?,
+  maybe: Story?,
   sources: string?,
   id: string,
   title: string,
@@ -161,6 +184,9 @@ type Open = {
   series: string?,
   all: Page[5000],
   book: string,
+  // What was chosen about the pairs of an online series, and whether they’re moved along by a page here.
+  shift: string,
+  shifted: bool,
   way: string,
   chosen: bool,
   start: number,
@@ -180,7 +206,15 @@ type Line = { id: string, chapter: Chapter?, mark: number }
 type Strip = { id: string, page: Page? }
 type LocalPage = { caption: string, release: string, page: number, available: bool, revision: number, alternative: Linked? }
 type MarkPage = { items: Mark[200], next: string }
+// Something you starred. Page 0 is the whole chapter.
 type Mark = { title: string, label: string, series: string?, release: string?, page: number, print: string }
+// Something you wrote, highlighted or drew. `kind` is page, light or pen. A list says which chapter it's in.
+type Noted = { id: string, page: number, kind: string, note: string, quote: string, title: string, release: string, print: string }
+// `raw` goes straight to whatever draws it.
+type Written = { release: string, raw: string, all: Noted[5000] }
+// The folder it's all written to as well. Without a name, there isn't one, or it can't be opened if there's a reason.
+type Notebook = { name: string, why: string }
+type NotePage = { items: Noted[200], next: string }
 type Linked = { release: string, page: number }
 type Copied = { from: string, queued: number, coming: number, unreadable: number }
 // Something you removed from all your devices, and how long it can still come back. `here` is how much of it this one has.
@@ -221,22 +255,49 @@ fn across(width: number, room: number, covers: string, list: bool) -> number = l
 fn thumb(covers: string) -> number = covers == "large" ? 88 : covers == "small" ? 40 : 56
 fn rowsOf(all: Series[60], n: number) -> Shelfful[60] = range(60).map(i => all.slice(i * n, i * n + n)).filter(s => !s.isEmpty()).map(s => Shelfful(id=first(s.map(x => x.id)) ?? "", series=s, heaps=[], within=[]))
 
+// Where a cover sets off from when the shelf rearranges itself: how far from its new place, how big it was, and 0 if it's only now arriving. It's measured from the middle, because that's where it grows from.
+type Way = { x: number, y: number, size: number, shown: number }
+// How a shelf was laid out: how many to a row, how wide each is, the room between them and how far down the next row starts.
+type Laid = { each: number, slot: number, gap: number, down: number }
+// What's beside the page, in lines: what kind it is, which one, and what that's called.
+fn kind_of(it: string) -> string = first(it.split("\n")) ?? ""
+fn which_of(it: string) -> string = first(it.split("\n").slice(1)) ?? ""
+fn name_of(it: string) -> string = first(it.split("\n").slice(2)) ?? ""
+fn beside_at(kind: string, which: string, name: string) -> string = `${kind}\n${which}\n${name}`
+fn chapter_says(it: Open) -> string = [it.series ?? "", it.label == "" ? it.title : it.label].filter(s => s != "").join(", ")
+// One that isn't going anywhere.
+fn still() -> Way = Way(x=0, y=0, size=1, shown=1)
+fn apart(a: number, b: number) -> number = max(a - b, b - a)
+fn way(now: number, was: number, new: Laid, old: Laid) -> Way = was < 0 || apart(floor(now / new.each), floor(was / old.each)) > 3 ? Way(x=0, y=12, size=1, shown=0) : Way(x=((was % old.each) * (old.slot + old.gap) - (now % new.each) * (new.slot + new.gap) + (old.slot - new.slot) / 2), y=(floor(was / old.each) * old.down - floor(now / new.each) * new.down + (old.down - new.down) / 2), size=(old.slot / new.slot), shown=1)
+
 // Every page of one place that has answered, in order.
 fn pagesOf(spot: string, all: Listing[64], onwards: Onward[200]) -> Listing[64] = [spot].concat(onwards.filter(o => o.of == spot).map(o => o.at)).slice(0, 64).map(at => all.filter(p => p.leaf == at)).flat().slice(0, 64)
 
 // How much of a cover is here. One that has a whole chapter behind it is whole.
-fn filled(s: Series) -> number = match s.coming { case some(c) => s.here > 0 ? 1 : c.have / max(1, c.pages), case none => 1 }
+fn filled(s: Series) -> number = match s.coming { case some(c) => s.here > 0 ? 1 : c.part, case none => s.cover == none && s.here == 0 ? 0 : 1 }
+// On a server, and read from there. It isn't yours to file, share or rename, and nothing of it is saved here.
+fn online(s: Series) -> bool = s.id.startsWith("online/")
+fn there(s: Series) -> string = s.id.slice(7)
+// A title from a list, with nothing to open yet.
+fn told_of(s: Series) -> bool = s.id.startsWith("story/")
+fn place_of(s: Series) -> string = online(s) ? path("there", there(s), s.title) : told_of(s) ? path("linked", `story ${s.id.slice(6)}`, s.title) : path("series", s.id, s.title)
+// A Mac follows a link’s address and never runs its press, so the address says what pressing it does. `press` in the app reads it.
+fn leads(s: Series, side: string) -> string = `${place_of(s)}?does=${does(s, side)}`
+fn does(s: Series, side: string) -> string = online(s) ? `online&book=${encodeURIComponent(match s.now { case some(now) => now.release ?? "", case none => "" })}` : told_of(s) ? "story" : s.chapters == 0 ? "wait" : side != "" ? (s.chapters == 1 && s.first != none ? `beside-read&book=${encodeURIComponent(s.first ?? "")}` : "beside") : found_in(s) != "" || s.chapters <= 1 ? `book&book=${encodeURIComponent(found_in(s) != "" ? found_in(s) : s.first ?? "")}&cover=${encodeURIComponent(s.cover ?? "")}` : "series"
+fn found_in(s: Series) -> string = match s.matched { case some(m) => m.release ?? "", case none => "" }
+// Where a cover is. One from a server is kept by the app, not by the engine.
+fn art(at: string, cover: string?) -> string = match cover { case some(c) => c.startsWith("app:") ? c : `${at}/f/${c}`, case none => "" }
 fn partly(s: Series) -> bool = s.read > 0 && s.read < s.chapters
 // A cover on the shelf isn’t a copy, so this is said before anything else.
 fn saved(here: number, chapters: number) -> string = here == 0 ? "Not saved here" : `${here} of ${chapters} saved`
 // Under a cover: what’s missing here, how far you are, how many there are, or why it was found.
-fn count(s: Series) -> string = s.here < s.chapters ? saved(s.here, s.chapters) : partly(s) ? `${s.read} of ${s.chapters} read` : s.read > 0 && s.read == s.chapters ? "Read" : many(s.chapters, "chapter")
-fn coming(c: Coming) -> string = c.over ? (c.pages == 0 ? "Stopped" : `${c.have} of ${c.pages} kept`) : c.pages == 0 ? (c.paused ? "Paused" : "Not started yet") : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${many(c.pages, "comic")}`
+fn count(s: Series) -> string = s.here < s.chapters ? saved(s.here, s.chapters) : partly(s) ? `${s.chapters - s.read} left` : s.read > 0 && s.read == s.chapters ? "Read" : many(s.chapters, "chapter")
+fn coming(c: Coming) -> string = !c.whole && !c.over ? (c.paused ? `Paused, ${c.pages} to go` : c.stuck ? `Waiting, ${c.pages} to go` : `${many(c.pages, "comic")} to go`) : c.over ? (c.pages == 0 ? "Stopped" : `${c.have} of ${c.pages} kept`) : c.pages == 0 ? (c.paused ? "Paused" : "Starting") : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${many(c.pages, "comic")}`
 fn arriving(c: Coming) -> string = c.from != none ? coming(c) : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
 // It’s here, and it can be opened once Ferry has looked through the rest.
 fn waits(s: Series) -> bool = s.here > 0 && s.first == none && s.coming == none
 fn under(s: Series) -> string = s.missing > 0 ? `${s.missing} missing, ${detail(s)}` : detail(s)
-fn detail(s: Series) -> string = match s.coming { case some(c) => arriving(c), case none => waits(s) ? "Almost ready" : s.matched == none && s.read == 0 ? (match s.now { case some(now) => where(now), case none => why(s) }) : why(s) }
+fn detail(s: Series) -> string = told_of(s) ? (match s.now { case some(now) => now.label, case none => "" }) : online(s) ? (match s.now { case some(now) => now.label == "" ? "Online" : `Online, ${where(now)}`, case none => "Online" }) : match s.coming { case some(c) => arriving(c), case none => waits(s) ? "Almost ready" : s.matched == none && s.read == 0 ? (match s.now { case some(now) => where(now), case none => why(s) }) : why(s) }
 fn spellingOf(words: string, m: Matched?) -> string = match m { case some(name) => `Closest match for “${words}” is “${name.name}”.`, case none => "" }
 fn closest(words: string, hits: Found) -> string = words == "" || !hits.guess ? "" : match first(hits.series) { case some(s) => spellingOf(words, s.matched), case none => "" }
 fn why(s: Series) -> string = match s.matched { case some(m) => m.kind == "series" ? count(s) : m.kind == "person" ? `by ${m.name}` : m.name, case none => count(s) }
@@ -253,3 +314,21 @@ fn kept(k: Keeper) -> string = k.yours ? `On ${k.name}, as of ${k.when}.` : `On 
 // When a device of yours was last on, as far as anybody has said.
 fn ago(days: number?) -> string = match days { case some(n) => n == 0 ? " Last seen today" : n == 1 ? " Last seen yesterday" : ` Last seen ${n} days ago`, case none => "" }
 fn where(e: Edition) -> string = match e.page { case some(p) => p < e.pages ? `${e.label}, page ${p}` : e.label, case none => e.label }
+
+// Downloads. The last thing you pressed counts, whatever the queue said a moment ago, so a button always answers at once.
+fn last_wish(wishes: Wish[200], ids: string[]) -> Wish? = first(wishes.filter(w => ids.includes(w.id)).slice(-1))
+// Pausing or resuming everything only touches what's already on its way. `asked` are the ones that start it.
+fn heed(wish: Wish?, now: Step, asked: string[]) -> Step = match wish { case some(w) => w.is == now.is || ((now.is == "get" || now.is == "bad") && (w.is == "hold" || !asked.includes(w.id))) ? now : Step(is=w.is, part=(w.is == "hold" ? max(0, now.part) : 0)), case none => now }
+fn by_job(j: Job, one: string) -> Step = j.over ? Step(is="bad", part=0) : Step(is=(j.paused ? "hold" : "way"), part=(j.now != one ? 0 : j.paused ? max(0, j.part) : j.part))
+// One comic: its own download, or its turn in the whole series.
+fn step_one(one: string, whole: string, here: bool, flow: Flow, wishes: Wish[200]) -> Step = here || flow.landed.includes(one) ? Step(is="got", part=1) : heed(last_wish(wishes, ["", one, whole, kin(whole, flow)]), first(flow.jobs.filter(j => j.id == one && !j.over).concat(flow.jobs.filter(j => j.id == whole && !j.over && !j.left.includes(one))).concat(flow.jobs.filter(j => j.id == one && j.over)).map(j => by_job(j, one))) ?? Step(is="get", part=0), [one, whole])
+// All of a series. `lacking` is whether any of it still isn't here.
+fn step_all(whole: string, lacking: bool, flow: Flow, wishes: Wish[200]) -> Step = heed(last_wish(wishes, ["", whole, kin(whole, flow)]), first(flow.jobs.filter(j => j.id == whole && !j.over).map(j => Step(is=(j.paused ? "hold" : "way"), part=(j.all == 0 ? -1 : (j.have + max(0, j.part)) / j.all)))) ?? (lacking ? Step(is="get", part=0) : Step(is="got", part=1)), [whole])
+// The same for a series on your shelf, from its row in the list.
+fn step_here(id: string, lacking: bool, moving: Series[60], wishes: Wish[200]) -> Step = heed(last_wish(wishes, [id]), first(moving.filter(s => s.id == id).map(s => match s.coming { case some(c) => c.over ? Step(is="get", part=0) : Step(is=(c.paused ? "hold" : "way"), part=c.part), case none => Step(is="get", part=0) })) ?? Step(is=(lacking ? "get" : ""), part=0), [id])
+fn kin(whole: string, flow: Flow) -> string = first(flow.jobs.filter(j => j.id == whole).map(j => j.group)) ?? whole
+fn job_of(s: Series) -> string = s.job != "" ? s.job : s.id
+// A series on the shelf, as you last asked for it.
+fn as_meant(s: Series, wishes: Wish[200]) -> Series = match s.coming { case some(c) => match last_wish(wishes, ["", s.id, job_of(s)]) { case some(w) => with_pause(s, c, w.is), case none => s }, case none => s }
+fn dropped(s: Series, wishes: Wish[200]) -> bool = match last_wish(wishes, ["", s.id, job_of(s)]) { case some(w) => w.is == "get", case none => false }
+fn with_pause(s: Series, c: Coming, is: string) -> Series = is == "" || c.over ? s : Series(id=s.id, title=s.title, here=s.here, chapters=s.chapters, missing=s.missing, read=s.read, cover=s.cover, first=s.first, sending=s.sending, matched=s.matched, now=s.now, job=s.job, coming=some(Coming(release=c.release, label=c.label, have=c.have, pages=c.pages, part=c.part, whole=c.whole, after=c.after, paused=(is == "hold"), stuck=(c.stuck && is == "hold"), from=c.from, why=(is == "hold" ? c.why : ""), over=c.over, odd=c.odd)))

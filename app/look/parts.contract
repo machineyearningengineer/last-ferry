@@ -117,19 +117,35 @@ component Cover:
         column(position="absolute", top=8, right=8):
           Lamp()
 
-// Pauses one thing that's arriving, or carries on with it. It sits beside the words, so it never gets in the way of
-// opening.
+// Pauses one thing that's arriving, or carries on with it, inside a ring that shows how much is here. It sits beside the words,
+// so it never gets in the way of opening.
 component Hush:
   props:
+    // `job` is what it pauses.
     id: string
+    job: string
     called: string
     paused: bool
+    part: number
     press: action
   inject:
     look: Look
   view:
-    button(press=press(id, paused), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", pointer-events="auto", testId=`hush-${id}`, aria-label=`${paused ? "Resume" : "Pause"} ${called}`):
-      Drawn(name=(paused ? "icon.play" : "icon.pause"), size=24, color=look.ink)
+    button(press=press(job, paused), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", pointer-events="auto", testId=`hush-${id}`, aria-label=`${paused ? "Resume" : "Pause"} ${called}`):
+      Gauge(is=(paused ? "play" : "pause"), part=part, size=28)
+
+// Takes something out of a list, or stops it.
+component Cross:
+  props:
+    id: string
+    says: string
+    press: action
+  inject:
+    look: Look
+  view:
+    button(press=press, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", title=says, aria-label=says, testId=id):
+      svg(viewBox="0 0 24 24", width=20, height=20, color=look.sub, aria-hidden=true):
+        path(d="M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5", fill="none", stroke="currentColor", stroke-width=2.2, stroke-linecap="round")
 
 // The one main button on a screen.
 component Go:
@@ -184,19 +200,195 @@ component Pill:
     button(press=press, disabled=off, appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, box-sizing="border-box", padding="0 20px", display="flex", align-items="center", pointer-events="auto", background-color=(on == "main" ? look.lamp : on == "over" ? look.night : look.panel), border-width=2, border-style="solid", border-color=(on == "main" ? look.lamp : on == "over" ? look.night : look.ink), aria-label=label, testId=id):
       text(says, class=Strong, color=(on == "main" ? look.on : on == "over" ? look.pale : look.ink))
 
+// The bar across the top, and its buttons. It's ours on a phone and on a Mac. Apple's bar on a phone would hold the whole
+// screen still until its buttons had finished moving, so quick presses got lost. On a Mac you can drag the window by it.
+component TopBar:
+  slot
+  props:
+    says: string
+    id: string
+    // What the button on the left does: "back", or "parts" for the list of what's on the shelf.
+    left: string
+    // Where the name starts, to line up with what's under it. 0 is straight after the button.
+    from: number
+    off: bool
+    press: action
+  inject:
+    look: Look
+    mac: bool
+    berth: number
+    reduced: bool
+  view:
+    row(width="100%", min-height=(mac ? 52 : 56), box-sizing="border-box", flex-shrink=0, padding=(mac ? `0 12px 0 ${berth}px` : "4px 8px"), align-items="center", background-color=look.bg):
+      BarButton(id=(left == "back" ? "back" : "rail-open"), icon=(left == "back" ? "icon.back" : "icon.rail"), says=(left == "back" ? "Back" : "Parts of your shelf"), open=false, off=off, press=press)
+      text(says, role="heading", aria-level=2, class=Name, color=look.ink, flex=1, min-width=0, line-clamp=1, padding=`0 8px 0 ${max(8, from - berth - 36)}px`, -exact-layout-transition=(mac && !reduced ? "240ms cubic-bezier(0.45, 0, 0.1, 1)" : "none"), testId=id)
+      children
+
+// One of the buttons in it. `open` is for one with a menu hanging from it.
+component BarButton:
+  props:
+    icon: string
+    says: string
+    // It has a menu, and the menu is showing.
+    open: bool
+    off: bool
+    press: action
+    id: string
+  inject:
+    look: Look
+    mac: bool
+  // A pointer is finer than a finger, and says what it's over.
+  derive size = mac ? 36 : 48
+  state under = false
+  action pointed(on: bool):
+    under = on
+  view:
+    button(id=id, press=press, hover=pointed, disabled=off, appearance="none", width=size, height=size, flex-shrink=0, border-radius=look.pill_corner, display="flex", align-items="center", justify-content="center", background-color=(open || (mac && under && !off) ? look.panel : "transparent"), opacity=(off ? 0.4 : 1), aria-expanded=open, aria-label=says, testId=id):
+      Drawn(name=icon, size=(mac ? 20 : 24), color=look.ink)
+
+// One of a few tools you hold one at a time, on the night. The one in your hand is filled in.
+component Tool:
+  props:
+    icon: string
+    says: string
+    on: bool
+    press: action
+    id: string
+  inject:
+    look: Look
+  view:
+    button(id=id, press=press, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, border-radius=look.pill_corner, display="flex", align-items="center", justify-content="center", background-color=(on ? look.pale : "transparent"), aria-pressed=on, aria-label=says, testId=id):
+      Drawn(name=icon, size=24, color=(on ? look.night : look.pale))
+
+// The bar while you look for something in it. The cross empties it and brings the buttons back.
+component SeekBar:
+  props:
+    value: string
+    typed: action
+    send: action
+    hint: string
+    says: string
+    close: action
+    id: string
+  inject:
+    look: Look
+    reduced: bool
+    mac: bool
+    berth: number
+  view:
+    row(width="100%", min-height=(mac ? 52 : 56), box-sizing="border-box", flex-shrink=0, padding=(mac ? `0 12px 0 ${berth}px` : "4px 8px 4px 16px"), gap=4, align-items="center", background-color=look.bg, animation=(reduced ? "none" : "seekIn 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both")):
+      column(flex=1, min-width=0):
+        if mac:
+          SeekLine(value=value, typed=typed, send=send, hint=hint, says=says, off=false, now=true, id=id)
+        else:
+          Seek(value=value, typed=typed, send=send, hint=hint, says=says, now=true, id=id)
+      BarButton(id=`${id}-close`, icon="icon.close", says="Stop searching", open=false, off=false, press=close)
+
+// The same, kept in the bar where there's room. The cross is only there when there's something to empty.
+component BarSeek:
+  props:
+    value: string
+    typed: action
+    send: action
+    hint: string
+    says: string
+    off: bool
+    clear: action
+    id: string
+  view:
+    row(width=232, flex-shrink=0, margin="0 0 0 8px", position="relative", align-items="center"):
+      SeekLine(value=value, typed=typed, send=send, hint=hint, says=says, off=off, now=false, id=id)
+      if value != "":
+        column(position="absolute", right=0, top=0):
+          BarButton(id=`${id}-clear`, icon="icon.close", says="Empty it", open=false, off=off, press=clear)
+
+// One line to type in, as low as the buttons beside it.
+component SeekLine:
+  props:
+    value: string
+    typed: action
+    send: action
+    hint: string
+    says: string
+    off: bool
+    now: bool
+    id: string
+  inject:
+    look: Look
+  view:
+    row(width="100%", height=36, box-sizing="border-box", position="relative", align-items="center", border-radius=look.pill_corner, background-color=look.panel, testId=`${id}-frame`):
+      input(id=id, type="search", value=value, input=typed, submit=send, disabled=off, autofocus=now, enterkeyhint="search", autocapitalize="none", autocorrect="off", placeholder=hint, aria-label=says, appearance="none", class=Small, width="100%", height=36, box-sizing="border-box", padding="0 40px", border-radius=0, background-color="transparent", color=look.ink, testId=id)
+      column(position="absolute", left=12, top=0, bottom=0, justify-content="center", pointer-events="none", aria-hidden=true):
+        Drawn(name="icon.seek", size=20, color=look.sub)
+
+keyframes seekIn:
+  from opacity=0 translate="12px 0"
+  to opacity=1 translate="0 0"
+
+// Somewhere to type what you're looking for. `now` puts the keyboard up as it arrives.
+component Seek:
+  props:
+    value: string
+    typed: action
+    send: action
+    hint: string
+    says: string
+    now: bool
+    id: string
+  inject:
+    look: Look
+  view:
+    Stub(tall=48, id=`${id}-frame`):
+      input(id=id, type="search", value=value, input=typed, submit=send, autofocus=now, enterkeyhint="search", autocapitalize="none", autocorrect="off", placeholder=hint, aria-label=says, appearance="none", class=Entry, min-height=48, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+
+keyframes stageOn:
+  from opacity=0 translate="32px 0"
+  to opacity=1 translate="0 0"
+
+keyframes stageBack:
+  from opacity=0 translate="-32px 0"
+  to opacity=1 translate="0 0"
+
+keyframes fadeOut:
+  to opacity=0
+
+// What a sheet shows now. Going further in comes from the right and a step back comes from the left, the way pages do. What
+// was there fades where it stood first, so you never read two things at once. `way` is read once, as it arrives.
+component Stage:
+  slot
+  props:
+    way: string
+    // The sheet is taller than this, so it takes the rest.
+    fills: bool
+  inject:
+    reduced: bool
+  // How it comes is settled as it does. Turning movement back on doesn't play it again.
+  state came = reduced ? "" : way
+  view:
+    column(width="100%", flex=(fills ? 1 : "none"), min-height=0, animation=(came == "" ? "none" : came == "back" ? "stageBack 240ms cubic-bezier(0.2, 0.7, 0.1, 1) 90ms both" : "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) 90ms both"), -exact-exit-animation=(reduced ? "none" : "fadeOut 90ms cubic-bezier(0.5, 0, 0.9, 0.55) both")):
+      children
+
 // The top of every sheet: what it is, and a way out. It stays put while the rest scrolls.
 component Head:
+  slot
   props:
     says: string
     edge: number
+    // You’ve gone a step in, so there’s a step back.
+    inside: bool
+    step: action
     close: action
   inject:
     look: Look
   view:
-    row(width="100%", box-sizing="border-box", flex-shrink=0, gap=12, padding=`16px ${edge - 14}px 4px 20px`, align-items="center", justify-content="space-between"):
+    row(width="100%", box-sizing="border-box", flex-shrink=0, gap=(inside ? 4 : 12), padding=(inside ? `16px ${edge - 14}px 4px 4px` : `16px ${edge - 14}px 4px 20px`), align-items="center", justify-content="space-between"):
+      if inside:
+        button(press=step, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Back", testId="step-back"):
+          Drawn(name="icon.back", size=20, color=look.ink)
       text(says, role="heading", aria-level=2, class=Name, color=look.ink, flex=1, min-width=0, line-clamp=2)
+      children
       button(press=close, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Close", testId="close"):
-        image("symbol:close", width=18, height=18, color=look.sub, aria-hidden=true)
+        Drawn(name="icon.close", size=20, color=look.sub)
 
 style Entry
   width="100%" min-height=54 box-sizing="border-box" padding="0 20px" border-width=0
@@ -264,6 +456,20 @@ component NoteField:
           textarea(value=value, input=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=(tall - 32), box-sizing="border-box", padding=0, border-width=0, background-color=look.panel, color=look.ink, testId=id)
         else:
           textarea(value=value, change=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=(tall - 32), box-sizing="border-box", padding=0, border-width=0, background-color=look.panel, color=look.ink, testId=id)
+
+// The same on the night, beside somebody’s pictures, whatever theme the rest wears.
+component NightNote:
+  props:
+    value: string
+    typed: action
+    hint: string
+    says: string
+    id: string
+  inject:
+    look: Look
+  view:
+    column(width="100%", box-sizing="border-box", padding="12px 16px", border-radius=look.card_corner, border-width=2, border-style="solid", border-color=look.mist):
+      textarea(value=value, input=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=52, box-sizing="border-box", padding=0, border-width=0, background-color=look.night, color=look.pale, testId=id)
 
 // Somewhere to paste or type one thing. Return does the same as the button under it.
 component Field:
@@ -336,48 +542,73 @@ component Round:
     look: Look
   view:
     button(press=press, disabled=off, appearance="none", class=Touch, width=48, height=48, border-radius=look.pill_corner, display="flex", align-items="center", justify-content="center", background-color=look.night, opacity=(off ? 0.4 : 1), pointer-events="auto", aria-label=says, testId=id):
-      image(icon, font-size=20, color=look.pale, aria-hidden=true)
+      Drawn(name=icon, size=22, color=look.pale)
 
-// How much of the ring round a download is filled, in twelfths, from the top. A little shows from the start.
-fn ring(part: number) -> string = (["M12 2 A10 10 0 0 1 17.00 3.34", "M12 2 A10 10 0 0 1 20.66 7.00", "M12 2 A10 10 0 0 1 22.00 12.00", "M12 2 A10 10 0 0 1 20.66 17.00", "M12 2 A10 10 0 0 1 17.00 20.66", "M12 2 A10 10 0 0 1 12.00 22.00", "M12 2 A10 10 0 1 1 7.00 20.66", "M12 2 A10 10 0 1 1 3.34 17.00", "M12 2 A10 10 0 1 1 2.00 12.00", "M12 2 A10 10 0 1 1 3.34 7.00", "M12 2 A10 10 0 1 1 7.00 3.34", "M12 2 A10 10 0 1 1 11.99 2"].at(min(11, max(0, floor(part * 12 + 0.001) - 1))) ?? "")
-// Getting something, wherever it is: one chapter, or all of them. An arrow asks for it, a ring fills as it comes, and a tick
-// says it's here. The ring only moves when something arrives, and pressing it shows what is. `part` is how much has, from 0
-// to 1.
+// How much of a ring is filled, from the top. A little shows from the start, and it only closes when it's done.
+fn ring(part: number) -> string = ring_to(min(0.998, max(0.03, part)) * 6.2832, part > 0.5)
+fn ring_to(turn: number, far: bool) -> string = `M12 2 A10 10 0 ${far ? 1 : 0} 1 ${round(100 * (12 + 10 * sin(turn))) / 100} ${round(100 * (12 - 10 * cos(turn))) / 100}`
+
+keyframes ringTurn:
+  from rotate="0deg"
+  to rotate="360deg"
+
+// What pressing it does, inside a ring of how much is here. The ring is empty while it waits its turn, and goes round when
+// something is coming but nobody can say how much (`part` is below 0).
+component Gauge:
+  props:
+    is: string
+    part: number
+    size: number
+  inject:
+    reduced: bool
+    look: Look
+  derive line = size > 40 ? 1 : 2
+  view:
+    column(width=size, height=size, flex-shrink=0, position="relative", align-items="center", justify-content="center", aria-hidden=true):
+      // Two drawings, because an iPhone colours a line only from the drawing it's in.
+      svg(viewBox="0.8 0.8 22.4 22.4", width=size, height=size, color=look.rule, position="absolute", left=0, top=0):
+        circle(cx=12, cy=12, r=10, fill="none", stroke="currentColor", stroke-width=line)
+      if part != 0:
+        svg(viewBox="0.8 0.8 22.4 22.4", width=size, height=size, color=look.ink, position="absolute", left=0, top=0, animation=(part < 0 && !reduced ? "ringTurn 1000ms cubic-bezier(0.4, 0, 0.3, 1) infinite" : "none")):
+          path(d=ring(part < 0 ? 0.25 : part), fill="none", stroke="currentColor", stroke-width=line, stroke-linecap="round")
+      if is == "stop":
+        column(width=(size > 40 ? 14 : 8), height=(size > 40 ? 14 : 8), border-radius=(size > 40 ? 3 : 2), background-color=look.ink)
+      elif is == "play" || is == "pause":
+        Drawn(name=`icon.${is}`, size=(size > 40 ? 20 : 12), color=look.ink)
+      else:
+        svg(viewBox="0 0 24 24", width=(size > 40 ? 24 : 16), height=(size > 40 ? 24 : 16), color=look.ink):
+          path(d=(is == "again" ? "M18.5 12 A6.5 6.5 0 1 1 16.2 7.05 M16.6 3.4 V7.4 H12.6" : "M12 5.5 V18 M6.8 13 L12 18.2 L17.2 13"), fill="none", stroke="currentColor", stroke-width=2.2, stroke-linecap="round", stroke-linejoin="round")
+
+// Getting something, wherever it is: one chapter, or all of them. It's one button that does what it shows. An arrow starts
+// it at once, a square stops it, a triangle carries on and a bent arrow tries again. A tick says it's here.
 component Get:
   props:
     is: string
     part: number
     says: string
     press: action
-    off: bool
     big: bool
     id: string
   inject:
     look: Look
   derive side = big ? 54 : 48
-  derive drawn = big ? 28 : 20
   view:
-    if is == "get":
-      button(press=press, disabled=off, appearance="none", width=side, height=side, flex-shrink=0, box-sizing="border-box", display="flex", align-items="center", justify-content="center", border-radius=look.pill_corner, border-width=(big ? 2 : 0), border-style="solid", border-color=look.rule, opacity=(off ? 0.45 : 1), title=says, aria-label=says, testId=`keep-${id}`):
-        image((big ? "symbol:sf/arrow.down" : "symbol:sf/arrow.down.circle"), width=20, height=20, color=(big ? look.ink : look.sub), aria-hidden=true)
-    elif is == "way":
-      button(press=press, disabled=off, appearance="none", width=side, height=side, flex-shrink=0, display="flex", align-items="center", justify-content="center", title=says, aria-label=says, testId=`way-${id}`):
-        column(width=(big ? 54 : 20), height=(big ? 54 : 20), position="relative", align-items="center", justify-content="center"):
-          // Two drawings, because an iPhone colours a line only from the drawing it's in.
-          if big:
-            svg(viewBox="1.6 1.6 20.8 20.8", width=54, height=54, color=look.rule, position="absolute", left=0, top=0, aria-hidden=true):
-              circle(cx=12, cy=12, r=10, fill="none", stroke="currentColor", stroke-width=0.77)
-            svg(viewBox="1.6 1.6 20.8 20.8", width=54, height=54, color=look.ink, position="absolute", left=0, top=0, aria-hidden=true):
-              path(d=ring(part), fill="none", stroke="currentColor", stroke-width=0.77)
-          else:
-            svg(viewBox="1 1 22 22", width=20, height=20, color=look.rule, position="absolute", left=0, top=0, aria-hidden=true):
-              circle(cx=12, cy=12, r=10, fill="none", stroke="currentColor", stroke-width=2.4)
-            svg(viewBox="1 1 22 22", width=20, height=20, color=look.ink, position="absolute", left=0, top=0, aria-hidden=true):
-              path(d=ring(part), fill="none", stroke="currentColor", stroke-width=2.4)
-          image("symbol:sf/arrow.down", width=(big ? 20 : 10), height=(big ? 20 : 10), color=look.ink, aria-hidden=true)
-    elif is == "got":
-      column(width=side, height=side, flex-shrink=0, align-items="center", justify-content="center"):
-        image("symbol:sf/checkmark.circle.fill", width=drawn, height=drawn, color=look.ink, aria-label=says, testId=`kept-${id}`)
+    if is == "got":
+      column(width=side, height=side, flex-shrink=0, align-items="center", justify-content="center", testId=`kept-${id}`, role="group", aria-label=says):
+        Drawn(name="icon.check", size=(big ? 28 : 18), color=(big ? look.ink : look.sub))
+    elif is != "":
+      button(press=press, appearance="none", width=side, height=side, flex-shrink=0, display="flex", align-items="center", justify-content="center", title=says, aria-label=says, testId=`${is == "way" ? "way" : is == "hold" ? "held" : "keep"}-${id}`):
+        Gauge(is=(is == "way" ? "stop" : is == "hold" ? "play" : is == "bad" ? "again" : "get"), part=(is == "way" || is == "hold" ? part : 0), size=(big ? 54 : 26))
+
+// One key on a keyboard, in the list of them.
+component Cap:
+  props:
+    says: string
+  inject:
+    look: Look
+  view:
+    column(min-width=28, height=28, box-sizing="border-box", padding="0 8px", align-items="center", justify-content="center", background-color=look.panel, border-width=1, border-style="solid", border-color=look.rule, border-radius=look.cover_corner):
+      text(says, class=Small, color=look.ink, white-space="nowrap")
 
 // A short word that opens something, such as "+2".
 component Tag:
@@ -427,6 +658,10 @@ component Said:
     if small != "":
       text(small, font-size=(large ? "1.25rem" : "1.0625rem"), color=look.pale, opacity=(said ? 0.8 : 0), transition=(reduced ? "none" : "opacity 700ms cubic-bezier(0.2, 0.7, 0.1, 1) 500ms"), max-width="24rem", text-align=(wide ? "left" : "center"))
 
+keyframes sayIn:
+  from opacity=0 translate="0 -8px"
+  to opacity=1 translate="0 0"
+
 // Retry a read here. A failed edit stays with the controls that made it.
 component Problem:
   props:
@@ -435,15 +670,33 @@ component Problem:
     press: action
   inject:
     look: Look
+    reduced: bool
   view:
-    row(gap=12, align-items="center", padding="0 16px"):
+    row(gap=12, align-items="center", padding="0 16px", animation=(reduced ? "none" : "sayIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "fadeOut 90ms cubic-bezier(0.5, 0, 0.9, 0.55) both")):
       text(message, role="alert", class=Small, color=look.alarm, flex=1, testId=(retry ? "load-error" : "change-error"))
       if retry:
         button(press=press, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId="load-retry"):
           text("Retry", class=Strong, color=look.ink, text-decoration="underline")
       else:
         button(press=press, appearance="none", width=48, height=48, aria-label="Dismiss", testId="dismiss-change"):
-          image("symbol:close", width=18, height=18, color=look.sub)
+          Drawn(name="icon.close", size=20, color=look.sub)
+
+// Back and on through a long list, a page at a time. Neither shows when there's nothing that way.
+component Pager:
+  props:
+    id: string
+    // Whether there's any more that way.
+    before: bool
+    after: bool
+    back: action
+    next: action
+  view:
+    if before || after:
+      row(width="100%", gap=12):
+        if before:
+          Plain(says="Previous", press=back, id=`${id}-prev`)
+        if after:
+          Plain(says="Next", press=next, id=`${id}-next`)
 
 // Something you may not need. It opens more, or takes something back, and never competes with the main button.
 component Quiet:
@@ -454,13 +707,15 @@ component Quiet:
   inject:
     look: Look
   view:
-    button(press=press, appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, align-self="flex-start", display="flex", align-items="center", testId=id):
+    button(press=press, appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, align-self="center", display="flex", align-items="center", testId=id):
       text(says, class=Small, font-weight=600, color=look.sub, text-decoration="underline")
 
 // A link somebody can point a camera at. It's always dark on light, because some cameras need that.
 component Ticket:
   props:
     code: string
+    // The same code as digits, for a device with no camera. The link still works, for another network or a code that's used up.
+    typed: string
     says: string
     copied: bool
     copy: action
@@ -472,6 +727,11 @@ component Ticket:
       column(padding=8, border-radius=look.card_corner, border-width=2, border-style="solid", border-color=look.rule, background-color=look.pale, role="group", aria-label="A code to scan"):
         svg(viewBox="0 0 55 55", width=220, height=220, color=look.night, aria-hidden=true):
           path(d=code, fill="none", stroke="currentColor", stroke-width=1)
+      if typed != "":
+        text(typed, class=Title, color=look.ink, font-variant-numeric="tabular-nums", user-select="text", testId="ticket-typed")
       text(says, class=Small, color=look.sub, text-align="center")
-      Go(says=(copied ? "Copied" : "Copy the link instead"), press=copy, off=false, id="ticket-copy")
+      if typed == "":
+        Go(says=(copied ? "Copied" : "Copy link"), press=copy, off=false, id="ticket-copy")
+      else:
+        Quiet(says=(copied ? "Copied" : "Copy link instead"), press=copy, id="ticket-copy")
       Plain(says="Done", press=close, id="ticket-done")

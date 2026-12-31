@@ -1,6 +1,9 @@
-use Host, Listing, Series, Thing, coming, many, ready, said from "./shapes.contract"
-use Field, Go, Plain, Round, Secret from "../look/parts.contract"
-use Look, Small, Strong, Touch from "../look/style.contract"
+use Been, Begun, Chapter, Host, Listing, Onto, Series, Story, Thing, coming, many, pagesOf, ready, said, Known, Flow, Step, Wish, kin, step_all, step_one from "./shapes.contract"
+use YesNo, asks_of from "./linked.contract"
+use ChapterRow, Fold, Hero from "./series.contract"
+use Into from "../look/menu.contract"
+use Cover, Field, Get, Go, Pager, Plain, Secret, Drawn from "../look/parts.contract"
+use Face, Look, Name, Title, Small, Strong, Touch from "../look/style.contract"
 
 type Destination = { origin: string, plain: bool }
 type Comparison = { server: string, here: string, there: string, ahead: bool, behind: bool }
@@ -12,7 +15,9 @@ members App:
   state server_kind = ""
   state server_help = false
   state server_login = false
-  state server_origin = ""
+  state address_review = ""
+  state checked_origin = ""
+  derive server_origin = address_review == review_context ? checked_origin : ""
   state server_plain = false
   state server_problem = ""
   mutation inspected_server as shape Destination then reviewedAddress
@@ -23,7 +28,7 @@ members App:
       server_kind = kind
       server_help = false
       server_login = false
-      server_origin = ""
+      address_review = ""
       server_problem = ""
       address = ""
       user = ""
@@ -32,25 +37,29 @@ members App:
     server_help = !server_help
   action reviewAddress:
     if !pending(inspected_server) && !pending(connected) && address.trim() != "" && server_kind != "":
-      server_problem = ""
+      editAddress()
+      checked_origin = ""
+      address_review = review_context
       send inspected_server = destination(address.trim(), server_kind)
   action reviewedAddress:
-    if top(nav).name == "servers":
+    if showing == "servers" && address_review == review_context:
       match inspected_server:
         some(d):
-          server_origin = d.origin
+          checked_origin = d.origin
           server_plain = d.plain
         none:
-          server_origin = ""
+          address_review = ""
   action editAddress:
     if !pending(connected):
-      server_origin = ""
+      address_review = ""
       server_login = false
       password = ""
       user = ""
       server_problem = ""
   state access_at = ""
   state access_mode = ""
+  state access_review = ""
+  derive reviewed_mode = access_review == review_context ? access_mode : ""
   state access_wrong = ""
   mutation access_list as shape ServerAccess then reviewedServer
     on failed(e):
@@ -66,12 +75,13 @@ members App:
   action reviewServer(mode: string):
     if !pending(access_list) && access_at != "":
       access_wrong = ""
+      access_review = review_context
       access_mode = mode
       send access_list = serverSharing(access_at, mode, "")
   action confirmServer:
     let token = match access_list { case some(r) => r.confirm, case none => "" }
-    if !pending(access_list) && access_at != "" && access_wrong == "" && access_mode != "" && token != "":
-      send access_list = serverSharing(access_at, access_mode, token)
+    if !pending(access_list) && access_at != "" && access_wrong == "" && reviewed_mode != "" && token != "":
+      send access_list = serverSharing(access_at, reviewed_mode, token)
   action reviewedServer:
     if match access_list { case some(r) => r.applied, case none => false }:
       changes = changes + 1
@@ -80,11 +90,43 @@ members App:
     access_at = ""
     access_mode = ""
 
-  // The same reader as your shelf. One you've kept opens from there, and anything else is fetched as you read it.
+  // The series on a server you're looking at, or reading from.
+  // The one you got to last. Everywhere before it is still in the stack.
+  derive away = first(params(nav, "at").slice(-1)) ?? ""
+  derive away_title = first(params(nav, "title").slice(-1)) ?? ""
+  derive away_pages = away == "" ? [] : pagesOf(away, leaves.slice(0, 64), onwards)
+  derive away_lists = away_pages.some(p => p.things.some(t => t.at == none)) ? away_pages.map(p => p.on).join(" ") : ""
+  // A page can also list chapters of all sorts of things. Only a series has a place on the shelf.
+  derive away_series = away_pages.some(p => p.series)
+  // Asked again when you leave the reader, so the list and the button are where you are.
+  resource begun_there = onlineSeries(away, away_lists, away_title, visit) as shape Begun else empty() when away_lists != ""
+  mutation noted as shape bool
+  mutation finished_there as shape bool then looked
+    on failed(e):
+      changeFailed(finished_screen, "Ferry couldn’t save your reading progress. Try again.")
+  // The shelf shows a series by the name and cover you opened it by.
+  task note_series when away_series && away_lists != "" && begun_there.at == away && !begun_there.all.isEmpty() key=`${away} ${away_lists}`:
+    after(1, noteSeriesHere)
+  action noteSeriesHere:
+    if away_series && away_lists != "" && (first(params(nav, "id")) ?? "") == "":
+      send noted = noteSeries(away_lists, away, away_title)
   action startStream(t: Thing):
-    if t.local != "" || t.stream > 0:
-      in_hand = ""
-      turnTo(t.local != "" ? t.local : `online.${t.id}.${t.on}`)
+    if t.local != "":
+      read(t.local)
+    elif t.stream > 0:
+      noteSeriesHere()
+      turnTo(`online.${t.id}.${t.on}`)
+  action goOnThere(release: string):
+    noteSeriesHere()
+    turnTo(release)
+  action flipThere(t: Thing, after: Thing?, off: bool):
+    clearChange()
+    finished_screen = active_screen
+    if t.local != "":
+      send finished = finish(t.local, off)
+      refresh leaves
+    elif t.stream > 0:
+      send finished_there = finishOnline(`online.${t.id}.${t.on}`, off, t.stream, t.title, (match after { case some(n) => n.stream > 0 ? `online.${n.id}.${n.on}` : "", case none => "" }), (match after { case some(n) => n.title, case none => "" }), (away_series && (first(params(nav, "id")) ?? "") == "" ? away_lists : ""), away, away_title)
 
   state comparing = ""
   state place_wrong = ""
@@ -119,7 +161,6 @@ component Servers:
     pick_kind: action
     show_help: action
     review: action
-    edit: action
     address: string
     user: string
     password: string
@@ -147,6 +188,8 @@ component Servers:
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
         if latest != "":
           text("Connected.", color=look.sub, testId="server-connected")
+        if !all.isEmpty():
+          text("Servers see the pages you open. Older Kavita servers may update your reading position.", class=Small, color=look.sub)
         for s in all key=s.at:
           column(width="100%"):
             row(gap=12, width="100%", align-items="center"):
@@ -162,9 +205,10 @@ component Servers:
               text("What you kept stays. Downloads from it stop.", class=Small, color=look.sub, role="alert", testId="forget-says")
         if adding || (all.isEmpty() && !asking):
           if kind == "":
-            text("Which server do you use?", class=Strong, color=look.ink, testId="servers-say")
-            for name in ["Kavita", "Komga", "Suwayomi", "OPDS catalogue", "I have a server address"] key=name:
-              Plain(says=name, press=pick_kind(name), id=`server-kind-${name}`)
+            text("Which kind of server is it?", class=Small, color=look.sub, testId="servers-say")
+            column(width="100%"):
+              for name in ["Kavita", "Komga", "Suwayomi", "OPDS catalogue", "Something else"] key=name:
+                Into(says=name, press=pick_kind(name), id=`server-kind-${name}`)
           elif origin == "":
             text(kind == "Kavita" ? "Your private Kavita link" : "Server address", class=Strong, color=look.ink)
             if kind == "Kavita":
@@ -175,7 +219,6 @@ component Servers:
             if help:
               text(kind == "Kavita" ? "In Kavita, open your settings and copy your OPDS link. It includes your key. Keep it private." : kind == "OPDS catalogue" ? "Paste the catalogue address your library gave you." : "Copy the address you use to open your server. Leave out your name and password.", class=Small, color=look.sub, testId="server-hint")
             Go(says="Review address", press=review, off=(busy || address.trim() == ""), id="server-review-address")
-            Plain(says="Change server type", press=pick_kind(""), id="server-back")
           else:
             text(origin, class=Strong, color=look.ink, testId="server-origin")
             if kind == "Kavita":
@@ -186,20 +229,75 @@ component Servers:
               Field(value=user, typed=set_user, send=connect, hint="Your name there", says="Your name there", id="server-user")
               Secret(value=password, typed=set_password, send=connect, hint="Password", says="Your password there", id="server-password")
             Go(says=(busy ? "Connecting…" : plain ? "Connect without encryption" : login ? "Sign in" : "Connect"), press=connect, off=(busy || (login && (user.trim() == "" || password == ""))), id="server-go")
-            Plain(says="Edit address", press=edit, id="server-edit")
           if wrong != "":
             text(wrong, color=look.alarm, role="alert", testId="server-wrong")
         elif !all.isEmpty():
           Plain(says="Connect another", press=more, id="servers-more")
 
+// Titles on a server come as "Chapter 3 · Who made it · What it's called".
+fn part(title: string, n: number) -> string = n < 2 ? first(title.split("·").slice(n, n + 1).map(s => s.trim())) ?? "" : title.split("·").slice(2).map(s => s.trim()).join(", ")
+fn place(t: Thing) -> string = `online/${t.on}/${t.id}`
+fn opens(t: Thing) -> bool = t.stream > 0 || t.local != ""
+fn read_there(t: Thing, all: Been[5000]) -> bool = match t.spot { case some(own) => own.done, case none => all.some(b => b.done && b.id == place(t)) }
+// A chapter on a server, the way the shelf has its own. `usual` is who made all of them, which the top of the page has said.
+fn listed_there(t: Thing, all: Been[5000], ends: string, came: bool, usual: string) -> Chapter = chapter_of(t, first(all.filter(b => b.id == place(t))), ends, came, usual)
+fn chapter_of(t: Thing, been: Been?, ends: string, came: bool, usual: string) -> Chapter = Chapter(title=t.title, label=part(t.title, 0), name=part(t.title, 2), date="", maker=part(t.title, 1), lang="", revision=1, volume=none, number=none, release=(t.local != "" ? some(t.local) : some(`online.${t.id}.${t.on}`)), page=(match t.spot { case some(own) => own.page, case none => match been { case some(b) => some(b.page), case none => none } }), pages=(match t.spot { case some(own) => own.pages, case none => match been { case some(b) => b.count, case none => t.stream } }), done=(match t.spot { case some(own) => own.done, case none => match been { case some(b) => b.done, case none => false } }), away="", newer=none, fixed=none, note=none, changed=none, cover=none, sending=false, missing=0, others=[], heading="", ends=ends, credit=(t.why != "" ? t.why : part(t.title, 1) == usual ? "" : part(t.title, 1)), came=came)
+
+// What you finished somewhere else is behind you here too. Your own place in a chapter comes first, so it's never lost.
+fn carried(begun: Begun, things: Thing[]) -> Begun = match begun.is { case some(s) => s.reached > 0 ? ahead(begun, behind(things, s.reached), first(things.filter(t => t.n > s.reached && opens(t)))) : begun, case none => begun }
+fn behind(things: Thing[], reached: number) -> Thing[] = things.filter(t => t.n > 0 && t.n <= reached)
+fn ahead(b: Begun, done: Thing[], next: Thing?) -> Begun = Begun(is=b.is, maybe=b.maybe, at=b.at, all=b.all.concat(done.map(t => Been(id=place(t), page=1, count=1, done=true))).slice(0, 5000), read=max(b.read, done.length), now=(b.now != none || b.after != "" ? b.now : match next { case some(t) => some(Onto(release=(t.local != "" ? t.local : `online.${t.id}.${t.on}`), label=part(t.title, 0), page=none, pages=0)), case none => none }), after=b.after)
+fn begunAt(at: string, begun: Begun) -> Begun = begun.at == at ? begun : Begun(is=none, maybe=none, at="", all=[], read=0, now=none, after="")
+// Where to go on: the page you were on, or the chapter after the last one you finished.
+fn after_that(things: Thing[], last: string) -> Thing? = last == "" ? none : after_place(things, things.map(t => place(t)).indexOf(last))
+fn after_place(things: Thing[], n: number) -> Thing? = first(things.slice(n + 1).filter(t => opens(t)))
+fn part_read(things: Thing[]) -> Thing? = first(things.filter(t => match t.spot { case some(s) => s.page != none && !s.done, case none => false }))
+fn made_by(things: Thing[], maker: string) -> string = things.every(t => part(t.title, 1) == maker) ? maker : ""
+fn known_of(at: string, things: Thing[], begun: Begun) -> Known = Known(at=at, things=things.slice(0, 5000), usual=made_by(things, first(things.slice(0, 1).map(t => part(t.title, 1))) ?? ""), now=(match begun.now { case some(n) => n.release, case none => match after_that(things, begun.after) { case some(t) => t.local != "" ? t.local : `online.${t.id}.${t.on}`, case none => match part_read(things) { case some(t) => t.local, case none => "" } } }))
+// What went wrong with getting a series. While it's going well the button beside Read says so.
+component Fetched:
+  props:
+    mine: Series?
+  inject:
+    look: Look
+  view:
+    match mine:
+      some(m):
+        match m.coming:
+          some(c):
+            if c.over || c.why != "":
+              column(gap=4, width="100%", align-items="flex-start"):
+                if c.over:
+                  text(coming(c), class=Strong, color=look.ink, role="status", testId="there-coming")
+                text(c.why != "" ? said(c.why) : `${many(c.odd.length, "comic")} couldn’t be kept.`, class=Small, color=look.sub, testId="there-over")
+          none:
+            column(width=0)
+      none:
+        column(width=0)
+
+// The button on a chapter's row.
+component One:
+  props:
+    id: string
+    title: string
+    step: Step
+    press: action
+  view:
+    Get(is=step.is, part=step.part, says=(step.is == "got" ? "Downloaded" : step.is == "way" ? `Stop downloading ${title}` : step.is == "hold" ? `Resume ${title}` : step.is == "bad" ? `Try ${title} again` : `Download ${title}`), press=press, big=false, id=id)
+
 // Somewhere on a server. Everywhere you've been to get here stays as it was, so going back finds your place.
 component There:
   props:
+    heading: string
+    begun: Begun
+    known: Known
     comparing: string
     checked: Comparison?
     checking: bool
     problem: string
     stream: action
+    go_on: action
+    flip: action
     compare: action
     close_place: action
     // A place, or a place and what you searched it for.
@@ -207,87 +305,106 @@ component There:
     // Every page of it that has been asked for.
     pages: Listing[64]
     moving: Series[60]
-    // What you've just asked for, and what you asked for before that. Whatever isn't moving any more is here.
-    fresh: string
-    saving: bool
-    begun: string[30]
+    flow: Flow
+    wishes: Wish[200]
     side: number
-    wrong: string
+    wide: bool
+    // The title on your list that it could be.
+    asked: Story?
+    tying: bool
+    answer: action
     again: action
     onward: action
     open: action
     keep: action
-    arriving: action
+    stop: action
+    hush: action
   inject:
     look: Look
   derive why = first(pages.map(p => p.why).filter(w => w != "")) ?? ""
   derive asking = pages.isEmpty()
-  derive things = pages.map(p => p.things).flat()
+  derive things = known.things
   derive series = pages.some(p => p.series)
+  derive chapters = things.some(t => t.at == none)
+  derive more = pages.some((p, i) => i == pages.length - 1 && p.next != none)
   derive whole = first(pages.map(p => p.keep)) ?? ""
   derive start = first(pages.map(p => p.on)) ?? ""
-  // One that ended with something left out is still in the list, to say so. It isn't on its way, and not all of it is here.
-  derive over = moving.filter(s => match s.coming { case some(c) => c.over, case none => false }).map(s => s.job)
-  derive on_way = moving.map(s => s.job).filter(j => !over.includes(j)).concat([fresh])
-  derive got = begun.filter(b => !on_way.includes(b) && !over.includes(b))
-  derive mine = first(moving.filter(s => whole != "" && s.job == whole))
-  derive lacking = !got.includes(whole) && things.some(t => t.keep != "" && !t.here && t.why == "" && !got.includes(t.keep))
+  derive group = kin(whole, flow)
+  derive mine = first(moving.filter(s => whole != "" && s.job == group))
+  // Some of it was left out last time, or it was all stopped before it was done.
+  derive ended = flow.jobs.some(j => j.id == whole && j.over)
+  derive lacking = things.some(t => t.keep != "" && !t.here && t.why == "" && !flow.landed.includes(t.keep))
+  derive step = step_all(whole, lacking, flow, wishes)
+  derive following = after_that(things, begun.after)
+  derive own = part_read(things)
+  derive opener = first(things.filter(t => opens(t)))
+  derive all_is = asking || whole == "" || (step.is == "got" && !things.some(x => x.here || (x.why == "" && x.keep != ""))) ? "" : step.is
+  // While it's coming, how far it has got stands where the count was, so nothing moves.
+  derive getting = match mine { case some(m) => (match m.coming { case some(c) => c.pages == 0 ? "Starting…" : coming(c), case none => "Starting…" }), case none => step.is == "hold" ? "Paused" : "Starting…" }
+  derive usual = known.usual
+  derive now = known.now
+  derive begins = match begun.now { case some(n) => match n.page { case some(p) => p < n.pages ? `Continue ${n.label}, page ${p}` : `Continue ${n.label}`, case none => `Next: ${n.label}` }, case none => match following { case some(t) => `Next: ${part(t.title, 0)}`, case none => match own { case some(t) => match t.spot { case some(s) => `Continue ${part(t.title, 0)}, page ${s.page ?? 1}`, case none => "Read" }, case none => opener == none && !asking ? "" : begun.read > 0 ? "Read it again" : "Read" } } }
+  action get_one(t: Thing):
+    let at_step = step_one(t.keep, whole, false, flow, wishes).is
+    if at_step == "way":
+      stop(t.keep, whole)
+    elif at_step == "hold":
+      hush(flow.jobs.some(j => j.id == t.keep) ? t.keep : group, true)
+    else:
+      keep(t.on, t.id, t.keep)
+  action get_all:
+    if all_is == "way":
+      stop(group, "")
+    elif all_is == "hold":
+      hush(group, true)
+    else:
+      keep(start, "", whole)
+  action begin:
+    if now != "":
+      go_on(now)
+    else:
+      match opener:
+        some(t):
+          stream(t)
+        none:
+          close_place()
+  derive count = begun.read > 0 ? `${begun.read} of ${things.length}${more ? "+" : ""} read` : more ? `${things.length}+ chapters` : many(things.length, "chapter")
   view:
-    if why != "":
+    if why != "" && things.isEmpty():
       column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="there-broken"):
         text(said(why), color=look.sub, text-align="center", role="alert", testId="there-why")
         column(width="100%", max-width="22rem"):
           Go(says="Try again", press=again, off=false, id="there-again")
     elif things.isEmpty() && !asking:
       column(flex=1, align-items="center", justify-content="center", padding=32, testId="there-empty"):
-        text(at.includes(" ") ? "Nothing there is called that" : "There’s nothing here", class=Strong, color=look.sub, text-align="center")
-    else:
-      list(id=`there-${at}`, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=56, reachend=onward(at), reach-margin="100%", testId="there"):
-        for t in (series ? [Thing(local="", stream=0, progress=false, id="top", title="", on="", at=none, here=false, why="", keep="")].concat(things) : things) key=t.id:
-          // On a wide window what you press stays near what it's about.
-          column(width="100%", max-width="44rem"):
-            if t.id == "top":
-              column(gap=8, width="100%", max-width="32rem", box-sizing="border-box", padding=`12px ${side}px 16px`):
-                match mine:
-                  some(m):
-                    text(match m.coming { case some(c) => coming(c), case none => "" }, class=Strong, color=look.ink, role="status", testId="there-coming")
-                    if over.includes(whole):
-                      text(match m.coming { case some(c) => c.why != "" ? said(c.why) : `${many(c.odd.length, "comic")} couldn’t be kept.`, case none => "" }, class=Small, color=look.sub, testId="there-over")
-                    Plain(says="See what’s arriving", press=arriving, id="there-arriving")
-                  none:
-                    if lacking:
-                      Go(says="Keep them all", press=keep(start, "", whole), off=(saving || (fresh != "" && fresh == whole)), id="keep-all")
-                    elif !asking:
-                      text(things.some(x => x.here || (x.why == "" && x.keep != "")) ? "You’ve kept all of these" : "None of these can be kept", class=Strong, color=look.ink, testId="kept-all")
-                if wrong != "":
-                  text(wrong, color=look.alarm, role="alert", testId="keep-wrong")
-            else:
-              match t.at:
-                some(to):
-                  button(press=open(to, t.title), appearance="none", width="100%", testId=`there-${t.id}`):
-                    row(gap=12, width="100%", min-height=56, box-sizing="border-box", padding=`8px ${side}px`, align-items="center"):
-                      text(t.title, class=Strong, color=look.ink, flex=1, min-width=0, line-clamp=2, text-align="left")
-                      image("symbol:sf/chevron.right", width=12, height=12, color=look.sub, flex-shrink=0, aria-hidden=true)
-                none:
-                  row(gap=12, width="100%", min-height=56, box-sizing="border-box", padding=`4px ${side}px`, align-items="center", testId=`there-${t.id}`):
-                    column(flex=1, min-width=0, gap=2):
-                      text(t.title, color=look.ink, line-clamp=2)
-                      if t.why != "":
-                        text(ready(t.why), class=Small, color=look.sub)
-                    if t.local != "" || (t.stream > 0 && !t.here && !got.includes(t.keep) && !got.includes(whole)):
-                      button(press=stream(t), appearance="none", class=Touch, padding="0 8px", testId=`stream-${t.id}`, aria-label=(t.local != "" ? `Read ${t.title}` : `Read ${t.title} from the server`)):
-                        text("Read", class=Strong, color=look.ink, text-decoration="underline")
-                    if t.why == "" && on_way.includes(t.keep):
-                      text("On its way", class=Small, color=look.sub, testId=`way-${t.id}`)
-                    elif t.here || (t.why == "" && (got.includes(whole) || got.includes(t.keep))):
-                      if t.progress:
-                        button(press=compare(t, ""), disabled=checking, class=Touch, appearance="none", aria-label=`Compare reading progress for ${t.title}`, testId=`compare-${t.id}`):
-                          text("Compare places", class=Small, color=look.ink, text-decoration="underline")
-                      else:
-                        text("Kept", class=Small, color=look.sub, testId=`kept-${t.id}`)
-                    elif t.why == "" && (mine == none || over.includes(whole)):
-                      button(press=keep(t.on, t.id, t.keep), disabled=saving, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId=`keep-${t.id}`, aria-label=`Keep ${t.title}`):
-                        text("Keep", class=Strong, color=look.ink, text-decoration="underline")
+        text(at.includes(" ") ? "Nothing readable matches. Try a shorter title." : "There’s nothing here", class=Strong, color=look.sub, text-align="center")
+    elif series || chapters:
+      column(flex=1, min-height=0, position="relative"):
+        list(id=`there-${at}`, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=64, reachend=onward(at), reach-margin="100%", testId="chapter-list"):
+          for t, idx in [Thing(n=0, local="", stream=0, progress=false, id="top", title="", on="", at=none, here=false, why="", keep="", spot=none)].concat(things) key=t.id:
+            column(width="100%", align-items="center"):
+              column(width="100%", max-width="52rem"):
+                if t.id == "top" && !series:
+                  text(heading, class=Title, color=look.ink, role="heading", aria-level=2, padding=`12px ${side}px 16px`)
+                elif t.id == "top":
+                  column(width="100%", box-sizing="border-box", padding=`12px ${side}px 24px`, gap=12):
+                    Hero(src="", sending=false, target="", picks=false, title=heading, people="", usual=usual, status=(asking ? "Loading…" : all_is == "way" || all_is == "hold" ? getting : count), begins=begins, press=begin, ready=!asking, id="start-online", wide=wide, tall=true, private=false, all_is=all_is, all_part=step.part, all_says=(all_is == "way" ? `Stop downloading ${heading}` : all_is == "hold" ? `Resume ${heading}` : all_is == "got" ? "All chapters downloaded" : ended ? "Download the rest" : "Download all chapters"), get=get_all):
+                      if !asking:
+                        Fetched(mine=mine)
+                    match asked:
+                      some(s):
+                        YesNo(says=asks_of(s, heading), about=s.title, id="story", busy=tying, yes=answer(s.id, true), no=answer(s.id, false))
+                      none:
+                        column(width=0)
+                elif t.at != none:
+                  Folder(t=t, side=side, open=open)
+                else:
+                  ChapterThere(t=t, prior=(idx > 1 ? things.at(idx - 2) : none), after=things.at(idx), ends=`${idx == 1 ? "top" : ""} ${idx == things.length && !more ? "bottom" : ""}`, usual=usual, begun=begun, now=now, stream=stream, flip=flip):
+                    if t.here && t.progress:
+                      button(press=compare(t, ""), disabled=checking, class=Touch, appearance="none", aria-label=`Compare reading progress for ${t.title}`, testId=`compare-${t.id}`):
+                        text("Compare places", class=Small, color=look.ink, text-decoration="underline")
+                    if t.here || t.why == "":
+                      One(id=t.id, title=t.title, step=step_one(t.keep, whole, t.here, flow, wishes), press=get_one(t))
                   if comparing != "" && t.keep == comparing:
                     column(width="100%", box-sizing="border-box", gap=8, padding=`4px ${side}px 16px`, testId="place-comparison"):
                       if checking:
@@ -307,24 +424,67 @@ component There:
                             column(width=0)
                       button(press=close_place, appearance="none", class=Touch, testId="close-comparison"):
                         text("Close", class=Small, color=look.sub)
+        if series || asking:
+          Fold(list="chapter-list", src="", title=heading, says=(begins.startsWith("Continue") || begins.startsWith("Next") ? "Continue" : begins), press=begin, ready=!asking, side=side)
+    elif asking:
+      column(flex=1, align-items="center", justify-content="center", padding=32, testId="there-loading"):
+        text("Loading…", color=look.sub, role="status")
+    else:
+      list(id=`there-${at}`, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=64, reachend=onward(at), reach-margin="100%", testId="there"):
+        for t in things key=t.id:
+          Folder(t=t, side=side, open=open)
 
-// Shown before the first page from each server, because a page is a question to somebody else's computer.
+// Somewhere further in, with only a name.
+component Folder:
+  props:
+    t: Thing
+    side: number
+    open: action
+  inject:
+    look: Look
+  view:
+    button(press=open(t.at ?? "", t.title), appearance="none", width="100%", testId=`there-${t.id}`):
+      row(gap=12, width="100%", min-height=56, box-sizing="border-box", padding=`8px ${side}px`, align-items="center"):
+        text(t.title, class=Strong, color=look.ink, flex=1, min-width=0, line-clamp=2, text-align="left")
+        Drawn(name="icon.onward", size=16, color=look.sub)
+
+// A chapter's row, from what its server calls it and where you are in it. It's worked out as the row is drawn, because
+// there can be thousands.
+component ChapterThere:
+  slot
+  props:
+    t: Thing
+    prior: Thing?
+    after: Thing?
+    ends: string
+    usual: string
+    begun: Begun
+    now: string
+    stream: action
+    flip: action
+  derive c = listed_there(t, begun.all, ends, (match prior { case some(p) => read_there(p, begun.all), case none => read_there(t, begun.all) }), usual)
+  action openIt(release: string):
+    stream(t)
+  action flipIt(release: string, off: bool):
+    flip(t, after, off)
+  view:
+    ChapterRow(c=c, starred=false, id=`stream-${t.id}`, off=!opens(t), newest=false, now=now, mixed=false, to="", open=openIt, choose=openIt, flip=flipIt):
+      children
+
 component StreamNotice:
   props:
-    mac: bool
     agree: action
     leave: action
   inject:
     look: Look
   view:
     scroll(id="stream-notice", width="100%", height="100%", background-color=look.bg):
-      column(width="100%", max-width="30rem", margin="0 auto", box-sizing="border-box", padding=(mac ? "64px 20px" : "64px 20px 32px"), gap=12):
+      column(width="100%", max-width="30rem", margin="0 auto", box-sizing="border-box", padding="64px 20px 32px", gap=12):
         text("Streaming may change your saved place", class=Strong, color=look.ink, role="alert", testId="stream-warning")
         text("The server sees each page you open, and the next few, which Ferry asks for early. Older versions of Kavita may move your bookmark even when Ferry asks them to leave it alone. Ferry can’t verify this server’s version.", color=look.sub)
-        text("Ferry remembers your page on this device. To read offline instead, go back and choose Keep.", color=look.sub, class=Small)
+        text("Ferry remembers your page on this device. To read offline instead, go back and download the chapter.", color=look.sub, class=Small)
         Go(says="Continue streaming", press=agree, off=false, id="stream-continue")
-        if !mac:
-          Plain(says="Back", press=leave, id="stream-back")
+        Plain(says="Back", press=leave, id="stream-back")
 
 component ServerReview:
   props:
@@ -357,11 +517,8 @@ component ServerReview:
             row(width="100%", gap=12, align-items="center"):
               text(s.title, color=look.ink, flex=1, min-width=0, testId=`access-title-${s.id}`)
               text(s.private ? (sharing ? "Will share" : "Private") : (hiding ? "Will hide" : "Shared"), class=Small, color=look.sub, testId=`access-state-${s.id}`)
-        if skipped > 0:
-          Plain(says="Previous", press=pageList(max(0, skipped - 30)), id="access-prev")
-        if !last:
-          Plain(says="Next", press=pageList(skipped + 30), id="access-next")
-        else:
+        Pager(id="access", before=(skipped > 0), after=!last, back=pageList(max(0, skipped - 30)), next=pageList(skipped + 30))
+        if last:
           text("New series stay private.", class=Small, color=look.sub, testId="access-scope")
           if mode == "":
             if it.series.some(s => s.private):

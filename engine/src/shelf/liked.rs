@@ -1,4 +1,4 @@
-//! What you say about a whole series: which way it goes, whose edition you stay with, whether you liked it, and your own tags.
+//! What you say about a whole series: which way it goes, how its pages pair up, whose edition you stay with, whether you liked it, and your own tags.
 //!
 //! It's written on the series' first work, because a folder can have another name on another device, and any of its works will
 //! do to find it again. It's written on its name too, because that work may be removed once you've read it.
@@ -15,11 +15,11 @@ use std::{collections::BTreeMap, sync::LazyLock};
 pub(crate) mod batch;
 
 /// The ones with one answer each, which the index has a column for.
-const ONE: [&str; 7] = ["way", "maker", "rating", "nickname", "byline", "synopsis", "jacket"];
+const ONE: [&str; 8] = ["way", "pairs", "maker", "rating", "nickname", "byline", "synopsis", "jacket"];
 const TAG: &str = "tag";
 /// Everything of this kind. Another part of Ferry that says what goes in a file or a pack asks here.
-pub(crate) const WHAT: [&str; 10] =
-    ["way", "maker", "rating", TAG, "nickname", "retitle", "renumber", "byline", "synopsis", "jacket"];
+pub(crate) const WHAT: [&str; 11] =
+    ["way", "pairs", "maker", "rating", TAG, "nickname", "retitle", "renumber", "byline", "synopsis", "jacket"];
 static FIELDS: LazyLock<String> = LazyLock::new(|| WHAT.map(|field| format!("'{field}'")).join(", "));
 /// Signing can identify the pages after the scan ordered the chapters. Apply choices made before they arrived.
 pub(super) static RECHECK: LazyLock<String> = LazyLock::new(|| {

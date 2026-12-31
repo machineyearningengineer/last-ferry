@@ -64,6 +64,12 @@ fn a_comic_place_round_trips_through_old_devices_and_links() {
     assert_eq!(marks["marks"][0]["place"], "1");
     home.ask("mark", json!({"release":release,"page":1,"off":true})).unwrap();
     assert_eq!(pages()["marks"], json!([]));
+    assert_eq!(home.ask("mark", json!({"release":release,"whole":true})).unwrap()["starred"], true);
+    assert_eq!(pages()["starred"], true);
+    let marks = home.ask("marks", json!({"series":home.series()["Ash"]})).unwrap();
+    assert_eq!(home.ask("marks", json!({})).unwrap()["marks"], marks["marks"]);
+    assert_eq!((&marks["marks"][0]["page"], &marks["marks"][0]["release"]), (&json!(null), &release));
+    assert!(home.ask("mark", json!({"release":release,"whole":true,"page":1})).is_err());
 
     for action in ["read", "mark"] {
         for raw in ["0", "2", "bogus", r#"{"file":1,"seconds":0}"#, r#"{"file":1,"page":1}"#] {

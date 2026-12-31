@@ -1,17 +1,20 @@
 use Picker, PickCover from "./covers.contract"
+use YesNo, asks_of from "./linked.contract"
 use Lookup, Search from "./lookup.contract"
 use Correct from "./correct.contract"
-use About, Chapter, Edition, Labelled, kept, many, mended, saved, who from "./shapes.contract"
-use Rating, TagAdd, Tags from "./tags.contract"
+use About, Chapter, Edition, Labelled, kept, many, mended, ready, saved, where, who, Step from "./shapes.contract"
+use Rating, Tags from "./tags.contract"
 use Names, Pick from "../look/choice.contract"
-use Cover, Dashes, Drawn, Get, Go, Lamp, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
-use Body, Look, Name, Small, Strong, Touch from "../look/style.contract"
+use { fold-bar, fold-mark } from "local/ferry"
+use Deeds, MenuRow from "../look/menu.contract"
+use Cover, Dashes, Drawn, Get, Go, Lamp, Pill, Plain, Rail, Route, Stop, Tag from "../look/parts.contract"
+use Body, Look, Name, Small, Strong, Title, Touch from "../look/style.contract"
 
 type Said = { says: string, all: string[40] }
 
-fn begin(it: About) -> string = match it.now { case some(now) => now.page == none ? `Next: ${now.label}` : `Continue ${now.label}`, case none => it.read > 0 ? "Read it again" : "Start reading" }
+fn begin(it: About) -> string = match it.now { case some(now) => now.page == none ? `Next: ${now.label}` : `Continue ${where(now)}`, case none => it.read > 0 ? "Read it again" : "Read" }
 // What a row says besides its name. Often that's nothing, and then it's only the name.
-fn beside(c: Chapter, mixed: bool) -> string = [c.credit, c.date, c.done ? "" : match c.page { case some(p) => p < c.pages ? `${many(c.pages - p, "page")} left` : "last page", case none => "" }, mixed && c.away == "" ? "saved" : c.away == "coming" ? "on its way" : c.release == none ? "almost ready" : ""].filter(s => s != "").join(", ")
+fn beside(c: Chapter, mixed: bool, now: string) -> string = [!c.done && c.page == none && c.release == some(now) ? "next" : "", c.credit, c.date, c.done ? "" : match c.page { case some(p) => p < c.pages ? `page ${p} of ${c.pages}` : "last page", case none => "" }, mixed && c.away == "" ? "saved" : c.away == "coming" ? "on its way" : c.release == none ? "almost ready" : ""].filter(s => s != "").join(", ")
 
 // What its publisher put right. If you finished it, opening it goes straight there.
 fn news(c: Chapter) -> string = mended(c.fixed) != "" ? (c.done ? `${mended(c.fixed)}. Open it there` : mended(c.fixed)) : c.newer != none ? "A fixed one is listed, and isn’t saved here yet" : ""
@@ -47,8 +50,123 @@ component ReadingProgress:
                     Dashes(color=look.ink, down=false, up=false)
                 Stop(is=(finished ? "done" : "ahead"), size=14)
 
-// What it is, how far you are, and one big button.
+// What it is, how far you are, and one big button. A series here and one on a server start the same way. What's put inside
+// goes with the button: the few small things you can do with all of it.
 component Hero:
+  slot
+  props:
+    src: string
+    sending: bool
+    // The series here that it's about. Empty for one on a server, whose name and cover aren't yours to change.
+    target: string
+    picks: bool
+    title: string
+    people: string
+    usual: string
+    status: string
+    begins: string
+    press: action
+    ready: bool
+    id: string
+    wide: bool
+    tall: bool
+    // Nobody you share with sees it.
+    private: bool
+    // Whether all of it is here, as `Get` says it. Empty when there's nothing to say.
+    all_is: string
+    all_part: number
+    all_says: string
+    get: action
+  inject:
+    look: Look
+    // Changing its name or cover, which only one of yours can.
+    correcting: string
+    correction_error: string
+    amending: bool
+    editDetails: action
+    amendDetails: action
+    showCovers: action
+  view:
+    column(width="100%", gap=12):
+      row(gap=(wide ? 24 : 16), align-items="flex-start"):
+        column(width=(wide ? 180 : 120), flex-shrink=0):
+          if picks:
+            button(press=showCovers(target, "", 0), appearance="none", display="flex", position="relative", width="100%", aria-label="Choose a cover", testId="choose-cover"):
+              Cover(src=src, sending=sending, part=1, small=false)
+              row(position="absolute", bottom=8, right=8, width=28, height=28, box-sizing="border-box", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.bg, background-color=look.bg, justify-content="center", align-items="center", pointer-events="none", aria-hidden=true):
+                Drawn(name="icon.pen", size=18, color=look.ink)
+          else:
+            Cover(src=src, sending=sending, part=1, small=false)
+        column(flex=1, min-width=0, min-height=(wide && tall ? 264 : 0), gap=(wide ? 16 : 8)):
+          column(gap=4):
+            if target == "":
+              text(title, class=Title, role="heading", aria-level=2, color=look.ink, letter-spacing="-0.02em", text-align="left", line-clamp=4, testId="series-title")
+            else:
+              Correct(target=target, chapter=false, title=title, number="", editing=correcting, wrong=correction_error, busy=amending, edit=editDetails, amend=amendDetails)
+            if people != "":
+              text(people, class=Small, color=look.sub, line-clamp=2)
+            if status != "" || usual != "" || private:
+              row(flex-wrap="wrap", align-items="center", column-gap=4):
+                if usual != "":
+                  text(status == "" ? usual : `${usual},`, class=Small, color=look.sub, line-clamp=2, testId="usual")
+                if status != "":
+                  text(status, class=Small, color=look.sub, testId="read")
+                if private:
+                  row(gap=4, align-items="center", padding-left=(status == "" && usual == "" ? 0 : 8), title="Only you can see it", testId="private"):
+                    Drawn(name="icon.lock", size=18, color=look.sub)
+                    text("Private", class=Small, color=look.sub)
+          if wide && (begins != "" || all_is != ""):
+            row(width="100%", gap=12, align-items="center"):
+              if begins != "":
+                column(flex=1, min-width=0, max-width="20rem", position="relative"):
+                  Go(says=begins, press=press, off=!ready, id=id)
+                  fold-mark(position="absolute", left=0, bottom=0, width=1, height=1, aria-hidden=true)
+              if all_is != "":
+                Get(is=all_is, part=all_part, says=all_says, press=get, big=true, id="all")
+          if wide:
+            children
+      if !wide && (begins != "" || all_is != ""):
+        row(width="100%", gap=12, align-items="center"):
+          if begins != "":
+            column(flex=1, min-width=0, position="relative"):
+              Go(says=begins, press=press, off=!ready, id=id)
+              fold-mark(position="absolute", left=0, bottom=0, width=1, height=1, aria-hidden=true)
+          if all_is != "":
+            Get(is=all_is, part=all_part, says=all_says, press=get, big=true, id="all")
+      if !wide:
+        children
+
+// The same, once the big one has scrolled away. Nothing shows through it, and it comes down exactly as fast as the page goes
+// up, from behind the bar at the top. `list` is the page it follows.
+component Fold:
+  props:
+    list: string
+    src: string
+    title: string
+    says: string
+    press: action
+    ready: bool
+    side: number
+  inject:
+    look: Look
+    reduced: bool
+  state down = false
+  action folded(on: bool):
+    down = on
+  view:
+    column(position="absolute", z-index=8, left=0, right=0, top=0, height=65, overflow="hidden", pointer-events=(down ? "auto" : "none"), inert=!down, aria-hidden=!down, testId="fold"):
+      column(width="100%", height=65, align-items="center", background-color=look.bg):
+        row(width="100%", max-width="52rem", height=64, box-sizing="border-box", padding=`0 ${side}px`, gap=12, align-items="center"):
+          column(width=32, flex-shrink=0):
+            Cover(src=src, sending=false, part=1, small=true)
+          text(title, class=Strong, color=look.ink, flex=1, min-width=0, line-clamp=1)
+          if says != "":
+            Pill(says=says, label=says, press=press, on="main", off=!ready, id="fold-read")
+        column(width="100%", height=1, background-color=look.rule)
+      fold-bar(list=list, calm=reduced, folded=folded, position="absolute", left=0, top=0, width=1, height=1, aria-hidden=true)
+
+// A series on your shelf: the same start, then your tags, what's saved and what it's about.
+component Shelved:
   props:
     it: About
     picker: Picker
@@ -62,14 +180,12 @@ component Hero:
     at: string
     wide: bool
     open: action
+    // Where saving all of it has come to.
+    step: Step
     keep: action
     stays: string
-    editing: string
-    wrong: string
-    correcting: bool
-    edit: action
-    amend: action
-    rate: action
+    // Says whether it's the title you remember.
+    answer: action
     look_for: action
     every: Labelled[500]
     asking: bool
@@ -80,75 +196,43 @@ component Hero:
     look: Look
     reduced: bool
     rateIt: action
+    tying: bool
   state whole = false
   state adding = false
   action toggleAdd:
     adding = !adding
   action more:
     whole = !whole
-  derive status = it.read > 0 ? `${it.read} of ${it.chapters} read` : wide && it.chapters > 0 ? many(it.chapters, "chapter") : ""
+  derive status = it.read > 0 ? `${it.read} of ${it.chapters} read` : it.chapters > 0 ? many(it.chapters, "chapter") : ""
   derive choosing = picker.target == it.id && it.id != ""
   derive finding = search.target == it.id && it.id != ""
   derive keep_label = it.missing > 0 ? `Save ${it.chapters - it.here} more` : "Save all"
-  derive all_says = `${it.here} of ${it.chapters} saved. ${it.missing > 0 ? keep_label : "Save them all"}`
   derive lists = [Said(says="Also called", all=it.also), Said(says="By", all=it.people)].filter(l => !l.all.isEmpty())
   view:
-    column(gap=12, padding="8px 16px 24px", testId="about", -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)")):
-      row(gap=(wide ? 24 : 16), align-items="flex-start"):
-        column(width=(wide ? 180 : 120), flex-shrink=0):
-          if it.here > 0 && it.cover != none:
-            button(press=show_covers(it.id, "", 0), appearance="none", display="flex", position="relative", width="100%", aria-label="Choose a cover", testId="choose-cover"):
-              Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
-              row(position="absolute", bottom=8, right=8, width=28, height=28, box-sizing="border-box", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.bg, background-color=look.bg, justify-content="center", align-items="center", pointer-events="none", aria-hidden=true):
-                image("symbol:sf/pencil", width=14, height=14, color=look.ink, aria-hidden=true)
-          else:
-            Cover(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, part=1, small=false)
-        column(flex=1, min-width=0, min-height=(wide && !finding && !choosing ? 264 : 0), gap=(wide ? 16 : 8), justify-content="space-between"):
-          column(gap=4):
-            Correct(target=it.id, chapter=false, title=title, number="", editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
-            if !it.people.isEmpty():
-              text(it.people.slice(0, 2).join(", "), class=Small, color=look.sub, line-clamp=2)
-            if status != "" || it.usual != "":
-              row(flex-wrap="wrap", align-items="center", column-gap=4):
-                if it.usual != "":
-                  text(status == "" ? it.usual : `${it.usual},`, class=Small, color=look.sub, line-clamp=2, testId="usual")
-                if status != "":
-                  text(status, class=Small, color=look.sub, testId="read")
-          if !choosing && !finding:
-            if wide:
-              row(width="100%", gap=12, align-items="center"):
-                column(flex=1, min-width=0, max-width="20rem"):
-                  Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
-                if it.here < it.chapters:
-                  Get(is="get", part=0, says=all_says, press=keep(it.id), off=false, big=true, id="all")
-            row(width="100%", gap=8, align-items="flex-start", flex-wrap="wrap", -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)")):
-              Rating(is=(it.rating ?? ""), rate=rate)
-              if it.tags.isEmpty() && !adding:
-                TagAdd(empty=true, start=toggleAdd)
-          elif finding && !choosing && wide && !search.sent:
-            Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
+    column(width="100%", gap=12, testId="about", -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)")):
+      Hero(src=`${at}/f/${it.cover ?? ""}`, sending=it.sending, target=it.id, picks=(it.here > 0 && it.cover != none), title=title, people=it.people.slice(0, 2).join(", "), usual=it.usual, status=status, begins=(choosing || finding ? "" : begin(it)), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), ready=true, id="begin", wide=wide, tall=(!finding && !choosing), private=it.private, all_is=(choosing || finding ? "" : step.is), all_part=step.part, all_says=(step.is == "way" ? `Stop downloading ${title}` : step.is == "hold" ? `Resume ${title}` : `${it.here} of ${it.chapters} saved. ${it.missing > 0 ? keep_label : "Save them all"}`), get=keep(it.id, step.is)):
+        if !choosing && !finding:
+          // Rate and tags share one row that never moves house, so typing starts where the plus was.
+          Tags(adding=adding, toggle_add=toggleAdd, all=it.tags, every=every, asking=asking, save_failed=save_failed, above=above, set_tag=set_tag, look_for=look_for):
+            Rating(is=(it.rating ?? ""), rate=rateIt)
+        elif finding && !choosing && wide && !search.sent:
+          Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
+      if !choosing && !finding:
+        match it.maybe:
+          some(s):
+            YesNo(says=asks_of(s, title), about=s.title, id="story", busy=tying, yes=answer(s.id, true), no=answer(s.id, false))
+          none:
+            column(width=0)
       if choosing:
         PickCover(at=at, picker=picker, show=show_covers, pick=pick_cover)
       elif finding:
         if !wide || search.sent:
           Lookup(it=it, search=search, edit=find_details, ask=lookup_now, apply=apply_details)
       else:
-        if !wide:
-          row(width="100%", gap=12, align-items="center"):
-            column(flex=1, min-width=0):
-              Go(says=begin(it), press=open(match it.now { case some(now) => now.release ?? "", case none => it.first ?? "" }), off=false, id="begin")
-            if it.here < it.chapters:
-              Get(is="get", part=0, says=all_says, press=keep(it.id), off=false, big=true, id="all")
-        // Only the empty shortcut lives beside Rate. One editor stays in the same place
-        // while the keyboard is up, even after the first tag arrives from the shelf.
-        if adding || !it.tags.isEmpty():
-          Tags(adding=adding, toggle_add=toggleAdd, all=it.tags, every=every, asking=asking, save_failed=save_failed, above=above, set_tag=set_tag, look_for=look_for)
         // The rest is somewhere else, and each chapter comes when you open it.
         if it.here < it.chapters:
           for k in it.with key=`${k.name} ${k.when}`:
             text(kept(k), class=Small, color=look.sub, testId="kept")
-        if it.private:
-          text("Private", class=Small, color=look.sub, testId="private")
         if stays != "":
           text(stays, class=Small, color=look.sub, role="alert", testId="stays")
         if it.blurb != "" || !lists.isEmpty():
@@ -161,7 +245,6 @@ component Hero:
                   text(`${l.says}: ${l.all.join(", ")}`, class=Small, color=look.sub, text-align="left")
               text(whole ? "Less" : "More", class=Strong, color=look.ink, text-decoration="underline")
 
-
 // Where each chapter's piece of the route is drawn, reading down the screen.
 fn stop(c: Chapter, now: string) -> string = c.done ? "done" : c.release == some(now) ? "here" : "ahead"
 fn sailed(c: Chapter) -> string = c.came ? "solid" : "dash"
@@ -170,19 +253,59 @@ fn above(c: Chapter, newest: bool) -> string = c.ends.includes("top") || (!newes
 fn below(c: Chapter, newest: bool) -> string = c.ends.includes("bottom") || (newest && c.missing > 0) ? "" : newest ? sailed(c) : onward(c)
 
 // Chapters are stops on one route down the page. Where some are missing, the line breaks.
-component ChapterRow:
+component ChapterLabel:
+  props:
+    title: string
+    detail: string
+    done: bool
+  inject:
+    look: Look
+  view:
+    column(width="100%", min-width=0, gap=2, align-items="flex-start"):
+      text(title, class=Strong, color=(done ? look.sub : look.ink), line-clamp=2, text-align="left")
+      if detail != "":
+        text(ready(detail), class=Small, color=look.sub, line-clamp=1, text-align="left")
+
+component ChapterWords:
   props:
     c: Chapter
+    mixed: bool
+    now: string
+  inject:
+    look: Look
+  view:
+    column(width="100%", min-width=0, gap=2, align-items="flex-start", padding="12px 0"):
+      ChapterLabel(title=(c.name == "" ? c.label : `${c.label}: ${c.name}`), detail=beside(c, mixed, now), done=c.done)
+      if c.changed != none:
+        text(c.changed ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`changed-${c.release ?? ""}`)
+      if news(c) != "":
+        text(news(c), class=Small, color=look.ink, line-clamp=2, text-align="left", testId=`fixed-${c.release ?? ""}`)
+
+// What's put inside goes at the end of the row: more about it, or whether it's downloaded.
+component ChapterRow:
+  slot
+  props:
+    c: Chapter
+    starred: bool
+    id: string
+    // It can't be opened, and its row says why.
+    off: bool
     newest: bool
     now: string
     mixed: bool
+    // Where a Mac goes when you press it, or nothing when its press is enough.
+    to: string
     open: action
     choose: action
     flip: action
   inject:
     look: Look
+    pullable: bool
+    pull: action
+    unpull: action
+  derive loud = [c.label, c.name, beside(c, mixed, now), c.done ? "read" : "", starred ? "starred" : "", c.changed ?? "", news(c), c.sending ? "being sent to somebody" : ""].filter(s => s != "").join(", ")
   view:
-    column(width="100%", padding="0 8px 0 16px", box-sizing="border-box"):
+    column(width="100%", padding="0 8px 0 16px", box-sizing="border-box", overflow="hidden"):
       if c.missing > 0 && !newest:
         text(`${many(c.missing, "chapter")} missing`, class=Small, color=look.sub, padding="8px 0 8px 32px", testId="missing")
       if c.heading != "":
@@ -194,25 +317,36 @@ component ChapterRow:
         column(position="absolute", right=-72, top=0, bottom=0, width=64, justify-content="center", aria-hidden=true):
           text(c.done ? "Unread" : "Read", class=Strong, color=look.ink)
         Rail(is=stop(c, now), above=above(c, newest), below=below(c, newest))
-        button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=`work-${c.release ?? ""}`, aria-label=[c.label, c.name, beside(c, mixed), c.done ? "read" : "", c.changed ?? "", news(c), c.sending ? "being sent to somebody" : ""].filter(s => s != "").join(", "), aria-current=(c.release == some(now))):
-          column(width="100%", min-width=0, gap=2, align-items="flex-start", padding="12px 0"):
-            text(c.name == "" ? c.label : `${c.label}: ${c.name}`, class=Strong, color=(c.done ? look.sub : look.ink), line-clamp=2, text-align="left")
-            if beside(c, mixed) != "":
-              text(beside(c, mixed), class=Small, color=look.sub, line-clamp=1, text-align="left")
-            if c.changed != none:
-              text(c.changed ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`changed-${c.release ?? ""}`)
-            if news(c) != "":
-              text(news(c), class=Small, color=look.ink, line-clamp=2, text-align="left", testId=`fixed-${c.release ?? ""}`)
+        // Only a link can be pulled out of the list on a Mac.
+        if pullable && !off && id.startsWith("work-") && !(c.release ?? "").startsWith("online."):
+          link(href=to, press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), draggable=true, dataTransfer=DataTransfer(text=c.label, type="x-exact/chapter", data=(c.release ?? "")), dragstart=pull(c.release ?? ""), dragend=unpull, text-decoration="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", testId=id, aria-label=loud, aria-current=(c.release == some(now))):
+            ChapterWords(c=c, mixed=mixed, now=now)
+        else:
+          button(press=open(c.release ?? ""), contextmenu=choose(c.release ?? ""), appearance="none", flex=1, min-width=0, min-height=48, display="flex", align-items="center", disabled=off, testId=id, aria-label=loud, aria-current=(c.release == some(now))):
+            ChapterWords(c=c, mixed=mixed, now=now)
+        if starred:
+          column(justify-content="center", testId=`starred-${c.release ?? ""}`):
+            Drawn(name="icon.starred", size=20, color=look.ink)
         if c.sending:
           column(justify-content="center", testId=`sending-${c.release ?? ""}`):
             Lamp()
-        button(press=choose(c.release ?? ""), appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", testId=`others-${c.release ?? ""}`, aria-label=(c.others.isEmpty() ? `More about ${c.label}` : `${many(c.others.length + 1, "edition")} of ${c.label}`)):
-          if c.others.isEmpty():
-            image("symbol:more", aria-hidden=true, width=20, height=20, color=look.sub)
-          else:
-            Tag(says=`+${c.others.length}`)
+        children
       if c.missing > 0 && newest:
         text(`${many(c.missing, "chapter")} missing`, class=Small, color=look.sub, padding="8px 0 8px 32px")
+
+// More about one chapter, and how many people made it.
+component Others:
+  props:
+    c: Chapter
+    choose: action
+  inject:
+    look: Look
+  view:
+    button(press=choose(c.release ?? ""), appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", testId=`others-${c.release ?? ""}`, aria-label=(c.others.isEmpty() ? `More about ${c.label}` : `${many(c.others.length + 1, "edition")} of ${c.label}`)):
+      if c.others.isEmpty():
+        Drawn(name="icon.more", size=22, color=look.sub)
+      else:
+        Tag(says=`+${c.others.length}`)
 
 // Everybody's telling of one chapter.
 component Editions:
@@ -220,6 +354,8 @@ component Editions:
     tall: number
     all: Edition[]
     now: string
+    starred: bool
+    star: action
     done: bool
     flip: action
     // Something before it is still unread.
@@ -242,6 +378,8 @@ component Editions:
     stay: action
   inject:
     look: Look
+    can_beside: bool
+    openTwo: action
   derive away = first(all.filter(e => e.release == some(now)).map(e => e.away)) ?? "coming"
   view:
     scroll(id="editions-list", width="100%", max-height=tall, testId="editions"):
@@ -268,16 +406,17 @@ component Editions:
         column(gap=12):
           for e in all.filter(e => e.release == some(now)) key=(e.release ?? e.title):
             Correct(target=now, chapter=true, title=e.name, number=(e.number ?? ""), editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
-          Plain(says=(done ? "Mark as unread" : "Mark as read"), press=flip, id="flip-done")
-          if behind:
-            Plain(says="Mark everything up to here as read", press=upto, id="up-to-here")
-          if away == "asleep":
-            Plain(says="Save to this device", press=keep(now), id="save-one")
-          elif away == "" && roomy:
-            Plain(says=(busy ? "Asking your other devices…" : "Remove from this device"), press=take_off(now), id="remove-one")
-            if stays == "":
-              text("It stays on your shelf.", class=Small, color=look.sub)
+          Deeds():
+            if can_beside && away == "":
+              MenuRow(id="read-beside", says="Open beside", icon="icon.beside", picked="", off=false, run=openTwo(now))
+            MenuRow(id="flip-done", says=(done ? "Mark as unread" : "Mark as read"), icon=(done ? "icon.ring" : "icon.tick"), picked="", off=false, run=flip)
+            MenuRow(id="star-chapter", says=(starred ? "Take the star off" : "Star this chapter"), icon=(starred ? "icon.starred" : "icon.star"), picked="", off=false, run=star)
+            if behind:
+              MenuRow(id="up-to-here", says="Mark everything up to here as read", icon="icon.ticks", picked="", off=false, run=upto)
+            if away == "asleep":
+              MenuRow(id="save-one", says="Save to this device", icon="icon.save", picked="", off=false, run=keep(now))
+            elif away == "" && roomy:
+              MenuRow(id="remove-one", says=(busy ? "Asking your other devices…" : "Remove from this device"), icon="icon.off", picked="", off=busy, run=take_off(now))
+            MenuRow(id="remove-everywhere", says=(roomy ? "Remove from all your devices" : "Remove"), icon="icon.bin", picked="", off=false, run=all_of_them(now))
           if stays != "":
             text(stays, class=Small, color=look.sub, role="alert", testId="stays")
-          Plain(says=(roomy ? "Remove from all your devices" : "Remove"), press=all_of_them(now), id="remove-everywhere")
-          text("You can undo it for 30 days.", class=Small, color=look.sub)

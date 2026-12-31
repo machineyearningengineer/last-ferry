@@ -1,4 +1,4 @@
-//! A Mihon import and its receipt live beside the same facts in yours.db. Each batch commits both or neither.
+//! An import and its receipt live beside the same facts in yours.db. Each batch commits both or neither.
 //! Only the proposed fields are staged. The backup, its original addresses and receipt never go into sync.
 mod list;
 mod preconditions;
@@ -49,8 +49,9 @@ impl Item {
     }
     fn undo(&self, shelf: &Shelf, current: Option<&Entry>) -> R<bool> {
         let Some(entry) = current.filter(|e| !e.off) else { return Ok(false) };
-        let sql = "select what, spot, at, value from yours.fact where about = ?";
-        let facts = shelf.db.all(sql, [self.id], |r| {
+        // A link that found its series by itself came with the import, so it goes with it.
+        let sql = "select what, spot, at, value from yours.fact where about = ? and not (what = 'joined' and at < ?)";
+        let facts = shelf.db.all(sql, params![self.id, super::LISTS], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?))
         })?;
         let matches = |e: &Edit| {
@@ -94,7 +95,14 @@ pub(crate) struct Receipt {
     pub(crate) conflicts: usize,
     #[serde(default)]
     started: Option<i64>,
+    /// Where the list came from. Only Mihon had receipts before this was written down.
+    #[serde(default = "mihon")]
+    pub(crate) from: String,
     snapshot: String,
+}
+
+fn mihon() -> String {
+    "Mihon".into()
 }
 
 impl Shelf {
@@ -116,7 +124,7 @@ impl Shelf {
         Ok(ferry_core::Print::of(&serde_json::to_vec(&rows)?).to_string())
     }
 
-    pub(crate) fn start_history(&self, key: &str, items: &mut [Item], skipped: usize) -> R<Receipt> {
+    pub(crate) fn start_history(&self, from: &str, key: &str, items: &mut [Item], skipped: usize) -> R<Receipt> {
         self.db.run(
             "create table if not exists yours.mihon_job(
             operation text primary key, shelf text not null, receipt text not null, expires integer, unique(expires,operation)) without rowid",
@@ -141,6 +149,7 @@ impl Shelf {
             undone: 0,
             conflicts: 0,
             started: Some(self.next_start()?),
+            from: from.into(),
             snapshot: preconditions::VERSION.into(),
         };
         let sql = "insert or ignore into yours.mihon_job values(?,?,?,null)";
@@ -224,8 +233,10 @@ impl Shelf {
         } else {
             BTreeMap::new()
         };
+        let mut told = vec![];
         for raw in rows {
             let item: Item = serde_json::from_str(&raw)?;
+            told.push(item.id);
             if undo {
                 job.conflicts += usize::from(!item.undo(self, current.get(&item.id).copied())?);
                 job.undone += 1;
@@ -247,6 +258,11 @@ impl Shelf {
         } else if legacy {
             job.snapshot = self.history_snapshot()?;
         }
+        // The series they're about go by the new place, or back to the one before.
+        self.carry_on(told)?;
+        if !undo {
+            self.meet_all()?;
+        }
         self.checkpoint(key, job)
     }
 }
@@ -263,7 +279,7 @@ mod tests {
         let shelf = Shelf::open(&temp.0, Path::new("/comics"))?;
         let change = shelf.begin()?;
         let mut items = [Item::new([1; 16], None, vec![(("entry", 0, "comic".into()), 1)])];
-        let mut job = shelf.start_history("old", &mut items, 0)?;
+        let mut job = shelf.start_history("Mihon", "old", &mut items, 0)?;
         items[0].before = None;
         shelf.db.run("update yours.mihon_item set body = ?", [serde_json::to_string(&items[0])?])?;
         assert!(shelf.advance_history("old", &mut job, "resume", 1).is_err());
@@ -282,16 +298,16 @@ mod tests {
         let shelf = Shelf::open(&temp.0, Path::new("/comics"))?;
         let change = shelf.begin()?;
         let mut items = [Item::new([1; 16], None, vec![(("entry", 0, "comic".into()), 1)])];
-        let mut done = shelf.start_history("one", &mut items, 0)?;
+        let mut done = shelf.start_history("Mihon", "one", &mut items, 0)?;
         shelf.advance_history("one", &mut done, "resume", 1)?;
-        shelf.start_history("two", &mut items, 0)?;
+        shelf.start_history("Mihon", "two", &mut items, 0)?;
         shelf.db.run("update yours.mihon_job set expires = 1 where expires is not null", [])?;
         assert!(shelf.history_receipt("one").is_err());
         let jobs = shelf.history_jobs(0, 10)?;
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].0, "two");
         assert_eq!(shelf.history_receipt("two")?.state, "partial");
-        shelf.start_history("three", &mut items, 0)?;
+        shelf.start_history("Mihon", "three", &mut items, 0)?;
         let exists = |key: &str| shelf.db.one("select 1 from yours.mihon_item where operation = ?", [key], |_| Ok(()));
         assert!(exists("one")?.is_none());
         assert!(exists("two")?.is_some());
@@ -328,7 +344,7 @@ mod tests {
         let mut items = [1, 2].map(|n| {
             Item::new([n; 16], None, vec![(("entry", 0, "comic".into()), 1), (("title", 0, format!("Title {n}")), 1)])
         });
-        shelf.start_history("trial", &mut items, 0)?;
+        shelf.start_history("Mihon", "trial", &mut items, 0)?;
         change.finish()?;
         drop(shelf);
         for (phase, applied, undone) in [
