@@ -23,6 +23,10 @@ fn act(name: &str, told: &str) -> R<Value> {
     // The lock is let go first, so a long copy doesn't stop anybody reading.
     let room = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Private::room);
     let room = room.ok_or("Nothing is open")?;
+    // The app keeps a small file of its own there. On a Mac only the engine knows which folder that is.
+    if name == "home" {
+        return Ok(json!(room.home()));
+    }
     if name == "checkpoint" {
         return room.checkpoint(told);
     }
@@ -121,7 +125,9 @@ mod tests {
     fn an_app_can_open_a_folder_and_ask() {
         assert_eq!(say(false, "shelf", "{}")["error"], "Nothing is open");
         let dir = std::env::temp_dir().join(format!("ferry-door-{}", std::process::id()));
-        let (folder, home) = (dir.join("comics"), dir.join("data"));
+        let (folder, home) = (dir.join("comics"), dir.join("Library/Application Support/page.lastferry.app/ferry"));
+        // A Mac app asks for its old folder, and is given the one it shares with the command line.
+        let real = if cfg!(target_os = "macos") { dir.join("Library/Application Support/ferry") } else { home.clone() };
         let mut at = say(true, folder.to_str().unwrap(), home.to_str().unwrap());
         assert!(at.as_str().unwrap().starts_with("http://127.0.0.1:"));
         // It only gives the old door 200 ms to answer, and a busy computer can miss that now and then.
@@ -131,6 +137,11 @@ mod tests {
         });
         assert!(again, "the same door is still open");
         assert_eq!(say(false, "shelf", "{}")["works"], json!([]));
+        assert_eq!(say(false, "home", "{}"), json!(real));
+        // A file of the app's own in there changes nothing about which shelf opens next time.
+        std::fs::write(real.join("online.json"), "{}").unwrap();
+        say(true, folder.to_str().unwrap(), home.to_str().unwrap());
+        assert_eq!(say(false, "home", "{}"), json!(real));
         assert!(say(false, "shelf", r#"{"folder": "/"}"#)["error"].is_string());
         assert!(say(false, "delete", "{}")["error"].is_string());
         assert!(say(false, "shelf", "nonsense")["error"].is_string());

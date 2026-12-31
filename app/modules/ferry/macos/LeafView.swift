@@ -11,6 +11,9 @@ private final class Ending: NSScrollView {
 /// One leaf of the book, on a Mac.
 final class LeafView: Sheet {
   let index: Int
+  /// Called when a page from a server turns out not to belong beside the other one.
+  var apart: () -> Void = {}
+  private(set) var mixed = false
   private let leaf: Leaf, pages: Pages
   private var papers: [(slot: Leaf.Slot, view: NSView)] = []
   private var ending: (scroll: Ending, label: NSTextField)?
@@ -68,7 +71,15 @@ final class LeafView: Sheet {
   required init?(coder: NSCoder) { nil }
   /// Its edges are known by now, so it can be as big as what's on it.
   private func show(_ image: CGImage, _ i: Int) {
-    if case .pages(let slots) = leaf.kind { papers[i].slot = pages.trimmed(slots)[i] }
+    if case .pages(let slots) = leaf.kind {
+      papers[i].slot = pages.trimmed(slots)[i]
+      // The engine pairs only upright pages. The same goes for these, once they can be seen.
+      if slots.count == 2, slots.allSatisfy({ $0.page != nil }), let print = slots[i].page?.print, StreamPages.online(print),
+         image.width >= image.height || image.height >= 2 * image.width {
+        mixed = true
+        apart()
+      }
+    }
     papers[i].view.layer?.contents = image
     papers[i].view.layer?.contentsRect = papers[i].slot.part
     needsLayout = true

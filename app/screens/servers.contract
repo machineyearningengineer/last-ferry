@@ -1,5 +1,4 @@
 use Host, Listing, Series, Thing, coming, many, ready, said from "./shapes.contract"
-use Dial from "../look/choice.contract"
 use Field, Go, Plain, Round, Secret from "../look/parts.contract"
 use Look, Small, Strong, Touch from "../look/style.contract"
 
@@ -81,32 +80,11 @@ members App:
     access_at = ""
     access_mode = ""
 
-  // A page request is a choice. Opening a catalogue, dragging the dial and waking never make one.
-  state stream_source = ""
-  state stream_book = ""
-  state stream_title = ""
-  state stream_total = 0
-  // Catalogue names and profiles do not establish a server version. Zero means no image was requested.
-  state stream_number = 0
-  state stream_drag = 0
-  mutation server_image as shape string
+  // The same reader as your shelf. One you've kept opens from there, and anything else is fetched as you read it.
   action startStream(t: Thing):
-    if t.stream > 0 && !pending(server_image):
-      stream_source = t.on
-      stream_book = t.id
-      stream_title = t.title
-      stream_total = t.stream
-      stream_number = 0
-      stream_drag = 0
-      nav = push(nav, path("stream"))
-  action pickStream(n: number):
-    if !pending(server_image):
-      stream_drag = n
-  action showStream(n: number):
-    stream_drag = 0
-    if top(nav).name == "stream" && !pending(server_image) && n >= 1 && n <= stream_total && (n != stream_number || failed(server_image)):
-      stream_number = n
-      send server_image = streamed(stream_source, stream_book, n)
+    if t.local != "" || t.stream > 0:
+      in_hand = ""
+      turnTo(t.local != "" ? t.local : `online.${t.id}.${t.on}`)
 
   state comparing = ""
   state place_wrong = ""
@@ -221,7 +199,6 @@ component There:
     checking: bool
     problem: string
     stream: action
-    streaming: bool
     compare: action
     close_place: action
     // A place, or a place and what you searched it for.
@@ -265,7 +242,7 @@ component There:
         text(at.includes(" ") ? "Nothing there is called that" : "There’s nothing here", class=Strong, color=look.sub, text-align="center")
     else:
       list(id=`there-${at}`, virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=56, reachend=onward(at), reach-margin="100%", testId="there"):
-        for t in (series ? [Thing(stream=0, progress=false, id="top", title="", on="", at=none, here=false, why="", keep="")].concat(things) : things) key=t.id:
+        for t in (series ? [Thing(local="", stream=0, progress=false, id="top", title="", on="", at=none, here=false, why="", keep="")].concat(things) : things) key=t.id:
           // On a wide window what you press stays near what it's about.
           column(width="100%", max-width="44rem"):
             if t.id == "top":
@@ -296,8 +273,8 @@ component There:
                       text(t.title, color=look.ink, line-clamp=2)
                       if t.why != "":
                         text(ready(t.why), class=Small, color=look.sub)
-                    if t.stream > 0 && !t.here && !got.includes(t.keep) && !got.includes(whole):
-                      button(press=stream(t), disabled=streaming, appearance="none", class=Touch, padding="0 8px", testId=`stream-${t.id}`, aria-label=`Read ${t.title} from the server, one page at a time`):
+                    if t.local != "" || (t.stream > 0 && !t.here && !got.includes(t.keep) && !got.includes(whole)):
+                      button(press=stream(t), appearance="none", class=Touch, padding="0 8px", testId=`stream-${t.id}`, aria-label=(t.local != "" ? `Read ${t.title}` : `Read ${t.title} from the server`)):
                         text("Read", class=Strong, color=look.ink, text-decoration="underline")
                     if t.why == "" && on_way.includes(t.keep):
                       text("On its way", class=Small, color=look.sub, testId=`way-${t.id}`)
@@ -330,45 +307,23 @@ component There:
                       button(press=close_place, appearance="none", class=Touch, testId="close-comparison"):
                         text("Close", class=Small, color=look.sub)
 
-// Only the chosen page comes from the server. No local chapter, progress or prefetch.
-component StreamReader:
+// Shown before the first page from each server, because a page is a question to somebody else's computer.
+component StreamNotice:
   props:
-    picture: string
-    asking: bool
-    wrong: bool
-    n: number
-    drag: number
-    total: number
-    pick: action
-    show: action
+    mac: bool
+    agree: action
+    leave: action
   inject:
     look: Look
   view:
-    if n == 0:
-      scroll(id="stream-notice", flex=1, min-height=0, width="100%"):
-        column(width="100%", max-width="30rem", box-sizing="border-box", padding=20, gap=12):
-          text("Streaming may change your saved place", class=Strong, color=look.ink, role="alert", testId="stream-warning")
-          text("The server sees each page you open. Older versions of Kavita may move your bookmark even when Ferry asks them to leave it alone. Ferry can’t verify this server’s version.", color=look.sub)
-          text("To read offline instead, go back and choose Keep.", color=look.sub, class=Small)
-          Go(says="Continue streaming", press=show(1), off=asking, id="stream-continue")
-    else:
-      column(flex=1, min-height=0, align-items="center", background-color=look.night, testId="stream-reader"):
-        column(flex=1, min-height=0, width="100%", justify-content="center", align-items="center", gap=12):
-          if asking:
-            text(`Loading page ${n}…`, class=Small, color=look.pale, role="status", testId="stream-loading")
-          elif wrong || picture == "":
-            text(`Couldn’t open page ${n} from this server.`, color=look.pale, text-align="center", role="alert", testId="stream-error")
-            button(press=show(n), appearance="none", class=Touch, testId="stream-retry"):
-              text("Try again", class=Strong, color=look.pale, text-decoration="underline")
-          else:
-            image(picture, width="100%", height="100%", object-fit="contain", aria-label=`Page ${n} of ${total}`, testId="stream-image")
-        column(width="100%", max-width="30rem", padding="4px 12px 12px", box-sizing="border-box", align-items="center"):
-          if total > 1:
-            row(width="100%", align-items="center"):
-              Round(icon="symbol:icon.back", says="Previous page", press=show(n - 1), off=(asking || n <= 1), id="stream-before")
-              Dial(n=(drag > 0 ? drag : n), total=total, rtl=false, dragged=pick, dropped=show)
-              Round(icon="symbol:sf/chevron.right", says="Next page", press=show(n + 1), off=(asking || n >= total), id="stream-next")
-          text(`${drag > 0 ? drag : n} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="stream-count")
+    scroll(id="stream-notice", width="100%", height="100%", background-color=look.bg):
+      column(width="100%", max-width="30rem", margin="0 auto", box-sizing="border-box", padding=(mac ? "64px 20px" : "64px 20px 32px"), gap=12):
+        text("Streaming may change your saved place", class=Strong, color=look.ink, role="alert", testId="stream-warning")
+        text("The server sees each page you open, and the next few, which Ferry asks for early. Older versions of Kavita may move your bookmark even when Ferry asks them to leave it alone. Ferry can’t verify this server’s version.", color=look.sub)
+        text("Ferry remembers your page on this device. To read offline instead, go back and choose Keep.", color=look.sub, class=Small)
+        Go(says="Continue streaming", press=agree, off=false, id="stream-continue")
+        if !mac:
+          Plain(says="Back", press=leave, id="stream-back")
 
 component ServerReview:
   props:

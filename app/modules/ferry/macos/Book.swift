@@ -32,6 +32,8 @@ final class Stage: NSView {
   /// The first page you can see.
   var at = 1
   private var here = 0
+  /// Which of two pages you came for: the one you asked for, or the nearer one when you turn back.
+  private var aim = 1
   private(set) var leaves: [Leaf] = []
   let pages = Pages()
   private let zoom = Zoom()
@@ -113,6 +115,7 @@ final class Stage: NSView {
   private func make(_ index: Int) -> LeafView? {
     guard leaves.indices.contains(index) else { return nil }
     let leaf = LeafView(leaf: leaves[index], index: index, pages: pages, words: look.end, dark: look.paper != "white")
+    leaf.apart = { [weak self, weak leaf] in if let self, let leaf, self.shown === leaf { self.part() } }
     leaf.frame = table.bounds
     table.addSubview(leaf)
     return leaf
@@ -176,14 +179,28 @@ final class Stage: NSView {
     zoom.magnification = 1
     if busy { waiting += by } else if pull == nil { turn(to: here + by, animated: true) }
   }
+  /// A server doesn't say which of its pages are drawings across two. When one turns up beside another page, each gets a leaf
+  /// of its own. The pairs around them stay as they are.
+  @discardableResult private func part() -> Bool {
+    guard shown?.mixed == true, !busy, pull == nil, leaves.indices.contains(here), case .pages(let slots) = leaves[here].kind else { return false }
+    let pages = slots.compactMap(\.page).sorted { $0.at < $1.at }
+    guard pages.count == 2 else { return false }
+    leaves.replaceSubrange(here...here, with: pages.map { Leaf(kind: .pages([Leaf.Slot(page: $0)])) })
+    at = aim
+    turn(to: here + (aim >= pages[1].at ? 1 : 0), animated: false)
+    return true
+  }
   private func settled() {
-    if case .beyond(let way) = leaves[here].kind { return beyond(way) }
     let numbers = leaves[here].pages
+    if let first = numbers.min(), let last = numbers.max() { aim = min(max(at, first), last) }
+    if part() { return }
+    if case .beyond(let way) = leaves[here].kind { return beyond(way) }
     if let first = numbers.min(), let last = numbers.max() {
       at = first
       turned(first, last)
     }
-    pages.soon(leaves[max(0, here - 2)..<min(leaves.count, here + 6)].flatMap(\.prints))
+    let (place, mine) = (here, generation)
+    pages.around(leaves, here..<here + 1) { [weak self] in self?.here == place && self?.generation == mine }
   }
 
   /* Two fingers. The page follows them, and lets go when they do. */

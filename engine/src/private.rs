@@ -124,6 +124,10 @@ pub struct Room {
     looks: Arc<Looks>,
 }
 impl Room {
+    /// Where Ferry keeps its things.
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
     /// A private window operation, unavailable to shelf guests and agents.
     pub fn checkpoint(&self, raw: &str) -> R<Value> {
         self.shelf()?.window_state(raw)

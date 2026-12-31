@@ -107,7 +107,9 @@ T("beside the folder you share, not in it", files("ann").filter(f => f.startsWit
 T("a guest who listened all along heard nothing", same && times > 20, `asked ${times} times, ${same ? "always the same answer" : "and the answer changed"}`)
 T("and one who knows its prints hears what they'd hear about nothing", (await prints.reduce(async (all, p) => [...await all, await g.ask(`/f/${p}`)], [])).every(said => said === nothing) && await near(prints[7]) === 200)
 { const again = await json("ann", "keep", lit.at), other = await go("Kavita", "On Deck", "Harbour Lights"), same = await json("ann", "keep", other.at), now = await go("Komga", "Harbour Lights")
-  T("keeping it twice, or from another server, adds nothing", again.had === 4 && same.had === 4 && again.kept + same.kept === 0 && files("ann").length === 6 && now.books.every(b => b.here)) }
+  T("keeping it twice, or from another server, adds nothing", again.had === 4 && same.had === 4 && again.kept + same.kept === 0 && files("ann").length === 6 && now.books.every(b => b.here))
+  const own = await json("ann", "pages", now.books[0].local_release)
+  T("one you kept says which chapter on your shelf it is, so it opens from there", own.release === now.books[0].local_release && own.pages.length > 0 && now.books.every(b => /^[0-9a-f]{64}$/.test(b.local_release)), JSON.stringify(now.books)) }
 
 // A long one, whose third comic is cut off the first time.
 { const whole = file["/f/Long Way 3.cbz"], way = await go("Komga", "Long Way"); file["/f/Long Way 3.cbz"] = s => { s.writeHead(200, { "content-length": whole.length }); s.write(whole.subarray(0, 4000)); setTimeout(() => s.destroy(), 100) }

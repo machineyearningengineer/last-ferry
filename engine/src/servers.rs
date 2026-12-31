@@ -309,6 +309,10 @@ fn browse(a: &Asked) -> R<Answer> {
         if let Some(details) = &book.details {
             item["details"] = json!(details);
         }
+        // One you've kept opens from your shelf.
+        if here && let Some(same) = keep::kept(&shelf, &server, &id)? {
+            item["local_release"] = json!(keep::release(&shelf, &same)?);
+        }
         books.push(item);
     }
     let next = server.after(&page).map(|to| server.close(&to)).transpose()?;

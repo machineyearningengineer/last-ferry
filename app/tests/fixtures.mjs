@@ -32,8 +32,9 @@ function call(name, args = {}) {
 }
 // OPDS fixtures use a synthetic server. Other fixtures use the real shelf.
 const counts = [undefined, null, 0, -1, 1.5, "3", 4294967296, 1, 6000, 4294967295]
-const image = "app:/tmp/ferry-stream/00000000-0000-4000-8000-000000000001/page.jpg"
-const requests = []
+const places = []
+const shapes = []
+let place, shape
 const serverCalls = []
 const searches = []
 const keptSeries = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), title: "Tide " + i, private: i % 2 === 0 }))
@@ -66,6 +67,15 @@ export function ask({ name, told }) {
     return JSON.stringify({ at: "results", folders: args.words === "Bay" ? [] : [{ at: "series", title: "Bay" }],
       books: args.words === "Bay" ? [book] : [book, book, ...more] })
   }
+  if (name === "browse" && args.at === "s1.next") {
+    return JSON.stringify({ at: "s1.next", title: "Harbour", folders: [], series: true, next: null, books: [{ book: "c4", title: "Chapter 4", stream_pages: 2 }] })
+  }
+  if (name === "browse" && args.at === "s1.a.b") {
+    return JSON.stringify({
+      at: "s1.a.b", title: "Harbour", folders: [], series: true, next: "s1.next",
+      books: [{ book: "c1", title: "Chapter 1", stream_pages: 5 }, { book: "c2", title: "Chapter 2", stream_pages: 3, local_release: "kept" }, { book: "c3", title: "Chapter 3", stream_pages: 1 }],
+    })
+  }
   if (name === "browse" && args.at === "opds-fixture") {
     assert.deepEqual(args, { at: "opds-fixture" })
     return JSON.stringify({
@@ -77,10 +87,17 @@ export function ask({ name, told }) {
   }
   return call(name, args)
 }
-export async function streamPage(args) {
-  requests.push(args)
-  if (args.page === 6001) throw Error("No such page")
-  return image
+// Stands in for the small file the device keeps. The Swift one has its own check in stream.sh.
+export async function onlinePlace({ told }) {
+  const args = JSON.parse(told)
+  places.push(args)
+  if (args.off !== undefined) return JSON.stringify(args.off ? [] : [args.page])
+  return args.count ? JSON.stringify(place) : "true"
+}
+export async function onlineShape({ page }) {
+  shapes.push(page)
+  if (!shape) throw Error("The server didn’t answer")
+  return JSON.stringify(shape)
 }
 function unexpected() { throw Error("Unexpected native call in this fixture") }
 export { unexpected as menuInset, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
@@ -129,19 +146,49 @@ async function generate() {
   assert.deepEqual(mixed.matches.map(m => m.id), ["bay", "series", "vol0", "vol1", "vol2"])
   assert.equal(mixed.matches[1].creator, "")
   assert.deepEqual(searches, [{ at: "opds-fixture", words: "Bay" }, { at: "opds-fixture", words: "Low tide" }])
-  assert.deepEqual(requests, [])
+  assert.deepEqual([places, shapes], [[], []])
   const listing = await app.browse("opds-fixture")
   assert.deepEqual(listing.things.map(t => t.stream), [0, 0, 0, 0, 0, 0, 0, 0, 1, 6000, 4294967295])
   assert.equal(listing.things[2].progress, true)
   const target = listing.things.find(t => t.stream === 6000)
   assert.equal(target.progress, false)
-  assert.deepEqual(requests, [], "browsing must not request any pictures")
-  for (const page of [0, -1, 1.5, NaN, Infinity, 4294967296]) await assert.rejects(app.streamed(target.on, target.id, page), /Choose a page/)
-  assert.equal(await app.streamed(target.on, target.id, 1), image)
-  assert.equal(await app.streamed(target.on, target.id, 6000), image)
-  await assert.rejects(app.streamed(target.on, target.id, 6001), /No such page/)
-  assert.deepEqual(requests, [1, 6000, 6001].map(page => ({ at: "page-handle", book: "book-8", page })))
-  console.log("ok   OPDS uses bounded page counts, forwards one-based page requests and reports native failures")
+  assert.deepEqual([places, shapes], [[], []], "browsing must not request any pictures")
+  assert.deepEqual(listing.things.map(t => t.local), listing.things.map(() => ""))
+  const first_open = { page: 1, marks: [], way: "auto", looks: "" }
+  const read = { id: "online/s1.a.b/c1" }
+  place = first_open
+  shape = { wide: 800, tall: 1200 }
+  const online = await app.chapter("online.c1.s1.a.b", 4, false)
+  assert.deepEqual([online.release, online.opening, online.series, online.label, online.way, online.chosen, online.start], ["online.c1.s1.a.b", 4, "Harbour", "Chapter 1", "ltr", false, 1])
+  assert.deepEqual(online.all.map(p => p.print), [1, 2, 3, 4, 5].map(n => read.id + "/" + n))
+  assert.deepEqual(JSON.parse(online.book).map(r => r.map(p => p.at)), [[1, 2], [3, 4], [5]])
+  assert.equal(online.before, null)
+  assert.equal(online.after.release, "kept", "one you kept opens from the shelf")
+  assert.deepEqual(shapes, [read.id + "/1"])
+  assert.deepEqual(places.splice(0), [{ ...read, count: 5, series: "Harbour" }, { ...read, looks: "ltr" }])
+  // Once that's known, or you've chosen, no picture is asked for before the chapter opens.
+  for (const known of [{ looks: "down" }, { way: "rtl" }]) {
+    place = { ...first_open, page: 3, marks: [2], ...known }
+    const again = await app.chapter("online.c1.s1.a.b", 5, false)
+    assert.deepEqual([again.start, again.marks, again.way, again.chosen], [3, [2], known.way ?? "down", Boolean(known.way)])
+  }
+  assert.equal(shapes.length, 1)
+  // The next chapter can be on the server's next page.
+  const last = await app.chapter("online.c3.s1.a.b", 6, false)
+  assert.deepEqual([last.before.release, last.after.release], ["kept", "online.c4.s1.next"])
+  place = first_open
+  shape = { wide: 800, tall: 1600 }
+  assert.equal((await app.chapter("online.c1.s1.a.b", 7, false)).way, "down")
+  shape = null
+  await assert.rejects(app.chapter("online.c1.s1.a.b", 8, false), /didn’t answer/)
+  await assert.rejects(app.chapter("online.gone.s1.a.b", 9, false), /doesn’t have this chapter/)
+  // Your place, bookmarks and direction never reach the engine's own, or the server.
+  places.length = 0
+  await app.readTo("online.c1.s1.a.b", 2, false)
+  assert.deepEqual(await app.mark("online.c1.s1.a.b", 2, false), [2])
+  await app.turn(read.id, "rtl")
+  assert.deepEqual(places, [{ ...read, page: 2 }, { ...read, page: 2, off: false }, { ...read, way: "rtl" }])
+  console.log("ok   a chapter on a server opens at your place, asks for no picture it doesn't need, and finds the next one")
   const link = "https://shelf.example/api/opds/synthetic"
   const origin = "https://shelf.example"
   for (const bad of ["https://name:password@shelf.example/", "https://shelf.example:65536", "https://shelf.example\\@wrong", "http://192.168.1.2/key", "https://shelf.example/#key"]) {

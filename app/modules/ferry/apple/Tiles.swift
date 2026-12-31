@@ -50,7 +50,16 @@ final class StripLayer: CATiledLayer, @unchecked Sendable {
     let size = CGSize(width: picture.width, height: picture.height)
     StripTile(pixels: size, frame: bounds, clip: ctx.boundingBoxOfClipPath)?.draw(picture, in: ctx)
   }
+  /// What a page is known by, if it's on a server.
+  nonisolated static func online(_ url: URL) -> String? {
+    url.path.range(of: "/f/online/").map { "online/" + url.path[$0.upperBound...] }
+  }
   nonisolated static func load(_ url: URL) async -> StripPicture? {
+    if let key = online(url) {
+      guard let data = try? await StreamPages.shared.bytes(key), !Task.isCancelled else { return nil }
+      await StreamPages.shared.after(key)
+      return StripPicture(data)
+    }
     guard let (data, response) = try? await URLSession.shared.data(from: url),
           (response as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled else { return nil }
     return StripPicture(data)
@@ -60,6 +69,9 @@ final class StripLayer: CATiledLayer, @unchecked Sendable {
 /// Layer copies share the same admission and lifetime. Keep the ordinary lazy
 /// image available so pressure can drop the cached one even while on screen.
 final class StripPicture: Sendable {
+  #if os(macOS)
+  let raster: StripRaster?
+  #endif
   let original: CGImage
   private let cache: StripCache?
   var image: CGImage { cache?.image(for: self) ?? original }
@@ -70,6 +82,9 @@ final class StripPicture: Sendable {
           let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
     else { return nil }
     original = image
+    #if os(macOS)
+    raster = StripRaster(source, image)
+    #endif
     guard CGImageSourceGetType(source) as String? == "public.png",
           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
           let depth = properties[kCGImagePropertyDepth] as? Int,
@@ -145,3 +160,28 @@ final class StripCache: @unchecked Sendable {
     }
   }
 }
+
+#if os(macOS)
+/// Decode a tall WebP once off the UI thread. A clipped layer can then scroll
+/// without scheduling a fresh WebP decode for every exposed tile.
+final class StripRaster: Sendable {
+  private static let slots = DispatchSemaphore(value: 3)
+  let image: CGImage
+
+  init?(_ source: CGImageSource, _ header: CGImage) {
+    guard CGImageSourceGetType(source) as String? == "org.webmproject.webp",
+          header.height <= 16384, header.width <= 16384, header.height > 0,
+          header.bitsPerComponent <= 8, header.bitsPerPixel <= 32,
+          max(header.bytesPerRow, header.width * 4) <= (48 * 1024 * 1024) / header.height,
+          !Task.isCancelled, Self.slots.wait(timeout: .now()) == .success else { return nil }
+    let options = [kCGImageSourceShouldCache: true, kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+    guard let decoded = CGImageSourceCreateImageAtIndex(source, 0, options) else {
+      Self.slots.signal()
+      return nil
+    }
+    image = decoded
+  }
+
+  deinit { Self.slots.signal() }
+}
+#endif

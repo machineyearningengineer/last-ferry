@@ -170,8 +170,8 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
       at = first
       turned(first, last)
     }
-    let near = leaves[max(0, here - 2)..<min(leaves.count, here + 6)]
-    pages.soon(near.flatMap(\.prints))
+    let place = here
+    pages.around(leaves, shown) { [weak self] in self?.here == place }
   }
 
   func gestureRecognizer(_ tap: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {

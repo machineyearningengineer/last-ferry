@@ -94,7 +94,8 @@ Open **More → Privacy** to review shelf access. To report a problem, choose **
 | Make room | **⋯** beside a chapter, then **Remove from this device**. It stays on your shelf and comes back when you open it. You only see this if another device of yours could have it, and Ferry asks that device first |
 | Read on several devices | **⋯**, then **Your devices**. On your computer, leave `ferry share --network ~/Comics` running. In a second terminal run `ferry pair ~/Comics`. Use your shelf folder in both commands. Scan the code or paste the one-use link within 10 minutes. Your place, what you’ve finished and your bookmarks go both ways, every 20 seconds while the app is open. Their whole library is on your shelf, and a chapter comes when you open it, with the next two |
 | Bring comics from a server of yours | **Add to shelf**, then **From a server**. Works with Komga, Kavita and Suwayomi. Look around, then **Keep them all**, or **Keep** beside one. They arrive by themselves while the app is open, a pause or a lost connection loses nothing, and only your own devices see them until you share them |
-| Read without keeping the book | Press **Read** beside a book in **From a server**. Review the bookmark warning and choose **Continue streaming** to request page one. If the server offers [page streaming](../docs/fitting-in.md#read-one-page-from-a-server), the arrows and slider request one page at a time. Use **Keep** for offline reading |
+| Read without keeping the book | Press **Read** beside a book in **From a server**. It works with any OPDS server that offers [page streaming](../docs/fitting-in.md#read-one-page-from-a-server). The first time for each server while the app is open, review the bookmark warning and choose **Continue streaming**. It opens in the same reader as your shelf: two pages side by side, right to left or one long strip. Your page, bookmarks and the direction you choose are kept on this device. Use **Keep** for offline reading |
+| Go back to a server | Open the list beside the shelf. Your servers are under **Servers** |
 | Compare reading progress | In **From a server**, open a comic you kept from Komga or Kavita and press **Compare places**. To advance the side that’s behind, press **Send my place** or **Use the server’s place**. [What goes to the server](../docs/fitting-in.md#compare-reading-progress) |
 | Bring in what you read elsewhere | **+**, then **From another app**. Say where: Mihon, MyAnimeList, AniList, [Goodreads, Letterboxd, a CSV file](../docs/fitting-in.md#a-spreadsheet-goodreads-or-letterboxd), another app or Ferry. Then choose the file, or type your name there. You see what it would bring before anything changes. **Save it all to a file** there writes down everything you did here |
 | Read with no internet | Open a series and press **Save all**. It says how many are saved |
@@ -118,7 +119,7 @@ EXACT=~/dev/exact node app/build.mjs simulator
 EXACT=~/dev/exact node app/build.mjs mac      # makes app/.exact/build/macos/Ferry.app
 cargo build --release -p ferry
 node app/tests/fixtures.mjs
-sh app/tests/stream.sh    # temporary image storage and decoding on Mac
+sh app/tests/stream.sh    # pages and places in chapters read from a server, on Mac
 node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
 (cd app && exact test)    # screen tests without a phone
 EXACT=~/dev/exact sh app/tests/shelf-mac.sh  # check toolbars, redelivered events, touch and Mac layouts

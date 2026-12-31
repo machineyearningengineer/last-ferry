@@ -12,7 +12,7 @@ const calls = []
 let saved, rejected, outbound = 0, writes = 0
 function unexpected() { outbound++; throw Error("Unexpected bridge call") }
 export { unexpected as menuInset, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as folder,
-  unexpected as open, unexpected as save, unexpected as streamPage, unexpected as uncarry }
+  unexpected as onlinePlace, unexpected as onlineShape, unexpected as open, unexpected as save, unexpected as uncarry }
 export function ask({ name, told }) {
   const request = JSON.parse(told)
   calls.push(name === "checkpoint" ? request.op : name)

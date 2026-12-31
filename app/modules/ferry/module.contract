@@ -1,3 +1,5 @@
+// How wide a page of a server's turned out to be for its height. `key` is what the page is known by.
+type PageSize = { key: string, ratio: number }
 // The pages you can see: the first and the last.
 type Spot = { at: number, last: number }
 
@@ -11,8 +13,10 @@ module:
   async ask(name: string, told: string) -> string
   // Only a local discussion folder the reader picked for this public key during this session.
   async discussion(action: string, group: string, told: string) -> string
-  // A temporary app:/tmp image for the reader. Asking for a page never sends a reading position.
-  async streamPage(at: string, book: string, page: number) -> string
+  // Your place, bookmarks and direction in a chapter on a server. They stay on this device.
+  async onlinePlace(told: string) -> string
+  // How big a server's page is. It has to be fetched to know, and then it's ready to show.
+  async onlineShape(page: string) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
   stream copying: string latest-value
@@ -58,6 +62,7 @@ module:
   view strip-place:
   view long-page:
     prop source: string
+    event measured(size: PageSize)
   // The sea behind the first start. `step` is hello, bring or arrive, and `covers` are the prints of what sails in. `words`
   // is how much of the screen the words have: the height of a tall one, or the width of a wide one.
   view first-sea:

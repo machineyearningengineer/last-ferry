@@ -117,7 +117,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
 | Copy from a plain file server, with `?plain` | The same as any website. **Anybody on the way can read it too,** because it isn’t a private line |
 | Connect to a server, browse or save chapters | The server sees your address, any sign-in you supply and which lists and files you request. Ferry saves connection details on this device |
-| Read one page from a server | The server can see each page you request and when. It may record those requests and move your bookmark, even when Ferry asks Kavita to leave it alone. Ferry does not send your local reading place when streaming. The Apple apps retain up to three recent images as temporary files and clear them when the app next starts |
+| Read one page from a server | The server can see each page you request and when. It may record those requests and move your bookmark, even when Ferry asks Kavita to leave it alone. Ferry does not send your local reading place when streaming. The Apple apps also ask for the next few pages before you reach them, so the server can see up to four pages you never open. Recent pages stay in memory until you quit. Each passes through a temporary file that is deleted as soon as it’s read |
 | Compare places or use the server’s place | The Komga or Kavita server gets your usual sign-in, the catalogue request and the ID of the book or chapter you asked about. It doesn’t get your local page |
 | Send my place | That same server also gets the page or that you’ve finished. Kavita gets the library, series and volume IDs too. [Only when you ask](fitting-in.md#compare-reading-progress) |
 | Ask AniList for details | AniList sees your address and the title you send, even for a private series. You choose which details to keep on your own devices |
@@ -132,6 +132,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, this
 | Where | What |
 |---|---|
 | On your computer | Your comics, what you’ve read, whose shelves you’ve copied from, the invitations they gave you, signed shelf listings cached by `copy` and `copy --opened`, and the names you gave your guests. Ferry’s own folder can only be opened by you. One you chose with `--data` is left as you had it |
+| On your computer or phone, in `online.json` | For chapters you read from a server without keeping them: your page, bookmarks, the reading direction you chose, the series title and when you last read each. Only the Apple apps write it, and only you can open it. It isn’t shared, paired or exported. Forgetting the server leaves it there |
 | In the directory you give `ferry catalogue` | The shelf owner’s signed notice in `by/KEY.json` and the root list and parts under `f/`. Anyone with these files can read the metadata. A signature authenticates the list to the key you checked separately. Only local history can flag a return to an older version automatically |
 | In a [discussion folder](communities.md) | Anyone with the files can read the words, including spoilers and retracted comments, see who voted and identify a writer within that group. Your signing keys stay in private data |
 | In a file you made with `ferry export` | Everything you’ve read, marked and remember, your private series too. Nothing in it lets anybody in, but **anyone you give it to can read it** |
@@ -246,3 +247,5 @@ Run `ferry forget-history Books --data HOME` to see how many chapters would be r
 Ferry clears the saved page and finished status for every edition of each started chapter in the current index. Identical pages share progress, even across folders in the same profile. Files missing from the index keep their progress unless their pages still appear in it. Books, bookmarks, tags, ratings and remembered entries stay.
 
 Sync your paired devices before clearing, then sync them again afterwards. Ferry keeps a dated reset so an older copy cannot bring back the previous page. A newer reading change can win on sync. The reset does not erase backups or past sync files, and a device that stays offline keeps its copy.
+
+It doesn’t cover chapters you read from a server without keeping them. Those places are in `online.json`, in Ferry’s data folder. Quit the app and delete that file to forget them all.
