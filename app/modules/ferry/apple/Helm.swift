@@ -130,7 +130,7 @@ import QuartzCore
   /* A finger or a pointer. */
   /// Where a pointer is, or nothing once it has gone. Over the handle there's nowhere new to go.
   func hover(_ at: CGFloat?) {
-    let page = at.map { works && held == nil && abs($0 - x) > Self.knob / 2 ? page(at: $0) : 0 } ?? 0
+    let page = at.map { works && held == nil && abs($0 - x) > Self.knob / 2 ? self.page(at: $0) : 0 } ?? 0
     guard page != over else { return }
     over = page
     hovered(page)
