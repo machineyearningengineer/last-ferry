@@ -66,12 +66,25 @@ private final class Engine: URLProtocol, @unchecked Sendable {
     precondition(abs(cards()[1].frame.maxX + 76) < 0.01 && abs(cards()[3].frame.minX - 76) < 0.01 && cards().allSatisfy { abs($0.frame.maxY) < 0.01 }, "the others stand beside it, on the same floor")
     precondition(cards().allSatisfy { $0.opacity == 1 } && cards().map { $0.sublayers!.last!.opacity } == [0.65, 0.4, 0, 0.4, 0.65], "nothing shows through them, and the ones beside it are in the dark")
     // They can be reached from the route, and the one you reach stays under the pointer as it comes up.
-    precondition(peek.spot(CGPoint(x: 200, y: -100)) == .page(60, middle: 200) && peek.spot(CGPoint(x: 200, y: -10)) == .between && peek.spot(CGPoint(x: 72 + 200, y: -60)) == .between)
-    precondition(peek.spot(CGPoint(x: 320, y: -200)) == .away && peek.spot(CGPoint(x: 200, y: -230)) == .away && peek.spot(CGPoint(x: 700, y: -60)) == .away)
-    guard case .page(61, let middle) = peek.spot(CGPoint(x: 300, y: -60)) else { preconditionFailure("the one beside it") }
-    peek.room = { 0...900 }
-    peek.point(61, x: middle)
-    precondition(peek.spot(CGPoint(x: 300, y: -60)) == .page(61, middle: middle) && peek.spot(CGPoint(x: 200, y: -60)) == .page(60, middle: 200), "nothing else moved")
+    precondition(peek.spot(CGPoint(x: 200, y: -100)) == .page(60) && peek.spot(CGPoint(x: 200, y: -10)) == .between && peek.spot(CGPoint(x: 72 + 200, y: -60)) == .between)
+    precondition(peek.spot(CGPoint(x: 320, y: -200)) == .page(61) && peek.spot(CGPoint(x: 200, y: -230)) == .away && peek.spot(CGPoint(x: 700, y: -60)) == .away)
+    precondition(peek.spot(CGPoint(x: 300, y: -60)) == .page(61), "the one beside it")
+    // Going along them, every one moves a little at a time and never back, and the one under the pointer is the one that's up.
+    peek.room = { -2000...2000 }
+    func middles() -> [CGFloat] { cards().map { peek.root.position.x + $0.position.x } }
+    func tall() -> CGFloat { cards().map(\.frame.height).max()! }
+    var before = middles(), least = tall()
+    for x in stride(from: CGFloat(200), through: 200 + 121 * 3, by: 1) {
+      let page = peek.slide(x)
+      precondition(peek.spot(CGPoint(x: x, y: -190)) == .page(page!) || peek.spot(CGPoint(x: x, y: -190)) == .between, "\(x)")
+      least = min(least, tall())
+      let after = middles()
+      for old in before where old > x - 250 && old < x + 250 { precondition(after.contains { abs($0 - old) < 1.5 }, "\(x): \(before) \(after)") }
+      before = after
+    }
+    precondition(least > 160 && least < 170, "two are half up on the way: \(least)")
+    precondition(abs(200 + 120.88 * 3 - middles().min { abs($0 - 563) < abs($1 - 563) }!) < 0.5, "three along is the third one")
+    precondition(peek.slide(200) == 60 && abs(peek.root.position.x - 200) < 0.01 && cards().contains { $0.position.x == 0 && $0.frame.height == 200 }, "and back again is where it began")
     peek.room = { 0...400 }
     peek.point(62, x: 5)
     precondition(peek.root.position.x == 68, "it stays in the window")
@@ -83,6 +96,9 @@ private final class Engine: URLProtocol, @unchecked Sendable {
     peek.show(stops: [[pages[0]], [pages[1], pages[2]], [pages[3], pages[4]]], base: base, absent: [], rtl: true, near: 1)
     peek.point(3, x: 200)
     precondition(cards().map { $0.sublayers!.count - 1 } == [2, 2, 1] && cards()[1].bounds.width == 272)
+    peek.room = { -2000...2000 }
+    precondition(peek.slide(-60) == 4 && peek.slide(-600) == 4 && peek.slide(600) == 1, "it stops at either end")
+    peek.room = { 0...400 }
 
     // Looking ahead never asks a server.
     nonisolated(unsafe) var asked = 0

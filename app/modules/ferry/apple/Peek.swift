@@ -20,6 +20,10 @@ import QuartzCore
   private(set) var stops: [[Page]] = []
   private var absent: Set<Int> = []
   private var cards: [Int: Card] = [:], now: Int?
+  /// Which one is up. It's between two of them while a pointer goes from one to the other, and both are half up.
+  private var focus: CGFloat = 0
+  /// Where a pointer came onto the pages, and which one was up. Where it goes from there is always measured from here.
+  private var start: (x: CGFloat, focus: CGFloat)?
   let small = Small()
 
   /// One stop on it: a page, or the two you'd see together.
@@ -73,38 +77,80 @@ import QuartzCore
       glide(Move.cast) { root.opacity = 0 }
       return
     }
-    let was = now
-    now = stop
+    let was = now.map { _ in focus }
+    (now, focus, start) = (stop, CGFloat(stop), nil)
     small.near = page
     plainly {
-      let wide = Self.size.width * CGFloat(stops[stop].count) / 2, room = room()
-      root.position.x = room.upperBound - room.lowerBound > wide * 2 ? min(room.upperBound - wide, max(room.lowerBound + wide, x)) : x
+      root.removeAnimation(forKey: "position")
+      root.position.x = inside(x, stop)
     }
-    guard was != stop else { return }
-    let shown = max(0, stop - Self.beside)...min(stops.count - 1, stop + Self.beside)
+    guard was != focus else { return }
+    // New ones come in from the side they're on. A long jump is a short slide all the same.
+    lay(from: was.map { max(focus - 2, min(focus + 2, $0)) } ?? focus, fresh: was == nil)
+    glide(was == nil ? Move.give : Move.dock) { arrange() }
+  }
+  /// The pointer goes along the pages themselves. They hardly move: each one rises as it gets there and sinks as it leaves, so
+  /// the one under it is always the one that's up. This is the page it's on.
+  func slide(_ x: CGFloat) -> Int? {
+    guard let was = now else { return nil }
+    let from = start ?? (root.position.x, focus)
+    start = from
+    // As far as the pointer has gone, counted in pages.
+    let goal = inside(x, was)
+    var left = abs(goal - from.x), at = from.focus
+    let way: CGFloat = (goal > from.x) != rtl ? 1 : -1
+    while left > 0 {
+      let next = way > 0 ? at.rounded(.down) + 1 : at.rounded(.up) - 1
+      guard next >= 0, next <= CGFloat(stops.count - 1) else { break }
+      let gap = apart(Int(min(at.rounded(.down), next))), most = abs(next - at) * gap
+      if most > left { at += way * left / gap } else { at = next }
+      left = max(0, left - most)
+    }
+    let stop = Int(at.rounded()), page = stops[stop][0].at
+    let gone = abs(goal - from.x) - left
+    (now, small.near) = (stop, page)
+    let before = focus
+    focus = at
+    lay(from: before, fresh: false)
+    glide(Move.give) {
+      root.position.x = from.x + (goal > from.x ? gone : -gone)
+      arrange()
+    }
+    return page
+  }
+  /// The one that's up stays in the window.
+  private func inside(_ x: CGFloat, _ stop: Int) -> CGFloat {
+    let wide = Self.size.width * CGFloat(stops[stop].count) / 2, room = room()
+    return room.upperBound - room.lowerBound > wide * 2 ? min(room.upperBound - wide, max(room.lowerBound + wide, x)) : x
+  }
+  /// The cards there should be now, and its number.
+  private func lay(from: CGFloat, fresh: Bool) {
+    guard let now else { return }
     plainly {
-      // New ones come in from the side they're on. A long jump is a short slide all the same.
-      let from = was.map { max(stop - 2, min(stop + 2, $0)) } ?? stop
-      if was == nil { cards.values.forEach { $0.layer.removeFromSuperlayer() }; cards = [:] }
-      for at in cards.keys where abs(at - stop) > Self.beside + 2 { cards.removeValue(forKey: at)?.layer.removeFromSuperlayer() }
-      for at in shown where cards[at] == nil {
+      if fresh { cards.values.forEach { $0.layer.removeFromSuperlayer() }; cards = [:] }
+      for at in cards.keys where abs(at - now) > Self.beside + 2 { cards.removeValue(forKey: at)?.layer.removeFromSuperlayer() }
+      let first = max(0, Int(focus.rounded(.down)) - Self.beside), last = min(stops.count - 1, Int(focus.rounded(.up)) + Self.beside)
+      for at in first...last where cards[at] == nil {
         let card = Card(stops[at].count)
         cards[at] = card
         root.addSublayer(card.layer)
         dress(card, at)
         place(card, at, from: from)
       }
-      let pages = stops[stop].map(\.at)
+      let pages = stops[now].map(\.at)
       number.string = pages.count > 1 ? "\(pages.min()!)–\(pages.max()!)" : "\(pages[0])"
       let size = number.preferredFrameSize(), across = max(28, size.width + 20)
-      tag.frame = CGRect(x: -across / 2, y: -8 - 28, width: across, height: 28)
+      tag.bounds.size = CGSize(width: across, height: 28)
+      tag.position.y = -8 - 14
+      if fresh { tag.position.x = 0 }
       tag.cornerRadius = tag.bounds.height / 2
       number.frame = CGRect(x: 0, y: (28 - size.height) / 2, width: across, height: size.height)
     }
-    glide(was == nil ? Move.give : Move.dock) {
-      root.opacity = 1
-      for (at, card) in cards { place(card, at, from: stop) }
-    }
+  }
+  private func arrange() {
+    root.opacity = 1
+    for (at, card) in cards { place(card, at, from: focus) }
+    if let now { tag.position.x = middle(now, from: focus) }
   }
 
   /// What's at a point, in the same measure as `x`. The space between two pages, and down to the route, still counts as being
@@ -114,36 +160,44 @@ import QuartzCore
     let at = CGPoint(x: at.x - root.position.x, y: at.y - root.position.y)
     let shown = cards.filter { abs($0.key - now) <= Self.beside && known($0.key) }
     guard shown[now] != nil, let left = shown.values.map(\.layer.frame.minX).min(), let right = shown.values.map(\.layer.frame.maxX).max() else { return .away }
-    if let (stop, card) = shown.first(where: { $0.value.layer.frame.contains(at) }) {
+    // As high as the one that's up, all the way along, or going from one to the next would put them all away.
+    guard at.x >= left, at.x <= right, at.y >= -Self.size.height, at.y <= -root.position.y else { return .away }
+    if at.y <= 0, let (stop, card) = shown.first(where: { $0.value.layer.frame.minX <= at.x && at.x <= $0.value.layer.frame.maxX }) {
       let pages = stops[stop], frame = card.layer.frame
       let along = min(pages.count - 1, Int((at.x - frame.minX) / frame.width * CGFloat(pages.count)))
-      return .page(pages[rtl ? pages.count - 1 - along : along].at, middle: root.position.x + frame.midX)
+      return .page(pages[rtl ? pages.count - 1 - along : along].at)
     }
-    return at.x >= left && at.x <= right && at.y >= -Self.size.height * Self.low && at.y <= -root.position.y ? .between : .away
+    return .between
   }
   /// Something read from a server has only its number, unless you've already had the page.
   private func known(_ at: Int) -> Bool { stops[at].contains { small.now(from($0)) != nil || !$0.print.hasPrefix("online/") } }
 
+  /// How big a stop is while `from` is up: all of it, or `low`, or on the way.
+  private func part(_ at: Int, from: CGFloat) -> CGFloat { 1 - (1 - Self.low) * min(1, abs(CGFloat(at) - from)) }
+  private func wide(_ at: Int) -> CGFloat { Self.size.width * CGFloat(stops.indices.contains(at) ? stops[at].count : 1) }
+  /// From the middle of this stop to the middle of the next, while one of them is up.
+  private func apart(_ at: Int) -> CGFloat { (wide(at) + wide(at + 1)) * (1 + Self.low) / 4 + Self.apart }
+  /// Where the middle of a stop is, from the place that's up.
+  private func middle(_ at: Int, from: CGFloat) -> CGFloat {
+    func step(_ at: Int) -> CGFloat { (wide(at) * part(at, from: from) + wide(at + 1) * part(at + 1, from: from)) / 2 + Self.apart }
+    let under = Int(from.rounded(.down)), over = from - CGFloat(under)
+    var x = over == 0 ? 0 : -over * step(under)
+    if at > under { for i in under..<at { x += step(i) } } else { for i in at..<under { x -= step(i) } }
+    return rtl ? -x : x
+  }
   /// Where a stop stands while `from` is the one that's up. Its foot is always on the floor.
-  private func place(_ card: Card, _ at: Int, from: Int) {
-    func wide(_ at: Int) -> CGFloat { Self.size.width * CGFloat(stops.indices.contains(at) ? stops[at].count : 1) * (at == from ? 1 : Self.low) }
-    var x: CGFloat = 0
-    if at != from {
-      let way = at > from ? 1 : -1
-      for step in stride(from: from, to: at, by: way) { x += wide(step) / 2 + Self.apart + wide(step + way) / 2 }
-      if (way < 0) != rtl { x = -x }
-    }
-    let part = at == from ? 1 : Self.low, away = abs(at - from)
+  private func place(_ card: Card, _ at: Int, from: CGFloat) {
+    let part = part(at, from: from), away = abs(CGFloat(at) - from)
     let whole = CGSize(width: Self.size.width * CGFloat(stops[at].count), height: Self.size.height)
     card.layer.bounds = CGRect(origin: .zero, size: whole)
     card.layer.anchorPoint = CGPoint(x: 0.5, y: 1)
-    card.layer.position = CGPoint(x: x, y: 0)
+    card.layer.position = CGPoint(x: middle(at, from: from), y: 0)
     card.layer.transform = CATransform3DMakeScale(part, part, 1)
-    card.layer.zPosition = at == from ? 1 : 0
-    card.layer.opacity = away > Self.beside ? 0 : 1
+    card.layer.zPosition = away <= 0.5 ? 1 : 0
+    card.layer.opacity = Float(max(0, min(1, CGFloat(Self.beside) + 1 - away)))
     // The ones beside it are in the dark. They're never see-through, or they'd mix with the page behind.
     card.shade.frame = card.layer.bounds
-    card.shade.opacity = away == 0 ? 0 : away == 1 ? 0.4 : 0.65
+    card.shade.opacity = Float(away <= 1 ? 0.4 * away : 0.4 + 0.25 * min(1, away - 1))
     for (i, sheet) in card.sheets.enumerated() {
       let along = rtl ? card.sheets.count - 1 - i : i
       sheet.frame = CGRect(x: CGFloat(along) * Self.size.width, y: 0, width: Self.size.width, height: Self.size.height)

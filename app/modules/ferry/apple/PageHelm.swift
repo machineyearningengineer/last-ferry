@@ -22,7 +22,7 @@ final class PageHelm: LocalFerry_PageHelm {
     if looks { look(props) } else if rows != "" {
       // Something else stands there now.
       peek.point(nil, x: 0)
-      (rows, route.helm.ahead, route.helm.above) = ("", { _, _ in }, { _ in .away })
+      (rows, route.helm.ahead, route.helm.above, route.helm.along) = ("", { _, _ in }, { _ in .away }, { _ in nil })
     }
     route.helm.list = props.list
     route.helm.mark(props.stars.split(separator: " ").compactMap { Int($0) })
@@ -44,6 +44,7 @@ final class PageHelm: LocalFerry_PageHelm {
     }
     route.helm.ahead = { [peek] in peek.point($0, x: $1) }
     route.helm.above = { [peek] in peek.spot($0) }
+    route.helm.along = { [peek] in peek.slide($0) }
     let (night, pale, face, corner) = (props.night, props.pale, props.face, CGFloat(Double(props.corner.replacing("px", with: "")) ?? 6))
     route.painted = { [peek] dark, scale in
       peek.paint(.init(night: Paint.read(night, dark: dark), pale: Paint.read(pale, dark: dark), font: SpinePainter.face(face, 15, bold: true) as CTFont, scale: scale, corner: corner))
