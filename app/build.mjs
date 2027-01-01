@@ -2,11 +2,15 @@
 // Exact is built from its own source, so say where that is: EXACT=~/dev/exact
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { spawnSync } from "node:child_process"; import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs"
+import { spawnSync } from "node:child_process"; import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 const here = fileURLToPath(new URL(".", import.meta.url)), where = process.argv[2] ?? "simulator", exact = process.env.EXACT && resolve(process.env.EXACT)
 if (!exact) throw Error("Set EXACT to a checkout of github.com/expo/exact")
 const [target, sdk, host] = { device: ["aarch64-apple-ios", "iphoneos", "ios"], simulator: ["aarch64-apple-ios-sim", "iphonesimulator", "ios"], mac: ["aarch64-apple-darwin", "macosx", "macos"] }[where] ?? []
 if (!target) throw Error("Say simulator, device or mac")
+// This version of Exact closes the app when the pointer enters some views. Ours is fixed by a patch until theirs is.
+const input = `${exact}/host/macos/swift/Input.swift`
+if (where === "mac" && existsSync(input) && readFileSync(input, "utf8").includes("if device && event.subtype"))
+  throw Error(`This Exact can crash Ferry when the pointer moves. Fix it first: git -C "${exact}" apply "${here}patches/exact-hover.patch", then build Exact again`)
 const door = ["build", "--release", "--locked", "-p", "ferry-door", "--target", target]
 const mac = ["build", "macos"]
 const deployment = { IPHONEOS_DEPLOYMENT_TARGET: "17.0", MACOSX_DEPLOYMENT_TARGET: "14.0" }

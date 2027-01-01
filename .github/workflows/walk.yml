@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
       - run: cargo build --release --locked -p ferry
+      # Without this, Exact closes the app when the pointer enters some views.
+      - run: git -C .exact-source apply "$PWD/app/patches/exact-hover.patch"
       - run: cargo build --release --locked -p exact-cli --bin exact
         working-directory: .exact-source
       # Exact builds the app offline, so everything it may need has to be here first.

@@ -125,6 +125,8 @@ On Mac, Tab and Shift-Tab move between fields in notes and feedback. Return adds
 
 You need Xcode, Rust, Node 24.8 or newer and a checkout of [Exact](https://github.com/expo/exact).
 
+Some versions of Exact can crash the Mac app when the pointer moves. The Mac build stops if yours is one, and tells you how to apply [our fix](patches/exact-hover.patch). To record a recipe, commit the fix in your Exact checkout first.
+
 ```sh
 rustup target add aarch64-apple-ios-sim
 EXACT=~/dev/exact node app/build.mjs simulator
