@@ -69,7 +69,10 @@ actor OnlinePlaces {
     let parts = (asked.id ?? "").split(separator: "/").map(String.init)
     guard parts.count > 1, parts[0] == "online", let server = parts[1].split(separator: ".").first else { throw URLError(.badURL) }
     let at = parts[1]
-    if let home = asked.home {
+    if var home = asked.home {
+      // A page that doesn't know its name never takes away the one it has.
+      if home.title == "" { home.title = book.name(home.at) }
+      if home.title == "" { return "true" }
       if book.homes?[at] != home {
         book.homes = (book.homes ?? [:]).merging([at: home]) { $1 }
         try save(book)
@@ -163,7 +166,7 @@ actor OnlinePlaces {
     do {
       let raw = try Data(contentsOf: file)
       if let kept = try? JSONDecoder().decode(Book.self, from: raw), kept.version == 1 {
-        found = kept.byBook()
+        found = kept.byBook().named()
       } else {
         // Written by something newer, or damaged. It's set aside, never written over.
         try FileManager.default.moveItem(at: file, to: file.deletingPathExtension().appendingPathExtension("\(UUID().uuidString).json"))
@@ -205,6 +208,20 @@ extension OnlinePlaces.Chapter {
   }
 }
 extension OnlinePlaces.Book {
+  /// What the series at a page of a list is called, from its home, or else from the chapter of it you read last.
+  fileprivate func name(_ at: String) -> String {
+    if let title = homes?[at]?.title, title != "" { return title }
+    return chapters.values.filter { $0.series != "" && ($0.at == at || homes?[$0.at]?.at == at) }.max { $0.when < $1.when }?.series ?? ""
+  }
+  /// A version on 1 January 2027 kept some series with no name. Their chapters still know it.
+  fileprivate func named() -> Self {
+    var new = self
+    for (page, home) in homes ?? [:] where home.title == "" {
+      let title = name(home.at)
+      new.homes?[page] = title == "" ? nil : .init(at: home.at, title: title)
+    }
+    return new
+  }
   /// Some files keep a chapter once for every list it was opened from, as `online/AT/BOOK`, and a direction by `online/AT`.
   fileprivate func byBook() -> Self {
     var new = self

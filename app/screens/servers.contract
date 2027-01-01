@@ -94,7 +94,7 @@ members App:
   // The series on a server you're looking at, or reading from.
   // The one you got to last. Everywhere before it is still in the stack.
   derive away = first(params(nav, "at").slice(-1)) ?? ""
-  derive away_title = first(params(nav, "title").slice(-1)) ?? ""
+  derive away_title = first(params(nav, "name").slice(-1)) ?? ""
   derive away_pages = away == "" ? [] : pagesOf(away, leaves.slice(0, 64), onwards)
   derive away_lists = away_pages.some(p => p.things.some(t => t.at == none)) ? away_pages.map(p => p.on).join(" ") : ""
   // A page can also list chapters of all sorts of things. Only a series has a place on the shelf.

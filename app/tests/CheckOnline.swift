@@ -43,6 +43,15 @@ final class Nudge: NSView {
     all = try await rows()
     precondition(all[0]["series"] as? String == "Blue Hour")
     print("An older file still opens, and its series gets its own name.")
+    _ = try await ask(#"{"id":"online/s.a/","home":{"at":"s.a","title":""}}"#)
+    all = try await rows()
+    precondition(all[0]["series"] as? String == "Blue Hour", "A page with no name took the series' name away")
+    let bare = folder.appending(path: "bare.json")
+    try Data(#"{"version":1,"ways":{},"homes":{"s.a":{"at":"s.a","title":""},"s.a.more":{"at":"s.a","title":""},"s.z":{"at":"s.z","title":""}},"chapters":{"s/b1":{"at":"s.a","page":3,"count":29,"done":false,"marks":[],"title":"Chapter 2","series":"Tide","when":10}}}"#.utf8).write(to: bare)
+    let found = try await OnlinePlaces { bare }.answer(#"{"list":true}"#)
+    let mended = try JSONSerialization.jsonObject(with: Data(found.utf8)) as! [[String: Any]]
+    precondition(mended.count == 1 && mended[0]["series"] as? String == "Tide" && mended[0]["at"] as? String == "s.a", "A series kept with no name didn't get it back")
+    print("A name is never replaced by nothing, and one that was lost comes back from its chapters.")
 
     // The last chapter of one page of the list goes on to the next page, which is the same series.
     _ = try await ask(#"{"id":"online/s.a/b2","count":20,"title":"Chapter 2","series":"Attic","next":"online.b3.s.a.more","nextTitle":"Chapter 3"}"#)
