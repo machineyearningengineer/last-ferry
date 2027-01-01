@@ -103,10 +103,26 @@ keyframes rightOut:
 fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "pageentry" => "Go to page", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
 
 component App:
-  // The one menu that's open, and what it hangs from.
-  state menu = ""
+  // The one menu that's open, and the page it opened on. A page can go while its menu is still coming, and one left open behind it
+  // would hold the next page still with nothing there to close.
+  state menu_open = ""
+  state menu_on = ""
+  // Each one is drawn by one page, so it counts only there.
+  derive menu_fits = menu_open == "paned" ? pane_open : menu_open == "chapter" || menu_open == "how" ? top(nav).name == "read" : menu_open == "whole" ? top(nav).name == "series" : top(nav).name == "home"
+  derive menu = menu_fits && menu_on == `${top(nav).id}` ? menu_open : ""
+  // A menu at the pointer isn't there until it knows where that is. Until then the page still answers.
+  derive menu_there = menu != "" && !(mac && (menu == "cover" || menu == "paned") && pending(pointer))
   action closeMenu:
-    menu = ""
+    menu_open = ""
+  action showMenu(which: string):
+    menu_on = `${top(nav).id}`
+    menu_open = which
+  // One that lost its page is over, or it would be waiting there when you came back.
+  task menu_lost when menu_open != "" && menu == "" key=menu_open:
+    after(1, loseMenu)
+  action loseMenu:
+    menu_open = ""
+    keyed_menu = false
   // The button it hangs from.
   state opener = ""
   state pressed = Near(x=0, y=0, width=0, height=0)
@@ -117,12 +133,12 @@ component App:
     let from = frame(source)
     pressed = Near(x=from.x, y=from.y, width=from.width, height=from.height)
     opener = source
-    menu = menu == which ? "" : which
+    showMenu(menu == which ? "" : which)
   action toggleMenu(which: string):
     peek = false
     if which == "how":
       opener = ""
-      menu = menu == which ? "" : which
+      showMenu(menu == which ? "" : which)
     else:
       openAt(which, which)
   // Keep a failed change with its screen. A different comic must not inherit the warning.
@@ -712,7 +728,7 @@ component App:
     // A finger holds the cover, so its menu opens on the cover. A Mac opens it at the pointer.
     let from = frame(`cover-${pile}-${n}-${id}`)
     pressed = Near(x=(from.x + 12), y=(from.y + 12), width=0, height=0)
-    menu = "cover"
+    showMenu("cover")
     held_title = title
     held_in = pile
     held_no = n
@@ -2217,7 +2233,7 @@ component App:
                   Drawn(name="icon.close", size=20, color=look.sub)
             if undoable != "" && undoable != "pile":
               Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
-            row(flex=1, min-height=0, background-color=look.bg, inert=(menu != ""), animation=(reduced || !landing ? "none" : "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both")):
+            row(flex=1, min-height=0, background-color=look.bg, inert=menu_there, animation=(reduced || !landing ? "none" : "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both")):
               if docked:
                 column(width=rail_wide, opacity=(resizing == "rail" && shutting ? 0.4 : 1), flex-shrink=0, min-height=0, box-sizing="border-box", background-color=look.bg, position="relative", z-index=2, animation=(reduced ? "none" : "leftIn 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), testId="docked")
                   Edge(right=true, held=(resizing == "rail"), says="Drag to resize the list", slid=pullRail, settled=letRail, rise=(undoable != "" && undoable != "pile" || change_wrong != "" || file_progress != "" || import_wrong != "" ? 0 : bar_tall), id="rail-edge")
@@ -2316,7 +2332,7 @@ component App:
               if reserved > 0:
                 column(width=reserved, flex-shrink=0)
             if inspector:
-              column(position="absolute", inert=(menu != ""), top=bar_tall, right=0, bottom=0, width=info_wide, opacity=(resizing == "info" && shutting ? 0.4 : 1), box-sizing="border-box", background-color=look.bg, animation=(reduced ? "none" : "rightIn 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "rightOut 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), testId="details-rail")
+              column(position="absolute", inert=menu_there, top=bar_tall, right=0, bottom=0, width=info_wide, opacity=(resizing == "info" && shutting ? 0.4 : 1), box-sizing="border-box", background-color=look.bg, animation=(reduced ? "none" : "rightIn 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "rightOut 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), testId="details-rail")
                 Edge(right=false, held=(resizing == "info"), says="Drag to resize the details", slid=pullInfo, settled=letInfo, rise=0, id="info-edge")
                 Head(says="About it", edge=(20 + gutter), inside=false, step=closeDetails, close=closeDetails)
                 Details(it=detail, traffic=traffic, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=setPrivate)

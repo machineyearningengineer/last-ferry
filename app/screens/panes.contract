@@ -166,7 +166,7 @@ members App:
   action openPaneMenu(pile: string, n: number, id: string, title: string):
     let from = frame(`cover-${pile}-${n}-${id}`)
     pressed = Near(x=(from.x + 12), y=(from.y + 12), width=0, height=0)
-    menu = "paned"
+    showMenu("paned")
     held_title = title
     held_in = ""
     held_no = n

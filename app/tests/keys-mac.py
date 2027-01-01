@@ -29,6 +29,9 @@ checks = {
     "the list of keys": ("wait:900;" + keys("?") + "wait:700;", None, "Star this page"),
     "the last chapter and the first": (series + keys("down", "down", "G") + "wait:400;", None, "Chapter 14"),
     "carry on, and look for a chapter": (series + keys("c") + "wait:4500;" + keys("/") + "wait:900;", "seek-here", None),
+    # The menu comes a moment after the key, and the book closes meanwhile. The shelf still has to answer.
+    "a menu that comes as you leave is gone": ("wait:600;key:c:8;wait-for:reader-links:5000;wait:1200;key:o:31;press:leave;wait:2000;press:series-{fathom};wait-for:chapters:3000;", None, None),
+    "writing on a page, then leaving with a press on the menu": ("wait:600;key:c:8;wait-for:reader-links:5000;wait:1200;press:reader-links;wait:400;press:reader-write;wait:900;press:tool-pen;wait:300;press:desk-done;wait:700;press:leave;press:reader-links;wait:2000;press:series-{fathom};wait-for:chapters:3000;", None, None),
 }
 lab = look.Lab(app, {})
 ids = {name.split()[0].lower(): id for name, id in lab.series.items()} | {"north": next(id for name, id in lab.series.items() if name.startswith("North"))}
