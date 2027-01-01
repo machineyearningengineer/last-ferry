@@ -5,15 +5,16 @@ use Look, Name, Small, Strong from "../look/style.contract"
 use { steer } from "local/ferry"
 
 // `on` is where it works: home, series, there, read, strip, sheet, menu or first. `keys` are chords, written the way
-// `aria-keyshortcuts` writes them. `menu` is the menu it's in on a Mac, if it has a chord with Command.
+// `aria-keyshortcuts` writes them. `KeyW` is the key where W is on an American keyboard, whatever it types on yours, so the
+// four under your left hand are always together. `menu` is the menu it's in on a Mac, if it has a chord with Command.
 type Key = { id: string, says: string, on: string, keys: string, menu: string }
 type KeyGroup = { id: string, says: string }
 
-fn every_key() -> Key[] = [
-  Key(id="up", says="Move up", on="home series there sheet menu first", keys="ArrowUp k", menu=""),
-  Key(id="down", says="Move down", on="home series there sheet menu first", keys="ArrowDown j", menu=""),
-  Key(id="left", says="Move left", on="home series there sheet menu first", keys="ArrowLeft h", menu=""),
-  Key(id="right", says="Move right", on="home series there sheet menu first", keys="ArrowRight l", menu=""),
+fn every_key() -> Key[80] = [
+  Key(id="up", says="Move up", on="home series there sheet menu first", keys="ArrowUp KeyW k", menu=""),
+  Key(id="down", says="Move down", on="home series there sheet menu first", keys="ArrowDown KeyS j", menu=""),
+  Key(id="left", says="Move left", on="home series there sheet menu first", keys="ArrowLeft KeyA h", menu=""),
+  Key(id="right", says="Move right", on="home series there sheet menu first", keys="ArrowRight KeyD l", menu=""),
   Key(id="page-up", says="Up a screen", on="home series there sheet", keys="PageUp", menu=""),
   Key(id="page-down", says="Down a screen", on="home series there sheet", keys="PageDown", menu=""),
   Key(id="top", says="The first one", on="home series there sheet", keys="Home g", menu=""),
@@ -21,17 +22,17 @@ fn every_key() -> Key[] = [
   Key(id="start", says="Open", on="home series there sheet menu first", keys="Enter Space", menu=""),
   Key(id="act", says="Everything else you can do with it", on="home series", keys="m Control+Enter", menu=""),
   Key(id="carry", says="Carry on reading", on="home series", keys="c Meta+r", menu="file"),
-  Key(id="turn-left", says="Turn to the left", on="read", keys="ArrowLeft h", menu=""),
-  Key(id="turn-right", says="Turn to the right", on="read", keys="ArrowRight l", menu=""),
-  Key(id="read-on", says="Read on", on="read strip", keys="Space ArrowDown PageDown j", menu=""),
-  Key(id="read-back", says="Read back", on="read strip", keys="Shift+Space ArrowUp PageUp k", menu=""),
+  Key(id="turn-left", says="The page to the left", on="read strip", keys="ArrowLeft KeyA h", menu=""),
+  Key(id="turn-right", says="The page to the right", on="read strip", keys="ArrowRight KeyD l", menu=""),
+  Key(id="read-on", says="Read on", on="read strip", keys="Space ArrowDown PageDown KeyS j", menu=""),
+  Key(id="read-back", says="Read back", on="read strip", keys="Shift+Space ArrowUp PageUp KeyW k", menu=""),
   Key(id="page-first", says="First page", on="read strip", keys="Home g", menu=""),
   Key(id="page-last", says="Last page", on="read strip", keys="End G", menu=""),
   Key(id="page", says="Go to a page", on="read strip", keys="Meta+g", menu="go"),
   Key(id="tenth", says="Go to that many tenths of it", on="read strip", keys="0 1 2 3 4 5 6 7 8 9", menu=""),
   Key(id="return", says="Return after a jump", on="read strip", keys="Meta+Enter", menu="go"),
-  Key(id="chapter-left", says="Chapter to the left", on="read", keys="Shift+ArrowLeft H", menu=""),
-  Key(id="chapter-right", says="Chapter to the right", on="read", keys="Shift+ArrowRight L", menu=""),
+  Key(id="chapter-left", says="The chapter to the left", on="read strip", keys="KeyQ Shift+ArrowLeft Shift+KeyA H", menu=""),
+  Key(id="chapter-right", says="The chapter to the right", on="read strip", keys="KeyE Shift+ArrowRight Shift+KeyD L", menu=""),
   Key(id="next", says="Next chapter", on="read strip", keys="n Meta+ArrowDown", menu="go"),
   Key(id="previous", says="Previous chapter", on="read strip", keys="p Meta+ArrowUp", menu="go"),
   Key(id="bookmark", says="Star this page", on="read strip", keys="b Meta+d", menu="file"),
@@ -44,16 +45,16 @@ fn every_key() -> Key[] = [
   Key(id="beside", says="Open something beside it, or close it", on="home series there read strip", keys="\\ Meta+\\", menu="view"),
   Key(id="just", says="Just the page, or the whole window", on="read strip", keys="v", menu=""),
   Key(id="fill", says="Fill the screen, or stop", on="read strip", keys="f", menu=""),
-  Key(id="how", says="How it reads", on="read strip", keys="a", menu=""),
+  Key(id="how", says="How it reads", on="read strip", keys="r", menu=""),
   Key(id="find", says="Search", on="home series there read strip sheet", keys="/ Meta+f", menu="go"),
   Key(id="filter", says="Filter", on="home", keys="f Meta+Shift+f", menu="view"),
-  Key(id="rail", says="Parts of your shelf", on="home", keys="s Control+Meta+s", menu="view"),
+  Key(id="rail", says="Parts of your shelf", on="home", keys="Control+Meta+s", menu="view"),
   Key(id="all", says="Everything", on="home", keys="Meta+1", menu="view"),
   Key(id="reading", says="Reading now", on="home", keys="Meta+2", menu="view"),
   Key(id="new", says="Not started", on="home", keys="Meta+3", menu="view"),
   Key(id="done", says="Finished", on="home", keys="Meta+4", menu="view"),
-  Key(id="add", says="Add to shelf", on="home", keys="a Meta+o", menu="file"),
-  Key(id="arriving", says="Downloads", on="home", keys="d", menu=""),
+  Key(id="add", says="Add to shelf", on="home", keys="Meta+o", menu="file"),
+  Key(id="arriving", says="Downloads", on="home", keys="Alt+Meta+l", menu="view"),
   Key(id="order", says="Turn the list over", on="series", keys="r", menu=""),
   Key(id="more", says="More", on="home series read strip", keys="o", menu=""),
   Key(id="undo", says="Undo", on="home series", keys="u Meta+z", menu=""),
@@ -66,24 +67,34 @@ fn every_key() -> Key[] = [
 // What was pressed, written the way the list writes it. Shift is already in a letter or a mark, so it's only said for the rest.
 fn chord(key: string, shift: bool, control: bool, option: bool, command: bool) -> string = `${control ? "Control+" : ""}${option ? "Alt+" : ""}${command ? "Meta+" : ""}${shift && (key.length > 1 || key == " " || command) ? "Shift+" : ""}${key == " " ? "Space" : command ? key.toLowerCase() : key}`
 fn has(words: string, word: string) -> bool = words.split(" ").includes(word)
-fn key_for(place: string, pressed: string) -> string = first(every_key().filter(k => has(k.on, place) && has(k.keys, pressed)).map(k => k.id)) ?? ""
+// Where the key is, written the way the list writes it. Nothing, if it isn't a letter or something else is held with it.
+fn is_letter(key: string) -> bool = key.length == 1 && "abcdefghijklmnopqrstuvwxyz".includes(key.toLowerCase())
+fn spot(key: string, code: string, shift: bool, more: bool) -> string = more ? "" : code.startsWith("Key") ? `${shift ? "Shift+" : ""}${code}` : code == "" && is_letter(key) ? `${shift ? "Shift+" : ""}Key${key.toUpperCase()}` : ""
+// The letter an American keyboard has there, for a keyboard that types nothing in the list.
+fn letter_at(spot: string) -> string = spot == "" ? "" : spot.startsWith("Shift+") ? spot.slice(-1) : spot.slice(-1).toLowerCase()
+// Where it is comes first, then what it types, then what it would type on an American keyboard.
+fn key_for(all: Key[80], place: string, pressed: string, at: string) -> string = first([at, pressed, letter_at(at)].filter(c => c != "").map(c => all.filter(k => has(k.on, place) && has(k.keys, c)).map(k => k.id)).flat()) ?? ""
 // The pages turn themselves, so they're given their part of the list: a chord and what it does, on a line each.
 fn book_keys() -> string = every_key().filter(k => has(k.on, "read")).map(k => k.keys.split(" ").map(c => `${c}\t${k.id}\t${k.says}`)).flat().join("\n")
 
-fn cap(key: string) -> string = match key { case "ArrowLeft" => "←", case "ArrowRight" => "→", case "ArrowUp" => "↑", case "ArrowDown" => "↓", case "Enter" => "Return", case "Escape" => "Esc", case "PageUp" => "Page Up", case "PageDown" => "Page Down", case "Backspace" => "⌫", case _ => key.length > 1 ? key : key == key.toLowerCase() ? key.toUpperCase() : `⇧${key}` }
-fn spelt(chord: string) -> string = chord.split("+").filter(x => x != "").isEmpty() ? chord : `${chord.includes("Control+") ? "⌃" : ""}${chord.includes("Shift+") ? "⇧" : ""}${chord.includes("Meta+") ? "⌘" : ""}${cap(first(chord.split("+").slice(-1)) ?? "")}`
-fn caps(k: Key) -> string[] = k.id == "tenth" ? ["0–9"] : k.keys.split(" ").map(c => spelt(c))
+// `letters` is what each key from A to Z types on this keyboard.
+fn cap(key: string, letters: string) -> string = key.startsWith("Key") && key.length == 4 ? typed_at("ABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(key.slice(-1)), key.slice(-1), letters) : match key { case "ArrowLeft" => "←", case "ArrowRight" => "→", case "ArrowUp" => "↑", case "ArrowDown" => "↓", case "Enter" => "Return", case "Escape" => "Esc", case "PageUp" => "Page Up", case "PageDown" => "Page Down", case "Backspace" => "⌫", case _ => key.length > 1 ? key : key == key.toLowerCase() ? key.toUpperCase() : `⇧${key}` }
+fn typed_at(n: number, usual: string, letters: string) -> string = letters.length == 26 ? letters.slice(n, n + 1).toUpperCase() : usual
+fn spelt(chord: string, letters: string) -> string = chord.split("+").filter(x => x != "").isEmpty() ? chord : `${chord.includes("Control+") ? "⌃" : ""}${chord.includes("Alt+") ? "⌥" : ""}${chord.includes("Shift+") ? "⇧" : ""}${chord.includes("Meta+") ? "⌘" : ""}${cap(first(chord.split("+").slice(-1)) ?? "", letters)}`
+fn chords(k: Key) -> string[] = k.id == "tenth" ? ["0–9"] : k.keys.split(" ")
 
 members App:
   // Where a key would land. Whatever is open on top has it first.
   derive keys_at = front == "menu" ? "menu" : front == "sheet" || front == "bar" ? "sheet" : greeting ? "first" : desk > 0 && top(nav).name == "read" && !(side_by && two_on) ? "desk" : side_by && two_on ? (two_strip ? "strip" : "read") : top(nav).name == "read" ? (strip ? "strip" : "read") : top(nav).name
   mutation key_sent as shape bool queue
+  // What's printed on your keyboard, so the list says the keys you'd look for.
+  resource letters_here = typedHere() as shape string else empty() when showing == "keys"
   action pressed_key(key: string, e: KeyboardEvent):
     stopPropagation()
-    let its = key_for(keys_at, chord(key, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey))
+    let its = key_for(every_key(), keys_at, chord(key, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey), spot(key, e.code, e.shiftKey, e.ctrlKey || e.altKey || e.metaKey))
     // Those with Command are buttons in a menu. A phone's pages take their own keys, and this hears them as well.
     if its != "" && !e.metaKey && !e.isComposing && (mac || keys_at != "read"):
-      if !e.repeat || ["up", "down", "left", "right", "read-on", "read-back", "page-up", "page-down", "turn-left", "turn-right"].includes(its):
+      if !e.repeat || ["up", "down", "left", "right", "read-on", "read-back", "page-up", "page-down"].includes(its) || (["turn-left", "turn-right"].includes(its) && !(two_on && side_by ? two_hopping : hopping)):
         runKey(its == "tenth" ? key : its)
   task into_menu when keyed_menu && menu != "" key=menu:
     after(160, intoMenu)
@@ -102,6 +113,8 @@ members App:
         twoNearer(id)
       else:
         nearer(id)
+    elif keys_at == "strip" && ["turn-left", "turn-right", "chapter-left", "chapter-right"].includes(id):
+      stripKey(id)
     elif ["up", "down", "left", "right", "page-up", "page-down", "top", "bottom", "start", "act", "turn-left", "turn-right", "chapter-left", "chapter-right", "zoom", "fit", "closer", "further"].includes(id):
       if id == "act":
         keyed_menu = true
@@ -144,6 +157,24 @@ members App:
       shelfKey(id)
     elif keys_at == "read" || keys_at == "strip":
       readKey(id)
+  // A strip goes up and down by itself, so left and right go a whole page, the same way as they'd turn it.
+  action stripKey(id: string):
+    let second = side_by && two_on
+    let on_way = id.endsWith("right") != (second ? two_it.leftward : it.leftward) ? 1 : -1
+    if id.startsWith("turn"):
+      if second:
+        twoHop(on_way)
+      else:
+        hop(on_way)
+    elif second:
+      if on_way > 0:
+        twoNext()
+      else:
+        twoPrevious(0)
+    elif on_way > 0:
+      next()
+    else:
+      previous(0)
   action shelfKey(id: string):
     if id == "filter":
       compose()
@@ -248,6 +279,7 @@ component KeyList:
     under: string
     edge: number
     tall: number
+    letters: string
   inject:
     look: Look
   derive groups = [KeyGroup(id="read", says="While you read"), KeyGroup(id="home", says="On your shelf"), KeyGroup(id="series", says="In a series")]
@@ -262,5 +294,5 @@ component KeyList:
               row(width="100%", gap=12, min-height=36, align-items="center", testId=`says-${g.id}-${k.id}`):
                 text(k.says, class=Small, color=look.ink, flex=1, min-width=0)
                 row(gap=4, flex-wrap="wrap", justify-content="flex-end", max-width="60%"):
-                  for c in caps(k) key=c:
-                    Cap(says=c)
+                  for c in chords(k) key=c:
+                    Cap(says=spelt(c, letters))

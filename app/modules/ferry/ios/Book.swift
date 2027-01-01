@@ -269,12 +269,14 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   override var keyCommands: [UIKeyCommand]? {
     keys.map { key in
       let (name, held) = key.parts
-      let input = Self.inputs[name] ?? name.lowercased()
+      // There's no asking for a place on the keyboard here, only for what it types.
+      let place = name.count == 4 && name.hasPrefix("Key")
+      let input = Self.inputs[name] ?? (place ? String(name.suffix(1)) : name).lowercased()
       var flags: UIKeyModifierFlags = []
       if held.contains("Control") { flags.insert(.control) }
       if held.contains("Meta") { flags.insert(.command) }
       // A capital is the same key with Shift.
-      if held.contains("Shift") || (Self.inputs[name] == nil && name != name.lowercased()) { flags.insert(.shift) }
+      if held.contains("Shift") || (Self.inputs[name] == nil && !place && name != name.lowercased()) { flags.insert(.shift) }
       let command = UIKeyCommand(title: "", action: #selector(pressed), input: input, modifierFlags: flags, propertyList: key.chord)
       command.discoverabilityTitle = key.says
       command.wantsPriorityOverSystemBehavior = true
