@@ -127,7 +127,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, or w
 | Read a dock in a browser | Your address, and each page as it’s fetched |
 | Read a public shelf in a browser, from another computer | The same. **Anybody on the way can read it too,** because browsers can’t open a private line |
 
-`ferry` doesn’t call us. It has no analytics and sends no reports. `ferry update` asks GitHub for the newest version, and only when you run it. The Mac app doesn’t look for a new version by itself.
+`ferry` doesn’t call us. It has no analytics and sends no reports. `ferry update` asks GitHub for the newest version, and only when you run it. The Mac app does the same: it asks only when you press Check now in **More → Updates**. Turn on **Tell me about new versions** there and it asks GitHub once a day while it’s open. That’s off until you choose it, and turning it off stops it. GitHub sees your internet address, and nothing about you or your library is sent.
 
 ## What’s written down
 

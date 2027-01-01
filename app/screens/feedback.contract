@@ -80,8 +80,11 @@ component Privacy:
   props:
     tall: number
     edge: number
+    // Asks for new versions once a day.
+    told: bool
   inject:
     look: Look
+    mac: bool
   view:
     scroll(id="privacy-body", width="100%", max-height=tall):
       column(width="100%", gap=20, box-sizing="border-box", padding=`4px ${edge}px 32px 20px`):
@@ -90,7 +93,7 @@ component Privacy:
         column(gap=8):
           text("Reading and sharing", class=Strong, color=look.ink, testId="privacy-reading")
           text("Your devices get your reading history. Guests only get shared series.", class=Small, color=look.sub)
-        text("Ferry doesn’t check for updates", class=Strong, color=look.ink, testId="privacy-updates")
+        text((!mac ? "Ferry doesn’t check for updates" : told ? "Ferry asks GitHub for new versions once a day, because you turned it on" : "Ferry only checks for updates when you ask"), class=Strong, color=look.ink, testId="privacy-updates")
 
 component Feedback:
   props:

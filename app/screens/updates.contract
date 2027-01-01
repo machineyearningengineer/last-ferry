@@ -1,0 +1,142 @@
+// New versions of the Mac app. Nothing is asked until you press Check now, or turn on being told.
+use Names, Pick, Switch from "../look/choice.contract"
+use Go from "../look/parts.contract"
+use Look, Small, Strong from "../look/style.contract"
+use said from "./shapes.contract"
+
+// What's here. `asked` is the time it was worked out for, so an old answer never counts as a new one.
+type Installed = { version: string, waiting: string, failed: string, due: bool, asked: number }
+// The newest on a channel. `how` is newer, same, older or unknown, and `why` is what stops it going in.
+type Update = { channel: string, newest: string, published: number, notes: string, how: string, why: string, at: number, wrong: string }
+
+members App:
+  state update_channel = "edge" persist
+  // Off unless you turn it on.
+  state update_told = false persist
+  // When Ferry last asked, and when it last got an answer.
+  state update_asked = 0 persist
+  state update_checked = 0 persist
+  // The one you've already been told about.
+  state update_heard = "" persist
+  state update_wrong = ""
+  state update_taken = ""
+  state failed_heard = false
+  resource installed = updateState(update_asked) as shape Installed else empty() when mac
+  mutation update_found as shape Update then updateLooked
+  mutation update_got as shape string then updateTaken
+    on failed(e):
+      update_wrong = said(e.message)
+  mutation told_failed as shape bool
+  derive update_busy = pending(update_found) || pending(update_got)
+  derive update_here = update_found ?? Update(channel="", newest="", published=0, notes="", how="", why="", at=0, wrong="")
+  // What was found belongs to the channel it was found on.
+  derive update_shown = update_here.channel == update_channel && update_here.wrong == ""
+  derive update_ready = renewal || update_taken != "" || installed.waiting != ""
+  // Worth a notice: a newer one you haven't heard of, and only if you asked to be told.
+  derive update_news = update_told && update_shown && update_here.how == "newer" && update_here.newest != update_heard && !update_ready
+  derive update_failed = !failed_heard && installed.failed != "" ? installed.failed : ""
+  // Once a day, and never while it's off.
+  task update_daily when mac && opened && update_told && installed.due && installed.asked == update_asked && !update_busy key=update_asked:
+    after(2000, checkUpdates)
+  task update_clock when mac && update_told:
+    every(3600000, updateClock)
+  action updateClock:
+    refresh installed
+  action toUpdates:
+    hearUpdate()
+    openSheet("updates", path("updates"), "")
+  action hearUpdate:
+    if update_here.newest != "":
+      update_heard = update_here.newest
+  action hearFailed:
+    if !pending(told_failed):
+      failed_heard = true
+      send told_failed = hearFailedUpdate()
+  action setUpdateTold(on: bool):
+    update_told = on
+  action setUpdateChannel(to: string):
+    if !update_busy:
+      update_channel = to
+      update_wrong = ""
+  action checkUpdates:
+    if !update_busy:
+      update_wrong = ""
+      send update_found = lookForUpdate(update_channel)
+  action updateLooked:
+    update_asked = update_here.at
+    if update_here.wrong == "":
+      update_checked = update_here.at
+    else:
+      update_wrong = said(update_here.wrong)
+    if showing == "updates":
+      hearUpdate()
+  action takeNewest:
+    if !update_busy:
+      update_wrong = ""
+      send update_got = takeUpdate(update_channel)
+  action updateTaken:
+    update_taken = update_got ?? ""
+
+component Updates:
+  props:
+    tall: number
+    edge: number
+    version: string
+    channel: string
+    pick: action
+    found: Update
+    shown: bool
+    ready: bool
+    looking: bool
+    taking: bool
+    wrong: string
+    checked: number
+    check: action
+    take: action
+    restart: action
+    told: bool
+    setTold: action
+  inject:
+    look: Look
+  view:
+    scroll(id="updates-body", width="100%", max-height=tall):
+      column(width="100%", gap=24, box-sizing="border-box", padding=`4px ${edge}px 32px 20px`):
+        column(gap=4):
+          text("This Ferry", class=Small, color=look.sub)
+          text(version, class=Strong, color=look.ink, testId="updates-version")
+        column(gap=8):
+          Names(says="Channel", all=[Pick(id="edge", says="Edge", icon=""), Pick(id="stable", says="Stable", icon="")], is=channel, pick=pick, id="updates-channel")
+          text((channel == "edge" ? "The latest work. Some of it will be rough." : "Versions people have already used as Edge. There wasn’t one yet when this Ferry was made."), class=Small, color=look.sub, testId="updates-about")
+        if ready:
+          text("A new version is here. It opens when you restart.", class=Strong, color=look.ink, role="status", testId="updates-ready")
+        elif shown:
+          column(gap=8, role="status"):
+            text((found.newest == "" ? (channel == "stable" ? "There’s no Stable version yet" : "Nothing has been published yet") : found.how == "same" ? "You have the newest" : `Newest: ${found.newest}`), class=Strong, color=look.ink, testId="updates-newest")
+            if found.newest == "":
+              text("Ferry stays as it is.", class=Small, color=look.sub, testId="updates-stays")
+            elif found.how == "older":
+              text("It’s older than yours, so Ferry stays as it is.", class=Small, color=look.sub, testId="updates-stays")
+            elif found.how == "unknown":
+              text("You built this Ferry yourself, so it doesn’t update itself.", class=Small, color=look.sub, testId="updates-stays")
+            if found.published > 0:
+              time(datetime=found.published, format="date-long", class=Small, color=look.sub, testId="updates-published")
+            if found.why != "":
+              text(said(found.why), class=Small, color=look.ink, testId="updates-why")
+            if found.notes != "":
+              text(found.notes, class=Small, color=look.ink, white-space="pre-wrap", testId="updates-notes")
+        if wrong != "":
+          text(wrong, class=Small, color=look.ink, role="alert", testId="updates-wrong")
+        column(gap=8):
+          if ready:
+            Go(says="Restart", press=restart, off=false, id="updates-restart")
+          elif taking || (shown && found.how == "newer" && found.why == ""):
+            Go(says=(taking ? "Getting it…" : "Get this version"), press=take, off=(taking || looking), id="updates-take")
+          else:
+            Go(says=(looking ? "Checking…" : "Check now"), press=check, off=looking, id="updates-check")
+          if checked > 0:
+            row(gap=4):
+              text("Last checked", class=Small, color=look.sub)
+              time(datetime=checked, format="relative", class=Small, color=look.sub, testId="updates-checked")
+          else:
+            text("Never checked", class=Small, color=look.sub, testId="updates-never")
+        Switch(says="Tell me about new versions", more="Ferry asks GitHub once a day. GitHub sees your internet address.", on=told, flip=setTold, id="updates-told")

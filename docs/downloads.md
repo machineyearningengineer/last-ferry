@@ -42,7 +42,7 @@ The Mac build isn’t signed with Apple yet. If you fetch it with a browser, you
 | Your files | Ferry reads the folders you choose and adds copies there. It can replace damaged files during repair. Removing or deleting a comic can move or delete files |
 | Network | Installation and updates contact GitHub and the verifier’s trust services. Sharing, copying, pairing, syncing, checking for updates, browsing servers and requesting AniList data use the network. Sharing starts locally. With `--network`, invited readers can connect. A public shelf lets anyone who can reach it read it |
 | Running by itself | Never. It stops when you stop it |
-| Calling home | No automatic update checks. Run `ferry update` to request one |
+| Calling home | No automatic update checks. Run `ferry update` to request one. In the Mac app, **More → Updates** asks when you press Check now, or once a day if you turn that on |
 
 ## Everything else
 

@@ -136,7 +136,7 @@ Each release then needs `Ferry-macos-arm64.zip` and `Ferry-macos-arm64.json`, an
 | A Mac app that doesn’t start makes way for the one before it | [`core/renewal`](../core/renewal/src/lib.rs) decides, and [its laws](../core/laws/renewal.rs) stop it at every step |
 | Half-finished work doesn’t show | An action isn’t in [`actions.rs`](../engine/src/actions.rs) until it works |
 
-There’s one long-lived branch, `main`, and it always works. Ferry never calls home, and only updates when you tell it to.
+There’s one long-lived branch, `main`, and it always works. Ferry only looks for updates when you ask it to, and only updates when you tell it to.
 
 ## The website
 

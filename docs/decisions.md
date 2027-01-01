@@ -88,6 +88,7 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | The new version tells the helper it works down a private line, not in a file | A full disk or a locked folder would stop it writing the file, and a good version would be taken back for that |
 | `yours.db` is only ever added to | A new version changes it in place, and the old one has to open it again if the new one doesn’t start. A copy from before would lose whatever you read in between |
 | Updates of the Mac app are signed with the publisher’s own key, and the place for it is empty | GitHub can say which workflow made a file, but checking that needs a program a Mac doesn’t have. Apple’s signature says who made an app, not that it’s newer or meant for you. Ours says all of it in a format Ferry already reads. We won’t make up a key that nobody is looking after |
+| The Mac app looks for a new version only when you press Check now, or once a day if you turn that on. Edge is the channel until there’s a Stable | Asking tells GitHub your internet address, so it’s yours to start. A Stable with nothing in it says so, and picking it never swaps your version for an older one |
 | Computers serve, phones post | Phones aren’t allowed to wait in the background for strangers. They can send pages to something that’s always on |
 | A website is one client of many | Say “source” for where something comes from. Anything can be one |
 | Two channels, edge and release, both from `main` | [A release is an edge build people have already used](releases.md) |

@@ -22,7 +22,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 /// Anything that can go wrong, in words for whoever asked.
@@ -75,13 +75,25 @@ pub fn ask(name: &str, told: &str) -> Option<R<Value>> {
     };
     Some(Place::mine().and_then(|at| does(&at, &serde_json::from_str(told)?)))
 }
+/// How long to leave between two looks nobody pressed a button for.
+const DAY: u64 = 86_400_000;
+/// Milliseconds, as a screen counts them.
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() * 1000)
+}
+/// Whether it's been a day since `asked`. A clock that was put back counts too, or it might never be.
+fn due(asked: u64, now: u64) -> bool {
+    now.checked_sub(asked).is_none_or(|gone| gone >= DAY)
+}
 /// Which version this is, whether another is waiting, and whether one had to be taken back. Nothing leaves the computer.
-fn state(at: &Place, _: &Value) -> R<Value> {
-    let journal = at.read();
+fn state(at: &Place, told: &Value) -> R<Value> {
+    let (journal, now) = (at.read(), now());
     Ok(json!({
         "version": Mine::of(&at.app).called,
         "waiting": waiting(at),
         "failed": journal.as_ref().and_then(|j| j.news()),
+        "now": now,
+        "due": due(told.get("asked").and_then(Value::as_u64).unwrap_or_default(), now),
     }))
 }
 /// The version that only needs a restart, if it's still the one that was checked.
@@ -102,7 +114,7 @@ fn look(at: &Place, told: &Value) -> R<Value> {
     let feed = Feed::new(&mine.feed)?;
     let have = Version::read(&mine.called);
     let Some(newest) = feed.newest(channel, TARGET)? else {
-        return Ok(json!({ "version": mine.called, "channel": channel.to_string(), "newest": null }));
+        return Ok(json!({ "version": mine.called, "channel": channel.to_string(), "newest": null, "at": now() }));
     };
     let theirs = Version::read(&newest.version).ok_or("This version has an odd name")?;
     let how = match &have {
@@ -120,6 +132,7 @@ fn look(at: &Place, told: &Value) -> R<Value> {
         "notes": newest.notes,
         "how": how,
         "why": why.map(|why| why.to_string()),
+        "at": now(),
     }))
 }
 fn promised(at: &Place, me: &Mine, channel: Channel, feed: &Feed, newest: &Newest) -> R<ferry_renewal::Build> {
@@ -195,4 +208,17 @@ fn keeper(at: &Place, program: &Path) -> R<()> {
     keeper.args(all).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
     *hold = Some(keeper.spawn()?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DAY, due};
+
+    #[test]
+    fn it_looks_by_itself_once_a_day() {
+        assert!(due(0, 9 * DAY), "never asked");
+        assert!(!due(9 * DAY, 9 * DAY) && !due(9 * DAY, 10 * DAY - 1));
+        assert!(due(9 * DAY, 10 * DAY));
+        assert!(due(9 * DAY, 8 * DAY), "the clock was put back");
+    }
 }

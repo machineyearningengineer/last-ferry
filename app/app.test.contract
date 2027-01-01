@@ -10,6 +10,7 @@ answer call "everyStop" with false
 answer call "typedHere" with "abcdefghijklmnopqrstuvwxyz"
 answer call "unveil" with false
 answer call "renew" with true
+answer call "updateState" with {"version":"0.1.0 Edge (1111111)","waiting":"","failed":"","due":true,"asked":0}
 answer call "staying" with false
 answer call "hug" with false
 answer call "restyle" with true
@@ -6830,3 +6831,124 @@ test "over a page a newer Ferry is offered with the controls, once":
   clock settle
   expect state newer_reading == false
   expect state newer == true
+
+test "nobody asks for a newer Ferry until you do":
+  answer call "lookForUpdate" with {"channel":"edge","newest":"0.1.0 Edge (2222222)","published":1767225600000,"notes":"Turns pages faster.","how":"newer","why":"","at":1767312000000,"wrong":""}
+  answer call "takeUpdate" with "0.1.0 Edge (2222222)"
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  expect state update_told == false
+  expect tree has "updates-never"
+  expect text "updates-version" == "0.1.0 Edge (1111111)"
+  clock +3600000
+  clock data
+  clock +3600000
+  clock data
+  expect sent lookForUpdate times == 0
+  tap "updates-check"
+  clock data
+  expect sent lookForUpdate times == 1
+  expect tree has "updates-notes"
+  expect tree has "updates-checked"
+  tap "updates-take"
+  clock data
+  expect sent takeUpdate times == 1
+  expect tree has "updates-ready"
+  expect tree has "updates-restart"
+
+test "an older Ferry or no Stable one is said, and nothing can be taken":
+  answer call "lookForUpdate" with {"channel":"edge","newest":"0.1.0 Edge (2222222)","published":1767225600000,"notes":"Turns pages faster.","how":"older","why":"","at":1767312000000,"wrong":""}
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  tap "updates-check"
+  clock data
+  expect tree has "updates-stays"
+  expect tree missing "updates-take"
+  answer call "lookForUpdate" with {"channel":"stable","newest":"","published":0,"notes":"","how":"","why":"","at":1767312000000,"wrong":""}
+  tap "updates-channel-stable"
+  clock settle
+  expect state update_channel == "stable"
+  expect tree missing "updates-newest"
+  expect sent lookForUpdate times == 1
+  tap "updates-check"
+  clock data
+  expect text "updates-newest" == "There’s no Stable version yet"
+  expect tree missing "updates-take"
+
+test "a build Ferry can't trust is named and not offered":
+  answer call "lookForUpdate" with {"channel":"edge","newest":"0.1.0 Edge (2222222)","published":1767225600000,"notes":"Turns pages faster.","how":"newer","why":"This Ferry has no publisher’s key, so it can’t check a new version","at":1767312000000,"wrong":""}
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  tap "updates-check"
+  clock data
+  expect tree has "updates-why"
+  expect tree missing "updates-take"
+
+test "asked to, Ferry looks once, tells you once, and stops when it's turned off":
+  answer call "lookForUpdate" with {"channel":"edge","newest":"0.1.0 Edge (2222222)","published":1767225600000,"notes":"Turns pages faster.","how":"newer","why":"","at":1767312000000,"wrong":""}
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  tap "updates-told"
+  clock +3000
+  clock data
+  expect sent lookForUpdate times == 1
+  answer call "updateState" with {"version":"0.1.0 Edge (1111111)","waiting":"","failed":"","due":false,"asked":1767312000000}
+  clock +3600000
+  clock data
+  clock +3600000
+  clock data
+  expect sent lookForUpdate times == 1
+  tap "updates-told"
+  clock settle
+  answer call "updateState" with {"version":"0.1.0 Edge (1111111)","waiting":"","failed":"","due":true,"asked":1767312000000}
+  clock +3600000
+  clock data
+  clock +3600000
+  clock data
+  expect state update_told == false
+  expect sent lookForUpdate times == 1
+
+test "one that failed while nobody asked doesn't ask again and again":
+  answer call "lookForUpdate" with {"channel":"edge","newest":"","published":0,"notes":"","how":"","why":"","at":1767312000000,"wrong":"GitHub didn’t answer"}
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  tap "updates-told"
+  clock +3000
+  clock data
+  clock +60000
+  clock data
+  expect sent lookForUpdate times == 1
+  expect state update_checked == 0
+  expect tree has "updates-wrong"
+
+test "a Ferry that was taken back is said once":
+  answer call "updateState" with {"version":"0.1.0 Edge (1111111)","waiting":"","failed":"0.1.0 Edge (2222222)","due":true,"asked":0}
+  answer call "hearFailedUpdate" with true
+  size 1120x760
+  clock data
+  clock settle
+  expect tree has "update-failed"
+  tap "notice-hide"
+  clock data
+  expect sent hearFailedUpdate times == 1
+  expect tree missing "update-failed"

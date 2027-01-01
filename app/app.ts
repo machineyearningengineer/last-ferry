@@ -1219,3 +1219,32 @@ export async function mihonHistory(skip: number): Promise<{ jobs: ImportJob[]; n
 export async function feedbackDraft(category: string, observed: string, expected: string, reproduction: string, workaround: string): Promise<string> {
   return JSON.stringify(await act("feedback", { category, observed, expected, reproduction, workaround }), null, 2);
 }
+
+// New versions of the Mac app. Only `lookForUpdate` and `takeUpdate` use the network.
+const version = (v: string) => {
+  const edge = /^(\d+\.\d+\.\d+)-edge\.\d+\.g([0-9a-f]{7})$/.exec(v);
+  return edge ? `${edge[1]} Edge (${edge[2]})` : v.endsWith("-dev") ? `${v.slice(0, -4)}, your own build` : v;
+};
+export async function updateState(asked: number): Promise<{ version: string; waiting: string; failed: string; due: boolean; asked: number }> {
+  const it = await act("update-state", { asked });
+  return { version: version(it.version), waiting: it.waiting ?? "", failed: version(it.failed ?? ""), due: it.due, asked };
+}
+type Update = { channel: string; newest: string; published: number; notes: string; how: string; why: string; at: number; wrong: string };
+// One that didn't work still says when, so nothing asks again and again by itself.
+export async function lookForUpdate(channel: string): Promise<Update> {
+  const none = { channel, newest: "", published: 0, notes: "", how: "", why: "", wrong: "" };
+  try {
+    const it = await act("update-look", { channel });
+    if (!it.newest) return { ...none, at: it.at };
+    const notes = it.notes.split("\n").map((l: string) => l.replace(/^#+ /, "").replace(/^[*-] /, "• ")).join("\n");
+    return { ...none, newest: version(it.newest), published: Date.parse(it.published) || 0, notes, how: it.how, why: it.why ?? "", at: it.at };
+  } catch (e) {
+    return { ...none, wrong: (e as Error).message, at: (await act("update-state", {})).now };
+  }
+}
+export async function takeUpdate(channel: string): Promise<string> {
+  return version((await act("update-take", { channel })).waiting);
+}
+export async function hearFailedUpdate(): Promise<boolean> {
+  return act("update-heard", {});
+}
