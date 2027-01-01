@@ -785,7 +785,7 @@ component Reader:
                     page-edge(foot=true, shade=(paper == "white" ? look.pale : look.night), position="absolute", bottom=0, height=24, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`foot-edge-${p.at}`)
                   button(press=touched, contextmenu=held(s.near ? 0 : p.at), appearance="none", position="absolute", inset=0, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`${s.near ? "near" : "page"}-${p.at}`)
               none:
-                EndStop(release=release_of(s.id), done=s.done, next=s.next, missing=s.missing, last=s.last, writes=(!s.absent && list == "strip"), near=s.near, joined=(s.near || !below.isEmpty()), go=next, discuss=discuss)
+                EndStop(release=release_of(s.id), done=s.done, next=s.next, missing=s.missing, last=s.last, writes=(!s.absent && list == "strip"), lit=!bars, near=s.near, joined=(s.near || !below.isEmpty()), go=next, discuss=discuss)
       // The route under the page says the same to VoiceOver and the keys.
       strip-route(slid=slid, list=list, share=share, rows=it.book, sizes=sizes.map(m => `${m.ratio} ${m.key}`).join("\n"), stars=stars.map(n => `${n}`).join(" "), kept=kept, pale=look.pale, night=look.night, face=look.font, up=bars, patient=((it.release ?? "").startsWith("online.")), position="absolute", top=64, right=0, bottom=40, width=36, pointer-events="none", aria-hidden=true, testId=`${list}-side`)
     else:

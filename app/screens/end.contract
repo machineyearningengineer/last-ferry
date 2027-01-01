@@ -77,21 +77,21 @@ component AfterReading:
     starIt: action
     noteAfter: action
   derive said = first(talked.filter(t => t.release == release))
+  // What was said takes the same one line, so a stop is never taller for it and the next chapter never moves.
+  derive line = match said { case some(t) => `${t.name}: ${t.say}`, case none => `Say something about ${label}` }
   derive starred = starred_all.includes(release)
   derive online = release.startsWith("online.")
   view:
     column(width="100%", gap=4):
-      match said:
-        some(t):
-          column(width="100%", gap=2, padding="0 0 8px", testId=`${called}-said`):
-            text(`“${t.say}”`, class=Small, color=look.ink, line-clamp=2)
-            text(`${t.name}, ${many(t.count, "comment")}`, class=Small, color=look.sub, line-clamp=1)
-        none:
-          column(height=0)
       Stub(tall=48, id=`${called}-field`):
-        button(press=discuss, appearance="none", width="100%", min-height=48, box-sizing="border-box", padding="0 16px", display="flex", gap=8, align-items="center", aria-label=`Say something about ${label}`, testId=`${called}-discussion`):
+        button(press=discuss, appearance="none", width="100%", min-height=48, box-sizing="border-box", padding="0 16px", display="flex", gap=8, align-items="center", aria-label=(match said { case some(t) => `${many(t.count, "comment")} about ${label}. ${line}`, case none => line }), testId=`${called}-discussion`):
           Drawn(name="icon.talk", size=20, color=look.sub)
-          text(`Say something about ${label}`, class=Small, color=look.sub, text-align="left", flex=1, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis")
+          text(line, class=Small, color=(said == none ? look.sub : look.ink), text-align="left", flex=1, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis")
+          match said:
+            some(t):
+              text(`${t.count}`, class=Small, color=look.sub, flex-shrink=0, testId=`${called}-said`)
+            none:
+              column(width=0)
       if !online:
         row(width="100%", gap=20):
           if writes:
@@ -112,6 +112,8 @@ component EndStop:
     // The next chapter is right under it.
     joined: bool
     writes: bool
+    // The route has the light while the controls are up, and the boat has it the rest of the time.
+    lit: bool
     // Its last page.
     last: number
     go: action
@@ -147,8 +149,8 @@ component EndStop:
             text(next == "" ? "Finished. That’s the last one here." : "Finished", class=Small, color=look.sub)
             column(height=14)
             AfterReading(release=release, label=done, writes=writes, discuss=talk, called=(near ? "near" : "end"))
-          // Your scrolling sails it, so it goes back when you do. It has the one light here.
-          ferry-crossing(ink=look.ink, lamp=look.lamp, sails=(next != ""), joined=joined, calm=reduced, position="absolute", left=-8, top=90, bottom=-42, width=36, pointer-events="none", aria-hidden=true, testId=(near ? "near-ferry" : "ferry"))
+          // Your scrolling sails it, so it goes back when you do.
+          ferry-crossing(ink=look.ink, lamp=(lit ? look.lamp : look.ink), sails=(next != ""), joined=joined, calm=reduced, position="absolute", left=-8, top=90, bottom=-42, width=36, pointer-events="none", aria-hidden=true, testId=(near ? "near-ferry" : "ferry"))
         if next != "":
           button(press=onward, appearance="none", width="100%", aria-label=`Go on to ${next}`, testId=(near ? "near-on" : "go-on")):
             row(width="100%", gap=16, min-height=(missing > 0 ? 156 : 132), align-items="stretch"):

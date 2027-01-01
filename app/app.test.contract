@@ -1525,8 +1525,8 @@ test "a chapter’s stop is as tall before it’s yours as after, and what you d
   clock data
   clock +100
   // Two stops: the end of yours, and the end of the one laid under it.
-  expect layout "end" height == 362.90625
-  expect layout "near-end" height == 362.90625
+  expect layout "end" height == 358.90625
+  expect layout "near-end" height == 358.90625
   expect name "near-star" == "Star Chapter 3"
   tap "near-discussion"
   clock settle
@@ -1575,6 +1575,7 @@ test "what somebody said about a chapter is at its end once you’ve had its dis
   clock +100
   clock data
   clock +100
+  expect layout "end" height == 358.90625
   tap "end-discussion"
   clock settle
   expect state talk_release == "s1"
@@ -1587,6 +1588,9 @@ test "what somebody said about a chapter is at its end once you’ve had its dis
   back
   clock settle
   expect tree has "end-said"
+  expect name "end-discussion" == "2 comments about Chapter 2. Jay: What a last page"
+  // It's on the same line, so nothing under it moves.
+  expect layout "end" height == 358.90625
 
 test "in a long strip, half a page is half of what's drawn, however wide the screen":
   answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":700,"tall":1400,"opens":true,"alt":null},{"at":2,"print":"p2","wide":700,"tall":1400,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
