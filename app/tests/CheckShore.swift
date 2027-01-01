@@ -8,6 +8,8 @@ extension NSScrollView {
     let y = contentView.bounds.minY, page = Self.starts.lastIndex { $0 <= y } ?? 0
     return Shore.Place(page: page + 1, part: (y - Self.starts[page]) / [1000, 8000, 1000][page])
   }
+  /// The route's outline has a check of its own.
+  var span: ClosedRange<Double>? { nil }
 }
 final class Long: NSView { override var isFlipped: Bool { true } }
 

@@ -53,3 +53,43 @@ component Notice:
               Dashes(color=look.rule, down=true, up=false)
             button(press=hide, appearance="none", width=(mac ? 44 : 52), flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Hide this", testId="notice-hide"):
               Drawn(name="icon.close", size=16, color=look.sub)
+
+// One way it could be: what it's called, and a picture of it. `shape` is a name `Sketch` can draw.
+type Answer = { id: string, says: string, shape: string }
+
+// What you'd get, drawn. A window with a page in it, and no more than that.
+component Sketch:
+  props:
+    shape: string
+  inject:
+    look: Look
+  view:
+    row(height=44, align-items="center", justify-content="center", aria-hidden=true):
+      if shape == "page":
+        svg(viewBox="0 0 64 44", width=64, height=44, color=look.ink):
+          path(d="M20 2H44A4 4 0 0 1 48 6V38A4 4 0 0 1 44 42H20A4 4 0 0 1 16 38V6A4 4 0 0 1 20 2Z", fill="currentColor", stroke="currentColor", stroke-width=2)
+      else:
+        svg(viewBox="0 0 64 44", width=64, height=44, color=look.ink):
+          path(d="M6 2H58A4 4 0 0 1 62 6V38A4 4 0 0 1 58 42H6A4 4 0 0 1 2 38V6A4 4 0 0 1 6 2Z", fill="none", stroke="currentColor", stroke-width=2)
+          path(d="M18 2H46V42H18Z", fill="currentColor")
+
+// A question about what you're looking at. Each answer is a picture of what you'd get, and the one you have now has the edge.
+// Pressing one does it there and then, so the page itself is the explanation. Saying nothing is an answer too.
+component Question:
+  props:
+    says: string
+    all: Answer[4]
+    is: string
+    pick: action
+    over: action
+    id: string
+  inject:
+    look: Look
+  view:
+    column(width="100%", max-width="22rem", gap=12, box-sizing="border-box", padding="16px", border-radius=look.card_corner, background-color=look.night, pointer-events="auto", hover=over, testId=id):
+      text(says, class=Strong, color=look.ink, text-align="center", width="100%", role="status")
+      row(width="100%", gap=8, role="radiogroup", aria-label=says):
+        for way in all key=way.id:
+          button(press=pick(way.id), appearance="none", flex=1, min-width=0, box-sizing="border-box", padding="12px 8px 8px", display="flex", flex-direction="column", align-items="center", gap=8, border-width=2, border-style="solid", border-color=(way.id == is ? look.ink : look.rule), border-radius=look.card_corner, background-color="transparent", role="radio", aria-checked=(way.id == is), aria-label=way.says, testId=`${id}-${way.id}`):
+            Sketch(shape=way.shape)
+            text(way.says, class=Small, font-weight=(way.id == is ? 600 : 400), color=look.ink, line-clamp=1)

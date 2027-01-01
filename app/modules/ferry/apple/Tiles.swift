@@ -57,7 +57,6 @@ final class StripLayer: CATiledLayer, @unchecked Sendable {
   nonisolated static func load(_ url: URL) async -> StripPicture? {
     if let key = online(url) {
       guard let data = try? await StreamPages.shared.bytes(key), !Task.isCancelled else { return nil }
-      await StreamPages.shared.after(key)
       return StripPicture(data)
     }
     guard let (data, response) = try? await URLSession.shared.data(from: url),

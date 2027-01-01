@@ -25,4 +25,4 @@ component Edge:
       column(position="absolute", top=0, bottom=0, left=7, width=2, pointer-events="none", aria-hidden=true):
         Dashes(color=(held ? look.lamp : look.rule), down=true, up=false)
       column(width=6, height=(held || near ? 48 : 40), position="relative", border-radius=99, background-color=(held ? look.lamp : near ? look.ink : look.sub), pointer-events="none", aria-hidden=true)
-      side-line(slid=slid, settled=settled, position="absolute", inset=0)
+      side-line(flat=false, slid=slid, settled=settled, position="absolute", inset=0)

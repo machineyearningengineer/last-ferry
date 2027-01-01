@@ -33,12 +33,15 @@ checks = {
     "a menu that comes as you leave is gone": ("wait:600;key:c:8;wait-for:reader-links:5000;wait:1200;key:o:31;press:leave;wait:2000;press:series-{fathom};wait-for:chapters:3000;", None, None),
     "writing on a page, then leaving with a press on the menu": ("wait:600;key:c:8;wait-for:reader-links:5000;wait:1200;press:reader-links;wait:400;press:reader-write;wait:900;press:tool-pen;wait:300;press:desk-done;wait:700;press:leave;press:reader-links;wait:2000;press:series-{fathom};wait-for:chapters:3000;", None, None),
 }
-# The controls go four seconds after the last thing you did, and turning a page is one of those.
-read = "wait:600;key:c:8;wait-for:reader-links:5000;press:offer-keep;"
+# The controls go as soon as you read on, and four seconds after the last thing you did with them.
+read = "wait:600;key:c:8;wait-for:reader-links:5000;press:offer-page;"
 checks |= {
-    "a few pages keep the controls": (read + "key:x:115;wait:2500;key:x:124;wait:2500;key:x:123;wait:2500;key:x:124;wait:2500;wait-for:reader-links:200;", None, None),
-    "and then they go": (read + "key:x:124;wait:6500;", None, "no reader-links"),
-    "turning doesn't bring them back": (read + "wait:6500;key:x:124;wait:900;", None, "no reader-links"),
+    "the controls wait for you": (read + "wait:2500;wait-for:reader-links:200;", None, None),
+    "and then they go": (read + "wait:6500;", None, "no reader-links"),
+    "reading on puts them away": (read + "key:x:124;wait:900;", None, "no reader-links"),
+    "reading back doesn't bring them back": (read + "key:x:124;wait:900;key:x:123;wait:900;", None, "no reader-links"),
+    "a jump does": (read + "key:x:124;wait:900;key:0:29;wait:900;wait-for:reader-links:200;", None, None),
+    "reading on puts the question away too": ("wait:600;key:c:8;wait-for:offer:5000;key:x:124;wait:900;", None, "no offer"),
     "a menu keeps them": (read + "press:reader-links;wait:6500;wait-for:reader-menu:200;", None, None),
 }
 lab = look.Lab(app, {})

@@ -119,6 +119,32 @@ test "Read works before the series has loaded":
   expect state release == "r2"
   expect state eager == ""
 
+test "Read tries again when the series couldn’t be loaded":
+  size 466x678
+  clock data
+  fail call "about" as unavailable times 1
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "begin" == "Read"
+  expect tree has "load-retry"
+  expect state eager == ""
+  // It fails again, so the press is forgotten and nothing opens by itself later.
+  fail call "about" as unavailable times 1
+  tap "begin"
+  clock data
+  clock settle
+  clock data
+  expect tree has "load-retry"
+  expect state eager == ""
+  answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  tap "begin"
+  clock data
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state eager == ""
+
 test "leaving a series before it has loaded forgets that you pressed Read":
   size 466x678
   clock data
@@ -842,6 +868,51 @@ test "the contents change the chapter behind them":
   clock settle
   expect tree has "chapters"
 
+// What the bar opens grows out of it, and there's one at a time.
+test "the bar opens into chapters, a page and everything else, one at a time":
+  size 1120x800
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "contents"
+  clock settle
+  expect state drawer_on == true
+  expect tree has "seek-here"
+  // It's in use, so the controls don't go with it open.
+  clock +9000
+  clock data
+  expect state bars == true
+  tap "page-entry"
+  expect state drawer == "page"
+  expect tree missing "seek-here"
+  expect tree has "page-list"
+  tap "go-3"
+  clock settle
+  expect state drawer == ""
+  expect state on == 3
+  tap "reader-links"
+  expect state drawer == "more"
+  // Settings are a menu of their own, and never lie over it.
+  tap "options"
+  expect state drawer == ""
+  expect state menu_open == "how"
+  // One thing at a time: the menu goes first.
+  tap "dismiss-menu"
+  expect state menu_open == ""
+  clock settle
+  tap "contents"
+  expect state drawer == "chapters"
+  // A press on the page only puts it away.
+  tap "drawer-away"
+  clock settle
+  expect state drawer == ""
+  expect state on == 3
+  expect state bars == true
+
 test "you can pick another edition, or always open one maker's":
   size 466x678
   clock data
@@ -1127,7 +1198,7 @@ test "the reader's controls stay while you're using them":
   clock data
   expect state bars == true
   expect tree has "reader-menu"
-  tap "dismiss-menu"
+  tap "drawer-away"
   clock +3000
   expect state bars == true
   // VoiceOver is on, or the keyboard is on one of them.
@@ -1228,7 +1299,7 @@ test "keeping just the page stops the question":
   tap "begin"
   clock settle
   clock data
-  tap "offer-keep"
+  tap "offer-page"
   expect tree missing "offer"
   expect state just_page == true
   expect state offer_kept == true
@@ -1260,12 +1331,13 @@ test "a menu left open in the reader doesn't hold the shelf still":
   clock settle
   clock data
   tap "reader-links"
-  expect state menu == "chapter"
+  expect state drawer == "more"
   type "app" "/"
   clock data
   clock settle
   expect state release == ""
   expect state menu_open == ""
+  expect state drawer_on == false
   expect state front == "bare"
   expect state keys_at == "home"
   tap "series-1"
@@ -4932,7 +5004,7 @@ test "percent jumps show the destination and even a short jump offers a return":
   type "page-number" "101"
   expect disabled "page-go"
   type "page-number" "40"
-  expect name "page-go" == "Go to page 4"
+  expect name "page-go" == "Page 4"
   expect state on == 5
   tap "page-go"
   clock settle
@@ -4955,9 +5027,9 @@ test "percent jumps cover both ends and switching units discards the old value":
   clock settle
   tap "page-unit-percent"
   type "page-number" "0"
-  expect name "page-go" == "Go to page 1"
+  expect name "page-go" == "Page 1"
   type "page-number" "100"
-  expect name "page-go" == "Go to page 8"
+  expect name "page-go" == "Page 8"
   tap "page-unit-page"
   expect disabled "page-go"
   type "page-number" "0"

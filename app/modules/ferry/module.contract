@@ -48,9 +48,9 @@ module:
   async hug(shape: number) -> bool
   // Fills the screen with what you're reading, or stops.
   async fill() -> bool
-  // Whether the reader's controls should stay for now: somebody's pointing at the top of the window, the keys are on one of
-  // them, or VoiceOver or Switch Control is on.
-  async lingers() -> bool
+  // Whether the reader's controls should stay for now: VoiceOver or Switch Control is on, or, unless you're reading on,
+  // somebody's pointing at the top of the window or the keys are on one of them.
+  async lingers(reading: bool) -> bool
   // Where the pointer is in the window, as "x y" from the top left. Nothing, on a device without one.
   async pointed() -> string
   // Moves what the keyboard is on, or turns the page: `way` is an id from the list of keys. Says whether anything moved.
@@ -83,20 +83,29 @@ module:
     prop cover: string
     prop round: string
     prop whole: bool
+  // Put it in a box that gets smaller as you watch, and a Mac won't cut the box short on the way.
+  view clip-hold:
+    // It changes size by itself. Under your hand there's nothing to wait for.
+    prop moves: bool
   // The line between two sides, to drag. `slid` says how far across the window it is, out of 100.
   // `settled` says "back" for a double click, which puts it where it started.
   view side-line:
+    // It lies across, and is pulled up and down.
+    prop flat: bool
     event slid(x: number)
     event settled(nothing: string)
   // A strip is on the screen, and it opens and closes like a book. `list` is the one its pages are in, `page` is yours, and
   // `share` is how much of the width they take, out of 100. With no list there's nothing to open onto, so a book that's been
   // taken off the shelf fades away. `sized` is a pinch on a Mac's trackpad, in the keys' own words: closer, further or zoom.
+  // `presses` goes up for each tap or key, which moves it on by `step` of the screen, or back if that's less than nothing.
   view strip-place:
     event sized(way: string)
     prop list: string
     prop page: number
     prop share: number
     prop paper: string
+    prop presses: number
+    prop step: number
   // The ferry. `hops` goes up for another hop.
   view hopping-boat:
     prop ink: string
@@ -189,6 +198,8 @@ module:
     event held(page: number)
   // The route under a page, with a handle you can drag. `page` and `last` are the pages you can see.
   view page-helm:
+    // The strip it's the route of, for an outline round what you can see of it. Nothing, for a book.
+    prop list: string
     prop page: number
     prop last: number
     prop total: number
@@ -202,6 +213,15 @@ module:
     event hovered(page: number)
     // Pages with a star, as "3 17". Each is a small light on the route.
     prop stars: string
+    // The pages themselves, to look ahead at, as for book-pages. Without them it only says which one you're over. `spreads`
+    // are seen two at a time, and `absent` haven't come yet, as "3 17".
+    prop rows: string
+    prop base: string
+    prop spreads: bool
+    prop absent: string
+    prop night: string
+    prop face: string
+    prop corner: string
   // The scroll bar of a strip, which you can drag. `list` is the one its pages are in and `share` is how much
   // of the width they take, as for strip-place. `rows` are its pages, and `sizes` is the shape and the print of each one that
   // has been measured, a line each. `stars` are pages, as "3 17", and `kept` is everything kept on them.

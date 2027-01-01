@@ -1,0 +1,127 @@
+// The bar under a page, grown into a drawer. It holds the chapters, a page to go to, and what you can do with this chapter. The
+// controls stay where they are, and say which of the three is open.
+use BarButton, Drawn, Head, Problem, Seek from "../look/parts.contract"
+use Look, Strong from "../look/style.contract"
+use has_star from "./keep.contract"
+use ChapterRow, Others from "./series.contract"
+use Line from "./shapes.contract"
+use { clip-hold, side-line } from "local/ferry"
+
+// How tall the two rows of controls are. What's in the drawer stops above them.
+fn bar_tall() -> number = 114
+// The controls are pills 48 tall with 8 round them, so this is the corner that runs alongside theirs. A theme with square
+// cards keeps a square bar.
+fn bar_corner(look: Look) -> string = look.card_corner == "0px" ? "0px" : "32px"
+
+// A theme's colour is a day one and a night one. This is its night one, by day too.
+fn after_dark(colour: string) -> string = colour.startsWith("light-dark(") ? (colour.split(", ").at(1) ?? colour).split(")").join("") : colour
+
+// Everything in the drawer is on the night, whatever the page is, so it wears the night's colours.
+fn nightly(on: Look) -> Look = Look(alarm=after_dark(on.alarm), bg=on.night, ink=on.pale, lamp=on.lamp, mist=on.mist, night=on.night, on=on.on, pale=on.pale, panel=after_dark(on.panel), rule=after_dark(on.rule), sub=on.mist, card_corner=on.card_corner, cover_corner=on.cover_corner, pill_corner=on.pill_corner, font=on.font, tint=on.tint)
+
+keyframes drawerIn:
+  from opacity=0
+  to opacity=1
+
+keyframes drawerOut:
+  to opacity=0
+
+// The panel behind the controls. Shut, it's exactly the bar. `tall` is how high it stands open.
+component Drawer:
+  slot
+  props:
+    face: string
+    says: string
+    tall: number
+    // How much room it has across, how wide it is now, and whether it keeps to the right.
+    across: number
+    broad: number
+    right: bool
+    held: bool
+    shut: action
+    slid: action(number)
+    settled: action(string)
+    over: action(bool)
+    newest: bool
+    flip: action
+  inject:
+    look: Look
+    reduced: bool
+  state near = false
+  action pointed(on: bool):
+    near = on
+  view:
+    column(position="absolute", left=(right ? across - broad : (across - broad) / 2), width=broad, bottom=0, height=(face == "" ? "100%" : `${tall}px`), overflow="hidden", border-radius=bar_corner(look), color=look.pale, color-scheme="dark", pointer-events="auto", hover=over, -exact-layout-transition=(reduced || held ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)"), testId="drawer"):
+      // The night is bigger than the drawer, which cuts it to shape. A Mac gives a box's own colour its new size at once, so a
+      // drawer getting smaller would come away from the controls.
+      column(position="absolute", left=0, top=0, width=across, height=4000, background-color=look.night, pointer-events="none", aria-hidden=true)
+      clip-hold(moves=(!reduced && !held), position="absolute", inset=0, pointer-events="none", aria-hidden=true)
+      for f in (face == "" ? [] : [face]) key=f:
+        column(position="absolute", left=0, right=0, top=0, height=max(0, tall - bar_tall()), animation=(reduced ? "none" : "drawerIn 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "drawerOut 90ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), role="group", aria-label=says, testId=`drawer-${f}`):
+          Head(says=says, edge=20, inside=false, step=shut, close=shut):
+            if f == "chapters":
+              BarButton(id="flip-here", icon="icon.sort", says=(newest ? "Oldest first" : "Newest first"), open=false, off=false, press=flip)
+          children
+      if face != "":
+        // What you take hold of. It's the whole top edge, and a double click opens it all the way.
+        column(position="absolute", left=0, right=0, top=0, height=20, align-items="center", justify-content="center", hover=pointed, role="separator", aria-orientation="horizontal", aria-label="Make this taller or shorter", testId="drawer-edge"):
+          column(width=(held || near ? 48 : 40), height=4, border-radius=99, background-color=(held ? look.lamp : near ? look.pale : look.mist), pointer-events="none", aria-hidden=true)
+          side-line(flat=true, slid=slid, settled=settled, position="absolute", inset=0)
+
+// The chapters, with any pages you've starred in this one above them.
+component Chapters:
+  props:
+    words: string
+    typed: action
+    send: action
+    wrong: string
+    dismiss: action
+    failing: bool
+    code: string
+    retry: action
+    marks: number[]
+    lines: Line[]
+    stars: string[500]
+    newest: bool
+    now: string
+    mixed: bool
+    open: action
+    choose: action
+    flip: action
+    go: action
+  inject:
+    look: Look
+  provide:
+    look = nightly(look)
+  view:
+    column(width="100%", box-sizing="border-box", padding="4px 20px 12px", flex-shrink=0):
+      Seek(value=words, typed=typed, send=send, hint="Chapter, volume or name", says="Find a chapter", now=false, id="seek-here")
+    if wrong != "":
+      Problem(message=wrong, code="", retry=false, press=dismiss)
+    if failing:
+      Problem(message="Ferry couldn’t load the chapter list.", code=code, retry=true, press=retry)
+    list(id="contents", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=48, testId="contents-list"):
+      for l in (words.trim() == "" ? marks.map(n => Line(id=`mark-${n}`, chapter=none, mark=n)).concat(lines) : lines) key=l.id:
+        column(width="100%"):
+          match l.chapter:
+            some(c):
+              ChapterRow(c=c, starred=has_star(c, stars), id=`work-${c.release ?? ""}`, off=false, newest=newest, now=now, mixed=mixed, to="", open=open, choose=choose, flip=flip):
+                Others(c=c, choose=choose)
+            none:
+              if l.mark > 0:
+                StarredPage(n=l.mark, press=go(l.mark))
+              else:
+                text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.mist)
+
+// A starred page, above the chapters.
+component StarredPage:
+  props:
+    n: number
+    press: action
+  inject:
+    look: Look
+  view:
+    button(press=press, appearance="none", width="100%", aria-label=`Page ${n}, starred`, testId=`mark-${n}`):
+      row(gap=12, box-sizing="border-box", padding="12px 16px", align-items="center", width="100%"):
+        Drawn(name="icon.starred", size=20, color=look.ink)
+        text(`Page ${n}`, class=Strong, color=look.ink)

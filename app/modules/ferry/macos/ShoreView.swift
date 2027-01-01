@@ -61,10 +61,13 @@ final class ShoreView: NSView {
     guard let pages else { return }
     let wide = pages.contentView.bounds.width * share
     shore.fit(pages: shapes.map { $0 * wide }, room: pages.contentView.bounds.height)
+    tell()
   }
+  private func tell() { if let span = pages?.span { Helm.saw(span, of: list) } }
   private func trace() { if shore.shown, let pages, let place = pages.place { shore.follow(place) } }
   private func moved() {
     going = true
+    tell()
     settle()
     leave(after: 0.9)
   }
