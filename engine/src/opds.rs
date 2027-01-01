@@ -10,6 +10,7 @@ use crate::{
     history::day,
     share::Site,
     shelf::{Chapter, Sees, Series, Shelf, Sift, Sort, Stamp, Work, filter::Asks},
+    sync,
     wire::Wire,
 };
 use ferry_core::{
@@ -81,7 +82,7 @@ fn said(site: &Site, asked: &Asked, app: &App) -> R<Option<Said>> {
             let Some(work) = book_of(shelf, book, all)? else { return Ok(None) };
             Ok(shelf.pictures(&work)?.get(*page as usize).map(|(_, page)| page.print))
         })?),
-        Ask::Book { book } => site.with(|shelf| whole(shelf, book, all)),
+        Ask::Book { book } => site.with(|shelf| whole(shelf, book, all, asked.only_head)),
     }
 }
 fn one(shelf: &Shelf, place: &str, all: bool) -> R<Option<Series>> {
@@ -94,13 +95,16 @@ fn book_of(shelf: &Shelf, book: &str, all: bool) -> R<Option<Work>> {
     Ok(Print::read(book).map(|same| shelf.book(&same, all)).transpose()?.flatten())
 }
 /// The file itself, if it's still the one that was looked at.
-fn whole(shelf: &Shelf, book: &str, all: bool) -> R<Option<Said>> {
+fn whole(shelf: &Shelf, book: &str, all: bool, only_head: bool) -> R<Option<Said>> {
     let Some(work) = book_of(shelf, book, all)? else { return Ok(None) };
     let (Some(series), Some((at, was))) = (shelf.series_of(work.id)?, shelf.whole(&work)?) else { return Ok(None) };
-    let file = File::open(at)?;
+    let mut file = File::open(at)?;
     let now = Stamp::of(&file.metadata()?);
     if now.size != was.size || (was.changed != -1 && now != was) {
         return Ok(None);
+    }
+    if let Some(same) = work.same().filter(|_| !only_head) {
+        sync::handed(shelf, &mut file, &same)?;
     }
     let name = format!("{}.cbz", ferry_core::name::clean(&title(&series, &work)));
     Ok(Some((Body::Part(file, 0, now.size as u64), CBZ.into(), Some(name))))

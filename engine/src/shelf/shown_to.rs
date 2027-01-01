@@ -58,6 +58,10 @@ impl Shelf {
         let all = (1..).zip(self.pages_of(work.id)?);
         Ok(all.filter(|(_, page)| page.opens()).collect())
     }
+    /// When you were last in a chapter, in seconds since 1970.
+    pub(crate) fn read_at(&self, work: &Work) -> Option<i64> {
+        work.seen.map(|at| at / 1000)
+    }
     /// The one file a chapter is, if it's a CBZ that isn't known to be damaged.
     pub(crate) fn whole(&self, work: &Work) -> R<Option<(PathBuf, Stamp)>> {
         let sql = "select path, size, changed, touched, inode, hurt from file where work = ? limit 2";

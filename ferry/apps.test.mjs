@@ -1,5 +1,5 @@
 // Reading your shelf in another app, checked from outside. The requests are the ones KOReader 2026.07 sends: no session, its
-// password in every one, `identity` only, and HEAD before GET. node ferry/apps.test.mjs
+// password in every one, `identity` only, HEAD before GET, and the MD5 of the password when it syncs your place. node ferry/apps.test.mjs
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -24,7 +24,7 @@ const shelf = `${tmp}/shelf`, data = `${tmp}/data`, pages = [1, 2, 3].map(pictur
 const put = (at, files) => { mkdirSync(at.slice(0, at.lastIndexOf("/")), { recursive: true }); writeFileSync(at, files) }
 const first = zip([["2.png", pages[1]], ["10.png", pages[2]], ["1.png", pages[0]], ["notes.txt", Buffer.from("hello")]])
 put(`${shelf}/Harbour Lights/Chapter 1.cbz`, first)
-put(`${shelf}/Harbour Lights/Chapter 2.cbz`, zip([["1.png", picture()], ["ComicInfo.xml", Buffer.from(`<ComicInfo><Title>Salt &amp; "Sea" &lt;b&gt;</Title></ComicInfo>`)]]))
+put(`${shelf}/Harbour Lights/Chapter 2.cbz`, zip([["b.png", picture()], ["b1.png", picture()], ["c.png", picture()], ["d.png", picture()], ["ComicInfo.xml", Buffer.from(`<ComicInfo><Title>Salt &amp; "Sea" &lt;b&gt;</Title></ComicInfo>`)]]))
 put(`${shelf}/Harbour Lights/Chapter 3/1.png`, picture()); put(`${shelf}/Harbour Lights/Chapter 3/2.png`, picture())
 for (const v of [1, 2]) put(`${shelf}/Two Volumes/Volume ${v}/Chapter 1.cbz`, zip([["1.png", picture()]]))
 put(`${shelf}/Quiet Things/Chapter 1.cbz`, zip([["1.png", picture()]]))
@@ -48,12 +48,12 @@ T("the password isn't kept anywhere", !readFileSync(`${data}/apps.json`, "utf8")
 T("one app has one password", /has a password already/.test(run("password", "Kobo", shelf).said))
 
 const basic = password => "Basic " + Buffer.from(`ferry:${password}`).toString("base64")
-const ask = (path, { password = made.password, method = "GET", headers } = {}) => new Promise((ok, no) => {
+const ask = (path, { password = made.password, method = "GET", headers, body } = {}) => new Promise((ok, no) => {
   const q = request({ host: lan, port: door, path, method, headers: headers ?? { "accept-encoding": "identity", authorization: basic(password), "user-agent": "KOReader/2026.07" } }, s => {
     const all = []; s.on("data", d => all.push(d)); s.on("end", () => ok({ code: s.statusCode, kind: s.headers["content-type"], name: s.headers["content-disposition"], long: Number(s.headers["content-length"]), body: Buffer.concat(all), text: Buffer.concat(all).toString() }))
   })
   // Ferry hangs up on a stranger, maybe just as this picks that line again. An app asks once more on a new one, and so does this.
-  q.on("error", e => q.reusedSocket && e.code === "ECONNRESET" ? ask(path, { password, method, headers }).then(ok, no) : no(e)); q.end()
+  q.on("error", e => q.reusedSocket && e.code === "ECONNRESET" ? ask(path, { password, method, headers, body }).then(ok, no) : no(e)); q.end(body)
 })
 const hrefs = (text, rel) => [...text.matchAll(/<link rel="([^"]+)"[^>]* href="([^"]+)"/g)].filter(m => m[1].endsWith(rel)).map(m => m[2])
 const titles = text => [...text.matchAll(/<entry><id>[^<]*<\/id><title>([^<]*)/g)].map(m => m[1])
@@ -81,15 +81,46 @@ T("you can search", titles((await ask("/opds/find?words=harbour")).text).join() 
 run("read", J("shelf", "--series", lights.id).works[0].release, shelf, "--page", "2")
 const reading = await ask("/opds/reading"); T("what you're reading is there, and where you are", titles(reading.text).length === 1 && reading.text.includes('pse:lastRead="2"'), reading.text)
 
+// Your place, both ways. KOReader names a book by the MD5 of a few looks at its file, and only sends the MD5 of the password.
+const md5 = b => createHash("md5").update(b).digest("hex")
+const called = b => md5(Buffer.concat([0, ...Array.from({ length: 11 }, (_, i) => 1024 * 4 ** i)].filter(at => at < b.length).map(at => b.subarray(at, at + 1024))))
+const sync = (path, { password = made.password, method = "GET", key = md5(password), body } = {}) => ask(path, { method, body, headers: { accept: "application/vnd.koreader.v1+json", "x-auth-user": "ferry", "x-auth-key": key, ...(body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {}) } })
+const push = (document, progress, percentage, more) => sync("/opds/syncs/progress", { method: "PUT", body: JSON.stringify({ document, progress: String(progress), percentage, device: "Kobo", device_id: "K1" }), ...more })
+const pull = async (document, more) => { const r = await sync(`/opds/syncs/progress/${document}`, more); return { code: r.code, ...JSON.parse(r.text || "{}") } }
+const works = () => J("shelf", "--series", lights.id).works, one = called(first), file2 = (await ask(files[1])).body, two = called(file2)
+T("KOReader's sign-in works", (await sync("/opds/users/auth")).code === 200)
+const here = await pull(one)
+T("it's told the page you're on in Ferry", here.progress === "2" && Math.abs(here.percentage - 2 / 3) < 1e-9 && here.device === "Ferry" && Math.abs(here.timestamp - Date.now() / 1000) < 600, JSON.stringify(here))
+T("and nothing about a chapter you haven't opened", (await pull(two)).percentage === undefined)
+// It shows b.png, b1.png, c.png, d.png. Ferry has the first two the other way round.
+const put2 = await push(two, 1, 0.25), at2 = works()[1]
+T("Ferry goes to the page KOReader was on, though they order pages differently", put2.code === 200 && at2.page === 2 && !at2.done, put2.code + JSON.stringify(at2))
+// When it scrolls, it sends the page at the top, and how far the lowest one it shows is.
+await push(two, 2, 0.75); T("and when it scrolls past two at once", works()[1].page === 1, String(works()[1].page))
+await push(two, 1, 0.25)
+const echo = await pull(two); T("and says who it heard that from", echo.device === "Kobo" && echo.device_id === "K1" && echo.progress === "1" && echo.percentage === 0.25, JSON.stringify(echo))
+run("read", at2.release, shelf, "--page", "3"); T("until you read on in Ferry", (await pull(two)).progress === "3" && (await pull(two)).device === "Ferry")
+await push(two, 4, 1); T("the last page finishes it", works()[1].done)
+await push(two, 2, 0.5); T("and going back doesn't undo that", works()[1].done)
+run("read", at2.release, shelf, "--page", "3"); T("reading it again in Ferry gives the page, not the end", (await pull(two)).progress === "3")
+const before = JSON.stringify(works()), strange = await push("0".repeat(32), 5, 0.5), junk = await sync("/opds/syncs/progress", { method: "PUT", body: "{" }), far = await push(one, 9, 7)
+T("a book that isn't from here changes nothing, and doesn't hold up the rest", strange.code === 200 && junk.code === 200 && far.code === 200 && JSON.stringify(works()) === before)
+
 // What's private can't be reached by its address either.
 const q = await ask(`/opds/series/${hrefs(everything.text, "subsection").find(h => !list.text.includes(h)).split("/").at(-1)}`, { password: open.password })
 const hidden = [...hrefs(everything.text, "subsection"), ...hrefs(everything.text, "image"), ...hrefs(q.text, "acquisition"), ...hrefs(q.text, "stream").map(h => h.replace("{pageNumber}", 0))].filter(h => !list.text.includes(h) && !books.text.includes(h))
 const seen = []; for (const h of hidden) seen.push([(await ask(h)).code, (await ask(h, { password: open.password })).code])
 T("nor can an address for something private be used", seen.length === 4 && seen.every(([no, yes]) => no === 404 && yes === 200), JSON.stringify(seen))
 
+const secret = hidden.find(h => h.includes("/book/") || h.endsWith(".cbz")), private1 = secret && called((await ask(secret, { password: open.password })).body)
+await push(private1, 1, 1, { password: open.password })
+T("nor can its place", (await pull(private1)).percentage === undefined && (await push(private1, 1, 1)).code === 200 && (await pull(private1, { password: open.password })).percentage === 1, secret)
+
 // A stranger hears what they'd hear about anything.
 const nothing = await ask("/nothing", { headers: {} }), same = r => r.code === 404 && r.text === nothing.text
 T("nobody else hears that there's a catalogue", same(await ask("/opds", { headers: {} })) && same(await ask("/opds", { password: "a".repeat(16) })) && same(await ask(files[0], { headers: {} })) && same(await ask("/opds", { headers: { authorization: "Bearer x" } })))
+T("nor that places are kept", same(await sync("/opds/users/auth", { key: "0".repeat(32) })) && same(await push(one, 1, 0.3, { key: "0".repeat(32) })) && same(await sync(`/opds/syncs/progress/${one}`, { key: "0".repeat(32) })) && same(await sync("/opds/users/create", { method: "POST", body: "{}" })))
+T("what syncs your place can't open the catalogue", same(await sync("/opds")) && same(await sync(files[0])))
 T("the password opens nothing but the catalogue", same(await ask("/")) && same(await ask("/opds/../")) && same(await ask("/opds", { method: "POST" })) && same(await ask("/opds/")))
 { const ben = await guest(`${lan}:${door}`, await invite(FERRY, shelf, data, `${lan}:${door}`, "Ben"))
   T("somebody you invited doesn't get it by being invited", (await ben.ask("/opds")).startsWith("HTTP/1.1 404")); ben.end() }
@@ -97,7 +128,7 @@ T("the password opens nothing but the catalogue", same(await ask("/")) && same(a
 { const at = `${data}/apps.json`, was = readFileSync(at); writeFileSync(at, "{"); const r = run("passwords", shelf); writeFileSync(at, was)
   T("a damaged list isn't an empty one", r.code !== 0 && /is damaged/.test(r.said), r.said) }
 const ended = run("revoke", "Kobo", shelf)
-T("ending one stops it at once and leaves the other", ended.code === 0 && same(await ask("/opds")) && same(await ask(stream[0].replace("{pageNumber}", 0))) && (await ask("/opds", { password: open.password })).code === 200, ended.said)
+T("ending one stops it at once and leaves the other", ended.code === 0 && same(await ask("/opds")) && same(await sync("/opds/users/auth")) && same(await ask(stream[0].replace("{pageNumber}", 0))) && (await ask("/opds", { password: open.password })).code === 200, ended.said)
 run("spare", `${tmp}/safe.txt`, shelf); const back = run("restore", `${tmp}/safe.txt`, shelf, "--stolen")
 T("and a stolen key ends them all", /other app's password has ended/.test(back.said) && readFileSync(`${data}/apps.json`, "utf8").trim() === "[]", back.said)
 process.exit(bad ? 1 : 0)
