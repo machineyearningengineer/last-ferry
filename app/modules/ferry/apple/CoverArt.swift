@@ -9,9 +9,19 @@ import QuartzCore
 
 /// Says which two colours covers wear, for every one that Ferry draws itself. It draws nothing.
 final class CoverColours: LocalFerry_CoverColours {
-  private let nothing = ExactNativeView()
+  private let nothing = First()
   override var view: ExactNativeView { nothing }
   override func update(_ props: Props) { CoverTint.now = props.on ? CoverTint(props.dark, props.light) : nil }
+}
+
+/// It's in the window before anything else is, which is the moment to hold the window back.
+private final class First: ExactNativeView {
+  #if os(macOS)
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      if let window { Curtain.shared.hang(window) }
+    }
+  #endif
 }
 
 /// A picture that fills its place, and is never in the way.

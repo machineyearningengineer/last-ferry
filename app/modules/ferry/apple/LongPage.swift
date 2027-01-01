@@ -63,6 +63,7 @@ private final class TiledPage: ExactNativeView {
           surface.contents = raster.image
           surface.contentsGravity = online != nil ? .resizeAspect : .resize
           drawing = surface
+          Curtain.shared.drawn = true
           layer?.addSublayer(surface)
           return
         }
@@ -72,6 +73,7 @@ private final class TiledPage: ExactNativeView {
       tiles.frame = bounds
       #if os(macOS)
         wantsLayer = true
+        Curtain.shared.drawn = true
         tiles.contentsScale = window?.backingScaleFactor ?? 2
         layer?.addSublayer(tiles)
       #else

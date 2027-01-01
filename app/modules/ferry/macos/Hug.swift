@@ -62,6 +62,7 @@ nonisolated struct Fit {
       }
       begin(front)
     }
+    if Curtain.shared.closed { Curtain.shared.opened = { [weak self] in self?.dim() } }
     await fit()
     await Taken.go()
     return roomy
@@ -167,7 +168,7 @@ nonisolated struct Fit {
   }
   private func move(_ window: NSWindow, to frame: CGRect) async {
     guard window.frame != frame else { return }
-    guard window.isVisible, !Self.calm else { return window.setFrame(frame, display: true) }
+    guard window.isVisible, !Self.calm, !Curtain.shared.closed else { return window.setFrame(frame, display: true) }
     await withCheckedContinuation { done in
       NSAnimationContext.runAnimationGroup { how in
         (how.duration, how.timingFunction) = (Move.cross.time, Move.cross.curve)
@@ -178,7 +179,7 @@ nonisolated struct Fit {
 
   /// Only while you're here. It's the same screen's dark, just under the page, and everything else is as you left it.
   private func dim() {
-    guard let window, shape > 0, window.isVisible, !window.isMiniaturized, !native, NSApp.isActive, let screen = window.screen else { return }
+    guard let window, shape > 0, window.isVisible, !Curtain.shared.closed, !window.isMiniaturized, !native, NSApp.isActive, let screen = window.screen else { return }
     let night = dusk ?? Self.night()
     dusk = night
     // In a window it's only shade, and a click goes to whatever is under it. Filling the screen, there's nothing else to click.

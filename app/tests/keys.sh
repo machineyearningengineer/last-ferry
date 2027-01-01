@@ -12,7 +12,7 @@ swiftc -swift-version 6 -D STREAM_TEST modules/ferry/apple/StreamPages.swift mod
 swiftc -swift-version 6 -D STREAM_TEST modules/ferry/apple/Tiles.swift modules/ferry/apple/StreamPages.swift tests/CheckTiles.swift -o "$work/tiles"
 "$work/tiles"
 swiftc -swift-version 6 -D STREAM_TEST modules/ferry/apple/StreamPages.swift modules/ferry/apple/Leaf.swift modules/ferry/apple/PageWords.swift modules/ferry/apple/PageMarks.swift modules/ferry/apple/Shapes.swift modules/ferry/apple/Tint.swift modules/ferry/apple/Prints.swift modules/ferry/apple/Trim.swift \
-  modules/ferry/apple/Stage.swift modules/ferry/apple/Keys.swift modules/ferry/macos/Chord.swift modules/ferry/apple/Ours.swift modules/ferry/macos/Book.swift modules/ferry/macos/LeafView.swift tests/CheckReader.swift -o "$work/reader"
+  modules/ferry/apple/Stage.swift modules/ferry/apple/Keys.swift modules/ferry/macos/Chord.swift modules/ferry/apple/Ours.swift modules/ferry/macos/Book.swift modules/ferry/macos/LeafView.swift modules/ferry/macos/Curtain.swift tests/CheckReader.swift -o "$work/reader"
 "$work/reader"
 swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/macos/Feel.swift tests/CheckFeel.swift -o "$work/feel"
 "$work/feel"
@@ -25,7 +25,7 @@ swiftc -swift-version 6 -parse-as-library -D STREAM_TEST modules/ferry/apple/Str
 "$work/peek"
 swiftc -swift-version 6 -parse-as-library modules/ferry/macos/TopBar.swift tests/CheckBar.swift -o "$work/bar"
 "$work/bar"
-swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/macos/Hug.swift tests/CheckHug.swift -o "$work/hug"
+swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/macos/Hug.swift modules/ferry/macos/Curtain.swift tests/CheckHug.swift -o "$work/hug"
 swiftc -swift-version 6 -parse-as-library modules/ferry/macos/Haul.swift tests/CheckHaul.swift -o "$work/haul"
 "$work/haul"
 swiftc -swift-version 6 -parse-as-library -D STREAM_TEST modules/ferry/apple/StreamPages.swift modules/ferry/apple/Tint.swift modules/ferry/apple/Prints.swift modules/ferry/apple/Ours.swift modules/ferry/apple/Ways.swift modules/ferry/apple/Helm.swift modules/ferry/apple/Shore.swift modules/ferry/macos/ShoreView.swift tests/CheckShore.swift -o "$work/shore"

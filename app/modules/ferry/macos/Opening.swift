@@ -20,6 +20,7 @@ import MetalKit
   static func begin(_ water: Water) -> Bool {
     guard !seen, let window = water.window, !NSWorkspace.shared.isVoiceOverEnabled else { return false }
     seen = true
+    Curtain.shared.leave()
     let opening = Opening(water, window)
     now = opening
     window.alphaValue = 0

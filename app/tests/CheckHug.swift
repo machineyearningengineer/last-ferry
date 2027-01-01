@@ -36,6 +36,20 @@ enum Taken {
     let was = window.frame, green = window.standardWindowButton(.zoomButton)!, usual = green.action
     func kept() -> String { UserDefaults.standard.string(forKey: "NSWindow Frame \(name)") ?? "" }
 
+    // The first window waits out of sight for what you left, then opens once.
+    let curtain = Curtain.shared, box = CGRect(x: 0, y: 0, width: 1000, height: 700)
+    precondition(Curtain.shape(box, 0).boundingBox == CGRect(x: 452, y: 347, width: 96, height: 6) && Curtain.shape(box, 1).boundingBox == box, "from a line in the middle to all of it")
+    var opened = 0
+    curtain.opened = { opened += 1 }
+    curtain.hang(window)
+    precondition(curtain.closed && window.alphaValue == 0)
+    let began = CACurrentMediaTime()
+    await curtain.open(reading: true)
+    precondition(!curtain.closed && window.alphaValue == 1 && opened == 1 && CACurrentMediaTime() - began < 0.8, "a page that never comes doesn't keep it shut")
+    curtain.hang(window)
+    await curtain.open(reading: false)
+    precondition(!curtain.closed && window.alphaValue == 1 && opened == 1, "only once")
+
     let hug = Hug.shared
     UserDefaults.standard.removeObject(forKey: "reading-tall")
     defer { UserDefaults.standard.removeObject(forKey: "reading-tall") }

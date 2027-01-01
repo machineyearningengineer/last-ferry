@@ -76,6 +76,7 @@ final class LeafView: Sheet {
       papers[i].slot.measured = CGFloat(image.width) / CGFloat(image.height) * part.width / part.height
     }
     papers[i].view.layer?.contents = image
+    Curtain.shared.drawn = true
     if let page = papers[i].slot.page, marks[i] == nil {
       let over = LeafMarks(page, pages)
       papers[i].view.layer?.addSublayer(over.layer)
