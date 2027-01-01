@@ -48,7 +48,7 @@ export function ask({ name, told }) {
   }
   if (name === "online-shapes") return JSON.stringify([[2, 1600, 1200]])
   const args = JSON.parse(told)
-  // Stands in for the small file the device keeps. The Swift one has its own check in online.sh.
+  // Stands in for the small file the device keeps. The engine has its own tests for it.
   if (name === "online-reader") {
     places.push(args)
     if (args.off !== undefined) return JSON.stringify(args.off ? [] : [args.page])

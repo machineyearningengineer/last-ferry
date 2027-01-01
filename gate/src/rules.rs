@@ -1,5 +1,5 @@
 //! The rules, and what to do when one is broken. A rule that isn't here isn't a rule.
-use crate::{Any, grid, sheets, strays};
+use crate::{Any, grid, keeps, sheets, strays};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
@@ -108,9 +108,11 @@ pub(crate) fn broken(root: &Path) -> Any<Vec<String>> {
     wrong.extend(sheets::astray(&screens));
     wrong.extend(sheets::hop(&read("site/hop.js")?, &read("app/modules/ferry/apple/Boat.swift")?));
 
-    for path in files.iter().filter(|p| p.starts_with("app/modules/") && p.ends_with(".swift")) {
+    let swift = || files.iter().filter(|p| p.starts_with("app/modules/") && p.ends_with(".swift"));
+    for path in swift() {
         wrong.extend(strays::native(path, &read(path)?));
     }
+    wrong.extend(keeps::kept(swift().map(String::as_str), |path| read(path).ok()));
 
     let kinds = [".css", ".js", ".mjs"];
     for path in files.iter().filter(|p| p.starts_with("site/") && kinds.iter().any(|k| p.ends_with(k))) {

@@ -131,10 +131,6 @@ pub struct Room {
     out: Arc<Out>,
 }
 impl Room {
-    /// Where Ferry keeps its things. On a Mac that's decided here, so an app beside it has to ask.
-    pub fn home(&self) -> &Path {
-        &self.home
-    }
     /// A private window operation, unavailable to shelf guests and agents.
     pub fn checkpoint(&self, raw: &str) -> R<Value> {
         self.shelf()?.window_state(raw)
@@ -153,6 +149,10 @@ impl Room {
         // Only an app has somebody looking beside it, so this isn't an action.
         if name == "looking" {
             return Ok(self.looks.said());
+        }
+        // What you read on a server isn't on the shelf, so only a screen can say where you are in it.
+        if name == "online-reader" {
+            return crate::online::answer(&self.home, &Value::Object(told.clone()));
         }
         let action = actions::find(name).ok_or_else(|| format!("I don't know “{name}”"))?;
         let (copies, mut told) = (matches!(name, "copy" | "resume" | "keep"), told.clone());

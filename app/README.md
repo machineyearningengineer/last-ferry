@@ -131,8 +131,8 @@ node app/tests/fixtures.mjs
 sh app/tests/words.sh     # the words of a PDF, and highlights that stay on them
 python3 app/tests/keep.py app/.exact/build/macos/Ferry.app OUT # pictures of stars, notes and drawings in the real app
 sh app/tests/stream.sh    # temporary image storage and decoding on Mac
-sh app/tests/online.sh    # your places on a server, and the heading that follows the page
-node app/tests/online.mjs # which of them the shelf shows
+sh app/tests/online.sh    # the heading that follows the page
+node app/tests/online.mjs # which of your places on a server the shelf shows
 python3 app/tests/lab.py APP OUT wide-rtl # pages of odd shapes from a made-up server. Also wide-ltr and covers-late
 python3 app/tests/look.py APP OUT # pictures of the shelf, a server and a series, from made-up comics
 node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
