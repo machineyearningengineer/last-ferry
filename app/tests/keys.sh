@@ -23,7 +23,7 @@ swiftc -swift-version 6 modules/ferry/apple/Pace.swift modules/ferry/apple/Bubbl
 
 swiftc -swift-version 6 -D STREAM_TEST modules/ferry/apple/StreamPages.swift modules/ferry/apple/Tint.swift modules/ferry/apple/Prints.swift modules/ferry/apple/Lost.swift modules/ferry/apple/Ours.swift modules/ferry/apple/Ways.swift modules/ferry/apple/Helm.swift modules/ferry/macos/HelmView.swift tests/CheckHelm.swift -o "$work/helm"
 "$work/helm"
-swiftc -swift-version 6 -parse-as-library -D STREAM_TEST modules/ferry/apple/StreamPages.swift modules/ferry/apple/Leaf.swift modules/ferry/apple/PageWords.swift modules/ferry/apple/PageMarks.swift modules/ferry/apple/Shapes.swift modules/ferry/apple/Trim.swift modules/ferry/apple/Tint.swift modules/ferry/apple/Prints.swift modules/ferry/apple/Lost.swift modules/ferry/apple/Ours.swift modules/ferry/apple/Peek.swift tests/CheckPeek.swift -o "$work/peek"
+swiftc -swift-version 6 -parse-as-library -D STREAM_TEST modules/ferry/apple/StreamPages.swift modules/ferry/apple/Leaf.swift modules/ferry/apple/PageWords.swift modules/ferry/apple/PageMarks.swift modules/ferry/apple/Shapes.swift modules/ferry/apple/Trim.swift modules/ferry/apple/Tint.swift modules/ferry/apple/Prints.swift modules/ferry/apple/Lost.swift modules/ferry/apple/Ours.swift modules/ferry/apple/Helm.swift modules/ferry/apple/Peek.swift tests/CheckPeek.swift -o "$work/peek"
 "$work/peek"
 swiftc -swift-version 6 -parse-as-library modules/ferry/macos/TopBar.swift tests/CheckBar.swift -o "$work/bar"
 "$work/bar"
