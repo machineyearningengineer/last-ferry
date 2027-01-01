@@ -8,6 +8,7 @@ It has no files, network, clock or threads, and it can’t get them: it’s buil
 |---|---|
 | [`src/`](src) | The rules |
 | [`laws/`](laws) | What has to be true, kept apart from the code. Thousands of random cases each run |
+| [`panels/`](panels/src/lib.rs) | Finds the panels on a page, and which to read next. It’s apart because it looks at the dots of a picture, and the rules never do |
 
 Kani checks selected Rust functions under the conditions in each `mod proofs`. For example, the [byte reader](src/bytes.rs) checks all offsets and lengths against an eight-byte array. The [picture checks](src/picture.rs) use ten bytes for JPEG and thirty for PNG and WebP. They leave AVIF and image decoding outside their scope.
 

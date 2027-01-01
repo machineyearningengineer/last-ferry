@@ -11,6 +11,7 @@
 | [`search.py`](search.py) | Does the real program find a name that was typed badly? | The real program, made-up titles |
 | [`metal/`](metal) | What can Linux do for storing, checking and sending pages? | Linux, in a virtual machine on one Mac |
 | [`pictures/`](pictures) | Which picture format is smallest when it looks the same? | Real pages from a free comic |
+| [`panels/`](panels/README.md) | Does Ferry find the panels on a page, and in the right order? | Pages it draws itself, and some from a free comic |
 
 ## Passing things on for strangers
 
