@@ -243,6 +243,7 @@ final class Book: LocalFerry_BookPages {
         return String(cString: answer)
       }
     #endif
+    stage.pages.finds = Panels.find
     stage.turned = { [weak self] at, last in try? self?.emitTurned(Spot(at: Double(at), last: Double(last))) }
     stage.shortcut = { [weak self] key in try? self?.emitShortcut(key) }
     stage.beyond = { [weak self] way in try? self?.emitBeyond(Double(way)) }

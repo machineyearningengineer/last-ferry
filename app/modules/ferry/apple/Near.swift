@@ -26,8 +26,8 @@ enum Near {
   }
   /// How close this has to be to fill the screen with a little room round it, and what you see then. That's never past the
   /// edges of the screen it's on.
-  static func look(at place: CGRect, in room: CGSize) -> (near: CGFloat, seen: CGRect) {
-    let near = held(min(room.width / max(1, place.width), room.height / max(1, place.height)) * 0.94, book)
+  static func look(at place: CGRect, in room: CGSize, most: CGFloat = 4) -> (near: CGFloat, seen: CGRect) {
+    let near = held(min(most, min(room.width / max(1, place.width), room.height / max(1, place.height)) * 0.94), book)
     let size = CGSize(width: room.width / near, height: room.height / near)
     let start = CGPoint(x: min(max(0, place.midX - size.width / 2), room.width - size.width), y: min(max(0, place.midY - size.height / 2), room.height - size.height))
     return (near, CGRect(origin: start, size: size))
