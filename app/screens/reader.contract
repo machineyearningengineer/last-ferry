@@ -107,7 +107,13 @@ members App:
   state drag = 0
   state back_to = 0
   derive page = target > 0 ? min(target, max(1, total)) : it.start
-  derive on = here > 0 ? here : page
+  // `rest_at` is where you last stopped. While a strip moves, `on` is the page going past, so nothing that says where you are
+  // waits for it to stop. Only your place is written down at rest.
+  derive rest_at = here > 0 ? here : page
+  state sliding = false
+  derive passing = strip && sliding && !skipped
+  derive on = passing ? passed : rest_at
+  derive on_last = passing ? passed : last
   derive marked = marksNow.includes(on)
   state marksFor = ""
   state marksNew: number[5000] = []
@@ -170,6 +176,8 @@ members App:
     top_page = 0
     gone = 0
     skipped = false
+    sliding = false
+    placed = false
     back_to = 0
     drag = 0
   action turned(s: Spot):
@@ -189,10 +197,11 @@ members App:
     if save_turn:
       savePage(s.last >= total ? s.last : s.at, skipped || strip)
     skipped = false
+    sliding = false
   action goTo(n: number):
     previewing_link = false
     // Nothing turns for a page you can already see. A strip still goes to the top of it, unless you only changed your mind.
-    let seen = n == on || (n > on && n <= last)
+    let seen = n == on || (n > on && n <= on_last)
     let settled_here = seen && (!strip || drag > 0)
     drag = 0
     if !settled_here:
@@ -211,7 +220,7 @@ members App:
     drag = 0
     openSheet("pageentry", path("pageentry"), "")
   action jumpFromHere(n: number):
-    if ready && n != on && !(n > on && n <= last) && n >= 1 && n <= total && round(n) == n:
+    if ready && n != on && !(n > on && n <= on_last) && n >= 1 && n <= total && round(n) == n:
       back_to = on
       goTo(n)
       bars = true
@@ -348,7 +357,7 @@ members App:
   action shiftPages:
     if ready && !pending(moved_pairs):
       shifting_for = release
-      send moved_pairs = shiftPairs(release, it.book, it.shift, it.shifted, on, max(on, last))
+      send moved_pairs = shiftPairs(release, it.book, it.shift, it.shifted, on, max(on, on_last))
   action way(name: string):
     choosing_for = release
     send chosen = turn(it.id ?? "", name)
@@ -365,15 +374,23 @@ members App:
         scrollIntoView("strip", `${top_page}`, offset=(gone + across / size.ratio - was))
   state top_page = 0
   state gone = 0
+  // It starts at the top, and is taken to your page. Until then it can't say where you are.
+  state placed = false
   action moved(x: number, y: number, e: ScrollEvent):
     top_page = parseNumber(e.firstVisibleKey ?? "") ?? top_page
     gone = e.firstVisibleOffset
+    sliding = placed
   // A page from a server has its own shape once it's here.
   derive half = first(it.all.filter(p => p.at == max(1, top_page)).map(p => screen.width * share / 200 / (first(measured_pages.filter(m => m.key == p.print).map(m => m.ratio)) ?? (p.wide / p.tall)))) ?? 0
+  derive passed = min(max(1, total), max(1, gone > half ? top_page + 1 : top_page))
   action rested:
-    let n = min(total, max(1, gone > half ? top_page + 1 : top_page))
-    if n != here:
-      turned(Spot(at=n, last=n))
+    if passed != here:
+      turned(Spot(at=passed, last=passed))
+    sliding = false
+    skipped = false
+  // A list doesn't always say that it stopped.
+  task rest_late when strip && sliding key=`${top_page} ${round(gone)}`:
+    after(500, rested)
   action ended:
     if ready && !previewing_link && total > 0 && absent.isEmpty():
       savePage(total, false)
@@ -388,8 +405,9 @@ members App:
   action settled:
     // It may have been two pages side by side until now.
     if strip && ready:
-      last = on
-      scrollIntoView("strip", `${on}`)
+      last = rest_at
+      placed = true
+      scrollIntoView("strip", `${rest_at}`)
 
 component Reader:
   props:

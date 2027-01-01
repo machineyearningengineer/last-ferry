@@ -49,7 +49,11 @@ members App:
   state two_drag = 0
   state two_skipped = false
   derive two_page = two_target > 0 ? min(two_target, max(1, two_total)) : two_it.start
-  derive two_at = two_here > 0 ? two_here : two_page
+  // The page going past while a strip moves, the same as on the first side.
+  derive two_rest = two_here > 0 ? two_here : two_page
+  state two_moving = false
+  derive two_passing = two_strip && two_moving && !two_skipped
+  derive two_at = two_passing ? two_passed : two_rest
   mutation two_place as shape bool queue
   state two_saved = 0
   derive two_unsaved = failed(two_place) && !pending(two_place)
@@ -66,6 +70,8 @@ members App:
     two_top = 0
     two_gone = 0
     two_skipped = false
+    two_moving = false
+    two_placed = false
     two_opening = two_opening + 1
     two_jumps = two_jumps + 1
   action twoTurned(s: Spot):
@@ -73,6 +79,7 @@ members App:
     two_last = s.last
     twoSave(s.last >= two_total ? s.last : s.at, two_skipped || two_strip)
     two_skipped = false
+    two_moving = false
   action twoGo(n: number):
     if two_ready && n >= 1 && n <= two_total:
       two_drag = 0
@@ -141,14 +148,20 @@ members App:
   // A strip scrolls, so where you are is the first page with at least half of it showing.
   state two_top = 0
   state two_gone = 0
+  state two_placed = false
   derive two_half = first(two_it.all.filter(p => p.at == max(1, two_top)).map(p => pane_wide / 2 / (p.wide / p.tall))) ?? 0
   action twoMoved(x: number, y: number, e: ScrollEvent):
     two_top = parseNumber(e.firstVisibleKey ?? "") ?? two_top
     two_gone = e.firstVisibleOffset
+    two_moving = two_placed
+  derive two_passed = min(max(1, two_total), max(1, two_gone > two_half ? two_top + 1 : two_top))
   action twoRested:
-    let n = min(two_total, max(1, two_gone > two_half ? two_top + 1 : two_top))
-    if n != two_here:
-      twoTurned(Spot(at=n, last=n))
+    if two_passed != two_here:
+      twoTurned(Spot(at=two_passed, last=two_passed))
+    two_moving = false
+    two_skipped = false
+  task two_rest_late when two_strip && two_moving key=`${two_top} ${round(two_gone)}`:
+    after(500, twoRested)
   action twoEnded:
     if two_ready && two_total > 0 && two_absent.isEmpty():
       twoSave(two_total, false)
@@ -164,7 +177,8 @@ members App:
     after(50, twoSettled)
   action twoSettled:
     if two_strip && two_ready:
-      scrollIntoView("strip-two", `${two_at}`)
+      two_placed = true
+      scrollIntoView("strip-two", `${two_rest}`)
 
   // The other half of `runKey`, for the side it doesn't know about. Turning and looking closer are the page's own.
   action twoKey(id: string):
