@@ -106,6 +106,9 @@ members App:
       if id == "act":
         keyed_menu = true
       send key_sent = steer(way=id)
+    elif id == "leave" && keys_at == "read" && (side_by && two_on ? two_near : near_now) != 100:
+      // A page you've zoomed in on is whole again first. The next one leaves it.
+      send key_sent = steer(way="fit")
     elif id == "leave":
       keyLeave()
     elif id == "find":

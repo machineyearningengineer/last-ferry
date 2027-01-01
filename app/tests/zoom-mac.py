@@ -69,6 +69,12 @@ try:
         check(f"{low}: so does pressing the sign", "100%" in told["texts"], told["script"]["missed"], told["texts"])
     told = run("strip-50", opens("Strip") + less * 2 + "wait:500;")
     check("strip: further away", "50%" in told["texts"], told["texts"])
+    # This is how a key is heard while one of the controls has the keyboard. CheckReader.swift presses it on the page itself.
+    escape = "key:\x1b:53;wait:900;"
+    told = run("pages-escape", opens("Pages") + plus * 2 + "wait:400;" + escape + "key:x:36;wait:500;")
+    check("pages: Esc makes it whole and keeps the book open", "100%" in told["texts"] and any(" of 10" in t for t in told["texts"]), told["script"]["missed"], told["texts"])
+    told = run("pages-escape-twice", opens("Pages") + plus * 2 + "wait:400;" + escape * 2 + "wait:900;")
+    check("pages: and the next Esc closes it", not any(" of 10" in t or t.endswith("%") for t in told["texts"]), told["texts"])
     told = run("pages-less", opens("Pages") + less + "wait:400;wait-for:near:200;")
     check("pages: never smaller than they fit", told["script"]["missed"] == ["wait-for:near:200"], told["texts"])
     # How close you were is the book's, so it goes when you leave. While it isn't 100% the controls say so.
