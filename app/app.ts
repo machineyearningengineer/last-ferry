@@ -505,12 +505,13 @@ export async function jot(release: string, page: number, id: string, how: string
   if (desk) pageNote = { desk, id: how === "off" ? "" : id || made.id };
   return id || how === "note" ? "" : made.id;
 }
-// The latest first. However many lines you drew on a page, it's one drawing.
-export async function jottings(_visit: number, before: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
+// The latest first, with all of these words in it, and only in this series if there is one. However many lines you drew on a
+// page, it's one drawing.
+export async function jottings(_visit: number, before: string, words: string, series: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
   const items: ReturnType<typeof noted>[] = [], drawn = new Set<string>();
   let next: string | null = before;
   do {
-    const more: { notes: Jotting[]; next: string | null } = await act("notes", { most: 100, ...(next ? { before: next } : {}) });
+    const more: { notes: Jotting[]; next: string | null } = await act("notes", { most: 100, ...(words ? { words } : {}), ...(series ? { series } : {}), ...(next ? { before: next } : {}) });
     for (const n of more.notes.map(noted)) {
       const page = `${n.release} ${n.page}`;
       if (n.kind === "pen" && !n.note && drawn.has(page)) continue;

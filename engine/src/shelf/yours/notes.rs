@@ -117,8 +117,15 @@ impl Shelf {
         out.sort_unstable_by_key(|note| (note.page, note.at, note.id));
         Ok(out)
     }
-    /// Everything you kept that's on this shelf, the latest first. `cursor` is where to carry on from.
-    pub(crate) fn jots(&self, before: &str, most: usize) -> R<Vec<Found>> {
+    /// Everything you kept that's on this shelf, or in one series, the latest first. Only what `fits` counts towards `most`.
+    /// `cursor` is where to carry on from.
+    pub(crate) fn jots(
+        &self,
+        before: &str,
+        most: usize,
+        series: Option<i64>,
+        fits: impl Fn(&Work, &Note) -> bool,
+    ) -> R<Vec<Found>> {
         let (mut at, mut same, mut id) = (i64::MAX, vec![], 0);
         if !before.is_empty() {
             let wrong = "Use the `next` from the previous list of notes";
@@ -128,18 +135,20 @@ impl Shelf {
             same = unhex(next()?).ok_or(wrong)?;
             id = next()?.parse().map_err(|_| wrong)?;
         }
-        let sql = "select about, spot, value, at from yours.fact where what = 'jot' and value <> '' and (at, about, spot) < (?, ?, ?)
-            order by at desc, about desc, spot desc limit ?";
+        let sql = "select about, spot, value, at from yours.fact where what = 'jot' and value <> '' and (at, about, spot) < (?1, ?2, ?3)
+            and (?5 is null or about in (select same from work where part = ?5 and same is not null))
+            order by at desc, about desc, spot desc limit ?4";
         let read = |r: &Row| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get::<_, String>(2)?, r.get(3)?));
         let mut out = vec![];
         while out.len() < most {
-            let some = self.db.all(sql, params![at, same, id, most as i64], read)?;
+            let some = self.db.all(sql, params![at, same, id, most as i64, series], read)?;
             for (about, spot, value, seen) in &some {
                 (at, id) = (*seen, *spot);
                 same.clone_from(about);
                 if out.len() < most
                     && let Some((work, print)) = self.jot_opens(about, *spot, value)?
                     && let Some(note) = self.jotted(about, *spot, value, *seen)?
+                    && fits(&work, &note)
                 {
                     out.push(Found { work, print, note, cursor: format!("{seen}:{}:{spot}", hex(about)) });
                 }

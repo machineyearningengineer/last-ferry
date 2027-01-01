@@ -60,3 +60,36 @@ fn a_line_is_kept_and_no_agent_is_offered_any_of_it() {
         assert!(crate::action::for_agent(name).is_err());
     }
 }
+
+#[test]
+fn notes_are_found_by_what_they_say_and_by_series() {
+    let (home, release) = shelf("note-find");
+    home.put("Night Boat/Night Boat 1.cbz", 2);
+    home.ask("look", json!({})).unwrap();
+    let works = home.ask("shelf", json!({})).unwrap()["works"].as_array().unwrap().clone();
+    let boat = works.iter().find(|w| w["release"] != json!(release)).unwrap()["release"].clone();
+    home.ask("note", json!({ "release": boat, "page": 1, "note": "The café at dawn" })).unwrap();
+    for n in 0..6 {
+        home.ask("note", json!({ "release": release, "page": 1, "note": format!("lamp {n}") })).unwrap();
+    }
+    home.ask("note", json!({ "release": release, "page": 1, "quote": "AT DAWN", "boxes": "1 1 9 9" })).unwrap();
+    let said = |asked| {
+        let told = home.ask("notes", asked).unwrap();
+        let all = told["notes"].as_array().unwrap().iter();
+        let all = all.map(|n| format!("{}{}", n["note"].as_str().unwrap(), n["quote"].as_str().unwrap()));
+        (all.collect::<Vec<_>>(), told["next"].clone())
+    };
+    assert_eq!(said(json!({ "words": "dawn" })).0, ["AT DAWN", "The café at dawn"]);
+    assert_eq!(said(json!({ "words": "Dawn  CAFE" })).0, ["The café at dawn"], "in any order, without accents");
+    assert_eq!(said(json!({ "words": "night boat" })).0, ["The café at dawn"], "or by what it's in");
+    assert_eq!(said(json!({ "words": "nowhere" })).0, [""; 0]);
+    // A full list is full of what you asked for, however much else was written after it.
+    let (first, next) = said(json!({ "words": "dawn", "most": 1 }));
+    assert_eq!(first, ["AT DAWN"]);
+    assert_eq!(said(json!({ "words": "dawn", "most": 1, "before": next })).0, ["The café at dawn"]);
+    let series = home.ask("series", json!({})).unwrap()["series"].clone();
+    let id = |title: &str| series.as_array().unwrap().iter().find(|s| s["title"] == title).unwrap()["id"].clone();
+    assert_eq!(said(json!({ "series": id("Night Boat") })).0, ["The café at dawn"]);
+    assert_eq!(said(json!({ "series": id("Low Tide"), "words": "dawn" })).0, ["AT DAWN"]);
+    assert!(home.ask("notes", json!({ "series": "nonsense" })).is_err());
+}

@@ -7,7 +7,13 @@ use crate::shelf::{
 };
 
 fn all(reader: &Reader) -> Vec<(Option<ferry_core::Print>, u32, String)> {
-    reader.shelf.jots("", 99).unwrap().into_iter().map(|f| (f.work.release, f.note.page, f.note.body)).collect()
+    reader
+        .shelf
+        .jots("", 99, None, |_, _| true)
+        .unwrap()
+        .into_iter()
+        .map(|f| (f.work.release, f.note.page, f.note.body))
+        .collect()
 }
 
 #[test]
@@ -77,13 +83,18 @@ fn a_list_of_notes_goes_on_where_it_stopped() {
         reader.shelf.jot(&reader.work(&one), 1, None, Some(&n.to_string())).unwrap();
     }
     let (mut before, mut seen) = (String::new(), vec![]);
-    while let Some(last) =
-        reader.shelf.jots(&before, 2).unwrap().into_iter().inspect(|f| seen.push(f.note.body.clone())).last()
+    while let Some(last) = reader
+        .shelf
+        .jots(&before, 2, None, |_, _| true)
+        .unwrap()
+        .into_iter()
+        .inspect(|f| seen.push(f.note.body.clone()))
+        .last()
     {
         before = last.cursor;
     }
     assert_eq!(seen, ["4", "3", "2", "1", "0"]);
-    assert!(reader.shelf.jots("nonsense", 2).is_err());
+    assert!(reader.shelf.jots("nonsense", 2, None, |_, _| true).is_err());
 }
 
 #[test]

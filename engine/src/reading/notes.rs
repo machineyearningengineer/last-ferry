@@ -5,6 +5,7 @@ use crate::{
     action::{Action, Answer, Asked, Does, Kind, may},
     actions::{MOST, RELEASE},
     answers::most,
+    find::fold,
     shelf::{Jot, Shelf, Work},
 };
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,8 @@ pub(crate) const NOTES: Action = Action {
     says: "What you wrote, highlighted and drew, the latest first. In one chapter, it's by page",
     needs: &[
         may("release", Kind::Text, "Only what's in this chapter, all at once"),
+        may("series", Kind::Text, "Only what's in this series. An id from series"),
+        may("words", Kind::Text, "Only what has all these words in it, or in the name of its series or chapter"),
         may("before", Kind::Text, "Carry on from `next`"),
         MOST,
     ],
@@ -138,6 +141,15 @@ fn said(page: u32, body: &Body) -> String {
     };
     format!("page {page}: {what}\n")
 }
+/// Whether all of these words are in what you kept, or in the names of where it is. However they're spelled.
+fn has(words: &str, work: &Work, note: &Jot) -> bool {
+    words.is_empty()
+        || Body::read(&note.body).is_some_and(|body| {
+            let places = [work.series.as_deref().unwrap_or(""), &work.title];
+            let all = fold(&[&body.note, &body.quote, places[0], places[1]].join(" "));
+            words.split(' ').all(|word| all.contains(word))
+        })
+}
 fn notes(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let (mut rows, mut text, mut next) = (vec![], String::new(), None);
@@ -147,7 +159,10 @@ fn notes(a: &Asked) -> R<Answer> {
             rows.push(row(&note, &body));
         }
     } else {
-        let all = shelf.jots(a.text("before").unwrap_or(""), most(a))?;
+        let series = a.text("series").map(|_| super::series(a, &shelf)).transpose()?.map(|s| s.id);
+        let words = fold(a.text("words").unwrap_or(""));
+        let fits = |work: &Work, note: &Jot| has(&words, work, note);
+        let all = shelf.jots(a.text("before").unwrap_or(""), most(a), series, fits)?;
         next = all.last().filter(|_| all.len() == most(a)).map(|f| f.cursor.clone());
         for found in &all {
             let Some(body) = Body::read(&found.note.body) else { continue };
@@ -162,7 +177,8 @@ fn notes(a: &Asked) -> R<Answer> {
         }
     }
     if rows.is_empty() {
-        text = "Nothing written yet".into();
+        let asked = ["series", "words"].iter().any(|name| a.text(name).is_some());
+        text = if asked { "Nothing like that" } else { "Nothing written yet" }.into();
     }
     Ok(Answer::new(json!({ "notes": rows, "next": next }), text.trim_end().into()))
 }
