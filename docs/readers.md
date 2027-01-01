@@ -32,7 +32,27 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 **Which way it reads.** A chapter drawn as a strip always scrolls down, because turned sideways each page would shrink to a sliver. For the rest, your choice for a series comes first. If you haven’t made one, it’s what the chapter says. If it says nothing, the rest of its series decides: a “Long Strip” or “Webtoon” tag scrolls down, and anything in Japanese goes right to left, with its translations. When nothing says, it’s left to right.
 
-**Fitting the width** isn’t a setting. Pressing a page twice fills the width with it, and choosing Down scrolls a whole comic that way, with a gap between its pages. A comic that’s drawn as a strip never gets the gap. On a Mac a strip has three widths: pinch, or press ⌘+ and ⌘−, and ⌘0 goes back to the middle one.
+**Fitting the width** isn’t a setting. Pressing a page twice fills the width with it, and choosing Down scrolls a whole comic that way, with a gap between its pages. A comic that’s drawn as a strip never gets the gap.
+
+## Looking closer, and further away
+
+100% is the page as it fits. Pinch, hold ⌘ and turn the wheel, tap the middle twice, or press ⌘+ and ⌘−. What’s under your fingers or the pointer stays there. With a key it’s the middle. A small sign says how close you are while it changes, goes two seconds later, and fits the page again if you press it. So does ⌘0.
+
+- **A page** goes from 100% to 400%, and the next one starts as it fits.
+- **A strip on a Mac** goes from 50% to 400% and stays like that until you leave the book. Further away, more pages are on the screen and a press goes past more of them, but never past one you haven’t seen. On an iPhone a strip fills the width. Turned sideways it’s as wide as you chose in Settings, and a keyboard’s keys go through those widths.
+- **Near 100% it settles there.** How wide a strip is at 100% is **Width** in **How it reads**.
+
+We looked at how others do it, and took the parts that agree.
+
+| From | We took | We left |
+|---|---|---|
+| [Chromium’s zoom sign](https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ui/views/location_bar/zoom_bubble_view.cc) and [its steps](https://chromium.googlesource.com/chromium/src/+/HEAD/third_party/blink/common/page/page_zoom.cc) | A sign that comes when it changes, goes by itself, waits while you point at it, and resets | Sixteen steps. We have eight |
+| [Mihon’s strip](https://github.com/mihonapp/mihon/blob/main/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/webtoon/WebtoonRecyclerView.kt) | Half size at the least, and two taps for twice as close at that spot | A setting to turn it off |
+| [YACReader](https://github.com/YACReader/yacreader/blob/develop/YACReader/viewer.cpp) | A percentage of the fit, not of the file | Keeping it from page to page, which starts each page in the middle of something |
+| [Sumatra](https://www.sumatrapdfreader.org/docs/Scrolling-and-zooming) and [Figma](https://help.figma.com/hc/en-us/articles/360041065034-Adjust-your-zoom-and-view-options) | ⌘ and the wheel, at the pointer, and ⌘0 to fit | A percentage that’s always there, and a key for each fit |
+| [Apple’s gestures](https://developer.apple.com/design/human-interface-guidelines/gestures) | Pinching, and two taps in and out | |
+
+Studies point the same way. Moving between close and far smoothly helps people [remember where things are](https://www.cs.umd.edu/projects/hcil/jazz/learn/papers/CS-TR-3964.pdf), and [a review of the field](https://www.microsoft.com/en-us/research/wp-content/uploads/2008/01/cockburn-ComputingSurveys09.pdf) compares it with keeping an overview beside the page, which the route already does. Some viewers [move further away by themselves as you scroll faster](https://www-ui.is.s.u-tokyo.ac.jp/~takeo/papers/uist2000.pdf). That’s for finding a place. Here it would change the size of a drawing while you read it, so we left it.
 
 **Sharing a page.** A [bookmark fragment](fitting-in.md#open-a-bookmarked-picture) works in the web reader for someone who has that release. The Apple reader and CLI also make and open [portable comic links](fitting-in.md#portable-comic-links) for exact chapters and pages.
 

@@ -26,6 +26,7 @@ use Settings from "./screens/settings.contract"
 use KeyList, KeyMenus from "./screens/keys.contract"
 use PaneChoose, PaneNotes, PaneSeries, PaneShelf, PaneStars, Side, SideDrop from "./screens/panes.contract"
 use Beside from "./screens/two.contract"
+use Readout from "./screens/zoom.contract"
 use Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
 use AddButton, AddMenu, First, Ways from "./screens/first.contract"
@@ -235,6 +236,7 @@ component App:
   members "./screens/reader.contract"
   members "./screens/count.contract"
   members "./screens/deeper.contract"
+  members "./screens/zoom.contract"
   members "./screens/keep.contract"
   members "./screens/notes.contract"
   members "./screens/discussion.contract"
@@ -292,6 +294,8 @@ component App:
     openAt
     closeMenu
     overBars
+    nearFit
+    nearOver
     rateIt
     correcting
     correction_error
@@ -1924,10 +1928,10 @@ component App:
     breadth = value
   action setLeap(value: string):
     leap = value
-  // Closer and further in a strip go through the same three widths as the settings do.
+  // A strip on a phone isn't looked at closer, so its keys go through the same three widths as the settings do.
   action widen(id: string):
     if facing || just_hugged:
-      breadth = id == "zoom" ? "medium" : id == "closer" ? (breadth == "narrow" ? "medium" : "wide") : breadth == "wide" ? "medium" : "narrow"
+      breadth = id == "zoom" || id == "fit" ? "medium" : id == "closer" ? (breadth == "narrow" ? "medium" : "wide") : breadth == "wide" ? "medium" : "narrow"
   action setPair(value: bool):
     pair = value
   action setOpens(value: bool):
@@ -2336,7 +2340,7 @@ component App:
           if !opened:
             column(flex=1)
           elif side_by:
-            Beside(presses=two_presses, step=two_press_step, it=two_it, ready=two_ready, wrong=((failed(two_it) || two_retrying) && !two_ready), why=two_wrong, busy=two_retrying, leave=paneBack, retry=retryTwo, unsaved=two_unsaved, save=twoRetry, at=at, absent=two_absent, kept=(two_written.release == two ? two_written.raw : "[]"), kept_on=(two_written.release == two ? two_written.all.map(n => n.page) : []), sizes=measured_pages, measure=measuredPage, on=two_at, last=(two_passing ? two_at : two_last), page=two_page, jumps=two_jumps, drag=two_drag, style=turning, paper=paper, taps=taps, trim=trim, dim=dim, bars=(bars && !tuning), active=two_on, edge=screen.safeAreaBottom, front=twoFront, shortcut=runKey, held=twoHeld, turned=twoTurned, beyond=twoBeyond, middle=middle, moved=twoMoved, rested=twoRested, ended=twoEnded, touched=twoTouched, slid=twoSlid, previous=twoPrevious, next=twoNext, discuss=twoDiscuss, dragged=twoDragged, dropped=twoGo, marked=two_marked, mark=twoMark)
+            Beside(share=two_share, near=two_near, near_fresh=two_near_fresh, near_ask=two_near_ask, near_asks=two_near_asks, neared=twoNeared, fit=twoNearFit, near_over=twoNearOver, presses=two_presses, step=two_press_step, it=two_it, ready=two_ready, wrong=((failed(two_it) || two_retrying) && !two_ready), why=two_wrong, busy=two_retrying, leave=paneBack, retry=retryTwo, unsaved=two_unsaved, save=twoRetry, at=at, absent=two_absent, kept=(two_written.release == two ? two_written.raw : "[]"), kept_on=(two_written.release == two ? two_written.all.map(n => n.page) : []), sizes=measured_pages, measure=measuredPage, on=two_at, last=(two_passing ? two_at : two_last), page=two_page, jumps=two_jumps, drag=two_drag, style=turning, paper=paper, taps=taps, trim=trim, dim=dim, bars=(bars && !tuning), active=two_on, edge=screen.safeAreaBottom, front=twoFront, shortcut=runKey, held=twoHeld, turned=twoTurned, beyond=twoBeyond, middle=middle, moved=twoMoved, rested=twoRested, ended=twoEnded, touched=twoTouched, slid=twoSlid, previous=twoPrevious, next=twoNext, discuss=twoDiscuss, dragged=twoDragged, dropped=twoGo, marked=two_marked, mark=twoMark)
           elif two != "":
             column(flex=1, width="100%", align-items="center", justify-content="center", gap=16, padding=24, box-sizing="border-box"):
               text("This chapter is open on the page. Choose something else to put beside it.", color=look.sub, text-align="center", testId="pane-same")
@@ -2751,7 +2755,7 @@ component App:
             button(id="back", press=back, tabindex=-1, appearance="none", position="absolute", left=0, top=0, width=1, height=1, opacity=0, aria-hidden=true, testId="leave")
             if unasked || chapter_failed:
               // Nothing to open onto, so a book on its way goes.
-              strip-place(list="", page=0, share=0, paper="", presses=0, step=0, position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
+              strip-place(list="", page=0, share=0, paper="", presses=0, step=0, near_ask="", near_asks=0, position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
             if unasked:
               StreamNotice(agree=agreeStream, leave=back)
             elif chapter_failed:
@@ -2765,12 +2769,12 @@ component App:
                     Plain(says="Back", press=back, id="chapter-back")
             elif ready:
               column(position="absolute", left=0, top=0, bottom=0, width="100%", overflow="hidden"):
-                Reader(list="strip", presses=presses, step=press_step, front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=walkOn, above=up_run, below=down_run, bars=(bars && !tuning), stars=marksNow, slid=slid)
+                Reader(list="strip", near_ask=near_ask, near_asks=near_asks, neared=neared, presses=presses, step=press_step, front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=walkOn, above=up_run, below=down_run, bars=(bars && !tuning), stars=marksNow, slid=slid)
                 if dim > 0:
                   column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
                 // While you write on a page, the controls of the page behind are gone, not just covered.
                 if bars && !tuning && desk == 0:
-                  Bars(hint=direction_hint, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, typing=at_count, typed_page=typedPage, done_typing=doneTyping, within=(further == "" ? "" : further_says), step=stepDrawer, share_page=held, absent=absent, screen_left=screen.safeAreaLeft, copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=(mac ? 0 : screen.safeAreaTop), screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=on_last, drag=drag, back_to=back_to, marked=marked, starred=starred_here, star=starThis, write=openDesk, back=back, contents=toContents, options=showHow, editions=moreFurther, bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt, peeked=peeked, spreads=(facing && pair && !strip), hovered=hovered, stars=marksNow, drawer=(drawer_on ? drawer : ""), full=drawer_full, pulled=drawer_pull, screen_height=screen.height, keyboard=screen.keyboardHeight, series=(it.series ?? "Chapters"), newest=newest, flip=flip, more=toggleMore, shut=closeDrawer, pull_drawer=pullDrawer, let_drawer=letDrawer, jump=jumpToPage):
+                  Bars(hint=direction_hint, near=near_shown, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, typing=at_count, typed_page=typedPage, done_typing=doneTyping, within=(further == "" ? "" : further_says), step=stepDrawer, share_page=held, absent=absent, screen_left=screen.safeAreaLeft, copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=(mac ? 0 : screen.safeAreaTop), screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=on_last, drag=drag, back_to=back_to, marked=marked, starred=starred_here, star=starThis, write=openDesk, back=back, contents=toContents, options=showHow, editions=moreFurther, bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt, peeked=peeked, spreads=(facing && pair && !strip), hovered=hovered, stars=marksNow, drawer=(drawer_on ? drawer : ""), full=drawer_full, pulled=drawer_pull, screen_height=screen.height, keyboard=screen.keyboardHeight, series=(it.series ?? "Chapters"), newest=newest, flip=flip, more=toggleMore, shut=closeDrawer, pull_drawer=pullDrawer, let_drawer=letDrawer, jump=jumpToPage):
                     if drawer == "chapters":
                       Under(behind=(further != "")):
                         Chapters(words=words, typed=seek, send=keysAway, wrong=(further == "" && change_screen == active_screen ? change_wrong : ""), dismiss=clearChange, failing=(failed(parts) || failed(story)), code=(match failure(parts) { case some(f) => f.code, case none => match failure(story) { case some(f) => f.code, case none => "" } }), retry=retryChapters, marks=marksNow, lines=lines, stars=stars, newest=newest, now=current, mixed=(story.here < story.chapters), open=swap, choose=rowFurther, flip=flipOne, go=toPage)
@@ -2780,6 +2784,9 @@ component App:
                   // The thinnest sign of how far you are, for when everything else is out of the way.
                   row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):
                     column(width=`${round(100 * max(on, on_last) / max(1, total))}%`, height=2, background-color=look.ink)
+                  if near_fresh:
+                    column(position="absolute", left=0, right=0, bottom=(max(24, screen.safeAreaBottom + 16)), align-items="center", pointer-events="none"):
+                      Readout(near=near_now, fit=nearFit, over=nearOver, id="near")
               if unsaved || mark_problem == release || share_problem == release || keep_wrong:
                 row(position="absolute", left=16, right=max(16, screen.safeAreaRight), top=(mac ? 60 : screen.safeAreaTop + 68), align-items="center", padding="8px 12px", gap=8, background-color=look.night, border-radius=look.card_corner):
                   text(unsaved ? "Ferry couldn’t save your place. Retry before leaving this chapter." : mark_problem == release ? "Ferry couldn’t change the star. Try it again." : keep_wrong ? "Ferry couldn’t save this chapter. Choose “Keep it anyway” to retry." : "Ferry couldn’t share this page. Wait for it to load, then try sharing it again.", flex=1, class=Small, role="alert", color=look.pale, testId="reader-problem")

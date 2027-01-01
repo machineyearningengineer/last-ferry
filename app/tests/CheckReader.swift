@@ -15,7 +15,7 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
 // Exercise the real AppKit page stage, offscreen. No engine, real library, or app window.
 @main struct CheckReader {
   // What the screen gives it, in the same words as `screens/keys.contract`.
-  private static let keys = ["ArrowLeft\tturn-left", "ArrowRight\tturn-right", "Space\tread-on", "PageDown\tread-on", "Shift+Space\tread-back", "Enter\tbars", "Meta+f\tfind", "Meta+g\tpage", "Meta+Enter\treturn", "Shift+ArrowLeft\tchapter-left", "Shift+ArrowRight\tchapter-right", "l\tturn-right", "h\tturn-left", "L\tchapter-right", "z\tzoom", "Escape\tleave", "+\tcloser"]
+  private static let keys = ["ArrowLeft\tturn-left", "ArrowRight\tturn-right", "Space\tread-on", "PageDown\tread-on", "Shift+Space\tread-back", "Enter\tbars", "Meta+f\tfind", "Meta+g\tpage", "Meta+Enter\treturn", "Shift+ArrowLeft\tchapter-left", "Shift+ArrowRight\tchapter-right", "l\tturn-right", "h\tturn-left", "L\tchapter-right", "z\tzoom", "Escape\tleave", "+\tcloser", "-\tfurther", "Meta+0\tfit"]
     + (0...9).map { "\($0)\ttenth" }
   static let told = keys.map { $0 + "\tSays" }.joined(separator: "\n")
   @MainActor static func checkReader() -> Stage {
@@ -117,6 +117,75 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     precondition(BookKey(chord: "Meta+Shift++", act: "", says: "").parts == ("+", ["Meta", "Shift"]))
     precondition(BookKey(chord: "+", act: "", says: "").parts.key == "+")
     show()
+    // How close it is, and what it says about it.
+    var said: [(Int, Bool)] = []
+    stage.neared = { said.append(($0, $1)) }
+    let scroll = tree(stage).compactMap { $0 as? NSScrollView }.first { $0.allowsMagnification }!
+    func wait() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5)) }
+    // A busy computer takes longer to get there. What comes after is checked either way.
+    func wait(for done: () -> Bool) {
+      for _ in 0..<200 where !done() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+    }
+    // What you see. The number beside it can be a frame behind.
+    var whole: Bool { scroll.contentView.bounds == scroll.bounds && scroll.magnification < 1.01 }
+    wait()
+    said = []
+    key("0", .command)
+    precondition(said.isEmpty && scroll.magnification == 1, "At the fit there's nothing to fit: \(said) \(scroll.magnification)")
+    key("-")
+    precondition(said.isEmpty, "A page is never smaller than it fits")
+    key("+")
+    key("+")
+    precondition(said.map(\.0) == [125, 150] && said.allSatisfy(\.1), "Quick presses add up: \(said)")
+    wait { abs(scroll.magnification - 1.5) < 0.01 }
+    precondition(abs(scroll.magnification - 1.5) < 0.01, "It gets there: \(scroll.magnification)")
+    key("-")
+    wait { abs(scroll.magnification - 1.25) < 0.01 }
+    key("0", .command)
+    wait { whole }
+    precondition(said.map(\.0) == [125, 150, 125, 100] && whole)
+    key("+")
+    wait { abs(scroll.magnification - 1.25) < 0.01 }
+    stage.step(1)
+    wait { whole && said.last! == (100, false) }
+    precondition(whole && said.last! == (100, false), "The next page is as it fits, and doesn't say so")
+    // So is one you turn to while it's still on its way closer, or on its way to a part of a page.
+    for late in [0, 0.08] {
+      for look in [false, true] {
+        if look { _ = stage.look(at: on, CGRect(x: 0.5, y: 0.5, width: 0.4, height: 0.3), animated: true) } else { key("+") }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: late))
+        stage.step(look ? 1 : -1)
+        // Long enough for a zoom that wasn't stopped to show, then as long as it needs.
+        wait()
+        wait { whole }
+        precondition(whole, "\(late) \(look): \(scroll.magnification) \(scroll.contentView.bounds)")
+      }
+    }
+    stage.step(-1)
+    wait()
+    // A part of a page fills the screen, and it's the part you asked for.
+    precondition(!stage.look(at: 99, CGRect(x: 0, y: 0, width: 1, height: 1), animated: false), "A page that isn't here")
+    precondition(stage.look(at: on, CGRect(x: 0.5, y: 0.5, width: 0.4, height: 0.3), animated: false))
+    // Two by three, as tall as the window.
+    let seen = scroll.contentView.bounds, tall = 470.0, wide = tall * 2 / 3
+    precondition(scroll.magnification > 1.5 && abs(seen.midX - (375 - wide) / 2 - wide * 0.7) < 1 && abs(seen.midY - tall * 0.65) < 1, "\(seen) isn't round that part")
+    // Dragged past its edge it gives a little, and comes back.
+    func mouse(_ type: CGEventType, _ x: CGFloat = 0) {
+      let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: 100, y: CGDisplayBounds(CGMainDisplayID()).height - 100), mouseButton: .left)!
+      event.setDoubleValueField(.mouseEventDeltaX, value: x)
+      let it = NSEvent(cgEvent: event)!
+      if type == .leftMouseDown { stage.mouseDown(with: it) } else if type == .leftMouseUp { stage.mouseUp(with: it) } else { stage.mouseDragged(with: it) }
+    }
+    mouse(.leftMouseDown)
+    mouse(.leftMouseDragged, 4000)
+    let past = scroll.contentView.bounds.minX
+    mouse(.leftMouseUp)
+    wait { abs(scroll.contentView.bounds.minX) < 1 }
+    precondition(past < -1 && abs(scroll.contentView.bounds.minX) < 1, "past the edge \(past), then \(scroll.contentView.bounds.minX)")
+    stage.step(1)
+    stage.step(-1)
+    wait()
+    stage.neared = { _, _ in }
     print("Reader keys, controls and accessible page menus passed")
 
     next = 0

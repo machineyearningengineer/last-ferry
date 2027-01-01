@@ -3,6 +3,9 @@ type PageSize = { key: string, ratio: number }
 type Spot = { at: number, last: number }
 // A place down a strip: a page, and how far down it. `done` once the handle that took you there is let go.
 type Slide = { page: number, down: number, done: bool }
+// How close you are to the page, out of a hundred, where 100 is the page as it fits. `aloud` when you changed it, and not when
+// the page went back by itself.
+type Nearness = { percent: number, aloud: bool }
 // What somebody highlighted: the words, if there are any, and a box for each line.
 type Lit = { quote: string, boxes: string }
 
@@ -100,10 +103,14 @@ module:
     event settled(nothing: string)
   // A strip is on the screen, and it opens and closes like a book. `list` is the one its pages are in, `page` is yours, and
   // `share` is how much of the width they take, out of 100. With no list there's nothing to open onto, so a book that's been
-  // taken off the shelf fades away. `sized` is a pinch on a Mac's trackpad, in the keys' own words: closer, further or zoom.
+  // taken off the shelf fades away.
   // `presses` goes up for each tap or key, which moves it on by `step` of the screen, or back if that's less than nothing.
+  // `near_asks` goes up each time `near_ask` is asked for: closer, further, zoom or fit. `neared` says how close that left you.
+  // Under 100 the pages have to be laid out narrower by whoever lays them out.
   view strip-place:
-    event sized(way: string)
+    event neared(near: Nearness)
+    prop near_ask: string
+    prop near_asks: number
     prop list: string
     prop page: number
     prop share: number
@@ -189,6 +196,10 @@ module:
     prop trim: bool
     // What you chose about which pages sit side by side, for a chapter whose shapes aren't known yet.
     prop shift: string
+    // The same as a strip's.
+    prop near_ask: string
+    prop near_asks: number
+    event neared(near: Nearness)
     event turned(spot: Spot)
     // Past the end is 1, and before the start is -1.
     // 1 opens the next chapter. -1 crosses a page boundary. -2 selects the previous chapter.

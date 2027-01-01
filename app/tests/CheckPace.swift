@@ -92,23 +92,30 @@ import Foundation
       if n % 5 == 0 { lines.append(CGRect(x: 110, y: at + 3, width: 250, height: 24)) }
       at += 260 + Double(n * 137 % 400)
     }
-    let words = Bubbles.together(lines).map { (top: $0.map(\.minY).min()!, bottom: $0.map(\.maxY).max()!) }
-    precondition(words.count == 60, "\(words.count) bubbles")
-    for way in [1.0, -1] {
-      for by in [500.0, 850, 1000] {
-        for from in stride(from: 0.0, to: 900, by: 45) {
-          var top = way > 0 ? from : at - from, views = [top]
-          while way > 0 ? top < at : top > 0 {
-            var pace = Pace()
-            pace.press(way * by, tall: tall, at: 0, held: false)
-            pace.land(on: [], clear: Bubbles.blocks(lines, from: top, tall: tall, wide: 800))
-            precondition(pace.left * way >= by * 0.49 && abs(pace.left) <= tall + 1, "\(top) goes \(pace.left)")
-            top += pace.left
-            views.append(top)
-            precondition(!words.contains { one in [top, top + tall].contains { one.top < $0 - 1 && one.bottom > $0 + 1 } }, "Cut at \(top), by \(by)")
+    // Looked at closer, the same page and its bubbles are bigger, and the screen isn't.
+    for closer in [1.0, 1.5] {
+      let (lines, at) = (lines.map { $0.applying(.init(scaleX: closer, y: closer)) }, at * closer)
+      let wide = Bubbles.page(across: 1000, share: 0.8, closer: closer)
+      let one = [CGRect(x: 100, y: 300, width: 300, height: 28)], near = one.map { $0.applying(.init(scaleX: closer, y: closer)) }
+      precondition(abs(Bubbles.blocks(near, from: 0, tall: 1e6, wide: wide)[0].round - Bubbles.blocks(one, from: 0, tall: 1e6, wide: 800)[0].round * closer) < 0.01, "A bubble keeps its shape")
+      let words = Bubbles.together(lines).map { (top: $0.map(\.minY).min()!, bottom: $0.map(\.maxY).max()!) }
+      precondition(words.count == 60, "\(words.count) bubbles")
+      for way in [1.0, -1] {
+        for by in [500.0, 850, 1000] {
+          for from in stride(from: 0.0, to: 900, by: 45) {
+            var top = way > 0 ? from : at - from, views = [top]
+            while way > 0 ? top < at : top > 0 {
+              var pace = Pace()
+              pace.press(way * by, tall: tall, at: 0, held: false)
+              pace.land(on: [], clear: Bubbles.blocks(lines, from: top, tall: tall, wide: wide))
+              precondition(pace.left * way >= by * 0.49 && abs(pace.left) <= tall + 1, "\(top) goes \(pace.left)")
+              top += pace.left
+              views.append(top)
+              precondition(!words.contains { one in [top, top + tall].contains { one.top < $0 - 1 && one.bottom > $0 + 1 } }, "Cut at \(top), by \(by)")
+            }
+            let (low, high) = (views.min()!, views.max()! + tall)
+            precondition(words.allSatisfy { one in one.top < low || one.bottom > high || views.contains { $0 <= one.top && $0 + tall >= one.bottom } }, "Something was never whole")
           }
-          let (low, high) = (views.min()!, views.max()! + tall)
-          precondition(words.allSatisfy { one in one.top < low || one.bottom > high || views.contains { $0 <= one.top && $0 + tall >= one.bottom } }, "Something was never whole")
         }
       }
     }

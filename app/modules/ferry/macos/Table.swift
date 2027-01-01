@@ -247,6 +247,8 @@ extension NSScrollView {
   /// The part of it that's on the screen, in its own places.
   var seen: CGRect { convert(contentView.bounds, from: contentView) }
   var ended: Bool { contentView.bounds.maxY >= (documentView?.frame.maxY ?? 0) - 1 }
+  /// How much bigger than it was laid out.
+  var bigger: CGFloat { magnification }
   /// Somebody's fingers have it.
   var taken: Bool { false }
   /// What's on it now. Nothing is drawn where there's nothing.

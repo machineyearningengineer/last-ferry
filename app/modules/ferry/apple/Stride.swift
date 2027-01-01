@@ -53,7 +53,7 @@ import QuartzCore
   }
   private func words(_ list: Scroller) -> [Pace.Block] {
     let seen = list.seen, lines = Bubbles.shared.lines(in: list).filter { $0.maxY > seen.minY - seen.height * 5 && $0.minY < seen.maxY + seen.height * 5 }
-    return Bubbles.blocks(lines, from: seen.minY, tall: seen.height, wide: CGFloat(seen.width * strip.share))
+    return Bubbles.blocks(lines, from: seen.minY, tall: seen.height, wide: Bubbles.page(across: seen.width, share: strip.share, closer: list.bigger))
   }
   func stop() {
     pace.stop()

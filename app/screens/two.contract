@@ -1,6 +1,7 @@
 // A chapter in the other side, beside whatever the page is on. It turns, jumps and remembers its own place.
 use Gaps, Open, beside_at, chapter_says, kind_of, online, which_of, Written from "./shapes.contract"
 use Reader, barsIn, barsOut, pageAtPercent, row_page, tap_way from "./reader.contract"
+use Readout, near_part from "./zoom.contract"
 use Dial from "../look/choice.contract"
 use Round, Stub, stageOn from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
@@ -160,12 +161,12 @@ members App:
   state two_foot = false
   state two_head = false
   state two_placed = false
-  derive two_half = first(two_it.all.filter(p => p.at == max(1, two_top)).map(p => pane_wide / 2 / (p.wide / p.tall))) ?? 0
+  derive two_half = first(two_it.all.filter(p => p.at == max(1, two_top)).map(p => pane_wide * two_share / 200 / (p.wide / p.tall))) ?? 0
   action twoMoved(x: number, y: number, e: ScrollEvent):
     two_row = e.firstVisibleKey ?? two_row
     two_top = row_page(e.firstVisibleKey ?? "") ?? two_top
     two_gone = e.firstVisibleOffset
-    two_foot = two_placed && e.scrollHeight - e.scrollTop - e.clientHeight < 2
+    two_foot = two_placed && e.scrollHeight - e.scrollTop - e.clientHeight * near_part(two_near) < 2
     two_head = two_placed && e.scrollTop < 2
     two_moving = two_placed
   derive two_passed = min(max(1, two_total), max(1, two_gone > two_half ? two_top + 1 : two_top))
@@ -311,6 +312,14 @@ component Beside:
     dropped: action
     marked: bool
     mark: action
+    share: number
+    near: number
+    near_fresh: bool
+    near_ask: string
+    near_asks: number
+    neared: action
+    fit: action
+    near_over: action
   inject:
     look: Look
     reduced: bool
@@ -334,11 +343,13 @@ component Beside:
   view:
     column(position="absolute", inset=0, overflow="hidden", background-color=(paper == "white" ? look.pale : look.night), testId="side-reader"):
       if ready:
-        Reader(list="strip-two", presses=presses, step=step, sizes=sizes, measure=measure, discuss=discuss, it=it, absent=absent, at=at, kept=kept, kept_on=kept_on, wide=false, pair=false, page=page, jumps=jumps, on=on, style=(style == "curl" ? "slide" : style), paper=paper, taps=taps, trim=trim, share=100, loose=false, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, moved=moved, rested=rested, ended=ended, touched=touched, next=next, above=[], below=[], bars=bars, stars=it.marks.slice(0, 5000), slid=slid)
+        Reader(list="strip-two", presses=presses, step=step, sizes=sizes, measure=measure, discuss=discuss, it=it, absent=absent, at=at, kept=kept, kept_on=kept_on, wide=false, pair=false, page=page, jumps=jumps, on=on, style=(style == "curl" ? "slide" : style), paper=paper, taps=taps, trim=trim, share=share, near_ask=near_ask, near_asks=near_asks, neared=neared, loose=false, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, moved=moved, rested=rested, ended=ended, touched=touched, next=next, above=[], below=[], bars=bars, stars=it.marks.slice(0, 5000), slid=slid)
         if dim > 0:
           column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true)
       if bars || wrong || unsaved:
-        column(position="absolute", left=16, right=12, bottom=(max(16, edge + 8)), align-items="center", pointer-events="none"):
+        column(position="absolute", left=16, right=12, bottom=(max(16, edge + 8)), gap=12, align-items="center", pointer-events="none"):
+          if near_fresh || near != 100:
+            Readout(near=near, fit=fit, over=near_over, id="two-near")
           column(hover=overBars, animation=(reduced ? "none" : "barsIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "barsOut 160ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), gap=2, width="100%", max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto", testId="two-bars"):
             if wrong || unsaved:
               row(align-items="center", width="100%", padding="0 0 0 8px", box-sizing="border-box"):
@@ -355,3 +366,6 @@ component Beside:
               text(`${drag > 0 ? drag : over > 0 ? over : on} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", padding="0 8px", testId="two-count")
               if ready:
                 Round(icon=(marked ? "icon.starred" : "icon.star"), says=(marked ? "Take the star off this page" : "Star this page"), press=mark, off=false, id="two-bookmark")
+      elif near_fresh:
+        column(position="absolute", left=16, right=12, bottom=(max(24, edge + 16)), align-items="center", pointer-events="none"):
+          Readout(near=near, fit=fit, over=near_over, id="two-near")

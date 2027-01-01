@@ -19,13 +19,22 @@ extension Stage {
     case "read-back": read(-1)
     case "chapter-left": if still { chapterKey(right: false) }
     case "chapter-right": if still { chapterKey(right: true) }
-    case "zoom": if !unzoom() { closer(by: 0) }
-    case "closer": closer(by: 1.5)
-    case "further": closer(by: 1 / 1.5)
+    case "zoom": if !unzoom() { closest() }
+    case "fit": _ = unzoom()
+    case "closer": closer(true)
+    case "further": closer(false)
     case "bars": middle("")
     default: return false
     }
     return true
+  }
+
+  /// Says how close you are, when that's another whole number. A page you've only just turned to has nothing to say `aloud`.
+  func tell(_ near: CGFloat, aloud: Bool = true) {
+    let now = Int((max(1, near) * 100).rounded())
+    guard now != told else { return }
+    told = now
+    neared(now, aloud)
   }
 
   func show(_ new: Look, keys told: String, taps: Bool, go: (page: Int, jump: Double)) {

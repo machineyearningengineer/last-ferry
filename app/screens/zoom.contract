@@ -1,0 +1,89 @@
+// How close you are to the page, and the small sign that says so. The pages do the moving themselves, and tell this.
+use Pill from "../look/parts.contract"
+use { Nearness } from "local/ferry"
+
+members App:
+  // 100 is the page as it fits, whichever fit that is. Each side has its own, and it isn't kept: a turn goes back to 100, and a
+  // strip keeps it until you leave.
+  state near_now = 100
+  // You've just changed it, so it says what it is for a moment.
+  state near_fresh = false
+  state near_told = 0
+  state near_over = false
+  action neared(n: Nearness):
+    near_now = n.percent
+    if n.aloud:
+      near_told = near_told + 1
+      // Looking closer is reading, so the controls go the way they do when you read on.
+      if !near_fresh:
+        near_fresh = true
+        read_on = read_on + 1
+  task near_done when near_fresh && !near_over key=near_told:
+    after(1900, nearDone)
+  action nearDone:
+    near_fresh = false
+  action nearOver(yes: bool):
+    near_over = yes
+  // What a key or the sign asks of the page, and how many times one has.
+  state near_ask = ""
+  state near_asks = 0
+  action nearer(way: string):
+    near_ask = way
+    near_asks = near_asks + 1
+  action nearFit:
+    near_over = false
+    nearer("fit")
+  // Over the controls it has the one place that's over the route. Just changed it comes first, and after that last.
+  derive near_shown = near_fresh || (near_now != 100 && !offering && back_to == 0 && !(on == it.start && it.elsewhere != none)) ? near_now : 0
+
+  // The same for the other side.
+  state two_near = 100
+  state two_near_fresh = false
+  state two_near_told = 0
+  state two_near_over = false
+  action twoNeared(n: Nearness):
+    two_near = n.percent
+    if n.aloud:
+      two_near_told = two_near_told + 1
+      if !two_near_fresh:
+        two_near_fresh = true
+        read_on = read_on + 1
+  task two_near_done when two_near_fresh && !two_near_over key=two_near_told:
+    after(1900, twoNearDone)
+  action twoNearDone:
+    two_near_fresh = false
+  action twoNearOver(yes: bool):
+    two_near_over = yes
+  state two_near_ask = ""
+  state two_near_asks = 0
+  action twoNearer(way: string):
+    two_near_ask = way
+    two_near_asks = two_near_asks + 1
+  action twoNearFit:
+    two_near_over = false
+    twoNearer("fit")
+  // How wide its pages are laid out. Only further away than the fit.
+  derive two_share = min(100, two_near)
+
+// How much of a screen you see at once when you're that close. Further away it's still a whole one, of smaller pages.
+fn near_part(near: number) -> number = 100 / max(100, near)
+
+keyframes nearIn:
+  from opacity=0
+  to opacity=1
+
+keyframes nearOut:
+  to opacity=0
+
+// Says how close you are. Pressing it puts the page back as it fits.
+component Readout:
+  props:
+    near: number
+    fit: action
+    over: action
+    id: string
+  inject:
+    reduced: bool
+  view:
+    column(hover=over, role="status", pointer-events="auto", animation=(reduced ? "none" : "nearIn 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "nearOut 160ms cubic-bezier(0.5, 0, 0.9, 0.55) both")):
+      Pill(says=`${round(near)}%`, label=(round(near) == 100 ? "100%, as it fits" : `${round(near)}%. Press to fit`), press=fit, on="over", off=false, id=id)
