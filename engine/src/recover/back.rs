@@ -49,9 +49,14 @@ pub(super) fn back(a: &Asked, shelf: &Shelf, mut state: State, code: &Code) -> R
         key: named(&signs),
     };
     state.now = Some(made);
+    state.late = Some(at.clone());
     state.save(home)?;
     signed(shelf, home)?;
     let heard = if ours.left_in(&at) { reading(shelf, home, &ours, &at, signs.public()) } else { Err(LATE.into()) };
+    if heard.is_ok() {
+        state.late = None;
+        state.save(home)?;
+    }
     let mut text = match &heard {
         Ok(heard) => format!("You're {} again. {heard} things you did came back", signs.public()),
         Err(why) => format!(
@@ -97,4 +102,34 @@ fn reading(shelf: &Shelf, home: &Path, ours: &Ours, at: &Path, name: PublicKey) 
     devices::settle(shelf, home)?;
     ours.swap(shelf, &mut folder)?;
     Ok(heard)
+}
+/// Goes on once the notes are there.
+pub(super) fn arrived(state: &mut State, shelf: &Shelf, home: &Path) -> R<()> {
+    let (Some(at), Some(ours)) = (&state.late, ours::ours(home)?) else { return Ok(()) };
+    // Paired with somebody else since, so nobody's waiting any more.
+    let moved = state.now.as_ref().is_none_or(|made| made.ours != ours.name().to_string());
+    if !moved && ours.left_in(at) {
+        reading(shelf, home, &ours, at, disk::key(home)?.public())?;
+        shelf.tick()?;
+    } else if !moved {
+        return Ok(());
+    }
+    state.late = None;
+    state.save(home)
+}
+/// Keeps the folder your devices leave notes in. One we're still waiting for isn't written to, or a cloud drive could take our
+/// empty notes for newer ones than yours.
+pub(crate) fn follow(shelf: &Shelf, home: &Path, folder: &str) -> R<()> {
+    let at = if folder.is_empty() { String::new() } else { fs::canonicalize(folder)?.display().to_string() };
+    ours::secret(home, false)?;
+    let _turn = disk::turn(home, super::FILE)?;
+    // A damaged one is for `ferry recovery` to talk about, not for every sync.
+    let mut state = State::load(home).unwrap_or_default();
+    if state.late.as_ref().is_some_and(|late| late.display().to_string() == at) {
+        return Ok(());
+    }
+    if state.late.take().is_some() {
+        state.save(home)?;
+    }
+    shelf.set("notes", &at)
 }

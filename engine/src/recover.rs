@@ -20,6 +20,7 @@ use std::{
 
 mod back;
 mod kept;
+pub(crate) use back::follow;
 pub(crate) use kept::likely;
 use kept::{Code, Copy};
 
@@ -70,6 +71,9 @@ struct Next {
 struct State {
     now: Option<Made>,
     next: Option<Next>,
+    /// The folder we got a name back from, until what you've read has arrived in it too.
+    #[serde(default)]
+    late: Option<PathBuf>,
 }
 impl State {
     fn load(home: &Path) -> R<State> {
@@ -122,16 +126,22 @@ fn old(made: &Made, shelf: &Shelf, home: &Path) -> R<Option<&'static str>> {
     })
 }
 fn status(state: &State, shelf: &Shelf, home: &Path) -> R<Answer> {
-    let why = state.now.as_ref().map(|made| old(made, shelf, home)).transpose()?.flatten();
+    let why = match &state.late {
+        Some(_) => Some("What you've read hasn't arrived in the folder yet"),
+        None => state.now.as_ref().map(|made| old(made, shelf, home)).transpose()?.flatten(),
+    };
     let (is, text) = match (&state.now, why) {
         (None, _) => ("none", "You have no recovery code. Make one with `ferry recovery --make FOLDER`".to_string()),
+        _ if state.late.is_some() => {
+            ("late", "You have your name back, but what you've read hasn't arrived in the folder yet".into())
+        }
         (_, None) => {
             ("works", "Your recovery code works. Check what you wrote down with `ferry recovery --code FOLDER`".into())
         }
         (_, Some(why)) => ("old", format!("{why}. Make a new code with `ferry recovery --make FOLDER`")),
     };
     let data = json!({
-        "state": is, "why": why, "made": state.now.as_ref().map(|made| made.made), "waiting": state.next.as_ref().is_some_and(|next| !next.sure),
+        "state": is, "why": why, "days": state.now.as_ref().map(|made| now().saturating_sub(made.made) / 86400), "waiting": state.next.as_ref().is_some_and(|next| !next.sure),
         "pending": state.next.as_ref().is_some_and(|next| next.sure),
         "asks": asks(state, home)?, "at": notes(shelf)?,
     });
@@ -288,12 +298,16 @@ fn check(shelf: &Shelf, home: &Path, state: &mut State, code: &Code) -> R<Answer
     }
     Ok(answer)
 }
-/// Goes on with a code that was typed back, if something stopped us. What can't be done now is tried again the next time.
+/// Goes on with what was started, if something stopped us. What can't be done now is tried again the next time.
 pub(crate) fn resume(shelf: &Shelf, home: &Path) {
     if !home.join(FILE).exists() {
         return;
     }
-    let done = disk::turn(home, FILE).and_then(|_turn| finish(&mut State::load(home)?, shelf, home));
+    let done = disk::turn(home, FILE).and_then(|_turn| {
+        let mut state = State::load(home)?;
+        finish(&mut state, shelf, home)?;
+        back::arrived(&mut state, shelf, home)
+    });
     if let Err(e) = done {
         eprintln!("ferry: {e}");
     }

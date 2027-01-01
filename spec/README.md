@@ -130,7 +130,7 @@ The idea of naming the next key in advance is from [KERI](https://arxiv.org/abs/
 
 **What this can’t do:** a release signed with a replaced key still opens, because the pages in your library didn’t change when the key did. So a thief can still make a release that looks like yours. It can’t get onto your shelf.
 
-How a program makes its keys is its own business. Ours makes all of them from 32 random bytes, and gives those to you as a spare code to keep somewhere else.
+How a program makes its keys is its own business. Ours makes all of them from 32 random bytes, and gives those to you as a spare code to keep somewhere else. [A recovery code](#a-recovery-code) can keep it for you.
 
 ## Stopping and carrying on
 
@@ -410,6 +410,21 @@ Nobody pushes. **The device that wants a chapter asks for it,** so a phone that�
 - **What comes by itself waits while the network costs something,** if the system says so. What you open doesn’t wait.
 - **A device whose address changed is looked for.** Only if both addresses are private and its port is one of the four usual ones: first at the other three, then at the same port on the last network number, 1 to 254. Nothing is announced. Whoever picks up has to prove the key that device always had before anything is said. After a miss it waits ten minutes, then twice as long each time, up to an hour.
 - **Which devices have a chapter is asked with `GET /verified/RELEASE`,** the same as for making room. The last yes is kept with its time, to show while that device is away. Nothing is ever deleted because of it.
+
+### A recovery code
+
+It gets you back after losing every device you had. Nobody else has to understand it, so this says how ours does it.
+
+**It takes two things: the code, and a folder your devices leave notes in.** The code is 16 random bytes, then the first 4 of the SHA-256 of `ferry recovery 1` and those bytes. All 20 are written as 32 letters, like a spare code, in fours. From the 16, with HKDF-SHA512 (salt `ferry recovery 1`), come the name of a file (info `id`, 16 bytes) and an AES-256-GCM-SIV key (info `seal`). The file is `recovery/` and that name in hex.
+
+**The file holds what your devices share, your key, and your spare code if it was on that device.** Then the spare code is taken off the device. What you’ve read isn’t in it, because the notes beside it have that.
+
+- **A code counts once it’s typed back.** Until then the one before it works. After that, the older file only says `replaced`.
+- **A wrong code changes nothing.** Everything is opened and checked before anything is written. A file with an older key than this device has for the same name is refused.
+- **If the notes haven’t arrived yet, wait, and write nothing in the folder.** A cloud drive could take an empty notice for a newer one.
+- **A stolen device is shut out with a new code.** There’s a new secret for your devices and the next key for your name. The notes under the old secret are taken out of the folder. Every device you still have is paired again.
+
+**What this can’t do.** Whoever kept an old copy of the folder, and has the old code, can still open that old copy. A device that had the spare code itself, before any code was made, may still have it, and then only a new name helps. Comics, invitations, the shelves you follow and your settings aren’t in it.
 
 ## Between ferries
 

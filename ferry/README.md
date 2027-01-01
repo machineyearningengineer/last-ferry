@@ -50,7 +50,11 @@ ferry sync --folder ~/Cloud ~/Comics  # for devices that are never on together
 ferry sync --shelves ~/Comics         # lists the whole library here too, without its pages
 ferry sync --bring all ~/Comics       # and fetches it. phones is the usual on a computer, and none on a phone
 ferry where RELEASE ~/Comics          # which of your devices has a chapter, and when each last said so
+ferry recovery --make ~/Comics        # a code to write down, for the day you lose them. Type it back with --code
+ferry recovery --back --at ~/Cloud --code ~/Comics  # on a new computer, everything you've read and your name
 ```
+
+**[A recovery code](../spec/README.md#a-recovery-code) needs the folder too**, so choose one that outlives your computer. If a device was stolen, `ferry recovery --make --stolen --code ~/Comics` shuts it out. `node ferry/lost.test.mjs` loses every device on purpose and gets it all back.
 
 **Listing a library is quick. The first time, it’s about 10 KB a chapter.** `ferry copy 'LINK' --opened ~/Comics` does the same with somebody else’s. Every chapter is on your shelf at once, and you can find it, open it or bookmark it. Its pages come when you ask: `ferry resume --id ID` fetches a chapter or a whole series. A long shelf is sent in parts, so later you only get what changed. Listing 2,000 chapters took 11 seconds and 21 MB between two folders on one Mac.
 

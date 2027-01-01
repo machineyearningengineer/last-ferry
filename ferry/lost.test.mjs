@@ -93,7 +93,9 @@ for (const who of ["desk", "phone"]) { rmSync(home(who), { recursive: true }); r
 {
   const aside = `${tmp}/aside`, notices = every(cloud).filter(f => !f.startsWith("recovery/")); cpSync(cloud, aside, { recursive: true }); for (const f of notices) rmSync(`${cloud}/${f}`)
   const r = await recovery("new", ["--back", "--at", cloud], second); T("with the notes still on their way, you have your name, and it says what's missing", r.code === 1 && r.is.name === key && /haven't arrived/.test(r.is.why) && every(cloud).every(f => f.startsWith("recovery/")))
-  cpSync(aside, cloud, { recursive: true }); let k, tries = 0; rmSync(home("new"), { recursive: true }); await ferry("new", "look")
+  await ferry("new", "sync", "--folder", cloud); T("an app that asks again meanwhile leaves the folder alone", (await name("new")).state === "late" && every(cloud).every(f => f.startsWith("recovery/")))
+  cpSync(aside, cloud, { recursive: true }); await ferry("new", "sync", "--folder", cloud); T("and once they arrive, what you've read comes by itself", await page("new") === 5 && (await name("new")).state === "works")
+  cpSync(aside, cloud, { recursive: true }); let k, tries = 0; rmSync(home("new"), { recursive: true }); rmSync(`${tmp}/new`, { recursive: true }); await shelf("new")
   const old = read("new", "key"); do k = await recovery("new", ["--back", "--at", cloud], second, () => !read("new", "key").equals(old)); while (k.signal !== "SIGKILL" && ++tries < 1)
   const all = await recovery("new", ["--back", "--at", cloud], second); T("killed halfway and run again, everything is back", k.signal === "SIGKILL" && all.code === 0 && all.is.name === key && await page("new") === 5, all.said.slice(0, 120))
   T("the new device counts on the same code, and looks for nobody who's gone under its name", (await name("new")).state === "works" && (await ferry("new", "sync")).code === 0)

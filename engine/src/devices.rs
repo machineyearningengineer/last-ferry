@@ -309,9 +309,7 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
     everywhere::choose(&shelf, a)?;
     recover::resume(&shelf, a.home);
     if let Some(folder) = a.text("folder") {
-        let at = if folder.is_empty() { String::new() } else { std::fs::canonicalize(folder)?.display().to_string() };
-        ours::secret(a.home, false)?;
-        shelf.set("notes", &at)?;
+        recover::follow(&shelf, a.home, folder)?;
     }
     let copier = Copier { shelf: &shelf, home: a.home, keep: KEEP, say: a.say };
     let shelves = a.yes("shelves").then_some(&copier);

@@ -16,6 +16,10 @@ answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes"
 answer call "pauseSharing" with true
 answer call "devices" with {"all":[],"news":0,"bring":"phones"}
 answer call "whoHas" with {"here":true,"all":[]}
+answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":""}
+answer call "makeCode" with ["AAAA BBBB","CCCC DDDD","EEEE FFFF","GGGG HHHH"]
+answer call "checkCode" with {"works":true,"why":"","stolen":false,"left":false,"pending":false}
+answer call "getEverythingBack" with {"back":true,"here":true,"left":false,"others":[]}
 answer call "bringHere" with true
 answer call "catchUp" with true
 on ios:
@@ -2569,6 +2573,185 @@ test "a folder that can't be used says so":
   tap "folder-choose"
   clock data
   expect tree missing "folder-wrong"
+
+test "a recovery code is made, written down and typed back before it counts":
+  answer call "carry" with "Ferry"
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "recovery-open"
+  clock data
+  clock settle
+  expect name "recovery-make" == "Make a code"
+  tap "recovery-make"
+  clock settle
+  expect tree missing "recovery-go"
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry"}
+  tap "recovery-folder"
+  clock data
+  clock +10
+  clock data
+  expect text "recovery-place" == "A locked copy goes in “Ferry”. Only the code opens it."
+  tap "recovery-go"
+  clock data
+  clock settle
+  expect tree has "recovery-code"
+  tap "recovery-written"
+  clock settle
+  expect tree missing "recovery-code"
+  expect disabled "recovery-go"
+  fail call "checkCode" as unavailable times 1
+  type "recovery-typed" "AAAA"
+  tap "recovery-go"
+  clock data
+  expect tree has "recovery-wrong"
+  answer call "checkCode" with {"works":true,"why":"","stolen":false,"left":false,"pending":false}
+  type "recovery-typed" "AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH"
+  expect tree missing "recovery-wrong"
+  tap "recovery-go"
+  clock data
+  clock settle
+  expect text "recovery-done" == "Your code works"
+  expect state recovery_typed == ""
+  expect state recovery_code == none
+  tap "recovery-close"
+  clock settle
+  expect tree has "recovery-open"
+
+test "leaving the recovery screen forgets the code":
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry"}
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "recovery-open"
+  clock data
+  clock settle
+  tap "recovery-make"
+  clock settle
+  clock data
+  tap "recovery-go"
+  clock data
+  clock settle
+  tap "recovery-written"
+  clock settle
+  type "recovery-typed" "AAAA"
+  tap "step-back"
+  clock settle
+  expect tree has "recovery-code"
+  expect state recovery_typed == ""
+  tap "step-back"
+  clock settle
+  expect tree missing "recovery-code"
+  expect state recovery_code == none
+
+test "a code you wrote down can still be typed back after Ferry was closed":
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":true,"pending":false,"asks":false,"folder":"Ferry"}
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "recovery-open"
+  clock data
+  clock settle
+  tap "recovery-waiting"
+  clock settle
+  type "recovery-typed" "AAAA"
+  tap "recovery-go"
+  clock data
+  clock settle
+  expect text "recovery-done" == "Your code works"
+
+test "only the old code, or saying it's lost, makes another":
+  answer call "recoveryNow" with {"state":"old","why":"Your devices or your key changed since you made it","days":3,"waiting":false,"pending":false,"asks":true,"folder":"Ferry"}
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "recovery-open"
+  clock data
+  clock settle
+  expect text "recovery-state" == "You need a new code"
+  expect text "recovery-why" == "Your devices or your key changed since you made it."
+  expect tree missing "recovery-check"
+  tap "recovery-make"
+  clock settle
+  expect disabled "recovery-go"
+  tap "recovery-lost"
+  expect tree missing "recovery-old"
+  expect tree has "recovery-lost-says"
+  tap "recovery-go"
+  clock data
+  clock settle
+  expect tree has "recovery-code"
+
+test "a stolen device is shut out, and it says what's left to do":
+  answer call "recoveryNow" with {"state":"works","why":"","days":1,"waiting":false,"pending":false,"asks":true,"folder":"Ferry"}
+  answer call "checkCode" with {"works":true,"why":"","stolen":true,"left":true,"pending":true}
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "recovery-open"
+  clock data
+  clock settle
+  expect text "recovery-why" == "Made yesterday"
+  tap "recovery-stolen"
+  clock settle
+  expect tree has "recovery-theft"
+  type "recovery-old" "AAAA"
+  tap "recovery-go"
+  clock data
+  clock settle
+  tap "recovery-written"
+  clock settle
+  type "recovery-typed" "AAAA"
+  tap "recovery-go"
+  clock data
+  clock settle
+  expect tree has "recovery-next"
+  expect tree has "recovery-left"
+  expect tree has "recovery-pending"
+
+test "everything comes back on a new device, and nobody is left without asking":
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry"}
+  answer call "getEverythingBack" with {"back":false,"here":false,"left":false,"others":["Desk"]}
+  size 320x568
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "recovery-open"
+  clock data
+  clock settle
+  tap "recovery-back"
+  clock settle
+  expect disabled "recovery-go"
+  type "recovery-typed" "AAAA"
+  tap "recovery-go"
+  clock data
+  expect tree has "recovery-leaving"
+  expect name "recovery-go" == "Leave them and go on"
+  type "recovery-typed" "BBBB"
+  expect tree missing "recovery-leaving"
+  tap "recovery-go"
+  clock data
+  answer call "getEverythingBack" with {"back":true,"here":false,"left":true,"others":[]}
+  tap "recovery-go"
+  clock data
+  clock settle
+  expect text "recovery-returned" == "Your name is back"
+  expect text "recovery-heard" == "What you’ve read hasn’t reached this folder yet. It comes by itself once it’s there."
+  expect tree has "recovery-left"
+  tap "recovery-stolen"
+  clock settle
+  expect tree has "recovery-theft"
 
 test "a chapter gap is distinct from chapters saved elsewhere":
   answer call "shelf" with {"series":[{"id":"1","title":"Blue Hour","here":3,"chapters":4,"missing":1,"read":2,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":null}],"next":null}

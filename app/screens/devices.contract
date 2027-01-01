@@ -99,6 +99,7 @@ component Yours:
     done: action
   inject:
     look: Look
+    openRecovery: action
   state apart = false
   action whenApart:
     apart = !apart
@@ -146,3 +147,4 @@ component Yours:
                   Plain(says="Choose a folder", press=carry, id="folder-choose")
             if refused != "":
               text(refused, color=look.alarm, role="alert", testId="folder-wrong")
+          Quiet(says="Recovery code", press=openRecovery, id="recovery-open")

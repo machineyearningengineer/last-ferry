@@ -770,6 +770,30 @@ export async function stopCarrying(): Promise<boolean> {
   await act("sync", { folder: "" });
   return true;
 }
+// The code that gets everything back after losing a device. It's never kept, here or in the engine.
+const called = (at: string | null) => at?.split("/").filter(Boolean).at(-1) ?? "";
+export async function recoveryNow(_visit: number) {
+  const notes = await carried();
+  const { state, why, days, waiting, pending, asks, at } = await act("recovery", {});
+  return { state, why: why ?? "", days: days ?? 0, waiting, pending, asks, folder: called(notes || at) };
+}
+// In fours, two to a line, the way you'd write it.
+export async function makeCode(stolen: boolean, old: string, lost: boolean): Promise<string[]> {
+  const notes = await carried();
+  if (notes) await act("sync", { folder: notes });
+  const { code } = await act("recovery", { make: true, stolen, lost, ...(old ? { code: old } : {}) });
+  const groups: string[] = code.split("-");
+  return groups.flatMap((g, i) => (i % 2 ? [] : [[g, groups[i + 1]].join(" ")]));
+}
+export async function checkCode(code: string) {
+  const { state, why, stolen, left, pending } = await act("recovery", { code });
+  return { works: state === "works", why: why ?? "", stolen: stolen ?? false, left: left ?? false, pending };
+}
+export async function getEverythingBack(code: string, again: boolean) {
+  const at = (await carried()) || (await act("recovery", {})).at;
+  const { back, why, left, others } = await act("recovery", { back: true, at, code, again });
+  return { back, here: back && !why, left: left ?? false, others };
+}
 // A link and its drawing, for one more device of yours or for somebody you invite.
 export async function showCode(kind: string, name: string): Promise<{ link: string; code: string; typed: string | null }> {
   try {

@@ -95,6 +95,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, or w
 | `/f/PRINT` | The same | A list or a page. The lists cover the titles that person can see |
 | `/have/PRINT` | The same | Which pages of one release you have |
 | Your notes between devices | Your own devices | What you’ve read, closed so only they can open it |
+| A recovery copy, if you make a code | The folder you chose | A few kilobytes, locked. Whoever has the code and this folder can be you, so keep the paper somewhere else. Ferry never keeps the code |
 | `/PASS/` and everything under it | Your own computer, with the secret in the link | Everything: your shelf, your place, your bookmarks |
 
 **A stranger gets the same refusal whatever they ask,** nonsense included. So they can’t tell whose ferry it is, what’s on it, or whether you have a certain book. **Tested** with [the real program](../ferry/test.mjs), and by [the core’s own rules](../core/laws/asking.rs).

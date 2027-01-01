@@ -22,6 +22,9 @@ It works on Apple and Intel Macs, and on 64-bit Intel and ARM Linux, including a
 | Get one particular build | The same, with `FERRY_TAG=v0.1.0` |
 | Remove it | Delete `~/.local/bin/ferry` and its saved copy `~/.local/bin/.ferry-previous` if present |
 | Move to another computer | `ferry pack shelf.ferry ~/Comics` here, and `ferry unpack shelf.ferry ~/Comics` there. To be the same person there too, move your spare code with `ferry spare` |
+| Be ready to lose a device | Choose a folder that outlives it with `ferry sync --folder ~/Cloud ~/Comics`, then `ferry recovery --make ~/Comics`. Write the code down, and type it back with `ferry recovery --code ~/Comics` |
+| Get everything back | `ferry recovery --back --at ~/Cloud --code ~/Comics` on the new computer. Your comics come from your other devices, or wherever you kept the files |
+| Shut out a stolen device | `ferry recovery --make --stolen --code ~/Comics`, type the new code back, and pair the devices you still have again |
 | Make it forget everything | On a Mac, check the [shared data folders](privacy.md#mac-data-folders) first. On Linux, check `~/.local/share/ferry`. **Deleting these files removes your key and saved choices**, including those used by the Mac app. Back up your data and spare code first |
 
 Until `v0.1.0`, you get [an edge build](releases.md): last night’s work, with every test passed.
