@@ -24,7 +24,7 @@ pub(crate) const RESTYLE: Action = Action {
         may(
             "theme",
             Kind::Text,
-            "A name from `theme`, or a new one as JSON: {\"name\": \"Sea\", \"light\": {\"bg\": \"#e6f0f5\", \"ink\": \"#0a2233\", \"lamp\": \"#ffc845\"}, \"dark\": {...}}",
+            "A name from `theme`, or a new one as JSON: {\"name\": \"Sea\", \"light\": {\"bg\": \"#e6f0f5\", \"ink\": \"#0a2233\", \"lamp\": \"#ffc845\"}, \"dark\": {...}}. Two colours are enough: {\"name\": \"Sea\", \"paper\": \"#e6f0f5\", \"ink\": \"#0a2233\"}",
         ),
         may("remove", Kind::Text, "Forget a theme you added, by its name"),
         may("covers", Kind::Text, "How big covers are: small, medium or large"),
@@ -79,7 +79,9 @@ impl Wardrobe {
     }
     /// Every theme there is, and whether you added it. One that breaks the rules isn't there.
     fn all(&self, look: &Look) -> R<Vec<(Worn, bool)>> {
-        let ours = Theme::built_in()?.into_iter().map(|t| (t, false));
+        // Somebody may have named theirs before Ferry came with one called that. They keep theirs.
+        let taken = |t: &Theme| self.mine.iter().any(|m| same(&m.name, &t.name));
+        let ours = Theme::built_in()?.into_iter().filter(|t| !taken(t)).map(|t| (t, false));
         let all = ours.chain(self.mine.iter().cloned().map(|t| (t, true)));
         Ok(all.filter_map(|(t, mine)| Some((t.wear(look).ok()?, mine))).collect())
     }
@@ -113,7 +115,7 @@ fn says(kept: &Wardrobe) -> R<Answer> {
         .collect();
     let jobs: Map<String, Value> = look.colour.iter().map(|(name, c)| (name.clone(), json!(c.job))).collect();
     // The one you're wearing as a file, to give to somebody else.
-    let file = Theme::built_in()?.into_iter().chain(kept.mine.iter().cloned()).find(|t| t.name == now.name);
+    let file = kept.mine.iter().cloned().chain(Theme::built_in()?).find(|t| t.name == now.name);
     let data = json!({ "wearing": now.name, "layout": kept.layout, "file": file, "themes": rows, "colours": jobs });
     Ok(Answer::new(data, text))
 }
@@ -163,7 +165,8 @@ fn pick(kept: &Wardrobe, name: &str) -> R<String> {
 fn add(kept: &mut Wardrobe, json: &str) -> R<String> {
     let new = Theme::read(json)?;
     new.wear(&Look::ours()?)?;
-    if Theme::built_in()?.iter().any(|t| same(&t.name, &new.name)) {
+    let had = kept.mine.iter().any(|t| same(&t.name, &new.name));
+    if !had && Theme::built_in()?.iter().any(|t| same(&t.name, &new.name)) {
         return Err(format!("Ferry comes with a theme called {}. Give yours another name", new.name).into());
     }
     kept.mine.retain(|t| !same(&t.name, &new.name));

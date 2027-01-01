@@ -11,14 +11,12 @@ There are three ways, from a minute’s work to as much as you like. They mix.
 ## A theme
 
 ```json
-{
-  "name": "Sea",
-  "light": { "bg": "#e6f0f5", "ink": "#0a2233", "lamp": "#ffc845" },
-  "dark": { "bg": "#04121c", "ink": "#dcecf5", "lamp": "#ffc845" }
-}
+{ "name": "Sea", "paper": "#e6f0f5", "ink": "#0a2233" }
 ```
 
-That’s a whole theme. Ferry works out the other colours from those three. It’s only data, so opening somebody else’s is harmless, and the same file works in the app and on the page you share.
+That’s a whole theme. By day it’s the ink on the paper, and at night it’s the paper on the ink. Ferry works out the other colours from those two, darkens the night page if it’s too bright for the dark, and keeps the lamp amber. If the two are too close to read, it says so and changes nothing. Chart is made this way.
+
+It’s only data, so opening somebody else’s is harmless, and the same file works in the app and on the page you share.
 
 In **Theme and layout**, choose a swatch or **Open a theme file**. You’re wearing it straight away, with your shelf beside it, and the next one is a press away. A file that fails the contrast checks stays out of your themes, and what you had on stays on.
 
@@ -33,10 +31,19 @@ ferry theme ~/Comics                         # what you’re wearing, and the ot
 
 An AI agent has the same two actions, so you can ask it for “something like an old atlas”.
 
-**What else can go in it.** Everything but the name can be left out.
+**What else can go in it.** Everything but the name can be left out. To choose day and night apart, or change one colour, add a side:
+
+```json
+{
+  "name": "Sea",
+  "light": { "bg": "#e6f0f5", "ink": "#0a2233", "lamp": "#ffc845" },
+  "dark": { "bg": "#04121c", "ink": "#dcecf5", "lamp": "#ffc845" }
+}
+```
 
 | Name | Is |
 |---|---|
+| `paper`, `ink` | The two colours everything else is made from. They go together. Anything in `light` or `dark` goes first |
 | `light`, `dark` | Any colour in [the list](../DESIGN.md#colour), written like `#0a2233`. The names there don’t change. An omitted side uses Ferry’s colours, except that light overlays inherit `night`, `pale` and `mist` from the dark side unless you set them explicitly |
 | `corner` | How round things are: `cover` and `card` up to 28, `pill` up to 99 |
 | `lettering` | `ferry`, `device` or `serif`. They’re already on the device, so a theme never fetches a font |
