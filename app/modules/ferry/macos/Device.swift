@@ -88,11 +88,16 @@ import UniformTypeIdentifiers
   }
   private var reading = false, near: Any?
   private var front: NSWindow? { NSApp.windows.first { $0.styleMask.contains(.titled) && $0.sheetParent == nil && $0.titleVisibility == .hidden } }
+  private func atTop(_ window: NSWindow) -> Bool {
+    window.frame.contains(NSEvent.mouseLocation) && window.frame.maxY - NSEvent.mouseLocation.y < 64
+  }
+  var lingers: Bool {
+    NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled || Steer.shared.ringed || (NSApp.isActive && front.map(atTop) == true)
+  }
   private func shade() {
     // The buttons and the bar are all inside one view. Full screen has its own way of hiding it, and VoiceOver needs it.
     guard let window = front, let bar = window.standardWindowButton(.closeButton)?.superview?.superview else { return }
-    let top = window.frame.maxY - NSEvent.mouseLocation.y, over = window.frame.contains(NSEvent.mouseLocation) && top < 64
-    let to: CGFloat = reading && !over && !window.styleMask.contains(.fullScreen) && !NSWorkspace.shared.isVoiceOverEnabled ? 0 : 1
+    let to: CGFloat = reading && !atTop(window) && !window.styleMask.contains(.fullScreen) && !NSWorkspace.shared.isVoiceOverEnabled ? 0 : 1
     guard bar.animator().alphaValue != to else { return }
     NSAnimationContext.runAnimationGroup { how in
       let move = to == 0 ? Move.cast : .dock

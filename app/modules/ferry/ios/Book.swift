@@ -11,7 +11,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   var turned: (Int, Int) -> Void = { _, _ in }
   var shortcut: (String) -> Void = { _ in }
   var beyond: (Int) -> Void = { _ in }
-  var middle: () -> Void = {}
+  var middle: (String) -> Void = { _ in }
   /// Somebody wants to do something with this page.
   var held: (Int) -> Void = { _ in }
 
@@ -34,7 +34,8 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   private var waiting = 0
   private lazy var once = UITapGestureRecognizer(target: self, action: #selector(tapped))
   private lazy var long = UILongPressGestureRecognizer(target: self, action: #selector(pressing))
-  private lazy var twice = UITapGestureRecognizer(target: self, action: #selector(magnify))
+  /// The last tap in the middle, in case another comes straight after it.
+  private var first: (at: CGPoint, time: TimeInterval)?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -45,9 +46,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     zoom.showsHorizontalScrollIndicator = false
     zoom.contentInsetAdjustmentBehavior = .never
     addSubview(zoom)
-    twice.numberOfTapsRequired = 2
-    once.require(toFail: twice)
-    for tap in [once, twice, long] {
+    for tap in [once, long] {
       tap.delegate = self
       zoom.addGestureRecognizer(tap)
     }
@@ -180,10 +179,6 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     pages.around(leaves, shown) { [weak self] in self?.here == place }
   }
 
-  func gestureRecognizer(_ tap: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    // Only the middle waits to see if a second tap is coming, so a page turns the moment you ask.
-    tap !== twice || zoom.zoomScale > 1 || zone(touch.location(in: self).x) == 0
-  }
   func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { false }
   /// Keys come to whichever was touched last.
   private func come() {
@@ -192,13 +187,22 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   }
   @objc private func tapped() {
     come()
-    let side = zoom.zoomScale > 1 ? 0 : zone(once.location(in: self).x)
-    if side == 0 { middle() } else { step(look.rtl ? -side : side) }
+    let at = once.location(in: self), now = ProcessInfo.processInfo.systemUptime, side = zoom.zoomScale > 1.01 ? 0 : zone(at.x)
+    let before = first
+    first = nil
+    if side != 0 { return step(look.rtl ? -side : side) }
+    // Nothing waits to see if a second tap is coming. If one does, it takes back what the first did and looks closer.
+    if let before, now - before.time < 0.35, hypot(at.x - before.at.x, at.y - before.at.y) < 44 {
+      middle("twice")
+      return magnify()
+    }
+    first = (at, now)
+    middle("")
   }
-  @objc private func magnify() {
-    if zoom.zoomScale > 1 { return zoom.setZoomScale(1, animated: true) }
+  private func magnify() {
+    if zoom.zoomScale > 1.01 { return zoom.setZoomScale(1, animated: true) }
     let closer = spread?.closer(in: bounds) ?? (by: 2, middle: nil)
-    let (point, size) = (twice.location(in: book?.view), CGSize(width: bounds.width / closer.by, height: bounds.height / closer.by))
+    let (point, size) = (once.location(in: book?.view), CGSize(width: bounds.width / closer.by, height: bounds.height / closer.by))
     zoom.zoom(to: CGRect(origin: CGPoint(x: (closer.middle ?? point.x) - size.width / 2, y: point.y - size.height / 2), size: size), animated: true)
   }
   @objc private func pressing() {

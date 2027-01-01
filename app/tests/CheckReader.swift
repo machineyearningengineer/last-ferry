@@ -21,10 +21,10 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
   @MainActor static func checkReader() -> Stage {
     _ = NSApplication.shared
     let stage = Stage(frame: NSRect(x: 0, y: 0, width: 375, height: 470))
-    var on = 0, menu = 0, controls = 0, next = 0
+    var on = 0, menu = 0, controls = 0, next = 0, presses: [String] = []
     stage.turned = { page, _ in on = page }
     stage.held = { menu = $0 }
-    stage.middle = { controls += 1 }
+    stage.middle = { how in controls += 1; presses.append(how) }
     stage.beyond = { next = $0 }
     var shortcuts: [String] = []
     stage.shortcut = { shortcuts.append($0) }
@@ -154,6 +154,23 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     }
     print("Enlarged chapter endings fit horizontally and scroll before leaving the chapter")
 
+    // A click in the middle acts at once. A second straight after it takes that back and looks closer, and one at the side only
+    // ever turns the page.
+    func click(_ x: CGFloat, _ count: Int) {
+      for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: 200), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
+        if kind == .leftMouseDown { stage.mouseDown(with: event) } else { stage.mouseUp(with: event) }
+      }
+    }
+    presses = []
+    click(188, 1)
+    precondition(presses == [""], "The controls wait for nothing")
+    click(10, 2)
+    precondition(presses == [""], "A press at the side isn't the second half of anything")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+    click(188, 1)
+    click(188, 2)
+    precondition(presses == ["", "", "twice"])
     return stage
   }
 

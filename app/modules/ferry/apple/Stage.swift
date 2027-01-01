@@ -21,7 +21,7 @@ extension Stage {
     case "zoom": if !unzoom() { closer(by: 0) }
     case "closer": closer(by: 1.5)
     case "further": closer(by: 1 / 1.5)
-    case "bars": middle()
+    case "bars": middle("")
     default: return false
     }
     return true
@@ -57,8 +57,11 @@ extension Stage {
     }
   }
 
-  /// Waits until the edges of what's on the screen are known.
+  /// Waits until the shapes and edges of what's on the screen are known. A server's pages may pair up another way once they are.
   func known() async {
+    while let page = spread?.slots.compactMap(\.page).first(where: { $0.opens && StreamPages.online($0.print) && Shapes.shared[$0.print] == nil }) {
+      guard !Task.isCancelled, await pages.get(page.print) != nil else { return }
+    }
     guard look.trim, let page = spread?.slots.first?.page, page.opens else { return }
     _ = await pages.get(page.print)
   }
@@ -66,11 +69,11 @@ extension Stage {
   // Leaves are numbered in reading order. Right to left, the next one is on the left.
   func leaf(with page: Int) -> Int { leaves.firstIndex { $0.pages.contains(page) } ?? leaves.firstIndex { !$0.pages.isEmpty } ?? 0 }
 
-  // The sides turn the page, and the middle shows the controls. On an open Duo the middle is wider, so nobody has to tap
-  // the crease.
+  // A quarter at each side turns the page, and the half between shows the controls. That's room enough for a thumb that isn't
+  // aiming, and it keeps the crease of an open Duo in the middle.
   func zone(_ x: CGFloat) -> Int {
     guard taps, bounds.width > 0 else { return 0 }
-    let edge = look.wide ? 0.25 : 0.3
+    let edge = 0.25
     let part = x / bounds.width
     return part < edge ? -1 : part > 1 - edge ? 1 : 0
   }

@@ -124,14 +124,10 @@ members App:
       if deep:
         stepBack()
     elif id == "carry":
-      if keys_at == "series":
-        read(match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" })
+      if keys_at == "series" || !going.isEmpty():
+        read(keys_at == "series" ? (match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }) : first(going.map(s => match s.now { case some(now) => now.release ?? "", case none => "" })) ?? "")
       else:
-        match first(going):
-          some(s):
-            read(match s.now { case some(now) => now.release ?? "", case none => "" })
-          none:
-            send key_sent = steer(way="start")
+        send key_sent = steer(way="start")
     elif id == "order":
       flip()
     elif keys_at == "theme":

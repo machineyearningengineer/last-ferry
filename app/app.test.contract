@@ -6,6 +6,7 @@ answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","h
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
 answer call "pointedAt" with {"x":200,"y":300,"width":0,"height":0}
 answer call "steer" with true
+answer call "staying" with false
 answer call "restyle" with true
 answer call "coming" with {"all":[],"jobs":[],"landed":[]}
 answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false,"audience":"none"}
@@ -964,6 +965,56 @@ test "a book that can't be drawn opening or closing still does both":
   clock settle
   expect state release == ""
   expect state in_hand == ""
+
+// A page is for reading, so the controls go once you are. Until then they're there for the next thing you do.
+test "the reader's controls go four seconds after the last thing you did":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  expect state bars == true
+  clock +3000
+  tap "bookmark"
+  clock data
+  clock +3000
+  expect state bars == true
+  clock +1500
+  clock data
+  expect state bars == false
+  clock settle
+  expect tree missing "reader-links"
+  expect tree has "thread"
+
+test "the reader's controls stay while you're using them":
+  size 1120x800
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  clock +9000
+  clock data
+  expect state bars == true
+  expect tree has "reader-menu"
+  tap "dismiss-menu"
+  clock +3000
+  expect state bars == true
+  // VoiceOver is on, or the keyboard is on one of them.
+  answer call "staying" with true
+  clock +9000
+  clock data
+  expect state bars == true
+  answer call "staying" with false
+  clock +5000
+  clock data
+  expect state bars == false
 
 // Nothing on the shelf draws these, so nothing there could have closed them.
 test "a menu left open in the reader doesn't hold the shelf still":
@@ -2573,7 +2624,7 @@ test "the screen stays on while you read, and sleeps once you've stopped":
   clock data
   expect state dozed == ""
   clock +601000
-  expect state dozed == "r2 5 true"
+  expect state dozed == "r2 5 0"
 
 test "a few spines stand taller when there's room to":
   answer call "piles" with []
@@ -5147,13 +5198,15 @@ test "Flow search includes a matching pile even when no comic matches":
   expect text "flow-name" == "Rainy days"
 
 test "reopening the same page starts a fresh screen timeout":
+  // As with VoiceOver on, so there's still something to press after ten minutes.
+  answer call "staying" with true
   size 390x844
   clock data
   tap "carry-1"
   clock settle
   clock data
   clock +601000
-  expect state dozed == "r2 5 true"
+  expect state dozed == "r2 5 0"
   back
   clock settle
   clock data
@@ -5163,7 +5216,7 @@ test "reopening the same page starts a fresh screen timeout":
   clock +10
   expect state dozed == ""
   clock +601000
-  expect state dozed == "r2 5 true"
+  expect state dozed == "r2 5 0"
   tap "page-entry"
   clock settle
   type "page-number" "1"
@@ -5478,6 +5531,51 @@ test "A series you've started on a server is beside the ones you have, and opens
   tap "series-online/s1.a"
   clock settle
   expect state release == "online.b3.s1.a"
+
+test "a book from a server lifts off the shelf too, and closes on its series":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "reading" with [{"s":{"id":"online/s1.a","title":"Blue Hour","here":1,"chapters":1,"missing":0,"read":0,"cover":"app:/tmp/ferry-jackets/a.jpg","first":"online.b3.s1.a","sending":false,"matched":null,"now":{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"","revision":1,"volume":null,"number":null,"release":"online.b3.s1.a","page":7,"pages":20,"done":false,"away":"online","newer":null,"fixed":null,"note":null,"changed":null},"coming":null,"job":""},"preview":null}]
+  answer call "browse" with {"leaf":"s1.a","on":"s1.a","why":"","series":true,"keep":"keep-1","things":[{"n":0,"id":"b3","title":"Chapter 3","on":"s1.a","at":null,"local":"","stream":20,"progress":false,"here":false,"why":"","keep":"keep-b3","spot":null}],"next":null}
+  size 1120x800
+  clock data
+  // There's a question to answer before its first page, so nothing lies over it.
+  tap "series-online/s1.a"
+  expect state lifted == none
+  clock settle
+  expect tree has "stream-warning"
+  tap "stream-continue"
+  clock settle
+  clock data
+  expect state in_hand == "app:/tmp/ferry-jackets/a.jpg"
+  back
+  clock data
+  clock settle
+  clock data
+  expect state away == "s1.a"
+  expect state release == ""
+  expect state in_hand == ""
+  back
+  clock settle
+  clock data
+  // Now it lifts, and opens once it has. Its series is under it.
+  tap "series-online/s1.a"
+  clock settle
+  expect state lifted == true
+  expect state next_up == ""
+  expect state next_under == ""
+  expect state release == "online.b3.s1.a"
+  expect state in_hand == "app:/tmp/ferry-jackets/a.jpg"
+  clock data
+  // It opens here next time, and still closes.
+  clock +10
+  expect state left_cover == "app:/tmp/ferry-jackets/a.jpg"
+  reload
+  clock data
+  clock +10
+  clock settle
+  clock data
+  expect state release == "online.b3.s1.a"
+  expect state in_hand == "app:/tmp/ferry-jackets/a.jpg"
 
 test "Everything you're in the middle of includes what's on a server":
   answer call "startedOnline" with [{"id":"online/s1.a","title":"Tidewater","here":1,"chapters":1,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":{"title":"","label":"","name":"","date":"","maker":"","lang":"","revision":1,"volume":null,"number":null,"release":null,"page":null,"pages":0,"done":false,"away":"online","newer":null,"fixed":null,"note":null,"changed":null},"coming":null,"job":""}]

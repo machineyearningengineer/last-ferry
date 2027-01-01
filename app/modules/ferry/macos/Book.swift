@@ -22,7 +22,7 @@ final class Stage: NSView {
   var turned: (Int, Int) -> Void = { _, _ in }
   var shortcut: (String) -> Void = { _ in }
   var beyond: (Int) -> Void = { _ in }
-  var middle: () -> Void = {}
+  var middle: (String) -> Void = { _ in }
   /// Somebody wants to do something with this page.
   var held: (Int) -> Void = { _ in }
 
@@ -57,7 +57,8 @@ final class Stage: NSView {
   private var pull: CGFloat?
   private var speed: CGFloat = 0
   private var pressed: NSPoint?
-  private var once: Task<Void, Never>?
+  /// The last click was in the middle, and did what one click does.
+  private var once = false
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -80,7 +81,7 @@ final class Stage: NSView {
   func close() {
     generation &+= 1
     (busy, waiting, pull) = (false, 0, nil)
-    once?.cancel()
+    once = false
     table.subviews.forEach { $0.removeFromSuperview() }
     (shown, coming) = (nil, nil)
   }
@@ -301,21 +302,23 @@ final class Stage: NSView {
     guard hypot(to.x - from.x, to.y - from.y) < 5 else { return }
     if event.modifierFlags.contains(.control) { return ask(table.convert(to, from: nil).x) }
     let point = convert(to, from: nil), side = zoom.near ? 0 : zone(point.x)
+    let second = once && event.clickCount == 2
+    once = false
     if side != 0 { return step(look.rtl ? -side : side) }
-    once?.cancel()
-    if event.clickCount == 2 { return magnify(table.convert(to, from: nil)) }
-    // Only the middle waits to see if a second click is coming, so a page turns the moment you ask.
-    once = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))
-      if !Task.isCancelled { self?.middle() }
+    // Nothing waits to see if a second click is coming. If one does, it takes back what the first did.
+    if second {
+      middle("twice")
+      return magnify(table.convert(to, from: nil))
     }
+    once = true
+    middle("")
   }
   private func magnify(_ point: NSPoint) {
     let closer = spread?.closer(in: table.bounds) ?? (by: 1, middle: nil)
     zoom.animator().setMagnification(closer.by, centeredAt: NSPoint(x: closer.middle ?? point.x, y: point.y))
   }
   override func rightMouseDown(with event: NSEvent) { ask(table.convert(event.locationInWindow, from: nil).x) }
-  override func accessibilityPerformPress() -> Bool { middle(); return true }
+  override func accessibilityPerformPress() -> Bool { middle(""); return true }
   override func accessibilityPerformShowMenu() -> Bool {
     // A cover can be on either side. A blank slot or an unsupported page has no menu.
     guard let page = open?.slots.compactMap(\.page).filter(\.opens).min(by: { $0.at < $1.at }) else { return false }

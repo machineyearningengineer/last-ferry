@@ -31,7 +31,7 @@ Each has one job, so all three fit on one cover. Each has its own shape and come
 
 **Nothing moves unless something happened.** No spinners and no shimmer. Movement is short, and stops when somebody has asked their device for less of it.
 
-Every movement takes one of these times. A drawing of the sea keeps its own, and so does a book opening: half a second to lift, one more to open. It closes the same way in about a second, when you go back. Nothing waits for it, a tap skips it, and it has a switch.
+Every movement takes one of these times. A drawing of the sea keeps its own, and so does a book opening: half a second to lift, one more to open. It closes the same way in about a second, when you go back. Nothing waits for it, a tap skips it, and it has a switch. A book from a server does the same, and its cover stays up for at most two and a half seconds while the first page comes.
 
 <!-- made: pace -->
 | Thousandths of a second | For |
@@ -306,6 +306,10 @@ Pick the move by what happened, never by how it looks. A panel that pushes the p
 Open from the control that was touched. Reverse the same path on close. A second tap reverses from the current position. Keep neighbours in the same transition, without bounce, stagger or a jump at the end. Keep the same editor mounted as its width changes. Focus belongs in the field while editing and returns to the trigger on dismissal. Move with the keyboard. Reduce Motion settles the layout immediately. Apply these rules to tags, filters, ratings, piles, search, corrections, reader bars and panels. Check rapid reversal and intermediate frames as well as the result.
 
 Yellow marks the primary action or current choice. Solid routes and filled stops are complete. Dashes and hollow stops show what remains in a sequence. Never use a dashed border as decoration. A stack means a group. Use an outlined pill for a secondary action, an anchored menu for a choice and an inline field for editing content.
+
+### The reader’s controls
+
+They’re there when a chapter opens, and they go four seconds after the last thing you did with them. Turning a page neither hides them nor brings them back. They stay for as long as you’re using them: a menu, a sheet or a question is open, you’re dragging the route, the pointer is on them or at the top of the window, the keyboard is on them, or VoiceOver or Switch Control is on. A quarter of the page at each side turns it and the half between shows or hides them. Every tap acts at once. A second one in the middle takes the first back and looks closer, so nothing waits to see if it’s coming. They dock in and cast off where they are, and nothing on the page moves for them.
 
 ### Changing shelf views
 
