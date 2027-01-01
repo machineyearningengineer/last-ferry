@@ -155,6 +155,7 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | A limit on devices | We’d have to track them, and a changed app could lie |
 | Our own encryption | Mistakes don’t show up in tests |
 | Picture matching or similarity search | Fingerprints find exact copies. A re-saved page is placed by its neighbours, and you confirm |
+| A trained model for finding panels | The good ones are big, or come from pages we can’t check the rights to. [Looking for the gaps](../research/panels/README.md) is small, and when it isn’t sure it shows the whole page |
 | IPFS, libp2p, WebRTC | More to run than this needs |
 | React, Next.js | The browser already does the work |
 | WebAssembly for checking pages | The browser’s own SHA-256 took 0.33 ms for a 500 KB page. A WebAssembly one took 2.17 ms, measured in Node on one Mac. We’d use it only for something browsers can’t do |

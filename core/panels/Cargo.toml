@@ -1,0 +1,20 @@
+[package]
+name = "ferry-panels"
+description = "Finding a page’s panels, and the order to read them in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "panels"
+path = "../laws/panels/rules.rs"
+
+[[example]]
+name = "panels"
+path = "../../research/panels/score.rs"

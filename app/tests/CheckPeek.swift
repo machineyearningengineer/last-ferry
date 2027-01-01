@@ -45,6 +45,7 @@ private final class Engine: URLProtocol, @unchecked Sendable {
     Engine.page = jpeg(40, 60)
     let peek = Peek(), pages = (1...120).map { page($0, "p\($0)") }, base = "peek-test://engine"
     peek.calm = { true }
+    peek.root.position.y = -20
     peek.room = { 0...400 }
     peek.paint(.init(night: .black, pale: .white, font: CTFontCreateWithName("Helvetica" as CFString, 15, nil), scale: 2, corner: 6))
     var first: [Int] = []
@@ -64,6 +65,14 @@ private final class Engine: URLProtocol, @unchecked Sendable {
     precondition(up.opacity == 1 && up.position.x == 0 && up.sublayers![0].contents != nil, "it's there at once, with its picture")
     precondition(abs(cards()[1].frame.maxX + 76) < 0.01 && abs(cards()[3].frame.minX - 76) < 0.01 && cards().allSatisfy { abs($0.frame.maxY) < 0.01 }, "the others stand beside it, on the same floor")
     precondition(cards().allSatisfy { $0.opacity == 1 } && cards().map { $0.sublayers!.last!.opacity } == [0.65, 0.4, 0, 0.4, 0.65], "nothing shows through them, and the ones beside it are in the dark")
+    // They can be reached from the route, and the one you reach stays under the pointer as it comes up.
+    precondition(peek.spot(CGPoint(x: 200, y: -100)) == .page(60, middle: 200) && peek.spot(CGPoint(x: 200, y: -10)) == .between && peek.spot(CGPoint(x: 72 + 200, y: -60)) == .between)
+    precondition(peek.spot(CGPoint(x: 320, y: -200)) == .away && peek.spot(CGPoint(x: 200, y: -230)) == .away && peek.spot(CGPoint(x: 700, y: -60)) == .away)
+    guard case .page(61, let middle) = peek.spot(CGPoint(x: 300, y: -60)) else { preconditionFailure("the one beside it") }
+    peek.room = { 0...900 }
+    peek.point(61, x: middle)
+    precondition(peek.spot(CGPoint(x: 300, y: -60)) == .page(61, middle: middle) && peek.spot(CGPoint(x: 200, y: -60)) == .page(60, middle: 200), "nothing else moved")
+    peek.room = { 0...400 }
     peek.point(62, x: 5)
     precondition(peek.root.position.x == 68, "it stays in the window")
     precondition(cards().first { $0.zPosition == 1 }!.position.x == 0)
@@ -82,6 +91,7 @@ private final class Engine: URLProtocol, @unchecked Sendable {
     peek.point(4, x: 200)
     try await Task.sleep(for: .milliseconds(100))
     precondition(asked == 0 && cards().allSatisfy { $0.backgroundColor == nil }, "only its number")
+    precondition(peek.spot(CGPoint(x: 200, y: -60)) == .away, "and there's nothing of it to press")
     print("ok   looking ahead along the route")
   }
 }

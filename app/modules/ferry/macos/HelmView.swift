@@ -50,6 +50,7 @@ final class HelmView: NSView {
     super.viewWillMove(toWindow: new)
     if new == nil {
       helm.hover(nil)
+      ledge.removeFromSuperview()
       helm.cancel(gone: true)
     }
   }
@@ -66,10 +67,21 @@ final class HelmView: NSView {
     trackingAreas.forEach(removeTrackingArea)
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
   }
-  override func mouseMoved(with event: NSEvent) { helm.hover(x(event)) }
-  override func mouseExited(with event: NSEvent) { helm.hover(nil) }
+  override func mouseMoved(with event: NSEvent) {
+    helm.hover(x(event))
+    if helm.looking { ledge.stand(over: self) }
+  }
+  override func mouseExited(with event: NSEvent) { reach(event) }
+  /// The pointer is somewhere else in the window, which may be on the pages standing over this.
+  fileprivate func reach(_ event: NSEvent) {
+    let at = convert(event.locationInWindow, from: nil)
+    if !bounds.contains(at) { helm.reach(at) }
+    if !helm.looking { ledge.removeFromSuperview() }
+  }
+  private let ledge = Ledge()
   override func mouseDown(with event: NSEvent) {
     helm.hover(nil)
+    ledge.removeFromSuperview()
     helm.press(x(event), reach: Helm.knob / 2)
   }
   override func mouseDragged(with event: NSEvent) { helm.move(x(event)) }
@@ -93,4 +105,55 @@ final class HelmView: NSView {
   override func accessibilityMaxValue() -> Any? { NSNumber(value: helm.place.total) }
   override func accessibilityPerformIncrement() -> Bool { helm.step(1) }
   override func accessibilityPerformDecrement() -> Bool { helm.step(-1) }
+}
+
+/// The pages over the route are drawn outside it, where it can't hear a pointer. This lies over the window while they're up. It
+/// takes a press on them, and everything else goes through it.
+final class Ledge: NSView {
+  private weak var route: HelmView?
+  private var pressed: Int?
+  private weak var beneath: NSView?
+
+  func stand(over route: HelmView) {
+    guard let all = route.window?.contentView, superview !== all else { return }
+    self.route = route
+    frame = all.bounds
+    autoresizingMask = [.width, .height]
+    setAccessibilityElement(false)
+    all.addSubview(self, positioned: .above, relativeTo: nil)
+  }
+  private func spot(_ event: NSEvent) -> Helm.Spot { route.map { $0.helm.above($0.convert(event.locationInWindow, from: nil)) } ?? .away }
+  private func page(_ event: NSEvent) -> Int? { if case .page(let page, _) = spot(event) { page } else { nil } }
+
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    guard let route, let superview else { return nil }
+    let at = route.convert(point, from: superview)
+    return !route.bounds.contains(at) && route.helm.above(at) != .away ? self : nil
+  }
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+  }
+  override func mouseMoved(with event: NSEvent) { route?.reach(event) }
+  override func mouseExited(with event: NSEvent) { route?.reach(event) }
+  override var mouseDownCanMoveWindow: Bool { false }
+  override func mouseDown(with event: NSEvent) { pressed = page(event) }
+  override func mouseUp(with event: NSEvent) {
+    defer { pressed = nil }
+    guard let route else { return }
+    guard let pressed, page(event) == pressed else { return route.reach(event) }
+    route.helm.hover(nil)
+    removeFromSuperview()
+    route.helm.jump(to: pressed)
+  }
+  /// Scrolling is reading on, so they go and the page moves.
+  override func scrollWheel(with event: NSEvent) {
+    if let all = superview {
+      route?.helm.hover(nil)
+      removeFromSuperview()
+      beneath = all.hitTest((all.superview ?? all).convert(event.locationInWindow, from: nil))
+    }
+    beneath?.scrollWheel(with: event)
+  }
 }

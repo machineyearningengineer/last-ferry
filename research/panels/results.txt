@@ -1,0 +1,100 @@
+Made with research/panels/score.rs, on an Apple M5 Max with macOS 27.2.1.
+
+Shown to the reader: only pages it’s at least 0.5 sure of
+             pages precision  recall   close   exact   order   wrong
+Grid            60     100.0   100.0   100.0   100.0   100.0       0
+Stack           60     100.0   100.0   100.0   100.0   100.0       0
+Bleed           60      95.5    72.6    72.3    68.3   100.0       9
+Dark            60     100.0   100.0   100.0   100.0   100.0       0
+Dirty           60     100.0    99.4    99.4    98.3   100.0       0
+Crossed         60      99.2    92.5    92.0    88.3   100.0       3
+Leaning         60     100.0    88.4    88.4    88.3   100.0       0
+Borderless      60      95.9    53.9    47.0    36.7   100.0      18
+Four            60     100.0   100.0   100.0   100.0   100.0       0
+Pinwheel        60     100.0   100.0   100.0   100.0   100.0       0
+Spread          60     100.0   100.0   100.0   100.0   100.0       0
+Strip           60      99.1    93.9    92.9    88.3   100.0       5
+Inset           60     100.0    71.3    71.3     0.0   100.0      60
+Overlap         60      87.0    22.1    13.1     6.7   100.0      21
+Touching        60         –     0.0     0.0     0.0       –       0
+Splash          60       0.0       –       –    98.3       –       1
+Blank           60         –       –       –   100.0       –       0
+Words           60         –       –       –   100.0       –       0
+Bare            60         –       –       –   100.0       –       0
+All           1140      99.2    85.1    84.2    77.5   100.0     117
+
+Everything it found, sure or not
+             pages precision  recall   close   exact   order   wrong
+Grid            60     100.0   100.0   100.0   100.0   100.0       0
+Stack           60     100.0   100.0   100.0   100.0   100.0       0
+Bleed           60      95.7    76.8    76.5    71.7   100.0       9
+Dark            60     100.0   100.0   100.0   100.0   100.0       0
+Dirty           60     100.0   100.0   100.0   100.0   100.0       0
+Crossed         60      99.2    96.6    96.1    93.3   100.0       3
+Leaning         60     100.0   100.0   100.0   100.0   100.0       0
+Borderless      60      92.9    66.8    56.2    40.0    97.8      27
+Four            60     100.0   100.0   100.0   100.0   100.0       0
+Pinwheel        60     100.0   100.0   100.0   100.0   100.0       0
+Spread          60     100.0   100.0   100.0   100.0   100.0       0
+Strip           60      99.1    95.8    94.7    90.0   100.0       5
+Inset           60     100.0    71.3    71.3     0.0   100.0      60
+Overlap         60      83.3    23.5    13.1     6.7   100.0      24
+Touching        60      50.0     0.5     0.5     0.0       –       1
+Splash          60       0.0       –       –    98.3       –       1
+Blank           60         –       –       –   100.0       –       0
+Words           60       0.0       –       –     0.0       –      60
+Bare            60         –       –       –   100.0       –       0
+All           1140      82.9    87.0    86.0    73.7    99.9     190
+
+Apple’s Vision, on the same pages
+             pages precision  recall   close   exact   order   wrong
+Grid            60      87.8    68.6    63.3    46.7   100.0      32
+Stack           60      89.4    75.7    72.8    60.0   100.0      24
+Bleed           60      49.0    39.6    36.9     1.7   100.0      59
+Dark            60      88.0    64.3    60.1    53.3   100.0      28
+Dirty           60      87.6    69.0    66.1    48.3   100.0      31
+Crossed         60      74.0    58.1    53.5    13.3    95.9      52
+Leaning         60      95.1    85.1    83.4    81.7   100.0      11
+Borderless      60      74.2    72.8    72.4    31.7   100.0      41
+Four            60      96.0    89.8    89.4    81.7    89.7      17
+Pinwheel        60      79.7    62.7    61.7    45.0    88.1      33
+Spread          60      65.2    40.0    35.9     8.3   100.0      55
+Strip           60      63.8    64.3    60.9    48.3   100.0      31
+Inset           60      94.8    60.8    59.3     0.0   100.0      60
+Overlap         60      50.3    38.0    29.6     1.7   100.0      59
+Touching        60      23.3     6.3     0.0     0.0       –      60
+Splash          60       0.0       –       –    58.3       –      25
+Blank           60         –       –       –   100.0       –       0
+Words           60       0.0       –       –    20.0       –      48
+Bare            60       0.0       –       –    31.7       –      41
+All           1140      73.2    60.1    56.8    38.5    98.0     707
+Vision: middle 9.3 ms, slowest 106.0 ms
+
+Time to find one page’s panels, in milliseconds. One core, and the picture is already open.
+Page      1600 × 2400   middle    6.1   slowest    7.3
+Spread    3200 × 2300   middle    8.5   slowest    9.4
+Strip      800 × 12000  middle   88.1   slowest  323.8
+Other work was running on this Mac at the time (load 19.55), so these are on the slow side.
+
+What each way of saying “sure enough” would cost, on the 760 pages it was tuned on
+at least   stepped   right   wrong
+    0.00       570     445     125
+    0.05       570     445     125
+    0.10       569     444     125
+    0.15       568     444     124
+    0.20       566     442     124
+    0.25       566     442     124
+    0.30       565     442     123
+    0.35       562     441     121
+    0.40       551     440     111
+    0.45       514     436      78
+    0.50       505     433      72
+    0.55       497     428      69
+    0.60       489     424      65
+    0.65       480     417      63
+    0.70       447     395      52
+    0.75       413     365      48
+    0.80       386     344      42
+    0.85       335     296      39
+    0.90       229     201      28
+    0.95       153     130      23
