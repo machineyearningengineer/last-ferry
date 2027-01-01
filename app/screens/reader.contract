@@ -505,6 +505,7 @@ component Reader:
     next: action
     discuss: action
   inject:
+    hushed: bool
     look: Look
   view:
     if it.way == "down":
@@ -541,7 +542,7 @@ component Reader:
                     column(width="100%", max-width="22rem"):
                       Go(says="Go on", press=next, off=false, id="go-on")
     else:
-      book-pages(keys=book_keys(), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, position="absolute", inset=0, testId="book")
+      book-pages(keys=(hushed ? "" : book_keys()), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, position="absolute", inset=0, testId="book")
 
 // Entering a page changes nothing until Go. Return and the button use the same check.
 component PageEntry:
@@ -624,17 +625,12 @@ component Bars:
     marked: bool
     starred: bool
     star: action
-    write: action
     back: action
     contents: action
     enter_page: action
-    share_page: action
     absent: number[5000]
     options: action
-    editions: action
     bookmark: action
-    copy_link: action
-    linking: bool
     link_note: string
     dragged: action
     dropped: action
@@ -660,7 +656,6 @@ component Bars:
     offering: bool
     keepJust: action
     berth: number
-    menu: string
     openAt: action
     pullable: bool
     beside_on: bool
@@ -673,8 +668,6 @@ component Bars:
   derive control_width = wide ? `${screen_width / 2 - screen_right - 24}px` : "100%"
   derive chapter_name = it.label == "" ? it.title : it.label
   derive page_count = drag == 0 && last > on ? `${on}–${last} of ${total}` : `${n} of ${total}`
-  derive can_share = !absent.includes(on) && it.all.slice(max(0, on - 1), on).some(p => p.opens)
-  derive can_share_last = last > on && !absent.includes(last) && it.all.slice(max(0, last - 1), last).some(p => p.opens)
   derive along = total > 1 ? min(1, max(0, (peeked - 1) / (total - 1))) : 0
   // Looking ahead asks nobody else’s computer for anything, so an online chapter has only the number.
   derive away = (it.release ?? "").startsWith("online.")
@@ -761,23 +754,43 @@ component Bars:
               else:
                 column(id="reader-links-at"):
                   Round(icon="icon.more", says="More chapter actions", press=openAt("chapter", "reader-links-at"), off=false, id="reader-links")
-    if menu == "chapter":
-      Menu(says="Chapter actions", wide=232, tall=(16 + 10 * row_tall(mac)), id="reader-menu"):
-        column(padding=8):
-          if can_share:
-            MenuRow(id="reader-write", says=`Write on page ${on}`, icon="icon.marker", picked="", off=false, run=write(on))
-          if can_share_last:
-            MenuRow(id="reader-write-last", says=`Write on page ${last}`, icon="icon.marker", picked="", off=false, run=write(last))
-          if can_share:
-            MenuRow(id="reader-share-page", says=(last > on ? `Share page ${on}` : "Share page"), icon="icon.share", picked="", off=false, run=share_page(on))
-          if can_share_last:
-            MenuRow(id="reader-share-last", says=`Share page ${last}`, icon="icon.share", picked="", off=false, run=share_page(last))
-          MenuRow(id="reader-copy-page", says=`Copy page ${on} link`, icon="icon.link", picked="", off=linking, run=copy_link(on))
-          if last > on:
-            MenuRow(id="reader-copy-last", says=`Copy page ${last} link`, icon="icon.link", picked="", off=linking, run=copy_link(last))
-          MenuRow(id="reader-copy-chapter", says="Copy chapter link", icon="icon.link", picked="", off=linking, run=copy_link(0))
-          MenuTear()
-          MenuRow(id="reader-star", says=(starred ? "Take the star off this chapter" : "Star this chapter"), icon=(starred ? "icon.starred" : "icon.star"), picked="", off=false, run=star)
-          MenuRow(id="reader-discuss", says="Discuss this chapter", icon="icon.talk", picked="", off=false, run=discuss)
-          if !it.others.isEmpty():
-            MenuRow(id="editions-here", says="Other editions", icon="icon.copies", picked="", off=false, run=editions)
+
+// What you can do with the chapter you're reading, from its bar.
+component ChapterMenu:
+  props:
+    it: Open
+    on: number
+    last: number
+    absent: number[5000]
+    linking: bool
+    starred: bool
+    write: action
+    share_page: action
+    copy_link: action
+    star: action
+    discuss: action
+    editions: action
+  inject:
+    mac: bool
+  derive can_share = !absent.includes(on) && it.all.slice(max(0, on - 1), on).some(p => p.opens)
+  derive can_share_last = last > on && !absent.includes(last) && it.all.slice(max(0, last - 1), last).some(p => p.opens)
+  view:
+    Menu(says="Chapter actions", wide=232, tall=(16 + 10 * row_tall(mac)), id="reader-menu"):
+      column(padding=8):
+        if can_share:
+          MenuRow(id="reader-write", says=`Write on page ${on}`, icon="icon.marker", picked="", off=false, run=write(on))
+        if can_share_last:
+          MenuRow(id="reader-write-last", says=`Write on page ${last}`, icon="icon.marker", picked="", off=false, run=write(last))
+        if can_share:
+          MenuRow(id="reader-share-page", says=(last > on ? `Share page ${on}` : "Share page"), icon="icon.share", picked="", off=false, run=share_page(on))
+        if can_share_last:
+          MenuRow(id="reader-share-last", says=`Share page ${last}`, icon="icon.share", picked="", off=false, run=share_page(last))
+        MenuRow(id="reader-copy-page", says=`Copy page ${on} link`, icon="icon.link", picked="", off=linking, run=copy_link(on))
+        if last > on:
+          MenuRow(id="reader-copy-last", says=`Copy page ${last} link`, icon="icon.link", picked="", off=linking, run=copy_link(last))
+        MenuRow(id="reader-copy-chapter", says="Copy chapter link", icon="icon.link", picked="", off=linking, run=copy_link(0))
+        MenuTear()
+        MenuRow(id="reader-star", says=(starred ? "Take the star off this chapter" : "Star this chapter"), icon=(starred ? "icon.starred" : "icon.star"), picked="", off=false, run=star)
+        MenuRow(id="reader-discuss", says="Discuss this chapter", icon="icon.talk", picked="", off=false, run=discuss)
+        if !it.others.isEmpty():
+          MenuRow(id="editions-here", says="Other editions", icon="icon.copies", picked="", off=false, run=editions)

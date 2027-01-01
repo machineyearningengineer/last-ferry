@@ -184,6 +184,7 @@ members App:
 component Side:
   slot
   props:
+    behind: bool
     left: bool
     x: number
     wide: number
@@ -211,7 +212,7 @@ component Side:
     mac: bool
     reduced: bool
   view:
-    column(position="absolute", left=x, top=0, bottom=0, width=wide, box-sizing="border-box", background-color=(!over ? look.bg : paper == "white" ? look.pale : look.night), opacity=(dimmed ? 0.4 : 1), padding-top=(over || mac ? "0px" : "var(--exact-safe-area-inset-top)"), animation=(reduced ? "none" : left ? "sideInLeft 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "sideInRight 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), role="group", aria-label=(says == "" ? "Beside" : says), testId="side-two"):
+    column(position="absolute", z-index=0, inert=behind, left=x, top=0, bottom=0, width=wide, box-sizing="border-box", background-color=(!over ? look.bg : paper == "white" ? look.pale : look.night), opacity=(dimmed ? 0.4 : 1), padding-top=(over || mac ? "0px" : "var(--exact-safe-area-inset-top)"), animation=(reduced ? "none" : left ? "sideInLeft 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "sideInRight 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), role="group", aria-label=(says == "" ? "Beside" : says), testId="side-two"):
       if !over:
         row(width="100%", min-height=(mac ? 52 : 56), box-sizing="border-box", flex-shrink=0, padding=`0 12px 0 ${top}px`, align-items="center", gap=4):
           if deep:
@@ -241,20 +242,6 @@ keyframes sideInRight:
 keyframes sideInLeft:
   from translate="-32px 0" opacity=0
   to translate="0 0" opacity=1
-
-// A menu measures itself against the page. In here, this side is the page.
-component Hung:
-  slot
-  props:
-    wide: number
-    x: number
-    from: Near
-    whole: Screen
-  provide:
-    screen = Screen(prefersReducedMotion=whole.prefersReducedMotion, width=wide, height=whole.height, safeAreaTop=whole.safeAreaTop, safeAreaLeft=0, safeAreaRight=0, safeAreaBottom=whole.safeAreaBottom, keyboardHeight=whole.keyboardHeight)
-    near = Near(x=(from.x - x), y=from.y, width=from.width, height=from.height)
-  view:
-    children
 
 // Everything there is to put here.
 component PaneChoose:
@@ -486,13 +473,13 @@ component SideDrop:
   derive across = open ? wide : 28
   view:
     if kind == "chapter":
-      column(position="absolute", left=from, top=0, bottom=0, width=across, dropAccept="x-exact/chapter", drop=land, dragenter=enter, dragleave=out, testId="two-drop"):
+      column(position="absolute", z-index=3, left=from, top=0, bottom=0, width=across, dropAccept="x-exact/chapter", drop=land, dragenter=enter, dragleave=out, testId="two-drop"):
         SidePlace(open=open, over=over, tall=tall, says=says)
     elif kind == "comic":
-      column(position="absolute", left=from, top=0, bottom=0, width=across, dropAccept="x-exact/comic", drop=land, dragenter=enter, dragleave=out, testId="two-drop"):
+      column(position="absolute", z-index=3, left=from, top=0, bottom=0, width=across, dropAccept="x-exact/comic", drop=land, dragenter=enter, dragleave=out, testId="two-drop"):
         SidePlace(open=open, over=over, tall=tall, says=says)
     else:
-      column(position="absolute", left=from, top=0, bottom=0, width=across, dropAccept="x-exact/pane", drop=land, dragenter=enter, dragleave=out, testId="two-drop"):
+      column(position="absolute", z-index=3, left=from, top=0, bottom=0, width=across, dropAccept="x-exact/pane", drop=land, dragenter=enter, dragleave=out, testId="two-drop"):
         SidePlace(open=open, over=over, tall=tall, says=says)
 
 component SidePlace:

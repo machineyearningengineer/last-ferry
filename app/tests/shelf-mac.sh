@@ -171,6 +171,7 @@ test "empty views keep the same toolbar and actions on a Mac":
   clock data
   expect tree has "shelf-menu"
   expect tree has "add"
+  tap "dismiss-menu"
   tap "other"
   clock data
   expect tree has "settings-open"
@@ -239,13 +240,14 @@ test "shelf commands hang from their own buttons":
   expect layout "marks" height == 36
   expect tree has "batch-open"
   expect tree missing "add-another"
+  tap "dismiss-menu"
   tap "new"
   clock data
   expect layout "shelf-menu" left == layout "new" left within 0.5
   expect tree has "add-another"
   expect tree missing "marks"
 
-test "search dismisses a menu in a small window":
+test "a click away closes a menu in a small window":
   size 480x360
   answer call "find" with {"series":[],"guess":false}
   clock data
@@ -253,8 +255,9 @@ test "search dismisses a menu in a small window":
   clock data
   expect layout "shelf-menu" left >= 16
   expect layout "shelf-menu" bottom <= 344
-  tap "search-open"
+  tap "dismiss-menu"
   expect tree missing "shelf-menu"
+  tap "search-open"
 
 test "a narrow shelf slides the list over the covers":
   size 800x700
@@ -266,7 +269,7 @@ test "a narrow shelf slides the list over the covers":
   clock settle
   expect tree missing "peeking"
 
-test "More replaces the temporary drawer and a second tap dismisses it":
+test "More replaces the temporary drawer and a click away only closes it":
   size 800x700
   clock data
   tap "rail-open"
@@ -277,7 +280,7 @@ test "More replaces the temporary drawer and a second tap dismisses it":
   clock settle
   expect tree missing "peeking"
   expect layout "shelf-menu" left == layout "other" left within 0.5
-  tap "other"
+  tap "dismiss-menu"
   expect tree missing "shelf-menu"
 
 test "the right inspector can close without losing the left rail":

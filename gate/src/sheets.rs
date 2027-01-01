@@ -1,7 +1,7 @@
 //! How anything opens over a page: one bar, one menu, one sheet that moves through stages, and one main button at a time.
 
 /// What keeps a page alive that loaded, or changed, behind another. The note above the pages in app.contract says why.
-const OFF: &str = "inert=(e.id != top(nav).id)";
+pub(crate) const OFF: &str = "inert=(e.id != top(nav).id || front == \"menu\")";
 
 /// Everything in the app's screens that would open or name a sheet in a way of its own. `all` is every screen and its words.
 pub(crate) fn astray(all: &[(String, String)]) -> Vec<String> {
@@ -65,7 +65,7 @@ fn sheet(line: &str) -> Option<&str> {
     let (name, rest) = line.trim_start().split_once(" \"/")?;
     (rest.contains(" modal") && name.bytes().all(|b| b.is_ascii_lowercase())).then_some(name)
 }
-fn deep(line: &str) -> usize {
+pub(crate) fn deep(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 /// Whether the block a line is in belongs to a Mac.

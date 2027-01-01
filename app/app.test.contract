@@ -1219,7 +1219,7 @@ test "a menu left open in the reader doesn't hold the shelf still":
   clock settle
   expect state release == ""
   expect state menu_open == ""
-  expect state menu_there == false
+  expect state front == "bare"
   expect state keys_at == "home"
   tap "series-1"
   clock settle
