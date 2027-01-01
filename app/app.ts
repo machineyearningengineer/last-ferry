@@ -1,6 +1,10 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, fill, folder, hug, lingers, notebookPlace, open, pointed, save, uncarry, unveil } from "local/ferry";
+import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, save, uncarry, unveil } from "local/ferry";
 
+// What each key from A to Z types here.
+export async function typedHere(): Promise<string> {
+  return letters();
+}
 // Where the pointer is in the window, so a menu opens where you clicked. Noughts, if it isn't over it.
 export async function pointedAt(_id: string, _n: number): Promise<{ x: number; y: number; width: number; height: number }> {
   const [x, y] = (await pointed()).split(" ").map(Number);
@@ -399,10 +403,10 @@ export async function chapter(release: string, opening: number, linked: boolean)
     });
     const {rows,shift,shifted} = await pairs(all,state.pairs ?? "",null);
     return {release, gaps:[], asks:false, id, title:label, label, name:names.join(" · "), maker, lang:"", series:state.series || (listing.title ?? null),
-      all, usual:mostly(all), book:cut(all,rows),firsts:firsts(rows),shift,shifted,way,chosen:state.way!=="auto",start:state.page,opening,marks:state.marks,
+      all, usual:mostly(all), book:cut(all,rows),firsts:firsts(rows),shift,shifted,way,leftward:state.way==="rtl",chosen:state.way!=="auto",start:state.page,opening,marks:state.marks,
       others:[],before,after,missing:0,elsewhere:null};
   }
-  const { series_id, rows, pages, before, after, others, way, way_chosen, marks, shifted, ...it } = await act("pages", { release });
+  const { series_id, rows, pages, before, after, others, way, leftward, way_chosen, marks, shifted, ...it } = await act("pages", { release });
   // It's only listed until somebody opens it. Then it comes, with the two after it, so there's something to read on a train.
   if (!linked && it.away === "asleep") await act("resume", { id: release, ahead: 2 });
   else if (!linked && after?.away === "asleep") await act("resume", { id: after.release, ahead: 1 });
@@ -411,7 +415,7 @@ export async function chapter(release: string, opening: number, linked: boolean)
   // Somebody who finished it is reading it again, so they start from the beginning, or at a page that was fixed since.
   const start = it.done && it.fixed?.length ? it.fixed[0] : it.page === null || (it.done && it.page >= all.length) ? 1 : it.page;
   return {
-    release: it.release, gaps: it.missing, asks: it.asks, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, usual: mostly(all), book: cut(all, rows), firsts: firsts(rows), shift: "", shifted, way, chosen: way_chosen, start, opening, marks,
+    release: it.release, gaps: it.missing, asks: it.asks, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, usual: mostly(all), book: cut(all, rows), firsts: firsts(rows), shift: "", shifted, way, leftward, chosen: way_chosen, start, opening, marks,
     others: others.map(edition), before: before && edition(before), after: after && edition(after), missing: after?.missing ?? 0,
     elsewhere: it.elsewhere.at(0) ?? null,
   };

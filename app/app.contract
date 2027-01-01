@@ -2671,7 +2671,7 @@ component App:
                 elif showing == "rail":
                   Rail(sources=hosts, browse_source=browseSource, connect=toServers, hold=placeMenu, all=parts_out, show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
                 elif showing == "keys":
-                  KeyList(under=top(below).name, edge=(20 + gutter), tall=tall)
+                  KeyList(under=top(below).name, edge=(20 + gutter), tall=tall, letters=letters_here)
                 elif showing == "sent":
                   SentList(it=(sent_ready ? sent_preview : none), edge=(20 + gutter), tall=tall, busy=(pending(sent_file) || pending(sent_preview) || pending(sent_kept)), wrong=sent_wrong, choose=pickList, accept=keepList)
                 elif showing == "batch":

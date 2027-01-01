@@ -15,7 +15,7 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
 // Exercise the real AppKit page stage, offscreen. No engine, real library, or app window.
 @main struct CheckReader {
   // What the screen gives it, in the same words as `screens/keys.contract`.
-  private static let keys = ["ArrowLeft\tturn-left", "ArrowRight\tturn-right", "Space\tread-on", "PageDown\tread-on", "Shift+Space\tread-back", "Enter\tbars", "Meta+f\tfind", "Meta+g\tpage", "Meta+Enter\treturn", "Shift+ArrowLeft\tchapter-left", "Shift+ArrowRight\tchapter-right", "l\tturn-right", "h\tturn-left", "L\tchapter-right", "z\tzoom", "Escape\tleave", "+\tcloser", "-\tfurther", "Meta+0\tfit"]
+  private static let keys = ["ArrowLeft\tturn-left", "ArrowRight\tturn-right", "Space\tread-on", "PageDown\tread-on", "Shift+Space\tread-back", "Enter\tbars", "Meta+f\tfind", "Meta+g\tpage", "Meta+Enter\treturn", "Shift+ArrowLeft\tchapter-left", "Shift+ArrowRight\tchapter-right", "l\tturn-right", "h\tturn-left", "L\tchapter-right", "KeyA\tturn-left", "KeyD\tturn-right", "KeyQ\tchapter-left", "KeyE\tchapter-right", "z\tzoom", "Escape\tleave", "+\tcloser", "-\tfurther", "Meta+0\tfit"]
     + (0...9).map { "\($0)\ttenth" }
   static let told = keys.map { $0 + "\tSays" }.joined(separator: "\n")
   @MainActor static func checkReader() -> Stage {
@@ -38,9 +38,9 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
       stage.show(look, keys: Self.told, taps: true, go: (1, 0))
       stage.layoutSubtreeIfNeeded()
     }
-    func key(_ text: String, _ flags: NSEvent.ModifierFlags = [], repeated: Bool = false) {
+    func key(_ text: String, _ flags: NSEvent.ModifierFlags = [], repeated: Bool = false, at place: UInt16 = 127) {
       let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
-        windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: repeated, keyCode: 0)!
+        windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: repeated, keyCode: place)!
       stage.keyDown(with: event)
     }
     show()
@@ -110,6 +110,14 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     precondition(on == 2)
     key("q")
     precondition(on == 2 && shortcuts.count == 13)
+    // The left hand's go by where they are, whatever they type. Here that's Russian.
+    key("\u{432}", at: 2)
+    precondition(on == 3, "The key where D is turns to the right")
+    key("\u{444}", at: 0)
+    precondition(on == 2, "The key where A is turns to the left")
+    next = 0
+    key("\u{443}", at: 14)
+    precondition(next == 1 && on == 2, "The key where E is goes a chapter to the right")
     key("l")
     // Close up, an arrow moves around the page, and Escape steps back before it leaves.
     key("+")

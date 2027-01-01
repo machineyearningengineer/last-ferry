@@ -46,6 +46,14 @@ fn way(chosen: Option<Way>, leftward: bool, pages: &[Size], series: Option<Way>)
         None => series.unwrap_or(Way::Ltr),
     }
 }
+/// Whether going on means going left, even while it's a strip, so one hand always goes on and the other always goes back.
+fn onward_is_left(chosen: Option<Way>, leftward: bool, series: Option<Way>) -> bool {
+    match chosen {
+        Some(Way::Rtl) => true,
+        Some(Way::Ltr) => false,
+        _ => leftward || series == Some(Way::Rtl),
+    }
+}
 /// Enough to open one edition, and to tell it from the others.
 fn link(work: &Work) -> Value {
     let number = |n: Option<u32>| n.map(chapter::shown);
@@ -154,6 +162,7 @@ pub(crate) fn chapter(shelf: &Shelf, work: &Work) -> R<Value> {
     out["rows"] = json!(spread::rows(&sizes, spread::covered(&found), shift));
     out["shifted"] = shift.moves(&sizes).into();
     out["way"] = way(chosen, work.leftward, &sizes, leans).name().into();
+    out["leftward"] = onward_is_left(chosen, work.leftward, leans).into();
     Ok(out)
 }
 /// Where you are in everything you've opened, for our own page in a browser.
