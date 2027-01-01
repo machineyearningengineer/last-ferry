@@ -49,6 +49,8 @@ const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tm
   T("where a copy in the open tells them all of it", open.r.here === 1 && open.found.length === open.of, open.found.join(", ")) }
 
 // Count private lines, including the one that brings the lists. Every chapter has four different pages and a repeat.
+// After two seconds on a chapter they're asked again what they have. If that answer is late its line stays behind, so a slow
+// computer may open one more for every two seconds. A line for each page would be 25.
 { const dir = `${tmp}/short`; mkdirSync(dir)
   for (let n = 1; n <= 6; n++) {
     const cover = picture()
@@ -60,8 +62,8 @@ const anybody = (who, ...off) => new Promise(ok => spawn(FERRY, ["public", `${tm
     for (const s of [a, b]) s.on("error", () => {})
     a.pipe(b); b.pipe(a)
   }))
-  const r = await copy(short.link.replace(/:\d+/, `:${port}`))
-  T("the next chapter uses the same private lines", r.code === 0 && r.here === 6 && lines <= 5, `${lines} lines, ${r.here} chapters`) }
+  const began = Date.now(), r = await copy(short.link.replace(/:\d+/, `:${port}`)), took = (Date.now() - began) / 1000
+  T("the next chapter uses the same private lines", r.code === 0 && r.here === 6 && lines <= Math.min(5 + Math.floor(took / 2), 20), `${lines} lines, ${r.here} chapters, ${took.toFixed(1)} s`) }
 
 // Another program, written by other people, on the other end.
 const dial = more => new Promise(ok => { const s = secure({ port: ann.port, host: "127.0.0.1", rejectUnauthorized: false, ...more }, () => ok(s)); s.on("error", e => ok({ refused: e.code ?? e.message })) })
