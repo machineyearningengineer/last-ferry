@@ -46,6 +46,8 @@ component Settings:
     broad: bool
     breadth: string
     set_breadth: action
+    leap: string
+    set_leap: action
     opens: bool
     set_opens: action
     just: bool
@@ -61,6 +63,8 @@ component Settings:
             text("Ferry couldn’t save the reading direction. Choose it again.", role="alert", class=Small, color=look.alarm, testId="way-error")
         if strip && broad:
           Names(says="Width", all=[Pick(id="narrow", says="Narrow", icon=""), Pick(id="medium", says="Medium", icon=""), Pick(id="wide", says="Wide", icon="")], is=breadth, pick=set_breadth, id="breadth")
+        if strip:
+          Names(says=(mac ? "How far a click or Space scrolls" : "How far a tap scrolls"), all=[Pick(id="half", says="Half a screen", icon=""), Pick(id="most", says="Most of it", icon=""), Pick(id="whole", says="All of it", icon="")], is=leap, pick=set_leap, id="leap")
         if !strip:
           Choice(says="Page turn", all=[Pick(id="curl", says="Curl", icon="icon.curl"), Pick(id="slide", says="Slide", icon="icon.slide"), Pick(id="fade", says="Fade", icon="icon.fade"), Pick(id="none", says="None", icon="icon.still")].filter(p => !mac || p.id != "curl"), is=style, pick=set_style, id="style", low=low)
         if !strip || broad || loose:
@@ -69,7 +73,7 @@ component Settings:
         column(gap=(low ? 4 : 12)):
           if mac:
             Switch(says="Just the page", more="The window fits what you read, and your desktop dims", on=just, flip=set_just, id="just")
-          Switch(says=`${mac ? "Click" : "Tap"} the sides to ${strip ? "scroll" : "turn"}`, more=hands(mac, taps, strip), on=taps, flip=set_taps, id="taps")
+          Switch(says=`${mac ? "Click" : "Tap"} ${strip ? "the top or bottom to scroll" : "the sides to turn"}`, more=hands(mac, taps, strip), on=taps, flip=set_taps, id="taps")
           if wide && !strip:
             Switch(says="Two pages side by side", more="", on=pair, flip=set_pair, id="pair")
             if inside && broad && pair:

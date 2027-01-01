@@ -52,10 +52,11 @@ static int below(int n) { return (int)(next() % (uint64_t)n); }
 @implementation Seen
 @end
 
+/// Not the dark behind "Just the page". It fills the screen once Ferry is the app being used, and it's nobody's to press.
 static NSWindow *front(void) {
   NSWindow *main = nil;
   for (NSWindow *w in NSApp.windows)
-    if (w.visible && w.frame.size.height > 300 && !w.sheetParent && (!main || w.frame.size.width > main.frame.size.width)) main = w;
+    if (w.visible && (w.styleMask & NSWindowStyleMaskTitled) && w.frame.size.height > 300 && !w.sheetParent && (!main || w.frame.size.width > main.frame.size.width)) main = w;
   while (main.attachedSheet) main = main.attachedSheet;
   return main;
 }
@@ -342,6 +343,8 @@ static void contain(void) {
   put(NSMenu.class, @selector(popUpMenuPositioningItem:atLocation:inView:), ^BOOL(id _, id item, NSPoint at, id v) { return NO; });
   putClass(NSMenu.class, @selector(popUpContextMenu:withEvent:forView:), ^(id _, id menu, id event, id v) {});
   put(NSApplication.class, @selector(terminate:), ^(id _, id from) {});
+  // As if somebody were using it, which puts the dark behind "Just the page". Not on your own Mac unless you ask, because you'd see it.
+  if (getenv("WALK_USED")) put(NSApplication.class, @selector(isActive), ^BOOL(id _) { return YES; });
   put(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id _, BOOL all) {});
   NSPasteboard *ours = [NSPasteboard pasteboardWithUniqueName];
   putClass(NSPasteboard.class, @selector(generalPasteboard), ^id(id _) { return ours; });
@@ -350,7 +353,7 @@ static void contain(void) {
 static void begin(double until) {
   atomic_store(&beat, now());
   NSWindow *w = nil;
-  for (NSWindow *one in NSApp.windows) if (one.frame.size.height > 300) w = one;
+  for (NSWindow *one in NSApp.windows) if ((one.styleMask & NSWindowStyleMaskTitled) && one.frame.size.height > 300) w = one;
   // A real window, behind everything, so nothing on the screen changes.
   if (w && !w.visible) [w orderBack:nil];
   if (w.visible && !wrong(YES)) {
