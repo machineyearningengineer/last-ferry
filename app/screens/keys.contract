@@ -90,7 +90,7 @@ members App:
   derive keys_at = front == "menu" ? "menu" : front == "sheet" || front == "bar" ? "sheet" : greeting ? "first" : desk > 0 && top(nav).name == "read" && !(side_by && two_on) ? "desk" : side_by && two_on ? (two_strip ? "strip" : "read") : top(nav).name == "read" ? (strip ? "strip" : "read") : top(nav).name
   mutation key_sent as shape bool queue
   // What's printed on your keyboard, so the list says the keys you'd look for.
-  resource letters_here = typedHere() as shape string else empty() when showing == "keys"
+  resource letters_here = typedHere() as shape string else empty() when showing == "keys" || hinting
   action pressed_key(key: string, e: KeyboardEvent):
     stopPropagation()
     let its = key_for(every_key(), keys_at, chord(key, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey), spot(key, e.code, e.shiftKey, e.ctrlKey || e.altKey || e.metaKey))
@@ -108,6 +108,7 @@ members App:
     keyed_menu = true
     toggleMenu(which)
   action runKey(id: string):
+    hintUsed(id)
     if keys_at == "strip" && ["zoom", "fit", "closer", "further"].includes(id):
       if !mac:
         widen(id)

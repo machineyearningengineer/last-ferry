@@ -20,6 +20,8 @@ import ExactAppModules
   private(set) var keyed = false
   /// Looking for what can be reached moves the focus for a moment. Nobody needs to see that.
   private var looking = false
+  /// Told what was pressed, or that Tab went somewhere.
+  var felt: (@MainActor (String) -> Void)?
   /// What was on before, newest last, so coming back to a page finds your place.
   private var trail: [String] = []
   /// Where you were in each part of the window.
@@ -30,6 +32,7 @@ import ExactAppModules
     heard = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
       self?.keyed = event.type == .keyDown
       if event.type == .keyDown { self?.mend() }
+      if event.type == .leftMouseDown { self?.pressed(event) }
       if event.type == .keyDown, self?.tab(event) == true || self?.typed(event) == true { return nil }
       self?.draw()
       return event
@@ -63,7 +66,16 @@ import ExactAppModules
   private func tab(_ event: NSEvent) -> Bool {
     guard event.keyCode == 48, !NSApp.isFullKeyboardAccessEnabled, (event.window ?? window) === window, !(window?.firstResponder is Stage),
           event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return false }
-    return go(event.modifierFlags.contains(.shift) ? "part-back" : "part-on")
+    let way = event.modifierFlags.contains(.shift) ? "part-back" : "part-on"
+    felt?(way)
+    return go(way)
+  }
+  /// The nearest thing with a name to where the pointer is.
+  private func pressed(_ event: NSEvent) {
+    guard let window, event.window === window, let all = window.contentView else { return }
+    var view = all.hitTest(all.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
+    while let one = view, one.accessibilityIdentifier().isEmpty { view = one.superview }
+    felt?(view?.accessibilityIdentifier() ?? "")
   }
 
   /// Down from what you typed goes to what it found, and so does Return in a search. Escape leaves what you're typing in, and the
@@ -373,6 +385,10 @@ import ExactAppModules
 final class FocusRing: LocalFerry_FocusRing {
   private let spot = ExactNativeView()
   override var view: ExactNativeView { spot }
+  override init(events: ExactNativeEvents) {
+    super.init(events: events)
+    Steer.shared.felt = { [weak self] in try? self?.emitFelt($0) }
+  }
   override func update(_ props: Props) {
     Steer.shared.paint = Steer.Coat(line: props.line, edge: props.edge, round: CGFloat(Double(props.round.dropLast(2)) ?? 0))
   }
