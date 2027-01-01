@@ -62,6 +62,7 @@ struct FlowCover: Equatable {
 }
 struct FlowLook: Equatable {
   var base = "", bg = "", rule = "", ink = "", sub = "", night = "", lamp = "", lit = "", corner = ""
+  var tint: CoverTint?
 }
 
 /// A layer that can be asked for a picture of itself. On a Mac a picture of a window leaves out whatever is turned in space.
@@ -223,12 +224,13 @@ final class Turned: CALayer {
   let layer = CALayer(), shade = CALayer()
   private let tide = CALayer(), art = CALayer(), rim = CAShapeLayer(), wave = CAShapeLayer(), lamp = CALayer()
   private var now = FlowCover(), size = CGSize.zero, load: Task<Void, Never>?
-  private let round: CGFloat
+  private let round: CGFloat, tint: CoverTint?
   private var behind: [Card] = []
   private let makeBack: () -> Card
 
   init(_ look: FlowLook, dark: Bool, scale: CGFloat) {
     makeBack = { Card(look, dark: dark, scale: scale) }
+    tint = look.tint
     func paint(_ said: String) -> CGColor { Paint.read(said, dark: dark) }
     round = CGFloat(Double(look.corner.replacingOccurrences(of: "px", with: "")) ?? Corner.cover)
     layer.allowsEdgeAntialiasing = true
@@ -310,12 +312,12 @@ final class Turned: CALayer {
     }
     guard missing else { return }
     let from = "\(base)/f/\(it.cover)"
-    if let ready = Prints.shared.now(from, most: 800) { return art.contents = ready.image }
-    load = Task { [weak self] in
+    if let ready = Prints.shared.now(from, most: 800, tint: tint) { return art.contents = ready.image }
+    load = Task { [weak self, tint] in
       // Somebody rushing past a thousand covers doesn't need any of them.
       try? await Task.sleep(for: .milliseconds(60))
       guard !Task.isCancelled else { return }
-      let ready = await Prints.shared.get(from, most: 800)
+      let ready = await Prints.shared.get(from, most: 800, tint: tint)
       // A cancelled request may already have a replacement. Leave its handle alone.
       guard !Task.isCancelled, let self else { return }
       self.load = nil
@@ -352,6 +354,7 @@ final class Turned: CALayer {
 struct SpineLook: Equatable {
   var title = "", more = "", cover = "", part = 1.0, top = 0.0
   var ink = "", sub = "", rule = "", pale = "", night = "", font = "", corner = ""
+  var tint: CoverTint?
 }
 /// The back of a book: its colour from its cover, a piece of the cover at the foot, and its name running down it.
 @MainActor final class SpinePainter {
@@ -363,9 +366,9 @@ struct SpineLook: Equatable {
   func show(_ new: SpineLook) {
     let retry = !new.cover.isEmpty && print == nil && load == nil
     guard new != look || retry else { return }
-    let old = look.cover
+    let old = look
     look = new
-    if old != new.cover || retry { fetch() }
+    if old.cover != new.cover || old.tint != new.tint || retry { fetch() }
     again()
   }
   func close() {
@@ -377,10 +380,10 @@ struct SpineLook: Equatable {
     print = nil
     let from = look.cover
     guard !from.isEmpty else { return }
-    print = Prints.shared.now(from, most: 240)
+    print = Prints.shared.now(from, most: 240, tint: look.tint)
     if print != nil { return }
-    load = Task { [weak self] in
-      let ready = await Prints.shared.get(from, most: 240)
+    load = Task { [weak self, tint = look.tint] in
+      let ready = await Prints.shared.get(from, most: 240, tint: tint)
       guard !Task.isCancelled, let self else { return }
       self.load = nil
       guard let ready else { return }

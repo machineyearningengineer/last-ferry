@@ -166,11 +166,11 @@ private extension ExactNativeView {
   private var drawn = 0, closing: Double?, gone: Double?, shut: Double?
   private var home: Slip?
   /// How long the cover waits for the page under it. A server takes longer than a disk.
-  private var patience: Double { table.cover.hasPrefix(Self.kept) ? 2.5 : 1.2 }
+  private var patience: Double { table.cover.hasPrefix(Prints.own) ? 2.5 : 1.2 }
 
   /// No, if somebody can't see it or doesn't want it, or the cover isn't on the screen.
   static func take(_ cover: String) async -> Bool {
-    guard now == nil, !Table.calm, Slips.find(cover) != nil, let press = await Slips.press.value, let picture = await Self.picture(cover, most: 1400, press.chip)?.texture else { return false }
+    guard now == nil, !Table.calm, Slips.find(cover) != nil, let press = await Slips.press.value, let picture = await Self.picture(cover, most: 1400, tint: CoverTint.now, press.chip)?.texture else { return false }
     // It may have been scrolled away since.
     guard now == nil, let slip = Slips.find(cover), let table = Table(over: slip, cover: cover, back: false, chip: press.chip) else { return false }
     let taken = Taken(press, table, picture)
@@ -182,7 +182,7 @@ private extension ExactNativeView {
   }
   /// Closes the book that's being read. Once this has answered, what's underneath can change without being seen.
   static func put(_ cover: String) async -> Bool {
-    guard now == nil, !Table.calm, reader?.spread != nil || strip?.there == true, let press = await Slips.press.value, let picture = await Self.picture(cover, most: 1400, press.chip)?.texture else { return false }
+    guard now == nil, !Table.calm, reader?.spread != nil || strip?.there == true, let press = await Slips.press.value, let picture = await Self.picture(cover, most: 1400, tint: CoverTint.now, press.chip)?.texture else { return false }
     guard now == nil, let under: ExactNativeView = reader ?? strip?.slip, let table = Table(over: under, cover: cover, back: true, chip: press.chip) else { return false }
     let taken = Taken(press, table, picture)
     let size = CGSize(width: 200 * shape, height: 200)
@@ -351,20 +351,9 @@ private extension ExactNativeView {
   }
   /// Nothing writes to it once it's made, so it can go anywhere.
   private struct Print: @unchecked Sendable { let texture: MTLTexture }
-  /// A cover that came from a server is a file the app keeps for its screens, and the engine doesn't have it.
-  private nonisolated static let kept = "app:/tmp/"
-  private nonisolated static func bytes(_ at: String) async -> Data? {
-    if StreamPages.online(at) { return try? await StreamPages.shared.bytes(at) }
-    guard at.hasPrefix(kept) else {
-      guard let url = URL(string: at) else { return nil }
-      return try? await URLSession.shared.data(from: url).0
-    }
-    let file = URL(filePath: NSTemporaryDirectory()).appending(path: Bundle.main.bundleIdentifier ?? "page.lastferry.app").appending(path: at.dropFirst(kept.count))
-    return await Waiting.run { try? Data(contentsOf: file) }
-  }
-  private nonisolated static func picture(_ at: String, most: Int, _ chip: MTLDevice) async -> Print? {
-    guard let data = await bytes(at), let image = await unpack(data, most: most) else { return nil }
-    return await print(image, chip)
+  private nonisolated static func picture(_ at: String, most: Int, tint: CoverTint? = nil, _ chip: MTLDevice) async -> Print? {
+    guard let data = await Prints.bytes(at), let image = await unpack(data, most: most) else { return nil }
+    return await print(tint.flatMap { $0.print(image) } ?? image, chip)
   }
   private nonisolated static func print(_ image: CGImage, _ chip: MTLDevice) async -> Print? {
     (try? await MTKTextureLoader(device: chip).newTexture(cgImage: image, options: [.SRGB: false, .generateMipmaps: true])).map(Print.init)

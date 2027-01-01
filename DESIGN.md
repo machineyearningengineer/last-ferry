@@ -265,11 +265,13 @@ Every gap is one of these.
 
 ## Themes and layouts
 
-Somebody can change the colours, the corners and the lettering with one small file, and choose a layout apart from it. [Make it yours](docs/themes.md) says how. So a colour here is a job, not a paint: write `look.lamp` because it’s now, never because it’s yellow. Try the six we come with on the page above.
+Somebody can change the colours, the corners and the lettering with one small file, and choose a layout apart from it. [Make it yours](docs/themes.md) says how. So a colour here is a job, not a paint: write `look.lamp` because it’s now, never because it’s yellow. Two colours are enough to make one: Ferry works out the rest. Try the seven we come with on the page above.
 
 Three things stay the same in every theme: what the marks mean, words you can read, and buttons you can press. A layout may leave out a name, but never that something’s arriving, paused or wrong.
 
 The shelf has four layouts: covers, a list, Flow and Spines. In Flow and Spines a series that isn’t all here fills from the bottom, like its cover does. A spine takes its colour from the cover, so it’s the one place a colour isn’t the theme’s, and its words are dark or light, whichever is easier to read. It’s thicker the more chapters there are, up to a point. When there are only a few and the window has room, they all stand taller, so a small shelf doesn’t look empty.
+
+When a theme’s `panel` is the same as its `bg`, a card has nothing to stand out with, so `edge(look)` draws a line round it. Covers can be drawn in the theme’s two colours, `night` and `pale`. That’s off until someone asks, it’s never a negative, and it never touches a page being read.
 
 Piles come before the comics, in the same rows. Opening a pile replaces its stack with the name, controls and covers. Start in its own column when the controls fit. Otherwise use the next full row. The books after it move aside, and closing restores their order. Respect Reduce Motion. Whatever you’re about to drop on has a ring round it, and in an open pile a line shows where it goes. Everything you can drag, you can also do from a menu, and every drop has an Undo.
 

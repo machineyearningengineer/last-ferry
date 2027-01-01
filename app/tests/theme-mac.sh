@@ -31,7 +31,7 @@ start, (wide, tall), deep = struct.unpack_from('<I', raw, 10)[0], struct.unpack_
 line = (wide * deep + 3) // 4 * 4
 y = 20 if tall > 0 else -tall - 21
 b, g, r = raw[(at := start + y * line + 20 * deep):at + 3]
-page = json.loads((Path('../brand/themes')/f'{wanted.lower()}.json').read_text())
+page = next(t for t in json.loads(Path('../site/look/themes.json').read_text()) if t['name'] == wanted)
 sides = [tuple(bytes.fromhex(page[s]['bg'].lstrip('#'))) for s in ('light', 'dark')]
 assert any(all(abs(x - y) < 14 for x, y in zip((r, g, b), s)) for s in sides), ((r, g, b), sides)
 print('ok  theme', name)
@@ -40,3 +40,4 @@ PY
 check choose 'press:theme-Paper' Paper
 check last 'press:theme-Paper;press:theme-Dusk;press:theme-Kelp' Kelp
 check close 'press:theme-Paper;wait:300;key:x:53' Paper
+check two 'press:theme-Chart' Chart

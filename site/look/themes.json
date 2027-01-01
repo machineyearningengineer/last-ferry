@@ -208,5 +208,40 @@
       "pill": 0
     },
     "lettering": "device"
+  },
+  {
+    "name": "Chart",
+    "light": {
+      "alarm": "#b3341f",
+      "bg": "#dce8f4",
+      "ink": "#123a86",
+      "lamp": "#ffc845",
+      "mist": "#9fb4d3",
+      "night": "#123a86",
+      "on": "#123a86",
+      "pale": "#dce8f4",
+      "panel": "#dce8f4",
+      "rule": "#8ba2c8",
+      "sub": "#476396"
+    },
+    "dark": {
+      "alarm": "#ff9b87",
+      "bg": "#123a86",
+      "ink": "#dce8f4",
+      "lamp": "#ffc845",
+      "mist": "#9fb4d3",
+      "night": "#123a86",
+      "on": "#123a86",
+      "pale": "#dce8f4",
+      "panel": "#123a86",
+      "rule": "#6380b2",
+      "sub": "#9fb4d3"
+    },
+    "corner": {
+      "card": 8,
+      "cover": 3,
+      "pill": 99
+    },
+    "lettering": "ferry"
   }
 ]

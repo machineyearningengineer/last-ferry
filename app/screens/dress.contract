@@ -43,6 +43,8 @@ component Wardrobe:
     drop: action
     moves: bool
     setMoves: action
+    inked: bool
+    setInked: action
   inject:
     look: Look
     screen: Screen
@@ -57,6 +59,7 @@ component Wardrobe:
               Swatch(of=t, on=(t.name == wearing), pick=pick)
           if wrong != "":
             text(wrong, class=Small, color=look.alarm, role="alert", testId="dress-wrong")
+        Switch(says="Covers in two colours", more="", on=inked, flip=setInked, id="inked")
         Names(says="Shelf", all=[Pick(id="grid", says="Covers", icon=""), Pick(id="list", says="List", icon=""), Pick(id="flow", says="Flow", icon=""), Pick(id="spines", says="Spines", icon="")], is=it.shelf, pick=set_shelf, id="as")
         // Flow is as big as the screen lets it be.
         if it.shelf != "flow":

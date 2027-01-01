@@ -62,3 +62,42 @@ fn a_theme_is_picked_added_worn_and_taken_off() {
     assert!(!page(&home).contains("{{"));
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn two_colours_are_worn_by_day_and_night_and_passed_on_as_two() {
+    let home = std::env::temp_dir().join(format!("ferry-two-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&home);
+    let restyle = |told| say(&home, "restyle", told);
+    let said = restyle(json!({ "theme": r##"{"name": "Plum", "paper": "#f6e9f0", "ink": "#4a1538"}"## })).unwrap();
+    assert_eq!(said["wearing"], "Plum");
+    // Somebody else gets the two colours you wrote, and not the eleven they became.
+    assert_eq!(said["file"]["paper"], "#f6e9f0");
+    assert!(said["file"]["light"].is_null());
+    let css = page(&home);
+    assert!(css.contains("--bg:#f6e9f0") && css.contains("--bg:#4a1538"), "{css}");
+
+    // Two that can't be read are refused in those words, and what was on stays on.
+    let bad = restyle(json!({ "theme": r##"{"name": "Fog", "paper": "#dddddd", "ink": "#999999"}"## })).unwrap_err();
+    assert!(bad.contains("can't be read on this paper"), "{bad}");
+    assert_eq!(say(&home, "theme", json!({})).unwrap()["wearing"], "Plum");
+    fs::remove_dir_all(home).unwrap();
+}
+
+/// Ferry gets new themes, and somebody may have used the name first.
+#[test]
+fn your_own_theme_keeps_its_name_when_ferry_brings_one_called_the_same() {
+    let home = std::env::temp_dir().join(format!("ferry-named-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&home);
+    fs::create_dir_all(&home).unwrap();
+    let kept = json!({ "wearing": "Chart", "mine": [{ "name": "Chart", "light": { "lamp": "#8fb8ff" } }] });
+    fs::write(home.join("look.json"), kept.to_string()).unwrap();
+    let count = |said: &Value| said["themes"].as_array().unwrap().iter().filter(|t| t["name"] == "Chart").count();
+    let said = say(&home, "theme", json!({})).unwrap();
+    assert_eq!((count(&said), &said["file"]["light"]["lamp"]), (1, &json!("#8fb8ff")));
+    // It can still be changed, and taking it off leaves ours.
+    let mine = r##"{"name": "Chart", "light": {"lamp": "#5fd0c0"}}"##;
+    assert_eq!(say(&home, "restyle", json!({ "theme": mine })).unwrap()["file"]["light"]["lamp"], "#5fd0c0");
+    let said = say(&home, "restyle", json!({ "remove": "Chart" })).unwrap();
+    assert_eq!((count(&said), &said["file"]["paper"]), (1, &json!("#dce8f4")));
+    fs::remove_dir_all(home).unwrap();
+}

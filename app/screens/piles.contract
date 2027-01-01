@@ -1,5 +1,5 @@
 // Piles: comics somebody put together. One is a stack on the shelf, and it opens where it is.
-use { pile-place, book-spine } from "local/ferry"
+use { cover-art, pile-place, book-spine } from "local/ferry"
 use Tags from "./tags.contract"
 use Heap, Inside, Labelled, Member, Series, Shelfful, aloud, many, partly, under, Way, leads from "./shapes.contract"
 use Switch from "../look/choice.contract"
@@ -23,6 +23,7 @@ component Stack:
     at: string
     small: bool
   inject:
+    inked: bool
     look: Look
   derive corner = small && look.cover_corner != "0px" ? "4px" : look.cover_corner
   view:
@@ -32,11 +33,20 @@ component Stack:
           Dashes(color=look.sub, down=false, up=false)
           Dashes(color=look.sub, down=false, up=false)
       for c in covers.slice(2, 3) key=c:
-        image(`${at}/f/${c}`, position="absolute", left="13%", top="4%", width="82%", aspect-ratio="600 / 880", rotate="5deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
+        if inked:
+          cover-art(cover=`${at}/f/${c}`, round=corner, whole=false, position="absolute", left="13%", top="4%", width="82%", aspect-ratio="600 / 880", rotate="5deg", border-radius=corner, background-color=look.rule, aria-hidden=true)
+        else:
+          image(`${at}/f/${c}`, position="absolute", left="13%", top="4%", width="82%", aspect-ratio="600 / 880", rotate="5deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
       for c in covers.slice(1, 2) key=c:
-        image(`${at}/f/${c}`, position="absolute", left="8%", top="8%", width="82%", aspect-ratio="600 / 880", rotate="2deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
+        if inked:
+          cover-art(cover=`${at}/f/${c}`, round=corner, whole=false, position="absolute", left="8%", top="8%", width="82%", aspect-ratio="600 / 880", rotate="2deg", border-radius=corner, background-color=look.rule, aria-hidden=true)
+        else:
+          image(`${at}/f/${c}`, position="absolute", left="8%", top="8%", width="82%", aspect-ratio="600 / 880", rotate="2deg", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
       for c in covers.slice(0, 1) key=c:
-        image(`${at}/f/${c}`, position="absolute", left="3%", top="12%", width="82%", aspect-ratio="600 / 880", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
+        if inked:
+          cover-art(cover=`${at}/f/${c}`, round=corner, whole=false, position="absolute", left="3%", top="12%", width="82%", aspect-ratio="600 / 880", border-radius=corner, background-color=look.rule, aria-hidden=true)
+        else:
+          image(`${at}/f/${c}`, position="absolute", left="3%", top="12%", width="82%", aspect-ratio="600 / 880", border-radius=corner, object-fit="cover", background-color=look.rule, aria-label="")
 
 // Round whatever you're about to drop on.
 component Ring:

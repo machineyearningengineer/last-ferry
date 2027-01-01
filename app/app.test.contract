@@ -1936,6 +1936,74 @@ test "a theme file is worn as soon as you open it":
   expect state wearing == "Sea"
   expect state look.bg == "#e6f0f5"
 
+test "Chart is worn as soon as you press it, with lines where the others have a second colour":
+  size 466x678
+  answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Chart","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#dce8f4, #123a86)","light-dark(#123a86, #dce8f4)","#ffc845","#9fb4d3","#123a86","#123a86","#dce8f4","light-dark(#dce8f4, #123a86)","light-dark(#8ba2c8, #6380b2)","light-dark(#476396, #9fb4d3)","8px","3px","99px","Ferry Words","light-dark(#123a86, #ffc845)"]}]}
+  clock data
+  clock settle
+  expect state look.panel == "light-dark(#fbfaf6, #17282c)"
+  tap "other"
+  tap "dress-open"
+  clock settle
+  answer call "closet" with {"wearing":"Chart","look":["light-dark(#b3341f, #ff9b87)","light-dark(#dce8f4, #123a86)","light-dark(#123a86, #dce8f4)","#ffc845","#9fb4d3","#123a86","#123a86","#dce8f4","light-dark(#dce8f4, #123a86)","light-dark(#8ba2c8, #6380b2)","light-dark(#476396, #9fb4d3)","8px","3px","99px","Ferry Words","light-dark(#123a86, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Chart","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#dce8f4, #123a86)","light-dark(#123a86, #dce8f4)","#ffc845","#9fb4d3","#123a86","#123a86","#dce8f4","light-dark(#dce8f4, #123a86)","light-dark(#8ba2c8, #6380b2)","light-dark(#476396, #9fb4d3)","8px","3px","99px","Ferry Words","light-dark(#123a86, #ffc845)"]}]}
+  tap "theme-Chart"
+  clock data
+  clock settle
+  clock data
+  expect state wearing == "Chart"
+  expect state look.bg == "light-dark(#dce8f4, #123a86)"
+  expect state look.panel == "light-dark(#dce8f4, #123a86)"
+  expect tree has "theme-Chart"
+
+test "a file with two colours in it is a whole theme":
+  size 390x844
+  answer call "pick__module" with "{\"name\":\"Sea\",\"paper\":\"#e6f0f5\",\"ink\":\"#0a2233\"}"
+  clock data
+  clock settle
+  tap "other"
+  tap "dress-open"
+  clock settle
+  answer call "closet" with {"wearing":"Sea","look":["light-dark(#b3341f, #ff9b87)","light-dark(#e6f0f5, #0a2233)","light-dark(#0a2233, #e6f0f5)","#ffc845","#9fb4d3","#123a86","#123a86","#dce8f4","light-dark(#dce8f4, #123a86)","light-dark(#8ba2c8, #6380b2)","light-dark(#476396, #9fb4d3)","8px","3px","99px","Ferry Words","light-dark(#123a86, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Sea","mine":true,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#e6f0f5, #0a2233)","light-dark(#0a2233, #e6f0f5)","#ffc845","#9fb4d3","#123a86","#123a86","#dce8f4","light-dark(#dce8f4, #123a86)","light-dark(#8ba2c8, #6380b2)","light-dark(#476396, #9fb4d3)","8px","3px","99px","Ferry Words","light-dark(#123a86, #ffc845)"]}]}
+  tap "bring"
+  clock data
+  clock settle
+  clock data
+  expect state wearing == "Sea"
+  expect state look.bg == "light-dark(#e6f0f5, #0a2233)"
+  expect tree missing "dress-wrong"
+
+test "two colours too close to read leave you in what you had on":
+  size 390x844
+  answer call "pick__module" with "{\"name\":\"Fog\",\"paper\":\"#cccccc\",\"ink\":\"#bbbbbb\"}"
+  fail call "restyle" as unavailable times 1
+  clock data
+  tap "other"
+  tap "dress-open"
+  clock settle
+  tap "bring"
+  clock data
+  clock settle
+  clock data
+  expect tree has "dress-wrong"
+  expect state wearing == "Ferry"
+  expect state look.bg == "light-dark(#f2f0e8, #0e1b1e)"
+
+test "covers keep their own colours until you ask, and get them back":
+  size 466x678
+  clock data
+  clock settle
+  expect state inked == false
+  tap "other"
+  tap "dress-open"
+  clock settle
+  tap "inked"
+  clock settle
+  expect state inked == true
+  expect tree has "series-2"
+  tap "inked"
+  clock settle
+  expect state inked == false
+
 test "a rejected theme file leaves the layout settings open for another try":
   size 390x844
   answer call "pick__module" with "{}"
@@ -3381,6 +3449,26 @@ test "Carry on shows your saved page beside its cover without changing how it op
   answer call "reading" with [{"preview":"p5","s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}}]
   size 466x678
   clock data
+  expect tree has "preview-1"
+  tap "carry-1"
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state on == 5
+
+test "the page on Carry on wears the theme's two colours with its cover, and opens in its own place":
+  answer call "reading" with [{"preview":"p5","s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}}]
+  size 466x678
+  clock data
+  clock settle
+  tap "other"
+  tap "dress-open"
+  clock settle
+  tap "inked"
+  clock settle
+  expect state inked == true
+  tap "dismiss-menu"
+  clock settle
   expect tree has "preview-1"
   tap "carry-1"
   clock settle

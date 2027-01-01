@@ -1,0 +1,6 @@
+{
+  "name": "Chart",
+  "paper": "#dce8f4",
+  "ink": "#123a86",
+  "corner": { "cover": 3, "card": 8 }
+}

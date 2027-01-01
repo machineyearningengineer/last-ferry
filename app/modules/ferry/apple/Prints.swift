@@ -32,27 +32,39 @@ nonisolated func unpack(_ data: Data, most: Int? = nil) async -> CGImage? {
   private let kept = NSCache<NSString, Print>()
   init() { kept.totalCostLimit = 96 << 20 }
 
-  private func name(_ from: String, _ most: Int) -> NSString { "\(most) \(from)" as NSString }
-  func now(_ from: String, most: Int) -> Print? { kept.object(forKey: name(from, most)) }
+  private func name(_ from: String, _ most: Int, _ tint: CoverTint?) -> NSString { "\(most) \(tint.map { "\($0.dark) \($0.light) " } ?? "")\(from)" as NSString }
+  func now(_ from: String, most: Int, tint: CoverTint? = nil) -> Print? { kept.object(forKey: name(from, most, tint)) }
   private var loading: [String: Task<Print?, Never>] = [:]
-  func get(_ from: String, most: Int) async -> Print? {
-    if let it = now(from, most: most) { return it }
-    guard !Task.isCancelled, let url = URL(string: from) else { return nil }
-    let key = name(from, most) as String
+  func get(_ from: String, most: Int, tint: CoverTint? = nil) async -> Print? {
+    if let it = now(from, most: most, tint: tint) { return it }
+    guard !Task.isCancelled else { return nil }
+    let key = name(from, most, tint) as String
     if let pending = loading[key] { return await pending.value }
     // One decode even if several views ask during a transition. A view going away
     // must not cancel the shared request for the other views.
     let task = Task<Print?, Never> {
-      guard let (data, response) = try? await URLSession.shared.data(from: url),
-        (response as? HTTPURLResponse)?.statusCode == 200,
-        let image = await unpack(data, most: most) else { return nil }
-      return Print(image, await Task.detached { Self.dye(image) }.value)
+      guard let data = await Self.bytes(from), let image = await unpack(data, most: most) else { return nil }
+      return await Task.detached {
+        let worn = tint.flatMap { $0.print(image) } ?? image
+        return Print(worn, Self.dye(worn))
+      }.value
     }
     loading[key] = task
     defer { loading[key] = nil }
     guard let it = await task.value else { return nil }
     kept.setObject(it, forKey: key as NSString, cost: it.image.bytesPerRow * it.image.height)
     return it
+  }
+  /// A cover that came from a server is a file the app keeps for its screens, and the engine doesn't have it.
+  nonisolated static let own = "app:/tmp/"
+  nonisolated static func bytes(_ at: String) async -> Data? {
+    if StreamPages.online(at) { return try? await StreamPages.shared.bytes(at) }
+    guard at.hasPrefix(own) else {
+      guard let url = URL(string: at), let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+      return data
+    }
+    let file = URL(filePath: NSTemporaryDirectory()).appending(path: Bundle.main.bundleIdentifier ?? "page.lastferry.app").appending(path: at.dropFirst(own.count))
+    return await Waiting.run { try? Data(contentsOf: file) }
   }
   nonisolated static func dye(_ image: CGImage) -> CGColor {
     let (w, h) = (24, 36)
