@@ -35,7 +35,7 @@ fn every_key() -> Key[] = [
   Key(id="next", says="Next chapter", on="read strip", keys="n Meta+ArrowDown", menu="go"),
   Key(id="previous", says="Previous chapter", on="read strip", keys="p Meta+ArrowUp", menu="go"),
   Key(id="bookmark", says="Star this page", on="read strip", keys="b Meta+d", menu="file"),
-  Key(id="zoom", says="Look closer, or back", on="read strip", keys="z", menu=""),
+  Key(id="zoom", says="Look closer, by panels if it can, or back", on="read strip", keys="z", menu=""),
   Key(id="fit", says="Fit the page again", on="read strip", keys="Meta+0", menu="view"),
   Key(id="closer", says="Closer", on="read strip", keys="+ = Meta+=", menu="view"),
   Key(id="further", says="Further away", on="read strip", keys="- Meta+-", menu="view"),

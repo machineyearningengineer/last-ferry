@@ -120,6 +120,29 @@ struct Leaf {
   var trims = false
   private var inked: [String: CGRect] = [:]
 
+  /// Which way it reads. The order of the panels depends on it.
+  var rtl = false { didSet { if rtl != oldValue { (panels, seeking) = ([:], []) } } }
+  /// The panels on each page it has looked at, first to read first. None means it isn't sure. They're found one page at a
+  /// time, after the page is ready, and nothing waits for them.
+  private(set) var panels: [String: [CGRect]] = [:]
+  /// What finds them, if anybody wants them.
+  var finds: (@Sendable (CGImage, Bool) -> [CGRect])?
+  var found: (String) -> Void = { _ in }
+  private var seeking: Set<String> = [], sought: Task<Void, Never>?
+  private func seek(_ print: String, in image: CGImage) {
+    guard let finds, panels[print] == nil, seeking.insert(print).inserted else { return }
+    let way = rtl
+    sought = Task(priority: .utility) { [weak self, before = sought] in
+      await before?.value
+      guard self?.rtl == way else { return }
+      let all = await Task.detached(priority: .utility) { finds(image, way) }.value
+      guard let self, rtl == way else { return }
+      seeking.remove(print)
+      panels[print] = all
+      found(print)
+    }
+  }
+
   func now(_ print: String) -> CGImage? { trims && inked[print] == nil ? nil : ready.object(forKey: print as NSString) }
   /// The same page without its blank edges, once they're known. Two pages side by side keep theirs, or one would be bigger
   /// than the other.
@@ -152,7 +175,10 @@ struct Leaf {
     return nil
   }
   private func drawn(_ print: String) async -> CGImage? {
-    if let image = ready.object(forKey: print as NSString) { return image }
+    if let image = ready.object(forKey: print as NSString) {
+      seek(print, in: image)
+      return image
+    }
     let task = coming[print] ?? Task {
       guard let data = await bytes(print) else { return nil }
       words[print] = await Task.detached { PageWords.read(data) }.value
@@ -166,6 +192,7 @@ struct Leaf {
     if let image {
       lost.remove(print)
       ready.setObject(image, forKey: print as NSString, cost: image.bytesPerRow * image.height)
+      seek(print, in: image)
       if Shapes.shared.add(print, wide: image.width, tall: image.height) { shaped() }
     }
     return image
@@ -190,7 +217,7 @@ struct Leaf {
   func small(_ print: String) async -> CGImage? {
     await Prints.shared.get("\(base)/f/\(print)", most: 360)?.image
   }
-  func soon(_ prints: [String]) { for print in prints where now(print) == nil { Task { _ = await get(print) } } }
+  func soon(_ prints: [String]) { for print in prints where now(print) == nil || finds != nil && panels[print] == nil { Task { _ = await get(print) } } }
   /// What's worth having ready: what's on the screen, then what's next, then what you've just left, for as long as they all
   /// fit in `room`.
   nonisolated static func near(_ leaves: [Leaf], _ here: Range<Int>) -> [String] {
@@ -263,6 +290,12 @@ struct Spread {
     }
     // A drawing across both sides is in two halves.
     return found.first.map { found.dropFirst().reduce($0) { $0.union($1) } }
+  }
+  /// How close a page can be looked at by itself. A dot of it is never drawn bigger than a point and a half.
+  func stands(_ page: Int, in room: CGRect) -> CGFloat {
+    guard let page = slots.compactMap(\.page).first(where: { $0.at == page }), page.tall > 0, let whole = place(of: page.at, Trim.whole, in: room), whole.height > 0 else { return 4 }
+    let trim = slots.first { $0.page?.at == page.at }?.part.height ?? 1
+    return max(1, 1.5 * page.tall * trim / whole.height)
   }
   /// The page at a point.
   func page(at x: CGFloat, of wide: CGFloat) -> Page? {
