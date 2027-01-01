@@ -16,6 +16,11 @@ final class Slip: NSView { var unseen = false, stand: Stand? }
 @MainActor enum Slips { static func inside(_ view: NSView) -> Slip? { view.subviews.lazy.compactMap { $0 as? Slip ?? inside($0) }.first } }
 
 final class Page: NSView { override var isFlipped: Bool { true } }
+/// Moves the page while it's being drawn, as a Mac does when a page isn't on a whole pixel.
+final class Nudge: NSView {
+  var move: (() -> Void)?
+  override func draw(_ dirty: NSRect) { let now = move; move = nil; now?() }
+}
 
 @main struct CheckOnline {
   @MainActor static func main() async throws {
@@ -111,7 +116,7 @@ final class Page: NSView { override var isFlipped: Bool { true } }
     print("Both of the ways places were kept before still open, and a chapter has one place wherever it's listed.")
   }
 
-  /// A page scrolled half a point at a time, there and back. Everything has to be where the page is before anything is drawn.
+  /// A page scrolled a pixel at a time, there and back. Everything has to be where the page is before anything is drawn.
   @MainActor static func header() {
     _ = NSApplication.shared
     for (calm, button, drawn) in [(false, true, true), (false, false, true), (true, true, true), (false, true, false)] {
@@ -154,7 +159,7 @@ final class Page: NSView { override var isFlipped: Bool { true } }
         return Seen(away: away, cover: away || moving.isHidden ? nil : moving.frame, name: !away && name.layer!.sublayerTransform.m41 == 0, pill: away || pill.layer!.sublayerTransform.m41 != 0 ? 0 : pill.alphaValue)
       }
       precondition(at(0).away, "It shows before you've scrolled")
-      let places = Array(stride(from: CGFloat(0), through: 400, by: 0.5)), down = places.map(at)
+      let step = 1 / max(1, window.backingScaleFactor), places = Array(stride(from: CGFloat(0), through: 400, by: step)), down = places.map(at)
       precondition(told == [true], "The screen was told \(told.count) times on the way down")
       precondition(Array(places.reversed().map(at).reversed()) == down, "It doesn't go back the way it came")
       precondition(told == [true, false])
@@ -172,11 +177,20 @@ final class Page: NSView { override var isFlipped: Bool { true } }
         }
       }
       if !calm && drawn {
-        let first = down[1].cover!, end = down[433].cover!
-        precondition(abs(first.width - 180) < 1 && abs(end.width - 32) < 1 && abs(end.minX - 24) < 0.001, "It jumps at one end")
+        let first = down[1].cover!, end = down[places.lastIndex { $0 < 217 }!].cover!
+        precondition(abs(first.width - 180) < 2 * step && abs(end.width - 32) < 2 * step && abs(end.minX - 24) < 0.001, "It jumps at one end")
       }
       precondition(moving.animationKeys() == nil, "Something is easing it as well")
-      print(calm ? "With Reduce Motion the heading changes once, with nothing on its way." : !drawn ? "With the big heading too far away to be drawn, the small one is there." : "The heading folds with the page\(button ? "" : ", with no button"): 800 half-point steps, the same going back.")
+      print(calm ? "With Reduce Motion the heading changes once, with nothing on its way." : !drawn ? "With the big heading too far away to be drawn, the small one is there." : "The heading folds with the page\(button ? "" : ", with no button"): \(places.count - 1) steps, the same going back.")
+      if !calm && drawn {
+        let nudge = Nudge(frame: NSRect(x: 0, y: 0, width: 4, height: 4))
+        Turn.inside(page)["title"]!.box!.addSubview(nudge)
+        nudge.move = { scroll.contentView.scroll(to: .zero) }
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: 100))
+        precondition(nudge.move == nil && scroll.contentView.bounds.minY == 0, "The page never moved while it was being drawn")
+        precondition(at(0).away && moving.superlayer != nil, "It's half folded after the page moved under it")
+        print("A page that moves while it's being drawn still ends with one heading.")
+      }
     }
   }
 }

@@ -264,7 +264,21 @@ final class Crease: ExactNativeView {
     CATransaction.commit()
   }
 
+  /// Taking a picture can lay the page out, and that can move it. So it can be told of a move while it's still on the last one. It
+  /// finishes that first, or the end of the old one would be drawn over the start of the new one.
+  private var following = false, movedOn = false
   private func follow(_ page: Page) {
+    movedOn = following
+    guard !following else { return }
+    following = true
+    defer { following = false }
+    for _ in 0..<4 {
+      movedOn = false
+      fold(page)
+      if !movedOn { return }
+    }
+  }
+  private func fold(_ page: Page) {
     guard window != nil, let slide, slide.bounds.width > 1 else { return }
     let here = Turn.inside(page), bar = Turn.inside(slide), gone = scrolled(page)
     still {
