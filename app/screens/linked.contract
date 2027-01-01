@@ -24,7 +24,7 @@ members App:
   state tie_to = ""
   mutation tied as shape bool then tiedUp
     on failed(e):
-      changeFailed(tie_screen, "Ferry couldn’t save this link. Try again.")
+      changeFailed(tie_screen, "Ferry couldn’t save this link. Try again.", e.code)
   action toTie(key: string, title: string):
     closeMenu()
     tie_words = ""
@@ -65,7 +65,7 @@ members App:
     nav = push(below, path("there", `${where} ${tie_title}`, `“${tie_title}”`))
   mutation let_story as shape bool then letStory
     on failed(e):
-      changeFailed(tie_screen, "Ferry couldn’t remove this. Try again.")
+      changeFailed(tie_screen, "Ferry couldn’t remove this. Try again.", e.code)
   action dropTie:
     if !pending(let_story):
       clearChange()

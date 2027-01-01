@@ -350,7 +350,7 @@ component PaneShelf:
   derive rows = shelves.slice(0, 16).map(p => rowsOf(p.series.slice(0, 60), each)).flat()
   view:
     if failed(shelves):
-      Problem(message="Ferry couldn’t load this part of your shelf.", retry=true, press=retry)
+      Problem(message="Ferry couldn’t load this part of your shelf.", code=(match failure(shelves) { case some(f) => f.code, case none => "" }), retry=true, press=retry)
     elif rows.isEmpty() && !pending(shelves):
       column(flex=1, width="100%", align-items="center", justify-content="center", padding=24, box-sizing="border-box"):
         text("Nothing here yet", class=Strong, color=look.sub, text-align="center", testId="pane-bare")
@@ -384,7 +384,7 @@ component PaneSeries:
   derive now = match story.now { case some(n) => n.release ?? "", case none => "" }
   view:
     if failed(parts) || failed(story):
-      Problem(message="Ferry couldn’t load the chapter list.", retry=true, press=retry)
+      Problem(message="Ferry couldn’t load the chapter list.", code=(match failure(parts) { case some(f) => f.code, case none => match failure(story) { case some(f) => f.code, case none => "" } }), retry=true, press=retry)
     list(id="pane-chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, width="100%", estimated-item-height=48, testId="pane-chapters"):
       for r in (story.id == id ? [PaneRow(id="about", c=none)] : []).concat(parts.map(c => PaneRow(id=(c.release ?? c.title), c=some(c)))) key=r.id:
         column(width="100%"):
@@ -422,7 +422,7 @@ component PaneStars:
   derive all = starred.slice(0, 16).map(p => p.items).flat()
   view:
     if failed(starred):
-      Problem(message="Ferry couldn’t load what you starred.", retry=true, press=retry)
+      Problem(message="Ferry couldn’t load what you starred.", code=(match failure(starred) { case some(f) => f.code, case none => "" }), retry=true, press=retry)
     elif all.isEmpty() && !pending(starred):
       text(`${mac ? "Click" : "Tap"} the star while you read.`, padding="8px 16px", color=look.sub, testId="pane-no-stars")
     list(id="pane-stars", virtualized=true, listStyle="none", flex=1, min-height=0, width="100%", estimated-item-height=86, reachend=older, reach-margin="100%", testId="pane-stars"):
@@ -454,7 +454,7 @@ component PaneNotes:
   derive all = written.slice(0, 16).map(p => p.items).flat()
   view:
     if failed(written):
-      Problem(message="Ferry couldn’t load your notes.", retry=true, press=retry)
+      Problem(message="Ferry couldn’t load your notes.", code=(match failure(written) { case some(f) => f.code, case none => "" }), retry=true, press=retry)
     elif all.isEmpty() && !pending(written):
       text("While you read, open the menu beside the page number and choose Write on page.", padding="8px 16px", color=look.sub, testId="pane-no-notes")
     NotesList(all=all, at=at, edge=16, tall=tall, open=open)

@@ -3,6 +3,7 @@ use YesNo, asks_of from "./linked.contract"
 use ChapterRow, Fold, Hero from "./series.contract"
 use Into from "../look/menu.contract"
 use Cover, Field, Get, Go, Pager, Plain, Secret, Drawn from "../look/parts.contract"
+use trouble, way_out from "../look/trouble.contract"
 use Face, Look, Name, Title, Small, Strong, Touch from "../look/style.contract"
 
 type Destination = { origin: string, plain: bool }
@@ -103,7 +104,7 @@ members App:
   mutation noted as shape bool
   mutation finished_there as shape bool then looked
     on failed(e):
-      changeFailed(finished_screen, "Ferry couldn’t save your reading progress. Try again.")
+      changeFailed(finished_screen, "Ferry couldn’t save your reading progress. Try again.", e.code)
   // The shelf shows a series by the name and cover you opened it by.
   task note_series when away_series && away_lists != "" && begun_there.at == away && !begun_there.all.isEmpty() key=`${away} ${away_lists}`:
     after(1, noteSeriesHere)
@@ -314,6 +315,8 @@ component There:
     tying: bool
     answer: action
     again: action
+    // It is being asked again.
+    busy: bool
     onward: action
     open: action
     keep: action
@@ -321,6 +324,8 @@ component There:
     hush: action
   inject:
     look: Look
+    toServers: action
+    back: action
   derive why = first(pages.map(p => p.why).filter(w => w != "")) ?? ""
   derive asking = pages.isEmpty()
   derive things = known.things
@@ -344,6 +349,13 @@ component There:
   derive usual = known.usual
   derive now = known.now
   derive begins = match begun.now { case some(n) => match n.page { case some(p) => p < n.pages ? `Continue ${n.label}, page ${p}` : `Continue ${n.label}`, case none => `Next: ${n.label}` }, case none => match following { case some(t) => `Next: ${part(t.title, 0)}`, case none => match own { case some(t) => match t.spot { case some(s) => `Continue ${part(t.title, 0)}, page ${s.page ?? 1}`, case none => "Read" }, case none => opener == none && !asking ? "" : begun.read > 0 ? "Read it again" : "Read" } } }
+  action out:
+    if why == "login":
+      toServers()
+    elif why == "gone":
+      back()
+    else:
+      again()
   action get_one(t: Thing):
     let at_step = step_one(t.keep, whole, false, flow, wishes).is
     if at_step == "way":
@@ -372,9 +384,9 @@ component There:
   view:
     if why != "" && things.isEmpty():
       column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="there-broken"):
-        text(said(why), color=look.sub, text-align="center", role="alert", testId="there-why")
+        text((trouble(why) == "" ? said(why) : trouble(why)), color=look.sub, text-align="center", role="alert", testId="there-why")
         column(width="100%", max-width="22rem"):
-          Go(says="Try again", press=again, off=false, id="there-again")
+          Go(says=(busy ? "Trying again…" : way_out(why)), press=out, off=busy, id="there-again")
     elif things.isEmpty() && !asking:
       column(flex=1, align-items="center", justify-content="center", padding=32, testId="there-empty"):
         text(at.includes(" ") ? "Nothing readable matches. Try a shorter title." : "There’s nothing here", class=Strong, color=look.sub, text-align="center")

@@ -12,7 +12,7 @@ members App:
   state starring_screen = ""
   mutation star_changed as shape bool refreshes stars then keptMore
     on failed(e):
-      changeFailed(starring_screen, "Ferry couldn’t change the star. Try again.")
+      changeFailed(starring_screen, "Ferry couldn’t change the star. Try again.", e.code)
   action starIt(release: string, off: bool):
     if release != "" && !pending(star_changed):
       haptic("selection")

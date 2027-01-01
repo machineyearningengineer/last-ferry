@@ -270,6 +270,82 @@ test "when the chapter cannot open you can retry without leaving the reader":
   expect tree has "reading"
   expect state release == "r2"
 
+test "trouble nobody can name keeps the plain words":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "chapter" as unavailable times 1
+  tap "begin"
+  clock settle
+  clock data
+  expect name "chapter-retry" == "Try again"
+  expect tree missing "chapter-why"
+
+test "a chapter that failed because of unreachable says so and offers what helps":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "chapter" as unavailable times 1
+  tap "begin"
+  clock settle
+  clock data
+  answer call "ask__module" with "{\"error\":\"Raw words\",\"kind\":\"unreachable\"}"
+  tap "chapter-retry"
+  clock settle
+  clock data
+  expect text "chapter-why" == "The server may be off or starting again. Try again in a moment."
+  expect name "chapter-retry" == "Try again"
+  expect tree has "chapter-back"
+
+test "a chapter that failed because of login says so and offers what helps":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "chapter" as unavailable times 1
+  tap "begin"
+  clock settle
+  clock data
+  answer call "ask__module" with "{\"error\":\"Raw words\",\"kind\":\"login\"}"
+  tap "chapter-retry"
+  clock settle
+  clock data
+  expect text "chapter-why" == "The server no longer accepts your sign-in. Connect it again in Servers."
+  expect name "chapter-retry" == "Open Servers"
+  expect tree has "chapter-back"
+  tap "chapter-retry"
+  clock settle
+  clock data
+  expect state showing == "servers"
+
+test "a chapter that failed because of gone says so and offers what helps":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "chapter" as unavailable times 1
+  tap "begin"
+  clock settle
+  clock data
+  answer call "ask__module" with "{\"error\":\"Raw words\",\"kind\":\"gone\"}"
+  tap "chapter-retry"
+  clock settle
+  clock data
+  expect text "chapter-why" == "The server doesn’t have this any more."
+  expect name "chapter-retry" == "Back"
+  expect tree missing "chapter-back"
+  tap "chapter-retry"
+  clock settle
+  clock data
+  expect tree missing "chapter-failed"
+  expect tree has "begin"
+
 test "a bookmark failure keeps the page and a retry clears the message":
   size 390x844
   clock data

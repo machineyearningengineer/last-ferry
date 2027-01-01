@@ -6,6 +6,7 @@ use Boat from "./look/boat.contract"
 use Edge from "./look/edge.contract"
 use Notice from "./look/notice.contract"
 use BarButton, BarSeek, SeekBar, Seek, TopBar, Field, Go, Head, Plain, Problem, Secret, Stage, fadeOut, stageOn, Drawn from "./look/parts.contract"
+use because, trouble, way_out from "./look/trouble.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, standing, stands from "./screens/ways.contract"
 use Arriving, Book, Carry from "./screens/shelf.contract"
@@ -178,10 +179,10 @@ component App:
       stage_way = "back"
     else:
       nav = below
-  action changeFailed(origin: string, message: string):
+  action changeFailed(origin: string, message: string, code: string):
     if origin == active_screen:
       change_screen = origin
-      change_wrong = message
+      change_wrong = because(message, code)
       undo_wrong = false
   action clearChange:
     change_wrong = ""
@@ -258,6 +259,8 @@ component App:
     moves = on
   provide:
     reduced
+    toServers
+    back
     addFrom
     look
     screen
@@ -385,7 +388,7 @@ component App:
   state tab_landing = ""
   mutation view_kept as shape Stacked then viewsChanged
     on failed(e):
-      changeFailed(view_kept_screen, "Ferry couldn’t save this tab. Try again.")
+      changeFailed(view_kept_screen, "Ferry couldn’t save this tab. Try again.", e.code)
   // A pile isn't a part you can filter, so typing a filter there filters everything. A name leaves you where you are.
   action write(typed: string):
     let under_it = filters(typed) && show.startsWith("pile ") ? "" : show
@@ -619,12 +622,12 @@ component App:
   mutation restacked as shape Stacked then stackedUp
     on failed(e):
       making_pile = ""
-      changeFailed(restacked_screen, "Ferry couldn’t update this pile. Try again.")
+      changeFailed(restacked_screen, "Ferry couldn’t update this pile. Try again.", e.code)
   state stepped_screen = ""
   state stepping_back = ""
   mutation stepped as shape bool then steppedBack
     on failed(e):
-      changeFailed(stepped_screen, "Ferry couldn’t finish undoing that change. Try again.")
+      changeFailed(stepped_screen, "Ferry couldn’t finish undoing that change. Try again.", e.code)
       undo_wrong = true
       refresh labels
       changes = changes + 1
@@ -866,11 +869,11 @@ component App:
   state rated_screen = ""
   mutation rated as shape bool then judged
     on failed(e):
-      changeFailed(rated_screen, "Ferry couldn’t save your rating. Try again.")
+      changeFailed(rated_screen, "Ferry couldn’t save your rating. Try again.", e.code)
   state labelled_screen = ""
   mutation labelled as shape Stacked then judgedAll
     on failed(e):
-      changeFailed(labelled_screen, "Ferry couldn’t save your tags. Try again.")
+      changeFailed(labelled_screen, "Ferry couldn’t save your tags. Try again.", e.code)
   action rateIt(how: string):
     haptic("selection")
     clearChange()
@@ -929,7 +932,7 @@ component App:
   state sharing_screen = ""
   mutation sharing_changed as shape bool then checkSharing
     on failed(e):
-      changeFailed(sharing_screen, "Ferry couldn’t change guest sharing. Try again.")
+      changeFailed(sharing_screen, "Ferry couldn’t change guest sharing. Try again.", e.code)
   action firstSharing(enabled: bool):
     if enabled == traffic.paused:
       switchSharing()
@@ -971,7 +974,7 @@ component App:
   mutation steering as shape bool queue then steered
     on failed(e):
       wishes = []
-      changeFailed(steering_screen, "Ferry couldn’t change this download. Try again.")
+      changeFailed(steering_screen, "Ferry couldn’t change this download. Try again.", e.code)
       refresh flow
   action steered:
     refresh flow
@@ -1031,7 +1034,7 @@ component App:
   state left_folder_screen = ""
   mutation left_folder as shape bool then askDevices
     on failed(e):
-      changeFailed(left_folder_screen, "Ferry couldn’t stop sharing this folder. Try again.")
+      changeFailed(left_folder_screen, "Ferry couldn’t stop sharing this folder. Try again.", e.code)
   action leaveFolder:
     clearChange()
     left_folder_screen = active_screen
@@ -1048,7 +1051,7 @@ component App:
   state left_screen = ""
   mutation left as shape string then leftIt
     on failed(e):
-      changeFailed(left_screen, "Ferry couldn’t remove this copy. Try again.")
+      changeFailed(left_screen, "Ferry couldn’t remove this copy. Try again.", e.code)
   action takeOff(id: string):
     stays = ""
     veiling = false
@@ -1068,7 +1071,7 @@ component App:
   state taken_screen = ""
   mutation taken as shape Gone then takenOff
     on failed(e):
-      changeFailed(taken_screen, "Ferry couldn’t remove this from your devices. Try again.")
+      changeFailed(taken_screen, "Ferry couldn’t remove this from your devices. Try again.", e.code)
   action removeSeries:
     haptic("selection")
     clearChange()
@@ -1098,7 +1101,7 @@ component App:
   state undone_screen = ""
   mutation undone as shape bool then broughtBack
     on failed(e):
-      changeFailed(undone_screen, "Ferry couldn’t bring this back. Try again.")
+      changeFailed(undone_screen, "Ferry couldn’t bring this back. Try again.", e.code)
       undo_wrong = true
   action undoIt(id: string):
     haptic("selection")
@@ -1130,7 +1133,7 @@ component App:
   state emptied_screen = ""
   mutation emptied as shape bool then looked
     on failed(e):
-      changeFailed(emptied_screen, "Ferry couldn’t empty Removed. Try again.")
+      changeFailed(emptied_screen, "Ferry couldn’t empty Removed. Try again.", e.code)
   // The only thing here that can't be undone, so it takes two taps.
   action emptyIt:
     if sure:
@@ -1410,6 +1413,9 @@ component App:
     if showing == "servers" && it_is.at != "":
       connecting = false
       just_connected = it_is.at
+      // You came from a chapter that wanted this.
+      if chapter_wrong == "login":
+        refresh it
   action letGo(which: string):
     if forgetting_now == which:
       dropping = ""
@@ -1664,7 +1670,7 @@ component App:
   state finished_screen = ""
   mutation finished as shape bool then looked
     on failed(e):
-      changeFailed(finished_screen, "Ferry couldn’t save your reading progress. Try again.")
+      changeFailed(finished_screen, "Ferry couldn’t save your reading progress. Try again.", e.code)
   action flipDone:
     clearChange()
     finished_screen = active_screen
@@ -1681,7 +1687,7 @@ component App:
   state caught_up_screen = ""
   mutation caught_up as shape Stacked then caughtUp
     on failed(e):
-      changeFailed(caught_up_screen, "Ferry couldn’t mark these chapters as read. Try again.")
+      changeFailed(caught_up_screen, "Ferry couldn’t mark these chapters as read. Try again.", e.code)
   action finishUpTo:
     haptic("selection")
     clearChange()
@@ -1763,7 +1769,7 @@ component App:
   state stayed_screen = ""
   mutation stayed as shape bool then looked
     on failed(e):
-      changeFailed(stayed_screen, "Ferry couldn’t save your preferred edition. Try again.")
+      changeFailed(stayed_screen, "Ferry couldn’t save your preferred edition. Try again.", e.code)
   action stayWith(maker: string):
     clearChange()
     stayed_screen = active_screen
@@ -2225,7 +2231,7 @@ component App:
           if !opened:
             column(flex=1)
           elif side_by:
-            Beside(it=two_it, ready=two_ready, wrong=(failed(two_it) && !two_ready), retry=retryTwo, unsaved=two_unsaved, save=twoRetry, at=at, absent=two_absent, kept=(two_written.release == two ? two_written.raw : "[]"), kept_on=(two_written.release == two ? two_written.all.map(n => n.page) : []), sizes=measured_pages, measure=measuredPage, on=two_at, last=(two_passing ? two_at : two_last), page=two_page, jumps=two_jumps, drag=two_drag, style=turning, paper=paper, taps=taps, trim=trim, dim=dim, bars=(bars && !tuning), active=two_on, edge=screen.safeAreaBottom, front=twoFront, shortcut=runKey, held=twoHeld, turned=twoTurned, beyond=twoBeyond, middle=middle, moved=twoMoved, rested=twoRested, ended=twoEnded, touched=twoTouched, previous=twoPrevious, next=twoNext, discuss=twoDiscuss, dragged=twoDragged, dropped=twoGo, marked=two_marked, mark=twoMark)
+            Beside(it=two_it, ready=two_ready, wrong=((failed(two_it) || two_retrying) && !two_ready), why=two_wrong, busy=two_retrying, leave=paneBack, retry=retryTwo, unsaved=two_unsaved, save=twoRetry, at=at, absent=two_absent, kept=(two_written.release == two ? two_written.raw : "[]"), kept_on=(two_written.release == two ? two_written.all.map(n => n.page) : []), sizes=measured_pages, measure=measuredPage, on=two_at, last=(two_passing ? two_at : two_last), page=two_page, jumps=two_jumps, drag=two_drag, style=turning, paper=paper, taps=taps, trim=trim, dim=dim, bars=(bars && !tuning), active=two_on, edge=screen.safeAreaBottom, front=twoFront, shortcut=runKey, held=twoHeld, turned=twoTurned, beyond=twoBeyond, middle=middle, moved=twoMoved, rested=twoRested, ended=twoEnded, touched=twoTouched, previous=twoPrevious, next=twoNext, discuss=twoDiscuss, dragged=twoDragged, dropped=twoGo, marked=two_marked, mark=twoMark)
           elif two != "":
             column(flex=1, width="100%", align-items="center", justify-content="center", gap=16, padding=24, box-sizing="border-box"):
               text("This chapter is open on the page. Choose something else to put beside it.", color=look.sub, text-align="center", testId="pane-same")
@@ -2457,7 +2463,7 @@ component App:
                 if search_out:
                   BarSeek(value=words, typed=seek, send=keysAway, hint="Chapter, volume or name", says="Find a chapter", off=false, clear=closeSeek, id="seek")
             if failed(parts) || failed(story):
-              Problem(message="Ferry couldn’t load the chapter list.", retry=true, press=retryChapters)
+              Problem(message="Ferry couldn’t load the chapter list.", code=(match failure(parts) { case some(f) => f.code, case none => match failure(story) { case some(f) => f.code, case none => "" } }), retry=true, press=retryChapters)
             column(flex=1, min-height=0, position="relative"):
               row(width="100%", flex=1, min-height=0):
                 column(flex=1, min-width=0, position="relative"):
@@ -2484,7 +2490,7 @@ component App:
                   Edge(right=false, held=(resizing == "info"), says="Drag to resize the details", slid=pullInfo, settled=letInfo, rise=0, id="info-edge")
                   Head(says=(first(told.filter(x => x.release == some(side_chapter)).map(x => x.label)) ?? side_says), edge=(20 + gutter), inside=false, step=closeChapter, close=closeChapter)
                   if failed(told):
-                    Problem(message="Ferry couldn’t load these editions.", retry=true, press=retryEditions)
+                    Problem(message="Ferry couldn’t load these editions.", code=(match failure(told) { case some(f) => f.code, case none => "" }), retry=true, press=retryEditions)
                   else:
                     Editions(tall=0, fills=true, starred=aimed_starred, star=starAimed, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=read, stay=stayWith, talks=true, talk=toDiscussion(aimed, side_says, 0))
             if change_wrong != "" && change_screen == `${e.id}`:
@@ -2517,7 +2523,7 @@ component App:
                   BarButton(id="seek-there-open", icon="icon.seek", says="Search this server", open=false, off=false, press=openSeek)
                 if two_fits:
                   BarButton(id="beside-there", icon="icon.beside", says=(pane_open ? "Close the other side" : "Open something beside it"), open=pane_open, off=false, press=paneToggle)
-            There(heading=e.params.title, begun=begunAt(e.params.at, begun_here), asked=(begun_there.at == e.params.at ? asked_there : none), tying=pending(tied), answer=answerThere, known=(first(known_there.filter(k => k.at == e.params.at)) ?? Known(at="", things=[], usual="", now="")), stream=startStream, go_on=goOnThere, flip=flipThere, comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, onward=onwardThere, moving=moving, flow=flow, wishes=wishes, side=side, wide=beside, open=goInto, keep=keepThere, stop=stopThere, hush=hush)
+            There(heading=e.params.title, begun=begunAt(e.params.at, begun_here), asked=(begun_there.at == e.params.at ? asked_there : none), tying=pending(tied), answer=answerThere, known=(first(known_there.filter(k => k.at == e.params.at)) ?? Known(at="", things=[], usual="", now="")), stream=startStream, go_on=goOnThere, flip=flipThere, comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, busy=pending(leaves), onward=onwardThere, moving=moving, flow=flow, wishes=wishes, side=side, wide=beside, open=goInto, keep=keepThere, stop=stopThere, hush=hush)
             if change_wrong != "" && change_screen == `${e.id}`:
               Notice(says=change_wrong, wrong=true, undo=undo_stuck, press=undoIt(undoable), stays=true, hide=clearChange, over=waitUndo, id="change-error")
         elif e.name != "read":
@@ -2527,7 +2533,7 @@ component App:
               if showing == "contents":
                 BarButton(id="flip-here", icon="icon.sort", says=(newest ? "Oldest first" : "Newest first"), open=false, off=false, press=flip)
             if change_wrong != "" && change_screen == `${e.id}`:
-              Problem(message=change_wrong, retry=false, press=clearChange)
+              Problem(message=change_wrong, code="", retry=false, press=clearChange)
             sheet-glide(stage=`${showing} ${inner_step}`, calm=reduced, position="absolute", left=0, top=0, width=1, height=1, pointer-events="none", aria-hidden=true)
             for s in [`${showing} ${inner_step}`] key=s:
               Stage(way=stage_way, fills=fills):
@@ -2540,7 +2546,7 @@ component App:
                   column(width="100%", box-sizing="border-box", padding=`4px ${20 + gutter}px 12px 20px`, flex-shrink=0):
                     Seek(value=words, typed=seek, send=keysAway, hint="Chapter, volume or name", says="Find a chapter", now=false, id="seek-here")
                   if failed(parts) || failed(story):
-                    Problem(message="Ferry couldn’t load the chapter list.", retry=true, press=retryChapters)
+                    Problem(message="Ferry couldn’t load the chapter list.", code=(match failure(parts) { case some(f) => f.code, case none => match failure(story) { case some(f) => f.code, case none => "" } }), retry=true, press=retryChapters)
                   list(id="contents", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=48, testId="contents-list"):
                     for l in (words.trim() == "" ? marksNow.map(n => Line(id=`mark-${n}`, chapter=none, mark=n)).concat(lines) : lines) key=l.id:
                       column(width="100%"):
@@ -2558,7 +2564,7 @@ component App:
                               text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub)
                 elif showing == "editions":
                   if failed(told):
-                    Problem(message="Ferry couldn’t load these editions.", retry=true, press=retryEditions)
+                    Problem(message="Ferry couldn’t load these editions.", code=(match failure(told) { case some(f) => f.code, case none => "" }), retry=true, press=retryEditions)
                   else:
                     Editions(tall=tall, fills=false, starred=aimed_starred, star=starAimed, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith, talks=(!staged), talk=toDiscussion(aimed, first(told.map(x => x.label)) ?? "Chapter", 0))
                 elif showing == "privacy":
@@ -2593,7 +2599,7 @@ component App:
                         column(flex=1, min-width=0):
                           Plain(says="Older", press=olderMarks, id="marks-older")
                   if failed(marked_pages):
-                    Problem(message="Ferry couldn’t load what you starred.", retry=true, press=retryMarks)
+                    Problem(message="Ferry couldn’t load what you starred.", code=(match failure(marked_pages) { case some(f) => f.code, case none => "" }), retry=true, press=retryMarks)
                   elif marked_pages.items.isEmpty() && !pending(marked_pages):
                     text(mark_before != "" ? "Nothing older." : `${mac ? "Click" : "Tap"} the star while you read.`, padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-marks")
                   // A row is 86 tall. Many of them scroll.
@@ -2614,15 +2620,15 @@ component App:
                       if noted_pages.next != "":
                         Plain(says="Older", press=olderNotes, id="notes-older")
                   if failed(noted_pages):
-                    Problem(message="Ferry couldn’t load your notes.", retry=true, press=retryNotes)
+                    Problem(message="Ferry couldn’t load your notes.", code=(match failure(noted_pages) { case some(f) => f.code, case none => "" }), retry=true, press=retryNotes)
                   elif noted_pages.items.isEmpty() && !pending(noted_pages):
                     text("While you read, open the menu beside the page number and choose Write on page.", padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-notes")
                   NotesList(all=noted_pages.items, at=at, edge=(20 + gutter), tall=tall, open=toMark)
                 elif showing == "arriving":
                   if failed(traffic):
-                    Problem(message="Ferry couldn’t check guest sharing.", retry=true, press=checkSharing)
+                    Problem(message="Ferry couldn’t check guest sharing.", code=(match failure(traffic) { case some(f) => f.code, case none => "" }), retry=true, press=checkSharing)
                   elif failed(flow):
-                    Problem(message="Ferry couldn’t load your downloads.", retry=true, press=lookOut)
+                    Problem(message="Ferry couldn’t load your downloads.", code=(match failure(flow) { case some(f) => f.code, case none => "" }), retry=true, press=lookOut)
                   if (!failed(flow) && !moving.isEmpty()) || (!failed(traffic) && sharing_here) || (!failed(flow) && !failed(traffic)):
                     Arriving(traffic=traffic, sharing=(sharing_here && !failed(traffic)), changing=pending(sharing_changed), toggle=switchSharing, tall=tall, all=moving, at=at, edge=(20 + gutter), open=openArriving, hush=hush, drop=drop)
                 elif showing == "piles":
@@ -2646,7 +2652,7 @@ component App:
                   column(width="100%", box-sizing="border-box", padding=`4px ${20 + gutter}px 12px 20px`, flex-shrink=0):
                     Seek(value=words, typed=seek, send=keysAway, hint="Chapter, volume or name", says="Find a discussion", now=false, id="topics-search")
                   if failed(parts):
-                    Problem(message="Ferry couldn’t load the chapter list.", retry=true, press=retryChapters)
+                    Problem(message="Ferry couldn’t load the chapter list.", code=(match failure(parts) { case some(f) => f.code, case none => "" }), retry=true, press=retryChapters)
                   elif parts.isEmpty() && !pending(parts):
                     text("No matching chapters.", class=Small, padding=16)
                   list(id="topics-list", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=48):
@@ -2712,7 +2718,7 @@ component App:
                     Elsewhere(history=readJobs, fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(backup_result) || pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, resolve=resolveList, set_words=setMemoryWords, is_it=isIt, save=saveAll, away=(pending(counts) ? 0 : counts.nocopy), to_find=toFind)
                 elif showing == "removed":
                   if failed(bin):
-                    Problem(message="Ferry couldn’t load removed items.", retry=true, press=retryBin)
+                    Problem(message="Ferry couldn’t load removed items.", code=(match failure(bin) { case some(f) => f.code, case none => "" }), retry=true, press=retryBin)
                   else:
                     Bin(tall=tall, all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), undo=undoIt, empty=emptyIt)
                 elif showing == "seen":
@@ -2739,17 +2745,20 @@ component App:
           column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id), navigationBar="none", -exact-safe-area="none", position="absolute", top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), wakelock=(dozed == stirred ? "none" : "screen"), testId="reader"):
             // Going back works the same with the controls put away. Nobody sees this one.
             button(id="back", press=back, tabindex=-1, appearance="none", position="absolute", left=0, top=0, width=1, height=1, opacity=0, aria-hidden=true, testId="leave")
-            if unasked || (failed(it) && !ready):
+            if unasked || chapter_failed:
               // Nothing to open onto, so a book on its way goes.
               strip-place(list="", page=0, share=0, paper="", position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
             if unasked:
               StreamNotice(agree=agreeStream, leave=back)
-            elif failed(it) && !ready:
+            elif chapter_failed:
               column(flex=1, width="100%", align-items="center", justify-content="center", padding="16px 24px", box-sizing="border-box", background-color=look.bg, testId="chapter-failed"):
                 column(width="100%", max-width="22rem", gap=12):
                   text("Ferry couldn’t open this chapter", class=Name, role="alert", color=look.ink, text-align="center")
-                  Go(says="Try again", press=retryChapter, off=pending(it), id="chapter-retry")
-                  Plain(says="Back", press=back, id="chapter-back")
+                  if trouble(chapter_wrong) != "":
+                    text(trouble(chapter_wrong), color=look.sub, text-align="center", testId="chapter-why")
+                  Go(says=(retrying ? "Trying again…" : way_out(chapter_wrong)), press=retryChapter, off=retrying, id="chapter-retry")
+                  if chapter_wrong != "gone":
+                    Plain(says="Back", press=back, id="chapter-back")
             elif ready:
               column(position="absolute", left=0, top=0, bottom=0, width="100%", overflow="hidden"):
                 Reader(list="strip", front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)

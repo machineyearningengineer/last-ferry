@@ -1,5 +1,6 @@
-//! The way from a phone app into the engine. Words go in, and JSON comes out: the answer, or `{"error": "why"}`.
-use ferry_engine::{R, disk, private::Private, shelf::Shelf, spread::online};
+//! The way from a phone app into the engine. Words go in, and JSON comes out: the answer, or `{"error": "why"}`. Some errors have a `kind`, when the
+//! app has something better to say or offer.
+use ferry_engine::{R, disk, kind, private::Private, shelf::Shelf, spread::online};
 use serde_json::{Value, json};
 use std::{
     ffi::{CStr, CString, c_char},
@@ -45,7 +46,10 @@ fn act(name: &str, told: &str) -> R<Value> {
 fn answer(f: impl FnOnce() -> R<Value> + std::panic::UnwindSafe) -> *mut c_char {
     let said = match catch_unwind(f) {
         Ok(Ok(value)) => value,
-        Ok(Err(why)) => json!({ "error": why.to_string() }),
+        Ok(Err(why)) => match kind(&*why) {
+            Some(kind) => json!({ "error": why.to_string(), "kind": kind }),
+            None => json!({ "error": why.to_string() }),
+        },
         Err(_) => json!({ "error": "Ferry crashed. Nothing in your folder was changed" }),
     };
     // JSON never holds a zero byte, so this can't be empty.
@@ -148,6 +152,20 @@ mod tests {
         assert!(say(false, "shelf", r#"{"folder": "/"}"#)["error"].is_string());
         assert!(say(false, "delete", "{}")["error"].is_string());
         assert!(say(false, "shelf", "nonsense")["error"].is_string());
+        // What kind of trouble a server had comes along beside the words. Most errors have no kind.
+        assert!(say(false, "delete", "{}")["kind"].is_null());
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let there = json!({ "address": format!("http://{}/opds", server.local_addr().unwrap()) });
+        let busy = std::thread::spawn(move || {
+            let mut to = server.accept().unwrap().0;
+            let _ = std::io::Read::read(&mut to, &mut [0; 4096]);
+            let busy = b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            std::io::Write::write_all(&mut to, busy).unwrap();
+        });
+        let said = say(false, "connect", &there.to_string());
+        assert_eq!(said["kind"], "unreachable", "{said}");
+        assert!(said["error"].as_str().unwrap().contains("503"), "{said}");
+        busy.join().unwrap();
 
         // Window data stays behind the app bridge. Restoring never invokes a command.
         assert!(find("checkpoint").is_none());

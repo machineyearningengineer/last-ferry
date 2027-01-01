@@ -1,5 +1,9 @@
 //! Only use the configured origin. Unlike a catalogue read, a progress request never follows a redirect.
-use super::{Fail, Line, said, whole, why};
+use super::{
+    Fail, Line,
+    again::{patience, patiently, trouble, why},
+    said, whole,
+};
 use ureq::http::Request;
 
 impl Line {
@@ -22,11 +26,16 @@ impl Line {
             ask = ask.header("Content-Type", "application/json");
         }
         let ask = ask.body(body.unwrap_or_default()).map_err(|_| said("Check the server address and sign-in"))?;
-        let got = self.agent.run(ask).map_err(|e| why(&e))?;
+        let got = if body.is_some() {
+            self.agent.run(ask).map_err(|e| why(&e))?
+        } else {
+            patiently(patience(), || self.agent.run(ask.clone()))?
+        };
         match got.status().as_u16() {
             200 => whole(got.into_body()),
             204 if body.is_some() => Ok(vec![]),
             401 | 403 => Err(Fail::Login),
+            n @ 500.. => Err(trouble(n)),
             _ => Err(said("This server couldn’t exchange reading progress")),
         }
     }

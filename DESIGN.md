@@ -175,7 +175,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Tag` | A short word that opens something, such as "+2". |
 | `Rail` | One stop's piece of a longer route, running down the side of a list. |
 | `Said` | What the first screen says, over the water. It's bigger on a big window, and it can wait and fade in. |
-| `Problem` | Retry a read here. A failed edit stays with the controls that made it. |
+| `Problem` | Retry a read here. A failed edit stays with the controls that made it. A server's trouble brings its own way out. |
 | `Pager` | Back and on through a long list, a page at a time. Neither shows when there's nothing that way. |
 | `Quiet` | Something you may not need. It opens more, or takes something back, and never competes with the main button. |
 | `Ticket` | A link somebody can point a camera at. It's always dark on light, because some cameras need that. |
@@ -260,6 +260,7 @@ Every gap is one of these.
 - Two facts on one line have a comma between them, never a dot. A button has one.
 - Numbers come first: “9 of 40 pages”, “3 of 8 read”.
 - When something’s wrong, say what, then what happens next: “2 pages damaged”, “Mending from another copy”.
+- When a server’s in the way, say which kind of trouble it is and offer the one thing that helps: “Try again” when it can’t be reached, “Open Servers” when it won’t let you in, “Back” when the thing is gone. Never show what the server or Ferry’s engine said.
 - “Pause” and “Resume” are for copying. “Carry on” is for reading.
 
 ## Themes and layouts

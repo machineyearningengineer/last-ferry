@@ -243,7 +243,7 @@ impl Keeper<'_> {
                     return Err("Nobody wants it any more".into());
                 }
             }
-            let cut = |_| Fail::Said("The server stopped halfway through a comic".into());
+            let cut = |_| Fail::Away("The server stopped halfway through a comic".into());
             let n = body.read(&mut some).map_err(cut)?;
             let Some(new) = some.get(..n).filter(|new| !new.is_empty()) else { break };
             have = have.saturating_add(n as u64);
@@ -259,7 +259,7 @@ impl Keeper<'_> {
             });
         }
         if sent.bytes.is_some_and(|all| all != have) {
-            return Err("The server stopped halfway through a comic".into());
+            return Err(Fail::Away("The server stopped halfway through a comic".into()).into());
         }
         crate::disk::sync(&file)?;
         if (self.go)() { Ok(()) } else { Err("Nobody wants it any more".into()) }
