@@ -23,12 +23,12 @@ import QuartzCore
     if Table.calm {
       var once = Pace()
       once.press(part * tall, tall: tall, at: 0, held: false)
-      if !repeating { once.land(on: stops(list)) }
+      if !repeating { once.land(on: stops(list), clear: words(list)) }
       return _ = list.slide(by: once.left)
     }
     self.list = list
     pace.press(part * tall, tall: tall, at: CACurrentMediaTime(), held: repeating)
-    pace.land(on: stops(list))
+    if !repeating { pace.land(on: stops(list), clear: words(list)) }
     guard link == nil else { return }
     last = CACurrentMediaTime()
     #if os(macOS)
@@ -50,6 +50,10 @@ import QuartzCore
       let bare = at > 0 ? (n > 0 ? pages[n].minY - pages[n - 1].maxY : 0) : (n + 1 < pages.count ? pages[n + 1].minY - pages[n].maxY : 0)
       return .init(at: at, clear: abs(at) - max(0, bare))
     }
+  }
+  private func words(_ list: Scroller) -> [Pace.Block] {
+    let seen = list.seen, lines = Bubbles.shared.lines(in: list).filter { $0.maxY > seen.minY - seen.height * 5 && $0.minY < seen.maxY + seen.height * 5 }
+    return Bubbles.blocks(lines, from: seen.minY, tall: seen.height, wide: CGFloat(seen.width * strip.share))
   }
   func stop() {
     pace.stop()

@@ -46,6 +46,7 @@ private final class TiledPage: ExactNativeView {
         if !Task.isCancelled, self != nil { found = await StripLayer.load(url) }
       }
       guard let picture = found, !Task.isCancelled, let self, self.source == address else { return }
+      Bubbles.shared.read(picture.original, of: address, on: self)
       if let online {
         Shapes.shared.add(online, wide: picture.original.width, tall: picture.original.height)
         self.measured(online, Double(picture.original.width) / Double(picture.original.height))

@@ -16,7 +16,7 @@ swiftc -swift-version 6 -D STREAM_TEST modules/ferry/apple/StreamPages.swift mod
 "$work/reader"
 swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/macos/Feel.swift tests/CheckFeel.swift -o "$work/feel"
 "$work/feel"
-swiftc -swift-version 6 modules/ferry/apple/Pace.swift tests/CheckPace.swift -o "$work/pace"
+swiftc -swift-version 6 modules/ferry/apple/Pace.swift modules/ferry/apple/Bubbles.swift tests/CheckPace.swift -o "$work/pace"
 "$work/pace"
 
 swiftc -swift-version 6 -D STREAM_TEST modules/ferry/apple/StreamPages.swift modules/ferry/apple/Tint.swift modules/ferry/apple/Prints.swift modules/ferry/apple/Ours.swift modules/ferry/apple/Ways.swift modules/ferry/apple/Helm.swift modules/ferry/macos/HelmView.swift tests/CheckHelm.swift -o "$work/helm"
