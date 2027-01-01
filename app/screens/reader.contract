@@ -1057,7 +1057,7 @@ component Bars:
             if drawer == "page":
               PagePictures(all=it.all, at=at, wide=broad, rtl=rtl, total=total, on=on, jump=jump)
             elif drawer == "more":
-              Under(gone=(within != "")):
+              Under(behind=(within != "")):
                 scroll(width="100%", flex=1, min-height=0, testId="reader-menu"):
                   row(width="100%", box-sizing="border-box", padding=8, flex-direction=(roomy ? "row" : "column"), align-items="flex-start"):
                     column(width=(roomy ? "50%" : "100%")):
