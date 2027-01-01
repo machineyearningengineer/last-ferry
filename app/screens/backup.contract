@@ -93,7 +93,7 @@ component BackupReview:
               Plain(says="Skip this one", press=page(offset, r.id, "skip"), id=`backup-skip-${r.id}`)
         Pager(id="backup", before=(offset > 0), after=(item.next > 0), back=page(offset - 20, "", ""), next=page(item.next, "", ""))
         if item.confirm != "" && item.uncertain == 0:
-          Go(says=(item.total == 1 ? "Apply 1 change" : `Apply ${item.total} changes`), press=apply, off=false, id="backup-apply")
+          Go(says=`Apply ${many(item.total, "change")}`, press=apply, off=false, id="backup-apply")
       else:
         text(`${item.committed} of ${item.total} brought in, ${item.undone} checked for undo`, color=look.ink, class=Strong, testId="backup-receipt")
         if item.conflicts > 0:
