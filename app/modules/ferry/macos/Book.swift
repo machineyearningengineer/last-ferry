@@ -381,24 +381,29 @@ final class Stage: NSView {
   }
   /// Every page starts as it fits, however you got to it.
   private func fit() {
-    jump(1)
+    go((1, table.bounds), animated: false)
     tell(1, aloud: false)
   }
-  /// At once, even if it was on its way somewhere else.
-  private func jump(_ by: CGFloat) {
+  /// This is the one thing that moves what you see. It's the clip that's animated because that can be stopped: an animated
+  /// `magnify` or `setMagnification` carries on underneath, and ends up where it was going.
+  func go(_ to: (near: CGFloat, seen: CGRect), animated: Bool) {
+    let clip = zoom.contentView, slow = animated && !Self.calm
     NSAnimationContext.runAnimationGroup { how in
-      how.duration = .zero
-      zoom.animator().magnification = by
+      (how.duration, how.timingFunction) = (slow ? Move.cross.time : .zero, Move.cross.curve)
+      clip.animator().bounds = to.seen
     }
-    zoom.magnification = by
+    if slow { return }
+    clip.bounds = to.seen
+    zoom.reflectScrolledClipView(clip)
   }
+  /// What's at the point stays where it is.
   private func near(_ by: CGFloat, _ point: NSPoint) {
     tell(by)
-    guard !Self.calm else { return zoom.setMagnification(by, centeredAt: point) }
-    NSAnimationContext.runAnimationGroup { how in
-      (how.duration, how.timingFunction) = (Move.cross.time, Move.cross.curve)
-      zoom.animator().setMagnification(by, centeredAt: point)
+    let room = table.bounds.size, now = zoom.contentView.bounds, size = CGSize(width: room.width / by, height: room.height / by)
+    func start(_ point: CGFloat, _ from: CGFloat, _ far: CGFloat, _ size: CGFloat, _ room: CGFloat) -> CGFloat {
+      min(max(0, point - (point - from) * size / max(1, far)), room - size)
     }
+    go((by, CGRect(origin: CGPoint(x: start(point.x, now.minX, now.width, size.width, room.width), y: start(point.y, now.minY, now.height, size.height, room.height)), size: size)), animated: true)
   }
   private static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
   override func rightMouseDown(with event: NSEvent) { ask(table.convert(event.locationInWindow, from: nil).x) }
@@ -451,18 +456,9 @@ final class Stage: NSView {
   /// its top left. Says no if that page isn't on the screen. The next turn puts the page back as it fits.
   func look(at page: Int, _ part: CGRect, animated: Bool) -> Bool {
     guard !busy, pull == nil, let place = open?.place(of: page, part, in: table.bounds) else { return false }
-    let (by, seen) = Near.look(at: place, in: table.bounds.size)
-    tell(by, aloud: false)
-    guard animated, !Self.calm else {
-      jump(by)
-      zoom.contentView.scroll(to: seen.origin)
-      zoom.reflectScrolledClipView(zoom.contentView)
-      return true
-    }
-    NSAnimationContext.runAnimationGroup { how in
-      (how.duration, how.timingFunction) = (Move.cross.time, Move.cross.curve)
-      zoom.animator().magnify(toFit: seen)
-    }
+    let to = Near.look(at: place, in: table.bounds.size)
+    tell(to.near, aloud: false)
+    go(to, animated: animated)
     return true
   }
 }

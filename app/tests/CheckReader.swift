@@ -122,6 +122,8 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     stage.neared = { said.append(($0, $1)) }
     let scroll = tree(stage).compactMap { $0 as? NSScrollView }.first { $0.allowsMagnification }!
     func wait() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5)) }
+    // What you see. The number beside it can be a frame behind.
+    var whole: Bool { scroll.contentView.bounds == scroll.bounds && scroll.magnification < 1.01 }
     wait()
     said = []
     key("0", .command)
@@ -137,12 +139,22 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     wait()
     key("0", .command)
     wait()
-    precondition(said.map(\.0) == [125, 150, 125, 100] && scroll.magnification == 1)
+    precondition(said.map(\.0) == [125, 150, 125, 100] && whole)
     key("+")
     wait()
     stage.step(1)
     wait()
-    precondition(scroll.magnification == 1 && said.last! == (100, false), "The next page is as it fits, and doesn't say so")
+    precondition(whole && said.last! == (100, false), "The next page is as it fits, and doesn't say so")
+    // So is one you turn to while it's still on its way closer, or on its way to a part of a page.
+    for late in [0, 0.08] {
+      for look in [false, true] {
+        if look { _ = stage.look(at: on, CGRect(x: 0.5, y: 0.5, width: 0.4, height: 0.3), animated: true) } else { key("+") }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: late))
+        stage.step(look ? 1 : -1)
+        wait()
+        precondition(whole, "\(late) \(look): \(scroll.magnification) \(scroll.contentView.bounds)")
+      }
+    }
     stage.step(-1)
     wait()
     // A part of a page fills the screen, and it's the part you asked for.
