@@ -215,8 +215,12 @@ Every gap is one of these.
 ### Where a choice opens
 
 - A menu holds short commands. Open it by its button, clear of Search, and close it before opening the destination. Group related rows with a thin solid rule. Allow 36 points per row on Mac and 48 on touch. Let longer labels wrap. Keep imports under Add and shelf actions under More.
-- The left rail changes which books you see. The right rail shows details for the selected book while you browse. Only these sliding edges, and the one between two sides of the window, get perforations. When the list would squeeze the covers, slide it over the shelf as a temporary drawer.
-- Use a sheet for a focused task with several steps, a form, or details that need more room on a narrow screen. Keep one way back to the item that opened it. Reserve a blocking confirmation for a consequential choice such as discarding a draft. Offer Undo for reversible changes.
+- The left rail chooses what you’re browsing.
+- The right rail, on a Mac, is about the one thing you picked from a list: a book on the shelf, or a chapter of its series. The list stays in use beside it and nothing dims. There’s one at a time. Picking something else swaps what’s in it, and its own button, its cross or Esc puts it away. What you do there leaves you where you were.
+- A rail gives the page room while 616 points are left for it. In a smaller window the same rail lies over the edge as a drawer. A drawer is never a different thing, only a rail without room.
+- Only the sliding edges of the rails, and the one between two sides of the window, get perforations.
+- Use a sheet for a task with steps, a form of its own, or anything you open while you’re reading. On a phone it’s also where a rail’s details go. Keep one way back to the item that opened it.
+- Only block for a choice that can’t be undone, such as emptying Removed or discarding a draft. Offer Undo for everything else.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
 - Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you.
 - Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.

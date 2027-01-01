@@ -475,7 +475,10 @@ component App:
       info_width = 364
     elif shutting:
       info_width = 364
-      closeDetails()
+      if chapter_side:
+        closeChapter()
+      else:
+        closeDetails()
     resizing = ""
     shutting = false
   derive railing = docked || (mac && peek)
@@ -1052,10 +1055,14 @@ component App:
     haptic("selection")
     clearChange()
     taken_screen = active_screen
+    taken_side = ""
     send taken = removeEverywhere(inside, called)
+  // Where a chapter was removed from the rail. Its series is still there, so you stay on it.
+  state taken_side = ""
   action removeOne(id: string):
     haptic("selection")
     clearChange()
+    taken_side = chapter_side ? active_screen : ""
     taken_screen = active_screen
     send taken = removeEverywhere(id, first(told.map(x => x.label)) ?? "it")
   action takenOff:
@@ -1064,7 +1071,9 @@ component App:
       undoable = it_was.id
       undo_says = `Removed ${it_was.title}${roomy ? " from all your devices" : ""}`
     changes = changes + 1
-    if it_was.title == called || story.chapters <= 1 || showing != "editions" || release != "":
+    if taken_side != "" && taken_side == side_on && story.chapters > 1:
+      closeChapter()
+    elif it_was.title == called || story.chapters <= 1 || showing != "editions" || release != "":
       nav = go(nav, "/")
     else:
       endStage()
@@ -1725,7 +1734,7 @@ component App:
     mark_history = mark_history.slice(0, max(0, mark_history.length - 1))
 
   // The editions of one chapter, from wherever you asked.
-  derive aimed = staged && stage_to == "editions" ? stage_of : (first(params(nav, "edition")) ?? "")
+  derive aimed = staged && stage_to == "editions" ? stage_of : (first(params(nav, "edition")) ?? side_chapter)
   resource told = editions(aimed, visit) as shape Edition[200] else empty() when aimed != ""
   derive aimed_done = told.some(x => x.done)
   state stayed_screen = ""
@@ -2076,6 +2085,9 @@ component App:
       openSheet("contents", path("contents"), "")
   action toEditions(release: string):
     if release != "":
+      // From beside the page. The sheet and the rail can’t be about two chapters at once.
+      if chapter_side:
+        closeChapter()
       openSheet("editions", path("editions", release), release)
   mutation put_back as shape bool then putDown
     on failed(e):
@@ -2423,21 +2435,34 @@ component App:
             if undoable != "":
               Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
             column(flex=1, min-height=0, position="relative"):
-              list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=48, testId="chapters"):
-                for l in (words.trim() == "" ? [Line(id="about", chapter=none, mark=0)].concat(lines) : lines) key=l.id:
-                  column(width="100%", align-items="center"):
-                    column(width="100%", max-width="52rem"):
-                      match l.chapter:
-                        some(c):
-                          ChapterRow(c=c, starred=has_star(c, stars), id=`work-${c.release ?? ""}`, off=false, newest=newest, now=current, mixed=(story.here < story.chapters), to=`${path("read", c.release ?? "")}?does=read`, open=read, choose=toEditions, flip=flipOne):
-                            Others(c=c, choose=toEditions)
-                        none:
-                          if l.id == "about":
-                            column(width="100%", box-sizing="border-box", padding=`12px ${side}px 24px`):
-                              Shelved(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askSource, apply_details=takeDetails, title=(story.title == "" ? called : story.title), at=at, wide=beside, open=read, step=step_here(story.id, story.here < story.chapters, moving, wishes), keep=steerHere, answer=answerHere, stays=(veil_wrong != "" ? veil_wrong : stays_here), look_for=lookFor, every=labels, asking=pending(labelled), save_failed=(failed(labelled) && labelled_screen == active_screen), above=(!mac && screen.height < 700), set_tag=tagStory)
-                          else:
-                            text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
-              Fold(list="chapters", src=`${at}/f/${story.cover ?? ""}`, title=(story.title == "" ? called : story.title), says=(match story.now { case some(now) => "Continue", case none => begin(story) }), press=read(match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }), ready=true, side=side)
+              row(width="100%", flex=1, min-height=0):
+                column(flex=1, min-width=0, position="relative"):
+                  list(id="chapters", virtualized=true, listStyle="none", flex=1, min-width=0, min-height=0, estimated-item-height=48, testId="chapters"):
+                    for l in (words.trim() == "" ? [Line(id="about", chapter=none, mark=0)].concat(lines) : lines) key=l.id:
+                      column(width="100%", align-items="center"):
+                        column(width="100%", max-width="52rem"):
+                          match l.chapter:
+                            some(c):
+                              column(width="100%", border-radius=look.card_corner, background-color=(chapter_side && c.release == some(side_chapter) ? look.panel : "transparent")):
+                                ChapterRow(c=c, starred=has_star(c, stars), id=`work-${c.release ?? ""}`, off=false, newest=newest, now=current, mixed=(story.here < story.chapters), to=`${path("read", c.release ?? "")}?does=read`, open=read, choose=aboutChapter, flip=flipOne):
+                                  Others(c=c, choose=aboutChapter)
+                            none:
+                              if l.id == "about":
+                                column(width="100%", box-sizing="border-box", padding=`12px ${side}px 24px`):
+                                  Shelved(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askSource, apply_details=takeDetails, title=(story.title == "" ? called : story.title), at=at, wide=beside, open=read, step=step_here(story.id, story.here < story.chapters, moving, wishes), keep=steerHere, answer=answerHere, stays=(veil_wrong != "" ? veil_wrong : chapter_side ? "" : stays_here), look_for=lookFor, every=labels, asking=pending(labelled), save_failed=(failed(labelled) && labelled_screen == active_screen), above=(!mac && screen.height < 700), set_tag=tagStory)
+                              else:
+                                text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
+                  Fold(list="chapters", src=`${at}/f/${story.cover ?? ""}`, title=(story.title == "" ? called : story.title), says=(match story.now { case some(now) => "Continue", case none => begin(story) }), press=read(match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }), ready=true, side=side)
+                if chapter_room > 0:
+                  column(width=chapter_room, flex-shrink=0)
+              if side_chapter != "" && side_on == `${e.id}`:
+                column(position="absolute", z-index=9, inert=menu_there, top=0, right=0, bottom=0, width=info_wide, opacity=(resizing == "info" && shutting ? 0.4 : 1), box-sizing="border-box", background-color=look.bg, animation=(reduced ? "none" : "rightIn 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "rightOut 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), role="group", aria-label=side_says, testId="chapter-rail"):
+                  Edge(right=false, held=(resizing == "info"), says="Drag to resize the details", slid=pullInfo, settled=letInfo, rise=0, id="info-edge")
+                  Head(says=(first(told.filter(x => x.release == some(side_chapter)).map(x => x.label)) ?? side_says), edge=(20 + gutter), inside=false, step=closeChapter, close=closeChapter)
+                  if failed(told):
+                    Problem(message="Ferry couldn’t load these editions.", retry=true, press=retryEditions)
+                  else:
+                    Editions(tall=0, fills=true, starred=aimed_starred, star=starAimed, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=read, stay=stayWith, talks=true, talk=toDiscussion(aimed, side_says, 0))
             if menu == "whole":
               Menu(says="More about this series", wide=menu_width, tall=(25 + 7 * row_tall(mac)), id="series-menu"):
                 column(padding=8):
@@ -2504,12 +2529,10 @@ component App:
                             else:
                               text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub)
                 elif showing == "editions":
-                  if aimed != "" && !staged:
-                    Plain(says="Discuss this chapter", press=toDiscussion(aimed, first(told.map(x => x.label)) ?? "Chapter", 0), id="edition-discuss")
                   if failed(told):
                     Problem(message="Ferry couldn’t load these editions.", retry=true, press=retryEditions)
                   else:
-                    Editions(tall=tall, starred=aimed_starred, star=starAimed, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith)
+                    Editions(tall=tall, fills=false, starred=aimed_starred, star=starAimed, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith, talks=(!staged), talk=toDiscussion(aimed, first(told.map(x => x.label)) ?? "Chapter", 0))
                 elif showing == "privacy":
                   Privacy(tall=tall, edge=(20 + gutter))
                 elif showing == "feedback":
