@@ -124,17 +124,27 @@ module:
     prop hops: number
     prop calm: bool
   // The ferry between two stops in a strip. It's as tall as the way, and it sails down it as you scroll. `joined` says the next
-  // chapter is right under it, and with nowhere to go it doesn't sail.
+  // chapter is right under it, and with nowhere to go it doesn't sail. `lit` says the light is its to carry.
   view ferry-crossing:
     prop ink: string
     prop lamp: string
+    prop lit: bool
     prop sails: bool
     prop joined: bool
     prop calm: bool
-  // A page going into the colour of a stop beside it. It's drawn once, and it never moves by itself.
+  // Behind a stop: the pages above and below it going into its colour, and the ferry's light on what's between. Each page is
+  // its address, or nothing if there isn't one, and `share` is how much of the width they take, from 0 to 1.
+  view stop-water:
+    prop above: string
+    prop below: string
+    prop shade: string
+    prop share: number
+  // A page going into the colour of a stop beside it, with the route coming through. It's drawn once, and it never moves by itself.
   view page-edge:
     prop foot: bool
     prop shade: string
+    prop ink: string
+    prop share: number
   // Inside a sheet, says which stage it's on. The sheet glides to its next height instead of jumping. It draws nothing.
   view sheet-glide:
     prop stage: string

@@ -7,7 +7,7 @@ use Look, Name, Small, Strong from "../look/style.contract"
 use Count, pageAtPercent from "./count.contract"
 use Drawer, Under, bar_tall, nightly from "./drawer.contract"
 use Readout, near_part from "./zoom.contract"
-use AfterReading, EndStop from "./end.contract"
+use AfterReading, beside_stop, EndStop from "./end.contract"
 use book_keys from "./keys.contract"
 use { book-pages, give, long-page, page-edge, page-marks, strip-place, strip-route, PageSize, Slide, Spot } from "local/ferry"
 
@@ -778,14 +778,14 @@ component Reader:
                       Picture(src=`${at}/f/${p.print}`, wide=600, tall=(600 * p.tall / p.wide), whole=true, corner="0px", behind="transparent", says=`Page ${p.at} didn’t load. Trying again.`, color=look.mist, edged=true)
                   if !s.near && kept_on.includes(p.at):
                     page-marks(source=`${at}/f/${p.print}`, page=p.at, marks=kept, position="absolute", top=0, bottom=0, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`kept-${p.at}`)
-                  // A page beside a stop goes into the colour round it, over a thin strip of its edge.
+                  // A page beside a stop goes into the colour round it, and the route comes in over it.
                   if s.head:
-                    page-edge(foot=false, shade=(paper == "white" ? look.pale : look.night), position="absolute", top=0, height=24, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`head-edge-${p.at}`)
+                    page-edge(foot=false, shade=(paper == "white" ? look.pale : look.night), ink=look.ink, share=(share / 100), position="absolute", top=0, left=0, width="100%", height=72, pointer-events="none", aria-hidden=true, testId=`head-edge-${p.at}`)
                   if s.foot:
-                    page-edge(foot=true, shade=(paper == "white" ? look.pale : look.night), position="absolute", bottom=0, height=24, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`foot-edge-${p.at}`)
+                    page-edge(foot=true, shade=(paper == "white" ? look.pale : look.night), ink=look.ink, share=(share / 100), position="absolute", bottom=0, left=0, width="100%", height=72, pointer-events="none", aria-hidden=true, testId=`foot-edge-${p.at}`)
                   button(press=touched, contextmenu=held(s.near ? 0 : p.at), appearance="none", position="absolute", inset=0, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`${s.near ? "near" : "page"}-${p.at}`)
               none:
-                EndStop(release=release_of(s.id), done=s.done, next=s.next, missing=s.missing, last=s.last, writes=(!s.absent && list == "strip"), lit=!bars, near=s.near, joined=(s.near || !below.isEmpty()), go=next, discuss=discuss)
+                EndStop(release=release_of(s.id), done=s.done, next=s.next, missing=s.missing, last=s.last, writes=(!s.absent && list == "strip"), lit=!bars, near=s.near, joined=(s.near || !below.isEmpty()), go=next, discuss=discuss, beside=beside_stop(above.concat([it]).concat(below), release_of(s.id), at), shade=(paper == "white" ? look.pale : look.night), share=share, gap=(loose ? 12 : 0))
       // The route under the page says the same to VoiceOver and the keys.
       strip-route(slid=slid, list=list, share=share, rows=it.book, sizes=sizes.map(m => `${m.ratio} ${m.key}`).join("\n"), stars=stars.map(n => `${n}`).join(" "), kept=kept, pale=look.pale, night=look.night, face=look.font, up=bars, patient=((it.release ?? "").startsWith("online.")), position="absolute", top=64, right=0, bottom=40, width=36, pointer-events="none", aria-hidden=true, testId=`${list}-side`)
     else:
