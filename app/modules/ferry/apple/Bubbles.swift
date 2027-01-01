@@ -81,6 +81,8 @@ import Vision
     }
     return groups
   }
+  /// How wide a page is drawn. Looking closer makes it wider than the screen, and the bubbles with it.
+  nonisolated static func page(across: CGFloat, share: Double, closer: CGFloat) -> CGFloat { across * share * closer }
   /// What a press should end clear of, measured from `top`. Anything that takes up most of the screen is gone back to line
   /// by line, since it can't be kept whole.
   nonisolated static func blocks(_ lines: [CGRect], from top: CGFloat, tall: CGFloat, wide: CGFloat) -> [Pace.Block] {
