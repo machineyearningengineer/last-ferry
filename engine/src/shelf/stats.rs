@@ -300,7 +300,7 @@ impl Shelf {
             out += &format!("Not counted for {missed} of the days since then\n");
         }
         out += &format!(
-            "\n{} in all, on {} days\nChapters finished: {}\n",
+            "\n{} in all\nDays with reading: {}\nChapters finished: {}\n",
             length(sum.seconds),
             sum.days.len(),
             sum.finished()

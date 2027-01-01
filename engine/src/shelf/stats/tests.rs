@@ -146,7 +146,9 @@ fn it_stays_on_this_device_and_goes_when_you_forget_what_you_read() {
     ask(&shelf, json!({"op":"save","day":"2026-03-02","file":file}));
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(
-        text.contains("10 min in all") && text.contains("Low Tide: 10 min") && text.contains("2026-03: 10 min"),
+        text.contains("10 min in all\nDays with reading: 1\n")
+            && text.contains("Low Tide: 10 min")
+            && text.contains("2026-03: 10 min"),
         "{text}"
     );
 
