@@ -748,7 +748,7 @@ test "a chapter can be marked as read without opening it":
   tap "up-to-here"
   clock settle
   clock data
-  expect tree missing "editions"
+  expect tree has "chapter-rail"
   expect state undo_says == "Marked 3 chapters as read"
   tap "undo-now"
   clock data
@@ -1903,7 +1903,7 @@ test "a chapter leaves this device if another of yours has it, and says so if no
   clock data
   clock +10
   expect tree has "stays"
-  back
+  tap "close"
   clock settle
   expect tree missing "stays"
   tap "others-r2"

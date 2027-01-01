@@ -33,6 +33,22 @@ test "the longest touch menu stays on a small screen":
   clock settle
   expect tree missing "shelf-menu"
   expect tree has "privacy-reports"
+
+test "a chapter's details are a sheet on a phone, and it goes once you've caught up":
+  size 393x852
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "work-r5" contextmenu
+  clock settle
+  expect tree has "editions-sheet"
+  expect tree missing "chapter-rail"
+  tap "up-to-here"
+  clock settle
+  clock data
+  expect tree missing "editions"
+  expect state undo_says == "Marked 3 chapters as read"
 TEST
 (cd "$work" && "$exact" test)
 sed 's/derive mac = device.platform == "macos"/derive mac = true/' app.contract > "$work/app.contract"
@@ -279,6 +295,98 @@ test "a populated shelf keeps covers during sort and a zero-match view stays dis
   expect tree has "nothing"
   expect tree missing "first"
   expect tree has "search"
+
+test "a chapter's details open beside its list, and its page stays put":
+  size 1240x740
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "others-r2"
+  clock data
+  clock settle
+  expect tree has "chapter-rail"
+  expect tree missing "editions-sheet"
+  expect state side_chapter == "r2"
+  expect layout "chapters" right <= 876
+  tap "work-r5" contextmenu
+  clock data
+  clock settle
+  expect state side_chapter == "r5"
+  expect tree has "chapter-rail"
+  tap "up-to-here"
+  clock data
+  clock settle
+  expect tree has "chapter-rail"
+  expect state undo_says == "Marked 3 chapters as read"
+  tap "edition-discuss"
+  clock settle
+  expect tree has "discussion-sheet"
+  expect tree has "chapter-rail"
+  back
+  clock settle
+  expect tree missing "discussion-sheet"
+  expect tree has "chapter-rail"
+  tap "close"
+  clock settle
+  expect tree missing "chapter-rail"
+  expect tree has "chapters"
+  tap "others-r2"
+  clock settle
+  expect tree has "chapter-rail"
+  tap "others-r2"
+  clock settle
+  expect tree missing "chapter-rail"
+
+test "removing one chapter from the rail leaves you on its series":
+  size 1240x740
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "others-r2"
+  clock data
+  clock settle
+  answer call "removeEverywhere" with {"id":"g1","removed":1,"title":"Chapter 2"}
+  tap "remove-everywhere"
+  clock data
+  clock settle
+  expect tree missing "chapter-rail"
+  expect tree has "chapters"
+  expect state undoable == "g1"
+
+test "a small window lays a chapter's details over the list":
+  size 800x700
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "others-r2"
+  clock data
+  clock settle
+  expect tree has "chapter-rail"
+  expect state chapter_room == 0
+  expect layout "chapters" right == 800
+  tap "close"
+  clock settle
+  expect tree missing "chapter-rail"
+
+test "a chapter's details in Contents stay on the sheet":
+  size 1240x740
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "work-r2"
+  clock settle
+  clock data
+  tap "contents"
+  clock settle
+  clock data
+  tap "others-r2"
+  clock settle
+  expect tree has "editions-sheet"
+  expect tree missing "chapter-rail"
 TEST
 cd "$work"
 "$exact" test

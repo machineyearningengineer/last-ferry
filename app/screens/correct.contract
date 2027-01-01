@@ -1,5 +1,6 @@
 // Your name for a series, or a chapter's title and place in the list. The original stays on the file.
-use Field, Plain from "../look/parts.contract"
+use Field from "../look/parts.contract"
+use Deeds, MenuRow from "../look/menu.contract"
 use Look, Small, Strong, Title, Touch from "../look/style.contract"
 
 component Correct:
@@ -38,7 +39,7 @@ component Correct:
       amend(target, chapter, "", "", true)
   view:
     if target != "" && editing == target:
-      column(gap=8, width="100%", testId="corrections"):
+      column(gap=8, width="100%", box-sizing="border-box", padding=(chapter ? "0 0 12px" : 0), testId="corrections"):
         Field(value=name, typed=typeName, send=save, hint="Title", says=(chapter ? "Chapter title" : "Series title"), id="your-title")
         if chapter:
           Field(value=digits, typed=typeNumber, send=save, hint="Chapter number", says="Chapter number", id="your-number")
@@ -52,7 +53,8 @@ component Correct:
           button(press=reset, disabled=busy, appearance="none", class=Touch, testId="reset-correction"):
             text("Use original", class=Small, color=look.sub, text-decoration="underline")
     elif chapter:
-      Plain(says="Edit chapter details", press=begin, id="edit-chapter")
+      Deeds():
+        MenuRow(id="edit-chapter", says="Edit title and number", icon="icon.pen", picked="", off=false, run=begin)
     else:
       button(press=begin, appearance="none", min-height=48, width="100%", aria-label=`Edit title: ${title}`, testId="edit-title"):
         text(title, class=Title, role="heading", aria-level=2, color=look.ink, letter-spacing="-0.02em", text-align="left", line-clamp=4)

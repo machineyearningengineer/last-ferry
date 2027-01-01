@@ -214,6 +214,8 @@ members App:
         focus(opener)
     elif keys_at == "theme":
       cancelTheme()
+    elif chapter_side:
+      closeChapter()
     elif side_by && two_on && !sheeted:
       paneBack()
     elif keys_at != "home":

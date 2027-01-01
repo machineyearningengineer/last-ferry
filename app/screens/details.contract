@@ -14,6 +14,30 @@ members App:
   derive inspector = mac && inspected != ""
   // Leave room for the shelf. In a small window the pane floats over its right edge.
   derive reserved = inspector && screen.width - (docked ? rail_wide : 0) - info_wide >= 616 ? info_wide : 0
+  // One chapter of the series you’re on. It belongs to the page it was asked from, and waits there under a sheet or a book.
+  state side_chapter = ""
+  state side_on = ""
+  state side_says = ""
+  derive chapter_side = mac && side_chapter != "" && side_on == `${top(nav).id}`
+  // The chapters move over for it while they’d still have room. In a small window it lies over their right edge.
+  derive chapter_room = side_chapter != "" && screen.width - info_wide >= 616 ? info_wide : 0
+  // Its button opens it and puts it away, and another chapter’s button swaps what’s in it.
+  action aboutChapter(one: string):
+    if !mac:
+      toEditions(one)
+    elif one != "":
+      let same = chapter_side && side_chapter == one
+      closeChapter()
+      if !same:
+        side_chapter = one
+        side_on = active_screen
+        side_says = first(parts.filter(c => c.release == some(one)).map(c => c.label)) ?? "Chapter"
+  action closeChapter:
+    side_chapter = ""
+    correcting = ""
+    correction_error = ""
+    stays = ""
+    stays_on = ""
   resource detail = about(subject, visit + grown) as shape About else empty() when subject != ""
   // One that's only on a server is about itself on its own page. It has nothing here to put in a pile or change.
   derive held_away = held_id.startsWith("online/") || held_id.startsWith("story/")

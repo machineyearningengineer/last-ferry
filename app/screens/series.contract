@@ -352,6 +352,8 @@ component Others:
 component Editions:
   props:
     tall: number
+    // In the rail it has the whole height. A sheet is as tall as what’s in it.
+    fills: bool
     all: Edition[]
     now: string
     starred: bool
@@ -376,34 +378,50 @@ component Editions:
     maker: string
     open: action
     stay: action
+    // A sheet that came from somewhere else has nowhere to go on to.
+    talks: bool
+    talk: action
   inject:
     look: Look
     can_beside: bool
     openTwo: action
   derive away = first(all.filter(e => e.release == some(now)).map(e => e.away)) ?? "coming"
   view:
-    scroll(id="editions-list", width="100%", max-height=tall, testId="editions"):
+    scroll(id="editions-list", width="100%", flex=(fills ? 1 : "none"), min-height=0, max-height=(fills ? "none" : `${tall}px`), testId="editions"):
       column(gap=32, padding="4px 20px 40px"):
         column(width="100%"):
           for e in all key=(e.release ?? e.title):
-            button(press=open(e.release ?? ""), appearance="none", width="100%", min-height=64, display="flex", align-items="center", gap=16, testId=`edition-${e.release ?? ""}`, aria-current=(e.release == some(now))):
-              Stop(is=(e.done ? "done" : e.release == some(now) ? "here" : "ahead"), size=16)
-              column(flex=1, min-width=0, gap=2, align-items="flex-start"):
-                text(who(e.maker, e.lang) == "" ? e.title : who(e.maker, e.lang), class=Strong, color=look.ink, line-clamp=1, text-align="left")
+            // The only one there is has nothing to be picked from, and the heading has said its name.
+            if all.length == 1:
+              column(width="100%", gap=4):
+                if who(e.maker, e.lang) != "":
+                  text(who(e.maker, e.lang), class=Strong, color=look.ink, line-clamp=1)
                 text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : "", e.newer != none ? "fixed since" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, text-align="left", testId=`try-${e.release ?? ""}`)
                 if e.changed != none:
                   text(e.changed ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`changed-try-${e.release ?? ""}`)
                 if e.note != none:
                   text(e.note ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`note-${e.release ?? ""}`)
-              if e.release == some(now):
-                Drawn(name="icon.check", size=22, color=look.ink)
+              column(width="100%", padding="16px 0 0"):
+                Go(says=(e.done ? "Read again" : e.page != none ? `Continue from page ${e.page ?? 1}` : "Read"), press=open(e.release ?? ""), off=false, id=`edition-${e.release ?? ""}`)
+            else:
+              button(press=open(e.release ?? ""), appearance="none", width="100%", min-height=64, display="flex", align-items="center", gap=16, testId=`edition-${e.release ?? ""}`, aria-current=(e.release == some(now))):
+                Stop(is=(e.done ? "done" : e.release == some(now) ? "here" : "ahead"), size=16)
+                column(flex=1, min-width=0, gap=2, align-items="flex-start"):
+                  text(who(e.maker, e.lang) == "" ? e.title : who(e.maker, e.lang), class=Strong, color=look.ink, line-clamp=1, text-align="left")
+                  text([e.revision > 1 ? `version ${e.revision}` : "", e.date, many(e.pages, "page"), e.done ? "read" : "", e.newer != none ? "fixed since" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, text-align="left", testId=`try-${e.release ?? ""}`)
+                  if e.changed != none:
+                    text(e.changed ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`changed-try-${e.release ?? ""}`)
+                  if e.note != none:
+                    text(e.note ?? "", class=Small, color=look.sub, line-clamp=2, text-align="left", testId=`note-${e.release ?? ""}`)
+                if e.release == some(now):
+                  Drawn(name="icon.check", size=22, color=look.ink)
             // Only once the fixed one is here too, or there'd be nothing left to read.
             if e.newer != none && all.some(o => o.release == e.newer && o.away == ""):
               Plain(says="Remove the old one", press=all_of_them(e.release ?? ""), id=`remove-${e.release ?? ""}`)
         if !makers.isEmpty():
           column(gap=8):
             Names(says="Always open", all=[Pick(id="", says="Whoever I read last", icon="")].concat(makers.map(m => Pick(id=m, says=m, icon=""))), is=maker, pick=stay, id="stay")
-        column(gap=12):
+        column(width="100%"):
           for e in all.filter(e => e.release == some(now)) key=(e.release ?? e.title):
             Correct(target=now, chapter=true, title=e.name, number=(e.number ?? ""), editing=editing, wrong=wrong, busy=correcting, edit=edit, amend=amend)
           Deeds():
@@ -411,6 +429,8 @@ component Editions:
               MenuRow(id="read-beside", says="Open beside", icon="icon.beside", picked="", off=false, run=openTwo(now))
             MenuRow(id="flip-done", says=(done ? "Mark as unread" : "Mark as read"), icon=(done ? "icon.ring" : "icon.tick"), picked="", off=false, run=flip)
             MenuRow(id="star-chapter", says=(starred ? "Take the star off" : "Star this chapter"), icon=(starred ? "icon.starred" : "icon.star"), picked="", off=false, run=star)
+            if talks:
+              MenuRow(id="edition-discuss", says="Discuss this chapter", icon="icon.talk", picked="", off=false, run=talk)
             if behind:
               MenuRow(id="up-to-here", says="Mark everything up to here as read", icon="icon.ticks", picked="", off=false, run=upto)
             if away == "asleep":
@@ -419,4 +439,4 @@ component Editions:
               MenuRow(id="remove-one", says=(busy ? "Asking your other devices…" : "Remove from this device"), icon="icon.off", picked="", off=busy, run=take_off(now))
             MenuRow(id="remove-everywhere", says=(roomy ? "Remove from all your devices" : "Remove"), icon="icon.bin", picked="", off=false, run=all_of_them(now))
           if stays != "":
-            text(stays, class=Small, color=look.sub, role="alert", testId="stays")
+            text(stays, class=Small, color=look.sub, role="alert", padding="12px 0 0", testId="stays")
