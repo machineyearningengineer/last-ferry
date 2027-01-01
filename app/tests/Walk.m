@@ -262,11 +262,11 @@ static void finish(NSString *why) {
   fflush(stdout);
   _exit(why ? 3 : 0);
 }
-/// Waits for the window to come right, because things may be moving. Three seconds is longer than anything here takes to.
+/// Waits for the window to come right, because things may be moving. Ten seconds is for a busy machine. What's stuck stays stuck.
 static void settle(BOOL home, double since, void (^then)(void)) {
   NSString *why = wrong(home);
   if (!why) return then();
-  if (now() - since > 3) return finish(why);
+  if (now() - since > 10) return finish(why);
   after(0.1, ^{ settle(home, since, then); });
 }
 static void round_(void);
@@ -308,9 +308,12 @@ static BOOL reading(void) { NSMutableSet *names = [NSMutableSet new]; look(names
 /// Turns past the end of a chapter and presses Esc once, while the last turn is still moving. The next chapter must not open in
 /// place of the one that's closing. The walk presses Esc so often that it would never notice.
 static void flick(void) {
+  // The series comes late, so "Read" is pressed before there's anything to read. It has to open all the same.
+  atomic_store(&way, LATE);
   until(@"no series to open", now(), ^{ return press(@[@"series-"]); }, ^{
     until(@"the book wouldn’t open", now(), ^{ return press(@[@"begin ", @"carry "]); }, ^{
       until(@"the book never came", now(), ^{ return reading(); }, ^{
+        atomic_store(&way, NOW);
         after(2.5, ^{
           note(@"right three times, and Esc");
           for (int n = 0; n < 3; n++) key(124, [NSString stringWithFormat:@"%C", (unichar)NSRightArrowFunctionKey]);

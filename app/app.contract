@@ -2014,8 +2014,23 @@ component App:
     // It was only just found, and it has no name to open it by yet. It says so.
     if release == "":
       haptic("selection")
+      if top(nav).name == "series" && story.id != inside:
+        eager = inside
     else:
       openOver("", release, cover)
+  // You pressed Read before the series had loaded. It opens once it has, unless you leave first.
+  state eager = ""
+  task catch_up when eager != "" && top(nav).name == "series" && story.id == eager:
+    after(1, openEager)
+  action openEager:
+    eager = ""
+    let its_first = match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }
+    if its_first != "":
+      read(its_first)
+  task give_up when eager != "" && (top(nav).name != "series" || inside != eager || failed(story)):
+    after(1, forgetEager)
+  action forgetEager:
+    eager = ""
   action openOver(page_under: string, release: string, cover: string):
     let its_cover = opens ? cover : ""
     in_hand = its_cover
