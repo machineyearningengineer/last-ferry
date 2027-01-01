@@ -73,7 +73,8 @@ When you finish a chapter in Mihon, Ferry marks it as read. To bring over what y
 
 - **It’s whole chapters, not pages.** That’s all Mihon’s tracker sends.
 - **It means everything up to there.** Finish chapter 10 in Mihon, and Ferry marks 1 to 9 as read too. Nothing Mihon says marks a chapter unread.
-- **Chapters go by number.** If a series starts again at 1 in each volume, or a chapter has no number, Mihon counts them from 1 in order instead. A chapter 0 does that too. After you add chapters, pull down to refresh the series before you read on, so both count the same.
+- **Chapters go by number, and keep it.** A chapter with no number, a chapter 0, or one that starts again at 1 in the next volume gets a free number near its place. So it can look different in Mihon.
+- **Adding chapters never changes what Mihon has said.** If you add chapter 5 after Mihon saw 1 to 10, finishing 10 doesn’t mark 5 as read, because Mihon may not know about it. Finish 5 itself. If you replace a chapter’s file with another version, pull down to refresh the series before you read it.
 - **It stopped after you cleared Mihon’s cookies?** Open Ferry in **Browse** once. The tracker uses a cookie from there. It only opens one series’ details at a time, and your place in it.
 
 ## End it

@@ -1,8 +1,8 @@
 //! Your shelf in Mihon. Mihon reads from a Komga server already, and keeps your place there, so this answers the part of
 //! Komga's words that it uses. What it may see and change is the same as for any other app.
 //!
-//! Mihon only syncs whole chapters, by number, and says which was the last. So every chapter needs a number, and they have to
-//! go up.
+//! Mihon only syncs whole chapters, by number, and says which was the last. So every chapter needs a number, and it has to keep
+//! it: see `numbers`.
 use crate::{
     R,
     about::Kind,
@@ -18,8 +18,11 @@ use crate::{
     wire::Wire,
 };
 use ferry_integrations::komga::{Ask, Asked, COOKIE, Key};
+use numbers::One;
 use serde_json::{Value, json};
 use std::{io, time::Duration};
+
+mod numbers;
 
 /// One screen of a list, and how many series are looked at in one go.
 const MOST: usize = 50;
@@ -34,7 +37,7 @@ const LASTS: u32 = 400 * 86_400;
 
 /// Answers an app that showed its password, or the cookie it got for that.
 pub(crate) fn serve(site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, asked: &Asked, app: &App) -> io::Result<()> {
-    let raw = hear::given(s, kept, asked.size, PATIENCE).map_err(io::Error::other)?;
+    let raw = hear::short(s, kept, asked.size, PATIENCE).map_err(io::Error::other)?;
     // Mihon's tracker sends no password. It shares its cookies with the part that does.
     let cookie = match &asked.key {
         Key::Password(password) => format!(
@@ -163,9 +166,11 @@ fn about(shelf: &Shelf, series: &Series) -> R<Value> {
     }))
 }
 
+/// How Mihon says that a chapter has no number. It never syncs one of those.
+const NONE: f64 = -2.0;
 /// A chapter that Mihon can open, and its number there in thousandths.
 struct Row {
-    number: u32,
+    number: Option<u32>,
     chapter: Chapter,
 }
 fn opens(work: &Work) -> bool {
@@ -173,12 +178,10 @@ fn opens(work: &Work) -> bool {
 }
 impl Row {
     fn number(&self) -> f64 {
-        f64::from(self.number) / 1000.0
+        self.number.map_or(NONE, |number| f64::from(number) / 1000.0)
     }
-    /// The one you'd open, then the other editions.
     fn books<'a>(&'a self, series: &'a Series) -> impl Iterator<Item = Value> + 'a {
-        let all = std::iter::once(&self.chapter.work).chain(&self.chapter.others);
-        all.filter(|work| opens(work)).filter_map(|work| Some(self.book(series, work, &work.same()?.to_string())))
+        editions(&self.chapter).filter_map(|work| Some(self.book(series, work, &work.same()?.to_string())))
     }
     fn book(&self, series: &Series, work: &Work, same: &str) -> Value {
         let title = opds::called(work);
@@ -194,7 +197,7 @@ impl Row {
                 "epubDivinaCompatible": false,
             },
             "metadata": {
-                "title": title, "titleLock": false, "summary": "", "summaryLock": false, "number": shown(self.number),
+                "title": title, "titleLock": false, "summary": "", "summaryLock": false, "number": self.number.map_or(String::new(), shown),
                 "numberLock": false, "numberSort": self.number(), "numberSortLock": false, "releaseDate": date,
                 "releaseDateLock": false, "authors": makers.as_slice(), "authorsLock": false, "tags": [],
                 "tagsLock": false,
@@ -202,16 +205,8 @@ impl Row {
         })
     }
 }
-/// A series' chapters by their own numbers, if every one has one and they go up. If not, by where they come: the first is 1. A
-/// 0 won't do, because that's also how Mihon says that you've read nothing.
-fn numbers(own: &[Option<u32>]) -> Vec<u32> {
-    let known: Vec<u32> = own.iter().copied().flatten().filter(|n| *n > 0).collect();
-    if known.len() == own.len() && known.windows(2).all(|two| two.first() < two.last()) {
-        return known;
-    }
-    (1..).take(own.len()).map(|n: u32| n.saturating_mul(1000)).collect()
-}
-fn chapters(shelf: &Shelf, series: &Series) -> R<Vec<Row>> {
+/// The chapters Mihon can open, in the order of the shelf, without their numbers.
+fn opened(shelf: &Shelf, series: &Series) -> R<(Vec<Chapter>, Vec<One>)> {
     let (mut all, mut after) = (vec![], vec![]);
     loop {
         let some = shelf.chapters_in(&series.place, &after, STEP)?;
@@ -224,9 +219,31 @@ fn chapters(shelf: &Shelf, series: &Series) -> R<Vec<Row>> {
             break;
         }
     }
-    let own: Vec<_> = all.iter().map(|chapter: &Chapter| chapter.work.number).collect();
-    let rows = numbers(&own).into_iter().zip(all).map(|(number, chapter)| Row { number, chapter });
-    Ok(rows.filter(|row| opens(&row.chapter.work) || row.chapter.others.iter().any(opens)).collect())
+    all.retain(|chapter| editions(chapter).next().is_some());
+    let prints = |chapter| editions(chapter).filter_map(Work::same).map(|same| same.to_string()).collect();
+    let ones = all.iter().map(|chapter| One { own: chapter.work.number, prints: prints(chapter) }).collect();
+    Ok((all, ones))
+}
+/// The one you'd open, then the other editions.
+fn editions(chapter: &Chapter) -> impl Iterator<Item = &Work> {
+    std::iter::once(&chapter.work).chain(&chapter.others).filter(|work| opens(work))
+}
+fn chapters(shelf: &Shelf, series: &Series) -> R<Vec<Row>> {
+    let (mut all, mut ones) = opened(shelf, series)?;
+    let mut known = numbers::read(shelf, series)?;
+    if numbers::give(&mut known, &ones) {
+        // Somebody else may have asked or changed something since, so look again when nobody can. A number that isn't written
+        // down is never given out.
+        let change = shelf.begin()?;
+        (all, ones) = opened(shelf, series)?;
+        known = numbers::read(shelf, series)?;
+        if numbers::give(&mut known, &ones) {
+            numbers::write(shelf, series, &known)?;
+        }
+        change.finish()?;
+    }
+    let rows = numbers::told(&known, &ones).into_iter().zip(all);
+    Ok(rows.map(|(number, chapter)| Row { number, chapter }).collect())
 }
 fn pages(shelf: &Shelf, book: &str, all: bool) -> R<Option<Value>> {
     let Some(work) = book_of(shelf, book, all)? else { return Ok(None) };
@@ -242,37 +259,35 @@ fn progress(shelf: &Shelf, place: &str, all: bool) -> R<Option<Value>> {
         rows.iter().filter(|row| row.chapter.done).count(),
         rows.iter().filter(|row| !row.chapter.done && row.chapter.work.at.page.is_some()).count(),
     );
-    let last = rows.iter().take_while(|row| row.chapter.done).last().map_or(0.0, Row::number);
+    let (last, most) = numbers::far(rows.iter().map(|row| (row.number, row.chapter.done)));
+    let number = |number: Option<u32>| number.map_or(0.0, |number| f64::from(number) / 1000.0);
     Ok(Some(json!({
         "booksCount": rows.len(), "booksReadCount": done, "booksUnreadCount": rows.len() - done - begun,
-        "booksInProgressCount": begun, "lastReadContinuousNumberSort": last,
-        "maxNumberSort": rows.last().map_or(0.0, Row::number),
+        "booksInProgressCount": begun, "lastReadContinuousNumberSort": number(last),
+        "maxNumberSort": number(most),
     })))
 }
-/// Finishes everything up to the last chapter Mihon says you finished. It never marks anything unread.
+/// Finishes everything up to the last chapter Mihon says you finished, as far as it's sure what that means. It never marks
+/// anything unread, and gives out no numbers.
 fn reached(shelf: &Shelf, place: &str, raw: &[u8], all: bool) -> R<()> {
     let said: Value = serde_json::from_slice(raw)?;
     let Some(series) = one(shelf, place, all)? else { return Ok(()) };
     let Some(last) = said["lastBookNumberSortRead"].as_f64().filter(|n| *n > 0.0) else { return Ok(()) };
-    // Mihon kept the number in fewer bits, so 10.1 comes back as 10.1000004.
-    let last = (last * 1000.0).round();
-    let row = chapters(shelf, &series)?.into_iter().take_while(|row| f64::from(row.number) <= last).last();
-    row.map(|row| shelf.read_up_to(row.chapter.work)).transpose().map(drop)
+    shelf.finish(|| {
+        let (all, ones) = opened(shelf, &series)?;
+        let meant = numbers::meant(&numbers::read(shelf, &series)?, &ones, last);
+        let finish = |(at, chapter): (usize, Chapter)| {
+            let (_, edition) = meant.iter().find(|(it, _)| *it == at && !chapter.done)?;
+            std::iter::once(chapter.work).chain(chapter.others).filter(opens).nth(*edition)
+        };
+        Ok(all.into_iter().enumerate().filter_map(finish).collect())
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn chapters_go_by_their_own_numbers_only_if_those_go_up() {
-        assert_eq!(numbers(&[Some(1000), Some(2000), Some(2500)]), [1000, 2000, 2500]);
-        assert_eq!(numbers(&[Some(7000), Some(9000)]), [7000, 9000], "some are missing");
-        assert_eq!(numbers(&[Some(1000), Some(2000), Some(1000)]), [1000, 2000, 3000], "each volume starts again");
-        assert_eq!(numbers(&[Some(1000), None, Some(2000)]), [1000, 2000, 3000], "one has no number");
-        assert_eq!(numbers(&[Some(0), Some(1000)]), [1000, 2000], "0 is also nothing read");
-        assert!(numbers(&[]).is_empty());
-    }
     #[test]
     fn what_mihon_looks_for_is_looked_for_or_finds_nothing() {
         let text = |more: &str, words: &str| {

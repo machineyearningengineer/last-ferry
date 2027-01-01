@@ -85,11 +85,21 @@ impl Shelf {
         if let Some(last) = all.last_mut().filter(|last| last.chapter == work.chapter) {
             *last = work;
         }
-        for one in &all {
-            self.does(one, [("place", progress(one.pages.max(1))), ("done", "1".into())].into_iter())?;
-        }
+        self.finished(&all)?;
         change.finish()?;
         Ok(all)
+    }
+    /// Finishes whatever this picks. Nothing else changes between the two.
+    pub(crate) fn finish(&self, pick: impl FnOnce() -> R<Vec<Work>>) -> R<()> {
+        let change = self.begin()?;
+        self.finished(&pick()?)?;
+        change.finish()
+    }
+    fn finished(&self, all: &[Work]) -> R<()> {
+        for one in all {
+            self.does(one, [("place", progress(one.pages.max(1))), ("done", "1".into())].into_iter())?;
+        }
+        Ok(())
     }
     /// Says this device is on this page. One fact for each device, however much you read. Whatever the others were doing,
     /// you've seen it by now.

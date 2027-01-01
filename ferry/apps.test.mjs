@@ -2,7 +2,7 @@
 // password in every one, `identity` only, HEAD before GET, and the MD5 of the password when it syncs your place. node ferry/apps.test.mjs
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { request } from "node:http"
 import { networkInterfaces, tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
@@ -37,12 +37,13 @@ run("private", quiet.id, shelf)
 
 T("nothing is on until you make a password", /No other app/.test(run("passwords", shelf).said))
 T("and one can't be made while nobody could use it", run("password", "Kobo", shelf).code !== 0)
-const door = await new Promise((ok, no) => {
-  const p = spawn(FERRY, ["share", "--network", shelf, "--port", "0", "--data", data]); let said = ""
+const share = port => new Promise((ok, no) => {
+  const p = spawn(FERRY, ["share", "--network", shelf, "--port", port, "--data", data]); let said = ""
   const end = () => { if (p.exitCode === null) p.kill("SIGKILL") }; stops.push(end)
   for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; const page = own(said); if (page) ok(new URL(page).port) })
   p.on("close", () => no(Error(said)))
 })
+const door = await share("0")
 const made = J("password", "Kobo"), open = J("password", "Mine", "--private")
 T("you get an address, a name and a password", new RegExp(`^http://[0-9.]+:${door}/opds$`).test(made.address) && made.user === "ferry" && /^[a-z2-9]{16}$/.test(made.password), JSON.stringify(made.address))
 T("the password isn't kept anywhere", !readFileSync(`${data}/apps.json`, "utf8").includes(made.password) && !run("passwords", shelf).said.includes(made.password))
@@ -166,6 +167,22 @@ T("what syncs your place can't open the catalogue", same(await sync("/opds")) &&
 T("nor that Mihon could read here", same(await find({ password: "a".repeat(16) })) && same(await find({ cookie: "ferry-place=" + "0".repeat(32) })) && same(await ask("/opds/api/v1/libraries", { headers: {} })) && same(await reach(buses, 11, { password: "a".repeat(16) })))
 T("its cookie opens your place and nothing else", same(await find({ cookie })) && same(await mihon(`${at(buses)}/books?unpaged=true`, { cookie })) && same(await mihon(`/api/v1/books/${ofLights[0].id}/pages/1`, { cookie })) && same(await ask("/opds", { headers: { cookie } })))
 T("the password opens nothing but the catalogue", same(await ask("/")) && same(await ask("/opds/../")) && same(await ask("/opds", { method: "POST" })) && same(await ask("/opds/")))
+
+// Mihon remembers a number for weeks, and says it again. It has to mean what it did, whatever came and went since.
+const write = (series, all) => { for (const n of all) put(`${shelf}/${series}/${n}.cbz`, zip([["1.png", picture()]])); run("look", shelf) }
+const upTo = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `Chapter ${a + i}`), called1 = async name => JSON.parse((await find({ words: name })).text).content[0]
+const readIn = name => J("shelf", "--series", J("series").series.find(o => o.title === name).id).works.filter(w => w.done).length, sorts = async s => (await booksOf(s)).map(b => b.metadata.numberSort)
+write("Old Roads", upTo(50, 60)); const roads = await called1("Old Roads"); await booksOf(roads); await reach(roads, 51)
+const two1 = readIn("Old Roads"); write("Old Roads", ["Extra"]); await reach(roads, 51); const two2 = readIn("Old Roads"), all12 = await sorts(roads); await reach(roads, 51)
+T("a chapter with no number doesn't change what 51 means", two1 === 2 && two2 === 2 && readIn("Old Roads") === 2 && all12.length === 12 && upTo(50, 60).every(c => all12.includes(Number(c.slice(8)))) && new Set(all12).size === 12, `${two1} ${two2} ${readIn("Old Roads")} ${all12}`)
+write("Tall Ships", upTo(10, 40)); const ships = await called1("Tall Ships"); await booksOf(ships); write("Tall Ships", ["Extra", "Chapter 12.5"]); await sorts(ships); await reach(ships, 25)
+T("nor what 25 does between 10 and 40, and what came in between isn't read", readIn("Tall Ships") === 16, String(readIn("Tall Ships")))
+renameSync(`${shelf}/Tall Ships/Chapter 26.cbz`, `${shelf}/Tall Ships/Chapter 90.cbz`); rmSync(`${shelf}/Tall Ships/Chapter 27.cbz`); run("look", shelf); await sorts(ships)
+await reach(ships, 27); const gone1 = readIn("Tall Ships"); await reach(ships, 28)
+T("a number whose chapter is gone finishes nothing, and one that moved away isn't before 28", gone1 === 16 && readIn("Tall Ships") === 17, `${gone1} ${readIn("Tall Ships")}`)
+const kept = [await sorts(roads), await sorts(ships)].join()
+stops[0](); for (const f of readdirSync(data).filter(f => /^[0-9a-f]+-.*\.db/.test(f))) rmSync(`${data}/${f}`); run("look", shelf); await share(door)
+T("numbers stay when Ferry starts again with a new index", [await sorts(roads), await sorts(ships)].join() === kept && (await reach(roads, 51)).code === 200 && readIn("Old Roads") === 2)
 { const ben = await guest(`${lan}:${door}`, await invite(FERRY, shelf, data, `${lan}:${door}`, "Ben"))
   T("somebody you invited doesn't get it by being invited", (await ben.ask("/opds")).startsWith("HTTP/1.1 404")); ben.end() }
 
