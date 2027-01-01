@@ -27,7 +27,9 @@ pub(crate) fn astray(all: &[(String, String)]) -> Vec<String> {
             if goes && action != "openSheet" && action != "follow" && sheets.iter().any(|s| to(&s)) {
                 wrong.push(format!("{path}:{} opens a sheet by itself. There's `openSheet`", n + 1));
             }
-            if path.as_str() != "app/look/parts.contract" && code.starts_with("Head(") && path != "app/app.contract" {
+            // The reader's drawer isn't a sheet, and has the one top of its own.
+            let tops = ["app/look/parts.contract", "app/app.contract", "app/screens/drawer.contract"];
+            if !tops.contains(&path.as_str()) && code.starts_with("Head(") {
                 wrong.push(format!("{path}:{} draws the top of a sheet. The sheet already has one", n + 1));
             }
             if code.starts_with("header(") && !under_mac(text, n) {

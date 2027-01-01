@@ -83,9 +83,15 @@ module:
     prop cover: string
     prop round: string
     prop whole: bool
+  // Put it in a box that gets smaller as you watch, and a Mac won't cut the box short on the way.
+  view clip-hold:
+    // It changes size by itself. Under your hand there's nothing to wait for.
+    prop moves: bool
   // The line between two sides, to drag. `slid` says how far across the window it is, out of 100.
   // `settled` says "back" for a double click, which puts it where it started.
   view side-line:
+    // It lies across, and is pulled up and down.
+    prop flat: bool
     event slid(x: number)
     event settled(nothing: string)
   // A strip is on the screen, and it opens and closes like a book. `list` is the one its pages are in, `page` is yours, and
