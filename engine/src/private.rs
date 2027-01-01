@@ -114,7 +114,7 @@ fn look(root: &Path, home: &Path, open: &Weak<()>) -> R<bool> {
 }
 
 /// These look through the folder too, or sign it. They wait their turn, or half a chapter could be signed as a whole one.
-const AFTER: [&str; 7] = ["copy", "join", "look", "private", "remove", "undo", "unpack"];
+const AFTER: [&str; 8] = ["copy", "join", "look", "private", "recovery", "remove", "undo", "unpack"];
 /// How long to leave somebody who can't be reached, before trying them again. It doubles each time.
 const FIRST: Duration = Duration::from_secs(5);
 const LONGEST: Duration = Duration::from_secs(300);
@@ -174,14 +174,20 @@ impl Room {
         if name == "sync" && !self.shelf().and_then(|shelf| shelf.looked()).unwrap_or(true) {
             told.remove("shelves");
         }
+        let was = disk::key(&self.home)?;
         let said = action.run(&Asked { folder: &self.folder, home: &self.home, told: &told, say: &|_| {} })?;
         // What waited for a server can go on once it's connected again.
         if copies || name == "connect" {
             self.carry_on();
         }
         let mut data = said.data;
+        // An open door keeps the key it was opened with, so it has to be another door from now on.
+        let now = disk::key(&self.home)?;
+        if (was.public(), was.lock()) != (now.public(), now.lock()) {
+            out::close(&self.out, &self.shelf()?)?;
+        }
         // What's on this one can be fetched from now on, and that needs a door. Being without a network only puts it off.
-        if name == "join"
+        if matches!(name, "join" | "recovery")
             && let Err(e) = out::again(&self.out, &self.folder.canonicalize()?, &self.home, self.carrier())
         {
             eprintln!("ferry: {e}");
@@ -319,6 +325,36 @@ mod tests {
         let _again = app("Desk");
         let met = phone.room().ask("sync", &Map::new()).unwrap();
         assert_eq!(met["devices"][0]["why"], Value::Null, "{met}");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// An app that shuts out a stolen device goes on with its new key, and the door is opened again with that one.
+    #[test]
+    fn an_open_door_changes_its_key_with_the_app() {
+        let base = std::env::temp_dir().join(format!("ferry-anew-{}", std::process::id()));
+        let (folder, home) = (base.join("shelf"), base.join("home"));
+        fs::create_dir_all(base.join("cloud")).unwrap();
+        let mut app = Private::new(folder, home.clone());
+        app.open("Desk").unwrap();
+        app.room().looks.wait();
+        let ask = |name: &str, told: Value| app.room().ask(name, told.as_object().unwrap()).unwrap();
+        ask("sync", json!({"folder": base.join("cloud")}));
+        ask("pair", json!({}));
+        let door = || app.room().shelf().unwrap().own("door").unwrap().unwrap();
+        let (was, lock) = (door(), disk::key(&home).unwrap().lock());
+        assert!(!was.is_empty());
+        let made = ask("recovery", json!({"make": true, "stolen": true}));
+        assert_eq!((disk::key(&home).unwrap().lock(), door()), (lock, was), "nothing yet");
+        let sure = ask("recovery", json!({"code": made["code"]}));
+        assert_eq!((&sure["key"], disk::key(&home).unwrap().lock()), (&json!(true), lock + 1));
+        // The link ended with what the devices shared, so nobody needs a door until the next one.
+        assert!(door().is_empty());
+        let link = ask("pair", json!({}))["link"].clone();
+        let mut phone = Private::new(base.join("phone"), base.join("phone-home"));
+        phone.open("Phone").unwrap();
+        phone.room().looks.wait();
+        let joined = phone.room().ask("join", json!({"link": link}).as_object().unwrap()).unwrap();
+        assert_eq!(joined["with"], "Desk");
         let _ = fs::remove_dir_all(&base);
     }
 }

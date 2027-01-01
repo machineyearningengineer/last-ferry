@@ -69,6 +69,33 @@ impl Folder {
     }
 }
 
+impl Ours {
+    /// Whether the notes under this name have reached a folder.
+    pub(crate) fn left_in(&self, root: &Path) -> bool {
+        Folder::new(root.into()).at(Thing::Newest(self.name())).is_file()
+    }
+    /// Takes its notes out of a folder. Everybody who still goes by this name puts them back.
+    pub(crate) fn clear(&self, root: &Path) -> R<()> {
+        let mut folder = Folder::new(root.into());
+        let name = Thing::Newest(self.name());
+        let Some(notice) = folder.get(name, Latest::MOST)? else { return Ok(()) };
+        if let Ok(top) = list::open::<Latest>(&notice, self.name()).map(|notice| notice.list) {
+            let nothing = Closed { notice: vec![], print: top, notes: vec![] };
+            // A piece that can't be read can't be found either, and nobody else can open it.
+            for print in self.fetch(top, &nothing, &mut folder).map_or(vec![top], |heard| heard.notes) {
+                gone(&folder.at(Thing::File(print)))?;
+            }
+        }
+        gone(&folder.at(name))
+    }
+}
+fn gone(at: &Path) -> R<()> {
+    match fs::remove_file(at) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
 impl Spot for Folder {
     fn folder(&mut self) -> Option<&mut Folder> {
         Some(self)
@@ -113,10 +140,7 @@ impl Spot for Folder {
         self.write(&at, &all.notice)?;
         // Only remove notes this one takes over from. Another device may be writing its own.
         for print in old.iter().filter(|print| all.note(print).is_none()) {
-            match fs::remove_file(self.at(Thing::File(*print))) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                _ => {}
-            }
+            gone(&self.at(Thing::File(*print)))?;
         }
         Ok(())
     }

@@ -74,6 +74,14 @@ fn needed(shelf: &Shelf, home: &Path) -> R<bool> {
 pub(crate) fn again(out: &Arc<Out>, folder: &Path, home: &Path, carry: Carry) -> R<()> {
     if needed(&Shelf::open(home, folder)?, home)? { open(out, folder, home, carry) } else { Ok(()) }
 }
+/// Shuts it, so the next one is opened with the key you have now.
+pub(crate) fn close(out: &Out, shelf: &Shelf) -> R<()> {
+    if let Some(open) = out.0.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        open.shut();
+        shelf.set("door", "")?;
+    }
+    Ok(())
+}
 /// Opens the door, and keeps swapping with your other devices until nobody needs it.
 pub(crate) fn open(out: &Arc<Out>, folder: &Path, home: &Path, carry: Carry) -> R<()> {
     disk::sharing(home)?;
