@@ -3516,7 +3516,7 @@ test "a failed comic reports the problem and leaves the shelf usable":
   clock data
   expect tree has "import-error"
   expect tree has "series-1"
-  tap "clear-import"
+  tap "notice-hide"
   expect tree missing "import-error"
 
 test "a cover comes from a saved page, with its size and a way back":
@@ -5855,3 +5855,108 @@ test "a narrow window keeps to one thing at a time":
   clock settle
   clock data
   expect tree missing "read-beside"
+
+test "a tab of ours can be put away, and Undo or More brings it back":
+  size 1120x760
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "view-reading" contextmenu
+  clock data
+  clock settle
+  expect tree has "place-menu"
+  expect tree has "place-beside"
+  expect tree missing "place-off"
+  expect tree missing "place-drop"
+  tap "place-hide"
+  clock settle
+  clock data
+  expect tree missing "place-menu"
+  expect tree missing "view-reading"
+  expect state undoable == "part"
+  tap "undo-now"
+  clock settle
+  expect tree has "view-reading"
+  tap "view-reading"
+  clock settle
+  clock data
+  tap "view-reading" contextmenu
+  clock data
+  clock settle
+  tap "place-hide"
+  clock settle
+  clock data
+  // You can't be left standing in one that isn't there.
+  expect state standing_in == ""
+  expect tree missing "view-reading"
+  reload
+  clock data
+  clock settle
+  expect tree missing "view-reading"
+  tap "other"
+  clock settle
+  tap "parts-all"
+  clock settle
+  clock data
+  expect tree has "view-reading"
+
+test "the whole shelf always stays, and a tab you made can go":
+  size 1120x760
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "view-all" contextmenu
+  clock data
+  clock settle
+  expect tree missing "place-hide"
+  tap "dismiss-menu"
+  clock settle
+  tap "view-v1" contextmenu
+  clock data
+  clock settle
+  expect tree has "place-edit"
+  expect tree missing "place-hide"
+  tap "place-off"
+  clock data
+  clock settle
+  expect tree has "undo-now"
+
+test "a pile's menu is the same on the shelf and in the rail":
+  size 1120x760
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "pile-p1" contextmenu
+  clock data
+  clock settle
+  expect tree has "place-about"
+  expect tree has "place-drop"
+  tap "dismiss-menu"
+  clock settle
+  tap "view-p1" contextmenu
+  clock data
+  clock settle
+  tap "place-drop"
+  clock data
+  clock settle
+  expect tree has "undo-now"
+
+test "a server's menu goes to your servers, and Browse has no button of its own":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  size 1120x760
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  expect tree missing "browse-manage"
+  tap "browse-source-s1" contextmenu
+  clock data
+  clock settle
+  expect tree missing "place-beside"
+  tap "place-servers"
+  clock settle
+  clock data
+  expect state showing == "servers"

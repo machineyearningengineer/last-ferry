@@ -49,6 +49,25 @@ test "a chapter's details are a sheet on a phone, and it goes once you've caught
   clock data
   expect tree missing "editions"
   expect state undo_says == "Marked 3 chapters as read"
+
+test "on a phone a place's menu is a stage of the same sheet, and putting one away leaves Undo in reach":
+  size 402x760
+  clock data
+  tap "rail-open"
+  clock settle
+  clock data
+  tap "view-reading" contextmenu
+  clock settle
+  expect state showing == "place"
+  expect tree missing "place-beside"
+  tap "place-hide"
+  clock settle
+  clock data
+  expect state sheeted == false
+  expect tree has "undo-now"
+  tap "undo-now"
+  clock settle
+  expect state hidden_parts == []
 TEST
 (cd "$work" && "$exact" test)
 sed 's/derive mac = device.platform == "macos"/derive mac = true/' app.contract > "$work/app.contract"

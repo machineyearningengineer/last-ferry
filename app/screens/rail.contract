@@ -1,8 +1,9 @@
 // Which part of the shelf you're looking at. On a Mac it stays beside the shelf, and on a phone it's a sheet.
 use Kept from "./filter.contract"
-use Heap, Host from "./shapes.contract"
+use Heap, Host, beside_at from "./shapes.contract"
 use Stack from "./piles.contract"
-use Drawn, Stop from "../look/parts.contract"
+use MenuRow, MenuTear, Near from "../look/menu.contract"
+use Dashes, Drawn, Stop from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 
 type Tally = { fresh: number, reading: number, read: number, lacking: number, updated: number, other: number, nocopy: number }
@@ -14,11 +15,107 @@ fn titled(show: string, pile: string) -> string = show == "updated" ? "New chapt
 // What it says when there's nothing in one of them.
 fn bare_view(show: string) -> string = show == "updated" ? "You’ve seen every new chapter" : show == "reading" ? "You’re not in the middle of anything" : show == "new" ? "You’ve started everything" : show == "read" ? "Nothing finished yet" : "Nothing is saved here yet"
 
+// What you can do with a place, from its menu. A place with nothing to do has no menu. What takes something away is last.
+fn deeds(place: string, kept: Kept[200], hidden: string[], beside: bool) -> string[] = place.startsWith("at ") ? ["servers"] : (beside ? ["beside"] : []).concat(place.startsWith("pile ") ? ["about", "drop"] : place.startsWith("where ") ? (kept.some(v => `where ${v.where}` == place) ? ["edit", "off"] : []) : (hidden.isEmpty() ? [] : ["all"]).concat(place == "" ? [] : ["hide"]))
+
+members App:
+  // The place whose menu is open: what the shelf shows when you go there, or `at ` and a server.
+  state place_at = ""
+  state place_says = ""
+  derive place_deeds = deeds(place_at, views_kept, hidden_parts, two_fits)
+  // Parts of the shelf you've put away. The one you're in is always there.
+  state hidden_parts: string[] = [] persist
+  state hid = ""
+  derive parts_out = views(tallied, show).filter(v => v.id == standing_in || !hidden_parts.includes(v.id))
+  action placeMenu(id: string, says: string, source: string):
+    if !deeds(id, views_kept, hidden_parts, two_fits).isEmpty():
+      place_at = id
+      place_says = says
+      if sheeted:
+        openSheet("place", path("rail"), id)
+      else:
+        let from = frame(source)
+        pressed = Near(x=(from.x + 12), y=(from.y + 12), width=0, height=0)
+        showMenu("place")
+  // Undo is on the shelf, so a phone goes back to it.
+  action offRail:
+    stage_to = ""
+    nav = sheeted ? below : nav
+  action placeBeside:
+    paneGo(beside_at("shelf", place_at, place_says))
+    offRail()
+  action placeEdit:
+    composing = true
+    pickView(place_at)
+  action placeOff:
+    let old_tab = first(views_kept.filter(v => `where ${v.where}` == place_at)) ?? Kept(id="", name="", where="", count=0)
+    dropThis(old_tab.id)
+    view_kept_screen = `${top(below).id}`
+    offRail()
+  action placeHide:
+    hid = place_at
+    hidden_parts = hidden_parts.filter(p => p != place_at).concat([place_at])
+    step_back = `hide ${place_at}`
+    undo_says = `Hid ${place_says}`
+    undoable = "part"
+    if standing_in == place_at:
+      pickView("")
+    else:
+      offRail()
+  action unhide:
+    hidden_parts = hidden_parts.filter(p => p != hid)
+    undoable = ""
+  action showParts:
+    hidden_parts = []
+    undoable = undoable == "part" ? "" : undoable
+  action placeAbout:
+    unfolded = place_at.slice(5)
+    toRest()
+  action placeDrop:
+    clearChange()
+    restacked_screen = `${top(below).id}`
+    send restacked = removePile(place_at.slice(5))
+    offRail()
+
+component PlaceDeeds:
+  props:
+    all: string[]
+    beside: action
+    servers: action
+    about: action
+    edit: action
+    every: action
+    hide: action
+    off: action
+    drop: action
+  view:
+    column(width="100%"):
+      if all.includes("beside"):
+        MenuRow(id="place-beside", says="Open beside", icon="icon.beside", picked="", off=false, run=beside)
+      if all.includes("servers"):
+        MenuRow(id="place-servers", says="Your servers", icon="icon.server", picked="", off=false, run=servers)
+      if all.includes("about"):
+        MenuRow(id="place-about", says="About this pile", icon="icon.info", picked="", off=false, run=about)
+      if all.includes("edit"):
+        MenuRow(id="place-edit", says="Change this tab", icon="icon.pen", picked="", off=false, run=edit)
+      if all.includes("all"):
+        MenuRow(id="place-all", says="Show hidden tabs", icon="icon.rail", picked="", off=false, run=every)
+      if all.length > 1 && (all.includes("hide") || all.includes("off") || all.includes("drop")):
+        MenuTear()
+      if all.includes("hide"):
+        MenuRow(id="place-hide", says="Hide this tab", icon="icon.off", picked="", off=false, run=hide)
+      if all.includes("off"):
+        MenuRow(id="place-off", says="Remove this tab", icon="icon.bin", picked="", off=false, run=off)
+      if all.includes("drop"):
+        MenuRow(id="place-drop", says="Remove this pile", icon="icon.bin", picked="", off=false, run=drop)
+
 component Rail:
   props:
     sources: Host[100]
     browse_source: action
-    manage_sources: action
+    connect: action
+    // Everything else you can do with a place.
+    hold: action
     all: View[]
     show: string
     piles: Heap[200]
@@ -48,37 +145,29 @@ component Rail:
         column(width="100%", box-sizing="border-box", padding=`4px ${edge - 12}px 12px 8px`):
           for v in all key=v.id:
             column(width="100%", position="relative", dropAccept="x-exact/comic", drop=off(v.id), dragenter=enter(`view ${v.id}`), dragleave=leave(`view ${v.id}`)):
-              Way(says=v.says, n=v.n, on=(v.id == show), mac=mac, covers=[], heap=false, at=at, press=pick(v.id), id=`view-${v.id == "" ? "all" : v.id}`)
+              Way(says=v.says, n=v.n, icon="", on=(v.id == show), mac=mac, covers=[], heap=false, at=at, press=pick(v.id), hold=hold(v.id, v.says, `view-${v.id == "" ? "all" : v.id}`), id=`view-${v.id == "" ? "all" : v.id}`)
           for v in kept key=v.id:
-            Way(says=v.name, n=v.count, on=(show == `where ${v.where}`), mac=mac, covers=[], heap=false, at=at, press=pick(`where ${v.where}`), id=`view-${v.id}`)
+            Way(says=v.name, n=v.count, icon="", on=(show == `where ${v.where}`), mac=mac, covers=[], heap=false, at=at, press=pick(`where ${v.where}`), hold=hold(`where ${v.where}`, v.name, `view-${v.id}`), id=`view-${v.id}`)
           button(press=add, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(adding ? look.rule : "transparent"), display="flex", align-items="center", gap=12, aria-current=(adding ? "page" : "false"), testId="tab-new"):
             // Its middle is under the middles of the stops above.
             row(width=10, height=10, flex-shrink=0, align-items="center", justify-content="center"):
               Drawn(name="icon.add", size=16, color=(adding ? look.ink : look.sub))
             text(adding ? "New tab" : "Add a tab", class=Small, font-weight=(adding ? 600 : 400), color=(adding ? look.ink : look.sub))
-          row(width="100%", align-items="center", padding=`${mac ? 8 : 12}px 12px 0`, box-sizing="border-box", gap=12):
-            text("Browse", role="heading", aria-level=3, class=Small, color=look.sub, flex=1)
-            if !sources.isEmpty():
-              // Its last letter is under the last figure of the counts above.
-              button(press=manage_sources, appearance="none", min-height=(mac ? 32 : 48), aria-label="Manage servers", testId="browse-manage"):
-                text("Manage", class=Small, color=look.sub)
-          for src in sources key=src.at:
-            Way(says=src.title, n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=browse_source(src.at, src.title), id=`browse-source-${src.at}`)
-          if sources.isEmpty():
-            button(press=manage_sources, appearance="none", width="100%", min-height=(mac ? 36 : 48), box-sizing="border-box", padding="0 12px", display="flex", align-items="center", gap=12, testId="browse-add"):
-              Stop(is="ahead", size=10)
-              text("Connect a server", class=Small, color=look.ink)
-          if !piles.isEmpty():
-            text("Piles", role="heading", aria-level=3, class=Small, color=look.sub, padding=`${mac ? 16 : 20}px 12px 4px`)
           for h in piles key=h.id:
             column(width="100%", position="relative", dropAccept="x-exact/comic", drop=land(h.id), dragenter=enter(`rail ${h.id}`), dragleave=leave(`rail ${h.id}`)):
-              Way(says=h.title, n=h.count, on=(show == `pile ${h.id}`), mac=mac, covers=h.covers, heap=true, at=at, press=pick(`pile ${h.id}`), id=`view-${h.id}`)
+              Way(says=h.title, n=h.count, icon="", on=(show == `pile ${h.id}`), mac=mac, covers=h.covers, heap=true, at=at, press=pick(`pile ${h.id}`), hold=hold(`pile ${h.id}`, h.title, `view-${h.id}`), id=`view-${h.id}`)
               if aim == `rail ${h.id}`:
                 column(position="absolute", inset=0, border-width=2, border-style="solid", border-color=look.ink, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true)
-          if !people.isEmpty():
-            text("People", role="heading", aria-level=3, class=Small, color=look.sub, padding=`${mac ? 16 : 20}px 12px 4px`)
           for p in people key=p.where:
-            Way(says=p.name, n=p.count, on=(show == `where ${p.where}`), mac=mac, covers=[], heap=false, at=at, press=pick(`where ${p.where}`), id=`view-${p.where}`)
+            Way(says=p.name, n=p.count, icon="icon.people", on=(show == `where ${p.where}`), mac=mac, covers=[], heap=false, at=at, press=pick(`where ${p.where}`), hold=hold(`where ${p.where}`, p.name, `view-${p.where}`), id=`view-${p.where}`)
+          // Everything over the tear is yours. Under it is somewhere else you can look.
+          column(width="100%", box-sizing="border-box", padding="12px"):
+            Dashes(color=look.rule, down=false, up=false)
+          text("Browse", role="heading", aria-level=3, class=Small, color=look.sub, padding="0 12px 4px")
+          for src in sources key=src.at:
+            Way(says=src.title, n=-1, icon="icon.server", on=false, mac=mac, covers=[], heap=false, at=at, press=browse_source(src.at, src.title), hold=hold(`at ${src.at}`, src.title, `browse-source-${src.at}`), id=`browse-source-${src.at}`)
+          if sources.isEmpty():
+            Way(says="Connect a server", n=-1, icon="icon.server", on=false, mac=mac, covers=[], heap=false, at=at, press=connect, hold=connect, id="browse-add")
       if mac:
         column(flex=1)
       column(width="100%", box-sizing="border-box", flex-shrink=0, padding=`4px ${edge - 12}px ${mac ? 12 : 32}px 8px`, role="radiogroup", aria-label="Sort by", testId="sort"):
@@ -97,21 +186,28 @@ component Way:
     says: string
     // How many are there. Below 0 is a place that isn't counted, like a server.
     n: number
+    // What it is, if it isn't a part of your shelf.
+    icon: string
     on: bool
     mac: bool
     covers: string[3]
     heap: bool
     at: string
     press: action
+    hold: action
     id: string
   inject:
     look: Look
   view:
-    button(press=press, title=says, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(on ? look.rule : "transparent"), display="flex", align-items="center", gap=12, aria-current=(on ? "page" : "false"), aria-label=(n < 0 ? `Browse ${says}` : `${says}, ${n}`), testId=id):
+    button(id=id, press=press, contextmenu=hold, title=says, appearance="none", width="100%", min-height=(mac ? 36 : 52), box-sizing="border-box", padding="0 12px", border-radius=look.cover_corner, background-color=(on ? look.rule : "transparent"), display="flex", align-items="center", gap=12, aria-current=(on ? "page" : "false"), aria-label=(n >= 0 ? `${says}, ${n}` : id.startsWith("browse-source-") ? `Browse ${says}` : says), testId=id):
       if heap:
         column(width=(mac ? 22 : 30), flex-shrink=0):
           Stack(covers=covers, at=at, small=true)
-      if !heap:
+      elif icon != "":
+        // Its middle is under the middles of the stops above.
+        row(width=10, height=10, flex-shrink=0, align-items="center", justify-content="center"):
+          Drawn(name=icon, size=18, color=(on ? look.ink : look.sub))
+      else:
         Stop(is=(on ? "here" : "ahead"), size=10)
       text(says, class=Small, font-weight=(on ? 600 : 400), color=look.ink, flex=1, min-width=0, text-align="left", line-clamp=2, overflow="hidden", text-overflow="ellipsis")
       if n >= 0:

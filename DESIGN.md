@@ -17,6 +17,25 @@ The same everywhere, so nobody has to guess.
 | Downloads, at the top | Lists everything on its way, and recent uploads. Pause downloads and guest sharing separately. Paired devices can still copy |
 | Hold a cover or a chapter | Everything else you can do with it |
 
+### What a right click opens
+
+On a phone it’s a hold. It opens what you can do with that one thing, and choosing it with a click still does what it always did.
+
+| On | In this order |
+|---|---|
+| A cover | About it, Open beside, Select several, Add to a pile. In a pile, also Use its cover, Take off this pile |
+| A chapter | Its details |
+| A page | What you can do on that page |
+| One of our tabs | Open beside, Show hidden tabs, Hide this tab. The whole shelf always stays |
+| A tab you made | Open beside, Change this tab, Remove this tab |
+| A pile, on the shelf or in the rail | Open beside, About this pile, Remove this pile |
+| A person | Open beside |
+| A server | Your servers |
+
+- Opening comes first and changing comes next. What takes something away is last, under a tear, and always has Undo.
+- A row that can’t work right now isn’t there. A thing with no rows has no menu.
+- It’s a shortcut, never the only way. Each of these is also behind a button you can see, apart from hiding a tab. More on the shelf brings hidden tabs back.
+
 Pausing keeps every page that arrived. Resuming asks only for the rest. Pages arrive in reading order, and one you jump to goes first.
 
 ## Three marks
@@ -217,12 +236,13 @@ Every gap is one of these.
 ### Where a choice opens
 
 - A menu holds short commands. Open it by its button, clear of Search, and close it before opening the destination. Group related rows with a thin solid rule. Allow 36 points per row on Mac and 48 on touch. Let longer labels wrap. Keep imports under Add and shelf actions under More.
-- The left rail chooses what you’re browsing.
+- The left rail chooses where you are. What’s yours is at the top, with no heading over it: tabs, piles, people. Under the tear is Browse, which is somewhere else you can look. A server has its own mark, never a tab’s stop.
 - The right rail, on a Mac, is about the one thing you picked from a list: a book on the shelf, or a chapter of its series. The list stays in use beside it and nothing dims. There’s one at a time. Picking something else swaps what’s in it, and its own button, its cross or Esc puts it away. What you do there leaves you where you were.
 - A rail gives the page room while 616 points are left for it. In a smaller window the same rail lies over the edge as a drawer. A drawer is never a different thing, only a rail without room.
 - Only the sliding edges of the rails, and the one between two sides of the window, get perforations.
 - Use a sheet for a task with steps, a form of its own, or anything you open while you’re reading. On a phone it’s also where a rail’s details go. Keep one way back to the item that opened it.
 - Only block for a choice that can’t be undone, such as emptying Removed or discarding a draft. Offer Undo for everything else.
+- Something that just happened is said on a notice, and there's one at a time. It's a ticket in the middle of the bottom edge on every page: a menu's panel and ink edge, as wide as its words, with Undo on a stub past a tear. It lies over the page and never pushes it. It rises 16 px in 240 ms and leaves in 90 ms. Undo goes by itself after ten seconds, but not while you point at it. Taking a comic off your devices waits for you, and so does anything that went wrong, so those have a cross. A failed Undo keeps its stub so you can try again.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
 - Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you. A choice you can undo by choosing again takes effect at once, with nothing to keep or cancel: themes, layouts and how a page turns.
 - Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.
