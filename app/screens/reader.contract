@@ -780,9 +780,9 @@ component Reader:
                     page-marks(source=`${at}/f/${p.print}`, page=p.at, marks=kept, position="absolute", top=0, bottom=0, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`kept-${p.at}`)
                   // A page beside a stop goes into the colour round it, over a thin strip of its edge.
                   if s.head:
-                    page-edge(foot=false, shade=(paper == "white" ? look.pale : look.night), position="absolute", top=0, height=32, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`head-edge-${p.at}`)
+                    page-edge(foot=false, shade=(paper == "white" ? look.pale : look.night), position="absolute", top=0, height=24, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`head-edge-${p.at}`)
                   if s.foot:
-                    page-edge(foot=true, shade=(paper == "white" ? look.pale : look.night), position="absolute", bottom=0, height=32, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`foot-edge-${p.at}`)
+                    page-edge(foot=true, shade=(paper == "white" ? look.pale : look.night), position="absolute", bottom=0, height=24, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`foot-edge-${p.at}`)
                   button(press=touched, contextmenu=held(s.near ? 0 : p.at), appearance="none", position="absolute", inset=0, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`${s.near ? "near" : "page"}-${p.at}`)
               none:
                 EndStop(release=release_of(s.id), done=s.done, next=s.next, missing=s.missing, last=s.last, writes=(!s.absent && list == "strip"), near=s.near, joined=(s.near || !below.isEmpty()), go=next, discuss=discuss)

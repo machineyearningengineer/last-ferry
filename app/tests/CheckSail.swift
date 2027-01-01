@@ -26,7 +26,7 @@ import CoreGraphics
     var many: [Int] = []
     for down in 0..<Grain.deep { many.append((0..<4).filter { Grain.on($0, down) }.count) }
     let bands = stride(from: 0, to: Grain.deep, by: 4).map { many[$0..<$0 + 4].reduce(0, +) }
-    precondition(bands == bands.sorted() && bands[0] <= 3 && bands[3] >= 13, "The edge isn't even: \(bands)")
+    precondition(bands == bands.sorted() && bands[0] <= 4 && bands[2] >= 12, "The edge isn't even: \(bands)")
     print("A page's edge fills in evenly, from almost nothing to almost all.")
   }
 }

@@ -19,7 +19,7 @@ nonisolated enum Sail {
 /// A page going into the colour beside it, in squares: fewer, then more. Each square has its own place in the order, so it's the
 /// same drawing every time.
 nonisolated enum Grain {
-  static let square: CGFloat = 2, deep = 16
+  static let square: CGFloat = 2, deep = 12
   private static let order = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
   /// Whether there's a square here. `down` goes from the page, at 0, to its edge.
   static func on(_ across: Int, _ down: Int) -> Bool {
