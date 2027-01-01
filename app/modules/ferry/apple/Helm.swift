@@ -12,6 +12,8 @@ import QuartzCore
   var dropped: (Int) -> Void = { _ in }
   /// A pointer is over this page, or over nothing. Nothing has been asked for.
   var hovered: (Int) -> Void = { _ in }
+  /// The page a pointer or a handle is over, and where that is. Nothing, once it has gone.
+  var ahead: (Int?, CGFloat) -> Void = { _, _ in }
   var calm: () -> Bool = { false }
   /// The handle has come to rest.
   var rested: () -> Void = {}
@@ -25,7 +27,7 @@ import QuartzCore
     return place.to >= place.total ? place.total : place.from
   }
   let root = CALayer()
-  private let done = CALayer(), ahead = CAShapeLayer(), lights = CAShapeLayer(), knob = CALayer()
+  private let done = CALayer(), rest = CAShapeLayer(), lights = CAShapeLayer(), knob = CALayer()
   private var stars: [Int] = [], over = 0
   private var size = CGSize.zero
   /// Where the handle is while it's held, how far from its middle it was taken, and what it has said.
@@ -35,13 +37,13 @@ import QuartzCore
   private nonisolated static let edge: CGFloat = 4, slack: CGFloat = 3
 
   init() {
-    ahead.lineWidth = 2
-    ahead.lineDashPattern = [6, 4]
-    ahead.fillColor = nil
+    rest.lineWidth = 2
+    rest.lineDashPattern = [6, 4]
+    rest.fillColor = nil
     knob.bounds = CGRect(x: 0, y: 0, width: Self.knob, height: Self.knob)
     knob.cornerRadius = Self.knob / 2
     knob.borderWidth = 3
-    for part in [ahead, done, lights, knob] { root.addSublayer(part) }
+    for part in [rest, done, lights, knob] { root.addSublayer(part) }
   }
 
   var works: Bool { place.total > 1 }
@@ -75,9 +77,9 @@ import QuartzCore
   func paint(pale: CGColor, lamp: CGColor, scale: CGFloat) {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    (done.backgroundColor, ahead.strokeColor, knob.borderColor, knob.backgroundColor) = (pale, pale, pale, lamp)
+    (done.backgroundColor, rest.strokeColor, knob.borderColor, knob.backgroundColor) = (pale, pale, pale, lamp)
     lights.fillColor = lamp
-    for part in [done, ahead, lights, knob] { part.contentsScale = scale }
+    for part in [done, rest, lights, knob] { part.contentsScale = scale }
     CATransaction.commit()
   }
   func fit(_ new: CGSize) {
@@ -93,7 +95,7 @@ import QuartzCore
     let ends = (Self.edge, max(Self.edge, size.width - Self.edge))
     line.move(to: CGPoint(x: place.rtl ? ends.0 : ends.1, y: size.height / 2))
     line.addLine(to: CGPoint(x: place.rtl ? ends.1 : ends.0, y: size.height / 2))
-    ahead.path = line
+    rest.path = line
     shine()
   }
   /// A star you left is a small light on the route.
@@ -128,9 +130,11 @@ import QuartzCore
   }
 
   /* A finger or a pointer. */
-  /// Where a pointer is, or nothing once it has gone. Over the handle there's nowhere new to go.
+  /// Where a pointer is, or nothing once it has gone. Over the handle there's nowhere new to go, but on the way past it
+  /// you're still looking.
   func hover(_ at: CGFloat?) {
-    let page = at.map { works && held == nil && abs($0 - x) > Self.knob / 2 ? self.page(at: $0) : 0 } ?? 0
+    let page = at.map { works && held == nil && (over > 0 || abs($0 - x) > Self.knob / 2) ? self.page(at: $0) : 0 } ?? 0
+    if page > 0 || over > 0 { ahead(page > 0 ? page : nil, at ?? 0) }
     guard page != over else { return }
     over = page
     hovered(page)
@@ -151,6 +155,7 @@ import QuartzCore
     held = within(at - grip)
     draw(gliding: false)
     let page = page(at: x)
+    ahead(page, x)
     guard page != told ?? stop else { return }
     told = page
     dragged(page)
@@ -159,6 +164,7 @@ import QuartzCore
     guard held != nil else { return }
     let page = page(at: x), said = told != nil
     (held, told) = (nil, nil)
+    ahead(nil, 0)
     if page != stop || said { go(page) } else { draw(gliding: true) }
   }
   /// The system took the finger away, or the controls went, and then there's nobody to tell. Nothing turns.
@@ -166,6 +172,7 @@ import QuartzCore
     guard held != nil else { return }
     let said = told != nil
     (held, told) = (nil, nil)
+    ahead(nil, 0)
     draw(gliding: true)
     if said, !gone { dropped(stop) }
   }
