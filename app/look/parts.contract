@@ -2,6 +2,7 @@
 // Colours, corners and lettering come from the theme, and Ferry's own is brand/look.json.
 use { cover-place } from "local/ferry"
 use drawing from "./drawings.contract"
+use because, trouble, way_out from "./trouble.contract"
 use Look, Name, Small, Strong, Title, Touch from "./style.contract"
 
 // A broad, rounded fold at the same weight as the route. Native menu symbols stretch in square boxes.
@@ -662,21 +663,32 @@ keyframes sayIn:
   from opacity=0 translate="0 -8px"
   to opacity=1 translate="0 0"
 
-// Retry a read here. A failed edit stays with the controls that made it.
+// Retry a read here. A failed edit stays with the controls that made it. A server's trouble brings its own way out.
 component Problem:
   props:
     message: string
+    // What kind it was, or nothing.
+    code: string
     retry: bool
     press: action
   inject:
     look: Look
     reduced: bool
+    toServers: action
+    back: action
+  action out:
+    if code == "login":
+      toServers()
+    elif code == "gone":
+      back()
+    else:
+      press()
   view:
     row(gap=12, align-items="center", padding="0 16px", animation=(reduced ? "none" : "sayIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "fadeOut 90ms cubic-bezier(0.5, 0, 0.9, 0.55) both")):
-      text(message, role="alert", class=Small, color=look.alarm, flex=1, testId=(retry ? "load-error" : "change-error"))
+      text(because(message, code), role="alert", class=Small, color=look.alarm, flex=1, testId=(retry ? "load-error" : "change-error"))
       if retry:
-        button(press=press, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId="load-retry"):
-          text("Retry", class=Strong, color=look.ink, text-decoration="underline")
+        button(press=out, appearance="none", class=Touch, padding="0 8px", display="flex", align-items="center", testId="load-retry"):
+          text((trouble(code) == "" ? "Retry" : way_out(code)), class=Strong, color=look.ink, text-decoration="underline")
       else:
         button(press=press, appearance="none", width=48, height=48, aria-label="Dismiss", testId="dismiss-change"):
           Drawn(name="icon.close", size=20, color=look.sub)

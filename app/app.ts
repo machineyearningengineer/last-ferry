@@ -24,9 +24,11 @@ type Chapter = Edition & { cover: string | null; sending: boolean; missing: numb
 type About = Whose & Omit<Series, "matched" | "coming" | "job"> & { sources: string | null; rating: string | null; usual: string; blurb: string; also: string[]; people: string[]; tags: string[]; makers: string[]; maker: string | null; way: string | null; private: boolean; with: { name: string; yours: boolean; works: number; when: string }[] };
 type Page = { at: number; print: string; wide: number; tall: number; opens: boolean; alt: string | null };
 
+// Exact hands `code` on to a screen. Trouble of no kind has none.
+const wrong = (why: string, kind?: string) => Object.assign(new Error(why), kind ? { code: kind } : {});
 function read(text: string) {
   const answer = JSON.parse(text);
-  if (answer && answer.error) throw new Error(answer.error);
+  if (answer && answer.error) throw wrong(answer.error, answer.kind);
   return answer;
 }
 const TONGUES = new Map([
@@ -366,7 +368,8 @@ export async function chapter(release: string, opening: number, linked: boolean)
     const listing = await act("browse",{at:parts[1]});
     const books = listing.books;
     const index = books.findIndex((b: {book:string}) => b.book === parts[2]);
-    if (index < 0 || !books.at(index).stream_pages) throw new Error("This chapter is unavailable.");
+    if (index < 0) throw wrong("This chapter is unavailable.", "gone");
+    if (!books.at(index).stream_pages) throw new Error("This chapter is unavailable.");
     const count = Math.min(5000,books.at(index).stream_pages);
     const [label="", maker="", ...names] = books.at(index).title.split(" · ");
     // The last one on this page of the list goes on to the first of the next.
@@ -833,14 +836,14 @@ export async function serverSharing(server: string, mode: string, confirm: strin
 type Thing = { n: number; local: string; stream: number; progress: boolean; id: string; title: string; on: string; at: string | null; here: boolean; why: string; keep: string; spot: { page: number | null; pages: number; done: boolean } | null };
 type Listing = { leaf: string; on: string; why: string; series: boolean; keep: string; things: Thing[]; next: string | null };
 // `leaf` is a place, or a place, a space and what to search it for. When it can't be asked, the answer says why, because
-// several are asked at once and each has its own trouble.
+// several are asked at once and each has its own trouble. A kind the screen has words for stands in for the engine’s.
 export async function browse(leaf: string): Promise<Listing> {
   const [at = "", ...words] = leaf.split(" ");
   let page;
   try {
     page = await act("browse", words.length ? { at, words: words.join(" ") } : { at });
   } catch (e) {
-    return { leaf, on: at, why: e instanceof Error ? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
+    return { leaf, on: at, why: e instanceof Error ? (e as Error & { code?: string }).code ?? e.message : "The server didn’t answer", series: false, keep: "", things: [], next: null };
   }
   const folders: Thing[] = page.folders.map((f: Host) => ({
     local: "", stream: 0, progress: false, id: f.at, title: f.title, on: page.at, n: 0, at: f.at, here: false, why: "", keep: "", spot: null }));

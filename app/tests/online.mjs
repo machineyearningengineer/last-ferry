@@ -4,11 +4,13 @@ import { registerHooks } from "node:module"
 
 const note = (at, book, more) => ({ id: `online/${at}/${book}`, page: 7, count: 20, done: false, title: "Chapter 3 · Moth", series: "Blue Hour", when: 500, at, ...more })
 const asked = []
+let trouble = null
 let notes = [], servers = [{ at: "s1.top", title: "Attic" }], here = [], broken = false
 export async function ask({ name, told }) {
   const { list, at } = JSON.parse(told)
   asked.push(name)
   if (name === "online-reader" && list) { if (broken) throw Error("Unreadable"); return JSON.stringify(notes) }
+  if (name === "browse" && trouble) return JSON.stringify(trouble)
   // With no place to go, this is only the list of servers. With one, it would ask the server.
   if (name === "browse") { assert.equal(at, undefined); return JSON.stringify({ servers }) }
   if (name === "reading") return JSON.stringify({ series: here })
@@ -26,7 +28,7 @@ async function check() {
       return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
     },
   })
-  const { reading, startedOnline, onlineSeries } = await import("../app.ts").finally(() => hook.deregister())
+  const { reading, startedOnline, onlineSeries, chapter, browse } = await import("../app.ts").finally(() => hook.deregister())
   const shelf = async () => (await reading(0)).map(({ s }) => s.id)
   const mine = { id: "1", title: "Blue Hour", here: 3, chapters: 3, missing: 0, read: 1, cover: "aa", first: "r1", now: null, when: 400_000 }
 
@@ -53,6 +55,19 @@ async function check() {
   here = [mine]; broken = true
   assert.deepEqual(await shelf(), ["1"], "Trouble with one never hides the other")
   assert.deepEqual([...new Set(asked)].sort(), ["browse", "online-reader", "reading", "whose"])
+
+  // What kind of trouble a server had goes on to the screen, which has its own words for it. Anything else keeps its words.
+  const failed = () => chapter("online.b1.s1", 1, false).then(() => assert.fail("It opened"), e => [e.message, e.code])
+  trouble = { error: "It said no", kind: "login" }
+  assert.deepEqual(await failed(), ["It said no", "login"])
+  assert.equal((await browse("s1")).why, "login")
+  trouble = { error: "Something odd" }
+  assert.deepEqual(await failed(), ["Something odd", undefined])
+  assert.equal((await browse("s1")).why, "Something odd")
+  trouble = { books: [{ book: "b2", title: "Chapter 2", stream_pages: 3 }] }
+  assert.deepEqual(await failed(), ["This chapter is unavailable.", "gone"])
+  trouble = { books: [{ book: "b1", title: "Chapter 1", stream_pages: null }] }
+  assert.deepEqual(await failed(), ["This chapter is unavailable.", undefined], "It's there, but can't be read from there")
   console.log("ok   what you've started online")
 }
 check()

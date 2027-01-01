@@ -44,8 +44,22 @@ members App:
       agreed = agreed.concat([its_server]).slice(-100)
   resource it = chapter(release, opening, linked_open) as shape Open else empty() when release != "" && !unasked
   derive ready = it.release == some(release) && (it.opening ?? opening) == opening
+  // Asking again forgets what went wrong, so this remembers it until there's an answer. Otherwise the page would go blank.
+  state retried = ""
+  state retried_why = ""
+  derive retrying = retried == `${release} ${opening}` && pending(it)
+  derive chapter_wrong = retrying ? retried_why : match failure(it) { case some(f) => f.code, case none => "" }
+  derive chapter_failed = (failed(it) || retrying) && !ready
+  // The one thing that helps with what went wrong.
   action retryChapter:
-    refresh it
+    if chapter_wrong == "login":
+      toServers()
+    elif chapter_wrong == "gone":
+      back()
+    else:
+      retried_why = chapter_wrong
+      retried = `${release} ${opening}`
+      refresh it
   // On a Mac the window's own buttons come and go with ours.
   resource hidden = chromeless(top(nav).name == "read" && !bars) as shape bool else empty() when mac
   // Pages still on their way. Opening a chapter asks for the ones you're looking at first.

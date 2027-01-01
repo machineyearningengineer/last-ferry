@@ -1,0 +1,6 @@
+// What kind of trouble a server had, when the engine could tell: what's wrong, then what to do. Nothing for any other code.
+fn trouble(code: string) -> string = code == "unreachable" ? "The server may be off or starting again. Try again in a moment." : code == "login" ? "The server no longer accepts your sign-in. Connect it again in Servers." : code == "gone" ? "The server doesn’t have this any more." : ""
+// The one button that helps with it.
+fn way_out(code: string) -> string = code == "login" ? "Open Servers" : code == "gone" ? "Back" : "Try again"
+// The same after what didn't work, in place of its own advice.
+fn because(what: string, code: string) -> string = trouble(code) == "" ? what : `${what.replaceAll(" Try again.", "")} ${trouble(code)}`

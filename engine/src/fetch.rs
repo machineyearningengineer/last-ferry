@@ -3,16 +3,14 @@
 //! What's in an address may be a password, because Kavita puts one there. So no address is ever in what this says when
 //! something goes wrong, and your name and password only go to the server you gave them for. Other ferries are asked in
 //! `line.rs`, which trusts nobody's certificates.
+mod again;
 mod progress;
 
+pub use again::kind;
+
+use again::{away, patience, patiently, trouble, why};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use std::{
-    fmt,
-    io::{self, Read},
-    net::IpAddr,
-    sync::Arc,
-    time::Duration,
-};
+use std::{fmt, io::Read, net::IpAddr, sync::Arc, time::Duration};
 use ureq::{
     Agent, Body, Error,
     config::Config,
@@ -38,6 +36,8 @@ pub(crate) enum Fail {
     Login,
     /// It answered, and there's nothing there.
     Nothing,
+    /// It can't be reached, took too long, or has trouble of its own. Trying again may help.
+    Away(String),
     Said(String),
 }
 impl fmt::Display for Fail {
@@ -45,7 +45,7 @@ impl fmt::Display for Fail {
         f.write_str(match self {
             Fail::Login => "The server doesn't let Ferry in. Connect it again with the right name and password",
             Fail::Nothing => "The server says there's nothing there any more",
-            Fail::Said(why) => why,
+            Fail::Away(why) | Fail::Said(why) => why,
         })
     }
 }
@@ -89,32 +89,6 @@ impl Resolver for Finder {
         Ok(all)
     }
 }
-/// What's wrong with a private line. It's only made once we're talking, so it comes as trouble with the connection.
-fn private(e: &io::Error) -> Option<&rustls::Error> {
-    e.get_ref()?.downcast_ref()
-}
-/// In our own words, because the library's can have the address in them.
-fn why(e: &Error) -> Fail {
-    said(match e {
-        Error::Other(e) if e.is::<Open>() => {
-            "That address isn't on your own network, so anybody on the way could read what you send. Use one that starts with https://"
-        }
-        Error::HostNotFound => "Ferry can't find a computer with that name. Check the address, and that you're online",
-        Error::Timeout(_) => "The server took too long to answer",
-        Error::Io(e) if matches!(private(e), Some(rustls::Error::InvalidCertificate(_))) => {
-            "This device doesn't trust the server's certificate, so Ferry sent it nothing. If you made the certificate yourself, add it to this device first"
-        }
-        Error::Io(e) if private(e).is_some() => {
-            "Ferry couldn't make a private line to the server. At home, its address may start with http:// instead of https://"
-        }
-        Error::Http(_) | Error::BadUri(_) => "That isn't an address Ferry understands",
-        Error::Protocol(_) | Error::LargeResponseHeader(..) => {
-            "Whatever is at that address doesn't answer like a website"
-        }
-        _ => "Ferry can't reach the server. Is it on, and on the same network?",
-    })
-}
-
 /// One file, as it's sent.
 pub(crate) struct Sent {
     /// What the server calls it.
@@ -241,13 +215,16 @@ impl Line {
         }
     }
     fn ask(&self, path: &str) -> Result<Response<Body>, Fail> {
-        let mut path = path.to_string();
+        let (mut path, until) = (path.to_string(), patience());
         for _ in 0..=HOPS {
-            let mut asked = self.agent.get(format!("{}{path}", self.origin));
-            if let Some(login) = &self.login {
-                asked = asked.header("Authorization", login);
-            }
-            let got = asked.call().map_err(|e| why(&e))?;
+            let got = patiently(until, || {
+                let asked = self.agent.get(format!("{}{path}", self.origin));
+                match &self.login {
+                    Some(login) => asked.header("Authorization", login),
+                    None => asked,
+                }
+                .call()
+            })?;
             let header = |name| got.headers().get(name).and_then(|v| v.to_str().ok());
             match got.status().as_u16() {
                 200 => return Ok(got),
@@ -262,7 +239,7 @@ impl Line {
                     let to = header("location").and_then(|to| self.follow(&path, to));
                     path = to.ok_or_else(|| said("The server sent Ferry to another website, so it stopped there"))?;
                 }
-                n => return Err(Fail::Said(format!("The server has a problem of its own (it said {n})"))),
+                n => return Err(trouble(n)),
             }
         }
         Err(said(
@@ -278,7 +255,7 @@ impl Line {
             401 | 403 => Err(Fail::Login),
             404 => Err(Fail::Nothing),
             429 => Err(said("It has been asked too much. Try again in a minute")),
-            n => Err(Fail::Said(format!("The server has a problem of its own (it said {n})"))),
+            n => Err(trouble(n)),
         }
     }
     /// One page of a catalogue.
@@ -295,7 +272,7 @@ impl Line {
 /// An answer, if it ends before it's too long to be one.
 fn whole(body: Body) -> Result<Vec<u8>, Fail> {
     let mut raw = vec![];
-    let cut = |_| said("The server stopped halfway through its answer");
+    let cut = |_| away("The server stopped halfway through its answer");
     body.into_reader().take(PAGE + 1).read_to_end(&mut raw).map_err(cut)?;
     if raw.len() as u64 > PAGE { Err(said("The server's list is too long to read")) } else { Ok(raw) }
 }

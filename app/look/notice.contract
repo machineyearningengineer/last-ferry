@@ -36,7 +36,7 @@ component Notice:
         // Something that clips what's in it clips its own edge too, so the clip is one in from the edge.
         row(flex="0 1 auto", min-width=0, align-items="stretch", overflow="hidden", border-radius=look.card_corner):
           row(flex="0 1 auto", min-width=0, max-width="22rem", align-items="center", padding="8px 16px"):
-            text(says, class=Small, color=(wrong ? look.alarm : look.ink), min-width=0, line-clamp=3, testId=id)
+            text(says, class=Small, color=(wrong ? look.alarm : look.ink), min-width=0, line-clamp=5, testId=id)
           if undo:
             column(width=2, flex-shrink=0, padding="4px 0"):
               Dashes(color=look.rule, down=true, up=false)

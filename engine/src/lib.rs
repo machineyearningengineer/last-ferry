@@ -78,6 +78,7 @@ mod way;
 mod whoami;
 mod wire;
 
+pub use fetch::kind;
 pub use page::picture;
 use std::error::Error;
 
