@@ -165,6 +165,7 @@ impl Db {
              create table if not exists yours.theirs(shelf text not null, who text not null, same blob not null, \
              primary key(shelf, who, same)) without rowid;",
         )?;
+        db.execute_batch(super::stats::TABLES)?;
         db.execute("create index if not exists yours.listed_release on listed(shelf, who, release, scope)", [])?;
         db.execute("create index if not exists yours.theirs_same on theirs(shelf, same, who)", [])?;
         super::yours::INDEXES.iter().try_for_each(|sql| db.execute(sql, []).map(drop))?;

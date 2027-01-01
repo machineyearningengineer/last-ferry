@@ -32,6 +32,7 @@ mod selection;
 mod shown;
 mod sift;
 mod signed;
+mod stats;
 mod trial;
 mod yours;
 

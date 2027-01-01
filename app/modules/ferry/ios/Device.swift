@@ -11,6 +11,14 @@ import UniformTypeIdentifiers
   /// What's said when there's no folder. A phone always has one.
   nonisolated static let lost = "null"
   static let woke = UIApplication.willEnterForegroundNotification
+  /// Somebody can see a page of ours. A phone that locks itself and one you put away look the same, so it's taken to have gone dark.
+  static let dark = true
+  static var shown: Bool { UIApplication.shared.applicationState == .active }
+  /// When that may have changed.
+  static var changes: [(NotificationCenter, Notification.Name)] {
+    [UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification].map { (NotificationCenter.default, $0) }
+  }
+  static let leaving = UIApplication.willTerminateNotification
   var called: String { UIDevice.current.name }
   /// A phone has no window to tidy.
   func clear() {}

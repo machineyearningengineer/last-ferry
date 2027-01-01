@@ -59,6 +59,7 @@ impl Shelf {
                 self.clear_progress(work)?;
                 cleared.insert(Print::from_bytes(same.try_into()?));
             }
+            self.forget_stats_now()?;
             // A device's last open page is a separate hint. Never clear its place in a different book.
             let devices = self.devices()?.into_iter().map(|(id, _)| id).chain(self.own("me")?);
             for device in devices {

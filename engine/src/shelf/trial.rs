@@ -99,6 +99,7 @@ impl Shelf {
         self.db.copy(&home.join(format!("{called}-{}.db", db::shape())))?;
         let copy = Shelf::open(home, &self.root)?;
         copy.db.run("update yours.choice set shelf = ? where shelf = ?", [&called, &self.called])?;
+        copy.leave_stats()?;
         copy.set(TRIAL, "1")?;
         copy.veil()?;
         Ok(copy)

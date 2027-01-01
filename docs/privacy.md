@@ -17,6 +17,14 @@ The rule for anything new: say who learns what before it’s built.
 
 Open **More → Privacy** to check what guests can copy or to write feedback. Automatic reports are off, including on Edge. There is no reporting server or queue. Saving your reading position and checking for command-line updates work independently.
 
+## Reading stats
+
+Ferry doesn’t time your reading unless you open **More → Reading stats** and start it. Then it writes down, for each hour of each day, how many seconds each chapter was in front of you and whether you reached its end.
+
+- **It stays on the device that counted it.** It isn’t sent to us, your guests, your servers or your other devices. It isn’t in an export, in the folder that carries your notes, or open to a command or an agent. Backups of Ferry’s data folder do contain it.
+- **It counts a page you can see in an app you’re using.** A shelf, another window or a dark screen counts for nothing. Ten minutes without a turn counts for nothing either, because nobody can tell a slow page from an empty chair. Ferry never looks at which keys you press or where the pointer goes to work this out.
+- **Anybody who can open your account on that device can see it.** Pause it before you read something you’d rather not have counted. You can forget one series, or all of it. Neither comes back.
+
 ## Feedback drafts
 
 Ferry never sends feedback automatically. The draft contains your answers, a new random number and the software version. It includes no logs or library details unless you type them. Ferry catches some addresses, paths and codes. Check the whole draft for private details before sharing it.
@@ -133,6 +141,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, or w
 |---|---|
 | On your computer | Your comics, what you’ve read, whose shelves you’ve copied from, the invitations they gave you, signed shelf listings cached by `copy` and `copy --opened`, and the names you gave your guests. Ferry’s own folder can only be opened by you. One you chose with `--data` is left as you had it |
 | On your computer or phone, in `online.json` | For chapters you read from a server without keeping them: your page, bookmarks, the reading direction you chose, the titles of the series and the chapter, what comes after it and when you last read each. Only the Apple apps write it, and only you can open it. It isn’t shared, paired or exported. Forgetting the server leaves it there |
+| On your computer or phone, if you started [reading stats](#reading-stats) | How long you read each chapter for in each hour, and the days it was counting. A chapter from a server is only counted as “Read from your servers” |
 | In the directory you give `ferry catalogue` | The shelf owner’s signed notice in `by/KEY.json` and the root list and parts under `f/`. Anyone with these files can read the metadata. A signature authenticates the list to the key you checked separately. Only local history can flag a return to an older version automatically |
 | In a [discussion folder](communities.md) | Anyone with the files can read the words, including spoilers and retracted comments, see who voted and identify a writer within that group. Your signing keys stay in private data |
 | In a file you made with `ferry export` | Everything you’ve read, marked and remember, your private series too. Nothing in it lets anybody in, but **anyone you give it to can read it** |
@@ -249,3 +258,5 @@ Ferry clears the saved page and finished status for every edition of each starte
 Sync your paired devices before clearing, then sync them again afterwards. Ferry keeps a dated reset so an older copy cannot bring back the previous page. A newer reading change can win on sync. The reset does not erase backups or past sync files, and a device that stays offline keeps its copy.
 
 It doesn’t cover chapters you read from a server without keeping them. Those places are in `online.json`, in Ferry’s data folder. Quit the app and delete that file to forget them all.
+
+Clearing your progress clears your [reading stats](#reading-stats) for that shelf too, on that device.

@@ -136,6 +136,10 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | Each owner says which websites may read their ferry, and it starts with none | [It’s their computer](fitting-in.md#i-make-an-app-or-a-server). A site you let in still can’t see what you’ve read, even when it’s open on the same computer |
 | On a Mac, [the window is the shape of the page](../DESIGN.md#just-the-page) until you say otherwise | A comic is taller than a window, so most of a window was empty. It asks for the first three books, and one press gives you the whole window |
 | No comics included, and no scrapers | You choose who to follow |
+| [Reading stats](privacy.md#reading-stats) are off until you start them, and never leave the device | They’re for you. We turned down [analytics](#no), which are for somebody else. When somebody reads says more about them than what they read, so these aren’t synced, exported or open to an agent. Two devices each have their own |
+| Ten minutes on one page is the most that counts | A page with a lot of words takes a few minutes. Past ten, nobody can tell a slow reader from an empty chair, so none of that stretch counts, rather than a guess at part of it |
+| Days that weren’t counted are said, not filled in | There’s no average, streak or goal. They’d be wrong after a pause, and they turn reading into a score |
+| Forgetting reading stats asks first, and has no Undo | Everything else you take away can come back. Here, keeping a copy for Undo would mean it wasn’t forgotten |
 
 ## No
 

@@ -139,6 +139,10 @@ impl Room {
     pub fn checkpoint(&self, raw: &str) -> R<Value> {
         self.shelf()?.window_state(raw)
     }
+    /// How long you read for, which only the app's own screens can ask.
+    pub fn stats(&self, raw: &str) -> R<Value> {
+        self.shelf()?.stats(raw)
+    }
     /// Finish an app's local file import. Never file a drop under a different open folder.
     pub fn dropped(&self, folder: &Path, pile: &str, names: &[String]) -> R<()> {
         if folder != self.folder || names.is_empty() || names.len() > 500 {
