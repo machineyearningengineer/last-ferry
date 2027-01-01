@@ -1,6 +1,6 @@
 // A chapter in the other side, beside whatever the page is on. It turns, jumps and remembers its own place.
 use Gaps, Open, beside_at, chapter_says, kind_of, online, which_of, Written from "./shapes.contract"
-use Reader, barsIn, barsOut, pageAtPercent from "./reader.contract"
+use Reader, barsIn, barsOut, pageAtPercent, tap_way from "./reader.contract"
 use Dial from "../look/choice.contract"
 use Round, Stub, stageOn from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
@@ -174,11 +174,12 @@ members App:
     if two_ready && two_total > 0 && two_absent.isEmpty():
       twoSave(two_total, false)
   action twoScroll(way: number):
-    scrollIntoView("strip-two", `${max(1, two_top)}`, behavior="smooth", offset=(two_gone + way * screen.height * 0.85))
-  action twoTouched(way: number):
+    scrollIntoView("strip-two", `${max(1, two_top)}`, behavior="smooth", offset=(two_gone + way * screen.height * leap_part))
+  action twoTouched(e: MouseEvent):
+    let toward = taps ? tap_way(e.clientY, screen.height) : 0
     two_on = true
-    if taps && way != 0:
-      twoScroll(way)
+    if toward != 0:
+      twoScroll(toward)
     else:
       middle("")
   task two_settle key=(side_by && two_strip && two_ready ? `${two} ${pane_wide}` : ""):

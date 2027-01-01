@@ -82,7 +82,7 @@ Open **More → Privacy** to review shelf access. To report a problem, choose **
 |---|---|
 | Carry on | The amber button, at the top of the shelf and on every series |
 | See the chapters | Tap a cover, including the big one you’re in the middle of |
-| Turn the page | Swipe, or tap a side. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. A long chapter ending scrolls before Space takes you on |
+| Turn the page | Swipe, or tap a side. A strip scrolls instead: tap the top or the bottom, or drag it, with the mouse too. How far a tap goes is in **How it reads**. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. A long chapter ending scrolls before Space takes you on |
 | See the controls | Tap the middle or press Return on a Mac. Turning a page hides them |
 | Go to a page | Tap the page count, choose Page or Percent and enter a whole number. A percentage shows the destination before you go. Or drag the light along the route |
 | Use only the keyboard | Press **?** for every key. The arrows, or H J K L, move around the shelf, a menu or a sheet, and an amber ring shows where you are. Return opens, Escape goes back, **/** searches, **C** carries on. While you read, 0–9 jump to 0–90% of the chapter, N and P change chapter, B keeps the page and Z looks closer. On a Mac the ones with ⌘ are in the menus too |

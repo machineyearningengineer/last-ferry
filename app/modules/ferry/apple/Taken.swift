@@ -27,8 +27,10 @@ final class StripPlace: LocalFerry_StripPlace {
   #if os(macOS)
   private nonisolated(unsafe) var hand: Any?
   private var pinched: CGFloat = 0, sized = false
+  private lazy var haul = Haul(strip)
   override init(events: ExactNativeEvents) {
     super.init(events: events)
+    _ = haul
     hand = NSEvent.addLocalMonitorForEvents(matching: [.magnify, .smartMagnify]) { [weak self] event in
       self?.pinch(event)
       return event

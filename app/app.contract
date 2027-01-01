@@ -1894,6 +1894,8 @@ component App:
     spaced = value
   action setBreadth(value: string):
     breadth = value
+  action setLeap(value: string):
+    leap = value
   // Closer and further in a strip go through the same three widths as the settings do.
   action widen(id: string):
     if facing || just_hugged:
@@ -2591,7 +2593,7 @@ component App:
                 elif showing == "feedback":
                   Feedback(tall=tall, edge=(20 + gutter), discard=discardFeedback, busy=pending(draft_prepared), category=draft_category, observed=draft_observed, expected=draft_expected, steps=draft_steps, workaround=draft_workaround, preview=draft_preview, copied=draft_copied, wrong=draft_wrong, review=draft_review, edit=draft_edit, choose=draft_choose, describe=draft_describe, expectInstead=draft_expectInstead, reproduce=draft_reproduce, worked=draft_worked, copyDraft=draft_copyDraft, saveDraft=draft_save, saving=pending(draft_written), saved=(draft_written ?? false), save_failed=failed(draft_written))
                 elif showing == "settings" || showing == "how":
-                  Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), drawn=(strip && tall_ones && !release.startsWith("online.")), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens, just=just_page, set_just=setJust)
+                  Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), drawn=(strip && tall_ones && !release.startsWith("online.")), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, leap=leap, set_leap=setLeap, opens=opens, set_opens=setOpens, just=just_page, set_just=setJust)
                 elif showing == "dress":
                   Wardrobe(tall=tall, edge=(20 + gutter), it=closet, wearing=wearing, wrong=(theme_wrong != "" ? theme_wrong : match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=wearTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress, moves=moves, setMoves=setMoves, inked=inked, setInked=setInked)
                 elif showing == "marks":
@@ -2806,7 +2808,7 @@ component App:
             if menu == "how":
               Menu(says="Reading settings", wide=360, tall=720, id="how"):
                 column(padding-top=16):
-                  Settings(tall=min(720, screen.height - 84), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), drawn=(strip && tall_ones && !release.startsWith("online.")), style=turning, taps=taps, paper=paper, pair=pair, wide=(beside || just_hugged), set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=(facing || just_hugged && strip), breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens, just=just_page, set_just=setJust)
+                  Settings(tall=min(720, screen.height - 84), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), drawn=(strip && tall_ones && !release.startsWith("online.")), style=turning, taps=taps, paper=paper, pair=pair, wide=(beside || just_hugged), set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=(facing || just_hugged && strip), breadth=breadth, set_breadth=setBreadth, leap=leap, set_leap=setLeap, opens=opens, set_opens=setOpens, just=just_page, set_just=setJust)
       // Which side the keys go to.
       if side_by && (two_on || top(nav).name == "read"):
         column(position="absolute", left=(two_on ? pane_x : page_x), width=(two_on ? pane_wide : page_wide), top=0, height=3, background-color=look.lamp, pointer-events="none", aria-hidden=true, testId=(two_on ? "keys-two" : "keys-first"))
