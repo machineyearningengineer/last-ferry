@@ -133,7 +133,7 @@ component EndStop:
       go()
   view:
     column(width="100%", align-items="center", padding="0 24px", box-sizing="border-box", testId=(near ? "near-end" : "end")):
-      column(width="100%", max-width="20rem"):
+      column(width="100%", max-width=340):
         row(width="100%", gap=16, min-height=148, align-items="stretch", position="relative", z-index=1):
           column(width=20, align-items="center", flex-shrink=0, aria-hidden=true):
             column(width=2, height=64, background-color=look.ink)
