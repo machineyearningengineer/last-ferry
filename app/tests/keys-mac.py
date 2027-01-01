@@ -7,11 +7,12 @@ import look
 here = Path(__file__).parent.parent
 app = sys.argv[1] if len(sys.argv) > 1 else str(here / ".exact/build/macos/Ferry.app")
 
-# One key can't mean two things in one place.
+# One key can't mean two things in one place. KeyW is where W is, so it's also what an American keyboard types there.
+def typed(key): return re.sub(r"Shift\+Key([A-Z])$", r"\1", key) if key.startswith("Shift+Key") else key[-1].lower() if re.fullmatch("Key[A-Z]", key) else key
 seen = {}
 for id, places, keys in re.findall(r'Key\(id="([^"]+)", says="[^"]+", on="([^"]+)", keys="([^"]+)"', (here / "screens/keys.contract").read_text()):
     for place in places.split():
-        for key in keys.split():
+        for key in map(typed, keys.split()):
             other = seen.setdefault((place, key), id)
             assert other == id, f"{key} is both {other} and {id} at {place}"
 assert len(seen) > 100, "the list wasn't found"

@@ -1,6 +1,6 @@
 // A chapter in the other side, beside whatever the page is on. It turns, jumps and remembers its own place.
 use Gaps, Open, beside_at, chapter_says, kind_of, online, which_of, Written from "./shapes.contract"
-use Reader, barsIn, barsOut, pageAtPercent, row_page, tap_way from "./reader.contract"
+use Reader, barsIn, barsOut, hop_landed, near_same, pageAtPercent, row_beside, row_page, tap_way from "./reader.contract"
 use Readout, near_part from "./zoom.contract"
 use Dial from "../look/choice.contract"
 use Round, Stub, stageOn from "../look/parts.contract"
@@ -82,6 +82,8 @@ members App:
     two_skipped = false
     two_moving = false
     two_placed = false
+    two_hopped = ""
+    two_hopping = false
     two_opening = two_opening + 1
     two_jumps = two_jumps + 1
   action twoTurned(s: Spot):
@@ -176,11 +178,35 @@ members App:
       twoTurned(Spot(at=two_passed, last=two_passed))
     two_moving = false
     two_skipped = false
+    if two_hopping:
+      two_hopping = false
+      two_hopped = hop_landed(two_hopped, two_row, two_foot)
+      two_hop_row = two_row
+      two_hop_gone = two_gone
   task two_rest_late when two_strip && two_moving key=`${two_top} ${round(two_gone)}`:
     after(500, twoRested)
   action twoEnded:
     if two_ready && two_total > 0 && two_absent.isEmpty():
       twoSave(two_total, false)
+  state two_hopped = ""
+  state two_hopping = false
+  state two_hop_row = ""
+  state two_hop_gone = 0
+  action twoHop(way: number):
+    let stood = two_row == "" ? `${two_it.release ?? ""} ${two_rest}` : two_row
+    let now = two_hopped != "" && (two_hopping || near_same(two_hop_row, two_hop_gone, two_row, two_gone)) ? two_hopped : stood
+    let well_in = now == stood && now != two_hopped && two_gone > 24
+    let to = way < 0 && well_in ? now : row_beside([two_it], now, way)
+    if (way > 0 && two_foot) || to == "":
+      two_hopped = ""
+      two_hopping = false
+      two_off = way
+    else:
+      two_hopped = to
+      two_hopping = true
+      two_hop_row = two_row
+      two_hop_gone = two_gone
+      scrollIntoView("strip-two", to, behavior="smooth")
   action twoScroll(way: number):
     // Past either end, the next press goes on to the next chapter, the same as on the first side.
     if (way > 0 && two_foot) || (way < 0 && two_head):

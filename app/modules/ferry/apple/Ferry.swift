@@ -121,6 +121,7 @@ final class FerryModule: ExactModule {
 
   func pointed(context: CallContext, args: LocalFerry_PointedArgs) async throws -> String { await device.pointed() }
   func steer(context: CallContext, args: LocalFerry_SteerArgs) async throws -> Bool { await device.steer(args.way) }
+  func letters(context: CallContext, args: LocalFerry_LettersArgs) async throws -> String { await device.letters() }
   func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
   func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool {
     // It closes in the shelf's own window, so it can go back to its place there. A window that never says it's there isn't waited for.

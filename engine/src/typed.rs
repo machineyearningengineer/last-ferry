@@ -7,6 +7,7 @@ use crate::{
     answers::my_address,
     copy::link as led,
     devices, disk,
+    hear::small,
     invite::SCHEME,
     line::{Line, Place, dial},
     ours,
@@ -22,7 +23,7 @@ use ferry_core::{
     http::{self, Caller, Heard, Request, Thing},
 };
 use ferry_typed::{Agreed, Code, DOORS, SECRETS, Side};
-use std::{io::Read, net::Ipv4Addr, time::Duration};
+use std::{net::Ipv4Addr, time::Duration};
 
 /// What the code is for, so it's no use anywhere else.
 const ABOUT: &[u8] = b"ferry pair by code 1";
@@ -150,27 +151,10 @@ pub(crate) fn meet(host: &str, code: &Code, go: impl FnOnce(PublicKey) -> R<bool
 fn ask(s: &mut impl Wire, thing: Thing, host: &str) -> R<Option<Vec<u8>>> {
     const MOST: u64 = 256;
     s.give(PATIENCE);
-    s.write_all(http::ask(thing, host, 0).as_bytes())?;
-    let (mut all, mut b) = (vec![], [0; 1024]);
-    let end = loop {
-        if let Some(end) = http::end(&all, 0) {
-            break end;
-        }
-        let n = s.read(&mut b)?;
-        if n == 0 || all.len() > http::HEAD {
-            return Ok(None);
-        }
-        all.extend(b.iter().take(n));
-    };
-    let mut said = all.split_off(end);
-    match http::answer(&all, 0, MOST).map_err(|_| WRONG)? {
-        Heard::Here(_, size) => {
-            let left = size.saturating_sub(said.len() as u64);
-            s.take(left).read_to_end(&mut said)?;
-            Ok((said.len() as u64 == size).then_some(said))
-        }
-        Heard::Full => Err("Your other device is busy. Try again in a moment".into()),
-        Heard::Missing => Ok(None),
+    match small(s, http::ask(thing, host, 0).as_bytes(), MOST).map_err(|_| WRONG)? {
+        (Heard::Here(..), said) => Ok(Some(said)),
+        (Heard::Full, _) => Err("Your other device is busy. Try again in a moment".into()),
+        (Heard::Missing, _) => Ok(None),
     }
 }
 

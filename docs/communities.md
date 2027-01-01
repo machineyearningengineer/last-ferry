@@ -1,6 +1,6 @@
 # Members, early chapters and comments
 
-**Chapter discussions work locally in the Apple apps and the command line.** Group owners can delegate moderation. Membership, public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
+**Invite-only communities work from the command line, and chapter discussions work locally in the Apple apps too.** Group owners can delegate moderation. Public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
 
 ## Open a discussion in the app
 
@@ -10,7 +10,43 @@ Switch communities to see their separate threads. **All my communities** combine
 
 After building for Mac, run `sh app/tests/discussion-native.sh` to check the signed folder, posting, reading, retraction and refusal of a replacement directory with temporary data.
 
-## Try a discussion
+## Start a community
+
+Whoever starts a community keeps it on their own computer. Everybody else needs a link from them. There’s no list to search, so nobody finds it without one. This works from the command line. The screens in the app come next.
+
+```sh
+ferry community "Night Garden" --about "Night Garden" Books
+ferry share Books --network
+ferry community-invite "Night Garden" Ben Books
+```
+
+Keep sharing while people use it. Send each person their own link, and send it somewhere private. The first person to use a link joins with it, and after that it’s no use to anybody else. If Ferry can’t work out an address they’d reach, give one with `--at`, like `--at 100.64.0.7:7077`. A member can’t see your shelf, and somebody you invited to your shelf can’t see the community.
+
+Here’s what Ben does with it:
+
+```sh
+ferry community-look LINK Books
+ferry community-join LINK "Ben" Books
+ferry comments "Night Garden" RELEASE Books
+ferry comment "Night Garden" RELEASE Ben "Look at the clouds" Books --page 4
+ferry community-sync Books
+```
+
+`community-look` says what the link is for without using it. `comment`, `comments`, `respond`, `replies`, `rules` and `moderate` leave out the folder, because Ferry looks after the files. Use `all` instead of a release to read every chapter’s comments. Each one comes with the series and chapter its writer’s Ferry called it, because you may have another copy. Nobody signs those words, so treat them as a hint.
+
+**When the host is away.** Write as usual. Your comment is kept and sent once their Ferry is back, and `ferry communities Books` says how many are waiting. While your shelf is open, Ferry tries about once a minute. `community-sync` tries now. One host that’s away never holds up another community. If a lot is waiting, or a line breaks, `community-sync` says the community is `partly` done, and the next sync carries on from there. If the host’s address changes, ask for a new link. The host runs `community-invite` again with the same name, and you stay the same member. An earlier link for that name stops working if nobody has used it.
+
+**What the host sees.** Everything. They see every comment, who wrote it, who voted, your address, and the series and chapter you named. It’s private from people outside, and it isn’t secret from the host. Other members’ Ferries get every comment too, including hidden ones and ones waiting for review. Ferry doesn’t show those, but somebody could open the files.
+
+**Somebody has to go.** `ferry community-remove "Night Garden" Ben Books` ends their link at once, even while they’re connected, and hides what they said. A new link doesn’t let the same writer back in. They could still ask for a new link as somebody else, so only send links to people you know. What they already fetched stays on their device.
+
+**Leaving and ending.** `community-leave` takes a community off your list. What you sent stays there, and anything still waiting is only sent if you come back. The same link lets you back in until the host ends it. `community-end` ends every invitation and deletes nothing. If somebody stole your key and you restore it with `--stolen`, every community invitation ends along with the others.
+
+**Limits.** Each member can send 256 comments and votes in one chapter and 4,096 in all. A chapter takes 4,096 and a community holds 12,288. The host’s own only count towards those last two. You can vote for a comment once. What somebody said stops counting once they’re removed, so that makes room. Members don’t use up your daily sharing limit or wait for a pause, because those are about copying comics. Only the host decides the rules for now. Somebody they made a moderator can’t moderate from their own Ferry yet. Comments aren’t shared between your paired devices.
+
+## Try a discussion in a folder of your own
+
+This way there’s no host. You share the folder yourself, however you like.
 
 Choose an existing folder outside both the library and Ferry’s private data. Use one folder per group. Exchange that folder with readers you trust. Nobody needs an account. Each writer keeps a separate signing key for each group.
 
@@ -36,7 +72,7 @@ Use the ID printed when posting. Only another reader can vote. Only the writer c
 
 **Replies.** Run `replies` to see unread replies across chapters, or use `--wait` to wait up to 300 seconds. Ferry checks every two seconds while waiting. It needs an existing local identity and scans the folder each time. A reply to yourself never alerts you. Replies to withdrawn messages are omitted. Use `--seen` with a reply ID to acknowledge it privately. Spoiler protection applies unless you use `--reveal`. No background service, device notification or shared read receipt is involved.
 
-**What travels with the folder.** Anyone who can open it can read the plain text, including covered spoilers, see who voted and copy the signed messages. Retraction hides the text in Ferry. The original file remains readable. A folder owner could omit a retraction or remove messages. Keep the files together when moving the discussion. There is no server or automatic sync. Comments entered on a command line may also remain in shell history.
+**What travels with the folder.** Anyone who can open it can read the plain text, including covered spoilers, see who voted and copy the signed messages. Retraction hides the text in Ferry. The original file remains readable. A folder owner could omit a retraction or remove messages. Keep the files together when moving the discussion. A folder you share yourself has no server or automatic sync. Comments entered on a command line may also remain in shell history.
 
 **What stays private.** Back up the `groups` and `discussion` directories inside Ferry’s private data separately. They contain signing keys. Never put them in Talk. Paired devices do not yet share these identities. The discussion commands are unavailable to agents over MCP. This local trial allows 4,096 distinct verified comments and votes per release. Retractions don’t use those slots. Each group can have 4,096 valid decisions. The rules show how many decisions Ferry ignored. With more than 16,384 candidates for a release or group, Ferry stops instead of showing a partial history that could bring back withdrawn comments.
 
@@ -170,7 +206,7 @@ You paste them, drag them in or choose them. There’s no search built in. A pic
 | Step | What | Finished when |
 |---|---|---|
 | **1. Charge** | One level, a key for each group, the second shelf, links that work once, one payment service | Ten made-up supporters pay, read early and move to a new phone. It survives a stolen key, a dead server, and an old Ferry pointed at the same folder |
-| **2. Talk** | A code that brings your name back, comments kept on disk, replies, taking back, hiding, bans, erasing, backups | A community moves to another server with nothing missing, and nothing erased comes back |
+| **2. Talk** (invite-only works now, and came first) | A code that brings your name back, comments kept on disk, replies, taking back, hiding, bans, erasing, backups | A community moves to another server with nothing missing, and nothing erased comes back |
 | **3. Run it** | Reports, the queue, `rules`, managing from another computer, agents that suggest | One person clears 200 reports in a few minutes, and a hostile comment can’t make an agent do anything |
 | **4. Settle in** | Votes, sorting, covered spoilers, a group’s own links, agents that moderate | |
 | **5. Pictures** | Still ones, then moving ones | They convert on a cheap phone |

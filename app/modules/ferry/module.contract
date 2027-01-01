@@ -68,6 +68,8 @@ module:
   async pointed() -> string
   // Moves what the keyboard is on, or turns the page: `way` is an id from the list of keys. Says whether anything moved.
   async steer(way: string) -> bool
+  // What each key from A to Z types on this keyboard, in that order. Nothing, if it can't be told.
+  async letters() -> string
   // Takes the book with this cover off the shelf, and says whether it did. It opens at your page once the reader has one, and
   // takes itself away. Open the reader either way.
   async take(cover: string) -> bool

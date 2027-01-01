@@ -101,7 +101,7 @@ try:
         told, png = run(f"wide-{panel}", z + on * n + "wait:2200;", "1120:800")
         check(f"wide: {n} presses on is {panel}", sees(png)[0] == panel, sees(png))
     # The other way round, once the book says so. Last, because the book keeps it.
-    told, png = run("rtl", "key:a:0;wait:900;press:way-rtl;wait:600;key:\x1b:53;wait:900;" + z + "key:x:123;wait:700;wait:2200;")
+    told, png = run("rtl", "key:r:15;wait:900;press:way-rtl;wait:600;key:\x1b:53;wait:900;" + z + "key:a:0;wait:700;wait:2200;")
     check("right to left: the next one is on the right", sees(png)[0] == "c" and not told["script"]["missed"], sees(png), told["script"]["missed"])
 finally:
     lab.close()
