@@ -176,7 +176,7 @@ members App:
   action twoScroll(way: number):
     scrollIntoView("strip-two", `${max(1, two_top)}`, behavior="smooth", offset=(two_gone + way * screen.height * leap_part))
   action twoTouched(e: MouseEvent):
-    let toward = taps ? tap_way(e.detail, e.clientY, screen.height) : 0
+    let toward = taps ? tap_way(e.clientY, screen.height) : 0
     two_on = true
     if toward != 0:
       twoScroll(toward)

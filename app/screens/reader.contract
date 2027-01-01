@@ -459,7 +459,7 @@ members App:
       savePage(total, false)
   // A tap near the top or the bottom scrolls. It's most of a screen unless you say so, so the last lines you read are still there.
   action touched(e: MouseEvent):
-    let toward = taps ? tap_way(e.detail, e.clientY, screen.height) : 0
+    let toward = taps ? tap_way(e.clientY, screen.height) : 0
     if toward != 0:
       scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + toward * screen.height * leap_part))
     else:
@@ -474,8 +474,8 @@ members App:
       scrollIntoView("strip", `${rest_at}`)
 
 // Which way a tap scrolls a strip: back from the top third of the screen, on from the bottom third. A key or VoiceOver
-// presses a page without touching it anywhere, and that's the middle.
-fn tap_way(count: number, y: number, tall: number) -> number = count == 0 ? 0 : y < tall / 3 ? -1 : y > tall * 2 / 3 ? 1 : 0
+// presses a page without touching it anywhere, which comes as 0, and that's the middle.
+fn tap_way(y: number, tall: number) -> number = y <= 0 ? 0 : y < tall / 3 ? -1 : y > tall * 2 / 3 ? 1 : 0
 
 component Reader:
   props:
