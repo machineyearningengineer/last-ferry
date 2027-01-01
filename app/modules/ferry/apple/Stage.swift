@@ -21,7 +21,7 @@ extension Stage {
     case "zoom": if !unzoom() { closer(by: 0) }
     case "closer": closer(by: 1.5)
     case "further": closer(by: 1 / 1.5)
-    case "bars": middle()
+    case "bars": middle("")
     default: return false
     }
     return true
@@ -66,11 +66,11 @@ extension Stage {
   // Leaves are numbered in reading order. Right to left, the next one is on the left.
   func leaf(with page: Int) -> Int { leaves.firstIndex { $0.pages.contains(page) } ?? leaves.firstIndex { !$0.pages.isEmpty } ?? 0 }
 
-  // The sides turn the page, and the middle shows the controls. On an open Duo the middle is wider, so nobody has to tap
-  // the crease.
+  // A quarter at each side turns the page, and the half between shows the controls. That's room enough for a thumb that isn't
+  // aiming, and it keeps the crease of an open Duo in the middle.
   func zone(_ x: CGFloat) -> Int {
     guard taps, bounds.width > 0 else { return 0 }
-    let edge = look.wide ? 0.25 : 0.3
+    let edge = 0.25
     let part = x / bounds.width
     return part < edge ? -1 : part > 1 - edge ? 1 : 0
   }

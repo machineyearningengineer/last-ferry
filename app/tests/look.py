@@ -167,7 +167,7 @@ def shots(narrow=False):
         "tab-edit": ({}, True, tab + pick + "press:view-keep;wait:500;type:tab-name:Up next;wait:200;press:tab-save;wait:1500;press:view-keep;wait:600"),
         "menu-series": ({}, True, local + "press:whole;wait:600"),
         "covers": ({}, True, local + "press:choose-cover;wait-for:cover-grid:4000;wait:600"),
-        "menu-reader": ({}, True, local + "press:begin;wait:4500;press:reader-links;wait:500"), "menu-how": ({}, True, local + "press:begin;wait:4500;press:options;wait:700"),
+        "menu-reader": ({}, True, local + "press:begin;wait-for:back:6000;wait:900;press:reader-links;wait:500"), "menu-how": ({}, True, local + "press:begin;wait-for:back:6000;wait:900;press:options;wait:700"),
         # A series' rating and tags, at rest and part of the way through a move.
         "tags-open": ({}, True, local + "press:tags-add;wait:700"), "tags-opening": ({}, True, local + "press:tags-add;wait:80"),
         "tags-typed": ({}, True, local + "press:tags-add;wait:500;type:new-tag:Winter;wait:300"), "tags-added": ({}, True, local + "press:tags-add;wait:400;type:new-tag:Winter;wait:200;submit:new-tag;wait:900;type:new-tag:By the sea;wait:200;submit:new-tag;wait:900"),
@@ -176,7 +176,7 @@ def shots(narrow=False):
         "private": ({}, True, local + "press:whole;wait:500;press:keep-private;wait:1200"),
         "sheet-feedback": ({}, True, sheet("feedback-open")), "sheet-details": ({}, True, sheet("feedback-open", "press:feedback-more;wait:400")),
         "sheet-devices": ({}, True, sheet("devices-open")), "sheet-code": ({}, True, sheet("devices-open", "press:pair-code;wait:2000")),
-        "sheet-invite": ({}, True, sheet("seen-open")), "sheet-guest": ({}, True, sheet("seen-open", "type:invite-name:Sam;wait:200;press:invite-go;wait:2000")), "sheet-page": ({}, True, local + "press:begin;wait:4500;press:page-entry;wait:900"), "sheet-privacy": ({}, True, sheet("privacy-open")), "sheet-dress": ({}, True, sheet("dress-open")),
+        "sheet-invite": ({}, True, sheet("seen-open")), "sheet-guest": ({}, True, sheet("seen-open", "type:invite-name:Sam;wait:200;press:invite-go;wait:2000")), "sheet-page": ({}, True, local + "press:begin;wait-for:back:6000;wait:900;press:page-entry;wait:900"), "sheet-privacy": ({}, True, sheet("privacy-open")), "sheet-dress": ({}, True, sheet("dress-open")),
         "sheet-settings": ({}, True, sheet("settings-open")), "sheet-marks": ({}, True, sheet("marks")), "sheet-removed": ({}, True, sheet("removed-open")),
         "sheet-link": ({}, True, "press:new;wait:400;press:copy;wait:900"), "sheet-servers": ({}, True, "press:new;wait:400;press:servers-open;wait:900"),
         "sheet-import": ({}, True, "press:new;wait:400;press:add-another;wait:900"),
@@ -209,7 +209,7 @@ def shots(narrow=False):
         **{f"pane-{n}": ({}, True, (more if more.startswith("wait-for") else side + more)) for n, more in {
             "choose": "", "shelf": "press:beside-all;wait:1500", "series": pane, "read": pane + "press:pane-begin;wait:2500", "left": pane + "press:pane-swap;wait:900", "read-left": pane + "press:pane-begin;wait:2500;press:pane-swap;wait:900",
             "name": "press:beside-all;wait:1500;press:pane-name;wait:900", "from": "press:beside-all;wait:1500;press:beside-{umbra};wait:1200", "stars": "press:beside-stars;wait:900", "notes": "press:beside-notes;wait:900", "downloads": "press:beside-downloads;wait:900",
-            "over": pane + "press:pane-begin;wait:2500;press:pane-back;wait:900", "menu": "press:beside-all;wait:1500;contextmenu:beside-{umbra};wait:900", "sheet": "press:beside-all;wait:1500;press:other;wait:400;press:settings-open;wait:900", "alone": "wait-for:series-{north}:4000;press:series-{north};wait-for:chapters:4000;wait:600;press:begin;wait:6000;", "opened": "wait-for:series-{north}:4000;press:series-{north};wait-for:chapters:4000;wait:600;press:begin;wait:6000;press:beside-reader;wait:1500", "button": "wait-for:series-{north}:4000;press:series-{north};wait-for:chapters:4000;wait:600;press:begin;wait:6000;press:beside-reader;wait:900;press:beside-all;wait:1500;press:pane-name;wait:600", "two": pane + "press:pane-begin;wait:2500;press:begin;wait:5000"}.items()},
+            "over": pane + "press:pane-begin;wait:2500;press:pane-back;wait:900", "menu": "press:beside-all;wait:1500;contextmenu:beside-{umbra};wait:900", "sheet": "press:beside-all;wait:1500;press:other;wait:400;press:settings-open;wait:900", "alone": "wait-for:series-{north}:4000;press:series-{north};wait-for:chapters:4000;wait:600;press:begin;wait-for:back:6000;wait:900;", "opened": "wait-for:series-{north}:4000;press:series-{north};wait-for:chapters:4000;wait:600;press:begin;wait-for:beside-reader:6000;wait:900;press:beside-reader;wait:1500", "button": "wait-for:series-{north}:4000;press:series-{north};wait-for:chapters:4000;wait:600;press:begin;wait-for:beside-reader:6000;wait:900;press:beside-reader;wait:900;press:beside-all;wait:1500;press:pane-name;wait:600", "two": pane + "press:pane-begin;wait:2500;press:begin;wait:5000"}.items()},
         "there-side": ({}, True, browse + "wait:2500;press:beside-there;wait:900;press:beside-all;wait:1500"),
         "local": ({}, False, local), **{f"local-{y}": ({}, False, local + f"scroll:chapters:{y};wait:500") for y in SCROLL},
     }

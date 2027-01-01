@@ -70,6 +70,25 @@ members App:
   state last = 0
   state skipped = false
   state bars = true
+  // How they were before the last press, in case it was the first half of a double one.
+  state bars_before = true
+  // The controls go four seconds after the last thing you did, so they're there while you turn a few pages and gone once you
+  // read one. They stay while you're using them, or while they're offering you something.
+  state over_bars = false
+  derive bars_wanted = menu_open != "" || drag > 0 || two_drag > 0 || desk > 0 || over_bars || it.asks || back_to > 0 || reader_link_note != "" || (on == it.start && it.elsewhere != none)
+  state lingered = 0
+  mutation lingering as shape bool then putAway
+  task put_away when bars && ready && top(nav).name == "read" && !bars_wanted key=`${release} ${on} ${two_here} ${marked} ${starred_here} ${lingered}`:
+    after(4000, askToGo)
+  action askToGo:
+    send lingering = staying()
+  action putAway:
+    if lingering ?? false:
+      lingered = lingered + 1
+    elif !bars_wanted && top(nav).name == "read":
+      bars = false
+  action overBars(yes: bool):
+    over_bars = yes
   state last_direction = ""
   state direction_hint = ""
   task notice_direction when ready && it.way != last_direction:
@@ -156,7 +175,6 @@ members App:
     let save_turn = !previewing_link || moved_page
     if moved_page:
       previewing_link = false
-      bars = false
       drag = 0
       if !skipped:
         back_to = 0
@@ -292,11 +310,17 @@ members App:
         send given = give(from=`${at}/f/${p.print}`, called=`${[it.series ?? "", it.label == "" ? it.title : it.label].filter(s => s != "").join(", ")}, page ${n}`)
       none:
         drag = 0
-  action middle(nothing: string):
-    if tuning:
+  action middle(how: string):
+    stirs = stirs + 1
+    if how == "twice":
+      bars = bars_before
+    elif tuning:
+      bars_before = bars
       nav = reading
     else:
       drag = 0
+      over_bars = false
+      bars_before = bars
       bars = !bars
   action dragged(n: number):
     if n != drag:
@@ -423,9 +447,9 @@ component Reader:
                     page-marks(source=`${at}/f/${p.print}`, page=p.at, marks=kept, position="absolute", top=0, bottom=0, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`kept-${p.at}`)
                   // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
                   row(position="absolute", inset=0, align-items="stretch"):
-                    button(press=touched(-1), contextmenu=held(p.at), appearance="none", width="30%", aria-hidden=true)
+                    button(press=touched(-1), contextmenu=held(p.at), appearance="none", width="25%", aria-hidden=true)
                     button(press=touched(0), contextmenu=held(p.at), appearance="none", flex=1, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`page-${p.at}`)
-                    button(press=touched(1), contextmenu=held(p.at), appearance="none", width="30%", aria-hidden=true, testId=`on-${p.at}`)
+                    button(press=touched(1), contextmenu=held(p.at), appearance="none", width="25%", aria-hidden=true, testId=`on-${p.at}`)
               none:
                 // The last 140 is kept clear for the controls that float there.
                 column(gap=20, align-items="center", padding=`64px 32px ${140}px`):
@@ -468,6 +492,13 @@ component PageEntry:
       if typed.trim() != "" && !valid:
         text(percent ? "Enter a whole percentage from 0 to 100." : `Enter a whole page number from 1 to ${total}.`, class=Small, color=look.alarm, role="alert", testId="page-invalid")
       Go(says=(valid && percent ? `Go to page ${destination}` : "Go"), press=submitPage, off=(!valid), id="page-go")
+
+keyframes barsIn:
+  from opacity=0
+  to opacity=1
+
+keyframes barsOut:
+  to opacity=0
 
 // They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
 component Bars:
@@ -519,6 +550,8 @@ component Bars:
     pullable: bool
     beside_on: bool
     toggle_side: action
+    reduced: bool
+    overBars: action
   derive total = it.all.length
   derive rtl = it.way == "rtl"
   derive n = drag > 0 ? drag : on
@@ -530,7 +563,7 @@ component Bars:
   derive under = first(it.all.slice(max(0, drag - 1)).slice(0, 1))
   derive along = total > 1 ? min(1, max(0, (drag - 1) / (total - 1))) : 0
   view:
-    column(position="absolute", inset=0, pointer-events="none", justify-content="space-between", padding=`${screen_top + (mac ? 2 : 8)}px ${screen_right + 12}px ${max(16, screen_bottom + 8)}px ${screen_left + 12}px`):
+    column(position="absolute", inset=0, pointer-events="none", animation=(reduced ? "none" : "barsIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "barsOut 160ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), justify-content="space-between", padding=`${screen_top + (mac ? 2 : 8)}px ${screen_right + 12}px ${max(16, screen_bottom + 8)}px ${screen_left + 12}px`):
       column(gap=8, width="100%", align-items="flex-start", pointer-events="none"):
         row(gap=8, width="100%", box-sizing="border-box", padding=`0 0 0 ${max(0, berth - 12)}px`, align-items="center", pointer-events="none"):
           Round(icon="icon.back", says="Back", press=back, off=false, id="back")
@@ -571,7 +604,7 @@ component Bars:
         if hint != "" && hint == it.way:
           column(padding="8px 16px", border-radius=look.pill_corner, background-color=look.night, pointer-events="none", role="status", testId="direction-hint"):
             text(hint == "down" ? "↓  Scroll down" : hint == "rtl" ? "←  Read right to left" : "Read left to right  →", class=Small, color=look.pale)
-        column(gap=2, width=control_width, max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto"):
+        column(hover=overBars, gap=2, width=control_width, max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto"):
           row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
             Round(icon=(rtl ? "icon.after" : "icon.before"), says="Previous chapter", press=previous(0), off=(it.before == none), id="previous")
             Dial(on=on, last=last, total=total, rtl=rtl, dragged=dragged, dropped=dropped)

@@ -307,6 +307,10 @@ Open from the control that was touched. Reverse the same path on close. A second
 
 Yellow marks the primary action or current choice. Solid routes and filled stops are complete. Dashes and hollow stops show what remains in a sequence. Never use a dashed border as decoration. A stack means a group. Use an outlined pill for a secondary action, an anchored menu for a choice and an inline field for editing content.
 
+### The reader’s controls
+
+They’re there when a chapter opens, and they go four seconds after the last thing you did with them. Turning a page neither hides them nor brings them back. They stay for as long as you’re using them: a menu, a sheet or a question is open, you’re dragging the route, the pointer is on them or at the top of the window, the keyboard is on them, or VoiceOver or Switch Control is on. A quarter of the page at each side turns it and the half between shows or hides them. Every tap acts at once. A second one in the middle takes the first back and looks closer, so nothing waits to see if it’s coming. They dock in and cast off where they are, and nothing on the page moves for them.
+
 ### Changing shelf views
 
 Keep the search field, sidebar and reading surface in place when a reader changes the sort or switches between Everything, Reading now, Not started and Finished. The selected stop changes immediately. Keep the previous shelf visible until the new rows or empty message are ready. A comic that’s in both crosses to its new place at its new size. One that’s new here, or comes from more than three rows away, docks in where it stands. Never turn one cover into another. The same goes for sorting, filtering, and the rail pushing the shelf aside. A window being pulled moves its covers at once, since your hand is already doing it.

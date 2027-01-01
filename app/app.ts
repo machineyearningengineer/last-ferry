@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, folder, notebookPlace, open, pointed, save, uncarry } from "local/ferry";
+import { ask, bare, carried, discussion, draft, folder, lingers, notebookPlace, open, pointed, save, uncarry } from "local/ferry";
 
 // Where the pointer is in the window, so a menu opens where you clicked. Noughts, if it isn't over it.
 export async function pointedAt(_id: string, _n: number): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -701,6 +701,10 @@ export async function copyFrom(link: string, via: string): Promise<{ from: strin
 // A Mac's own window buttons, hidden while you read.
 export async function chromeless(yes: boolean): Promise<boolean> {
   return bare({ yes });
+}
+// Asked as the reader's controls are about to go, so turning VoiceOver on halfway through a chapter counts.
+export async function staying(): Promise<boolean> {
+  return lingers();
 }
 // Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
 type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; on: number | null; unreadable: number; folder: boolean };

@@ -256,6 +256,7 @@ component App:
     near
     openAt
     closeMenu
+    overBars
     rateIt
     correcting
     correction_error
@@ -969,7 +970,9 @@ component App:
   // Opening a chapter that's only listed sets it moving, and so does saving a whole series.
   // The screen stays on while you read, and for ten minutes after you last did anything. Then it may sleep, because so may you.
   state dozed = ""
-  derive stirred = `${release} ${on} ${bars}`
+  // Counts your presses on the page. The controls leaving by themselves isn't something you did.
+  state stirs = 0
+  derive stirred = `${release} ${on} ${stirs}`
   task stir when dozed != "" && dozed != stirred:
     after(1, wakeScreen)
   action wakeScreen:

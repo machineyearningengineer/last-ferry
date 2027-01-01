@@ -19,7 +19,7 @@ assert len(seen) > 100, "the list wasn't found"
 code = dict(up=126, down=125, left=123, right=124, esc=53, enter=36, home=115, end=119)
 def keys(*names): return "".join((f"key:x:{code[n]};" if n in code else f"key:{n}:200;") + "wait:400;" for n in names)
 series = "wait-for:series-{north}:4000;press:series-{north};wait-for:chapters:4000;wait:600;"
-# name: (steps, what the keyboard is on at the end, something that's on the screen)
+# name: (steps, what the keyboard is on at the end, something that's on the screen, or "no" and the id of something that isn't)
 checks = {
     "down goes in, and right goes along": ("wait:900;" + keys("down", "l", "l"), "series-{north}", None),
     "a menu takes the arrows": ("wait:900;" + keys("o", "j"), "notes", None),
@@ -33,15 +33,25 @@ checks = {
     "a menu that comes as you leave is gone": ("wait:600;key:c:8;wait-for:reader-links:5000;wait:1200;key:o:31;press:leave;wait:2000;press:series-{fathom};wait-for:chapters:3000;", None, None),
     "writing on a page, then leaving with a press on the menu": ("wait:600;key:c:8;wait-for:reader-links:5000;wait:1200;press:reader-links;wait:400;press:reader-write;wait:900;press:tool-pen;wait:300;press:desk-done;wait:700;press:leave;press:reader-links;wait:2000;press:series-{fathom};wait-for:chapters:3000;", None, None),
 }
+# The controls go four seconds after the last thing you did, and turning a page is one of those.
+read = "wait:600;key:c:8;wait-for:reader-links:5000;"
+checks |= {
+    "a few pages keep the controls": (read + "key:x:115;wait:2500;key:x:124;wait:2500;key:x:123;wait:2500;key:x:124;wait:2500;wait-for:reader-links:200;", None, None),
+    "and then they go": (read + "key:x:124;wait:6500;", None, "no reader-links"),
+    "turning doesn't bring them back": (read + "wait:6500;key:x:124;wait:900;", None, "no reader-links"),
+    "a menu keeps them": (read + "press:reader-links;wait:6500;wait-for:reader-menu:200;", None, None),
+}
 lab = look.Lab(app, {})
 ids = {name.split()[0].lower(): id for name, id in lab.series.items()} | {"north": next(id for name, id in lab.series.items() if name.startswith("North"))}
 wrong = []
 try:
     with tempfile.TemporaryDirectory() as out:
         for name, (steps, on, says) in checks.items():
+            gone = says[3:] if (says or "").startswith("no ") else ""
+            if gone: steps += f"wait-for:{gone}:200;"
             missed = lab.shoot(out + "/shot", "1120", "light", steps.format(**ids))
             told = json.loads(Path(out + "/shot.json").read_text())
-            ok = not missed and (on is None or told["focused_test_id"] == on.format(**ids)) and (says is None or says in told["texts"])
+            ok = missed == ([f"wait-for:{gone}:200"] if gone else []) and (on is None or told["focused_test_id"] == on.format(**ids)) and (gone or says is None or says in told["texts"])
             print("ok  " if ok else "NOT ", name, "" if ok else (missed, told["focused_test_id"]))
             if not ok: wrong.append(name)
 finally:

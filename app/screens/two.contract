@@ -1,6 +1,6 @@
 // A chapter in the other side, beside whatever the page is on. It turns, jumps and remembers its own place.
 use Gaps, Open, beside_at, chapter_says, kind_of, online, which_of, Written from "./shapes.contract"
-use Reader, pageAtPercent from "./reader.contract"
+use Reader, barsIn, barsOut, pageAtPercent from "./reader.contract"
 use Dial from "../look/choice.contract"
 use Round, Stub, stageOn from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
@@ -252,6 +252,8 @@ component Beside:
     mark: action
   inject:
     look: Look
+    reduced: bool
+    overBars: action
   derive rtl = it.way == "rtl"
   derive total = it.all.length
   action again:
@@ -267,7 +269,7 @@ component Beside:
           column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true)
       if bars || wrong || unsaved:
         column(position="absolute", left=16, right=12, bottom=(max(16, edge + 8)), align-items="center", pointer-events="none"):
-          column(gap=2, width="100%", max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto", testId="two-bars"):
+          column(hover=overBars, animation=(reduced ? "none" : "barsIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "barsOut 160ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), gap=2, width="100%", max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto", testId="two-bars"):
             if wrong || unsaved:
               row(align-items="center", width="100%", padding="0 0 0 8px", box-sizing="border-box"):
                 text(wrong ? "Ferry couldn’t open this chapter" : "Ferry couldn’t save your place", class=Small, color=look.pale, flex=1, role="alert", testId="two-wrong")

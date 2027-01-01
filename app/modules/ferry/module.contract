@@ -41,6 +41,9 @@ module:
   async notebookPlace(how: string) -> string
   // While you read on a Mac, the window's own buttons go away with the rest of the controls. A phone has none.
   async bare(yes: bool) -> bool
+  // Whether the reader's controls should stay for now: somebody's pointing at the top of the window, the keys are on one of
+  // them, or VoiceOver or Switch Control is on.
+  async lingers() -> bool
   // Where the pointer is in the window, as "x y" from the top left. Nothing, on a device without one.
   async pointed() -> string
   // Moves what the keyboard is on, or turns the page: `way` is an id from the list of keys. Says whether anything moved.
@@ -147,7 +150,8 @@ module:
     // 1 opens the next chapter. -1 crosses a page boundary. -2 selects the previous chapter.
     event beyond(way: number)
     event shortcut(key: string)
-    event middle(nothing: string)
+    // "twice" takes back the press just before it, because the two together looked closer instead.
+    event middle(how: string)
     // Keys come here now, because somebody pressed on it or moved to it.
     event front(nothing: string)
     // Held down, or pressed with the other button.

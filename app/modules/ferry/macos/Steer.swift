@@ -90,6 +90,9 @@ import ExactAppModules
     return !(view is any Ringed) && view.bounds.width >= all.bounds.width * 0.98 && view.bounds.height >= all.bounds.height * 0.9
   }
 
+  /// Whether the ring is on a control, and not on something in a list.
+  var ringed: Bool { keyed && on != nil && on?.enclosingScrollView == nil }
+
   func draw() {
     guard !looking else { return }
     guard keyed, let view = on, !paint.line.isEmpty else { return ring.leave() }

@@ -84,6 +84,7 @@ final class FerryModule: ExactModule {
     device.bare(args.yes)
     return args.yes
   }
+  func lingers(context: CallContext, args: LocalFerry_LingersArgs) async throws -> Bool { device.lingers }
 
   func pointed(context: CallContext, args: LocalFerry_PointedArgs) async throws -> String { await device.pointed() }
   func steer(context: CallContext, args: LocalFerry_SteerArgs) async throws -> Bool { await device.steer(args.way) }
@@ -200,7 +201,7 @@ final class Book: LocalFerry_BookPages {
     stage.turned = { [weak self] at, last in try? self?.emitTurned(Spot(at: Double(at), last: Double(last))) }
     stage.shortcut = { [weak self] key in try? self?.emitShortcut(key) }
     stage.beyond = { [weak self] way in try? self?.emitBeyond(Double(way)) }
-    stage.middle = { [weak self] in try? self?.emitMiddle("") }
+    stage.middle = { [weak self] in try? self?.emitMiddle($0) }
     stage.fronted = { [weak self] in try? self?.emitFront("") }
     stage.held = { [weak self] in try? self?.emitHeld(Double($0)) }
   }
