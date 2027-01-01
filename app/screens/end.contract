@@ -91,7 +91,7 @@ component AfterReading:
       Stub(tall=48, id=`${called}-field`):
         button(press=discuss, appearance="none", width="100%", min-height=48, box-sizing="border-box", padding="0 16px", display="flex", gap=8, align-items="center", aria-label=`Say something about ${label}`, testId=`${called}-discussion`):
           Drawn(name="icon.talk", size=20, color=look.sub)
-          text(`Say something about ${label}`, class=Small, color=look.sub, flex=1, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis")
+          text(`Say something about ${label}`, class=Small, color=look.sub, text-align="left", flex=1, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis")
       if !online:
         row(width="100%", gap=20):
           if writes:
