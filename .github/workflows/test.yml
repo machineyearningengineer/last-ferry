@@ -101,7 +101,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: runner.os == 'macOS'
         with: { node-version: 26 }
-      - name: Check your places in what you read from a server
+      - name: Check the heading over a list, and your places on a server
         if: runner.os == 'macOS'
         run: sh app/tests/online.sh && node app/tests/online.mjs
       - name: Check highlights on the words of a PDF

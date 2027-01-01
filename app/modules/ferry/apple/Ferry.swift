@@ -50,7 +50,6 @@ final class FerryModule: ExactModule {
   }
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
     await Opened.shared.wait()
-    if args.name == "online-reader" { return try await OnlinePlaces.shared.answer(args.told) }
     if args.name == "online-shapes" { return try Shapes.shared.answer(args.told) }
     if args.name == "online-shape" { return try await StreamPages.shared.shape(args.told) }
     return await Self.say { ferry_ask(args.name, args.told) }

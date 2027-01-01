@@ -190,7 +190,7 @@ type Go = { release: string; label: string; page: number | null; pages: number }
 export async function startedOnline(_visit: number): Promise<Series[]> {
   return (await begunOnline().catch(() => [])).slice(0, 60).map(({ s }) => s);
 }
-const been = async (): Promise<Been[]> => JSON.parse(await ask({ name: "online-reader", told: JSON.stringify({ list: true }) }));
+const been = async (): Promise<Been[]> => act("online-reader", { list: true });
 const listOf = (id: string) => id.split("/")[1] ?? "";
 const serverOf = (at: string) => at.split(".")[0] ?? "";
 const labelOf = (title: string) => title.split(" · ")[0] ?? title;
@@ -332,7 +332,7 @@ function onlineID(release: string) {
   return "online/"+source.join(".")+"/"+book;
 }
 async function online(id: string, extra: object) {
-  return JSON.parse(await ask({name:"online-reader", told:JSON.stringify({id,...extra})}));
+  return act("online-reader", { id, ...extra });
 }
 // Which online pages sit side by side is up to the core too. A shape is known once its page has been here.
 async function shapes(id: string): Promise<Map<number, [number, number]>> {

@@ -26,10 +26,6 @@ fn act(name: &str, told: &str) -> R<Value> {
     // The lock is let go first, so a long copy doesn't stop anybody reading.
     let room = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Private::room);
     let room = room.ok_or("Nothing is open")?;
-    // The app keeps a small file of its own there. On a Mac only the engine knows which folder that is.
-    if name == "home" {
-        return Ok(json!(room.home()));
-    }
     if name == "checkpoint" {
         return room.checkpoint(told);
     }
@@ -140,11 +136,14 @@ mod tests {
         });
         assert!(again, "the same door is still open");
         assert_eq!(say(false, "shelf", "{}")["works"], json!([]));
-        assert_eq!(say(false, "home", "{}"), json!(real));
-        // A file of the app's own in there changes nothing about which shelf opens next time.
-        std::fs::write(real.join("online.json"), "{}").unwrap();
+        // What you read online is kept in that folder too, and changes nothing about which shelf opens next time.
+        let read = |told: Value| say(false, "online-reader", &told.to_string());
+        assert_eq!(read(json!({"id":"online/s.a/b1","count":9}))["page"], 1);
+        assert_eq!(read(json!({"id":"online/s.a/b1","page":4})), true);
+        assert!(real.join("online.json").exists());
         say(true, folder.to_str().unwrap(), home.to_str().unwrap());
-        assert_eq!(say(false, "home", "{}"), json!(real));
+        assert_eq!(read(json!({"list":true}))[0]["page"], 4);
+        assert!(read(json!({"id":"online/s.a/b1","page":0}))["error"].is_string());
         assert!(say(false, "shelf", r#"{"folder": "/"}"#)["error"].is_string());
         assert!(say(false, "delete", "{}")["error"].is_string());
         assert!(say(false, "shelf", "nonsense")["error"].is_string());
