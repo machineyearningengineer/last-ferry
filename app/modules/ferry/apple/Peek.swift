@@ -107,6 +107,23 @@ import QuartzCore
     }
   }
 
+  /// What's at a point, in the same measure as `x`. The space between two pages, and down to the route, still counts as being
+  /// here. A page with only its number has nothing to press.
+  func spot(_ at: CGPoint) -> Helm.Spot {
+    guard let now else { return .away }
+    let at = CGPoint(x: at.x - root.position.x, y: at.y - root.position.y)
+    let shown = cards.filter { abs($0.key - now) <= Self.beside && known($0.key) }
+    guard shown[now] != nil, let left = shown.values.map(\.layer.frame.minX).min(), let right = shown.values.map(\.layer.frame.maxX).max() else { return .away }
+    if let (stop, card) = shown.first(where: { $0.value.layer.frame.contains(at) }) {
+      let pages = stops[stop], frame = card.layer.frame
+      let along = min(pages.count - 1, Int((at.x - frame.minX) / frame.width * CGFloat(pages.count)))
+      return .page(pages[rtl ? pages.count - 1 - along : along].at, middle: root.position.x + frame.midX)
+    }
+    return at.x >= left && at.x <= right && at.y >= -Self.size.height * Self.low && at.y <= -root.position.y ? .between : .away
+  }
+  /// Something read from a server has only its number, unless you've already had the page.
+  private func known(_ at: Int) -> Bool { stops[at].contains { small.now(from($0)) != nil || !$0.print.hasPrefix("online/") } }
+
   /// Where a stop stands while `from` is the one that's up. Its foot is always on the floor.
   private func place(_ card: Card, _ at: Int, from: Int) {
     func wide(_ at: Int) -> CGFloat { Self.size.width * CGFloat(stops.indices.contains(at) ? stops[at].count : 1) * (at == from ? 1 : Self.low) }
@@ -135,8 +152,7 @@ import QuartzCore
   private func dress(_ card: Card, _ at: Int) {
     guard let look else { return }
     card.layer.cornerRadius = look.corner
-    // Something read from a server has only its number, unless you've already had the page.
-    let known = stops[at].contains { small.now(from($0)) != nil || !$0.print.hasPrefix("online/") }
+    let known = known(at)
     (card.layer.backgroundColor, card.shade.backgroundColor) = known ? (look.night, look.night) : (nil, nil)
     for (page, sheet) in zip(stops[at], card.sheets) {
       let image = small.now(from(page))

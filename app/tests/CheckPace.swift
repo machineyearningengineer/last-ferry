@@ -40,7 +40,7 @@ import Foundation
     _ = run(&held, from: 0.4, for: 0.3, top: &early)
     held.press(step, tall: tall, at: 0.7, held: true)
     _ = run(&held, from: 0.7, for: 4, top: &late)
-    precondition(late > early * 1.5 && late <= Pace.limit * tall + 1, "\(early), then \(late)")
+    precondition(late > early * 1.5 && late > Pace.limit * tall * 2 && late <= Pace.rush * tall + 1, "\(early), then \(late)")
     held.free()
     let on = run(&held, from: 4.7, for: 2, top: &late)
     precondition(on > 0 && on < tall && held.still, "Ran on \(on)")
@@ -84,5 +84,45 @@ import Foundation
       }
     }
     print("No press is a sliver, and none passes over anything unseen.")
+
+    // A long drawing with a bubble every so often, drawn with Vision's own kind of lines: three to a bubble, and some found twice.
+    var lines: [CGRect] = [], at = 300.0
+    for n in 0..<60 {
+      for row in 0..<(1 + n % 4) { lines.append(CGRect(x: 100, y: at + Double(row) * 34, width: 300, height: 28)) }
+      if n % 5 == 0 { lines.append(CGRect(x: 110, y: at + 3, width: 250, height: 24)) }
+      at += 260 + Double(n * 137 % 400)
+    }
+    let words = Bubbles.together(lines).map { (top: $0.map(\.minY).min()!, bottom: $0.map(\.maxY).max()!) }
+    precondition(words.count == 60, "\(words.count) bubbles")
+    for way in [1.0, -1] {
+      for by in [500.0, 850, 1000] {
+        for from in stride(from: 0.0, to: 900, by: 45) {
+          var top = way > 0 ? from : at - from, views = [top]
+          while way > 0 ? top < at : top > 0 {
+            var pace = Pace()
+            pace.press(way * by, tall: tall, at: 0, held: false)
+            pace.land(on: [], clear: Bubbles.blocks(lines, from: top, tall: tall, wide: 800))
+            precondition(pace.left * way >= by * 0.49 && abs(pace.left) <= tall + 1, "\(top) goes \(pace.left)")
+            top += pace.left
+            views.append(top)
+            precondition(!words.contains { one in [top, top + tall].contains { one.top < $0 - 1 && one.bottom > $0 + 1 } }, "Cut at \(top), by \(by)")
+          }
+          let (low, high) = (views.min()!, views.max()! + tall)
+          precondition(words.allSatisfy { one in one.top < low || one.bottom > high || views.contains { $0 <= one.top && $0 + tall >= one.bottom } }, "Something was never whole")
+        }
+      }
+    }
+    print("A press ends between bubbles, and each of them is whole at some point, either way.")
+    precondition(Bubbles.together([CGRect(x: 0, y: 970, width: 200, height: 28), CGRect(x: 20, y: 1004, width: 200, height: 28)]).count == 1)
+    var seam = Pace()
+    seam.press(step, tall: tall, at: 0, held: false)
+    seam.land(on: [.init(at: 900, clear: 900)], clear: [.init(top: 860, bottom: 940, round: 20)])
+    precondition(seam.left < 860, "A page's top through a bubble: \(seam.left)")
+    print("A bubble that runs over two pages is one, and no press ends on the edge that goes through it.")
+    var wall = Pace()
+    wall.press(step, tall: tall, at: 0, held: false)
+    wall.land(on: [], clear: Bubbles.blocks((0..<200).map { CGRect(x: 0, y: Double($0) * 30, width: 700, height: 26) }, from: 0, tall: tall, wide: 800))
+    precondition(wall.left > step * 0.6, "A wall of words: \(wall.left)")
+    print("A page that's all words still moves, and ends between two lines.")
   }
 }
