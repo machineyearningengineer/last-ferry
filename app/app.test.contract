@@ -1223,7 +1223,7 @@ test "keeping just the page stops the question":
   tap "begin"
   clock settle
   clock data
-  tap "offer-keep"
+  tap "offer-page"
   expect tree missing "offer"
   expect state just_page == true
   expect state offer_kept == true

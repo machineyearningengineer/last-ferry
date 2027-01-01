@@ -2,6 +2,7 @@ use Gaps, Open, Run, Strip, many, Page from "./shapes.contract"
 use Dial, Names, Pick from "../look/choice.contract"
 use MenuRow, MenuTear, row_tall from "../look/menu.contract"
 use Dashes, Drawn, Go, NumberField, Pale, Pill, Round, Stop, chevron from "../look/parts.contract"
+use Question, Answer from "../look/notice.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use Drawer, bar_tall, nightly from "./drawer.contract"
 use book_keys from "./keys.contract"
@@ -181,14 +182,14 @@ members App:
   state offer_kept = false persist
   state offers = 0 persist
   state offer_gone = false
-  derive offering = just_hugged && ready && !offer_kept && !offer_gone && offers < 3
+  derive offering = just_hugged && ready && !offer_kept && !offer_gone && offers < 3 && menu_open == ""
   action offerSeen:
     if offering:
       offers = offers + 1
       offer_gone = true
-  action keepJust(yes: bool):
+  action keepJust(way: string):
     haptic("selection")
-    setJust(yes)
+    setJust(way == "page")
 
   // The bar opens into a drawer: the chapters, a page to go to, or what you can do with this one. It opens half way up, and
   // goes nearly to the top if you pull it. It stays open under a sheet, so you come back to where you were in the list.
@@ -1035,11 +1036,7 @@ component Bars:
         if peeked > 0 || drawer != "":
           column(height=0)
         elif offering && back_to == 0:
-          column(width="100%", max-width="30rem", gap=8, box-sizing="border-box", padding="12px 12px 12px 20px", border-radius=look.card_corner, background-color=look.night, pointer-events="auto", hover=overBars, testId="offer"):
-            row(width="100%", align-items="center", gap=8, flex-wrap="wrap", justify-content="flex-end"):
-              text("Just the page?", class=Strong, color=look.pale, flex=1, min-width=116, role="status")
-              Pill(says="Whole window", label="Read in the whole window", press=keepJust(false), on="over", off=false, id="offer-window")
-              Pill(says="Keep", label="Keep just the page", press=keepJust(true), on="main", off=false, id="offer-keep")
+          Question(says="How big should the window be?", all=[Answer(id="page", says="Just the page", shape="page"), Answer(id="window", says="Whole window", shape="window")], is=(just_page ? "page" : "window"), pick=keepJust, over=overBars, id="offer")
         elif !(it.release ?? "").startsWith("online.") && it.way != "down" && last == total && total > 0 && back_to == 0:
           Pill(says="Discuss this chapter", label="Discuss this chapter", press=discuss, on="over", off=false, id="end-discussion")
         elif back_to > 0:
