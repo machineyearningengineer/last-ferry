@@ -30,3 +30,7 @@ path = "../laws/sync.rs"
 [[test]]
 name = "komga"
 path = "../laws/komga.rs"
+
+[[test]]
+name = "outside"
+path = "../laws/outside.rs"
