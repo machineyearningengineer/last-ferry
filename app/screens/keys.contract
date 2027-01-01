@@ -10,11 +10,13 @@ use { steer } from "local/ferry"
 type Key = { id: string, says: string, on: string, keys: string, menu: string }
 type KeyGroup = { id: string, says: string }
 
-fn every_key() -> Key[80] = [
+fn every_key() -> Key[82] = [
   Key(id="up", says="Move up", on="home series there sheet menu first", keys="ArrowUp KeyW k", menu=""),
   Key(id="down", says="Move down", on="home series there sheet menu first", keys="ArrowDown KeyS j", menu=""),
   Key(id="left", says="Move left", on="home series there sheet menu first", keys="ArrowLeft KeyA h", menu=""),
   Key(id="right", says="Move right", on="home series there sheet menu first", keys="ArrowRight KeyD l", menu=""),
+  Key(id="part-on", says="The next part of the window", on="home series there sheet menu", keys="Tab", menu=""),
+  Key(id="part-back", says="The part before", on="home series there sheet menu", keys="Shift+Tab", menu=""),
   Key(id="page-up", says="Up a screen", on="home series there sheet", keys="PageUp", menu=""),
   Key(id="page-down", says="Down a screen", on="home series there sheet", keys="PageDown", menu=""),
   Key(id="top", says="The first one", on="home series there sheet", keys="Home g", menu=""),
@@ -73,7 +75,7 @@ fn spot(key: string, code: string, shift: bool, more: bool) -> string = more ? "
 // The letter an American keyboard has there, for a keyboard that types nothing in the list.
 fn letter_at(spot: string) -> string = spot == "" ? "" : spot.startsWith("Shift+") ? spot.slice(-1) : spot.slice(-1).toLowerCase()
 // Where it is comes first, then what it types, then what it would type on an American keyboard.
-fn key_for(all: Key[80], place: string, pressed: string, at: string) -> string = first([at, pressed, letter_at(at)].filter(c => c != "").map(c => all.filter(k => has(k.on, place) && has(k.keys, c)).map(k => k.id)).flat()) ?? ""
+fn key_for(all: Key[82], place: string, pressed: string, at: string) -> string = first([at, pressed, letter_at(at)].filter(c => c != "").map(c => all.filter(k => has(k.on, place) && has(k.keys, c)).map(k => k.id)).flat()) ?? ""
 // The pages turn themselves, so they're given their part of the list: a chord and what it does, on a line each.
 fn book_keys() -> string = every_key().filter(k => has(k.on, "read")).map(k => k.keys.split(" ").map(c => `${c}\t${k.id}\t${k.says}`)).flat().join("\n")
 
@@ -115,7 +117,7 @@ members App:
         nearer(id)
     elif keys_at == "strip" && ["turn-left", "turn-right", "chapter-left", "chapter-right"].includes(id):
       stripKey(id)
-    elif ["up", "down", "left", "right", "page-up", "page-down", "top", "bottom", "start", "act", "turn-left", "turn-right", "chapter-left", "chapter-right", "zoom", "fit", "closer", "further"].includes(id):
+    elif ["up", "down", "left", "right", "part-on", "part-back", "page-up", "page-down", "top", "bottom", "start", "act", "turn-left", "turn-right", "chapter-left", "chapter-right", "zoom", "fit", "closer", "further"].includes(id):
       if id == "act":
         keyed_menu = true
       send key_sent = steer(way=id)
