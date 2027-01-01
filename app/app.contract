@@ -37,6 +37,7 @@ use AddButton, AddMenu, First, Ways from "./screens/first.contract"
 use Bin from "./screens/removed.contract"
 use Troubles, Unopened from "./screens/unopened.contract"
 use Guests from "./screens/seen.contract"
+use Outside from "./screens/outside.contract"
 use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
 use FilterMenu, FilterStart, Filters, Kept, Sought, choices, filtering, filters, joined, noted, recall, section, tagged from "./screens/filter.contract"
 use Deeds, Menu, MenuRow, MenuTear, Near, row_tall from "./look/menu.contract"
@@ -263,6 +264,7 @@ component App:
   members "./screens/feedback.contract"
   members "./screens/devices.contract"
   members "./screens/apps.contract"
+  members "./screens/outside.contract"
   members "./screens/keys.contract"
   members "./screens/two.contract"
   members "./screens/panes.contract"
@@ -2809,7 +2811,7 @@ component App:
                   else:
                     Bin(tall=tall, all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), undo=undoIt, empty=emptyIt)
                 elif showing == "seen":
-                  Guests(tall=tall, it=guests, traffic=traffic, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=setPrivate, all=invited_now, name=guest_name, typed=typeGuest, invite=inviteGuest, end=endGuest, code=(code_for == "invite" ? code : ""), making=(code_for == "invite" && pending(code_made)), code_wrong=code_wrong, copied=code_copied, copy=copyCode, done=codeDone)
+                  Guests(tall=tall, it=guests, traffic=traffic, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=setPrivate, all=invited_now, name=guest_name, typed=typeGuest, invite=inviteGuest, end=endGuest, code=(code_for == "invite" ? code : ""), making=(code_for == "invite" && pending(code_made)), code_wrong=code_wrong, copied=code_copied, copy=copyCode, done=codeDone, way=outside_way, way_link=outside_link, way_wrong=outside_wrong, way_busy=pending(outside_set), type_way=typeWay, flip_way=flipWay, helper=useHelper, router=useRouter)
                 elif showing == "apps":
                   OtherApps(all=other_apps, made=app_made, name=app_name, private=app_private, making=pending(app_made), wrong=app_wrong, lost=failed(other_apps), code=(match failure(other_apps) { case some(f) => f.code, case none => "" }), tall=tall, edge=(20 + gutter), typed=typeApp, see=showAppPrivate, make=makePassword, end=endApp, done=passwordDone, retry=retryApps)
                 elif showing == "copy":
