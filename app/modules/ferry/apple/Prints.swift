@@ -60,7 +60,7 @@ nonisolated func unpack(_ data: Data, most: Int? = nil) async -> CGImage? {
   nonisolated static func bytes(_ at: String) async -> Data? {
     if StreamPages.online(at) { return try? await StreamPages.shared.bytes(at) }
     guard at.hasPrefix(own) else {
-      guard let url = URL(string: at), let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+      guard let url = URL(string: at), let data = await Asked.bytes(url) else { return nil }
       return data
     }
     let file = URL(filePath: NSTemporaryDirectory()).appending(path: Bundle.main.bundleIdentifier ?? "page.lastferry.app").appending(path: at.dropFirst(own.count))

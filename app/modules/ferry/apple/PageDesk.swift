@@ -59,7 +59,7 @@ private final class MarksView: ExactNativeView {
     guard asked != source, all.contains(where: { !$0.quote.isEmpty }), let url = URL(string: source) else { return }
     asked = source
     Task { [weak self] in
-      guard let data = try? await URLSession.shared.data(from: url).0 else { return }
+      guard let data = await Asked.bytes(url) else { return }
       let words = await Task.detached { PageWords.read(data) }.value
       if self?.asked == source { self?.marks.words = words }
     }
@@ -79,7 +79,7 @@ extension DeskStage {
     guard let url = URL(string: address) else { return }
     opening?.cancel()
     opening = Task { [weak self] in
-      guard let data = try? await URLSession.shared.data(from: url).0, let image = await unpack(data) else { return }
+      guard let data = await Asked.bytes(url), let image = await unpack(data) else { return }
       let words = await Task.detached { PageWords.read(data) }.value
       guard !Task.isCancelled, let self else { return }
       self.desk.layer.words = words

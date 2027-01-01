@@ -144,6 +144,8 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Route` | How far you are, drawn the way maps draw a ferry: solid behind you, dashes ahead. It's always about the person reading, and it never moves by itself. Sharing has the lamp. |
 | `Drawn` | One of our own pictures, in any colour. The words beside it say what it means. |
 | `Lamp` | Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away from the route. |
+| `Lost` | The edge of a picture that isn't there, and words if there's room for them. Dashed, like everything still ahead. |
+| `Picture` | Any picture that comes from the engine, as wide as what it's in. One that doesn't come leaves its edge, and it's asked for again, a little later each time. Nobody has to press anything. Ferry's own views do the same in `Lost.swift`. |
 | `Cover` | Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the bottom like the tide, and only moves when a page arrives. |
 | `Hush` | Pauses one thing that's arriving, or carries on with it, inside a ring that shows how much is here. It sits beside the words, so it never gets in the way of opening. |
 | `Cross` | Takes something out of a list, or stops it. |
@@ -160,7 +162,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Seek` | Somewhere to type what you're looking for. `now` puts the keyboard up as it arrives. |
 | `Stage` | What a sheet shows now. Going further in comes from the right and a step back comes from the left, the way pages do. What was there fades where it stood first, so you never read two things at once. `way` is read once, as it arrives. |
 | `Head` | The top of every sheet: what it is, and a way out. It stays put while the rest scrolls. |
-| `Bend` | One corner of a field. Only `Stub` needs it. It's solid, because a Mac can't dash a shape that follows the theme. |
+| `Bend` | One corner of a dashed edge. Only `Stub` and `Lost` need it. It's solid, because a Mac can't dash a shape that follows the theme. |
 | `Stub` | The edge of a ticket, round whatever you fill in: dashes are what's still ahead. They're drawings, because a Mac paints a dashed border solid. `Field` and the others already have it. |
 | `NoteField` | A note uses the same paper and edge as a short field. Return adds a line. |
 | `NightNote` | The same on the night, beside somebody’s pictures, whatever theme the rest wears. |

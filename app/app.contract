@@ -5,7 +5,7 @@ use Laid, Way, apart, art, kind_of, which_of, way, Begun, Sharing, Reading, Abou
 use Boat from "./look/boat.contract"
 use Edge from "./look/edge.contract"
 use Notice from "./look/notice.contract"
-use BarButton, BarSeek, SeekBar, Seek, TopBar, Field, Go, Head, Plain, Problem, Secret, Stage, fadeOut, stageOn, Drawn from "./look/parts.contract"
+use BarButton, BarSeek, Drawn, fadeOut, Field, Go, Head, Picture, Plain, Problem, Secret, Seek, SeekBar, Stage, stageOn, TopBar from "./look/parts.contract"
 use because, trouble, way_out from "./look/trouble.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, standing, stands from "./screens/ways.contract"
@@ -250,6 +250,7 @@ component App:
   members "./screens/two.contract"
   members "./screens/panes.contract"
   members "./screens/rail.contract"
+  members "./screens/pictures.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
   state worn: string[16] = [] persist
@@ -273,6 +274,10 @@ component App:
     toServers
     back
     inked
+    pictures_held
+    picture_turn
+    picture_since
+    pictureLost
     addFrom
     look
     screen
@@ -2584,7 +2589,8 @@ component App:
                     for m in marked_pages.items key=`${m.release ?? ""}-${m.page}`:
                       button(press=toMark(m.release ?? "", m.page), appearance="none", width="100%", testId=`mark-${m.release ?? ""}-${m.page}`):
                         row(gap=12, padding=`8px ${20 + gutter}px 8px 20px`, align-items="center", width="100%", box-sizing="border-box"):
-                          image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")
+                          column(width=48, flex-shrink=0):
+                            Picture(src=`${at}/f/${m.print}`, wide=48, tall=70, whole=false, corner=look.cover_corner, behind="transparent", says="", color=look.sub, edged=true)
                           column(flex=1, min-width=0, align-items="flex-start"):
                             text(m.series ?? m.title, class=Strong, line-clamp=1)
                             text([m.series == none ? "" : m.label, m.page > 0 ? `${m.series == none ? "Page" : "page"} ${m.page}` : m.series == none ? "All of it" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, line-clamp=1)
@@ -2770,6 +2776,8 @@ component App:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says=import_wrong, wrong=true, undo=false, press=clearImport, stays=true, hide=clearImport, over=waitUndo, behind=(front == "menu"), id="import-error")
       elif undoable != "" && ["home", "series"].includes(top(below).name) && !greeting:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says=undo_says, wrong=false, undo=true, press=undoIt(undoable), stays=!undo_goes, hide=hideUndo, over=waitUndo, behind=(front == "menu"), id="undo-bar")
+      elif pictures_held && !held_hidden && !greeting:
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=held_says, wrong=true, undo=false, press=hideHeld, stays=true, hide=hideHeld, over=waitUndo, behind=(front == "menu"), id="pictures-held")
       // Which side the keys go to.
       if side_by && (two_on || top(nav).name == "read"):
         column(position="absolute", z-index=3, left=(two_on ? pane_x : page_x), width=(two_on ? pane_wide : page_wide), top=0, height=3, background-color=look.lamp, pointer-events="none", aria-hidden=true, testId=(two_on ? "keys-two" : "keys-first"))
