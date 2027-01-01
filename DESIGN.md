@@ -218,6 +218,8 @@ One main button at a time, in yellow. One other, outlined, straight under it. A 
 
 Dashes mark the route ahead, the perforated edge of something that slides or a place waiting for content. A cover still arriving and an empty pile can show that placeholder. The dashes belong to the missing content, never to the tap target. A plus already says what you can add.
 
+Every picture is drawn with `Picture`, so a missing one always looks the same: dashes round where it would be, and a few words only when it’s big enough to hold them. It’s asked for again by itself. If none of them can come, one notice says why, and it goes when they’re back.
+
 Every gap is one of these.
 
 <!-- made: room -->
