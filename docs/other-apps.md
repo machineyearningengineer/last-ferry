@@ -51,12 +51,12 @@ KOReader now sends your page when you close a chapter, and asks Ferry when you o
 
 ## Mihon
 
-Mihon reads from Ferry through its Komga extension. Komga is another program for serving comics, and Ferry answers the part of its language that Mihon uses. The extension is made by [Keiyoushi](https://keiyoushi.github.io), not by Mihon or by us. Their list has many others that read from websites. Ferry has nothing to do with those, and you only need Komga.
+Mihon reads from Ferry through its Komga extension. Komga is another program for serving comics, and Ferry answers the part of its language that Mihon uses. The extension isn’t made by Mihon or by us, and Ferry doesn’t come with it.
 
 ### Add Ferry
 
-1. In Mihon, add Keiyoushi’s extension repository. [Their guide](https://keiyoushi.github.io/docs/guides/getting-started) shows how.
-2. Open **Browse**, then **Extensions**. Install **Komga** and trust it.
+1. Get Mihon’s extension for Komga. [Komga’s own documentation](https://komga.org/docs/community#readers) lists it under **Readers**.
+2. In Mihon, open **Browse**, then **Extensions**. Install **Komga** and trust it.
 3. Open its settings, by the gear beside **Komga**.
 4. Press **Address** and type the address from Ferry. It starts with `http://` and ends with `/opds`.
 5. Press **API key** and type the password from Ferry. Leave **Username** and **Password** empty. They won’t work here.
