@@ -84,7 +84,7 @@ final class PageEdge: LocalFerry_PageEdge {
 
 final class EdgeView: ExactNativeView {
   var foot = true, shade = ""
-  private let fade = CAGradientLayer(), print = CALayer()
+  private let print = CALayer()
   private var drawn = ""
   #if os(macOS)
     override var isFlipped: Bool { true }
@@ -110,13 +110,6 @@ final class EdgeView: ExactNativeView {
     defer { CATransaction.commit() }
     home.masksToBounds = true
     let ink = Paint.read(shade, dark: dark)
-    if ProcessInfo.processInfo.environment["EDGE"] == "fade" {
-      if fade.superlayer == nil { home.addSublayer(fade) }
-      fade.frame = bounds
-      fade.colors = (0...8).map { ink.copy(alpha: { $0 * $0 * (3 - 2 * $0) }(CGFloat($0) / 8)) as Any }
-      (fade.startPoint, fade.endPoint) = (CGPoint(x: 0, y: foot ? 0 : 1), CGPoint(x: 0, y: foot ? 1 : 0))
-      return
-    }
     if print.superlayer == nil { home.addSublayer(print) }
     (print.magnificationFilter, print.contentsGravity) = (.nearest, .resize)
     print.frame = CGRect(x: 0, y: 0, width: CGFloat(wide) * Grain.square, height: CGFloat(Grain.deep) * Grain.square)
