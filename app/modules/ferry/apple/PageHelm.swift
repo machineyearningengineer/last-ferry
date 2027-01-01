@@ -20,6 +20,7 @@ final class PageHelm: LocalFerry_PageHelm {
       try? emitHovered(Double(page))
     }
     if looks { look(props) }
+    route.helm.list = props.list
     route.helm.mark(props.stars.split(separator: " ").compactMap { Int($0) })
     route.show(
       Helm.Place(from: Int(props.page), to: Int(max(props.page, props.last)), total: Int(props.total), rtl: props.rtl), pale: props.pale, lamp: props.lamp)

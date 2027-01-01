@@ -198,6 +198,8 @@ module:
     event held(page: number)
   // The route under a page, with a handle you can drag. `page` and `last` are the pages you can see.
   view page-helm:
+    // The strip it's the route of, for an outline round what you can see of it. Nothing, for a book.
+    prop list: string
     prop page: number
     prop last: number
     prop total: number
