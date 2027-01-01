@@ -30,8 +30,16 @@ final class StripRoute: LocalFerry_StripRoute {
 
 extension Scroller {
   /// The page at the top of a strip, and how much of it has gone by.
-  var place: Shore.Place? {
-    let top = seen.minY + 1
+  var place: Shore.Place? { place(at: seen.minY) }
+  /// All of it you can see, in pages from the first: 2.5 is half way down the third.
+  var span: ClosedRange<Double>? {
+    guard let top = place(at: seen.minY), let end = place(at: seen.maxY - 2) else { return nil }
+    let (from, to) = (Double(top.page - 1) + Double(top.part), Double(end.page - 1) + Double(end.part))
+    // The next chapter starts at its own first page, under the last of this one.
+    return to >= from ? from...to : from...max(from, Double(top.page))
+  }
+  private func place(at y: CGFloat) -> Shore.Place? {
+    let top = y + 1
     let on = all(named: "page-").compactMap { view -> (Int, CGRect)? in
       #if os(macOS)
       let called = view.accessibilityIdentifier()

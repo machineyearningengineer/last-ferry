@@ -17,7 +17,7 @@ import UniformTypeIdentifiers
   func bare(_ yes: Bool) {}
   @discardableResult func hug(_ shape: Double) async -> Bool { false }
   func fill() {}
-  var lingers: Bool { UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
+  func lingers(reading: Bool) -> Bool { UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
   /// A phone moves its own focus. Only the pages are turned from here.
   func steer(_ way: String) -> Bool { Stage.front?.does(way) ?? false }
   func pointed() -> String { "" }

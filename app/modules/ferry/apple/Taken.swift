@@ -23,11 +23,13 @@ final class CoverPlace: LocalFerry_CoverPlace {
 /// Says a strip is there. It draws nothing either.
 final class StripPlace: LocalFerry_StripPlace {
   private let strip = Strip()
+  private lazy var stride = Stride(strip)
+  private var presses: Double?
   override var view: ExactNativeView { strip.slip }
   #if os(macOS)
   private nonisolated(unsafe) var hand: Any?
   private var pinched: CGFloat = 0, sized = false
-  private lazy var haul = Haul(strip)
+  private lazy var haul = Haul(strip, stride)
   override init(events: ExactNativeEvents) {
     super.init(events: events)
     _ = haul
@@ -52,6 +54,8 @@ final class StripPlace: LocalFerry_StripPlace {
   override func update(_ props: Props) {
     guard props.list != "" else { return Taken.fade() }
     (strip.list, strip.page, strip.share, strip.paper) = (props.list, Int(props.page), props.share / 100, Paint.read(props.paper, dark: false))
+    if let presses, presses != props.presses { stride.press(props.step) }
+    presses = props.presses
     Taken.open(on: strip)
   }
 }

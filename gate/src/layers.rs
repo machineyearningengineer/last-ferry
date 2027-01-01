@@ -21,6 +21,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("app/screens/notes.contract", "testId=\"desk\"", "writing on a page. Escape leaves it"),
     ("app/screens/panes.contract", "testId=\"side-two\"", "the second side"),
     ("app/screens/panes.contract", "testId=\"two-drop\"", "where a drag lands, only during the drag"),
+    ("app/screens/reader.contract", "testId=\"drawer-away\"", "puts the reader's drawer away, and goes when it does"),
     ("app/screens/reader.contract", "testId=\"book\"", "the comic, which is the page"),
     ("app/screens/series.contract", "testId=\"fold\"", "the bar a long list folds into"),
     ("app/screens/two.contract", "testId=\"side-reader\"", "the comic on the second side"),

@@ -49,6 +49,10 @@ private final class TiledPage: ExactNativeView {
       if let online {
         Shapes.shared.add(online, wide: picture.original.width, tall: picture.original.height)
         self.measured(online, Double(picture.original.width) / Double(picture.original.height))
+        await StreamPages.shared.around(online) { [weak self] key, wide, tall in
+          Shapes.shared.add(key, wide: wide, tall: tall)
+          Task { @MainActor in self?.measured(key, Double(wide) / Double(tall)) }
+        }
       }
       #if os(macOS)
         if let raster = picture.raster {

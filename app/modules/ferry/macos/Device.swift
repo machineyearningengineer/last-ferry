@@ -96,8 +96,9 @@ import UniformTypeIdentifiers
   private func atTop(_ window: NSWindow) -> Bool {
     window.frame.contains(NSEvent.mouseLocation) && window.frame.maxY - NSEvent.mouseLocation.y < 64
   }
-  var lingers: Bool {
-    NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled || Steer.shared.ringed || (NSApp.isActive && front.map(atTop) == true)
+  func lingers(reading: Bool) -> Bool {
+    NSWorkspace.shared.isVoiceOverEnabled || NSWorkspace.shared.isSwitchControlEnabled
+      || !reading && (Steer.shared.ringed || (NSApp.isActive && front.map(atTop) == true))
   }
   private func shade() {
     // The buttons and the bar are all inside one view. Full screen has its own way of hiding it, and VoiceOver needs it.

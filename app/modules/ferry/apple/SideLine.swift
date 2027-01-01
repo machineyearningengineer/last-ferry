@@ -6,21 +6,25 @@ import ExactAppModules
   /// What you take hold of to give one side more room. The screen draws the line and decides where it ends up.
   private final class Handle: ExactNativeView {
     var slid: (Double) -> Void = { _ in }, settled: (String) -> Void = { _ in }
+    /// It lies across, so it goes up and down.
+    var flat = false
     private var moved = false
     /// How far from the middle of the line it was taken, so the line doesn't jump to the pointer.
     private var off = 0.0
 
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: flat ? .resizeUpDown : .resizeLeftRight) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
       moved = false
-      off = event.locationInWindow.x - convert(NSPoint(x: bounds.midX, y: 0), to: nil).x
+      let middle = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: nil)
+      off = flat ? event.locationInWindow.y - middle.y : event.locationInWindow.x - middle.x
       if event.clickCount == 2 { settled("back") }
     }
     override func mouseDragged(with event: NSEvent) {
-      guard let wide = window?.contentView?.bounds.width, wide > 0 else { return }
+      guard let room = window?.contentView?.bounds.size, room.width > 0, room.height > 0 else { return }
       moved = true
-      slid((event.locationInWindow.x - off) / wide * 100)
+      // A Mac counts up from the bottom, and the screen counts down from the top.
+      slid(flat ? 100 - (event.locationInWindow.y - off) / room.height * 100 : (event.locationInWindow.x - off) / room.width * 100)
     }
     override func mouseUp(with event: NSEvent) { if moved { settled("") } }
   }
@@ -30,6 +34,8 @@ import ExactAppModules
   /// What you take hold of to give one side more room. The screen draws the line and decides where it ends up.
   private final class Handle: ExactNativeView {
     var slid: (Double) -> Void = { _ in }, settled: (String) -> Void = { _ in }
+    /// It lies across, so it goes up and down.
+    var flat = false
 
     private var off = 0.0
 
@@ -39,9 +45,10 @@ import ExactAppModules
     }
     @objc private func pulled(_ pan: UIPanGestureRecognizer) {
       guard let window, window.bounds.width > 0 else { return }
+      let (at, gone, middle) = (pan.location(in: window), pan.translation(in: window), convert(CGPoint(x: bounds.midX, y: bounds.midY), to: window))
       switch pan.state {
-      case .began: off = pan.location(in: window).x - pan.translation(in: window).x - convert(CGPoint(x: bounds.midX, y: 0), to: window).x
-      case .changed: slid((pan.location(in: window).x - off) / window.bounds.width * 100)
+      case .began: off = flat ? at.y - gone.y - middle.y : at.x - gone.x - middle.x
+      case .changed: slid(flat ? (at.y - off) / window.bounds.height * 100 : (at.x - off) / window.bounds.width * 100)
       case .ended, .cancelled, .failed: settled("")
       default: break
       }
@@ -56,5 +63,12 @@ final class SideLine: LocalFerry_SideLine {
     super.init(events: events)
     handle.slid = { [weak self] in try? self?.emitSlid($0) }
     handle.settled = { [weak self] in try? self?.emitSettled($0) }
+  }
+  override func update(_ props: Props) {
+    guard handle.flat != props.flat else { return }
+    handle.flat = props.flat
+    #if os(macOS)
+      handle.window?.invalidateCursorRects(for: handle)
+    #endif
   }
 }
