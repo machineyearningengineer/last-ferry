@@ -141,7 +141,8 @@ import AppKit
     helm.hover(helm.x(of: 12)); helm.hover(helm.x(of: 12) + 1); helm.hover(helm.x(of: 13))
     precondition(over == [12, 13] && heard().isEmpty && near(drawn(), helm.x(of: 5)), "each page once: \(over)")
     helm.hover(helm.x); helm.hover(helm.x(of: 9)); helm.hover(nil); helm.hover(nil)
-    precondition(over == [12, 13, 0, 9, 0], "nothing over the handle, and nothing once you've gone: \(over)")
+    helm.hover(helm.x); helm.hover(nil)
+    precondition(over == [12, 13, 5, 9, 0], "still looking on the way past the handle, nothing if you start there, and nothing once you've gone: \(over)")
     // Starred pages are lights on it, where those pages are.
     helm.mark([3, 18, 40])
     let lights = helm.root.sublayers![2] as! CAShapeLayer

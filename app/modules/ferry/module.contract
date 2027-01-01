@@ -205,6 +205,15 @@ module:
     event hovered(page: number)
     // Pages with a star, as "3 17". Each is a small light on the route.
     prop stars: string
+    // The pages themselves, to look ahead at, as for book-pages. Without them it only says which one you're over. `spreads`
+    // are seen two at a time, and `absent` haven't come yet, as "3 17".
+    prop rows: string
+    prop base: string
+    prop spreads: bool
+    prop absent: string
+    prop night: string
+    prop face: string
+    prop corner: string
   // The scroll bar of a strip, which you can drag. `list` is the one its pages are in and `share` is how much
   // of the width they take, as for strip-place. `rows` are its pages, and `sizes` is the shape and the print of each one that
   // has been measured, a line each. `stars` are pages, as "3 17", and `kept` is everything kept on them.

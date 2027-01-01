@@ -4,6 +4,11 @@ import UIKit
 final class HelmView: UIControl {
   let helm = Helm()
   private var pale = "pale", lamp = "lamp"
+  /// What's drawn over it wants the same paint, and to know whether anybody can see it.
+  var painted: (_ dark: Bool, _ scale: CGFloat) -> Void = { _, _ in }
+  var seen: (Bool) -> Void = { _ in } { didSet { seen(window != nil) } }
+  /// The window, as measured here.
+  var across: CGRect? { window.map { convert($0.bounds, from: $0) } }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -25,6 +30,7 @@ final class HelmView: UIControl {
   private func paint() {
     let dark = traitCollection.userInterfaceStyle == .dark
     helm.paint(pale: Paint.read(pale, dark: dark), lamp: Paint.read(lamp, dark: dark), scale: max(1, traitCollection.displayScale))
+    painted(dark, max(1, traitCollection.displayScale))
   }
   override func layoutSubviews() {
     super.layoutSubviews()
@@ -33,6 +39,11 @@ final class HelmView: UIControl {
   override func willMove(toWindow new: UIWindow?) {
     super.willMove(toWindow: new)
     if new == nil { helm.cancel(gone: true) }
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    seen(window != nil)
   }
 
   override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {

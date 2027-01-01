@@ -67,6 +67,8 @@ actor StreamPages {
     keep(data, as: key)
     return data
   }
+  /// A page that's still here. Nobody is asked for it.
+  func had(_ key: String) -> Data? { recent[key] }
   /// The next two pages of a strip and the two before, so scrolling doesn't meet an empty one either way. `came` hears each
   /// one's shape, so there's room for it before it's on the screen.
   func around(_ key: String, came: @escaping @Sendable (String, _ wide: Int, _ tall: Int) -> Void) {
