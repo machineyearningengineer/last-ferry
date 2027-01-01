@@ -53,6 +53,9 @@ module:
   async hug(shape: number) -> bool
   // A Mac's window waits out of sight until what you left is in it. Said once it is, and whether that's a page.
   async unveil(reading: bool) -> bool
+  // True once a newer Ferry is where this one was opened from, on a Mac. `renew` closes this one and opens that.
+  stream renewed: bool latest-value
+  async renew() -> bool
   // Fills the screen with what you're reading, or stops.
   async fill() -> bool
   // Whether the reader's controls should stay for now: VoiceOver or Switch Control is on, or, unless you're reading on,

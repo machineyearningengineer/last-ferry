@@ -163,7 +163,7 @@ import QuartzCore
     let by = max(1, near)
     if abs(list.magnification - by) > 0.0001 { (list.magnification, drawn) = (by, list) }
     if mark.row?.window == nil || mark.row?.accessibilityIdentifier() != mark.name {
-      self.mark?.row = list.all(named: mark.name).first { $0.accessibilityIdentifier() == mark.name && $0.bounds.height > 1 }
+      self.mark?.row = find(mark.name, list)
     }
     // One big step can leave its page so far off the screen that the list has let go of it. About where it went brings it back.
     let y = self.mark?.row.map { place($0, list) }.map { $0.minY + mark.down * $0.height } ?? mark.y * strip.share / max(0.01, mark.share)
@@ -174,5 +174,10 @@ import QuartzCore
     guard abs(to.x - clip.bounds.minX) > 0.25 || abs(to.y - clip.bounds.minY) > 0.25 else { return }
     clip.scroll(to: to)
     list.reflectScrolledClipView(clip)
+    // Its page came back with that, so now it can go exactly where it was, before anything is drawn.
+    if self.mark?.row == nil, find(mark.name, list) != nil { keep() }
+  }
+  private func find(_ name: String, _ list: NSScrollView) -> NSView? {
+    list.all(named: name).first { $0.accessibilityIdentifier() == name && $0.bounds.height > 1 }
   }
 }

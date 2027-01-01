@@ -7,6 +7,7 @@ answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b8
 answer call "pointedAt" with {"x":200,"y":300,"width":0,"height":0}
 answer call "steer" with true
 answer call "unveil" with false
+answer call "renew" with true
 answer call "staying" with false
 answer call "hug" with false
 answer call "restyle" with true
@@ -6686,3 +6687,35 @@ test "a server's menu goes to your servers, and Browse has no button of its own"
   clock settle
   clock data
   expect state showing == "servers"
+
+test "a newer Ferry waits until you restart, and can be put away":
+  answer events "renewal" with [at 0 true]
+  size 1120x760
+  clock data
+  clock settle
+  expect tree has "newer"
+  expect sent renew times == 0
+  tap "notice-do"
+  clock data
+  expect sent renew times == 1
+  tap "notice-hide"
+  expect tree missing "newer"
+
+test "over a page a newer Ferry is offered with the controls, once":
+  answer events "renewal" with [at 0 true]
+  size 1120x760
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock data
+  clock settle
+  clock data
+  expect state newer_reading == true
+  clock +9000
+  clock settle
+  clock +9000
+  clock settle
+  expect state newer_reading == false
+  expect state newer == true
