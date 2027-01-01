@@ -965,6 +965,30 @@ test "a book that can't be drawn opening or closing still does both":
   expect state release == ""
   expect state in_hand == ""
 
+// Nothing on the shelf draws these, so nothing there could have closed them.
+test "a menu left open in the reader doesn't hold the shelf still":
+  size 1120x800
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  expect state menu == "chapter"
+  type "app" "/"
+  clock data
+  clock settle
+  expect state release == ""
+  expect state menu_open == ""
+  expect state menu_there == false
+  expect state keys_at == "home"
+  tap "series-1"
+  clock settle
+  clock data
+  expect tree has "begin"
+
 test "you can turn the opening off, and the reader comes straight away":
   size 466x678
   clock data
