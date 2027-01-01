@@ -12,13 +12,16 @@ final class ShoreView: UIView, UIGestureRecognizerDelegate {
   private weak var pages: UIScrollView?
   private var heard: NSKeyValueObservation?
   private let bump = UISelectionFeedbackGenerator()
+  /// How long a finger stays on it before it’s yours, so a scroll near the edge is still a scroll.
+  private static let wait = 0.12
   private lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(pulled))
 
   override init(frame: CGRect) {
     super.init(frame: frame)
     layer.addSublayer(shore.root)
     (isUserInteractionEnabled, isAccessibilityElement) = (false, false)
-    (hold.minimumPressDuration, hold.delegate) = (0.12, self)
+    hold.minimumPressDuration = Self.wait
+    hold.delegate = self
     shore.calm = { UIAccessibility.isReduceMotionEnabled }
     shore.caught = { [weak self] in self?.bump.selectionChanged() }
     registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (view: ShoreView, _: UITraitCollection) in view.paint() }

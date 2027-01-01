@@ -34,7 +34,6 @@ import QuartzCore
   init() {
     bar.borderWidth = 1
     marks.lineWidth = 1
-    tag.cornerRadius = 14
     (number.alignmentMode, number.truncationMode) = (.center, .none)
     tag.addSublayer(number)
     for part in [marks, bar, tag] { root.addSublayer(part) }
@@ -201,6 +200,7 @@ import QuartzCore
       number.string = "\(here.page)"
       let across = max(28, number.preferredFrameSize().width + 20), high = number.preferredFrameSize().height
       tag.frame = CGRect(x: Self.line - 16 - across, y: middle - 14, width: across, height: 28)
+      tag.cornerRadius = tag.bounds.height / 2
       number.frame = CGRect(x: 0, y: (28 - high) / 2, width: across, height: high)
     }
   }
