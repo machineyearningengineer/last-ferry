@@ -99,7 +99,9 @@ component Updates:
   inject:
     look: Look
   view:
-    scroll(id="updates-body", width="100%", max-height=tall):
+    // One height, in whole points. A Mac rounds a sheet's height, and one that was rounded no longer grows with what's in
+    // it, so the end of the notes would be out of reach.
+    scroll(id="updates-body", testId="updates-body", width="100%", height=floor(min(tall, 500))):
       column(width="100%", gap=24, box-sizing="border-box", padding=`4px ${edge}px 32px 20px`):
         column(gap=4):
           text("This Ferry", class=Small, color=look.sub)
