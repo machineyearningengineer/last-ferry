@@ -92,7 +92,7 @@ final class FerryModule: ExactModule {
     device.bare(args.yes)
     return args.yes
   }
-  func lingers(context: CallContext, args: LocalFerry_LingersArgs) async throws -> Bool { device.lingers }
+  func lingers(context: CallContext, args: LocalFerry_LingersArgs) async throws -> Bool { device.lingers(reading: args.reading) }
 
   func pointed(context: CallContext, args: LocalFerry_PointedArgs) async throws -> String { await device.pointed() }
   func steer(context: CallContext, args: LocalFerry_SteerArgs) async throws -> Bool { await device.steer(args.way) }

@@ -48,9 +48,9 @@ module:
   async hug(shape: number) -> bool
   // Fills the screen with what you're reading, or stops.
   async fill() -> bool
-  // Whether the reader's controls should stay for now: somebody's pointing at the top of the window, the keys are on one of
-  // them, or VoiceOver or Switch Control is on.
-  async lingers() -> bool
+  // Whether the reader's controls should stay for now: VoiceOver or Switch Control is on, or, unless you're reading on,
+  // somebody's pointing at the top of the window or the keys are on one of them.
+  async lingers(reading: bool) -> bool
   // Where the pointer is in the window, as "x y" from the top left. Nothing, on a device without one.
   async pointed() -> string
   // Moves what the keyboard is on, or turns the page: `way` is an id from the list of keys. Says whether anything moved.

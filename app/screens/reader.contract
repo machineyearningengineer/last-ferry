@@ -102,16 +102,55 @@ members App:
   state bars = true
   // How they were before the last press, in case it was the first half of a double one.
   state bars_before = true
-  // The controls go four seconds after the last thing you did, so they're there while you turn a few pages and gone once you
-  // read one. They stay while you're using them, or while they're offering you something.
+  // The controls go as soon as you read on, and four seconds after the last thing you did with them. They stay while something
+  // of theirs is open or waiting for an answer, or while you point at them.
   state over_bars = false
-  derive bars_wanted = menu_open != "" || drawer_on || peeked > 0 || two_drag > 0 || desk > 0 || over_bars || it.asks || back_to > 0 || reader_link_note != "" || (on == it.start && it.elsewhere != none)
+  derive bars_wanted = bars_held || peeked > 0 || over_bars
+  derive bars_held = menu_open != "" || drawer_on || two_drag > 0 || desk > 0 || it.asks || back_to > 0 || reader_link_note != "" || (on == it.start && it.elsewhere != none)
   state lingered = 0
   mutation lingering as shape bool then putAway
-  task put_away when bars && ready && top(nav).name == "read" && !bars_wanted key=`${release} ${on} ${two_here} ${marked} ${starred_here} ${lingered} ${offering}`:
+  task put_away when bars && ready && top(nav).name == "read" && !bars_wanted key=`${release} ${marked} ${starred_here} ${lingered} ${offering}`:
     after(offering ? 9000 : 4000, askToGo)
   action askToGo:
-    send lingering = staying()
+    send lingering = staying(false)
+  // Scrolling on inside a long page is reading too, before it gets to another. A strip moves by itself as it opens, and when
+  // the window or a page changes size, and that isn't you.
+  state still_page = 0
+  state still_at = 0
+  state still_wide = 0
+  state steady = false
+  task steady_now when strip && placed && ready && !steady key=`${release} ${screen.width}`:
+    after(1000, holdStill)
+  action holdStill:
+    steady = true
+    still_page = top_page
+    still_at = gone
+    still_wide = screen.width
+  task scrolled_on when strip && steady && sliding && !skipped && still_wide == screen.width && still_page == top_page && (gone - still_at) * (gone - still_at) > 900:
+    after(1, readOn)
+  // You've scrolled or turned, so you're reading. A pointer left where the controls are doesn't keep them.
+  state read_on = 0
+  task put_away_now when read_on > 0 key=read_on:
+    after(1, readOn)
+  action readOn:
+    if bars && !bars_held:
+      over_bars = false
+      over_page = 0
+      send lingering = staying(true)
+  // Reaching for the top or the bottom of the window brings them back. It only counts once they've been gone a moment, or a
+  // pointer that was already there would do it.
+  state reach_on = false
+  task reach_soon when !bars:
+    after(500, reachSoon)
+  action reachSoon:
+    reach_on = true
+  task reach_no_more when bars && reach_on:
+    after(1, reachNoMore)
+  action reachNoMore:
+    reach_on = false
+  action reachEdge(on: bool):
+    if on && reach_on && !bars:
+      bars = true
   action putAway:
     if lingering ?? false:
       lingered = lingered + 1
@@ -276,6 +315,7 @@ members App:
     here = 0
     last = 0
     top_page = 0
+    steady = false
     gone = 0
     run = Run(up=[], on=[], down=[], from="")
     starts = starts + 1
@@ -296,6 +336,8 @@ members App:
       drag = 0
       if !skipped:
         back_to = 0
+        if !strip || steady:
+          read_on = read_on + 1
     here = s.at
     last = s.last
     // In a strip the start of the final page can be many screens from the end.
@@ -476,6 +518,7 @@ members App:
       measured_pages = measured_pages.concat([size]).slice(-5000)
       // The list keeps your place when a page above the screen changes. When you're at the end of that page, keep the next one still.
       if was > 0 && was != across / size.ratio && gone + screen.height > was:
+        still_at = still_at + across / size.ratio - was
         scrollIntoView("strip", `${release} ${top_page}`, offset=(gone + across / size.ratio - was))
   state top_page = 0
   state gone = 0
@@ -510,6 +553,9 @@ members App:
       turned(Spot(at=passed, last=passed))
     sliding = false
     skipped = false
+    still_page = top_page
+    still_at = gone
+    still_wide = screen.width
     // Only the chapter on each side is kept.
     if up_run.length > 1 || down_run.length > 1:
       run = Run(up=up_run.slice(-1), on=run.on, down=down_run.slice(0, 1), from=run.from)
@@ -626,6 +672,8 @@ members App:
   state presses = 0
   state press_step = 0
   state off_end = 0
+  task pressed_on when presses > 0 key=presses:
+    after(1, readOn)
   task go_past when off_end != 0:
     after(1, goPast)
   action goPast:

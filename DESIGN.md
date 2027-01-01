@@ -351,7 +351,14 @@ Yellow marks the primary action or current choice. Solid routes and filled stops
 
 ### The reader’s controls
 
-They’re there when a chapter opens, and they go four seconds after the last thing you did with them. Turning a page neither hides them nor brings them back. They stay for as long as you’re using them: a menu, a sheet or a question is open, you’re dragging the route, the pointer is on them or at the top of the window, the keyboard is on them, or VoiceOver or Switch Control is on. A quarter of the page at each side turns it and the half between shows or hides them. In a strip it’s the top third and the bottom third, because that’s the way it moves, and the sides do nothing of their own. It slides by part of a screen and never by a page, since a strip is cut anywhere: half, most or all of one, and most unless you say so. Every tap acts at once. A second one in the middle takes the first back and looks closer, so nothing waits to see if it’s coming. They dock in and cast off where they are, and nothing on the page moves for them.
+| They come | They go | They stay |
+|---|---|---|
+| A chapter opens | You read on: a key, a tap, the wheel or a drag | A menu, the drawer, a sheet or a question is open |
+| You tap the middle, or press the key for them | Four seconds after you last used them | You’re dragging the route, or **Back to page** is there |
+| You reach for the top or the bottom of the window | You tap the middle again | VoiceOver or Switch Control is on |
+| You jump, or there’s no more to read | | You’re pointing at them, or the keyboard is on them, until you read on |
+
+Reading never brings them back, in either direction, because going back a page is still reading. Reading on wins over a pointer that was left lying on them, and that pointer doesn’t bring them straight back: it has to leave the edge and reach for it again. A quarter of the page at each side turns it and the half between shows or hides them. In a strip it’s the top third and the bottom third, because that’s the way it moves, and the sides do nothing of their own. It slides by part of a screen and never by a page, since a strip is cut anywhere: half, most or all of one, and most unless you say so. Every tap acts at once. A second one in the middle takes the first back and looks closer, so nothing waits to see if it’s coming. They dock in and cast off where they are, and nothing on the page moves for them.
 
 Point at the route and what you’d land on comes up right over it: a page, or the two you’d see together. The ones on either side stand lower and in the dark, like keys, and they slide as you go along. Small pictures are made before you point, nearest first, so a page is there when you get to it. Dragging does the same. Looking ahead never asks a server for a page, so an online chapter shows only the number, unless you’ve already had that page. The route stays a line, and not a row of pictures, because a line shows all of a book of any length.
 

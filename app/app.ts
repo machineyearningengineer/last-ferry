@@ -724,9 +724,10 @@ function mostly(all: Page[]): number {
   const each = all.filter((p) => p.wide > 0 && p.tall > p.wide && p.tall < 2 * p.wide).map((p) => p.wide / p.tall).sort((a, b) => a - b);
   return each.at(Math.floor(each.length / 2)) ?? 2 / 3;
 }
-// Asked as the reader's controls are about to go, so turning VoiceOver on halfway through a chapter counts.
-export async function staying(): Promise<boolean> {
-  return lingers();
+// Asked as the reader's controls are about to go, so turning VoiceOver on halfway through a chapter counts. `reading` is that
+// you've just read on.
+export async function staying(reading: boolean): Promise<boolean> {
+  return lingers({ reading });
 }
 // Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
 type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; on: number | null; unreadable: number; folder: boolean };
