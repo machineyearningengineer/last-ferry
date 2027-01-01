@@ -1034,7 +1034,8 @@ component Bars:
       if drawer != "":
         // Pressing the page puts the drawer away, and doesn’t turn it.
         button(press=shut, appearance="none", position="absolute", inset=0, pointer-events="auto", aria-label="Close", testId="drawer-away")
-      column(gap=8, width="100%", align-items="flex-start", pointer-events="none"):
+      // In front of that, so Back and the rest still take one press.
+      column(position="relative", gap=8, width="100%", align-items="flex-start", pointer-events="none"):
         row(gap=8, width="100%", box-sizing="border-box", padding=`0 0 0 ${max(0, berth - 12)}px`, align-items="center", pointer-events="none"):
           Round(icon="icon.back", says="Back", press=back, off=false, id="back")
           column(flex=1, pointer-events="none")
