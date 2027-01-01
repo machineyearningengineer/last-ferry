@@ -4,6 +4,7 @@
 mod cases;
 mod format;
 mod grid;
+mod layers;
 mod look;
 mod rules;
 mod sheets;
