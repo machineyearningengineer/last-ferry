@@ -44,6 +44,20 @@ import AppKit
     func drawn() -> CGFloat { helm.root.sublayers!.last!.position.x }
     func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.01 }
 
+    // The outline is round all of what you can see, and round the handle when that's less.
+    func glass() -> CGRect { helm.root.sublayers!.dropLast().last!.frame }
+    show(3, 4)
+    precondition(glass().minX < helm.x(of: 3) - 7 && glass().maxX > helm.x(of: 4) + 7, "two pages: \(glass())")
+    helm.list = "strip"
+    Helm.saw(4.0...9.0, of: "strip")
+    show(7, 7)
+    precondition(near(glass().midX, helm.x(of: 7)) && near(glass().width, helm.x(of: 7) - helm.x(of: 2)), "five pages: \(glass())")
+    show(5, 5)
+    precondition(near(glass().minX, drawn() - Helm.glass / 2), "it cuts the handle: \(glass())")
+    Helm.saw(4.0...4.3, of: "strip")
+    precondition(near(glass().midX, drawn()) && near(glass().width, Helm.glass), "part of one: \(glass())")
+    helm.list = ""
+
     for rtl in [false, true] {
       let first = rtl ? wide - 15 : 15, end = wide - first
       show(1, 1, rtl: rtl)
