@@ -874,8 +874,11 @@ test "the bar opens into chapters, a page and everything else, one at a time":
   tap "options"
   expect state drawer == ""
   expect state menu_open == "how"
-  tap "contents"
+  // One thing at a time: the menu goes first.
+  tap "dismiss-menu"
   expect state menu_open == ""
+  clock settle
+  tap "contents"
   expect state drawer == "chapters"
   // A press on the page only puts it away.
   tap "drawer-away"
