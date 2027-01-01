@@ -42,7 +42,7 @@ import QuartzCore
     stage = .done
     guard let window else { return }
     window.animationBehavior = .default
-    guard let all = window.contentView?.superview, let layer = all.layer, window.isVisible, !window.isMiniaturized, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+    guard let all = window.contentView?.superview, let layer = all.layer, window.isVisible, !window.isMiniaturized, !window.styleMask.contains(.fullScreen), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
       window.alphaValue = 1
       return opened()
     }
@@ -65,18 +65,17 @@ import QuartzCore
     }
     let fill = CABasicAnimation(keyPath: "path")
     (fill.fromValue, fill.toValue) = (Self.shape(box, 0), mask.path)
-    (fill.duration, fill.timingFunction) = (Self.time, Move.dock.curve)
+    (fill.duration, fill.timingFunction) = (Move.dock.time, Move.dock.curve)
     mask.add(fill, forKey: "fill")
     let light = CABasicAnimation(keyPath: "opacity")
-    (light.fromValue, light.toValue, light.duration) = (0, 1, Move.give.time)
+    (light.fromValue, light.toValue) = (0, 1)
+    light.duration = Move.give.time
     mask.add(light, forKey: "light")
     CATransaction.commit()
     CATransaction.flush()
     window.alphaValue = 1
     opened()
   }
-  /// A whole window is a long way to go from nothing, so it takes a little longer than a sheet does.
-  static let time = Move.dock.time * 1.25
   /// From a short line in the middle, like the one a sheet is pulled by, to all of it.
   static func shape(_ box: CGRect, _ part: CGFloat) -> CGPath {
     let from = CGSize(width: min(box.width, 96), height: 6)

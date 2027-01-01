@@ -352,6 +352,8 @@ Pick the move by what happened, never by how it looks. A panel that pushes the p
 
 Open from the control that was touched. Reverse the same path on close. A second tap reverses from the current position. Keep neighbours in the same transition, without bounce, stagger or a jump at the end. Keep the same editor mounted as its width changes. Focus belongs in the field while editing and returns to the trigger on dismissal. Move with the keyboard. Reduce Motion settles the layout immediately. Apply these rules to tags, filters, ratings, piles, search, corrections, reader bars and panels. Check rapid reversal and intermediate frames as well as the result.
 
+On a Mac the window opens once. It waits out of sight until the shelf, or the page you were reading, is in it and it’s the size it’s going to be. Then it fills out from a short line in the middle in 240 ms, and nothing inside it moves. It never waits more than 0.9 seconds: after that it opens with what’s there. Covers that come later fade in where they already belong. The first start has its own way in, and with Reduce Motion the window is simply there.
+
 Yellow marks the primary action or current choice. Solid routes and filled stops are complete. Dashes and hollow stops show what remains in a sequence. Never use a dashed border as decoration. A stack means a group. Use an outlined pill for a secondary action, an anchored menu for a choice and an inline field for editing content.
 
 ### The reader’s controls
