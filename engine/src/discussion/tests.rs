@@ -15,7 +15,7 @@ fn a_full_thread_still_accepts_a_signed_retraction() -> R<()> {
     let identity = tmp.0.join("writer");
     disk::make(&identity)?;
     let key = disk::key(&identity)?;
-    let f = Folder { group: key.public(), dir: tmp.0.join("talk"), identity };
+    let f = Folder { group: key.public(), dir: tmp.0.join("talk"), identity, row: None };
     fs::create_dir(&f.dir)?;
     let release = Print::of(b"release");
     let mut t = Thread::load(&f, release, vec![])?;
@@ -38,10 +38,12 @@ fn a_full_thread_still_accepts_a_signed_retraction() -> R<()> {
     let p = post(42);
     let id = p.id()?;
     fs::write(f.dir.join(format!("{release}-{id}.comment")), list::seal(&p, &key)?)?;
-    assert!(t.write(false, |_, _| Ok(post(4097))).is_err());
-    t.write(true, |by, number| {
-        Ok(Response { by, number, to: f.group, about: release, comment: id, action: "retract".into() })
-    })?;
+    assert!(t.write(false, |_| Ok(()), |_, _| Ok(post(4097))).is_err());
+    t.write(
+        true,
+        |_| Ok(()),
+        |by, number| Ok(Response { by, number, to: f.group, about: release, comment: id, action: "retract".into() }),
+    )?;
     let reopened = Thread::load(&f, release, f.files(Some(release))?.remove(&release).unwrap_or_default())?;
     assert!(reopened.removed.contains(&id));
     assert_eq!(reopened.posts.len(), 1);

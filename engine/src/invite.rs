@@ -4,7 +4,7 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{many, now},
-    devices, disk, ours,
+    community, devices, disk, ours,
     share::Site,
     shelf::Shelf,
     way::Way,
@@ -53,8 +53,13 @@ pub(crate) fn audience(shelf: &Shelf, home: &Path) -> R<(fs::File, Print)> {
 fn mine(shelf: &Shelf, home: &Path) -> R<Vec<Value>> {
     Ok(rows(home)?.into_iter().filter(|row| row["shelf"] == shelf.folder()).collect())
 }
-/// Ends all of them, for every shelf, and says whether there were any. It works even if the list can't be read.
+/// Ends all of them, for every shelf and every community, and says whether there were any. It works even if a list can't
+/// be read, and trouble with one never keeps the other.
 pub(crate) fn end_all(home: &Path) -> R<bool> {
+    let (guests, members) = (end_guests(home), community::end_all(home));
+    Ok(guests? | members?)
+}
+fn end_guests(home: &Path) -> R<bool> {
     let _turn = disk::turn(home, FILE)?;
     let at = home.join(FILE);
     match rows(home) {
@@ -84,7 +89,7 @@ fn ways(shelf: &Shelf, home: &Path) -> Vec<Way> {
     let guests = mine(shelf, home).map(|all| all.iter().filter_map(guest).collect());
     let devices = [ours::way(home), devices::waiting(shelf, home)].map(|way| way.map(|way| way.into_iter().collect()));
     let read = |some: R<Vec<Way>>| some.inspect_err(|e| eprintln!("ferry: {e}")).unwrap_or_default();
-    devices.into_iter().chain([guests]).flat_map(read).collect()
+    devices.into_iter().chain([guests, community::ways(home)]).flat_map(read).collect()
 }
 /// What somebody proved they have, if it lets them in.
 fn proved(shelf: &Shelf, home: &Path, me: PublicKey, line: Print, proof: Print) -> Option<Way> {
@@ -162,19 +167,23 @@ pub(crate) const PUBLIC: Action = Action {
 pub(crate) fn has_port(at: &str) -> bool {
     at.rsplit_once(':').is_some_and(|(_, port)| port.parse::<NonZeroU16>().is_ok())
 }
-fn invite(a: &Asked) -> R<Answer> {
-    disk::sharing(a.home)?;
-    let (shelf, who) = (a.shelf()?, name::clean(a.text("name").unwrap_or("")));
-    let at = match a.text("at") {
+/// Where somebody you invite will reach this computer.
+pub(crate) fn reach(a: &Asked) -> R<String> {
+    Ok(match a.text("at") {
         Some(at) if has_port(at) && http::welcome(at, false) => at.to_string(),
         Some(_) => return Err("`at` is an address and a port, like 100.64.0.7:7077".into()),
         None => {
-            let door = devices::door(&shelf)?.ok_or(
+            let door = devices::door(&a.shelf()?)?.ok_or(
                 "They have to be able to reach this computer. Leave `ferry share --network FOLDER` running, then try again",
             )?;
             door.trim_start_matches("http://").split('/').next().unwrap_or_default().to_string()
         }
-    };
+    })
+}
+fn invite(a: &Asked) -> R<Answer> {
+    disk::sharing(a.home)?;
+    let (shelf, who) = (a.shelf()?, name::clean(a.text("name").unwrap_or("")));
+    let at = reach(a)?;
     let mut secret = [0; 32];
     getrandom::fill(&mut secret).map_err(|_| "couldn't make a link")?;
     let secret = Print::from_bytes(secret);
