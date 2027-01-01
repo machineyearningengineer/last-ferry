@@ -3965,6 +3965,20 @@ test "a rating problem stays beside the comic until the reader tries again":
   clock data
   expect tree missing "change-error"
 
+test "a change a server was in the way of says what kind of trouble it was":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  fail call "rate" as unavailable times 1
+  tap "rate-loved"
+  clock data
+  answer call "ask__module" with "{\"error\":\"Raw words\",\"kind\":\"unreachable\"}"
+  tap "rate-liked"
+  clock data
+  expect text "change-error" == "Ferry couldn’t save your rating. The server may be off or starting again. Try again in a moment."
+
 test "a late rating failure must not follow the reader to a second comic":
   size 390x844
   clock data

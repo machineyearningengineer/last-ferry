@@ -260,7 +260,7 @@ Every gap is one of these.
 - Two facts on one line have a comma between them, never a dot. A button has one.
 - Numbers come first: “9 of 40 pages”, “3 of 8 read”.
 - When something’s wrong, say what, then what happens next: “2 pages damaged”, “Mending from another copy”.
-- When a server’s in the way, say which kind of trouble it is and offer the one thing that helps: “Try again” when it can’t be reached, “Open Servers” when it won’t let you in, “Back” when the thing is gone. Never show what the server or Ferry’s engine said.
+- When a server’s in the way, say which kind of trouble it is and offer the one thing that helps: “Try again” when it can’t be reached, “Open Servers” when it won’t let you in, “Back” when the thing is gone. Anything else keeps a plain line of our own.
 - “Pause” and “Resume” are for copying. “Carry on” is for reading.
 
 ## Themes and layouts
