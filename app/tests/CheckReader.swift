@@ -122,6 +122,10 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     stage.neared = { said.append(($0, $1)) }
     let scroll = tree(stage).compactMap { $0 as? NSScrollView }.first { $0.allowsMagnification }!
     func wait() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5)) }
+    // A busy computer takes longer to get there. What comes after is checked either way.
+    func wait(for done: () -> Bool) {
+      for _ in 0..<200 where !done() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+    }
     // What you see. The number beside it can be a frame behind.
     var whole: Bool { scroll.contentView.bounds == scroll.bounds && scroll.magnification < 1.01 }
     wait()
@@ -133,17 +137,17 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     key("+")
     key("+")
     precondition(said.map(\.0) == [125, 150] && said.allSatisfy(\.1), "Quick presses add up: \(said)")
-    wait()
+    wait { abs(scroll.magnification - 1.5) < 0.01 }
     precondition(abs(scroll.magnification - 1.5) < 0.01, "It gets there: \(scroll.magnification)")
     key("-")
-    wait()
+    wait { abs(scroll.magnification - 1.25) < 0.01 }
     key("0", .command)
-    wait()
+    wait { whole }
     precondition(said.map(\.0) == [125, 150, 125, 100] && whole)
     key("+")
-    wait()
+    wait { abs(scroll.magnification - 1.25) < 0.01 }
     stage.step(1)
-    wait()
+    wait { whole && said.last! == (100, false) }
     precondition(whole && said.last! == (100, false), "The next page is as it fits, and doesn't say so")
     // So is one you turn to while it's still on its way closer, or on its way to a part of a page.
     for late in [0, 0.08] {
@@ -151,7 +155,9 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
         if look { _ = stage.look(at: on, CGRect(x: 0.5, y: 0.5, width: 0.4, height: 0.3), animated: true) } else { key("+") }
         RunLoop.main.run(until: Date(timeIntervalSinceNow: late))
         stage.step(look ? 1 : -1)
+        // Long enough for a zoom that wasn't stopped to show, then as long as it needs.
         wait()
+        wait { whole }
         precondition(whole, "\(late) \(look): \(scroll.magnification) \(scroll.contentView.bounds)")
       }
     }
@@ -174,7 +180,7 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     mouse(.leftMouseDragged, 4000)
     let past = scroll.contentView.bounds.minX
     mouse(.leftMouseUp)
-    wait()
+    wait { abs(scroll.contentView.bounds.minX) < 1 }
     precondition(past < -1 && abs(scroll.contentView.bounds.minX) < 1, "past the edge \(past), then \(scroll.contentView.bounds.minX)")
     stage.step(1)
     stage.step(-1)

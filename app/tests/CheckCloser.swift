@@ -40,6 +40,8 @@ extension NSScrollView {
   }
   static func wait(_ long: Double = 0.02) { RunLoop.main.run(until: Date(timeIntervalSinceNow: long)) }
   static func main() {
+    // It watches every frame of a zoom, and a screen that's off draws none.
+    guard CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { return print("NOT CHECKED: zooming a strip. Wake the screen and run this again.") }
     NSApplication.shared.setActivationPolicy(.prohibited)
     let window = NSWindow(contentRect: pages.frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false

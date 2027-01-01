@@ -405,7 +405,8 @@ final class Stage: NSView {
     }
     go((by, CGRect(origin: CGPoint(x: start(point.x, now.minX, now.width, size.width, room.width), y: start(point.y, now.minY, now.height, size.height, room.height)), size: size)), animated: true)
   }
-  private static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+  /// Nothing animated ever arrives while the screen is off, so then it goes straight there.
+  private static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
   override func rightMouseDown(with event: NSEvent) { ask(table.convert(event.locationInWindow, from: nil).x) }
   override func accessibilityPerformPress() -> Bool { middle(""); return true }
   override func accessibilityPerformShowMenu() -> Bool {
