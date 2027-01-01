@@ -36,6 +36,31 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 **Sharing a page.** A [bookmark fragment](fitting-in.md#open-a-bookmarked-picture) works in the web reader for someone who has that release. The Apple reader and CLI also make and open [portable comic links](fitting-in.md#portable-comic-links) for exact chapters and pages.
 
+## One panel at a time
+
+**Not in the reader yet.** Ferry can already find the panels on a page and say which comes next: that’s [`core/panels`](../core/panels/src/lib.rs). This is the plan for the rest.
+
+- **To start,** look closer, the way you do now: press the middle twice, or `z`. If Ferry is sure of the panels, the one you pressed fills the window. With the key, it’s the first. Otherwise it does what it does today. There’s no new button or setting, and pinching still goes wherever you like.
+- **To move,** do what turns a page: press a side, swipe, or use the arrows or Space. Each goes to the next panel, and Shift+Space goes back. After the last one the page turns to the first panel of the next. Going back lands on the last. Nothing else changes. One press in the middle still shows the controls.
+- **To see where you are,** look at the route. Its light stays on the page, and the outline round it, which shows how much you can see, shrinks to the panel. There’s no second light and no number. VoiceOver says “Panel 3 of 7”.
+- **To stop,** press the middle twice, press `z`, or pinch out. You’re back on the same page. Esc does it too, and the next Esc closes the book. Leaving never waits for a move to end.
+- **A page it isn’t sure of** is shown whole, and the next press turns it. You’re still going by panels on the page after. A wrong guess hides part of the story, and a whole page never does.
+- **Two pages side by side** go one page at a time, in the order you read. A wide picture of two pages works the same way.
+- **Strips don’t have it.** Their panels already come one after another, and a press already moves down.
+- **On a phone** it’s for reading small words, and turning the phone fits the panel again. **On a Mac** the window stays the size it is. Neither shows a panel bigger than its picture can stand.
+- **The move** takes 300 ms, and pressing again goes on from where it’s got to. The rest of the page stays around the panel, so a drawing that runs over its edge isn’t cut. With Reduce Motion it’s just there.
+
+**Where it goes wrong,** on [pages we drew ourselves](../research/panels/README.md):
+
+| Page | What happens |
+|---|---|
+| A small panel set inside a bigger one | The small one never gets its own stop. You still see it inside the big one |
+| Panels that lie over each other | Mostly shown whole. About a third of the time, two come up as one |
+| Panels with no border | About a third come out right. The rest are shown whole, have a side cut off, or come up two as one |
+| Panels with one line between them and no gap | Always shown whole |
+| Drawings that run off the edge of the paper, or cross a gap | Mostly right. Sometimes two come up as one, or the page is shown whole |
+| Gaps that lean | Mostly right. On real pages, rows sometimes come up as one |
+
 ## When several people make the same chapter
 
 A chapter is listed once. Each person’s version of it is an **edition**: who made it, in which language, and which try. “+2” says there are two more.
