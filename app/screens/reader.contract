@@ -1,15 +1,13 @@
 use Gaps, Open, Run, Strip, many, Page from "./shapes.contract"
-use Dial, Names, Pick from "../look/choice.contract"
+use Dial from "../look/choice.contract"
 use MenuRow, MenuTear, row_tall from "../look/menu.contract"
-use chevron, Dashes, Drawn, Go, NumberField, Pale, Picture, Pill, Round, Stop from "../look/parts.contract"
+use chevron, Dashes, Drawn, Go, Pale, Picture, Pill, Round, Stop from "../look/parts.contract"
 use Question, Answer from "../look/notice.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
-use Drawer, bar_tall, nightly from "./drawer.contract"
+use Count, pageAtPercent from "./count.contract"
+use Drawer, Under, bar_tall, nightly from "./drawer.contract"
 use book_keys from "./keys.contract"
 use { book-pages, give, long-page, page-marks, strip-place, strip-route, PageSize, Slide, Spot } from "local/ferry"
-
-// A page covers an interval. In a 100-page chapter the 50% boundary starts page 51.
-fn pageAtPercent(total: number, percent: number) -> number = min(total, 1 + floor(total * percent / 100))
 
 // What the last leaf says.
 fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
@@ -107,7 +105,7 @@ members App:
   // of theirs is open or waiting for an answer, or while you point at them.
   state over_bars = false
   derive bars_wanted = bars_held || peeked > 0 || over_bars
-  derive bars_held = menu_open != "" || drawer_on || two_drag > 0 || desk > 0 || it.asks || back_to > 0 || reader_link_note != "" || (on == it.start && it.elsewhere != none)
+  derive bars_held = menu_open != "" || drawer_on || at_count || two_drag > 0 || desk > 0 || it.asks || back_to > 0 || reader_link_note != "" || (on == it.start && it.elsewhere != none)
   state lingered = 0
   mutation lingering as shape bool then putAway
   task put_away when bars && ready && top(nav).name == "read" && !bars_wanted key=`${release} ${marked} ${starred_here} ${lingered} ${offering}`:
@@ -209,12 +207,15 @@ members App:
     else:
       if !drawer_on:
         drawer_full = false
+      drawer_of = ""
+      place_kept = ""
       drawer = which
       bars = true
   action closeDrawer:
     blur("seek-here")
     drawer = ""
     drawer_pull = 0
+    page_typing = false
   action toggleMore:
     openDrawer("more")
   action pullDrawer(y: number):
@@ -292,6 +293,7 @@ members App:
     send wanted = resume(release)
   action fresh(from: number):
     drawer = ""
+    page_typing = false
     direction_hint = ""
     dozed = ""
     linked_open = false
@@ -365,8 +367,6 @@ members App:
       if strip:
         savePage(n, true)
         scrollIntoView("strip", `${release} ${n}`)
-  action enterPage:
-    openDrawer("page")
   action jumpFromHere(n: number):
     if ready && n != on && !(n > on && n <= on_last) && n >= 1 && n <= total && round(n) == n:
       back_to = on
@@ -829,7 +829,6 @@ component EndStop:
       if !joined:
         column(height=(next == "" ? 140 : 120), flex-shrink=0)
 
-// Entering a page changes nothing until Go. Return and the button use the same check.
 // One page to go to, as its picture with its number under it.
 component PageCard:
   props:
@@ -853,51 +852,26 @@ fn bar_across(wide: bool, screen: number, left: number, right: number) -> number
 fn page_slots(wide: number) -> number = max(3, floor((wide - 32) / 112))
 fn page_wide(wide: number) -> number = (wide - 32) / page_slots(wide) - 8
 
-component PageEntry:
+// Every page of the chapter. You can type one too, where the count is.
+component PagePictures:
   props:
     all: Page[5000]
-    // Where the pictures are, or nothing when looking at them would fetch them from somebody’s server.
     at: string
     wide: number
     rtl: bool
     total: number
     on: number
-    edge: number
     jump: action
   inject:
     look: Look
-  state typed = ""
-  state unit = "page"
-  derive percent = unit == "percent"
   derive slots = page_slots(wide)
-  derive n = parseNumber(typed.trim()) ?? -1
-  derive valid = total > 0 && n >= (percent ? 0 : 1) && n <= (percent ? 100 : total) && round(n) == n && typed.trim() == `${n}`
-  derive destination = percent ? pageAtPercent(total, n) : n
-  action chooseUnit(value: string):
-    if value != unit:
-      typed = ""
-      unit = value
-  action typePage(value: string):
-    typed = value
-  action submitPage:
-    if valid:
-      jump(destination)
   view:
-    column(width="100%", gap=12, padding=`4px ${edge}px 12px`, flex-shrink=0, box-sizing="border-box"):
-      Names(says="Jump by", all=[Pick(id="page", says="Page", icon=""), Pick(id="percent", says="Percent", icon="")], is=unit, pick=chooseUnit, id="page-unit")
-      row(width="100%", gap=8, align-items="center"):
-        column(flex=1, min-width=0):
-          NumberField(value=typed, typed=typePage, send=submitPage, hint=(percent ? "0–100%" : `Page ${on} of ${total}`), says=(percent ? "Percent, 0 to 100" : `Page number, 1 to ${total}`), id="page-number")
-        column(width=128, flex-shrink=0):
-          Go(says=(valid && percent ? `Page ${destination}` : "Go"), press=submitPage, off=(!valid), id="page-go")
-      if typed.trim() != "" && !valid:
-        text(percent ? "Enter a whole percentage from 0 to 100." : `Enter a whole page number from 1 to ${total}.`, class=Small, color=look.alarm, role="alert", testId="page-invalid")
-    if at != "":
-      list(id="pages", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=180, testId="page-list"):
-        for r in range(min(1700, ceil(total / slots))) key=`row-${r}`:
-          row(width="100%", box-sizing="border-box", padding="0 16px 8px", gap=8, flex-direction=(rtl ? "row-reverse" : "row")):
-            for p in all.slice(r * slots, r * slots + slots) key=p.at:
-              PageCard(it=p, at=at, wide=page_wide(wide), here=(p.at == on), press=jump(p.at))
+    text("Type a page below, or a percent like 50%.", class=Small, color=look.sub, padding="0 20px 12px", flex-shrink=0)
+    list(id="pages", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=180, testId="page-list"):
+      for r in range(min(1700, ceil(total / slots))) key=`row-${r}`:
+        row(width="100%", box-sizing="border-box", padding="0 16px 8px", gap=8, flex-direction=(rtl ? "row-reverse" : "row")):
+          for p in all.slice(r * slots, r * slots + slots) key=p.at:
+            PageCard(it=p, at=at, wide=page_wide(wide), here=(p.at == on), press=jump(p.at))
 
 keyframes barsIn:
   from opacity=0
@@ -964,6 +938,13 @@ component Bars:
     back: action
     contents: action
     enter_page: action
+    // The count is a field just now.
+    typing: bool
+    typed_page: action(string)
+    done_typing: action
+    // The drawer is a step further in, and what that's about.
+    within: string
+    step: action
     share_page: action
     absent: number[5000]
     options: action
@@ -1018,23 +999,32 @@ component Bars:
   derive page_count = drag == 0 && last > on ? `${on}–${last} of ${total}` : `${n} of ${total}`
   derive can_share = !absent.includes(on) && it.all.slice(max(0, on - 1), on).some(p => p.opens)
   derive can_share_last = last > on && !absent.includes(last) && it.all.slice(max(0, last - 1), last).some(p => p.opens)
-  derive floor = max(16, max(screen_bottom, keyboard) + 8)
+  // A keyboard has already lifted what this stands on, and it covers the part at the bottom that was to be kept clear.
+  derive floor = max(16, (keyboard > 0 ? 0 : screen_bottom) + 8)
   // As high as it goes: under the buttons along the top.
-  derive room = max(200, screen_height - floor - screen_top - 72)
+  derive room = max(200, screen_height - keyboard - floor - screen_top - 72)
   // What's about the page, and what's about the chapter. Side by side when there's room.
   derive roomy = broad >= 560
   derive page_deeds = 2 + (can_share ? 2 : 0) + (can_share_last ? 2 : 0) + (last > on ? 1 : 0)
   derive chapter_deeds = it.others.isEmpty() ? 2 : 3
   derive rows = roomy ? max(page_deeds, chapter_deeds) : page_deeds + chapter_deeds
   // The chapters stand half way up. The others are as tall as what they say, unless you pull them.
-  derive rest = drawer == "chapters" || (drawer == "page" && !online) ? round(screen_height * 0.52) : drawer == "page" ? 320 : bar_tall() + 84 + rows * row_tall(mac)
-  derive tall = pulled > 0 ? max(bar_tall(), min(room, pulled - floor + 10)) : full ? room : min(room, rest)
-  derive heading = drawer == "chapters" ? series : drawer == "page" ? "Go to a page" : chapter_name
+  derive half = round(screen_height * 0.52)
+  derive rest = drawer == "chapters" || drawer == "page" ? half : max(within == "" ? 0 : half, bar_tall() + 84 + rows * row_tall(mac))
+  derive tall = pulled > 0 ? max(bar_tall(), min(room, pulled - keyboard - floor + 10)) : full ? room : min(room, rest)
+  derive heading = within != "" ? within : drawer == "chapters" ? series : drawer == "page" ? "Go to a page" : chapter_name
+  // On a phone a swipe in from the side lands beside the drawer too, so that goes back a step before it closes.
+  action away:
+    if within != "" && !mac:
+      step()
+    else:
+      shut()
   view:
-    column(position="absolute", inset=0, pointer-events="none", animation=(reduced ? "none" : "barsIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "barsOut 160ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), justify-content="space-between", padding=`${screen_top + (mac ? 2 : 8)}px ${screen_right + 12}px ${floor}px ${screen_left + 12}px`):
-      if drawer != "":
+    // Presses go through to the page. While you type one on a phone they don't, or the field can't have the keyboard.
+    column(position="absolute", inset=0, color-scheme="dark", pointer-events=(typing && !mac ? "auto" : "none"), animation=(reduced ? "none" : "barsIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "barsOut 160ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), justify-content="space-between", padding=`${screen_top + (mac ? 2 : 8)}px ${screen_right + 12}px ${floor}px ${screen_left + 12}px`):
+      if drawer != "" || typing:
         // Pressing the page puts the drawer away, and doesn’t turn it.
-        button(press=shut, appearance="none", position="absolute", inset=0, pointer-events="auto", aria-label="Close", testId="drawer-away")
+        button(press=away, appearance="none", position="absolute", inset=0, pointer-events="auto", aria-label=(within != "" && !mac ? "Back" : "Close"), testId="drawer-away")
       // In front of that, so Back and the rest still take one press.
       column(position="relative", gap=8, width="100%", align-items="flex-start", pointer-events="none"):
         row(gap=8, width="100%", box-sizing="border-box", padding=`0 0 0 ${max(0, berth - 12)}px`, align-items="center", pointer-events="none"):
@@ -1053,7 +1043,7 @@ component Bars:
         elif stuck:
           column(border-radius=look.card_corner, padding="12px 20px", max-width="22rem", background-color=look.night):
             text(who_has != "" ? `Waiting for ${who_has}, which has these pages` : "Waiting for somebody who has these pages", role="status", class=Small, color=look.pale, testId="stuck")
-      column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
+      column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events=(typing && !mac ? "auto" : "none")):
         if link_note != "":
           text(link_note, role="status", class=Small, color=look.pale, background-color=look.night, padding="12px 20px", border-radius=look.card_corner, max-width="100%", box-sizing="border-box", testId="reader-link-note")
         // A look ahead stands here, and the route draws it. So does the drawer.
@@ -1070,35 +1060,35 @@ component Bars:
         if hint != "" && hint == it.way && drawer == "":
           column(padding="8px 16px", border-radius=look.pill_corner, background-color=look.night, pointer-events="none", role="status", testId="direction-hint"):
             text(hint == "down" ? "↓  Scroll down" : hint == "rtl" ? "←  Read right to left" : "Read left to right  →", class=Small, color=look.pale)
-        column(width="100%", max-width=across, position="relative", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
-          Drawer(face=drawer, says=heading, tall=tall, across=across, broad=broad, right=wide, over=overBars, held=(pulled > 0), shut=shut, slid=pull_drawer, settled=let_drawer, newest=newest, flip=flip):
-            if drawer == "chapters":
-              children
-            elif drawer == "page":
-              PageEntry(all=it.all, at=(online ? "" : at), wide=broad, rtl=rtl, total=total, on=on, edge=20, jump=jump)
-            else:
-              scroll(width="100%", flex=1, min-height=0, testId="reader-menu"):
-                row(width="100%", box-sizing="border-box", padding=8, flex-direction=(roomy ? "row" : "column"), align-items="flex-start"):
-                  column(width=(roomy ? "50%" : "100%")):
-                    if can_share:
-                      MenuRow(id="reader-write", says=`Write on page ${on}`, icon="icon.marker", picked="", off=false, run=write(on))
-                    if can_share_last:
-                      MenuRow(id="reader-write-last", says=`Write on page ${last}`, icon="icon.marker", picked="", off=false, run=write(last))
-                    if can_share:
-                      MenuRow(id="reader-share-page", says=(last > on ? `Share page ${on}` : "Share page"), icon="icon.share", picked="", off=false, run=share_page(on))
-                    if can_share_last:
-                      MenuRow(id="reader-share-last", says=`Share page ${last}`, icon="icon.share", picked="", off=false, run=share_page(last))
-                    MenuRow(id="reader-copy-page", says=`Copy page ${on} link`, icon="icon.link", picked="", off=linking, run=copy_link(on))
-                    if last > on:
-                      MenuRow(id="reader-copy-last", says=`Copy page ${last} link`, icon="icon.link", picked="", off=linking, run=copy_link(last))
-                    MenuRow(id="reader-copy-chapter", says="Copy chapter link", icon="icon.link", picked="", off=linking, run=copy_link(0))
-                  if !roomy:
-                    MenuTear()
-                  column(width=(roomy ? "50%" : "100%")):
-                    MenuRow(id="reader-star", says=(starred ? "Take the star off this chapter" : "Star this chapter"), icon=(starred ? "icon.starred" : "icon.star"), picked="", off=false, run=star)
-                    MenuRow(id="reader-discuss", says="Discuss this chapter", icon="icon.talk", picked="", off=false, run=discuss)
-                    if !it.others.isEmpty():
-                      MenuRow(id="editions-here", says="Other editions", icon="icon.copies", picked="", off=false, run=editions)
+        column(width="100%", max-width=across, position="relative", align-items=(wide ? "flex-end" : "center"), pointer-events=(typing && !mac ? "auto" : "none")):
+          Drawer(face=drawer, says=heading, tall=tall, across=across, broad=broad, right=wide, over=overBars, held=(pulled > 0), shut=shut, slid=pull_drawer, settled=let_drawer, newest=newest, flip=flip, within=(within != ""), step=step):
+            if drawer == "page":
+              PagePictures(all=it.all, at=at, wide=broad, rtl=rtl, total=total, on=on, jump=jump)
+            elif drawer == "more":
+              Under(behind=(within != "")):
+                scroll(width="100%", flex=1, min-height=0, testId="reader-menu"):
+                  row(width="100%", box-sizing="border-box", padding=8, flex-direction=(roomy ? "row" : "column"), align-items="flex-start"):
+                    column(width=(roomy ? "50%" : "100%")):
+                      if can_share:
+                        MenuRow(id="reader-write", says=`Write on page ${on}`, icon="icon.marker", picked="", off=false, run=write(on))
+                      if can_share_last:
+                        MenuRow(id="reader-write-last", says=`Write on page ${last}`, icon="icon.marker", picked="", off=false, run=write(last))
+                      if can_share:
+                        MenuRow(id="reader-share-page", says=(last > on ? `Share page ${on}` : "Share page"), icon="icon.share", picked="", off=false, run=share_page(on))
+                      if can_share_last:
+                        MenuRow(id="reader-share-last", says=`Share page ${last}`, icon="icon.share", picked="", off=false, run=share_page(last))
+                      MenuRow(id="reader-copy-page", says=`Copy page ${on} link`, icon="icon.link", picked="", off=linking, run=copy_link(on))
+                      if last > on:
+                        MenuRow(id="reader-copy-last", says=`Copy page ${last} link`, icon="icon.link", picked="", off=linking, run=copy_link(last))
+                      MenuRow(id="reader-copy-chapter", says="Copy chapter link", icon="icon.link", picked="", off=linking, run=copy_link(0))
+                    if !roomy:
+                      MenuTear()
+                    column(width=(roomy ? "50%" : "100%")):
+                      MenuRow(id="reader-star", says=(starred ? "Take the star off this chapter" : "Star this chapter"), icon=(starred ? "icon.starred" : "icon.star"), picked="", off=false, run=star)
+                      MenuRow(id="reader-discuss", says="Discuss this chapter", icon="icon.talk", picked="", off=false, run=discuss)
+                      if !it.others.isEmpty():
+                        MenuRow(id="editions-here", says="Other editions", icon="icon.copies", picked="", off=false, run=editions)
+            children
           // The controls stay where they were, so what you pressed is still under your hand.
           column(hover=overBars, gap=2, width=narrow, box-sizing="border-box", padding=8, position="relative", pointer-events="auto"):
             row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
@@ -1110,8 +1100,7 @@ component Bars:
                 text(chapter_name, class=Strong, color=look.pale, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", testId="reading")
                 svg(viewBox="0 0 16 16", width=16, height=16, flex-shrink=0, color=look.pale, aria-hidden=true):
                   path(d=chevron(drawer != "chapters"), fill="currentColor")
-              button(press=enter_page, appearance="none", min-height=48, min-width=48, padding="0 8px", display="flex", align-items="center", justify-content="center", aria-expanded=(drawer == "page"), aria-label=`Page ${page_count}. Go to page`, testId="page-entry"):
-                text(page_count, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", testId="count")
+              Count(typing=typing, says=page_count, on=on, total=total, open=(drawer == "page"), press=enter_page, go=typed_page, stop=done_typing)
               row(flex=1, min-width=48, justify-content="flex-end"):
                 if online:
                   Round(icon="icon.words", says="How it reads", press=options, off=false, id="online-options")

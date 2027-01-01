@@ -16,7 +16,8 @@ use ChapterRow, Editions, Fold, Others, Shelved, begin from "./screens/series.co
 use Ties, Tie from "./screens/linked.contract"
 use Discussion from "./screens/discussion.contract"
 use timing from "./look/motion.contract"
-use Chapters from "./screens/drawer.contract"
+use Chapters, Under from "./screens/drawer.contract"
+use Deeper from "./screens/deeper.contract"
 use Bars, Reader, Waiting, asksFirst, bar_across, page_slots from "./screens/reader.contract"
 use Feedback, Privacy from "./screens/feedback.contract"
 use has_star from "./screens/keep.contract"
@@ -116,7 +117,7 @@ component App:
   derive at_pointer = ["cover", "paned", "place"].includes(menu)
   // What's in front of the page: `bare` is nothing, or there's one `menu`, one `sheet`, or the reader's `bar` is open. This alone decides what's drawn over it, what it holds still,
   // where a key goes and what Escape closes.
-  derive front = sheeted ? "sheet" : menu != "" && !(mac && at_pointer && pending(pointer)) ? "menu" : drawer_on ? "bar" : "bare"
+  derive front = sheeted ? "sheet" : menu != "" && !(mac && at_pointer && pending(pointer)) ? "menu" : drawer_on || at_count ? "bar" : "bare"
   action closeMenu:
     menu_open = ""
   // A menu and the reader's drawer are never open together.
@@ -232,6 +233,8 @@ component App:
   // A sheet on a Mac is as wide as it reads well. A phone gives it the whole width.
   derive leaf = mac ? `${min(520, window.width)}px` : "100%"
   members "./screens/reader.contract"
+  members "./screens/count.contract"
+  members "./screens/deeper.contract"
   members "./screens/keep.contract"
   members "./screens/notes.contract"
   members "./screens/discussion.contract"
@@ -1735,6 +1738,8 @@ component App:
       undoable = "read"
     if showing == "editions":
       endStage()
+    elif further != "":
+      stepDrawer()
   action flip:
     newest = !newest
   // Its page waits for its name and cover, a frame or two, so you never see it half made. It never waits longer than this, and
@@ -1796,7 +1801,7 @@ component App:
     mark_history = mark_history.slice(0, max(0, mark_history.length - 1))
 
   // The editions of one chapter, from wherever you asked.
-  derive aimed = staged && stage_to == "editions" ? stage_of : (first(params(nav, "edition")) ?? side_chapter)
+  derive aimed = staged && stage_to == "editions" ? stage_of : further != "" ? further : (first(params(nav, "edition")) ?? side_chapter)
   resource told = editions(aimed, visit) as shape Edition[200] else empty() when aimed != ""
   derive aimed_done = told.some(x => x.done)
   state stayed_screen = ""
@@ -2201,7 +2206,10 @@ component App:
       if opener != "":
         focus(opener)
     elif from == "bar":
-      closeDrawer()
+      if further != "":
+        stepDrawer()
+      else:
+        closeDrawer()
     elif from == "desk":
       closeDesk()
     elif from == "chapter":
@@ -2304,12 +2312,16 @@ component App:
   // The chapter you're on is already on the screen when the list opens.
   // After a look at one chapter’s editions, the list is back at that chapter.
   state place_back = ""
-  task find_place key=(drawer_on && drawer == "chapters" && !pending(parts) ? (place_back != "" ? place_back : release) : drawer_on && drawer == "page" ? `${release} pages` : ""):
+  // It only goes there once. After that the list stays where you left it, until you search it or turn it round.
+  state place_kept = ""
+  derive place_due = `${release} ${words} ${newest}`
+  task find_place key=(drawer_on && drawer == "chapters" && !pending(parts) ? (place_kept == place_due ? "" : place_due) : drawer_on && drawer == "page" ? `${release} pages` : ""):
     after(80, show_place)
   action show_place:
     if drawer == "page":
       scrollIntoView("pages", `row-${floor((on - 1) / page_slots(drawer_wide))}`)
-    elif drawer == "chapters":
+    elif drawer == "chapters" && place_kept != place_due:
+      place_kept = place_due
       scrollIntoView("contents", place_back != "" ? place_back : release)
 
   view:
@@ -2758,8 +2770,12 @@ component App:
                   column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
                 // While you write on a page, the controls of the page behind are gone, not just covered.
                 if bars && !tuning && desk == 0:
-                  Bars(hint=direction_hint, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, share_page=held, absent=absent, screen_left=screen.safeAreaLeft, copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=(mac ? 0 : screen.safeAreaTop), screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=on_last, drag=drag, back_to=back_to, marked=marked, starred=starred_here, star=starThis, write=openDesk, back=back, contents=toContents, options=showHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt, peeked=peeked, spreads=(facing && pair && !strip), hovered=hovered, stars=marksNow, drawer=(drawer_on ? drawer : ""), full=drawer_full, pulled=drawer_pull, screen_height=screen.height, keyboard=screen.keyboardHeight, series=(it.series ?? "Chapters"), newest=newest, flip=flip, more=toggleMore, shut=closeDrawer, pull_drawer=pullDrawer, let_drawer=letDrawer, jump=jumpToPage):
-                    Chapters(words=words, typed=seek, send=keysAway, wrong=(change_screen == active_screen ? change_wrong : ""), dismiss=clearChange, failing=(failed(parts) || failed(story)), code=(match failure(parts) { case some(f) => f.code, case none => match failure(story) { case some(f) => f.code, case none => "" } }), retry=retryChapters, marks=marksNow, lines=lines, stars=stars, newest=newest, now=current, mixed=(story.here < story.chapters), open=swap, choose=toEditions, flip=flipOne, go=toPage)
+                  Bars(hint=direction_hint, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, typing=at_count, typed_page=typedPage, done_typing=doneTyping, within=(further == "" ? "" : further_says), step=stepDrawer, share_page=held, absent=absent, screen_left=screen.safeAreaLeft, copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=(mac ? 0 : screen.safeAreaTop), screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=on_last, drag=drag, back_to=back_to, marked=marked, starred=starred_here, star=starThis, write=openDesk, back=back, contents=toContents, options=showHow, editions=moreFurther, bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt, peeked=peeked, spreads=(facing && pair && !strip), hovered=hovered, stars=marksNow, drawer=(drawer_on ? drawer : ""), full=drawer_full, pulled=drawer_pull, screen_height=screen.height, keyboard=screen.keyboardHeight, series=(it.series ?? "Chapters"), newest=newest, flip=flip, more=toggleMore, shut=closeDrawer, pull_drawer=pullDrawer, let_drawer=letDrawer, jump=jumpToPage):
+                    if drawer == "chapters":
+                      Under(behind=(further != "")):
+                        Chapters(words=words, typed=seek, send=keysAway, wrong=(further == "" && change_screen == active_screen ? change_wrong : ""), dismiss=clearChange, failing=(failed(parts) || failed(story)), code=(match failure(parts) { case some(f) => f.code, case none => match failure(story) { case some(f) => f.code, case none => "" } }), retry=retryChapters, marks=marksNow, lines=lines, stars=stars, newest=newest, now=current, mixed=(story.here < story.chapters), open=swap, choose=rowFurther, flip=flipOne, go=toPage)
+                    for one in (further == "" ? [] : [further]) key=one:
+                      Deeper(wrong=(change_screen == active_screen ? change_wrong : ""), dismiss=clearChange, failing=failed(told), code=(match failure(told) { case some(f) => f.code, case none => "" }), retry=retryEditions, beside=furtherBeside, starred=aimed_starred, star=starAimed, all=told, editing=correcting, error=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=swap, stay=stayWith, talk=furtherTalk)
                 else:
                   // The thinnest sign of how far you are, for when everything else is out of the way.
                   row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):

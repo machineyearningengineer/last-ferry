@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix='ferrylab.') as d:
             q=json.load(open(j+'.json'));print(name,'missed',q['script']['missed'],[t for t in q['texts'] if ' of ' in t or 'left' in t][:8])
         except Exception as e:print(name,e,r.stderr[-600:])
     b=books;YES='wait-for:stream-continue:5000;press:stream-continue;' # the notice about streaming
-    go=lambda n:f'press:page-entry;wait:500;type:page-number:{n};wait:200;press:page-go;wait:1200;'
+    go=lambda n:f'press:page-entry;wait:500;type:page-number:{n};wait:200;submit:page-number;wait:1200;'
     if scene.startswith('wide'):
         o=f'press:stream-{b[0]};'+YES+f'wait:2500;'
         run('1',o);run('3',o+go(3));run('5',o+go(5));run('6',o+go(6));run('7',o+go(7)+go(1))
@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory(prefix='ferrylab.') as d:
         assert count('going')==count('still')!=count('before'),'the count waits for the strip to stop'
     elif scene=='slow':run('slow',f'press:stream-{b[0]};'+YES+f'wait-for:next:5000;press:next;wait:3000')
     else:
-        run('first',f'press:stream-{b[0]};'+YES+f'wait:2000;press:page-entry;wait:600;type:page-number:7;wait:300;press:page-go;wait:1500' if scene=='place' else f'press:stream-{b[0]};'+YES+f'wait:2000;scroll:strip:700;wait:700;scroll:strip:1400;wait:700;scroll:strip:2100;wait:1200')
+        run('first',f'press:stream-{b[0]};'+YES+f'wait:2000;press:page-entry;wait:600;type:page-number:7;wait:300;submit:page-number;wait:1500' if scene=='place' else f'press:stream-{b[0]};'+YES+f'wait:2000;scroll:strip:700;wait:700;scroll:strip:1400;wait:700;scroll:strip:2100;wait:1200')
         for f in Path(home).rglob('online*.json'):print(f.name,oct(f.stat().st_mode)[-3:],f.read_text()[:400])
         run('again',f'press:stream-{b[0]};'+YES+f'wait:2500')
     print(log)

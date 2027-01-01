@@ -1,0 +1,87 @@
+// One step further into the drawer: everything about one chapter. What you came from waits under it, just as you left it.
+use Problem, Stage from "../look/parts.contract"
+use Look from "../look/style.contract"
+use nightly from "./drawer.contract"
+use Editions from "./series.contract"
+use Edition from "./shapes.contract"
+
+members App:
+  // The chapter the drawer is a step into, and what its row called it.
+  state drawer_of = ""
+  state drawer_says = ""
+  derive further = drawer_on ? drawer_of : ""
+  derive further_says = first(told.filter(x => x.release == some(further)).map(x => x.label)) ?? drawer_says
+  action rowFurther(one: string):
+    goFurther(one, "chapters")
+  action moreFurther:
+    goFurther(release, "more")
+  action goFurther(one: string, face: string):
+    if one != "":
+      blur("seek-here")
+      correcting = ""
+      correction_error = ""
+      stays = ""
+      stays_on = ""
+      // A row in a menu puts the drawer away as it's pressed.
+      drawer = face
+      drawer_says = first(parts.filter(c => c.release == some(one)).map(c => c.label)) ?? (one == release ? it.label : "Chapter")
+      drawer_of = one
+  action stepDrawer:
+    clearChange()
+    drawer_of = ""
+  // These open something of their own, so the drawer makes way for it.
+  action furtherTalk:
+    let one = further
+    let says = further_says
+    closeDrawer()
+    toDiscussion(one, says, 0)
+  action furtherBeside(one: string):
+    closeDrawer()
+    openTwo(one)
+
+component Deeper:
+  props:
+    wrong: string
+    dismiss: action
+    failing: bool
+    code: string
+    retry: action
+    beside: action
+    all: Edition[]
+    now: string
+    starred: bool
+    star: action
+    done: bool
+    flip: action
+    behind: bool
+    editing: string
+    error: string
+    correcting: bool
+    edit: action
+    amend: action
+    upto: action
+    roomy: bool
+    busy: bool
+    stays: string
+    take_off: action
+    all_of_them: action
+    keep: action
+    makers: string[50]
+    maker: string
+    open: action
+    stay: action
+    talk: action
+  inject:
+    look: Look
+  provide:
+    look = nightly(look)
+    openTwo = beside
+  view:
+    column(position="absolute", inset=0, testId="drawer-further"):
+      if wrong != "":
+        Problem(message=wrong, code="", retry=false, press=dismiss)
+      Stage(way="in", fills=true):
+        if failing:
+          Problem(message="Ferry couldn’t load these editions.", code=code, retry=true, press=retry)
+        else:
+          Editions(tall=0, fills=true, all=all, now=now, starred=starred, star=star, done=done, flip=flip, behind=behind, editing=editing, wrong=error, correcting=correcting, edit=edit, amend=amend, upto=upto, roomy=roomy, busy=busy, stays=stays, take_off=take_off, all_of_them=all_of_them, keep=keep, makers=makers, maker=maker, open=open, stay=stay, talks=true, talk=talk)
