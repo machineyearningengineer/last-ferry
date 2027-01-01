@@ -1,8 +1,9 @@
 // A few keys, when they'd help. They come once you've used a key and stopped, or after a press on something that has one, and go
 // with the next thing you do. Each one stops coming once you know it.
+use Aside from "../look/notice.contract"
 use Cap from "../look/parts.contract"
 use Look, Small from "../look/style.contract"
-use Key, every_key, has, spelt from "./keys.contract"
+use Key, has, spelt from "./keys.contract"
 
 // What's worth saying in each place, best first. Turning pages isn't here, since everyone finds that.
 fn worth(place: string) -> string = match place { case "home" => "right start act keys part-on carry find filter", case "series" => "down start act carry order keys part-on", case "there" => "right start part-on find keys", case "read" => "how next bookmark keys just find", case "strip" => "turn-right next how keys bookmark just", case _ => "" }
@@ -25,7 +26,7 @@ members App:
   state hinting = false
   // Where it was last shown. It doesn't come back until you've been somewhere else.
   state hint_told = ""
-  derive hint_keys = to_say(every_key(), hint_one != "" ? [hint_one] : worth(keys_at).split(" "), hint_one != "" && !has(first(every_key().filter(k => k.id == hint_one).map(k => k.on)) ?? "", keys_at) ? "" : keys_at, hint_log)
+  derive hint_keys = to_say(keys, hint_one != "" ? [hint_one] : worth(keys_at).split(" "), hint_one != "" && !has(first(keys.filter(k => k.id == hint_one).map(k => k.on)) ?? "", keys_at) ? "" : keys_at, hint_log)
   derive hint_fits = mac && front == "bare" && !greeting && (top(nav).name != "read" || (ready && bars))
   task hint_wait when hint_due > 0 key=hint_due:
     after(hint_one == "" ? 1000 : 300, hintNow)
@@ -57,12 +58,6 @@ members App:
       hint_one = its
       hint_due = its != "" && !known(hint_log, its) ? hint_due + 1 : 0
 
-keyframes hintIn:
-  from opacity=0
-  to opacity=1
-keyframes hintOut:
-  to opacity=0
-
 component Hints:
   props:
     keys: Key[]
@@ -72,11 +67,9 @@ component Hints:
     bottom: number
   inject:
     look: Look
-    reduced: bool
   view:
-    column(position="absolute", z-index=2, left=left, right=right, bottom=bottom, box-sizing="border-box", align-items="center", padding="0 16px", pointer-events="none", aria-hidden=true):
-      row(gap=16, align-items="center", max-width="100%", box-sizing="border-box", padding="6px 14px 6px 6px", background-color=look.bg, border-width=1, border-style="solid", border-color=look.rule, border-radius=look.card_corner, animation=(reduced ? "none" : "hintIn 240ms ease-out both"), -exact-exit-animation=(reduced ? "none" : "hintOut 120ms ease-in both"), testId="hints"):
-        for k in keys key=k.id:
-          row(gap=8, align-items="center", flex-shrink=0, testId=`hint-${k.id}`):
-            Cap(says=spelt(handy(k.keys), letters))
-            text(briefly(k), class=Small, color=look.sub, white-space="nowrap")
+    Aside(left=left, right=right, bottom=bottom, id="hints"):
+      for k in keys key=k.id:
+        row(gap=8, align-items="center", flex-shrink=0, testId=`hint-${k.id}`):
+          Cap(says=spelt(handy(k.keys), letters))
+          text(briefly(k), class=Small, color=look.sub, white-space="nowrap")

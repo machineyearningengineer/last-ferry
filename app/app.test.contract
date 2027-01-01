@@ -6489,6 +6489,19 @@ test "a few keys are shown once you stop, go with the next one, and stop coming 
   tap "key-filter"
   expect state hint_log == ["filter","~right","~start","~act","~keys","filter","filter"]
 
+test "a key in the list waits to be changed, and stops waiting when it’s pressed again":
+  size 1120x760
+  clock data
+  tap "key-keys"
+  clock settle
+  expect tree missing "keys-usual"
+  tap "change-home-filter-0"
+  expect tree has "key-ask"
+  tap "change-home-act-0"
+  expect state changing_key == "act"
+  tap "change-home-act-0"
+  expect tree missing "key-ask"
+
 test "keys carry on reading, keep a page and change chapter":
   size 1120x760
   clock data

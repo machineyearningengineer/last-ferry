@@ -43,7 +43,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 | Q, E | ⇧←, ⇧→ | The chapter on that side | The chapter before or after |
 | Space, ⇧Space | Space, ⇧Space | On, or back | Scrolls |
 
-In a comic that reads right to left, left is on, in pages and in a strip. N and P are always the next chapter and the one before. Outside a book, both hands move around the shelf. Tab goes to the next part of the window, such as the bar, the sidebar or the page, and ⇧Tab to the one before. Press `?` for all of them, as they’re printed on your keyboard.
+In a comic that reads right to left, left is on, in pages and in a strip. N and P are always the next chapter and the one before. Outside a book, both hands move around the shelf. Tab goes to the next part of the window, such as the bar, the sidebar or the page, and ⇧Tab to the one before. Press `?` for all of them, as they’re printed on your keyboard. Press one of them there, then the key you’d rather have. If that’s already something else, the two swap. Arrows, Return, Space, Tab, Esc, numbers and anything with ⌘ stay where they are, and “Put them all back” undoes the rest.
 
 ## Looking closer, and further away
 
