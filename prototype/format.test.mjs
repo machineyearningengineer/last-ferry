@@ -54,7 +54,8 @@ async function opens(kind, raw) {
   if (kind === "release") return sound(it.files)
   // The check above adds the key position. Only the fields on the wire belong in the format check.
   delete it.lock
-  if (problems(kind, it).length) return false
+  // Whoever writes a list may only use the documented fields. Whoever reads one ignores the rest.
+  if (problems(kind, it).some(p => !p.endsWith("isn't in the format"))) return false
   if (kind === "words") {
     const source = releases.get(it.release)
     if (!source) return false
@@ -68,6 +69,8 @@ for (const [kind, group] of Object.entries(groups)) for (const [result, want] of
   if (kind === "release") T(`the web client agrees with the core on every list to ${result}`, wrong)
   else T(`the web signature reader and format checker agree on ${kind} cases to ${result}`, wrong)
 }
+T("the web gives every message the ID the core gives it", Object.entries(cases.lists).flatMap(([kind, { accept }]) =>
+  accept.filter(([, raw, id]) => id && sha("{" + JSON.parse(raw).body.slice(`{"v":1,"kind":"${kind}",`.length)) !== id).map(([why]) => `${kind}: ${why}`)))
 // Every documented request, sent to the real program that should answer it.
 const up = async s => { s.listen(0); await once(s, "listening"); return "http://localhost:" + s.address().port }, news = beacon(), owner = newKey(), rooms = community(owner)
 const files = createServer((q, a) => { try { a.end(readFileSync(dir + q.url)) } catch { a.writeHead(404).end() } }); await f.carry(print, key.id, {})

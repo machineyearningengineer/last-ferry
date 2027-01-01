@@ -166,11 +166,11 @@ impl Thread {
                 t.ignored += 1;
                 continue;
             };
-            if let Ok(post) = list::open_claimed::<Comment>(&raw)
+            if let Ok((id, post)) = ferry_discussion::open::<Comment>(&raw)
                 && post.to == group
                 && post.about == release
             {
-                t.posts.insert(post.id()?, post);
+                t.posts.insert(id, post);
             } else if let Ok(action) = list::open_claimed::<Response>(&raw)
                 && action.to == group
                 && action.about == release
@@ -181,7 +181,7 @@ impl Thread {
             }
         }
         for action in responses {
-            if t.posts.get(&action.comment).is_some_and(|post| action.applies(post)) {
+            if t.posts.get(&action.comment).is_some_and(|post| action.applies(action.comment, post)) {
                 if action.action == "vote" {
                     t.votes.insert((action.comment, action.by));
                 } else {
@@ -217,7 +217,7 @@ impl Thread {
             return Err("Check the page, name and words. Use one line of plain text within the limits".into());
         }
         let raw = list::seal(&message, &key)?;
-        let id = Print::of(&serde_json::to_vec(&message)?);
+        let (id, _) = ferry_discussion::open::<L>(&raw)?;
         disk::secret(&counter, number.to_string().as_bytes())?;
         disk::secret(&self.dir.join(format!("{}-{id}.comment", self.release)), &raw)?;
         Ok(Answer::new(json!({"id":id,"by":key.public()}), format!("Signed {id}")))
@@ -268,7 +268,7 @@ fn comment(a: &Asked) -> R<Answer> {
             name: a.text("name").unwrap_or_default().into(),
             say: a.text("say").unwrap_or_default().into(),
         };
-        if parent.is_some_and(|p| !post.answers(p)) {
+        if reply.zip(parent).is_some_and(|(id, p)| !post.answers(id, p)) {
             return Err("A reply stays at the same place".into());
         }
         Ok(post)
@@ -284,7 +284,7 @@ fn respond(a: &Asked) -> R<Answer> {
             return Err("You cannot vote on this comment".into());
         }
         let response = Response { by, number, to: t.group, about: t.release, comment, action };
-        if !response.applies(post) {
+        if !response.applies(comment, post) {
             return Err("Vote for another reader’s comment or retract one of your own".into());
         }
         if t.votes.contains(&(comment, by)) {

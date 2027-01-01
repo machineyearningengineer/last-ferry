@@ -92,9 +92,6 @@ pub(super) struct History {
     tip: Option<Print>,
     _guard: File,
 }
-fn id(d: &Decision) -> R<Print> {
-    Ok(Print::of(&serde_json::to_vec(d)?))
-}
 fn prefix(group: PublicKey) -> String {
     format!("{}-", Print::of(group.to_string().as_bytes()))
 }
@@ -112,7 +109,7 @@ impl History {
             None
         };
         let start = prefix(f.group);
-        let mut ordered = BTreeMap::<u64, Vec<Decision>>::new();
+        let mut ordered = BTreeMap::<u64, Vec<(Print, Decision)>>::new();
         let mut ignored = 0;
         let mut candidates = 0;
         for file in fs::read_dir(&f.dir)? {
@@ -132,15 +129,15 @@ impl History {
             }
             let mut raw = vec![];
             File::open(file.path())?.take(Decision::MOST + 1).read_to_end(&mut raw)?;
-            let Ok(d) = list::open_claimed::<Decision>(&raw) else {
+            let Ok((id, d)) = ferry_discussion::open::<Decision>(&raw) else {
                 ignored += 1;
                 continue;
             };
-            if d.to != f.group || name != format!("{start}{}.decision", id(&d)?) {
+            if d.to != f.group || name != format!("{start}{id}.decision") {
                 ignored += 1;
                 continue;
             }
-            ordered.entry(d.number).or_default().push(d);
+            ordered.entry(d.number).or_default().push((id, d));
         }
         let mut out = Self { policy: Policy::new(f.group), all: vec![], ignored, candidates, tip: None, _guard: guard };
         let mut confirmed = expected.is_none();
@@ -150,16 +147,16 @@ impl History {
             // position cannot turn its recipient into an authorised sibling.
             let mut chosen = None;
             let contested = candidates.len() > 1;
-            for d in candidates {
+            for (id, d) in candidates {
                 if !out.policy.can_review(d.by) || (contested && out.policy.clone().apply(&d).is_err()) {
                     out.ignored += 1;
                     continue;
                 }
-                if chosen.replace(d).is_some() {
+                if chosen.replace((id, d)).is_some() {
                     return Err("Conflicting group decisions. Restore the agreed history".into());
                 }
             }
-            let Some(d) = chosen else { continue };
+            let Some((id, d)) = chosen else { continue };
             if out.policy.apply(&d).is_err() {
                 out.ignored += 1;
                 continue;
@@ -167,7 +164,7 @@ impl History {
             if d.number != out.next() || d.previous != out.tip || out.all.len() >= super::ADMISSION {
                 return Err("Missing or conflicting group decision".into());
             }
-            out.tip = Some(id(&d)?);
+            out.tip = Some(id);
             seen |= known == out.tip;
             confirmed |= expected == out.tip;
             out.all.push(d);
@@ -199,7 +196,7 @@ impl History {
         d.by = key.public();
         self.policy.apply(&d)?;
         let raw = list::seal(&d, &key)?;
-        let head = id(&d)?;
+        let (head, _) = ferry_discussion::open::<Decision>(&raw)?;
         let file = f.dir.join(format!("{}{head}.decision", prefix(f.group)));
         disk::secret(&file, &raw)?;
         disk::secret(&f.identity.join("latest-decision"), head.to_string().as_bytes())?;
@@ -292,6 +289,12 @@ mod tests {
 
     use super::super::tests::Local;
 
+    fn plant(f: &Folder, d: &Decision, key: &SecretKey) -> R<()> {
+        let raw = list::seal(d, key)?;
+        let (id, _) = ferry_discussion::open::<Decision>(&raw)?;
+        Ok(fs::write(f.dir.join(format!("{}{id}.decision", prefix(f.group))), raw)?)
+    }
+
     #[test]
     fn outsiders_cannot_manufacture_a_fork_or_a_gap() -> R<()> {
         let root = std::env::temp_dir().join(format!("ferry-govern-{}", getrandom::u64()?));
@@ -312,8 +315,7 @@ mod tests {
         d.by = outsider.public();
         for n in [1, 9000] {
             d.number = n;
-            let path = f.dir.join(format!("{}{}.decision", prefix(f.group), id(&d)?));
-            fs::write(path, list::seal(&d, &outsider)?)?;
+            plant(&f, &d, &outsider)?;
         }
         let mut h = History::read(&f)?;
         assert_eq!(h.tip, first);
@@ -326,8 +328,7 @@ mod tests {
         next.preset = Some("lively".into());
         let mut forbidden = next.clone();
         forbidden.by = outsider.public();
-        let path = f.dir.join(format!("{}{}.decision", prefix(f.group), id(&forbidden)?));
-        fs::write(path, list::seal(&forbidden, &outsider)?)?;
+        plant(&f, &forbidden, &outsider)?;
         h.append(&f, next)?;
         drop(h);
         let h = History::read(&f)?;

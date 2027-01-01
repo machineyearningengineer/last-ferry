@@ -33,11 +33,13 @@ fn a_full_thread_still_accepts_a_signed_retraction() -> R<()> {
     };
     for number in 1..=4096 {
         let p = post(number);
-        t.posts.insert(p.id()?, p);
+        t.posts.insert(Print::of(&serde_json::to_vec(&p)?), p);
     }
     let p = post(42);
-    let id = p.id()?;
-    fs::write(f.dir.join(format!("{release}-{id}.comment")), list::seal(&p, &key)?)?;
+    let raw = list::seal(&p, &key)?;
+    let (id, _) = ferry_discussion::open::<Comment>(&raw)?;
+    assert!(t.posts.contains_key(&id), "The IDs in folders made before this rule have changed");
+    fs::write(f.dir.join(format!("{release}-{id}.comment")), raw)?;
     assert!(t.write(false, |_, _| Ok(post(4097))).is_err());
     t.write(true, |by, number| {
         Ok(Response { by, number, to: f.group, about: release, comment: id, action: "retract".into() })
