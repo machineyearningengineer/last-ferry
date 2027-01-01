@@ -10,6 +10,15 @@ final class Slip: NSView {
   weak var pages: NSScrollView?
   func list(_ name: String) -> NSScrollView? { pages }
 }
+/// Its own check is CheckShore.
+@MainActor final class ShoreView {
+  static var there: ShoreView?
+  static func under(_ event: NSEvent, list: String) -> ShoreView? { there }
+  var felt = ""
+  func press(_ event: NSEvent) { felt += "press " }
+  func pull(_ event: NSEvent) { felt += "pull " }
+  func free() { felt += "free" }
+}
 final class Long: NSView { override var isFlipped: Bool { true } }
 
 /// A strip follows the mouse, and a press is still a press.
@@ -48,6 +57,11 @@ final class Long: NSView { override var isFlipped: Bool { true } }
     _ = felt(.leftMouseDown, 30)
     _ = felt(.leftMouseDragged, 200)
     precondition(top == 50 && felt(.leftMouseUp, 200)?.locationInWindow.y == 200, "the controls over it are left alone")
+
+    let side = ShoreView()
+    ShoreView.there = side
+    precondition(felt(.leftMouseDown, 300) == nil && felt(.leftMouseDragged, 400) == nil && felt(.leftMouseUp, 400) == nil)
+    precondition(side.felt == "press pull free" && top == 50, "its scroll bar is taken, and the page isn't")
     print("ok   a strip follows the mouse")
   }
 }

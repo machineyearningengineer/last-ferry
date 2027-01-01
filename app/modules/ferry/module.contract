@@ -1,6 +1,8 @@
 // The pages you can see: the first and the last.
 type PageSize = { key: string, ratio: number }
 type Spot = { at: number, last: number }
+// A place down a strip: a page, and how far down it. `done` once the handle that took you there is let go.
+type Slide = { page: number, down: number, done: bool }
 // What somebody highlighted: the words, if there are any, and a box for each line.
 type Lit = { quote: string, boxes: string }
 
@@ -200,6 +202,25 @@ module:
     event hovered(page: number)
     // Pages with a star, as "3 17". Each is a small light on the route.
     prop stars: string
+  // The scroll bar of a strip, which you can drag. `list` is the one its pages are in and `share` is how much
+  // of the width they take, as for strip-place. `rows` are its pages, and `sizes` is the shape and the print of each one that
+  // has been measured, a line each. `stars` are pages, as "3 17", and `kept` is everything kept on them.
+  view strip-route:
+    // Go to this page, this far down it. `done` once the handle is let go.
+    event slid(to: Slide)
+    prop list: string
+    prop share: number
+    prop rows: string
+    prop sizes: string
+    prop stars: string
+    prop kept: string
+    prop pale: string
+    prop night: string
+    prop face: string
+    // The controls are showing, and they have a route of their own.
+    prop up: bool
+    // Its pages come from a server, so nothing moves until the handle is let go.
+    prop patient: bool
   // Covers side by side, with the middle one facing you. `jump` goes up to bring `go` to the middle.
   view cover-flow:
     prop all: Shown[]
