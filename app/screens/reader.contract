@@ -999,9 +999,10 @@ component Bars:
   derive page_count = drag == 0 && last > on ? `${on}–${last} of ${total}` : `${n} of ${total}`
   derive can_share = !absent.includes(on) && it.all.slice(max(0, on - 1), on).some(p => p.opens)
   derive can_share_last = last > on && !absent.includes(last) && it.all.slice(max(0, last - 1), last).some(p => p.opens)
-  derive floor = max(16, max(screen_bottom, keyboard) + 8)
+  // A keyboard has already lifted what this stands on, and it covers the part at the bottom that was to be kept clear.
+  derive floor = max(16, (keyboard > 0 ? 0 : screen_bottom) + 8)
   // As high as it goes: under the buttons along the top.
-  derive room = max(200, screen_height - floor - screen_top - 72)
+  derive room = max(200, screen_height - keyboard - floor - screen_top - 72)
   // What's about the page, and what's about the chapter. Side by side when there's room.
   derive roomy = broad >= 560
   derive page_deeds = 2 + (can_share ? 2 : 0) + (can_share_last ? 2 : 0) + (last > on ? 1 : 0)
@@ -1010,13 +1011,20 @@ component Bars:
   // The chapters stand half way up. The others are as tall as what they say, unless you pull them.
   derive half = round(screen_height * 0.52)
   derive rest = drawer == "chapters" || drawer == "page" ? half : max(within == "" ? 0 : half, bar_tall() + 84 + rows * row_tall(mac))
-  derive tall = pulled > 0 ? max(bar_tall(), min(room, pulled - floor + 10)) : full ? room : min(room, rest)
+  derive tall = pulled > 0 ? max(bar_tall(), min(room, pulled - keyboard - floor + 10)) : full ? room : min(room, rest)
   derive heading = within != "" ? within : drawer == "chapters" ? series : drawer == "page" ? "Go to a page" : chapter_name
+  // On a phone a swipe in from the side lands beside the drawer too, so that goes back a step before it closes.
+  action away:
+    if within != "" && !mac:
+      step()
+    else:
+      shut()
   view:
-    column(position="absolute", inset=0, color-scheme="dark", pointer-events="none", animation=(reduced ? "none" : "barsIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "barsOut 160ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), justify-content="space-between", padding=`${screen_top + (mac ? 2 : 8)}px ${screen_right + 12}px ${floor}px ${screen_left + 12}px`):
+    // Presses go through to the page. While you type one on a phone they don't, or the field can't have the keyboard.
+    column(position="absolute", inset=0, color-scheme="dark", pointer-events=(typing && !mac ? "auto" : "none"), animation=(reduced ? "none" : "barsIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "barsOut 160ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), justify-content="space-between", padding=`${screen_top + (mac ? 2 : 8)}px ${screen_right + 12}px ${floor}px ${screen_left + 12}px`):
       if drawer != "" || typing:
         // Pressing the page puts the drawer away, and doesn’t turn it.
-        button(press=shut, appearance="none", position="absolute", inset=0, pointer-events="auto", aria-label="Close", testId="drawer-away")
+        button(press=away, appearance="none", position="absolute", inset=0, pointer-events="auto", aria-label=(within != "" && !mac ? "Back" : "Close"), testId="drawer-away")
       // In front of that, so Back and the rest still take one press.
       column(position="relative", gap=8, width="100%", align-items="flex-start", pointer-events="none"):
         row(gap=8, width="100%", box-sizing="border-box", padding=`0 0 0 ${max(0, berth - 12)}px`, align-items="center", pointer-events="none"):
@@ -1035,7 +1043,7 @@ component Bars:
         elif stuck:
           column(border-radius=look.card_corner, padding="12px 20px", max-width="22rem", background-color=look.night):
             text(who_has != "" ? `Waiting for ${who_has}, which has these pages` : "Waiting for somebody who has these pages", role="status", class=Small, color=look.pale, testId="stuck")
-      column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
+      column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events=(typing && !mac ? "auto" : "none")):
         if link_note != "":
           text(link_note, role="status", class=Small, color=look.pale, background-color=look.night, padding="12px 20px", border-radius=look.card_corner, max-width="100%", box-sizing="border-box", testId="reader-link-note")
         // A look ahead stands here, and the route draws it. So does the drawer.
@@ -1052,7 +1060,7 @@ component Bars:
         if hint != "" && hint == it.way && drawer == "":
           column(padding="8px 16px", border-radius=look.pill_corner, background-color=look.night, pointer-events="none", role="status", testId="direction-hint"):
             text(hint == "down" ? "↓  Scroll down" : hint == "rtl" ? "←  Read right to left" : "Read left to right  →", class=Small, color=look.pale)
-        column(width="100%", max-width=across, position="relative", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
+        column(width="100%", max-width=across, position="relative", align-items=(wide ? "flex-end" : "center"), pointer-events=(typing && !mac ? "auto" : "none")):
           Drawer(face=drawer, says=heading, tall=tall, across=across, broad=broad, right=wide, over=overBars, held=(pulled > 0), shut=shut, slid=pull_drawer, settled=let_drawer, newest=newest, flip=flip, within=(within != ""), step=step):
             if drawer == "page":
               PagePictures(all=it.all, at=at, wide=broad, rtl=rtl, total=total, on=on, jump=jump)

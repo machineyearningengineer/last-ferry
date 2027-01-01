@@ -17,6 +17,11 @@ members App:
     if drawer != "page" && !release.startsWith("online."):
       openDrawer("page")
     page_typing = true
+  // A phone won't give its keyboard to a field as it arrives. Ask again once the bars take presses, as they do while you type.
+  task page_ask when at_count && device.platform != "macos":
+    after(60, pageAsk)
+  action pageAsk:
+    focus("page-number")
   action doneTyping:
     page_typing = false
   // Nothing you can read as a page leaves you where you were.
