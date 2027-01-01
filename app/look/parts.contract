@@ -1,6 +1,6 @@
 // The parts every screen is made of. They look the same on every device, so nothing here is borrowed from one.
 // Colours, corners and lettering come from the theme, and Ferry's own is brand/look.json.
-use { cover-place } from "local/ferry"
+use { cover-art, cover-place } from "local/ferry"
 use drawing from "./drawings.contract"
 use because, trouble, way_out from "./trouble.contract"
 use Look, Name, Small, Strong, Title, Touch from "./style.contract"
@@ -91,6 +91,7 @@ component Cover:
     small: bool
   inject:
     reduced: bool
+    inked: bool
     look: Look
   // A small picture with big round corners would lose too much of itself.
   derive corner = small && look.cover_corner != "0px" ? "4px" : look.cover_corner
@@ -106,14 +107,20 @@ component Cover:
           // One box slides up as the picture inside it slides down, so the picture stays still and more of it shows.
           if src != "":
             column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)")):
-              image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-label="")
+              if inked:
+                cover-art(cover=src, round=corner, width="100%", aspect-ratio="600 / 880", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-hidden=true)
+              else:
+                image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-label="")
           if part > 0:
             column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), gap=4, aria-hidden=true):
               Dashes(color=look.ink, down=false, up=false)
               column(margin="0 8px"):
                 Dashes(color=look.ink, down=false, up=false)
       else:
-        image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
+        if inked:
+          cover-art(cover=src, round=corner, width="100%", aspect-ratio="600 / 880", border-radius=corner, background-color=look.rule, aria-hidden=true)
+        else:
+          image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
       // So its book can be taken from here.
       if src != "":
         cover-place(cover=src, round=corner, position="absolute", inset=0, aria-hidden=true)

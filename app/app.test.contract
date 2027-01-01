@@ -1988,6 +1988,22 @@ test "two colours too close to read leave you in what you had on":
   expect state wearing == "Ferry"
   expect state look.bg == "light-dark(#f2f0e8, #0e1b1e)"
 
+test "covers keep their own colours until you ask, and get them back":
+  size 466x678
+  clock data
+  clock settle
+  expect state inked == false
+  tap "other"
+  tap "dress-open"
+  clock settle
+  tap "inked"
+  clock settle
+  expect state inked == true
+  expect tree has "series-2"
+  tap "inked"
+  clock settle
+  expect state inked == false
+
 test "a rejected theme file leaves the layout settings open for another try":
   size 390x844
   answer call "pick__module" with "{}"

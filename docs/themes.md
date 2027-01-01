@@ -29,6 +29,8 @@ ferry restyle --theme Kelp ~/Comics          # one Ferry comes with
 ferry theme ~/Comics                         # what you’re wearing, and the others
 ```
 
+**Covers in two colours**, under the swatches, draws the covers in your theme’s darkest and palest colours. It’s off until you turn it on. Only the drawing changes: your files don’t, the pages you read never do, and turning it off brings every colour back. It’s in the app, and each device keeps its own choice.
+
 An AI agent has the same two actions, so you can ask it for “something like an old atlas”.
 
 **What else can go in it.** Everything but the name can be left out. To choose day and night apart, or change one colour, add a side:
