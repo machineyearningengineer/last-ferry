@@ -1,0 +1,137 @@
+//! Asks where Ferry is published what the newest one is, and fetches it. Only ever when somebody asked.
+use crate::R;
+use ferry_renewal::{Build, Channel, Seen, Want, accept, newest};
+use serde::Deserialize;
+use std::{io::Read, sync::Arc, time::Duration};
+use ureq::{
+    Agent,
+    config::Config,
+    http::Uri,
+    tls::{RootCerts, TlsConfig},
+};
+
+/// The list of versions, and one build's promise. Both are read whole.
+const MOST_LIST: u64 = 8 << 20;
+const MOST_BUILD: u64 = 64 << 10;
+/// How much of what somebody wrote about a version is worth showing.
+const MOST_NOTES: usize = 4000;
+
+/// One published version, as far as this cares.
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    assets: Vec<Asset>,
+}
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    browser_download_url: String,
+}
+/// The newest version on a channel.
+#[derive(Clone, Debug)]
+pub struct Newest {
+    /// `0.1.0`
+    pub version: String,
+    /// When, as 2027-01-01T00:00:00Z.
+    pub published: String,
+    /// What changed. Nobody signed this, so it's only ever shown as plain words.
+    pub notes: String,
+    /// The signed promise and the ZIP, if there's one for this computer.
+    files: Option<[String; 2]>,
+}
+/// Where versions are published.
+pub struct Feed {
+    agent: Agent,
+    at: String,
+    near: bool,
+}
+impl Feed {
+    /// This address has to be one that can't be read or changed on the way. One on this computer is fine without.
+    pub fn new(at: &str) -> R<Feed> {
+        let near = near(at);
+        if !near && !at.starts_with("https://") {
+            return Err("This Ferry doesn’t know where new versions are published".into());
+        }
+        let crypto = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let tls =
+            TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).unversioned_rustls_crypto_provider(crypto);
+        let some = |n| Some(Duration::from_secs(n));
+        let config = Config::builder()
+            .tls_config(tls.build())
+            .https_only(!near)
+            .max_redirects(5)
+            .user_agent("ferry")
+            .timeout_resolve(some(10))
+            .timeout_connect(some(10))
+            .timeout_recv_response(some(30))
+            .timeout_per_read(some(30));
+        Ok(Feed { agent: config.build().into(), at: at.into(), near })
+    }
+    fn get(&self, at: &str) -> R<impl Read + use<>> {
+        if !at.starts_with("https://") && !(self.near && near(at)) {
+            return Err("The list of versions leads somewhere Ferry doesn’t trust".into());
+        }
+        let got = self.agent.get(at).call().map_err(|e| match e {
+            ureq::Error::StatusCode(403 | 429) => "Too many people asked from here. Try again in an hour",
+            ureq::Error::StatusCode(_) => "Ferry’s page of versions isn’t working right now. Try again later",
+            _ => "Ferry couldn’t reach its page of versions. Check that you’re online",
+        })?;
+        Ok(got.into_body().into_reader())
+    }
+    fn whole(&self, at: &str, most: u64) -> R<Vec<u8>> {
+        let mut raw = vec![];
+        let got = self.get(at)?.take(most + 1).read_to_end(&mut raw);
+        if got.map_err(|_| "The answer stopped halfway. Try again")? as u64 > most {
+            return Err("The list of versions is too long to be real".into());
+        }
+        Ok(raw)
+    }
+    /// The newest on this channel, or nothing if it has none. `target` is the kind of computer.
+    pub fn newest(&self, channel: Channel, target: &str) -> R<Option<Newest>> {
+        let all: Vec<Release> = serde_json::from_slice(&self.whole(&self.at, MOST_LIST)?)
+            .map_err(|_| "Ferry didn’t understand its page of versions. Try again later")?;
+        let mut all: Vec<_> = all.into_iter().filter(|one| !one.draft).collect();
+        let published = |one: &Release| one.published_at.clone().unwrap_or_default();
+        let seen: Vec<_> = all.iter().map(|r| Seen { tag: r.tag_name.clone(), published: published(r) }).collect();
+        let Some(one) = newest(&seen, channel).map(|n| all.swap_remove(n)) else { return Ok(None) };
+        let file = |end: &str| {
+            let name = format!("Ferry-{target}.{end}");
+            one.assets.iter().find(|a| a.name == name).map(|a| a.browser_download_url.clone())
+        };
+        Ok(Some(Newest {
+            version: one.tag_name.trim_start_matches('v').into(),
+            published: published(&one),
+            notes: plain(one.body.as_deref().unwrap_or_default()),
+            files: file("json").zip(file("zip")).map(Into::into),
+        }))
+    }
+    /// What the promise says, if this app would take it. The page and the promise have to name the same version.
+    pub fn build(&self, newest: &Newest, want: &Want<'_>) -> R<Build> {
+        let [promise, _] = newest.files.as_ref().ok_or("There’s no Mac download for this version yet")?;
+        let build = accept(&self.whole(promise, MOST_BUILD)?, want)?;
+        if build.version != newest.version {
+            return Err("This update isn’t the version it’s published as. Nothing was installed".into());
+        }
+        Ok(build)
+    }
+    /// The ZIP. Nothing about it is believed until it's been checked against the promise.
+    pub fn zip(&self, newest: &Newest) -> R<impl Read + use<>> {
+        let [_, zip] = newest.files.as_ref().ok_or("There’s no Mac download for this version yet")?;
+        self.get(zip)
+    }
+}
+/// Whether it's on this computer.
+fn near(at: &str) -> bool {
+    let Ok(at) = at.parse::<Uri>() else { return false };
+    at.scheme_str() == Some("http") && at.host() == Some("127.0.0.1")
+}
+fn plain(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control() || *c == '\n').take(MOST_NOTES).collect::<String>().trim().into()
+}

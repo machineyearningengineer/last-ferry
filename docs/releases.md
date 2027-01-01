@@ -85,6 +85,36 @@ gh attestation verify "$archive" --repo "$repo" \
 
 For a manual Edge check, replace `--source-ref "refs/tags/$tag"` with `--source-digest "$commit"`, using the full commit you expect. Verification establishes where the archive came from. It still requires trust in the installer, the verifier and the workflow at the selected revision.
 
+## Updating the Mac app
+
+**Not open yet.** Nobody has chosen the key that signs updates, and no Mac app is published. The app has everything below, and [tests](../app/tests/swap.py) run it with a key made for tests.
+
+An update is a ZIP of the app and a [signed note](../spec/format.json) about it, `build` in the format. The note says which channel, version and kind of Mac it’s for, and how long the ZIP is and its fingerprint. Ferry takes it only if all of these hold:
+
+1. The key in the app signed the note.
+2. It’s for this channel and this kind of Mac, it’s newer than what’s open, and it hasn’t failed here before.
+3. The ZIP has exactly that length and fingerprint.
+4. The app inside is whole, says the same version, and has the same name and Apple team as the one that’s open.
+
+Your app stays where it is while that happens. The new one waits in a folder beside it, `.Ferry.app.update`. When you choose Restart, a small helper waits for Ferry to close and has the two change places in one step. There’s never a moment without an app there.
+
+| What happens next | What Ferry does |
+|---|---|
+| Its window opens, and it’s still open ten seconds later | Keeps it. The old one stays in that folder until the next update |
+| It crashes, or there’s no window after two minutes | Tries once more, then puts the old one back and opens it. That version isn’t offered again |
+| The Mac stops halfway | Carries on from where it was the next time Ferry opens |
+| The disk is full | Changes nothing. A little room is set aside first, so there’s always enough to go back |
+
+Only the app changes places. Your comics, keys, notes and drafts are somewhere else, and no step opens them.
+
+**What it can’t do.** If the helper is stopped and the new version can’t run at all, nothing is left to put the old one back. Move the app from `.Ferry.app.update/other` yourself. A disk that can’t swap two folders, such as one in the older Mac format, can’t update this way. An app that opens but can’t read your library isn’t taken back, because an unplugged disk looks the same.
+
+### The publisher’s key
+
+`FerryUpdateKey` in [`build.mjs`](../app/build.mjs) is empty, and an app with no key installs nothing. To open updates, whoever publishes Ferry makes a key, keeps the secret half out of this repository and its workflows, and puts the public half there. Every app built after that believes that key and no other. An app built before it has to be replaced by hand.
+
+Each release then needs `Ferry-macos-arm64.zip` and `Ferry-macos-arm64.json`, and the app has to be built with `FERRY_VERSION`. A key that’s kept offline can’t sign a build every night, so Edge either gets a key of its own or waits for a person. That’s still to be decided.
+
 ## Rules, and what keeps each one
 
 | Rule | Kept by |
@@ -96,6 +126,7 @@ For a manual Edge check, replace `--source-ref "refs/tags/$tag"` with `--source-
 | Everyone uses the same compiler | [`rust-toolchain.toml`](../rust-toolchain.toml) |
 | The Linux download borrows nothing from the system | [`ferry/linux.sh`](../ferry/linux.sh) builds it in Alpine, and it’s tested on Ubuntu |
 | Edge can’t harm what a release remembers | The index is named after its own shape, so different shapes are different files. The first look after a change reads everything again, and damage found earlier is forgotten until the next check |
+| A Mac app that doesn’t start makes way for the one before it | [`core/renewal`](../core/renewal/src/lib.rs) decides, and [its laws](../core/laws/renewal.rs) stop it at every step |
 | Half-finished work doesn’t show | An action isn’t in [`actions.rs`](../engine/src/actions.rs) until it works |
 
 There’s one long-lived branch, `main`, and it always works. Ferry never calls home, and only updates when you tell it to.

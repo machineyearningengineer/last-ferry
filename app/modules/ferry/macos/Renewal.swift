@@ -1,4 +1,5 @@
 import AppKit
+import FerryDoor
 import Security
 
 /// A newer Ferry was put where this one was opened from. What's open carries on as it is until you say.
@@ -11,6 +12,8 @@ import Security
   func stream() -> AsyncStream<Bool> {
     guard first == nil else { return out.stream }
     Task {
+      // One that was fetched and never opened is offered again.
+      if await Self.ask("update-state").contains(#""waiting":""#) { out.continuation.yield(true) }
       first = await Self.build(whole: false)
       // Something with no signature has nothing to compare.
       guard first != nil else { return }
@@ -60,8 +63,29 @@ import Security
       return (about as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
     }.value
   }
+  /// A new version that doesn't start twice has to make way for the one before it. Nothing is opened, and it's over before
+  /// anybody sees a window.
+  static func begin() {
+    guard let answer = ferry_ask("update-begin", "{}") else { return }
+    defer { ferry_free(answer) }
+    if String(cString: answer) == "true" { exit(0) }
+  }
+  /// What you left is in the window, so this version works.
+  static func ready() { Task { _ = await ask("update-ready") } }
+  /// Fetches the newest and checks it. Then it only needs a restart, and the same notice offers one.
+  static func take(_ told: String) async -> String {
+    let answer = await ask("update-take", told)
+    if answer.hasPrefix(#"{"waiting""#) { shared.out.continuation.yield(true) }
+    return answer
+  }
+  private static func ask(_ name: String, _ told: String = "{}") async -> String { await FerryModule.say { ferry_ask(name, told) } }
   /// Quits the way ⌘Q does, and opens what's there now once this one has gone. If it doesn't quit, nothing opens.
-  func restart() -> Bool {
+  func restart() async -> Bool {
+    // A version Ferry fetched itself has a helper, which also puts this one back if that doesn't start.
+    if await Self.ask("update-restart") == "true" {
+      NSApp.terminate(nil)
+      return true
+    }
     let next = Process()
     next.executableURL = URL(filePath: "/bin/sh")
     next.arguments = ["-c", "n=0; while kill -0 \"$1\" 2>/dev/null; do n=$((n+1)); [ $n -lt 300 ] || exit 1; sleep 0.05; done; exec /usr/bin/open \"$2\"", "ferry", "\(ProcessInfo.processInfo.processIdentifier)", Bundle.main.bundlePath]

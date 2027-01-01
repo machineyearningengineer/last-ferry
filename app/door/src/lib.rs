@@ -25,6 +25,11 @@ fn act(name: &str, told: &str) -> R<Value> {
     if name == "pairs" {
         return online(told); // it only counts, so it never waits for a shelf
     }
+    // The app itself isn't part of a shelf, and it has to be able to change one that won't open.
+    #[cfg(target_os = "macos")]
+    if let Some(said) = ferry_renew::ask(name, told) {
+        return said;
+    }
     // The lock is let go first, so a long copy doesn't stop anybody reading.
     let room = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Private::room);
     let room = room.ok_or("Nothing is open")?;

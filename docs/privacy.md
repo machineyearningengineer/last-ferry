@@ -15,7 +15,7 @@ The rule for anything new: say who learns what before it’s built.
 
 ## In the app
 
-Open **More → Privacy** to check what guests can copy or to write feedback. Automatic reports are off, including on Edge. There is no reporting server or queue. Saving your reading position and checking for command-line updates work independently.
+Open **More → Privacy** to check what guests can copy or to write feedback. Automatic reports are off, including on Edge. There is no reporting server or queue. Saving your reading position and checking for updates work independently.
 
 ## Feedback drafts
 
@@ -127,7 +127,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, or w
 | Read a dock in a browser | Your address, and each page as it’s fetched |
 | Read a public shelf in a browser, from another computer | The same. **Anybody on the way can read it too,** because browsers can’t open a private line |
 
-`ferry` doesn’t call us. It has no analytics and sends no reports. `ferry update` asks GitHub for the newest version, and only when you run it.
+`ferry` doesn’t call us. It has no analytics and sends no reports. `ferry update` asks GitHub for the newest version, and only when you run it. The Mac app doesn’t look for a new version by itself.
 
 ## What’s written down
 

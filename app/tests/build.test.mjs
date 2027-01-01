@@ -22,10 +22,11 @@ function setup(t) {
   }
   for (const name of ["recipe.mjs", "build.mjs", "recipe-xcrun.sh"])
     file("Ferry/app/" + name, readFileSync(new URL("../" + name, import.meta.url)))
-  for (const name of ["icon.swift", "app.json", "door/ferry.h", "door/ComicArchive.h", "door/module.modulemap"])
+  file("Ferry/app/app.json", '{"app":{"version":"0.1.0"}}')
+  for (const name of ["icon.swift", "door/ferry.h", "door/ComicArchive.h", "door/module.modulemap"])
     file("Ferry/app/" + name, name)
   file("Ferry/app/.exact/build/macos/Ferry.app/Contents/MacOS/Ferry", "synthetic app")
-  file("Ferry/target/aarch64-apple-darwin/release/libferry_door.a", "fixture")
+  for (const name of ["libferry_door.a", "ferry-keeper"]) file("Ferry/target/aarch64-apple-darwin/release/" + name, "fixture")
   file("Exact/target/release/exact", '#!/bin/sh\necho "$*" >> "$HOME/trace"\n')
   tool("git", 'case "$2" in HEAD*) echo "$2";; esac')
   tool("cargo", `if [ "$1" = "--version" ]; then echo cargo-1; exit; fi
@@ -57,7 +58,7 @@ test("record and check never build, overwrite or expose private paths or flags",
   assert.equal(read("trace"), "")
   const result = run("--recipe")
   assert.equal(result.status, 0, result.stderr)
-  assert.equal(read("trace"), "build --release --locked -p ferry-door --target aarch64-apple-darwin\nbuild macos\n")
+  assert.equal(read("trace"), "build --release --locked -p ferry-door -p ferry-renew --target aarch64-apple-darwin\nbuild macos\n")
 })
 
 test("refuse changed inputs, extra keys and dirty sources before building", t => {

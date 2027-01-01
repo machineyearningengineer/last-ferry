@@ -1,0 +1,27 @@
+[package]
+name = "ferry-renew"
+description = "Replaces the Mac app with a newer one, and puts the old one back if that doesn't start"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Outlives the app while the two change places. It's carried inside the app, in Contents/Helpers.
+[[bin]]
+name = "ferry-keeper"
+path = "src/main.rs"
+
+[dependencies]
+ferry-core = { path = "../../core" }
+ferry-renewal = { path = "../../core/renewal" }
+rustix = { version = "1.1", features = ["fs", "process"] }     # a lock the system lets go of, and two folders changing places at once
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+
+[lints]
+workspace = true

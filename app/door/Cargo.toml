@@ -16,6 +16,10 @@ ferry-engine = { path = "../../engine" }
 ferry-panels = { path = "../../core/panels" }
 serde_json = { version = "1", features = ["preserve_order"] }
 
+# Only a Mac app can replace itself.
+[target.'cfg(target_os = "macos")'.dependencies]
+ferry-renew = { path = "../renew" }
+
 # The only place that may use `unsafe`, because Swift and Kotlin hand over bare pointers.
 [lints.rust]
 missing_docs = "deny"

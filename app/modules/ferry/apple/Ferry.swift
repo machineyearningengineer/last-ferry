@@ -62,6 +62,9 @@ final class FerryModule: ExactModule {
       case "online-reader": try await OnlinePlaces.shared.answer(told)
       case "online-shapes": try Shapes.shared.answer(told)
       case "online-shape": try await StreamPages.shared.shape(told)
+      #if os(macOS)
+        case "update-take": await Renewal.take(told)
+      #endif
       default: await Self.say { ferry_ask(name, told) }
       }
     }
@@ -78,7 +81,7 @@ final class FerryModule: ExactModule {
     return false
   }
   /// The engine reads files and waits for servers, so it never does that on the thread that draws, or on Swift's few shared ones.
-  private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async -> String {
+  static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async -> String {
     await Waiting.run {
       guard let answer = ask() else { return "null" }
       defer { ferry_free(answer) }
