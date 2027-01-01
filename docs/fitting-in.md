@@ -74,7 +74,7 @@ The [site prototype](../prototype/open.test.mjs) tries the following steps with 
 
 You can follow ten shelves and merge them. Each chapter still carries its own publisher’s seal, so your visitors can check it without trusting you or the shelf.
 
-The prototype also writes an OPDS catalogue. The program can read OPDS from other servers. Serving your own OPDS catalogue is still planned.
+The prototype also writes an OPDS catalogue. The program can read OPDS from other servers, and [serve your own shelf](other-apps.md) to an app you choose.
 
 ### Follow new releases with RSS
 
