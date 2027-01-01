@@ -2456,7 +2456,7 @@ component App:
                                   Shelved(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askSource, apply_details=takeDetails, title=(story.title == "" ? called : story.title), at=at, wide=beside, open=read, step=step_here(story.id, story.here < story.chapters, moving, wishes), keep=steerHere, answer=answerHere, stays=(veil_wrong != "" ? veil_wrong : chapter_side ? "" : stays_here), look_for=lookFor, every=labels, asking=pending(labelled), save_failed=(failed(labelled) && labelled_screen == active_screen), above=(!mac && screen.height < 700), set_tag=tagStory)
                               else:
                                 text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
-                  Fold(list="chapters", src=`${at}/f/${story.cover ?? ""}`, title=(story.title == "" ? called : story.title), says=(match story.now { case some(now) => "Continue", case none => begin(story) }), press=read(match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }), ready=true, side=side)
+                  Fold(list="chapters", src=`${at}/f/${story.cover ?? ""}`, title=(story.title == "" ? called : story.title), says=(match story.now { case some(now) => "Continue", case none => begin(story) }), press=read(match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }), ready=true, side=side, read=story.read, whole=story.chapters)
                 if chapter_room > 0:
                   column(width=chapter_room, flex-shrink=0)
               if side_chapter != "" && side_on == `${e.id}`:
@@ -2714,7 +2714,7 @@ component App:
             button(id="back", press=back, tabindex=-1, appearance="none", position="absolute", left=0, top=0, width=1, height=1, opacity=0, aria-hidden=true, testId="leave")
             if unasked || (failed(it) && !ready):
               // Nothing to open onto, so a book on its way goes.
-              strip-place(position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
+              strip-place(list="", page=0, share=0, paper="", position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
             if unasked:
               StreamNotice(agree=agreeStream, leave=back)
             elif failed(it) && !ready:

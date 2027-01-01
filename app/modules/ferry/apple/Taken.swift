@@ -22,9 +22,78 @@ final class CoverPlace: LocalFerry_CoverPlace {
 
 /// Says a strip is there. It draws nothing either.
 final class StripPlace: LocalFerry_StripPlace {
-  private let slip = Slip()
-  override var view: ExactNativeView { slip }
-  override func update(_ props: Props) { Taken.fade() }
+  private let strip = Strip()
+  override var view: ExactNativeView { strip.slip }
+  override func update(_ props: Props) {
+    guard props.list != "" else { return Taken.fade() }
+    (strip.list, strip.page, strip.share, strip.paper) = (props.list, Int(props.page), props.share / 100, Paint.read(props.paper, dark: false))
+    Taken.open(on: strip)
+  }
+}
+
+/// A strip that's being read: a list of pages down the middle of the reader.
+@MainActor final class Strip {
+  let slip = Slip()
+  var list = "", page = 0, share: CGFloat = 1, paper = CGColor(gray: 0, alpha: 1)
+  /// What you can see of it, where that is, and how far down it your page starts.
+  struct View { var picture: CGImage, frame: CGRect, top: CGFloat = 0 }
+
+  /// The pages as they are now.
+  func view(in table: ExactNativeView) -> View? {
+    guard let all = slip.list(list), let drawn = all.drawn() else { return nil }
+    return view(drawn, all, table)
+  }
+  /// The same, once it's at your page and everything you'd see there has come.
+  func settled(in table: ExactNativeView) -> View? {
+    guard let all = slip.list(list), let here = all.find("page-\(page)"), here.bounds.height > 1 else { return nil }
+    let window = all.seen, top = here.convert(here.bounds, to: all).minY - window.minY
+    guard abs(top) < 2 || all.ended && top > 0, let drawn = all.drawn() else { return nil }
+    let wide = window.width * share, middle = CGRect(x: window.midX - wide / 2, y: window.minY, width: wide, height: window.height)
+    for page in all.all(named: "page-") {
+      let at = page.convert(page.bounds, to: all), part = CGRect(x: middle.minX, y: at.minY, width: wide, height: at.height).intersection(middle)
+      if part.height >= 1, !part.isNull, !Self.full(drawn, part.offsetBy(dx: -window.minX, dy: -window.minY), of: window.size) { return nil }
+    }
+    var found = view(drawn, all, table)
+    found?.top = top
+    return found
+  }
+  private func view(_ drawn: CGImage, _ all: Scroller, _ table: ExactNativeView) -> View? {
+    let window = all.seen, scale = CGFloat(drawn.width) / window.width
+    // Whole dots, so that it's as sharp as the strip itself.
+    let wide = (window.width * share * scale).rounded(), left = ((CGFloat(drawn.width) - wide) / 2).rounded(.down)
+    guard wide >= 1, let space = CGColorSpace(name: CGColorSpace.sRGB),
+      let sheet = CGContext(data: nil, width: Int(wide), height: drawn.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+    else { return nil }
+    sheet.setFillColor(paper)
+    sheet.fill(CGRect(x: 0, y: 0, width: Int(wide), height: drawn.height))
+    sheet.draw(drawn, in: CGRect(x: -Int(left), y: 0, width: drawn.width, height: drawn.height))
+    let frame = CGRect(x: window.minX + left / scale, y: window.minY, width: wide / scale, height: window.height)
+    return sheet.makeImage().map { View(picture: $0, frame: all.convert(frame, to: table)) }
+  }
+  /// Whether all of this part has something drawn on it. A page that hasn't come yet is clear.
+  private static func full(_ drawn: CGImage, _ part: CGRect, of size: CGSize) -> Bool {
+    let scale = CGFloat(drawn.width) / size.width, side = 12
+    var dots = [UInt8](repeating: 0, count: side * side)
+    guard let piece = drawn.cropping(to: part.insetBy(dx: min(2, part.width / 4), dy: min(2, part.height / 4)).applying(.init(scaleX: scale, y: scale))) else { return false }
+    return dots.withUnsafeMutableBytes { all in
+      guard let sheet = CGContext(data: all.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return false }
+      sheet.draw(piece, in: CGRect(x: 0, y: 0, width: side, height: side))
+      return all.allSatisfy { $0 > 250 }
+    }
+  }
+}
+
+private extension ExactNativeView {
+  func all(named start: String) -> [ExactNativeView] {
+    subviews.flatMap { child -> [ExactNativeView] in
+      #if os(macOS)
+      let called = child.accessibilityIdentifier()
+      #else
+      let called = child.accessibilityIdentifier ?? ""
+      #endif
+      return (called.hasPrefix(start) ? [child] : []) + child.all(named: start)
+    }
+  }
 }
 
 /// Every cover on the screen, and the order they came in.
@@ -40,6 +109,7 @@ final class StripPlace: LocalFerry_StripPlace {
     all.add(slip)
     _ = press
   }
+  static func inside(_ view: ExactNativeView) -> Slip? { all.allObjects.first { $0.isDescendant(of: view) } }
   /// The newest one that's really there. The shelf is still behind a series, with the same cover on it.
   static func find(_ cover: String) -> Slip? {
     all.allObjects.filter { $0.cover == cover && $0.seen }.max { $0.came < $1.came }
@@ -50,8 +120,9 @@ final class StripPlace: LocalFerry_StripPlace {
 /// page or closes from it, and goes. Whatever happens it takes itself away, and nothing ever waits for it.
 @MainActor final class Taken: NSObject, MTKViewDelegate {
   private static var now: Taken?
-  /// Who has the pages, for when they're put back.
+  /// Who has the pages, for when they're put back. It's a book or a strip.
   private static weak var reader: Stage?
+  private static weak var strip: Strip?
   /// How wide the last cover was for its height, where it was taken from.
   private static var shape: CGFloat = 0.667
 
@@ -85,12 +156,18 @@ final class StripPlace: LocalFerry_StripPlace {
   }
   /// Closes the book that's being read. Once this has answered, what's underneath can change without being seen.
   static func put(_ cover: String) async -> Bool {
-    guard now == nil, !Table.calm, reader?.spread != nil, let press = await Slips.press.value, let picture = await Self.picture(cover, most: 1400, press.chip)?.texture else { return false }
-    guard now == nil, let reader, let spread = reader.spread, let table = Table(over: reader, cover: cover, back: true, chip: press.chip) else { return false }
+    guard now == nil, !Table.calm, reader?.spread != nil || strip?.there == true, let press = await Slips.press.value, let picture = await Self.picture(cover, most: 1400, press.chip)?.texture else { return false }
+    guard now == nil, let under: ExactNativeView = reader ?? strip?.slip, let table = Table(over: under, cover: cover, back: true, chip: press.chip) else { return false }
     let taken = Taken(press, table, picture)
     let size = CGSize(width: 200 * shape, height: 200)
     taken.book.slot = CGRect(x: table.bounds.midX - size.width / 2, y: table.bounds.midY - size.height / 2, width: size.width, height: size.height)
-    taken.coming = Task { taken.ready = await taken.lay(spread, reader.convert(reader.bounds, to: table)) }
+    taken.coming = Task {
+      if let reader, let spread = reader.spread {
+        taken.ready = await taken.lay(spread, reader.convert(reader.bounds, to: table))
+      } else if let strip, let view = strip.view(in: table) {
+        taken.ready = await taken.lay(view, paper: strip.paper)
+      }
+    }
     // The first picture is the page exactly as it was. Going back is never held up for longer than you'd notice.
     let late = CACurrentMediaTime() + 0.35
     while taken.drawn < 2, !taken.over, CACurrentMediaTime() < late { try? await Task.sleep(for: .milliseconds(8)) }
@@ -108,13 +185,18 @@ final class StripPlace: LocalFerry_StripPlace {
     table.pressed = { [weak self] in self?.finish() }
   }
   private func lie(in slip: Slip) {
-    (book.slot, book.corner) = (slip.convert(slip.bounds, to: table), slip.round)
+    (book.slot, book.corner) = (place(of: slip), slip.stand?.round ?? slip.round)
     book.hole = table.beside(book.slot, of: slip)
+  }
+
+  private func place(of slip: Slip) -> CGRect {
+    if let stand = slip.stand, let on = stand.on { return on.convert(stand.at, to: table) }
+    return slip.convert(slip.bounds, to: table)
   }
 
   /// The reader has found your place.
   static func open(on stage: Stage) {
-    reader = stage
+    (reader, strip) = (stage, nil)
     guard let now, !now.back, now.opened == nil, stage.spread != nil else { return }
     now.coming?.cancel()
     now.coming = Task { [weak stage] in
@@ -125,6 +207,26 @@ final class StripPlace: LocalFerry_StripPlace {
       guard let stage, let spread = stage.spread, !Task.isCancelled else { return }
       let laid = await now.lay(spread, stage.convert(stage.bounds, to: now.table))
       if laid { now.ready = true } else if !Task.isCancelled { now.finish() }
+    }
+  }
+  /// A strip is there. It goes to your page by itself, and then it's opened like a book with one page: what you can see of it.
+  static func open(on new: Strip) {
+    (reader, strip) = (nil, new)
+    guard let now, !now.back, now.opened == nil, !now.ready else { return }
+    now.coming?.cancel()
+    now.coming = Task { [weak new, weak now] in
+      var last: Strip.View?
+      while let strip = new, let taken = now, !taken.over, !Task.isCancelled {
+        if let view = strip.settled(in: taken.table) {
+          // It has to have stopped.
+          if let last, last.frame == view.frame, abs(last.top - view.top) < 0.5 {
+            if await taken.lay(view, paper: strip.paper) { taken.ready = true }
+            return
+          }
+          last = view
+        } else { last = nil }
+        try? await Task.sleep(for: .milliseconds(24))
+      }
     }
   }
   /// There's no book to open, so it goes as soon as it's up.
@@ -174,8 +276,17 @@ final class StripPlace: LocalFerry_StripPlace {
     pictures = all
     func known(_ face: Riffle.Face) -> Riffle.Face { face.picture.map { all[$0] != nil } ?? true ? face : Riffle.Face() }
     book.turning = (0..<count).map { (known(passing[$0 * 2]), known(passing[$0 * 2 + 1])) }
-    (book.rtl, book.paper) = (rtl, spread.light ? 1 : 0)
+    (book.rtl, book.paper) = (rtl, SIMD3(repeating: spread.light ? 1 : 0))
     if sides.count > 1 { (book.near, book.far) = rtl ? (sides[0], sides[1]) : (sides[1], sides[0]) } else { book.near = sides.first }
+    return true
+  }
+  private func lay(_ view: Strip.View, paper: CGColor) async -> Bool {
+    guard let print = await Self.print(view.picture, press.chip), !over, !Task.isCancelled else { return false }
+    pictures = [pictures.first ?? nil, print.texture]
+    book.near = Riffle.Landing(frame: view.frame, face: Riffle.Face(picture: 1, shape: view.frame.width / max(view.frame.height, 1)))
+    book.turning = [(Riffle.Face(), Riffle.Face()), (Riffle.Face(), Riffle.Face())]
+    let part = (paper.components ?? []).map { Float($0) }
+    book.paper = part.count > 3 ? SIMD3(part[0], part[1], part[2]) : SIMD3(repeating: part.first ?? 0)
     return true
   }
   /// Nothing writes to it once it's made, so it can go anywhere.
@@ -193,7 +304,10 @@ final class StripPlace: LocalFerry_StripPlace {
   }
   private nonisolated static func picture(_ at: String, most: Int, _ chip: MTLDevice) async -> Print? {
     guard let data = await bytes(at), let image = await unpack(data, most: most) else { return nil }
-    return (try? await MTKTextureLoader(device: chip).newTexture(cgImage: image, options: [.SRGB: false, .generateMipmaps: true])).map(Print.init)
+    return await print(image, chip)
+  }
+  private nonisolated static func print(_ image: CGImage, _ chip: MTLDevice) async -> Print? {
+    (try? await MTKTextureLoader(device: chip).newTexture(cgImage: image, options: [.SRGB: false, .generateMipmaps: true])).map(Print.init)
   }
 
   /// Shows what's underneath, from wherever it had got to.
@@ -223,9 +337,9 @@ final class StripPlace: LocalFerry_StripPlace {
     let time = CACurrentMediaTime(), quick = 1.5
     if drawn >= 2 {
       if home?.seen != true { home = Slips.find(table.cover) }
-      if gone == nil, !(Self.reader?.there ?? false) { gone = time }
+      if gone == nil, !(Self.reader?.there ?? Self.strip?.there ?? false) { gone = time }
       if closing == nil, home != nil || time - began > 0.6 { closing = time }
-      if let home { if book.hole.w == 0 || home.convert(home.bounds, to: table) != book.slot { lie(in: home) } }
+      if let home { if book.hole.w == 0 || place(of: home) != book.slot { lie(in: home) } }
     }
     let open = max(0, Riffle.open - (closing.map { time - $0 } ?? 0) * quick)
     if open == 0, shut == nil, home != nil, gone != nil { shut = time }

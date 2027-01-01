@@ -23,8 +23,8 @@ struct Riffle {
   /// Where the cover was, how round its corners are, and what to put in the gap it leaves.
   var slot = CGRect.zero, corner: CGFloat = 0, hole = SIMD4<Float>(0, 0, 0, 0)
   var rtl = false
-  /// The brightness of the paper round the page in the reader.
-  var paper: Float = 0
+  /// The colour of the paper round the page in the reader.
+  var paper = SIMD3<Float>.zero
   var cover = Face()
   /// The side you read next, and the side that's been turned over. A narrow screen has only the first.
   var near: Landing?, far: Landing?
@@ -58,7 +58,7 @@ struct Riffle {
     air.far = Float(max(room.width, room.height)) * 2.1
     air.flat = Float(grow)
     // It gets dark round the book, and then turns into the paper you read on.
-    air.dark = SIMD4(SIMD3(repeating: paper * day), night + (1 - night) * day)
+    air.dark = SIMD4(paper * day, night + (1 - night) * day)
 
     var all: [Sheet] = []
     if hole.w > 0 {
@@ -113,12 +113,12 @@ struct Riffle {
     board.corner = Float((corner / max(lying, 0.001)) * CGFloat(1 - up) + closed.width * 0.012 * CGFloat(up) * (1 - grow))
     // The inside of a cover is pale, and there's no print on it.
     board.tint = SIMD4(Shade.paper.rgb(), count == 0 ? Float(1 - grow) : 1)
-    if count > 0 { board.tint = SIMD4(simd_mix(Shade.paper.rgb(), SIMD3(repeating: paper), SIMD3(repeating: day)), 1) }
+    if count > 0 { board.tint = SIMD4(simd_mix(Shade.paper.rgb(), paper, SIMD3(repeating: day)), 1) }
     all.append(board)
 
     // On a narrow screen the pages you've turned have nowhere to lie, so they go.
     if far == nil { for i in all.indices where all[i].angle > 1.6 { all[i].fade = 1 - Float(Self.ease((u - 0.62) / 0.3)) } }
-    for i in all.indices { all[i].blank = paper }
+    for i in all.indices { all[i].blank = paper.y }
     return (air, all)
   }
 

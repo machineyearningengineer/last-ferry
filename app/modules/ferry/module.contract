@@ -71,8 +71,14 @@ module:
   view side-line:
     event slid(x: number)
     event settled(nothing: string)
-  // A strip is on the screen. It isn't a book, so one that's been taken off the shelf only fades into it.
+  // A strip is on the screen, and it opens and closes like a book. `list` is the one its pages are in, `page` is yours, and
+  // `share` is how much of the width they take, out of 100. With no list there's nothing to open onto, so a book that's been
+  // taken off the shelf fades away.
   view strip-place:
+    prop list: string
+    prop page: number
+    prop share: number
+    prop paper: string
   // The ferry. `hops` goes up for another hop.
   view hopping-boat:
     prop ink: string
@@ -83,12 +89,19 @@ module:
   view sheet-glide:
     prop stage: string
     prop calm: bool
-  // Where the big heading of a page ends. It draws nothing.
+  // Says what the thing it's in is: the "cover", "title" or "button" of a page's big heading, or the same in the bar that it
+  // folds into, which has a "route" too. It draws nothing.
   view fold-mark:
-  // Slides whatever it's inside down from its top edge as that mark goes past it, a point for a point. `list` is the page's
-  // testId, and `calm` is for somebody who doesn't want things to slide. It draws nothing.
+    prop what: string
+  // Turns the big heading into the small one as you scroll, and back. It fills the bar it's in. `list` is the page's testId, and
+  // `calm` is for somebody who doesn't want things to move: they get the bar once the big heading has gone. `round` is how round
+  // the big cover's corners are.
   view fold-bar:
     prop list: string
+    prop title: string
+    prop paper: string
+    prop rule: string
+    prop round: string
     prop calm: bool
     // All of it is there, or it isn't any more.
     event folded(on: bool)

@@ -6,9 +6,15 @@ import MetalKit
 final class Slip: ExactNativeView {
   var cover = "" { didSet { if cover != oldValue { drop(); look() } } }
   var round: CGFloat = 0, came = 0
+  /// The heading that folds says when this cover isn't drawn, or is drawn somewhere else.
+  var unseen = false, stand: Stand?
   /// Most of it is on the screen, with nothing pushed over it.
   var seen: Bool {
-    guard let all = window?.contentView, !isHiddenOrHasHiddenAncestor, bounds.width > 1 else { return false }
+    guard let all = window?.contentView, !unseen, !isHiddenOrHasHiddenAncestor, bounds.width > 1 else { return false }
+    if let stand, let on = stand.on {
+      let at = on.convert(stand.at, to: all), shown = at.intersection(all.bounds)
+      return shown.width * shown.height > at.width * at.height * 0.6
+    }
     let shown = visibleRect.intersection(convert(all.bounds, from: all))
     return shown.width * shown.height > bounds.width * bounds.height * 0.6
   }
@@ -17,6 +23,7 @@ final class Slip: ExactNativeView {
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     setAccessibilityElement(false)
+    (unseen, stand) = (false, nil)
     guard window != nil else { return }
     Slips.came(self)
     watch()
@@ -222,5 +229,20 @@ extension Slips {
     CATransaction.setDisableActions(true)
     change()
     CATransaction.commit()
+  }
+}
+
+extension Strip {
+  var there: Bool { slip.window != nil && !slip.isHiddenOrHasHiddenAncestor }
+}
+extension NSScrollView {
+  /// The part of it that's on the screen, in its own places.
+  var seen: CGRect { convert(contentView.bounds, from: contentView) }
+  var ended: Bool { contentView.bounds.maxY >= (documentView?.frame.maxY ?? 0) - 1 }
+  /// What's on it now. Nothing is drawn where there's nothing.
+  func drawn() -> CGImage? {
+    guard seen.width >= 1, seen.height >= 1, let sheet = bitmapImageRepForCachingDisplay(in: seen) else { return nil }
+    cacheDisplay(in: seen, to: sheet)
+    return sheet.cgImage
   }
 }

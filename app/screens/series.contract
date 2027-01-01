@@ -89,7 +89,8 @@ component Hero:
   view:
     column(width="100%", gap=12):
       row(gap=(wide ? 24 : 16), align-items="flex-start"):
-        column(width=(wide ? 180 : 120), flex-shrink=0):
+        column(width=(wide ? 180 : 120), flex-shrink=0, position="relative", z-index=1):
+          fold-mark(what="cover", position="absolute", left=0, top=0, width=1, height=1, aria-hidden=true)
           if picks:
             button(press=showCovers(target, "", 0), appearance="none", display="flex", position="relative", width="100%", aria-label="Choose a cover", testId="choose-cover"):
               Cover(src=src, sending=sending, part=1, small=false)
@@ -99,10 +100,12 @@ component Hero:
             Cover(src=src, sending=sending, part=1, small=false)
         column(flex=1, min-width=0, min-height=(wide && tall ? 264 : 0), gap=(wide ? 16 : 8)):
           column(gap=4):
-            if target == "":
-              text(title, class=Title, role="heading", aria-level=2, color=look.ink, letter-spacing="-0.02em", text-align="left", line-clamp=4, testId="series-title")
-            else:
-              Correct(target=target, chapter=false, title=title, number="", editing=correcting, wrong=correction_error, busy=amending, edit=editDetails, amend=amendDetails)
+            column(width="100%", position="relative", z-index=1):
+              if target == "":
+                text(title, class=Title, role="heading", aria-level=2, color=look.ink, letter-spacing="-0.02em", text-align="left", line-clamp=4, testId="series-title")
+              else:
+                Correct(target=target, chapter=false, title=title, number="", editing=correcting, wrong=correction_error, busy=amending, edit=editDetails, amend=amendDetails)
+              fold-mark(what=(target != "" && correcting == target ? "" : "title"), position="absolute", left=0, top=0, width=1, height=1, aria-hidden=true)
             if people != "":
               text(people, class=Small, color=look.sub, line-clamp=2)
             if status != "" || usual != "" || private:
@@ -118,9 +121,9 @@ component Hero:
           if wide && (begins != "" || all_is != ""):
             row(width="100%", gap=12, align-items="center"):
               if begins != "":
-                column(flex=1, min-width=0, max-width="20rem", position="relative"):
+                column(flex=1, min-width=0, max-width="20rem", position="relative", z-index=1):
                   Go(says=begins, press=press, off=!ready, id=id)
-                  fold-mark(position="absolute", left=0, bottom=0, width=1, height=1, aria-hidden=true)
+                  fold-mark(what="button", position="absolute", left=0, bottom=0, width=1, height=1, aria-hidden=true)
               if all_is != "":
                 Get(is=all_is, part=all_part, says=all_says, press=get, big=true, id="all")
           if wide:
@@ -128,16 +131,17 @@ component Hero:
       if !wide && (begins != "" || all_is != ""):
         row(width="100%", gap=12, align-items="center"):
           if begins != "":
-            column(flex=1, min-width=0, position="relative"):
+            column(flex=1, min-width=0, position="relative", z-index=1):
               Go(says=begins, press=press, off=!ready, id=id)
-              fold-mark(position="absolute", left=0, bottom=0, width=1, height=1, aria-hidden=true)
+              fold-mark(what="button", position="absolute", left=0, bottom=0, width=1, height=1, aria-hidden=true)
           if all_is != "":
             Get(is=all_is, part=all_part, says=all_says, press=get, big=true, id="all")
       if !wide:
         children
 
-// The same, once the big one has scrolled away. Nothing shows through it, and it comes down exactly as fast as the page goes
-// up, from behind the bar at the top. `list` is the page it follows.
+// The same, small, once you scroll. The big cover and name shrink into these as the page goes up, and grow back as it comes
+// down. Then the button comes in, and the route, which is also the edge of the bar. Nothing shows through it. `list` is the
+// page it follows.
 component Fold:
   props:
     list: string
@@ -147,6 +151,8 @@ component Fold:
     press: action
     ready: bool
     side: number
+    read: number
+    whole: number
   inject:
     look: Look
     reduced: bool
@@ -154,16 +160,27 @@ component Fold:
   action folded(on: bool):
     down = on
   view:
-    column(position="absolute", z-index=8, left=0, right=0, top=0, height=65, overflow="hidden", pointer-events=(down ? "auto" : "none"), inert=!down, aria-hidden=!down, testId="fold"):
-      column(width="100%", height=65, align-items="center", background-color=look.bg):
-        row(width="100%", max-width="52rem", height=64, box-sizing="border-box", padding=`0 ${side}px`, gap=12, align-items="center"):
-          column(width=32, flex-shrink=0):
-            Cover(src=src, sending=false, part=1, small=true)
-          text(title, class=Strong, color=look.ink, flex=1, min-width=0, line-clamp=1)
-          if says != "":
-            Pill(says=says, label=says, press=press, on="main", off=!ready, id="fold-read")
-        column(width="100%", height=1, background-color=look.rule)
-      fold-bar(list=list, calm=reduced, folded=folded, position="absolute", left=0, top=0, width=1, height=1, aria-hidden=true)
+    column(position="absolute", z-index=8, left=0, right=0, top=0, height=70, align-items="center", pointer-events=(down ? "auto" : "none"), aria-hidden=!down, testId="fold"):
+      fold-bar(list=list, title=title, paper=look.bg, rule=look.rule, round=look.cover_corner, calm=reduced, folded=folded, position="absolute", inset=0, aria-hidden=true)
+      row(width="100%", max-width="52rem", height=64, box-sizing="border-box", padding=`0 ${side}px`, gap=12, align-items="center"):
+        column(width=32, flex-shrink=0, position="relative", z-index=1):
+          fold-mark(what="cover", position="absolute", left=0, top=0, width=1, height=1, aria-hidden=true)
+          Cover(src=src, sending=false, part=1, small=true)
+        column(flex=1, min-width=0, position="relative", z-index=1):
+          fold-mark(what="title", position="absolute", left=0, top=0, width=1, height=1, aria-hidden=true)
+          text(title, class=Strong, color=look.ink, text-align="left", line-clamp=1)
+        if says != "":
+          column(flex-shrink=0, position="relative", z-index=1):
+            fold-mark(what="button", position="absolute", left=0, top=0, width=1, height=1, aria-hidden=true)
+            Pill(says=says, label=says, press=press, on="main", off=(!ready || !down), id="fold-read")
+      column(position="absolute", z-index=1, left=0, right=0, top=58, align-items="center", pointer-events="none", aria-hidden=true):
+        fold-mark(what="route", position="absolute", left=0, top=0, width=1, height=1, aria-hidden=true)
+        column(width="100%", max-width="52rem", box-sizing="border-box", padding=`0 ${side}px`):
+          if whole > 0:
+            Route(part=read, whole=whole, size=12)
+          else:
+            column(width="100%", height=12, justify-content="center"):
+              column(width="100%", height=1, background-color=look.rule)
 
 // A series on your shelf: the same start, then your tags, what's saved and what it's about.
 component Shelved:

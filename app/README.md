@@ -96,7 +96,7 @@ Open **More → Privacy** to review shelf access. To report a problem, choose **
 | Change direction | Left to right, right to left or one long strip. It’s kept for that series |
 | Put the right two pages side by side | A wide page, and a cover that’s called one, stand alone, and the pages around them pair up. If the wrong two still sit together, **AA**, then **Move pairs by one page**. It’s kept for that series |
 | Change how a page turns | Curl, slide, fade or none. If your phone is set to reduce motion, it fades |
-| Open a comic like a book | It’s already on. The cover lifts off the shelf and opens at your page. When you go back it closes, and lands on its cover. A tap skips it, **Open like a book** in the same settings turns it off, and it doesn’t run with reduced motion or VoiceOver. A long strip has no book to open, so its cover only lifts |
+| Open a comic like a book | It’s already on. The cover lifts off the shelf and opens at your page. When you go back it closes, and lands on its cover. A tap skips it, **Open like a book** in the same settings turns it off, and it doesn’t run with reduced motion or VoiceOver. A long strip opens the same way, onto the part of it you’re at |
 | See what’s arriving | The lamp at the top lights for active downloads or recently sent pages. **Pause downloads** stops everything arriving |
 | Check guest sharing | Open the lamp. While guests can copy, it shows how much went to guests today. **Pause guest sharing** stops new guest requests. Your own paired devices can still copy. Resuming downloads leaves guest sharing alone |
 | Pause one of them | The button beside its name. The cover still opens it, and you can read whatever is here |
