@@ -157,9 +157,11 @@ import AppKit
     helm.hover(helm.x); helm.hover(helm.x(of: 9)); helm.hover(nil); helm.hover(nil)
     helm.hover(helm.x); helm.hover(nil)
     precondition(over == [12, 13, 5, 9, 0], "still looking on the way past the handle, nothing if you start there, and nothing once you've gone: \(over)")
-    // The pages over it can be reached. Between two nothing changes, a press goes there, and off them they go at once.
+    // The pages over it can be reached. They hear how far along the pointer is all the way, a press goes there, and off them they go at once.
     let first = helm.x(of: 12), shown = CGRect(x: first - 60, y: -30, width: 120, height: 20), gap = CGRect(x: first - 60, y: -10, width: 120, height: 10)
-    helm.above = { shown.contains($0) ? .page($0.x < first ? 11 : 12, middle: first) : gap.contains($0) ? .between : .away }
+    helm.above = { shown.contains($0) ? .page($0.x < first ? 11 : 12) : gap.contains($0) ? .between : .away }
+    var along: [CGFloat] = []
+    helm.along = { along.append($0); return $0 < first ? 11 : 12 }
     func moved(_ x: CGFloat, _ y: CGFloat) -> NSEvent {
       NSEvent.mouseEvent(with: .mouseMoved, location: route.convert(NSPoint(x: x, y: y), to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!
     }
@@ -173,13 +175,15 @@ import AppKit
     precondition(all.hitTest(all.superview!.convert(on, from: all)) === ledge(), "the page behind doesn't get the press")
     precondition(all.hitTest(all.superview!.convert(all.convert(NSPoint(x: first, y: 24), from: route), from: all)) === route, "the route still gets its own")
     ledge()!.mouseMoved(with: moved(first - 30, -20))
-    precondition(over == [12, 11] && heard().isEmpty)
+    precondition(over == [12, 11] && along == [first, first - 30] && heard().isEmpty)
+    ledge()!.mouseMoved(with: moved(first - 31, -20))
+    precondition(over == [12, 11] && along.last == first - 31, "a little further is heard too")
     let over11 = ledge()!
     over11.mouseDown(with: moved(first - 30, -20)); over11.mouseUp(with: moved(first - 30, -20))
     precondition(heard() == ["go 11"] && over.last == 0 && ledge() == nil, "it goes there: \(over)")
     show(5, 6); route.mouseMoved(with: moved(first, 24)); ledge()!.mouseMoved(with: moved(first, -200))
     precondition(over.last == 0 && ledge() == nil && heard().isEmpty, "off them they go")
-    helm.above = { _ in .away }
+    (helm.above, helm.along) = ({ _ in .away }, { _ in nil })
     // Starred pages are lights on it, where those pages are.
     helm.mark([3, 18, 40])
     let lights = helm.root.sublayers![2] as! CAShapeLayer

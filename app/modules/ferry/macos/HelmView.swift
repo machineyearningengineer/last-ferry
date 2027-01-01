@@ -123,7 +123,7 @@ final class Ledge: NSView {
     all.addSubview(self, positioned: .above, relativeTo: nil)
   }
   private func spot(_ event: NSEvent) -> Helm.Spot { route.map { $0.helm.above($0.convert(event.locationInWindow, from: nil)) } ?? .away }
-  private func page(_ event: NSEvent) -> Int? { if case .page(let page, _) = spot(event) { page } else { nil } }
+  private func page(_ event: NSEvent) -> Int? { if case .page(let page) = spot(event) { page } else { nil } }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
     guard let route, let superview else { return nil }
