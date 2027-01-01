@@ -64,7 +64,9 @@ The copies are usually still out there. Readers have them on phones and disks. T
 + *Nobody can find them.* The address people know is the one that’s gone.
 + *Handing them on is work.* Somebody has to collect everything, host it and tell people.
 
-Last Ferry is about the first two, so that the third can happen by itself. The publisher signs a list of what they made. After that it doesn’t matter where the pages come from, because each one can be checked against the list.
+We want five things for the people who keep those copies. A library should be theirs without us. A series should outlive whoever first shared it. Any home should be able to pass it on. People should be able to keep a series going together. And none of it should need explaining. @next says how far we are from each.
+
+Last Ferry is about the first two reasons, so that the third can happen by itself. The publisher signs a list of what they made. After that it doesn’t matter where the pages come from, because each one can be checked against the list.
 
 = Two names <names>
 
@@ -372,7 +374,7 @@ What we’ve chosen differently:
 
 The price is that we can’t find strangers without a beacon that somebody runs, where BitTorrent’s table can.
 
-= What’s next
+= What’s next <next>
 
 #figure(
   table(
@@ -383,10 +385,35 @@ The price is that we can’t find strangers without a beacon that somebody runs,
     [Hard to kill], [We switch off four of six companies in a live test, and every page still opens],
     [Not ours any more], [Somebody else’s ferry joins, using only our documents],
   ),
-  caption: [The plan. Copying, checking and mending work today, on one computer and in an app on a simulator.],
+  caption: [The plan. Copying, checking and mending work today between computers that can reach each other, and in the Apple apps.],
 )
 
-Before the first step is finished we still need a way to reach a home behind a router, and the test with two real homes. Before any of it is final, we need pieces inside very big files so a film can start before it’s all here, a way to take things back, and somebody outside the project to try to break it.
+#figure(
+  table(
+    columns: (auto, 1fr, 1fr),
+    table.header([*We want*], [*It works when*], [*Today*]),
+    [Ownership], [You delete the program and its data, and get your books, places and notes back from ordinary files], [Books are ordinary files. Places in chapters read from a server can’t be written out yet],
+    [Resilience], [One of three homes goes for good. The others are told what has too few copies left, and everything still opens], [Repair works. Ferry says what has no second copy, and who else listed it],
+    [Distribution], [Two homes behind ordinary routers share with no settings changed], [One of them has to open a port],
+    [Community], [Two homes keep a series and its discussion going for a month, and no other computer holds either], [Discussions are signed, in a folder people pass around],
+    [Cool to use], [Somebody who’s never opened a terminal does all of that alone], [Reading does, and so does inviting somebody on the same network. Sharing further starts in a terminal],
+  ),
+  caption: [What we stand for, and the test for each. None has been passed on real devices by people who aren’t us.],
+)
+
+== What we still have to prove
+
+*These are bets, not results,* so none has a claim number.
+
+- A home can share a library with no company in the middle that can read it.
+- Friends who promise to keep a series for each other keep it longer than a site does.
+- Somebody else’s program, written from this paper, takes our pages and refuses changed ones.
+- One small set of rules can run on a phone, a computer and in a browser, and give the same answer.
+- A library can move to a new fingerprint before SHA-256 gets weak, and every old link still opens.
+- Two phones can hand over a chapter with no internet.
+- Strangers can help without learning what anybody reads.
+
+Before the first step is finished we still need a way to reach a home behind a router with no settings changed, and the test with two real homes. Before any of it is final, we need pieces inside very big files so a film can start before it’s all here, a way to take things back, and somebody outside the project to try to break it.
 
 If you can write a program that opens a release from @two and the lists below, you’ve built a reader. That’s the test of whether this paper is any good.
 

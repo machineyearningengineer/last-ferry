@@ -14,6 +14,17 @@
 | Fleet | Everyone carrying the same release | Swarm |
 | Release | One chapter, exactly as published | Immutable artifact |
 
+## Talking about the project
+
+| Word | It means | Where |
+|---|---|---|
+| Pillars | What we stand for. Ownership, resilience, distribution, community, cool to use | [The plan](plan.md#what-we-stand-for) |
+| Layers | Who decides. Core, engine, door, app | [Inside Ferry](architecture.md#the-layers) |
+| Foundations | What’s underneath and has to be exactly right | [Inside Ferry](architecture.md#the-foundations) |
+| Bets | What we have to prove | [The plan](plan.md#what-we-have-to-prove) |
+
+Say “core”, not “kernel”. Say what a pillar does today and what its test is. Never say one is finished because the code is.
+
 ## Privacy choices
 
 Name who can see or do something. For example, “Only people you invite can copy this shelf” tells a reader who has access. Avoid “private mode” or “anonymous”. Explain what a source still sees before asking somebody to share or download.
