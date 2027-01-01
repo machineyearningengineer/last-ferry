@@ -126,10 +126,21 @@ struct Leaf {
     slot.trim = inked[page.print] ?? Trim.whole
     return [slot]
   }
+  /// Pages that couldn't be fetched or drawn, which isn't the same as not being here yet.
+  private var lost: Set<String> = []
   private func bytes(_ print: String) async -> Data? {
-    if StreamPages.online(print) { return try? await StreamPages.shared.bytes(print) }
+    if StreamPages.online(print) {
+      let data = try? await StreamPages.shared.bytes(print)
+      if data == nil { lost.insert(print) }
+      return data
+    }
     guard let url = URL(string: "\(base)/f/\(print)") else { return nil }
-    return try? await URLSession.shared.data(from: url).0
+    switch await Asked.once(url) {
+    case .here(let data): return data
+    case .coming: lost.remove(print)
+    case .lost: lost.insert(print)
+    }
+    return nil
   }
   func get(_ print: String) async -> CGImage? {
     if let image = await drawn(print) {
@@ -143,25 +154,30 @@ struct Leaf {
     let task = coming[print] ?? Task {
       guard let data = await bytes(print) else { return nil }
       words[print] = await Task.detached { PageWords.read(data) }.value
-      return await unpack(data)
+      let image = await unpack(data)
+      if image == nil { lost.insert(print) }
+      return image
     }
     coming[print] = task
     let image = await task.value
     coming[print] = nil
     if let image {
+      lost.remove(print)
       ready.setObject(image, forKey: print as NSString)
       if Shapes.shared.add(print, wide: image.width, tall: image.height) { shaped() }
     }
     return image
   }
   /// A page that may still be on its way, looked for again for as long as somebody `waits`. `late` is called once, if it
-  /// wasn't here the first time.
-  func get(_ print: String, waits: () -> Bool, late: () -> Void) async -> CGImage? {
-    var told = false, pause = 400
+  /// wasn't here the first time, and `lose` once if it's been asked for four times and isn't just on its way.
+  func get(_ print: String, waits: () -> Bool, late: () -> Void, lose: () -> Void) async -> CGImage? {
+    var told = false, gone = false, pause = 400, goes = 0
     while waits() {
       if let image = await get(print) { return image }
       if !told { late() }
       told = true
+      goes = lost.contains(print) ? goes + 1 : 0
+      if goes == 4, !gone { lose(); gone = true }
       // Our own engine can be asked often. Somebody's server is given longer each time.
       if StreamPages.online(print) { pause = min(30_000, pause * 3) }
       try? await Task.sleep(for: .milliseconds(pause))

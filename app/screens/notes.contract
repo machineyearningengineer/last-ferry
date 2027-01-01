@@ -1,6 +1,6 @@
 // What you write, highlight and draw on a page. It's kept apart from the comic, and guests never see it.
 use Noted, Notebook, NotePage, Said, Written from "./shapes.contract"
-use NightNote, Pale, Pill, Plain, Quiet, Round, Tool from "../look/parts.contract"
+use NightNote, Pale, Picture, Pill, Plain, Quiet, Round, Tool from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 use { page-desk, Lit } from "local/ferry"
 
@@ -298,7 +298,8 @@ component NotesList:
       for n in all key=n.id:
         button(press=open(n.release, n.page), appearance="none", width="100%", testId=`note-${n.id}`):
           row(gap=12, padding=`8px ${edge}px 8px 20px`, align-items="center", width="100%", height=86, box-sizing="border-box"):
-            image(`${at}/f/${n.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")
+            column(width=48, flex-shrink=0):
+              Picture(src=`${at}/f/${n.print}`, wide=48, tall=70, whole=false, corner=look.cover_corner, behind="transparent", says="", color=look.sub, edged=true)
             column(flex=1, min-width=0, align-items="flex-start"):
               text(note_says(n), class=Strong, line-clamp=2, text-align="left")
               text(`${n.title}, page ${n.page}`, class=Small, color=look.sub, line-clamp=1)

@@ -19,6 +19,7 @@ answer call "uninvite" with true
 answer call "join" with {"with":"Desk","heard":3,"others":[]}
 answer call "hold" with true
 answer call "bare" with true
+answer call "reach__module" with true
 answer call "resume" with true
 answer call "forget" with true
 answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
@@ -1610,6 +1611,23 @@ test "it says what went wrong":
   fail call "home" as unavailable times 1
   clock data
   expect tree has "broken"
+
+test "when pictures can't be reached it says so once, and puts itself right":
+  answer call "reach__module" with false
+  clock data
+  clock +10
+  clock data
+  expect tree has "pictures-held"
+  expect state picture_turn == 0
+  tap "notice-hide"
+  expect tree missing "pictures-held"
+  answer call "reach__module" with true
+  clock +4000
+  clock data
+  expect state pictures_held == false
+  // Everything that's missing is asked for again, and the next time is news.
+  expect state picture_turn == 1
+  expect state held_hidden == false
 
 test "the shelf fills while Ferry is still looking, and never says it's empty before it knows":
   answer call "shelf" with {"series":[],"next":null}

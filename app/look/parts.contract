@@ -81,6 +81,75 @@ component Lamp:
     column(width=26, height=26, box-sizing="border-box", border-radius=99, background-color=look.night, align-items="center", justify-content="center", aria-hidden=true):
       Drawn(name="icon.lit", size=16, color=look.lamp)
 
+// The edge of a picture that isn't there, and words if there's room for them. Dashed, like everything still ahead.
+component Lost:
+  props:
+    says: string
+    color: string
+    corner: string
+    // Taller than the window, so the words go where you come to them.
+    long: bool
+  derive r = min(27, parseNumber(first(corner.split("px")) ?? "") ?? 8)
+  derive from = max(r, 7) + 4
+  view:
+    column(position="absolute", inset=0, box-sizing="border-box", align-items="center", justify-content=(long ? "flex-start" : "center"), padding=(long ? "64px 8px 8px" : "8px"), pointer-events="none", aria-hidden=true):
+      column(position="absolute", left=from, right=from, top=0, height=2):
+        Dashes(color=color, down=false, up=false)
+      column(position="absolute", left=from, right=from, bottom=0, height=2):
+        Dashes(color=color, down=false, up=false)
+      column(position="absolute", left=0, top=from, bottom=from, width=2):
+        Dashes(color=color, down=true, up=false)
+      column(position="absolute", right=0, top=from, bottom=from, width=2):
+        Dashes(color=color, down=true, up=false)
+      Bend(r=r, color=color, turn="0deg", left="0px", right="auto", top="0px", bottom="auto")
+      Bend(r=r, color=color, turn="90deg", left="auto", right="0px", top="0px", bottom="auto")
+      Bend(r=r, color=color, turn="180deg", left="auto", right="0px", top="auto", bottom="0px")
+      Bend(r=r, color=color, turn="270deg", left="0px", right="auto", top="auto", bottom="0px")
+      if says != "":
+        text(says, class=Small, color=color, text-align="center")
+
+// Any picture that comes from the engine, as wide as what it's in. One that doesn't come leaves its edge, and it's asked for
+// again, a little later each time. Nobody has to press anything. Ferry's own views do the same in `Lost.swift`.
+component Picture:
+  props:
+    src: string
+    wide: number
+    tall: number
+    // All of it, rather than enough to fill the space.
+    whole: bool
+    corner: string
+    behind: string
+    // Only for one with room for words.
+    says: string
+    color: string
+    // Not when somebody already draws the edge.
+    edged: bool
+  inject:
+    pictures_held: bool
+    picture_turn: number
+    picture_since: number
+    pictureLost: action
+  state came_on = 0
+  state here = false
+  state lost = false
+  // A new address each time, because a phone won't ask for one that failed until it has waited. One that's here keeps its own.
+  derive turn = here ? came_on : lost ? picture_turn : picture_since
+  derive empty_here = src == "" || (!here && (lost || pictures_held))
+  action came:
+    came_on = turn
+    here = true
+    lost = false
+  action failed(why: string):
+    here = false
+    lost = true
+    pictureLost()
+  view:
+    column(width="100%", aspect-ratio=(wide / tall), position="relative", border-radius=corner, background-color=(empty_here ? "transparent" : behind)):
+      if src != "":
+        image((turn > 0 && src.startsWith("http") ? `${src}?${turn}` : src), width="100%", aspect-ratio=(wide / tall), object-fit=(whole ? "contain" : "cover"), border-radius=corner, load=came, error=failed, aria-label="")
+      if empty_here && edged:
+        Lost(says=says, color=color, corner=corner, long=(tall > wide * 2))
+
 // Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the
 // bottom like the tide, and only moves when a page arrives.
 component Cover:
@@ -99,28 +168,25 @@ component Cover:
     column(width="100%", position="relative"):
       if part < 1:
         column(width="100%", aspect-ratio="600 / 880"):
-          svg(viewBox="0 0 150 220", width="100%", aspect-ratio="150 / 220", color=look.sub, position="absolute", left=0, top=0, aria-hidden=true):
-            if corner == "0px":
-              path(d="M1 1H149V219H1Z", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
-            else:
-              path(d="M9 1H141A8 8 0 0 1 149 9V211A8 8 0 0 1 141 219H9A8 8 0 0 1 1 211V9A8 8 0 0 1 9 1Z", fill="none", stroke="currentColor", stroke-width=2, stroke-dasharray="6 4")
+          Lost(says="", color=look.sub, corner=corner, long=false)
           // One box slides up as the picture inside it slides down, so the picture stays still and more of it shows.
           if src != "":
             column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)")):
               if inked:
                 cover-art(cover=src, round=corner, whole=false, width="100%", aspect-ratio="600 / 880", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-hidden=true)
               else:
-                image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-label="")
+                column(width="100%", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)")):
+                  Picture(src=src, wide=600, tall=880, whole=false, corner=corner, behind="transparent", says="", color=look.sub, edged=false)
           if part > 0:
             column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), gap=4, aria-hidden=true):
               Dashes(color=look.ink, down=false, up=false)
               column(margin="0 8px"):
                 Dashes(color=look.ink, down=false, up=false)
       else:
-        if inked:
+        if inked && src != "":
           cover-art(cover=src, round=corner, whole=false, width="100%", aspect-ratio="600 / 880", border-radius=corner, background-color=look.rule, aria-hidden=true)
         else:
-          image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
+          Picture(src=src, wide=600, tall=880, whole=false, corner=corner, behind=look.rule, says=(small ? "" : src == "" ? "No cover" : "Didn’t load"), color=look.sub, edged=true)
       // So its book can be taken from here.
       if src != "":
         cover-place(cover=src, round=corner, position="absolute", inset=0, aria-hidden=true)
@@ -405,19 +471,18 @@ component Head:
 style Entry
   width="100%" min-height=54 box-sizing="border-box" padding="0 20px" border-width=0
 
-// One corner of a field. Only `Stub` needs it. It's solid, because a Mac can't dash a shape that follows the theme.
+// One corner of a dashed edge. Only `Stub` and `Lost` need it. It's solid, because a Mac can't dash a shape that follows the theme.
 component Bend:
   props:
     r: number
+    color: string
     turn: string
     left: string
     right: string
     top: string
     bottom: string
-  inject:
-    look: Look
   view:
-    svg(viewBox="0 0 27 27", width=27, height=27, color=look.rule, position="absolute", left=left, right=right, top=top, bottom=bottom, rotate=turn, pointer-events="none", aria-hidden=true):
+    svg(viewBox="0 0 27 27", width=27, height=27, color=color, position="absolute", left=left, right=right, top=top, bottom=bottom, rotate=turn, pointer-events="none", aria-hidden=true):
       path(d=(r < 7 ? "M7 1H1V7" : `M${r} 1A${r - 1} ${r - 1} 0 0 0 1 ${r}`), fill="none", stroke="currentColor", stroke-width=2)
 
 // The edge of a ticket, round whatever you fill in: dashes are what's still ahead. They're drawings, because a Mac paints a
@@ -444,10 +509,10 @@ component Stub:
           Dashes(color=look.rule, down=true, up=false)
         column(position="absolute", right=0, top=from, bottom=from, width=2, pointer-events="none", aria-hidden=true):
           Dashes(color=look.rule, down=true, up=false)
-      Bend(r=r, turn="0deg", left="0px", right="auto", top="0px", bottom="auto")
-      Bend(r=r, turn="90deg", left="auto", right="0px", top="0px", bottom="auto")
-      Bend(r=r, turn="180deg", left="auto", right="0px", top="auto", bottom="0px")
-      Bend(r=r, turn="270deg", left="0px", right="auto", top="auto", bottom="0px")
+      Bend(r=r, color=look.rule, turn="0deg", left="0px", right="auto", top="0px", bottom="auto")
+      Bend(r=r, color=look.rule, turn="90deg", left="auto", right="0px", top="0px", bottom="auto")
+      Bend(r=r, color=look.rule, turn="180deg", left="auto", right="0px", top="auto", bottom="0px")
+      Bend(r=r, color=look.rule, turn="270deg", left="0px", right="auto", top="auto", bottom="0px")
 
 // A note uses the same paper and edge as a short field. Return adds a line.
 component NoteField:

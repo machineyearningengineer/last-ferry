@@ -57,11 +57,18 @@ final class LeafView: Sheet {
         } else {
           // The number holds its place until it's here.
           Task { [weak self, weak sheet, pages] in
-            var number: NSTextField?
-            let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.words("\(page.at)", on: sheet, dark: dark) } })
+            var number: NSTextField?, mark: LostMark?
+            let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.words("\(page.at)", on: sheet, dark: dark) } },
+              lose: {
+                guard let sheet else { return }
+                number?.removeFromSuperview()
+                mark = LostMark("Page \(page.at) didn’t load.\nTrying again.", dark: dark, scale: sheet.window?.backingScaleFactor ?? 2)
+                mark.map { $0.frame = sheet.bounds; $0.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]; sheet.layer?.addSublayer($0) }
+              })
             guard let image else { return }
             self?.show(image, i)
             number?.removeFromSuperview()
+            mark?.removeFromSuperlayer()
           }
         }
       }
