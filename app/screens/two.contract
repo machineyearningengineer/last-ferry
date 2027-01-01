@@ -5,7 +5,7 @@ use Dial from "../look/choice.contract"
 use Round, Stub, stageOn from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 use trouble, way_out from "../look/trouble.contract"
-use { give, side-line, steer, PageSize, Spot } from "local/ferry"
+use { give, side-line, steer, PageSize, Slide, Spot } from "local/ferry"
 
 
 members App:
@@ -175,6 +175,16 @@ members App:
       twoSave(two_total, false)
   action twoScroll(way: number):
     scrollIntoView("strip-two", `${max(1, two_top)}`, behavior="smooth", offset=(two_gone + way * screen.height * leap_part))
+  action twoSlid(to: Slide):
+    let n = to.page
+    if two_ready && n >= 1 && n <= two_total:
+      two_on = true
+      scrollIntoView("strip-two", `${n}`, offset=to.down)
+      if to.done:
+        two_here = n
+        two_last = n
+        two_skipped = true
+        twoSave(n, true)
   action twoTouched(e: MouseEvent):
     let toward = taps ? tap_way(e.clientY, screen.height) : 0
     two_on = true
@@ -270,6 +280,7 @@ component Beside:
     rested: action
     ended: action
     touched: action
+    slid: action
     previous: action
     next: action
     discuss: action
@@ -300,7 +311,7 @@ component Beside:
   view:
     column(position="absolute", inset=0, overflow="hidden", background-color=(paper == "white" ? look.pale : look.night), testId="side-reader"):
       if ready:
-        Reader(list="strip-two", sizes=sizes, measure=measure, discuss=discuss, it=it, absent=absent, at=at, kept=kept, kept_on=kept_on, wide=false, pair=false, page=page, jumps=jumps, on=on, style=(style == "curl" ? "slide" : style), paper=paper, taps=taps, trim=trim, share=100, loose=false, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
+        Reader(list="strip-two", sizes=sizes, measure=measure, discuss=discuss, it=it, absent=absent, at=at, kept=kept, kept_on=kept_on, wide=false, pair=false, page=page, jumps=jumps, on=on, style=(style == "curl" ? "slide" : style), paper=paper, taps=taps, trim=trim, share=100, loose=false, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, moved=moved, rested=rested, ended=ended, touched=touched, next=next, bars=bars, stars=it.marks.slice(0, 5000), slid=slid)
         if dim > 0:
           column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true)
       if bars || wrong || unsaved:

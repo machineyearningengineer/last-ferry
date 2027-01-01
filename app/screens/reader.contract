@@ -4,7 +4,7 @@ use Menu, MenuRow, MenuTear, row_tall from "../look/menu.contract"
 use Go, NumberField, Pale, Pill, Round, chevron from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use book_keys from "./keys.contract"
-use { book-pages, give, long-page, page-marks, strip-place, PageSize, Spot } from "local/ferry"
+use { book-pages, give, long-page, page-marks, strip-place, strip-route, PageSize, Slide, Spot } from "local/ferry"
 
 // A page covers an interval. In a 100-page chapter the 50% boundary starts page 51.
 fn pageAtPercent(total: number, percent: number) -> number = min(total, 1 + floor(total * percent / 100))
@@ -240,6 +240,7 @@ members App:
     skipped = false
     sliding = false
     placed = false
+    slid_from = 0
     back_to = 0
     drag = 0
     over_page = 0
@@ -460,6 +461,25 @@ members App:
   action ended:
     if ready && !previewing_link && total > 0 && absent.isEmpty():
       savePage(total, false)
+  // The strip's scroll bar. The controls go while it's held, and letting go far from where it was can be taken back.
+  state slid_from = 0
+  action slid(to: Slide):
+    let n = to.page
+    if ready && n >= 1 && n <= total:
+      let began = slid_from == 0 ? on : slid_from
+      slid_from = to.done ? 0 : began
+      scrollIntoView("strip", `${n}`, offset=to.down)
+      if to.done:
+        previewing_link = false
+        if (n - began) * (n - began) > 4:
+          back_to = began
+          bars = true
+        here = n
+        last = n
+        skipped = true
+        savePage(n, true)
+      else:
+        bars = false
   // A tap near the top or the bottom scrolls. It's most of a screen unless you say so, so the last lines you read are still there.
   action touched(e: MouseEvent):
     let toward = taps ? tap_way(e.clientY, screen.height) : 0
@@ -515,13 +535,17 @@ component Reader:
     touched: action
     next: action
     discuss: action
+    // The controls are showing.
+    bars: bool
+    stars: number[5000]
+    slid: action
   inject:
     hushed: bool
     look: Look
   view:
     if it.way == "down":
       strip-place(list=list, page=on, share=share, paper=(paper == "white" ? look.pale : look.night), position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true, sized=shortcut)
-      list(id=list, virtualized=true, listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId=list):
+      list(id=list, virtualized=true, scrollbar-width="none", listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId=list):
         for s in it.all.map(p => Strip(id=`${p.at}`, page=some(p))).concat([Strip(id="end", page=none)]) key=s.id:
           column(width="100%"):
             match s.page:
@@ -548,6 +572,8 @@ component Reader:
                   if it.after != none:
                     column(width="100%", max-width="22rem"):
                       Go(says="Go on", press=next, off=false, id="go-on")
+      // The route under the page says the same to VoiceOver and the keys.
+      strip-route(slid=slid, list=list, share=share, rows=it.book, sizes=sizes.map(m => `${m.ratio} ${m.key}`).join("\n"), stars=stars.map(n => `${n}`).join(" "), kept=kept, pale=look.pale, night=look.night, face=look.font, up=bars, patient=((it.release ?? "").startsWith("online.")), position="absolute", top=64, right=0, bottom=40, width=36, pointer-events="none", aria-hidden=true, testId=`${list}-side`)
     else:
       book-pages(keys=(hushed ? "" : book_keys()), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, position="absolute", inset=0, testId="book")
 
