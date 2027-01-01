@@ -170,21 +170,21 @@ private extension ExactNativeView {
 
   /// No, if somebody can't see it or doesn't want it, or the cover isn't on the screen.
   static func take(_ cover: String) async -> Bool {
-    guard now == nil, !Table.calm, Slips.find(cover) != nil, let press = await Slips.press.value, let picture = await Self.picture(cover, most: 1400, tint: CoverTint.now, press.chip)?.texture else { return false }
+    guard now == nil, !Table.calm, Slips.find(cover) != nil, let (press, print) = await Self.printed(cover, within: .milliseconds(600)) else { return false }
     // It may have been scrolled away since.
     guard now == nil, let slip = Slips.find(cover), let table = Table(over: slip, cover: cover, back: false, chip: press.chip) else { return false }
-    let taken = Taken(press, table, picture)
+    let taken = Taken(press, table, print.texture)
     taken.lie(in: slip)
-    // It's a picture of where you were, and drawing is what takes it away. If nothing gets drawn, what you opened still shows.
-    Task { try? await Task.sleep(for: .seconds(Riffle.lift + taken.patience + Riffle.open + 1.5)); taken.finish() }
+    taken.finish(after: Riffle.lift + taken.patience + Riffle.open + 1.5)
     shape = taken.book.slot.width / max(taken.book.slot.height, 1)
     return true
   }
   /// Closes the book that's being read. Once this has answered, what's underneath can change without being seen.
   static func put(_ cover: String) async -> Bool {
-    guard now == nil, !Table.calm, reader?.spread != nil || strip?.there == true, let press = await Slips.press.value, let picture = await Self.picture(cover, most: 1400, tint: CoverTint.now, press.chip)?.texture else { return false }
+    guard now == nil, !Table.calm, reader?.spread != nil || strip?.there == true, let (press, print) = await Self.printed(cover, within: .milliseconds(350)) else { return false }
     guard now == nil, let under: ExactNativeView = reader ?? strip?.slip, let table = Table(over: under, cover: cover, back: true, chip: press.chip) else { return false }
-    let taken = Taken(press, table, picture)
+    let taken = Taken(press, table, print.texture)
+    taken.finish(after: 2 + Riffle.lift + 0.5)
     let size = CGSize(width: 200 * shape, height: 200)
     taken.book.slot = CGRect(x: table.bounds.midX - size.width / 2, y: table.bounds.midY - size.height / 2, width: size.width, height: size.height)
     taken.coming = Task {
@@ -359,6 +359,18 @@ private extension ExactNativeView {
     (try? await MTKTextureLoader(device: chip).newTexture(cgImage: image, options: [.SRGB: false, .generateMipmaps: true])).map(Print.init)
   }
 
+  /// A cover and what draws it, if they come in time. After that the page changes without its book.
+  private static func printed(_ cover: String, within limit: Duration) async -> (Press, Print)? {
+    let both = await Waiting.within(limit) { () -> (Press, Print)? in
+      guard let press = await Slips.press.value, let print = await picture(cover, most: 1400, tint: CoverTint.now, press.chip) else { return nil }
+      return (press, print)
+    }
+    return both ?? nil
+  }
+  /// Drawing is what takes it away. If nothing gets drawn, this does.
+  private func finish(after seconds: Double) {
+    Task { try? await Task.sleep(for: .seconds(seconds)); finish() }
+  }
   /// Shows what's underneath, from wherever it had got to.
   private func finish() {
     guard !over else { return }

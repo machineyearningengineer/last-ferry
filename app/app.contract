@@ -2141,20 +2141,23 @@ component App:
   mutation put_back as shape bool then putDown
     on failed(e):
       putDown()
-  // You may have left some other way by now.
+  // The page that’s being put away. An answer that comes late must not close whatever is there by then.
+  state putting = ""
   action putDown:
-    if top(nav).name == "read":
+    if putting != "" && putting == active_screen:
       leave()
+    putting = ""
   action back:
     if menu != "":
       closeMenu()
     elif desk > 0 && top(nav).name == "read":
       closeDesk()
-    elif top(nav).name == "read" && ((opens && in_hand != "" && !pane_open) || hugging):
+    elif top(nav).name == "read" && ((opens && in_hand != "" && !pane_open) || hugging) && putting != active_screen:
       offerSeen()
-      // The window is the shelf’s own again before the shelf is, whether or not there’s a book to close.
-      if !pending(put_back):
-        send put_back = put(cover=(opens && in_hand != "" ? art(at, some(in_hand)) : ""))
+      // The window is the shelf’s own again before the shelf is, whether or not there’s a book to close. Going back a second time
+      // doesn’t wait for either.
+      putting = active_screen
+      send put_back = put(cover=(opens && in_hand != "" ? art(at, some(in_hand)) : ""))
     else:
       leave()
   // What you typed for one place isn't kept for the next.
@@ -2218,6 +2221,8 @@ component App:
       stage_to = ""
   action leave:
     forgetTyped()
+    // A chapter that was about to open doesn’t, once you’ve gone back.
+    next_up = ""
     stage_to = ""
     cover_target = ""
     looking_for = ""
@@ -2308,7 +2313,7 @@ component App:
                 column(width=rail_wide, opacity=(resizing == "rail" && shutting ? 0.4 : 1), flex-shrink=0, min-height=0, box-sizing="border-box", background-color=look.bg, position="relative", z-index=2, animation=(reduced ? "none" : "leftIn 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), testId="docked")
                   Edge(right=true, held=(resizing == "rail"), says="Drag to resize the list", slid=pullRail, settled=letRail, rise=(file_progress != "" ? 0 : bar_tall), id="rail-edge")
                   Rail(sources=hosts, browse_source=browseSource, connect=toServers, hold=placeMenu, all=parts_out, show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
-              column(flex=1, min-width=0, min-height=0, background-color=look.bg, -exact-layout-transition=(mac && !reduced && resizing == "" ? "240ms cubic-bezier(0.45, 0, 0.1, 1)" : "none"), pointer-events=(crossing ? "none" : "auto")):
+              column(flex=1, min-width=0, min-height=0, background-color=look.bg, -exact-layout-transition=(mac && !reduced && resizing == "" ? "240ms cubic-bezier(0.45, 0, 0.1, 1)" : "none")):
                 if piled && !broken && !empty:
                   Filters(it=looked_for, on=filtering, making=making_tab, whole=whole, within=(visiting != "" || show == "" ? "" : place_name), staged=(visiting == "" && ["updated", "reading", "new", "read"].includes(show)), tab=tab_same, was=tab_open, side=side, mac=mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, clear=clearFilters, hide=compose)
                 elif can_filter && !filter_in_bar:
