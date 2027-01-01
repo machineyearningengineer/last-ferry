@@ -425,7 +425,7 @@ component There:
                       button(press=close_place, appearance="none", class=Touch, testId="close-comparison"):
                         text("Close", class=Small, color=look.sub)
         if series || asking:
-          Fold(list="chapter-list", src="", title=heading, says=(begins.startsWith("Continue") || begins.startsWith("Next") ? "Continue" : begins), press=begin, ready=!asking, side=side)
+          Fold(list="chapter-list", src="", title=heading, says=(begins.startsWith("Continue") || begins.startsWith("Next") ? "Continue" : begins), press=begin, ready=!asking, side=side, read=begun.read, whole=(asking ? 0 : things.length + (more ? 1 : 0)))
     elif asking:
       column(flex=1, align-items="center", justify-content="center", padding=32, testId="there-loading"):
         text("Loading…", color=look.sub, role="status")

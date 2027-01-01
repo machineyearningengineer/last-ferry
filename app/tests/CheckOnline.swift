@@ -2,13 +2,15 @@ import AppKit
 
 // Only what the two files under test ask of the app around them.
 typealias ExactNativeView = NSView
-@MainActor class LocalFerry_FoldMark { typealias Props = Void; var view: ExactNativeView { NSView() }; func update(_ props: Props) {} }
+@MainActor class LocalFerry_FoldMark { struct Props { var what: String }; var view: ExactNativeView { NSView() }; func update(_ props: Props) {} }
 @MainActor class LocalFerry_FoldBar {
-  struct Props { var list: String, calm: Bool }
+  struct Props { var list: String, title: String, paper: String, rule: String, round: String, calm: Bool }
   var view: ExactNativeView { NSView() }
   func update(_ props: Props) {}
   func emitFolded(_ on: Bool) throws {}
 }
+
+enum Paint { static func read(_ said: String, dark: Bool) -> CGColor { .black } }
 
 final class Page: NSView { override var isFlipped: Bool { true } }
 
@@ -106,38 +108,67 @@ final class Page: NSView { override var isFlipped: Bool { true } }
     print("Both of the ways places were kept before still open, and a chapter has one place wherever it's listed.")
   }
 
-  /// A page scrolled a point at a time. The header has to be where the page is before anything is drawn.
+  /// A page scrolled half a point at a time, there and back. Everything has to be where the page is before anything is drawn.
   @MainActor static func header() {
     _ = NSApplication.shared
-    for calm in [false, true] {
+    for (calm, button, drawn) in [(false, true, true), (false, false, true), (true, true, true), (false, true, false)] {
       let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
-      let root = Page(frame: NSRect(x: 0, y: 0, width: 600, height: 500)), top: CGFloat = 52, height: CGFloat = 65
+      let root = Page(frame: NSRect(x: 0, y: 0, width: 600, height: 500)), top: CGFloat = 52
       window.contentView = root
       let scroll = NSScrollView(frame: NSRect(x: 0, y: top, width: 600, height: 448)), page = Page(frame: NSRect(x: 0, y: 0, width: 600, height: 4000))
       scroll.documentView = page; scroll.setAccessibilityIdentifier("chapters"); scroll.contentView.postsBoundsChangedNotifications = true
-      root.addSubview(scroll)
-      let mark = Turn(frame: NSRect(x: 0, y: 219, width: 1, height: 1)); page.addSubview(mark)
-      let box = Page(frame: NSRect(x: 0, y: top, width: 600, height: height)), holder = Page(frame: NSRect(x: 0, y: 0, width: 1, height: 1)), crease = Crease(frame: holder.bounds)
-      box.wantsLayer = true; root.addSubview(box); box.addSubview(holder)
+      let slide = Page(frame: NSRect(x: 0, y: top, width: 600, height: 70)), holder = Page(frame: slide.bounds), crease = Crease(frame: slide.bounds)
+      for one in [scroll, slide] { root.addSubview(one) }
+      slide.wantsLayer = true; slide.addSubview(holder); holder.addSubview(crease)
+      @discardableResult func put(_ what: String, _ frame: NSRect, in view: NSView, says: String = "", size: CGFloat = 0) -> NSView {
+        let box = Page(frame: frame), around = Page(frame: NSRect(x: 0, y: 0, width: 1, height: 1)), mark = Turn(frame: around.bounds)
+        box.wantsLayer = true; view.addSubview(box)
+        if says != "" { let words = NSTextField(labelWithString: says); (words.font, words.frame) = (.boldSystemFont(ofSize: size), box.bounds); box.addSubview(words) }
+        box.addSubview(around); around.addSubview(mark); mark.what = what
+        return box
+      }
+      if drawn {
+        put("cover", NSRect(x: 24, y: 8, width: 180, height: 264), in: page)
+        put("title", NSRect(x: 228, y: 8, width: 340, height: 40), in: page, says: "Northbound", size: 30)
+        if button { put("button", NSRect(x: 228, y: 90, width: 200, height: 56), in: page) }
+      }
+      put("cover", NSRect(x: 24, y: 8, width: 32, height: 47), in: slide)
+      let name = put("title", NSRect(x: 68, y: 20, width: 340, height: 24), in: slide, says: "Northbound", size: 15)
+      let pill = put("button", NSRect(x: 480, y: 12, width: 96, height: 40), in: slide)
       var told: [Bool] = []
-      crease.turned = { told.append($0) }; (crease.list, crease.calm) = ("chapters", calm)
-      holder.addSubview(crease); crease.follow()
-      func at(_ y: CGFloat) -> CGFloat {
+      crease.turned = { told.append($0) }; (crease.list, crease.title, crease.calm) = ("chapters", "Northbound", calm)
+      crease.follow()
+      let moving = crease.layer!.sublayers!.last!
+      struct Seen: Equatable { var away: Bool, cover: CGRect?, name: Bool, pill: CGFloat }
+      func at(_ y: CGFloat) -> Seen {
         scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
-        return box.layer!.sublayerTransform.m42 + height
+        let away = slide.layer!.sublayerTransform.m41 != 0
+        return Seen(away: away, cover: away || moving.isHidden ? nil : moving.frame, name: !away && name.layer!.sublayerTransform.m41 == 0, pill: away || pill.layer!.sublayerTransform.m41 != 0 ? 0 : pill.alphaValue)
       }
-      var last = at(0), most: CGFloat = 0
-      precondition(last == 0, "It shows before you've scrolled")
-      for y in stride(from: CGFloat(0), through: 400, by: 0.5) {
-        let now = at(y), wanted = calm ? (y > 220 ? height : 0) : min(height, max(0, y - 220))
-        precondition(abs(now - wanted) < 0.001, "At \(y) it showed \(now), not \(wanted)")
-        (most, last) = (max(most, abs(now - last)), now)
-      }
-      precondition(box.layer!.animationKeys() == nil, "Something is easing it as well")
+      precondition(at(0).away, "It shows before you've scrolled")
+      let places = Array(stride(from: CGFloat(0), through: 400, by: 0.5)), down = places.map(at)
       precondition(told == [true], "The screen was told \(told.count) times on the way down")
-      _ = at(0)
+      precondition(Array(places.reversed().map(at).reversed()) == down, "It doesn't go back the way it came")
       precondition(told == [true, false])
-      print(calm ? "With Reduce Motion it changes once, with no slide." : "The header moves with the page: 800 half-point steps, never more than \(most) of a point in one, and nothing left easing.")
+      for (y, now) in zip(places, down) where y > (drawn ? 0 : 1) {
+        // The big cover's foot is 272 down and the small one's is 55, so it's 217 from one to the other.
+        if calm || !drawn {
+          precondition(now.cover == nil, "Something is on its way at \(y)")
+          precondition(now.away == (drawn && y <= 217) && now.name != now.away, "At \(y) there are two names, or none")
+        } else if y < 217 {
+          precondition(abs(now.cover!.maxY - (272 - y)) < 0.001, "At \(y) the cover isn't where the page is")
+          precondition(!now.name && now.pill == 0, "At \(y) something shows twice")
+        } else {
+          precondition(now.cover == nil && now.name, "At \(y) the small one isn't there")
+          precondition(abs(now.pill - min(1, max(0, (y - 217) / 24))) < 0.001, "At \(y) the button is \(now.pill)")
+        }
+      }
+      if !calm && drawn {
+        let first = down[1].cover!, end = down[433].cover!
+        precondition(abs(first.width - 180) < 1 && abs(end.width - 32) < 1 && abs(end.minX - 24) < 0.001, "It jumps at one end")
+      }
+      precondition(moving.animationKeys() == nil, "Something is easing it as well")
+      print(calm ? "With Reduce Motion the heading changes once, with nothing on its way." : !drawn ? "With the big heading too far away to be drawn, the small one is there." : "The heading folds with the page\(button ? "" : ", with no button"): 800 half-point steps, the same going back.")
     }
   }
 }

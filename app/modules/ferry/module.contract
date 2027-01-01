@@ -83,12 +83,19 @@ module:
   view sheet-glide:
     prop stage: string
     prop calm: bool
-  // Where the big heading of a page ends. It draws nothing.
+  // Says what the thing it's in is: the "cover", "title" or "button" of a page's big heading, or the same in the bar that it
+  // folds into, which has a "route" too. It draws nothing.
   view fold-mark:
-  // Slides whatever it's inside down from its top edge as that mark goes past it, a point for a point. `list` is the page's
-  // testId, and `calm` is for somebody who doesn't want things to slide. It draws nothing.
+    prop what: string
+  // Turns the big heading into the small one as you scroll, and back. It fills the bar it's in. `list` is the page's testId, and
+  // `calm` is for somebody who doesn't want things to move: they get the bar once the big heading has gone. `round` is how round
+  // the big cover's corners are.
   view fold-bar:
     prop list: string
+    prop title: string
+    prop paper: string
+    prop rule: string
+    prop round: string
     prop calm: bool
     // All of it is there, or it isn't any more.
     event folded(on: bool)
