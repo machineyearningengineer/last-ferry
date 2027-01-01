@@ -243,6 +243,8 @@ Every gap is one of these.
 - Use a sheet for a task with steps or a form of its own. On a phone it’s also where a rail’s details go. Keep one way back to the item that opened it.
 - Only block for a choice that can’t be undone, such as emptying Removed or discarding a draft. Offer Undo for everything else.
 - Something that just happened is said on a notice, and there's one at a time. It's a ticket in the middle of the bottom edge on every page: a menu's panel and ink edge, as wide as its words, with Undo on a stub past a tear. It lies over the page and never pushes it. It rises 16 px in 240 ms and leaves in 90 ms. Undo goes by itself after ten seconds, but not while you point at it. Taking a comic off your devices waits for you, and so does anything that went wrong, so those have a cross. A failed Undo keeps its stub so you can try again.
+- A question that isn’t about something you pressed is asked on a small dark card over the page, once, and never in the way. It has one line and a picture of each answer, and the one you have now has the edge. Pressing one does it at once, so what’s behind the card shows you the difference and the pictures stay still. Reading on puts it away, and so does waiting nine seconds. It’s asked three times at most, and never again once it’s answered.
+- So there are four ways to say something. What just happened is a notice. A choice you could make is a question with pictures. Something in the way of reading is said where the page would be. Something that can’t be undone is the only one that stops you.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
 - In the reader, chapters, pages and everything else you can do there open out of the bar at the bottom. It’s one drawer with three faces, and its buttons swap them. The bar grows sideways as well as up, keeps a gap from the window’s edges, and its own controls stay exactly where they were. It opens at half height, and pulling its top edge takes it nearly to the top or puts it away. Where it’s wide, it uses the room: pages become pictures in rows and the actions stand in two columns. Chapters stay in one column, because the route beside them is read downward.
 - One thing is open over a page at a time. Opening a menu closes the drawer, and opening the drawer closes the menu. Esc closes what’s on top and nothing else.
@@ -326,7 +328,7 @@ On a Mac, the window you read in is the shape of what you’re reading, and your
 - It’s 35% dark in a window and 92% when it fills the screen. In a window, a click still reaches whatever is under the dark. It lifts when you go to another app.
 - Filling the screen is ours, so nothing slides away to a space of its own. The Mac’s own full screen still works, and keeps its own size.
 - The shelf gets its size and place back when the book closes, and something beside the page gets the shelf’s window too.
-- The first three books ask if you want it. After that it’s a button, a key and a switch.
+- The first three books ask how big the window should be, with a picture of each. After that it’s a button, a key and a switch.
 
 ## Movement and focus
 
